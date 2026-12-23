@@ -13,9 +13,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlin.js.JsAny
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * A player that runs in a Web Worker, so the page's own thread stays free while it opens, decodes
@@ -56,7 +59,6 @@ import kotlin.time.Duration
  * ### What does not cross
  *
  * - `subtitleCues`: the worker draws the subtitles on the canvas itself.
- * - `coverArt`: the media session of the page's own player shows it, and a worker has none.
  * - `position()` and `audioClock()`: read [progress] instead. `transportMark` and `awaitClose`.
  * - `timeOfDayAt`, `positionAtTimeOfDay`, `seekToTimeOfDay` and `timeOfDayClock`: read the time
  *   of day of the position, and the first and last moments the stream dates, from [progress].
@@ -103,6 +105,11 @@ public class KitePlayerWorker private constructor(
     /** The worker's stats as it last sent them, before this page's dropped events join them. */
     private var workerStats = PlaybackStats()
 
+    private val coverFlow = MutableStateFlow<CoverArt?>(null)
+
+    /** The current item's own cover picture, as `KitePlayer.coverArt` has it. `attachMediaSession` shows it. */
+    public val coverArt: StateFlow<CoverArt?> = coverFlow.asStateFlow()
+
     /** The player's state, as the worker last sent it. Position is not in it; see [progress]. */
     public val state: StateFlow<PlayerSnapshot> = stateFlow.asStateFlow()
 
@@ -142,6 +149,9 @@ public class KitePlayerWorker private constructor(
     /** Items sent by a command that no state has shown yet, which a state must not forget. */
     private val awaitingState = HashSet<MediaItem>()
 
+    /** The items the newest state holds, as they crossed. */
+    private var shown: Set<MediaItem> = emptySet()
+
     /** How many items [sentItems] maps, for a test. */
     internal val retainedItemCount: Int get() = sentItems.size
 
@@ -155,22 +165,12 @@ public class KitePlayerWorker private constructor(
      *         of its own, which cannot cross to the worker, or with the error the open failed with.
      */
     public suspend fun open(media: MediaItem) {
-        val crossing = crossing(media)
-        sentItems.clear()
-        awaitingState.clear()
-        sentItems[crossing] = media
-        awaitingState += crossing
-        call(Command.Open(crossing))
+        sending(listOf(media), replaces = true) { (crossing) -> call(Command.Open(crossing)) }
     }
 
     /** Opens [items] as the queue, starting at [startIndex], as `KitePlayer.openQueue` does. */
     public suspend fun openQueue(items: List<MediaItem>, startIndex: Int = 0) {
-        val crossing = items.map(::crossing)
-        sentItems.clear()
-        awaitingState.clear()
-        crossing.forEachIndexed { i, item -> sentItems[item] = items[i] }
-        awaitingState += crossing
-        call(Command.OpenQueue(crossing, startIndex))
+        sending(items, replaces = true) { crossing -> call(Command.OpenQueue(crossing, startIndex)) }
     }
 
     /**
@@ -215,17 +215,31 @@ public class KitePlayerWorker private constructor(
 
     /** Inserts [items] at [index], or at the end when [index] is null. */
     public suspend fun addToQueue(items: List<MediaItem>, index: Int? = null) {
+        sending(items) { crossing -> call(Command.AddToQueue(crossing, index)) }
+    }
+
+    /**
+     * Runs [send] with [items] as they cross, and remembers each as the caller's own. A command
+     * that fails takes its entries back, so the items the worker still plays keep theirs (#1321).
+     */
+    private suspend fun sending(items: List<MediaItem>, replaces: Boolean = false, send: suspend (List<MediaItem>) -> Unit) {
         val crossing = items.map(::crossing)
-        val added = crossing.filter { it !in sentItems }
-        crossing.forEachIndexed { i, item -> sentItems[item] = items[i] }
+        // By what each becomes in the worker: an item loses there what cannot cross, and the
+        // worker's states name what is left (#1321).
+        val keys = crossing.map(::asItCrosses)
+        val before = keys.associateWith { sentItems[it] }
+        keys.forEachIndexed { i, key -> sentItems[key] = items[i] }
+        val added = keys.filter { it !in shown }
         awaitingState += added
         try {
-            call(Command.AddToQueue(crossing, index))
+            send(crossing)
+            // Items of an earlier command that this one put away may never show.
+            if (replaces) awaitingState.retainAll(keys.toSet())
         } catch (refused: Throwable) {
-            // The worker did not take them, so nothing will show them.
-            for (item in added) {
-                sentItems.remove(item)
-                awaitingState.remove(item)
+            awaitingState -= added.toSet()
+            for ((key, earlier) in before) {
+                // An item that failed to play is still in the state, as the caller's own.
+                if (earlier != null) sentItems[key] = earlier else if (key !in shown) sentItems.remove(key)
             }
             throw refused
         }
@@ -354,12 +368,9 @@ public class KitePlayerWorker private constructor(
      *         does.
      */
     public suspend fun restore(memento: PlayerMemento) {
-        val crossing = memento.queue.map(::crossing)
-        sentItems.clear()
-        awaitingState.clear()
-        crossing.forEachIndexed { i, item -> sentItems[item] = memento.queue[i] }
-        awaitingState += crossing
-        call(Command.Restore(memento.asProperties(includeSecrets = true), crossing))
+        sending(memento.queue, replaces = true) { crossing ->
+            call(Command.Restore(memento.asProperties(includeSecrets = true), crossing))
+        }
     }
 
     /**
@@ -527,6 +538,8 @@ public class KitePlayerWorker private constructor(
             setViewport = { width, height, scale -> if (!closed) setViewport(width, height, scale) },
             play = { if (!closed) play() },
             pause = { if (!closed) pause() },
+            playRequested = state.map { it.playRequested },
+            seeks = events.filterIsInstance<PlayerEvent.SeekCompleted>(),
         )
     }
 
@@ -538,6 +551,31 @@ public class KitePlayerWorker private constructor(
     public fun setViewport(width: Int, height: Int, scale: Float) {
         send(Control.SetViewport(width, height, scale))
     }
+
+    private var positionBase = Duration.ZERO
+    private var positionSince = TimeSource.Monotonic.markNow()
+
+    /** The position now, counted on from the last report while the player plays (#1337). */
+    internal fun position(): Duration {
+        val snapshot = stateFlow.value
+        if (snapshot.status != PlaybackStatus.Playing) return positionBase
+        val now = positionBase + positionSince.elapsedNow() * snapshot.speed
+        return snapshot.duration?.let { minOf(now, it) } ?: now
+    }
+
+    /** Asks for a seek by [by] from [position], so presses that come faster than the reports add up. */
+    internal fun requestSeekBy(by: Duration) {
+        var to = (position() + by).coerceAtLeast(Duration.ZERO)
+        stateFlow.value.duration?.let { to = minOf(to, it) }
+        requestSeek(to)
+        positionBase = to
+        positionSince = TimeSource.Monotonic.markNow()
+    }
+
+    private val closeAsked = CompletableDeferred<Unit>()
+
+    /** Returns once [close] is called. */
+    internal suspend fun awaitClose(): Unit = closeAsked.await()
 
     /**
      * Asks the worker to close the player and end, and returns at once. The worker ends when the
@@ -551,6 +589,7 @@ public class KitePlayerWorker private constructor(
         if (closed) return
         val id = nextId++
         closeId = id
+        closeAsked.complete(Unit)
         if (dead != null) {
             finish()
             return
@@ -668,7 +707,12 @@ public class KitePlayerWorker private constructor(
                 forgetWhatTheWorkerLetGo(message.snapshot)
                 holdDisplay(message.snapshot)
             }
-            is WorkerMessage.Progressed -> progressFlow.value = message.progress
+            is WorkerMessage.Progressed -> {
+                positionBase = message.progress.position
+                positionSince = TimeSource.Monotonic.markNow()
+                progressFlow.value = message.progress
+            }
+            is WorkerMessage.Cover -> coverFlow.value = message.cover
             is WorkerMessage.Stats -> {
                 workerStats = message.stats
                 statsFlow.value = eventFlow.withDrops(message.stats)
@@ -727,8 +771,7 @@ public class KitePlayerWorker private constructor(
 
     /** Keeps of [sentItems] only what [snapshot] shows and what no state has shown yet (#687). */
     private fun forgetWhatTheWorkerLetGo(snapshot: PlayerSnapshot) {
-        val shown = HashSet<MediaItem>(snapshot.queue)
-        snapshot.media?.let(shown::add)
+        shown = HashSet(snapshot.queue).also { items -> snapshot.media?.let(items::add) }
         awaitingState.removeAll(shown)
         sentItems.keys.retainAll { it in shown || it in awaitingState }
     }

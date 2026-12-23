@@ -131,6 +131,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
         scope.launch { created.state.collect { post(WorkerMessage.State(it)) } }
         scope.launch { created.progress.collect { post(WorkerMessage.Progressed(it)) } }
         scope.launch { created.stats.collect { post(WorkerMessage.Stats(it)) } }
+        scope.launch { created.coverArt.collect { post(WorkerMessage.Cover(it)) } }
         scope.launch { created.events.collect { post(WorkerMessage.Event(it)) } }
     }
 

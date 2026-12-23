@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** A worker that answers nothing by itself: the test plays its replies and its states. */
 @JsFun("() => ({ postMessage: function () {}, terminate: function () {} })")
@@ -89,6 +90,38 @@ class WorkerItemMapTest {
         assertEquals(2, player.retainedItemCount, "an item in flight was forgotten")
         player.receive(state(first, listOf(first, added)))
         assertSame(added, player.state.value.queue.last(), "the item did not come back as the caller's own object")
+        player.close()
+    }
+
+    /** An item changed by the crossing comes back as the caller's own (#1321). */
+    @Test
+    fun anItemThatChangesOnTheWayIsStillTheCallersOwn() {
+        val player = KitePlayerWorker.onWorkerForTest(silentWorker())
+        val own = item(0).copy(startPosition = 100.seconds / 3)
+        val crossed = asItCrosses(own)
+        assertTrue(crossed != own, "the crossing kept the whole time, so this test needs another field")
+        start { player.open(own) }
+        player.receive(state(crossed, listOf(crossed)))
+        assertSame(own, player.state.value.media)
+        assertSame(own, player.state.value.queue.single())
+        player.close()
+    }
+
+    /** An open the worker refuses leaves the items it still plays as they were (#1321). */
+    @Test
+    fun aRefusedOpenKeepsTheItemsThatStillPlay() {
+        val player = KitePlayerWorker.onWorkerForTest(silentWorker())
+        val playing = item(0)
+        start { player.open(playing) }
+        player.receive(state(playing, listOf(playing)))
+        player.receive(WorkerMessage.Reply(1).encode())
+
+        val refused = start { player.openQueue(listOf(item(1), item(2)), startIndex = 9) }
+        player.receive(WorkerMessage.Reply(2, failure = Failure.Argument("start 9 is outside the queue")).encode())
+        assertIs<IllegalArgumentException>(refused.result!!.exceptionOrNull())
+        assertEquals(1, player.retainedItemCount)
+        player.receive(state(playing.copy(), listOf(playing.copy())))
+        assertSame(playing, player.state.value.media)
         player.close()
     }
 

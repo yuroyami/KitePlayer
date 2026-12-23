@@ -179,13 +179,16 @@ internal fun previousPress(position: Duration, canSeek: Boolean, hasPrevious: Bo
  * own meaning, the item before, for an application that calls it.
  */
 internal suspend fun KitePlayer.pressPrevious() {
-    val snapshot = state.value
-    when (previousPress(position(), snapshot.seekable, snapshot.hasNeighbourInPlayOrder(-1))) {
+    when (state.value.previousPressAt(position())) {
         PreviousPress.Restart -> seek(Duration.ZERO)
         PreviousPress.GoBack -> previous()
         PreviousPress.Nothing -> Unit
     }
 }
+
+/** [previousPress] for the item and the queue of this snapshot. */
+internal fun PlayerSnapshot.previousPressAt(position: Duration): PreviousPress =
+    previousPress(position, seekable, hasNeighbourInPlayOrder(-1))
 
 private val PREVIOUS_RESTART_WINDOW: Duration = 3.seconds
 

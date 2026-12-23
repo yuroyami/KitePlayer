@@ -256,6 +256,9 @@ internal sealed interface WorkerMessage {
     data class Stats(val stats: PlaybackStats) : WorkerMessage
     data class Event(val event: PlayerEvent) : WorkerMessage
 
+    /** The current item's own cover, once for each item, or null when it has none (#1337). */
+    data class Cover(val cover: CoverArt?) : WorkerMessage
+
     /** The worker's sink asks the page to resume its audio device, or to suspend it. */
     data class Audio(val resume: Boolean) : WorkerMessage
 }
@@ -379,6 +382,13 @@ internal fun WorkerMessage.encode(): JsAny = record {
         is WorkerMessage.Event -> {
             kind("event")
             put("event", encodeEvent(message.event))
+        }
+        is WorkerMessage.Cover -> {
+            kind("cover")
+            message.cover?.let { cover ->
+                put("bytes", latin1(cover.bytes))
+                put("mimeType", cover.mimeType)
+            }
         }
         is WorkerMessage.Audio -> {
             kind("audio")
@@ -1700,6 +1710,7 @@ internal fun decodeWorkerMessage(data: JsAny?): WorkerMessage? = runCatching {
         "progress" -> WorkerMessage.Progressed(decodeProgress(o.child("progress") ?: missing("progress")))
         "stats" -> WorkerMessage.Stats(decodeStats(o.child("stats") ?: missing("stats")))
         "event" -> WorkerMessage.Event(decodeEvent(o.child("event") ?: missing("event")) ?: return null)
+        "cover" -> WorkerMessage.Cover(o.text("bytes")?.let { CoverArt(bytesOf(it), o.text("mimeType")) })
         "audio" -> WorkerMessage.Audio(o.flag("resume"))
         else -> null
     }
@@ -1831,6 +1842,9 @@ private fun decodeTrackChange(o: JsAny): TrackChange = when (o.str("t")) {
 }
 
 @OptIn(KitePlayerLowLevelApi::class)
+/** [item] as the worker reads it, without what cannot cross, such as the part of a time below a microsecond (#1321). */
+internal fun asItCrosses(item: MediaItem): MediaItem = decodeItem(encodeItem(item))
+
 private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     uri = o.str("uri") ?: missing("uri"),
     headers = o.map("headers"),

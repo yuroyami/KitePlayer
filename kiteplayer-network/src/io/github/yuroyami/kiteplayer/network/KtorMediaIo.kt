@@ -123,7 +123,7 @@ public class KtorMediaIo private constructor(
     /** The `Date` header of the first response, which a live DASH clock can read (#404), or null. */
     internal val date: String?,
     /** True for a live radio stream, whose server closing the body is a drop and not an end (#508). */
-    private val live: Boolean,
+    internal val live: Boolean,
     firstBody: ByteReadChannel?,
     firstJob: Job?,
     private val scope: CoroutineScope,

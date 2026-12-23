@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.flowOn
  */
 public object KiteDownloads {
     /**
-     * Downloads [item] into [store], as [selection] chooses, and emits the progress when the
+     * Downloads [item] into [store] and emits the progress when the
      * playlists or the manifest are read, and then after each initialization segment, key and media
      * segment that was stored. A large file also moves [DownloadProgress.bytesDone] every few
      * megabytes. The last value is [DownloadProgress.finished].
@@ -45,6 +45,9 @@ public object KiteDownloads {
      * Cancelling the collection pauses the download. Collecting again resumes it: what is already
      * in [store] is not fetched again, and a file that stopped in the middle goes on from there. It
      * starts again when the file changed on the server, or when the server gives no ranges.
+     *
+     * An item that is no playlist and no manifest, such as an MP4 or an MP3 file, is stored whole as
+     * it is (#1185), and [selection] does not apply to it.
      *
      * A call with another [selection] than the last one reads the playlist or the manifest from the
      * server again and fetches what the new choice adds (#1118). What only the old choice named

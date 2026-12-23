@@ -1,7 +1,8 @@
 # Offline downloads
 
 `KiteDownloads` in `kiteplayer-network` downloads one rendition of a finished HLS or DASH
-presentation, so it can play later with no network (#680).
+presentation, or a plain media file such as an MP4 or an MP3, so it can play later with no network
+(#680).
 
 ```kotlin
 // Once for the whole app, such as in the Application class.
@@ -29,7 +30,9 @@ player.open(lesson)
   names, each whole.
 - It emits a `DownloadProgress` once the playlists are read, after each resource, and after every
   few megabytes of a large file.
-- A live stream is refused. So is a request that fails.
+- An item that is no playlist and no manifest is one resource, stored whole as it is. Its size is in
+  the same `DownloadProgress`, and a `DownloadSelection` does not apply to it.
+- A web page is refused, and so is any other document that is not media. A live stream is refused. So is a request that fails.
 
 ## Pause, resume and remove
 

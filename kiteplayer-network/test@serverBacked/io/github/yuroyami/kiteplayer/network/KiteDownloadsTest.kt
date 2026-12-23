@@ -1,10 +1,12 @@
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -12,6 +14,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -128,6 +131,41 @@ class KiteDownloadsTest {
         serveOneFile(short, tag = "\"three\"")
         assertTrue(download(item).finished)
         assertContentEquals(short, offline("/film.mp4", item))
+    }
+
+    @Test
+    fun aPlainFileIsDownloadedAndGoesOnInTheMiddle() = runBlocking {
+        val lesson = bytes(40 * 1024 * 1024)
+        server.put("/lesson.mp4", lesson, type = "video/mp4", tag = "\"one\"")
+        val item = item("/lesson.mp4")
+        stopHalfWay(item, lesson)
+        val seen = KiteDownloads.download(item, DownloadSelection(maxVideoHeight = 480), store).toList()
+        assertTrue(seen.last().finished)
+        assertEquals(lesson.size.toLong(), seen.last().bytesDone)
+        assertTrue(seen.first().bytesDone >= lesson.size / 2, "the second run started at ${seen.first()}")
+        val asked = server.asked.value.mapNotNull { it.range }
+        assertTrue(asked.any { it.removePrefix("bytes=").removeSuffix("-").toInt() >= lesson.size / 2 }, "asked for $asked")
+        server.take()
+        assertContentEquals(lesson, offline("/lesson.mp4", item))
+        assertTrue(download(item).finished)
+        assertEquals(emptyList(), server.take())
+        KiteDownloads.remove(item, store)
+        assertEquals(emptySet(), kept())
+    }
+
+    @Test
+    fun aFileWithoutSizeOrRangesIsStoredWhole() = runBlocking {
+        server.put("/song.mp3", bytes(300_000), ranged = false)
+        assertTrue(download(item("/song.mp3")).finished)
+        assertContentEquals(bytes(300_000), offline("/song.mp3", item("/song.mp3")))
+    }
+
+    @Test
+    fun aWebPageIsNotADownload() = runBlocking {
+        server.put("/login", "<!DOCTYPE html><html><body>Sign in</body></html>")
+        val failure = assertFailsWith<PlaybackException> { download(item("/login")) }
+        assertIs<PlaybackError.NotMedia>(failure.error)
+        assertEquals(emptyList(), KiteDownloads.items(store))
     }
 
     /** A master playlist with one picture and the sound in English and in French. */

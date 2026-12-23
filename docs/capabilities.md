@@ -63,3 +63,28 @@ goes on. Every other platform plays all of them.
 
 | Format | Clip | Plays on the web |
 | --- | --- | --- |
+| AVI, MPEG-4 Part 2 and MP3 | `avi-mpeg4.avi` | yes |
+| FLAC | `audio-flac.flac` | yes |
+| FLV, Sorenson H.263 and MP3 | `flv-flv1.flv` | no |
+| M4A, AAC | `audio-aac.m4a` | yes |
+| M4A, ALAC | `audio-alac.m4a` | no |
+| MP3 | `audio-mp3.mp3` | yes |
+| MP4, AAC 5.1 | `surround51.mp4` | yes |
+| MP4, H.264 and AAC | `sync1080p30.mp4` | yes |
+| MP4, HEVC 10-bit | `hevc4k10.mp4` | yes |
+| MP4, MPEG-4 Part 2 and AAC | `mpeg4part2.mp4` | yes |
+| MP4, a rotated picture | `rotated90ccw.mp4` | yes |
+| MP4, a variable frame rate | `truevfr720.mp4` | yes |
+| MPEG-TS, H.264 and AAC | `tsoffset1400.ts` | yes |
+| Matroska, AV1 and Opus | `av1.mkv` | yes |
+| Matroska, DTS | `audio-dts.mkv` | no |
+| Matroska, E-AC-3 | `audio-eac3.mkv` | yes |
+| Matroska, H.264 and AAC | `baseline.mkv` | yes |
+| Matroska, TrueHD | `audio-truehd.mkv` | no |
+| Matroska, an ASS track and no sound | `asssubbed.mkv` | yes |
+| Matroska, an ASS track | `subbed.mkv` | yes |
+| Matroska, chapters | `chapters.mkv` | yes |
+| Matroska, two sound and two SubRip tracks | `multitrack.mkv` | yes |
+| VOB, MPEG-2 and AC-3 | `vob-mpeg2.vob` | no |
+| WMV, MS MPEG-4 and WMA | `wmv-msmpeg4.wmv` | no |
+| WebM, VP9 and Opus | `vp9.webm` | yes |

@@ -124,12 +124,6 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource : io.github.yu
     final suspend fun switchVariant(kotlin/Int?): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.switchVariant|switchVariant(kotlin.Int?){}[0]
 }
 
-final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSourceFactory : io.github.yuroyami.kiteplayer.spi/MediaSourceFactory { // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSourceFactory|null[0]
-    constructor <init>() // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSourceFactory.<init>|<init>(){}[0]
-
-    final suspend fun open(io.github.yuroyami.kiteplayer/MediaItem): io.github.yuroyami.kiteplayer.spi/PlayerMediaSource // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSourceFactory.open|open(io.github.yuroyami.kiteplayer.MediaItem){}[0]
-}
-
 final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoDecoderFactory : io.github.yuroyami.kiteplayer.spi/VideoDecoderFactory { // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoDecoderFactory|null[0]
     final val name // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoDecoderFactory.name|{}name[0]
         final fun <get-name>(): kotlin/String // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoDecoderFactory.name.<get-name>|<get-name>(){}[0]

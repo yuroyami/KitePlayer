@@ -505,6 +505,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The waveform of a voice memo that states no length fills the whole drawing (#1208).
 - An ad that fails halfway counts as played for as long as it played, so the film goes on after that
   much (#1206).
 - `PlayerMemento.fromProperties` reads a queue of thousands of items at once, where the time grew

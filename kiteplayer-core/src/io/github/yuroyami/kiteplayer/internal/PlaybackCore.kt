@@ -21985,7 +21985,7 @@ private fun List<PlayerStreamInfo>.toTracks(): Tracks = Tracks(
             isHearingImpaired = stream.isHearingImpaired,
             isVisualImpaired = stream.isVisualImpaired,
             bitrate = stream.bitrate,
-            videoSize = stream.visibleVideoSize,
+            videoSize = stream.visibleVideoSize.takeIf { stream.kind == TrackKind.Video },
             frameRate = stream.frameRate,
             sampleRate = stream.sampleRate,
             channels = stream.channels,

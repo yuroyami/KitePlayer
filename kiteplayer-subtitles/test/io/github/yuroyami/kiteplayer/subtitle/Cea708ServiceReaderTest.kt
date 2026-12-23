@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.subtitle
 
+import io.github.yuroyami.kiteplayer.VideoSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -54,19 +55,35 @@ class Cea708ServiceReaderTest {
         assertEquals(1_000_000, cue.startMicros)
         assertEquals(SubtitleCue.OPEN_END, cue.endMicros)
         assertEquals(CueAlignment.BottomCenter, cue.layout.alignment)
-        assertEquals(50 / 99f, cue.layout.positionX)
-        assertEquals(90 / 99f, cue.layout.positionY)
+        assertEquals(0.05f + 0.9f * 50 / 99f, cue.layout.positionX!!, 0.0001f)
+        assertEquals(0.05f + 0.9f * 90 / 99f, cue.layout.positionY!!, 0.0001f)
     }
 
     @Test
     fun anAbsoluteAnchorIsReadOnTheWideGrid() {
         val cue = Cea708ServiceReader().read(define(0, relative = false, vertical = 0, horizontal = 0, anchor = 0) + text("TOP"), 0).single()
         assertEquals(CueAlignment.TopLeft, cue.layout.alignment)
-        assertEquals(0f, cue.layout.positionX)
-        assertEquals(0f, cue.layout.positionY)
+        assertEquals(0.05f, cue.layout.positionX)
+        assertEquals(0.05f, cue.layout.positionY)
         val right = Cea708ServiceReader().read(define(0, relative = false, vertical = 74, horizontal = 209, anchor = 8) + text("END"), 0).single()
-        assertEquals(1f, right.layout.positionX)
-        assertEquals(1f, right.layout.positionY)
+        assertEquals(0.95f, right.layout.positionX!!, 0.005f)
+        assertEquals(0.95f, right.layout.positionY!!, 0.0001f)
+        assertTrue(right.layout.positionX!! < 0.9501f && right.layout.positionY!! < 0.9501f, "inside the safe title area")
+        val centre = Cea708ServiceReader().read(define(0, relative = false, vertical = 74, horizontal = 105) + text("MID"), 0).single()
+        assertEquals(0.5f, centre.layout.positionX!!, 0.0001f)
+    }
+
+    /** The grid is 160 columns wide on a 4:3 picture, and covers the safe title area alone (#1355). */
+    @Test
+    fun anAbsoluteAnchorOnAFourByThreePictureIsReadOnTheNarrowGrid() {
+        fun centreOn(size: VideoSize?): Float =
+            Cea708ServiceReader(isNarrowPicture(size))
+                .read(define(0, relative = false, vertical = 74, horizontal = 80) + text("MID"), 0).single().layout.positionX!!
+        assertEquals(0.5f, centreOn(VideoSize(640, 480)), 0.0001f)
+        assertEquals(0.5f, centreOn(VideoSize(720, 480, 8, 9)), 0.0001f, "the shape the picture is shown in decides")
+        assertEquals(0.05f + 0.9f * 80 / 210f, centreOn(VideoSize(720, 480, 32, 27)), 0.0001f, "a wide picture stored narrow")
+        assertEquals(0.05f + 0.9f * 80 / 210f, centreOn(VideoSize(1920, 1080)), 0.0001f)
+        assertEquals(0.05f + 0.9f * 80 / 210f, centreOn(null), 0.0001f, "an unknown picture counts as wide")
     }
 
     @Test

@@ -220,6 +220,7 @@ class CaptionsInsideVideoTest {
         assertEquals("Service 1", first.title)
         assertEquals("Service 2", second.title)
         assertEquals(TrackKind.Subtitle, second.kind)
+        assertEquals(null, second.videoSize, "the size of the picture is for the decoder")
         assertEquals(null, harness.tracks.find(ccTrack), "pictures with CEA-708 bytes alone make no CC1")
         assertEquals(null, harness.tracks.selectedSubtitle, "captions show when asked for")
 

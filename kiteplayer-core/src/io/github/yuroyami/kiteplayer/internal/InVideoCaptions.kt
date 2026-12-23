@@ -47,7 +47,8 @@ internal fun captionVideoOf(index: Int): Int = (index - CAPTION_TRACK_BASE) and 
 /**
  * The track of CEA-708 [service] inside [video] (#678). Service 1 is the primary caption service,
  * which speaks the picture's language; the others name no language, because only the transport
- * stream's caption service descriptor does, and the engine reads none.
+ * stream's caption service descriptor does, and the engine reads none. It carries the size of the
+ * picture, because the grid that places a caption is narrower on a 4:3 one (#1355).
  */
 internal fun cea708StreamOf(video: PlayerStreamInfo, service: Int): PlayerStreamInfo = PlayerStreamInfo(
     index = captionTrackIndex(video.index, service),
@@ -57,6 +58,7 @@ internal fun cea708StreamOf(video: PlayerStreamInfo, service: Int): PlayerStream
     title = "Service $service",
     isAccessibility = true,
     isHearingImpaired = true,
+    videoSize = video.visibleVideoSize,
     isSparse = true,
 )
 

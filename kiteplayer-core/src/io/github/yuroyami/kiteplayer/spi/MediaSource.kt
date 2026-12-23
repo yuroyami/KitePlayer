@@ -415,7 +415,7 @@ public class PlayerStreamInfo(
     public val isAccessibility: Boolean = false,
     public val bitrate: Long? = null,
     public val startTime: Pts? = null,
-    // Video.
+    /** The size of the picture. A track of the CEA-708 captions inside a picture carries that picture's. */
     public val videoSize: VideoSize? = null,
     /**
      * Clockwise rotation the container asks a renderer to apply, in degrees.

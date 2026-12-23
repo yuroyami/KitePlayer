@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.subtitle
 
 import io.github.yuroyami.kiteplayer.Generation
+import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.CEA708_CAPTIONS_CODEC
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
@@ -26,13 +27,17 @@ public class Cea708DecoderFactory : SubtitleDecoderFactory {
     override val name: String = "kiteplayer-cea708"
 
     override suspend fun create(stream: PlayerStreamInfo): SubtitleDecoder? =
-        if (stream.codec == CEA708_CAPTIONS_CODEC) Cea708Decoder() else null
+        if (stream.codec == CEA708_CAPTIONS_CODEC) Cea708Decoder(isNarrowPicture(stream.videoSize)) else null
 }
 
-/** One CEA-708 service's decoder: [Cea708ServiceReader] over each packet's bytes, at the packet's time. */
-internal class Cea708Decoder : SubtitleDecoder {
+/** True for a picture narrower than 5:3, which is nearer to 4:3 than to 16:9 (#1355). */
+internal fun isNarrowPicture(picture: VideoSize?): Boolean =
+    picture != null && picture.height > 0 && picture.displayWidth > 0 && picture.displayWidth.toLong() * 3 < picture.height.toLong() * 5
 
-    private val reader = Cea708ServiceReader()
+/** One CEA-708 service's decoder: [Cea708ServiceReader] over each packet's bytes, at the packet's time. */
+internal class Cea708Decoder(narrowPicture: Boolean = false) : SubtitleDecoder {
+
+    private val reader = Cea708ServiceReader(narrowPicture)
     private val pending = ArrayDeque<SubtitleCue>()
     private var closed = false
 

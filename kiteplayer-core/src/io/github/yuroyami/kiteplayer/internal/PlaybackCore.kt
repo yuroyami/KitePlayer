@@ -14647,8 +14647,14 @@ internal class PlaybackCore(
      */
     private suspend fun awaitLanding(session: OpenSession, epoch: Generation): Pts? {
         val startedAt = clock.nanos()
-        val deadline = startedAt + SEEK_DEADLINE.inWholeNanoseconds
-        val videoGrace = startedAt + LANDING_GRACE.inWholeNanoseconds
+        // Counted from the last packet read or picture decoded: a slow link needs a long time for the
+        // run-up of a far keyframe, and a seek that still receives data goes on (#1128).
+        var deadline = startedAt + SEEK_DEADLINE.inWholeNanoseconds
+        var progress = -1L
+        // A decoder that works its way to the target gives pictures all along, and each of them starts
+        // the grace again; only one that gives nothing leaves the answer to the sound (#1101).
+        var videoGrace = startedAt + LANDING_GRACE.inWholeNanoseconds
+        var decoded = session.decodedVideoFrames.value
         // A backward landing is a picture before the target, and the sound only starts at the
         // target, so the sound can never answer one, however long the decoder takes.
         val pictureOnly = session.landsBeforeTarget.value
@@ -19357,10 +19363,11 @@ internal sealed interface SeekResult {
     data class Superseded(val by: Generation) : SeekResult
 
     /**
-     * The seek was aborted before mutating anything, because its precondition could not be
-     * established: a worker did not reach a quiescent boundary within the deadline. Flushing
-     * decoders and clearing queues under a live worker is the memory-safety fault the audit
-     * named, so the transaction refuses instead of proceeding on best effort.
+     * The seek did not land. Most often it was aborted before mutating anything, because its
+     * precondition could not be established: a worker did not reach a quiescent boundary within the
+     * deadline. Flushing decoders and clearing queues under a live worker is the memory-safety fault
+     * the audit named, so the transaction refuses instead of proceeding on best effort. A source that
+     * gives nothing after the move is refused too, with the position at the target (#1128).
      */
     data class Rejected(val reason: String) : SeekResult
 }

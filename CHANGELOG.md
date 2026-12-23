@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An exact seek over a slow link goes on while it still reads or decodes, where it was refused after
+  ten seconds with the player already moved (#1128).
 - An exact seek into a picture that stays for many seconds shows that picture and not the one after
   it (#1126).
 - A seek while the network is away waits for it, with `NetworkConfig.recovery`, where it ended

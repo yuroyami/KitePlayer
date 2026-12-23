@@ -590,12 +590,12 @@ internal class PlaybackCore(
                 SubtitleReader.TimedOut -> return SubtitleBytes.Refused("its reader did not open within $stallLimit")
                 is SubtitleReader.Failed -> return SubtitleBytes.Refused("its reader failed${causeDetail(opened.cause)}")
             }
-            return readOrRefuse(reader, source.uri) { "its reader failed${causeDetail(it)}" }
+            return readOrRefuse(reader, source.uri, limit) { "its reader failed${causeDetail(it)}" }
         }
         val path = localPathOf(source.uri)
         val barePath = path != null && !source.uri.startsWith("file:", ignoreCase = true)
         if (barePath) {
-            val local = readLocalSubtitle(path)
+            val local = withContext(dispatchers.parse) { readLocalSubtitle(path, limit) }
             if (local != null || config.network.ioResolver == null) return local ?: SubtitleBytes.Refused(NO_SUCH_FILE)
         }
         val headers = if (parent != null && sameHttpOrigin(source.uri, parent.uri)) parent.headers else emptyMap()
@@ -608,22 +608,25 @@ internal class PlaybackCore(
             is SubtitleReader.Failed ->
                 return SubtitleBytes.Refused("the address could not be reached${causeDetail(opened.cause)}")
         }
-        if (reader != null) return readOrRefuse(reader, source.uri) { "the address could not be read${causeDetail(it)}" }
+        if (reader != null) return readOrRefuse(reader, source.uri, limit) { "the address could not be read${causeDetail(it)}" }
         if (path == null) {
             return SubtitleBytes.Refused(
                 "nothing here can fetch an address; add the network module or give the source its own reader",
             )
         }
-        return (if (barePath) null else readLocalSubtitle(path)) ?: SubtitleBytes.Refused(NO_SUCH_FILE)
+        return (if (barePath) null else withContext(dispatchers.parse) { readLocalSubtitle(path, limit) }) ?: SubtitleBytes.Refused(NO_SUCH_FILE)
     }
 
     /** The file at [path], or null when there is none to read. */
-    private fun readLocalSubtitle(path: String): SubtitleBytes? = when (val file = readExternalFile(path, MAX_SUBTITLE_BYTES)) {
+    private fun readLocalSubtitle(path: String, limit: FileLimit): SubtitleBytes? = when (val file = readExternalFile(path, limit.bytes)) {
         is ExternalFile.Read -> SubtitleBytes.Read(file.bytes)
         ExternalFile.TooLarge ->
-            SubtitleBytes.Refused("it holds more than $MAX_SUBTITLE_BYTES bytes, and a subtitle file that large is not one")
+            SubtitleBytes.Refused("it holds more than ${limit.bytes} bytes, and a ${limit.noun} that large is not one")
         ExternalFile.Unreadable -> null
     }
+
+    /** The most bytes a text file of one kind may have, and what its refusal calls it (#1254). */
+    private class FileLimit(val bytes: Int, val noun: String)
 
     private sealed interface SubtitleReader {
         class Opened(val reader: MediaIo?) : SubtitleReader
@@ -658,8 +661,8 @@ internal class PlaybackCore(
     }
 
     /** [readWholly], with a failure read as a refusal that [reason] words, and the task's own cancellation thrown on. */
-    private suspend fun readOrRefuse(reader: MediaIo, uri: String, reason: (Throwable) -> String): SubtitleBytes = try {
-        readWholly(reader, uri)
+    private suspend fun readOrRefuse(reader: MediaIo, uri: String, limit: FileLimit, reason: (Throwable) -> String): SubtitleBytes = try {
+        readWholly(reader, uri, limit)
     } catch (failure: Throwable) {
         throwIfOwnCancellation(failure)
         SubtitleBytes.Refused(reason(failure))
@@ -681,11 +684,11 @@ internal class PlaybackCore(
      * Subtitles are small. The cap is what stops a wrong address, or a server answering with a
      * film, from being pulled entirely into memory before anything notices it is not text.
      */
-    private suspend fun readWholly(reader: MediaIo, uri: String): SubtitleBytes = reader.use { io ->
+    private suspend fun readWholly(reader: MediaIo, uri: String, limit: FileLimit): SubtitleBytes = reader.use { io ->
         val declared = io.size
-        if (declared != null && declared > MAX_SUBTITLE_BYTES) {
+        if (declared != null && declared > limit.bytes) {
             return@use SubtitleBytes.Refused(
-                "it declares $declared bytes, and a subtitle file over $MAX_SUBTITLE_BYTES is not one",
+                "it declares $declared bytes, and a ${limit.noun} over ${limit.bytes} is not one",
             )
         }
         val collected = mutableListOf<ByteArray>()
@@ -712,9 +715,9 @@ internal class PlaybackCore(
             }
             waitingSinceNanos = null
             total += read
-            if (total > MAX_SUBTITLE_BYTES) {
+            if (total > limit.bytes) {
                 return@use SubtitleBytes.Refused(
-                    "it is over $MAX_SUBTITLE_BYTES bytes, which no subtitle file is",
+                    "it is over ${limit.bytes} bytes, which no ${limit.noun} is",
                 )
             }
             collected += chunk.copyOf(read)
@@ -2176,7 +2179,7 @@ internal class PlaybackCore(
         } ?: return null
         return try {
             val related = root.openRelated(address) ?: return null
-            (readOrRefuse(related, address) { "" } as? SubtitleBytes.Read)?.bytes
+            (readOrRefuse(related, address, SUBTITLE_LIMIT) { "" } as? SubtitleBytes.Read)?.bytes
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Throwable) {
@@ -2494,18 +2497,21 @@ internal class PlaybackCore(
             if (nested.any { it.uri == uri || it.uri == item.uri }) {
                 throw playlistRefused(uri, "the playlist ${redactUri(item.uri)} names a list it is in")
             }
-            items += nested
+            entries += nested
         }
-        if (items.isEmpty()) throw playlistRefused(uri, "the playlist names nothing")
-        return items
+        if (entries.isEmpty()) throw playlistRefused(uri, "the playlist names nothing")
+        return entries
     }
 
     /** A list that was read and cannot become a queue, as the typed error every call throws (#654). */
     private fun playlistRefused(uri: String, detail: String): PlaybackException =
         PlaybackException(PlaybackError.NotMedia(uri, detail))
 
-    /** The items of the one list at [uri], its own server's entries carrying [headers]. */
-    private suspend fun readPlaylistItems(uri: String, headers: Map<String, String>): List<MediaItem> {
+    /**
+     * The entries of the one list at [uri], its own server's entries carrying [headers]. The caller's
+     * thread is an app's main one, so the parse lane reads, decodes and parses the list (#1254).
+     */
+    private suspend fun entriesOf(uri: String, headers: Map<String, String>): List<PlaylistEntry> {
         val parent = MediaItem(uri, headers = headers)
         val bytes = when (val read = readSubtitleBytes(SubtitleSource(uri = uri), parent, PLAYLIST_LIMIT)) {
             is SubtitleBytes.Read -> read.bytes

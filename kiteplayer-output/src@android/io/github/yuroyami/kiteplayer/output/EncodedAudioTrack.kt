@@ -180,6 +180,8 @@ internal class EncodedTrackOutput(
     private val format: EncodedAudioFormat,
     private val render: EncodedRenderCallback,
     private val clock: MonotonicClock,
+    /** Told once, on the writer's thread, when the track takes no more: the receiver went away (#1148). */
+    private val onFailed: (String) -> Unit = {},
 ) {
     private val lock = Any()
     private var writer: Thread? = null
@@ -219,7 +221,8 @@ internal class EncodedTrackOutput(
 
     fun start() {
         synchronized(lock) {
-            if (running) return
+            // A dead track never plays again; the engine opens another output.
+            if (running || failed) return
             timestampFloorNanos = clock.nanos()
             driver.play()
             running = true
@@ -359,6 +362,7 @@ internal class EncodedTrackOutput(
                 if (written < 0) {
                     failed = true
                     running = false
+                    onFailed("AudioTrack.write returned $written")
                     return
                 }
                 unitAt += written

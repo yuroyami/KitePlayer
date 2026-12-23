@@ -1,5 +1,10 @@
 package io.github.yuroyami.kiteplayer.output
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineStart
+import io.github.yuroyami.kiteplayer.spi.AudioSinkEvent
 import io.github.yuroyami.kiteplayer.AudioContent
 import io.github.yuroyami.kiteplayer.AudioEncoding
 import io.github.yuroyami.kiteplayer.AudioOutputMode
@@ -268,5 +273,76 @@ class AudioTrackPassthroughTest {
         assertEquals(192_000, bytes(AudioEncoding.EAc3, 0), "the peak for a stream that states no rate")
         assertEquals(192_000, bytes(AudioEncoding.EAc3Joc, 100_000))
         assertEquals(187_500, bytes(AudioEncoding.DtsHd, 3_000), "twice the average of a lossless stream")
+    }
+
+    private class RouteProbe : AudioOutputProbe {
+        var watcher: (() -> Unit)? = null
+        override fun routeChannelCount(): Int? = 2
+        override fun spatializes(sampleRate: Int, channels: Int, content: AudioContent): Boolean = false
+        override fun watch(onChange: () -> Unit): () -> Unit {
+            watcher = onChange
+            return { watcher = null }
+        }
+    }
+
+    private suspend fun kotlinx.coroutines.CoroutineScope.nextRequest(sink: AudioTrackSink, act: () -> Unit): AudioSinkEvent.FormatChangeRequested? {
+        val event = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeoutOrNull(2_000) { sink.events.first { it is AudioSinkEvent.FormatChangeRequested } }
+        }
+        act()
+        return event.await() as AudioSinkEvent.FormatChangeRequested?
+    }
+
+    /** The receiver was turned off, so the track refuses the next write (#1148). */
+    @Test
+    fun aTrackThatDiesAsksForAnotherOutput() = runBlocking {
+        val driver = PacedDriver(capacity = 300)
+        val sink = paced(driver)
+        sink.openPassthrough(ac3, NumberedUnits())
+        sink.start()
+        waitFor("a full track") { driver.taken.size() == 300 }
+        val asked = nextRequest(sink) { driver.dies = true }
+        assertEquals(true, asked?.replace, "$asked")
+        assertTrue("-6" in asked!!.detail)
+        sink.close()
+    }
+
+    /** A receiver that comes or leaves changes what the route takes (#1148). */
+    @Test
+    fun aRouteThatTakesOtherFormatsAsksForAnotherOutput() = runBlocking {
+        var takes = true
+        val probe = RouteProbe()
+        val sink = paced(PacedDriver(capacity = 300), probe) { takes }
+        assertTrue(sink.supportsPassthrough(ac3))
+        sink.openPassthrough(ac3, NumberedUnits())
+        assertEquals(null, withTimeoutOrNull(100) { nextRequest(sink) { probe.watcher!!() } }, "nothing changed")
+        assertEquals(true, nextRequest(sink) { takes = false; probe.watcher!!() }?.replace)
+        sink.close()
+
+        val pcm = AudioTrackSink(
+            driverFactory = { _: AudioFormat, _: AudioContent -> SilentDriver() },
+            clock = Clock, routeGaps = HashMap(), probe = probe,
+            encodedFactory = { _, _ -> error("not opened here") }, passthroughCheck = { takes },
+        )
+        assertFalse(pcm.supportsPassthrough(ac3))
+        pcm.open(AudioFormat(48_000, 2, io.github.yuroyami.kiteplayer.spi.SampleFormat.F32)) { _, _, _ -> 0 }
+        val back = nextRequest(pcm) { takes = true; probe.watcher!!() }
+        assertEquals(false, back?.replace, "$back")
+        pcm.close()
+    }
+
+    private class SilentDriver : AudioTrackDriver {
+        override val bufferSizeInFrames: Int = 2048
+        override val sessionId: Int get() = 1
+        override fun onWriterThreadStart() = Unit
+        override fun play() = Unit
+        override fun pause() = Unit
+        override fun stop() = Unit
+        override fun flush() = Unit
+        override fun release() = Unit
+        override fun setVolume(gain: Float) = Unit
+        override fun write(source: FloatArray, offsetFloats: Int, sizeFloats: Int): Int = sizeFloats
+        override fun timestamp(): DriverTimestamp? = null
+        override fun playbackHeadPosition(): Int = 0
     }
 }

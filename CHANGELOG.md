@@ -903,6 +903,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- With passthrough on, the film goes on with decoded sound when the receiver refuses the compressed
+  sound or is turned off, and passes through again when it is back (#1148).
 - Android passthrough starts soon after an open or a seek, the picture waits for the first sound,
   and the end of an item is no longer cut (#1156).
 - A short loop takes a change of the audio output, for example to headphones, at its next turn. It

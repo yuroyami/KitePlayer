@@ -3862,7 +3862,7 @@ internal class PlaybackCore(
                 val active = session
                 // A receiver decodes the sound itself, at normal speed only (#180). The speed stays,
                 // and a new speed applies when the media opens again and decodes its sound here.
-                if (active?.audioLane?.decoder is PassthroughDecoder && command.value != speed) {
+                if (active?.audioLane?.decoder.passing != null && command.value != speed) {
                     warn(
                         PlaybackWarning.CommandRefused(
                             "setSpeed",
@@ -5393,8 +5393,7 @@ internal class PlaybackCore(
                 // player already at 2x opens its next file at 2x rather than at 1x until a seek.
                 createdPlayback.speed = effectiveSpeed
                 createdPlayback.preservePitch = preservePitch
-                createdPlayback.passthrough = (audioDecoder as? PassthroughDecoder)?.format
-                negotiated = createdPlayback.open(audioDecoder.outputFormat)
+                negotiated = openOutput(createdPlayback, createdSink, audioDecoder)
                 warnIfOutputModeRefused(createdSink)
                 createdPlayback.volume = volume
                 createdPlayback.setDuckLevel(duckLevel)
@@ -5814,11 +5813,26 @@ internal class PlaybackCore(
         session: BackendSession,
         stream: PlayerStreamInfo,
         pending: PendingBuild? = null,
+        /** Why [stream] must not pass through to a receiver, or null when the plan decides (#1148). */
+        decodeBecause: String? = null,
     ): AudioDecoder? {
         if (stream.kind != TrackKind.Audio) return null
         val failures = pending?.failures ?: mutableListOf<String>().also { decoderCandidateFailures = it }
         failures.clear()
-        passthroughDecoderFor(stream)?.let { return it }
+        if (decodeBecause != null) {
+            passthroughRefusal = decodeBecause
+        } else {
+            passthroughDecoderFor(stream) { createDecodingDecoder(session, stream, failures) }?.let { return it }
+        }
+        return createDecodingDecoder(session, stream, failures)
+    }
+
+    /** The first of [session]'s decoders that takes [stream]. Each refusal goes into [failures]. */
+    private suspend fun createDecodingDecoder(
+        session: BackendSession,
+        stream: PlayerStreamInfo,
+        failures: MutableList<String>,
+    ): AudioDecoder? {
         for (factory in session.audioDecoders) {
             val decoder = acquireAcrossContext(
                 context = dispatchers.audioDecode,
@@ -5845,7 +5859,7 @@ internal class PlaybackCore(
      * whether the output takes the format, before any decoder or device exists, and is kept for the
      * open in [probedSink].
      */
-    private suspend fun passthroughDecoderFor(stream: PlayerStreamInfo): AudioDecoder? {
+    private suspend fun passthroughDecoderFor(stream: PlayerStreamInfo, decoding: suspend () -> AudioDecoder?): AudioDecoder? {
         passthroughRefusal = null
         if (config.audio.outputMode != AudioOutputMode.Passthrough) return null
         val rate = stream.sampleRate ?: 0
@@ -5874,7 +5888,7 @@ internal class PlaybackCore(
             },
         )
         return when (plan) {
-            is PassthroughPlan.Pass -> PassthroughDecoder(plan.format, plan.coreOnly)
+            is PassthroughPlan.Pass -> PassthroughDecoder(plan.format, plan.coreOnly, decoding)
             is PassthroughPlan.Decode -> {
                 passthroughRefusal = plan.reason
                 null
@@ -7820,8 +7834,7 @@ internal class PlaybackCore(
             createdPlayback = playback
             playback.speed = effectiveSpeed
             playback.preservePitch = preservePitch
-            playback.passthrough = (decoder as? PassthroughDecoder)?.format
-            val negotiated = playback.open(decoder.outputFormat)
+            val negotiated = openOutput(playback, createdSink, decoder)
             warnIfOutputModeRefused(createdSink)
             playback.volume = volume
             playback.setDuckLevel(duckLevel)
@@ -8002,7 +8015,7 @@ internal class PlaybackCore(
         var preparedPath: PreparedAudioPath? = null
         try {
             if (targetStream != null) {
-                preparedDecoder = createAudioDecoder(session.backendSession, targetStream)
+                preparedDecoder = createAudioDecoder(session.backendSession, targetStream, decodeBecause = session.passthroughBlocked[targetStream.index])
                 if (preparedDecoder == null) {
                     discardSelection(TrackKind.Audio, "no decoder accepted audio stream ${targetStream.index}")
                     return true
@@ -8146,8 +8159,8 @@ internal class PlaybackCore(
      * and VLC restart their output the same way.
      */
     private suspend fun handleOutputChange() {
-        val asked = outputChangeAsked.value ?: return
         val active = session
+        val asked = outputChangeAsked.value ?: return
         val old = active?.audio
         val lane = active?.audioLane
         if (active == null || old == null || lane == null || asked.playback !== old) {
@@ -8169,11 +8182,17 @@ internal class PlaybackCore(
         fun refused(why: String) =
             warn(PlaybackWarning.AudioDeviceChanged("the device requested a format change: ${asked.detail}, $why"))
 
+        // The decoder that goes with the new output: the one that plays, or another when the sound
+        // starts or stops passing through to a receiver (#1148).
+        var decoder = lane.decoder
         val prepared = try {
-            prepareAudioPath(lane.decoder, lane.stream)
+            decoder = decoderForNewOutput(active, lane, asked.replace)
+            prepareAudioPath(decoder, lane.stream)
         } catch (cancellation: CancellationException) {
+            if (decoder !== lane.decoder) closePreparedAudioDecoder(decoder)
             throw cancellation
         } catch (failure: Throwable) {
+            if (decoder !== lane.decoder) closePreparedAudioDecoder(decoder)
             refused("and no new output opened${causeDetail(failure)}")
             return
         }
@@ -8182,6 +8201,7 @@ internal class PlaybackCore(
         val sameMode = prepared.sink.outputState?.mode == active.sink?.outputState?.mode
         if (!asked.replace && sameMode && prepared.negotiated == active.negotiatedFormat) {
             prepared.playback.close()
+            if (decoder !== lane.decoder) closePreparedAudioDecoder(decoder)
             return
         }
 
@@ -8189,6 +8209,7 @@ internal class PlaybackCore(
         if (quiesceAll(audioWorkers, QUIESCE_DEADLINE).isNotEmpty()) {
             audioWorkers.forEach { it.release(requestedEpoch) }
             prepared.playback.close()
+            if (decoder !== lane.decoder) closePreparedAudioDecoder(decoder)
             refused("and the sound did not reach a safe boundary within $QUIESCE_DEADLINE")
             return
         }
@@ -8213,6 +8234,10 @@ internal class PlaybackCore(
         active.sink = prepared.sink
         active.negotiatedFormat = prepared.negotiated
         active.deviceRequest = prepared.request
+        if (decoder !== lane.decoder) {
+            active.installAudioLane(AudioLane(lane.stream, decoder, lane.queue))
+            closePreparedAudioDecoder(lane.decoder)
+        }
         // The feed lane fills from here to its next buffer with silence, as after a track change.
         active.audioSwitchDiscardBeforeUs.value = commitAt.micros
         active.firstAudio.clear()
@@ -8226,6 +8251,28 @@ internal class PlaybackCore(
         startAudioEventCollector(active)
         active.audioDeviceNeedsStart = playRequested
         publishSnapshot()
+    }
+
+    /**
+     * The decoder for an output that opens now: [lane]'s own, unless the new output passes the
+     * compressed sound through and the old one did not, or the other way (#1148).
+     */
+    private suspend fun decoderForNewOutput(active: OpenSession, lane: AudioLane, outputDied: Boolean): AudioDecoder {
+        if (config.audio.outputMode != AudioOutputMode.Passthrough) return lane.decoder
+        val passed = lane.decoder.passing != null
+        // A receiver that says yes and dies each time would be opened for ever.
+        if (passed && outputDied && ++active.passthroughDeaths > 1) {
+            active.passthroughBlocked[lane.stream.index] = "the output stopped taking the compressed sound"
+        }
+        val planned = createAudioDecoder(
+            active.backendSession, lane.stream, decodeBecause = active.passthroughBlocked[lane.stream.index],
+        ) ?: error("no decoder accepted audio stream ${lane.stream.index}")
+        if (!passed && planned.passing == null) {
+            closePreparedAudioDecoder(planned)
+            return lane.decoder
+        }
+        withContext(dispatchers.audioDecode) { planned.flush(requestedEpoch) }
+        return planned
     }
 
     /**
@@ -12897,8 +12944,8 @@ internal class PlaybackCore(
         val format = incoming.audioDecoder?.outputFormat ?: return "the next item has no selected audio track"
         // A receiver opened for one compressed format takes no other, and PCM cannot follow it (#180).
         // Another bit rate of the same format goes through the same output.
-        val ourPass = (active.audioLane?.decoder as? PassthroughDecoder)?.format?.copy(bitrate = 0L)
-        val theirPass = (incoming.audioDecoder as? PassthroughDecoder)?.format?.copy(bitrate = 0L)
+        val ourPass = active.audioLane?.decoder.passing?.copy(bitrate = 0L)
+        val theirPass = incoming.audioDecoder.passing?.copy(bitrate = 0L)
         if (ourPass != theirPass) return "the next item does not pass through as ${ourPass?.encoding ?: "PCM"}"
         val device = active.deviceRequest ?: return "the current item has no audio device open"
         if (format.sampleRate != device.sampleRate || format.channels != device.channels) {
@@ -13041,7 +13088,7 @@ internal class PlaybackCore(
         val outUs = crossfadeOutUs(active, next.repeat) ?: return null
         if (incoming.audioLane == null || showsPicture(incoming)) return null
         // A stream passing through to a receiver has no samples to mix (#180).
-        if (active.audioLane?.decoder is PassthroughDecoder || incoming.audioLane?.decoder is PassthroughDecoder) return null
+        if (active.audioLane?.decoder.passing != null || incoming.audioLane?.decoder.passing != null) return null
         val ours = active.audioLane?.decoder?.outputFormat ?: return null
         val theirs = incoming.audioLane?.decoder?.outputFormat ?: return null
         if (ours.sampleRate != theirs.sampleRate || ours.channels != theirs.channels) return null
@@ -13273,6 +13320,27 @@ internal class PlaybackCore(
 
     private var outputModeRefusalWarned = false
 
+    /**
+     * Opens [playback] on [sink] for what [decoder] gives. When a receiver that said yes refuses the
+     * compressed sound after all, the track is decoded and the same sink opens for PCM, so a refusal
+     * never fails the media (#1148).
+     */
+    private suspend fun openOutput(playback: AudioPlayback, sink: AudioSink, decoder: AudioDecoder): AudioFormat {
+        val passing = decoder.passing ?: return playback.open(decoder.outputFormat)
+        playback.passthrough = passing
+        try {
+            return playback.open(decoder.outputFormat)
+        } catch (failure: Throwable) {
+            throwIfOwnCancellation(failure)
+            val decodes = withContext(dispatchers.audioDecode) { (decoder as PassthroughDecoder).decodeInstead() }
+            if (!decodes) throw failure
+            passthroughRefusal = "the output refused to open for ${passing.encoding}${causeDetail(failure)}"
+            playback.passthrough = null
+            sink.setOutputMode(AudioOutputMode.Pcm)
+            return playback.open(decoder.outputFormat)
+        }
+    }
+
     /** Opens an audio device for the selected audio lane of [target], as an open's output stage does. */
     private suspend fun openAudioPathFor(target: OpenSession) {
         val lane = target.audioLane ?: return
@@ -13282,8 +13350,7 @@ internal class PlaybackCore(
             // Before open, which captures the wanted rate as the fresh path's epoch.
             playback.speed = effectiveSpeed
             playback.preservePitch = preservePitch
-            playback.passthrough = (lane.decoder as? PassthroughDecoder)?.format
-            val negotiated = playback.open(lane.decoder.outputFormat)
+            val negotiated = openOutput(playback, createdSink, lane.decoder)
             warnIfOutputModeRefused(createdSink)
             playback.volume = volume
             playback.setDuckLevel(duckLevel)
@@ -19000,6 +19067,8 @@ internal class PlaybackCore(
                     // A unit passing through to a receiver is kept or dropped whole: a cut unit is
                     // noise to the receiver. No mix, no taps and no fade reach it (#180).
                     if (buffer is EncodedAudioBuffer) {
+                        // Read before the output changed to one that takes decoded sound (#1148).
+                        if (audio.passthroughOpened == null) continue
                         val endUs = buffer.pts.micros + buffer.format.durationOf(buffer.frameCount).micros
                         val switchDiscard = session.audioSwitchDiscardBeforeUs.value
                         val discardBefore = maxOf(session.discardBeforeUs.value, switchDiscard, resumeFromUs)
@@ -19016,6 +19085,8 @@ internal class PlaybackCore(
                         }
                         continue
                     }
+                    // Decoded before the output changed to one that takes compressed units (#1148).
+                    if (audio.passthroughOpened != null) continue
                     // Read before the landing below is signalled. The actor ends the seek and clears the
                     // boundary as soon as it sees the landing, and a trim that read it afterwards kept
                     // the samples before the target (#292).
@@ -19706,6 +19777,12 @@ internal class PlaybackCore(
 
         /** The format the audio device was opened for, which a gapless handoff compares against. Actor only. */
         var deviceRequest: AudioFormat? = null
+
+        /** The sound tracks that no longer pass through to a receiver, and why (#1148). Actor only. */
+        val passthroughBlocked = HashMap<Int, String>()
+
+        /** Passthrough outputs that died in this session. A second one is the last (#1148). Actor only. */
+        var passthroughDeaths = 0
 
         /**
          * True while a preloaded item waits for its video decoder, which the renderer's own

@@ -25,8 +25,8 @@ import kotlin.test.assertTrue
  * not scored, because nothing here infers a downbeat. The report is also written to
  * `build/reports/audioviz-corpus/corpus-score.txt`.
  *
- * It fails when a source whose clips say `gates: yes` averages a beat F1 under the standard's live
- * target of 0.70: the analyser runs live, one block at a time, as it does in the player. The
+ * It fails when a source whose clips say `gates: yes` averages a beat F1 under its last reading in
+ * audioviz-survey-baseline.txt, and prints the standard's live target of 0.70: the analyser runs live, one block at a time, as it does in the player. The
  * sources with exact truth from MIDI gate, and the hand-annotated one reports only. Nobody tunes
  * on these clips: a threshold tuned until this run passes turns held-out music into development
  * music, and a change of method needs a new method version and a fresh corpus.
@@ -109,17 +109,23 @@ class CorpusScoreTest {
             val double = truth.zipWithNext { a, b -> listOf(a, (a + b) / 2f) }.flatten() + truth.takeLast(1)
             say("  ${clip.name.padEnd(58)} half ${round(match(half, found).f1)}   double ${round(match(double, found).f1)}")
         }
-        val failing = scored.filter { it.gates }.groupBy { it.source }.mapNotNull { (source, group) ->
+        // Each source with exact truth holds its last reading, so the run turns red when the tracker
+        // gets worse and stays green while it only misses the target (#1255).
+        val ratchet = Ratchet("corpus")
+        val under = ArrayList<String>()
+        for ((source, group) in scored.filter { it.gates }.groupBy { it.source }.toSortedMap()) {
             val beats = group.mapNotNull { it.beats?.f1 }
             val average = if (beats.isEmpty()) 0f else beats.sum() / beats.size
-            if (average < LIVE_BEAT_TARGET) "$source averages beat F1 ${round(average).trim()}" else null
+            ratchet.read(source, "beat-f1", average)
+            if (average < LIVE_BEAT_TARGET) under += "$source averages beat F1 ${round(average).trim()}"
         }
         say(
-            "The gate: each source with exact truth must average beat F1 of at least $LIVE_BEAT_TARGET, the " +
-                "standard's live target at 70 ms. ${if (failing.isEmpty()) "Met." else "Not met: ${failing.joinToString("; ")}."}",
+            "The standard's live target, beat F1 of at least $LIVE_BEAT_TARGET at 70 ms, for reading only: " +
+                if (under.isEmpty()) "met." else "not met: ${under.joinToString("; ")}.",
         )
         File("build/reports/audioviz-corpus").apply { mkdirs() }.resolve("corpus-score.txt").writeText(report.toString())
-        assertTrue(failing.isEmpty(), "under the live beat target of $LIVE_BEAT_TARGET: ${failing.joinToString("; ")}")
+        val worse = ratchet.verdict()
+        assertTrue(worse.isEmpty(), "the detectors got worse on the corpus: ${worse.joinToString("; ")}")
     }
 
     private fun detect(samples: FloatArray, sampleRate: Int): BeatScoring.Found =

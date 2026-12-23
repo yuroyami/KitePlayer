@@ -18,7 +18,7 @@
 # audioviz-survey-baseline.txt, and write the readings they printed to
 # build/reports/audioviz-survey/<suite>.txt. The baseline mode runs those four suites without
 # failing, checks that each report is new, and writes the floors from them, keeping the file's
-# anchorless and known lines. Floors are never typed by hand (#1014). Put the old and new numbers
+# anchorless and known lines and the corpus floors. Floors are never typed by hand (#1014). Put the old and new numbers
 # of every floor that moved in the commit message.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -54,7 +54,7 @@ if [ "${1:-}" = baseline ]; then
     new=$(mktemp)
     trap 'rm -f "$new"' EXIT
     {
-        sed -n '1,/^# --- floors ---$/p' "$BASELINE" | grep -v '^floor '
+        sed -n '1,/^# --- floors ---$/p' "$BASELINE" | grep -Ev "^floor ($(IFS='|'; echo "${RATCHETS[*]}")) "
         for suite in "${RATCHETS[@]}"; do cat "$reports/$suite.txt"; done
     } > "$new"
     grep -q '^# --- floors ---$' "$new" || { echo "$0: $BASELINE has no '# --- floors ---' line" >&2; exit 1; }

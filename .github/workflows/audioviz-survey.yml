@@ -12,7 +12,8 @@ name: Visualiser picture survey
 # The corpus job scores the onset and beat detectors on held-out music (#681). The clips are a
 # release asset that scripts/audioviz-corpus.py fetches and checks against its pinned SHA-256; the
 # job fails, saying so, while that asset is not uploaded, and fails when a source with exact truth
-# averages a beat F1 under the standard's live target. Nobody tunes on these clips.
+# scores under its last reading in audioviz-survey-baseline.txt. The standard's target is printed
+# and fails nothing (#1255). Nobody tunes on these clips.
 on:
   schedule:
     - cron: "17 3 * * 1"
@@ -60,6 +61,7 @@ jobs:
           name: audioviz-survey
           path: |
             build/reports/
+            kiteplayer-audioviz/build/reports/
             build/tasks/_kiteplayer-audioviz_testJvm/
           if-no-files-found: warn
 

@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
-import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.BandProjector
@@ -155,9 +154,6 @@ internal class OceanMist : Layered(
     private var crossSign = -1f
 
     // What the last frame came from, so a seek or a new song clears the sea.
-    private var lastGeneration: Generation? = null
-    private var lastRevision = 0L
-    private var lastPts = Long.MIN_VALUE
 
     private var motion = 1f
 
@@ -249,7 +245,6 @@ internal class OceanMist : Layered(
         val own = if (frame.held) 0f else state.deltaSeconds.coerceIn(0f, 0.1f)
         val step = state.stepSeconds.coerceIn(0f, 0.25f)
         motion = state.motionScale.coerceIn(0f, 1f)
-        followDiscontinuity(state)
 
         mood += (frame.mood - mood) * settle(own, MOOD_SECONDS)
         bass += (frame.bassRel - bass) * settle(own, if (frame.bassRel > bass) BASS_RISE else BASS_FALL)
@@ -302,23 +297,6 @@ internal class OceanMist : Layered(
         rows.push(now, step.toDouble())
         heard += step
         placeAnchor()
-    }
-
-    /** Clears the sea on a new song, a new analysis or a jump back in time, before new audio comes in. */
-    private fun followDiscontinuity(state: VizRenderState) {
-        val frame = state.frame
-        val jumpedBack = lastPts != Long.MIN_VALUE && frame.ptsMicros < lastPts - BACKWARD_MICROS
-        val changed = lastGeneration != null && (frame.generation != lastGeneration || frame.analysisRevision != lastRevision)
-        if (jumpedBack || changed) {
-            rows.clear()
-            lift = 0f
-            dropCrest = 0f
-            dropAge = -1f
-            lastHit = Double.NaN
-        }
-        lastGeneration = frame.generation
-        lastRevision = frame.analysisRevision
-        lastPts = frame.ptsMicros
     }
 
     /** Reads this frame's waveform into the live front row of each channel. */
@@ -949,9 +927,6 @@ internal class OceanMist : Layered(
         crossTarget = 0f
         cross = 0f
         crossSign = -1f
-        lastGeneration = null
-        lastRevision = 0L
-        lastPts = Long.MIN_VALUE
         cachedPalette = null
         shownLight = 0f
         possibleLight = 0f
@@ -1057,7 +1032,6 @@ internal class OceanMist : Layered(
         const val DROP_HIDE = 0.5f
         const val DROP_RESTORE = 1.4f
         const val DROP_EASE = 0.3f
-        const val BACKWARD_MICROS = 250_000L
 
         // The reflection: the strip's width as a share of the width, far and near, and its slivers.
         const val STRIP_FAR = 0.05f

@@ -1135,6 +1135,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- Every drawing of the visualiser starts over at a seek, a new song or another audio track. Nine of
+  them kept rows, ink or a closed shape of the old sound for up to half a minute (#1119).
 - The visualiser's director keeps `calmChanges` as the application set it, and a drop or a breakdown
   changes to a drawing only in a way that the drawing offers (#1478).
 - The visualiser looks the same at every frame rate: Iris and Fracture settle at one speed, a

@@ -36,6 +36,7 @@ class SecretFreeTextTest {
             PlaybackError.NotMedia(signed),
             PlaybackError.SchemeUnsupported(signed, "https", "for $signed"),
             PlaybackError.DrmUnsupported(signed, "Widevine"),
+            PlaybackError.StoreFailed(signed, null, "no space for $signed"),
             PlaybackError.NotDownloaded(signed, "https://storage.example/lessons/seg-3.ts?X-Goog-Signature=SECRET"),
         )
         for (error in errors) {

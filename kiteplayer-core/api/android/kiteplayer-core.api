@@ -1649,6 +1649,22 @@ public final class io/github/yuroyami/kiteplayer/PlaybackError$SourceUnavailable
 	public fun hashCode ()I
 }
 
+public final class io/github/yuroyami/kiteplayer/PlaybackError$StoreFailed : io/github/yuroyami/kiteplayer/PlaybackError {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Throwable;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackError$StoreFailed;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaybackError$StoreFailed;Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackError$StoreFailed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCause ()Ljava/lang/Throwable;
+	public final fun getDetail ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getUri ()Ljava/lang/String;
+	public fun hashCode ()I
+}
+
 public final class io/github/yuroyami/kiteplayer/PlaybackException : java/lang/Exception {
 	public fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackError;)V
 	public final fun getError ()Lio/github/yuroyami/kiteplayer/PlaybackError;

@@ -55,7 +55,10 @@ public object KiteDownloads {
      * is removed after that.
      *
      * A live stream, one whose playlist or manifest can still grow, is refused with [io.github.yuroyami.kiteplayer.PlaybackException], and so is a failed
-     * request. The item's headers go with every request. The files are read and written off the
+     * request. A failure of [store], as on a full disk, is [PlaybackError.StoreFailed], and a failure
+     * of the server is [PlaybackError.SourceUnavailable] (#1286).
+     *
+     * The item's headers go with every request. The files are read and written off the
      * thread that collects.
      */
     public fun download(
@@ -63,10 +66,11 @@ public object KiteDownloads {
         selection: DownloadSelection = DownloadSelection(),
         store: SegmentStore,
     ): Flow<DownloadProgress> = flow {
-        val downloads = Downloads(store, offline = false, item.uri)
+        val files = ReportingStore(store, item.uri)
+        val downloads = Downloads(files, offline = false, item.uri)
         val client = itemClient()
         try {
-            Downloader(item, selection, store, downloads).run(client) { emit(it) }
+            Downloader(item, selection, files, downloads).run(client) { emit(it) }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: PlaybackException) {
@@ -86,7 +90,7 @@ public object KiteDownloads {
      */
     public fun status(item: MediaItem, store: SegmentStore): DownloadProgress? {
         val state = Downloads(store, offline = false, item.uri).state() ?: return null
-        return DownloadProgress(state.done, state.total, state.bytes)
+        return DownloadProgress(state.done, state.total, state.bytes, state.expected)
     }
 
     /**
@@ -174,6 +178,13 @@ public class DownloadProgress(
     public val resourcesTotal: Int,
     /** The bytes stored so far. */
     public val bytesDone: Long,
+    /**
+     * About how many bytes the whole download takes, or null when that is not known (#1286). For a
+     * plain file it is its size. For a stream it comes from the bandwidth that the playlist or the
+     * manifest states, which is often higher than the real one. The first progress has it, so an
+     * app can compare it with the free space and stop.
+     */
+    public val bytesExpected: Long? = null,
 ) {
     /** True once every resource is stored, so the item plays with [NetworkConfig.offline] on. */
     public val finished: Boolean get() = resourcesTotal > 0 && resourcesDone == resourcesTotal
@@ -183,23 +194,27 @@ public class DownloadProgress(
         if (other !is DownloadProgress) return false
         return resourcesDone == other.resourcesDone &&
             resourcesTotal == other.resourcesTotal &&
-            bytesDone == other.bytesDone
+            bytesDone == other.bytesDone &&
+            bytesExpected == other.bytesExpected
     }
 
     override fun hashCode(): Int {
         var result = resourcesDone
         result = 31 * result + resourcesTotal
         result = 31 * result + bytesDone.hashCode()
+        result = 31 * result + bytesExpected.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "DownloadProgress(resourcesDone=$resourcesDone, resourcesTotal=$resourcesTotal, bytesDone=$bytesDone)"
+        "DownloadProgress(resourcesDone=$resourcesDone, resourcesTotal=$resourcesTotal, " +
+            "bytesDone=$bytesDone, bytesExpected=$bytesExpected)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         resourcesDone: Int = this.resourcesDone,
         resourcesTotal: Int = this.resourcesTotal,
         bytesDone: Long = this.bytesDone,
-    ): DownloadProgress = DownloadProgress(resourcesDone, resourcesTotal, bytesDone)
+        bytesExpected: Long? = this.bytesExpected,
+    ): DownloadProgress = DownloadProgress(resourcesDone, resourcesTotal, bytesDone, bytesExpected)
 }

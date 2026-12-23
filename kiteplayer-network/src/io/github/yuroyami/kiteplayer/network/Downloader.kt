@@ -86,7 +86,10 @@ internal class Downloader(
                     done++
                     bytes += plan.bodies.first().bytes.size
                 }
-                if (done == total) downloads.keepOnly(names)
+                if (done == total) {
+                    downloads.keepOnly(names)
+                    expected = bytes
+                }
             }
             finishWhenWhole()
             report(progress)
@@ -105,8 +108,8 @@ internal class Downloader(
 
     /** Writes how far the download has come where [KiteDownloads.status] reads it, and tells [progress]. */
     private suspend fun report(progress: suspend (DownloadProgress) -> Unit) {
-        store.open(downloads.stateName).use { it.putRecord(DownloadState(done, total, bytes, stored.orEmpty()).encode()) }
-        progress(DownloadProgress(done, total, bytes))
+        store.open(downloads.stateName).use { it.putRecord(DownloadState(done, total, bytes, stored.orEmpty(), expected).encode()) }
+        progress(DownloadProgress(done, total, bytes, expected))
     }
 
     /** Reads the root and the playlists it names, and lists what the chosen rendition needs. Stores nothing. */
@@ -115,6 +118,7 @@ internal class Downloader(
         val head = root.peek(HEAD_BYTES).decodeToString().trimStart('\uFEFF', ' ', '\r', '\n', '\t')
         if (!head.startsWith("#EXTM3U") && !head.startsWith("<")) {
             if (root.live) live()
+            expected = root.size
             return Plan(emptyList(), mapOf(rootName to item.uri), file = true)
         }
         val text = readText(root)
@@ -127,12 +131,15 @@ internal class Downloader(
                 if (master == null) {
                     mediaResources(text, root.location).forEach { resources[downloads.name(it)] = it }
                 } else {
+                    var seconds = 0.0
                     for (child in masterChildren(master, root.location)) {
                         val playlist = root.openRelated(child, null) ?: throw unreachable(child)
                         val body = playlist.use { readText(it) }
                         bodies += Body(downloads.name(child), playlist.location, playlist.contentType, body.encodeToByteArray())
                         mediaResources(body, playlist.location).forEach { resources[downloads.name(it)] = it }
+                        seconds = maxOf(seconds, secondsOf(body))
                     }
+                    expected = bandwidthOf(master)?.let { (it / 8.0 * seconds).toLong() }
                 }
             }
             "<MPD" in text -> {
@@ -145,6 +152,12 @@ internal class Downloader(
         bodies.forEach { resources.remove(it.name) }
         return Plan(bodies, resources)
     }
+
+    /**
+     * About how many bytes the download needs, from the size of the file or from the stated
+     * bandwidth of what was chosen and its length, or null when neither is known (#1286).
+     */
+    private var expected: Long? = null
 
     /** The start of a resource that is stored: its record, and where its bytes from byte 0 end. */
     private class Part(val record: StoredResponse, val end: Long)
@@ -315,6 +328,18 @@ internal class Downloader(
             .ifEmpty { if (keepOne) listOf(renditions.first()) else emptyList() }
         val kept = wanted.map { it.first }.toSet()
         return renditions.map { it.first }.filter { it !in kept }.toSet()
+    }
+
+    /** The average bandwidth of the one variant of [master], or its peak when that is all it states, in bits per second. */
+    private fun bandwidthOf(master: String): Long? {
+        val tag = master.split('\n').firstOrNull { it.startsWith("#EXT-X-STREAM-INF:") } ?: return null
+        val attributes = parseHlsAttributes(tag.substringAfter(':'))
+        return (attributes["AVERAGE-BANDWIDTH"] ?: attributes["BANDWIDTH"])?.toLongOrNull()
+    }
+
+    /** The length of the media playlist [text] in seconds. */
+    private fun secondsOf(text: String): Double = text.split('\n').sumOf { line ->
+        if (line.startsWith("#EXTINF:")) line.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0 else 0.0
     }
 
     /** The media playlists [master] names, resolved against [base]. */

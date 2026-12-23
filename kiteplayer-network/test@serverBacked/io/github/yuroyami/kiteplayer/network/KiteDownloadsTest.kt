@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
@@ -166,6 +167,33 @@ class KiteDownloadsTest {
         val failure = assertFailsWith<PlaybackException> { download(item("/login")) }
         assertIs<PlaybackError.NotMedia>(failure.error)
         assertEquals(emptyList(), KiteDownloads.items(store))
+    }
+
+    @Test
+    fun aFullDiskIsNotAServerThatIsGone() = runBlocking {
+        server.put("/film.m3u8", playlist("1.ts", "2.ts"))
+        for (part in 1..2) server.put("/$part.ts", ByteArray(100_000))
+        files.room = 150_000
+        val full = assertIs<PlaybackError.StoreFailed>(assertFailsWith<PlaybackException> { download(item("/film.m3u8")) }.error)
+        assertEquals("cannot store film.m3u8: No space left on device", full.message)
+        files.room = Long.MAX_VALUE
+        server.refusal = { HttpStatusCode.NotFound.takeIf { _ -> it.path == "/2.ts" } }
+        assertIs<PlaybackError.SourceUnavailable>(assertFailsWith<PlaybackException> { download(item("/film.m3u8")) }.error)
+        server.refusal = { null }
+        assertTrue(download(item("/film.m3u8")).finished)
+    }
+
+    @Test
+    fun aDownloadSaysHowMuchItTakesBeforeItsFirstSegment() = runBlocking {
+        server.put("/film.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000,AVERAGE-BANDWIDTH=4000\nvideo.m3u8\n")
+        server.put("/video.m3u8", playlist("1.ts", "2.ts"))
+        for (part in 1..2) server.put("/$part.ts", ByteArray(1_500))
+        val first = KiteDownloads.download(item("/film.m3u8"), store = store).first()
+        assertEquals(4_000, first.bytesExpected, "8 seconds at 4000 bits per second")
+        assertEquals(listOf("/film.m3u8", "/video.m3u8"), server.take())
+        assertEquals(4_000, KiteDownloads.status(item("/film.m3u8"), store)?.bytesExpected)
+        server.put("/song.mp3", ByteArray(5_000))
+        assertEquals(5_000, KiteDownloads.download(item("/song.mp3"), store = store).first().bytesExpected)
     }
 
     /** A master playlist with one picture and the sound in English and in French. */

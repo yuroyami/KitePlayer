@@ -27,10 +27,12 @@ sealed interface io.github.yuroyami.kiteplayer.network/FileStoreOpening { // io.
 }
 
 final class io.github.yuroyami.kiteplayer.network/DownloadProgress { // io.github.yuroyami.kiteplayer.network/DownloadProgress|null[0]
-    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Long) // io.github.yuroyami.kiteplayer.network/DownloadProgress.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Long){}[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Long, kotlin/Long? = ...) // io.github.yuroyami.kiteplayer.network/DownloadProgress.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Long;kotlin.Long?){}[0]
 
     final val bytesDone // io.github.yuroyami.kiteplayer.network/DownloadProgress.bytesDone|{}bytesDone[0]
         final fun <get-bytesDone>(): kotlin/Long // io.github.yuroyami.kiteplayer.network/DownloadProgress.bytesDone.<get-bytesDone>|<get-bytesDone>(){}[0]
+    final val bytesExpected // io.github.yuroyami.kiteplayer.network/DownloadProgress.bytesExpected|{}bytesExpected[0]
+        final fun <get-bytesExpected>(): kotlin/Long? // io.github.yuroyami.kiteplayer.network/DownloadProgress.bytesExpected.<get-bytesExpected>|<get-bytesExpected>(){}[0]
     final val finished // io.github.yuroyami.kiteplayer.network/DownloadProgress.finished|{}finished[0]
         final fun <get-finished>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/DownloadProgress.finished.<get-finished>|<get-finished>(){}[0]
     final val resourcesDone // io.github.yuroyami.kiteplayer.network/DownloadProgress.resourcesDone|{}resourcesDone[0]
@@ -38,7 +40,7 @@ final class io.github.yuroyami.kiteplayer.network/DownloadProgress { // io.githu
     final val resourcesTotal // io.github.yuroyami.kiteplayer.network/DownloadProgress.resourcesTotal|{}resourcesTotal[0]
         final fun <get-resourcesTotal>(): kotlin/Int // io.github.yuroyami.kiteplayer.network/DownloadProgress.resourcesTotal.<get-resourcesTotal>|<get-resourcesTotal>(){}[0]
 
-    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Long = ...): io.github.yuroyami.kiteplayer.network/DownloadProgress // io.github.yuroyami.kiteplayer.network/DownloadProgress.copy|copy(kotlin.Int;kotlin.Int;kotlin.Long){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Long? = ...): io.github.yuroyami.kiteplayer.network/DownloadProgress // io.github.yuroyami.kiteplayer.network/DownloadProgress.copy|copy(kotlin.Int;kotlin.Int;kotlin.Long;kotlin.Long?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/DownloadProgress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network/DownloadProgress.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network/DownloadProgress.toString|toString(){}[0]

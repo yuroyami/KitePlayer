@@ -53,6 +53,7 @@ io.github.yuroyami.kiteplayer.PlaybackError.RuntimeCompromised
 io.github.yuroyami.kiteplayer.PlaybackError.SchemeUnsupported
 io.github.yuroyami.kiteplayer.PlaybackError.SourceStalled
 io.github.yuroyami.kiteplayer.PlaybackError.SourceUnavailable
+io.github.yuroyami.kiteplayer.PlaybackError.StoreFailed
 io.github.yuroyami.kiteplayer.PlaybackWarning.AddressRenewed
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioDeviceChanged
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioDeviceUnderrun

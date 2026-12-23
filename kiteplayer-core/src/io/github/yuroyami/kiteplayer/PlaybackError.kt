@@ -85,6 +85,20 @@ public sealed class PlaybackError {
             get() = "${redactUri(uri)} is not downloaded: ${redactUri(resource)} is not in the download store"
     }
 
+    /**
+     * The download store could not keep or read what `KiteDownloads.download` gave it for [uri], as
+     * when the disk is full (#1286). The server is not to blame, so another try fails the same way
+     * until the storage has room. [cause] is the failure of the storage and [detail] its text. Only
+     * a download ends with this error: playback goes on without its store.
+     */
+    public data class StoreFailed(
+        val uri: String,
+        override val cause: Throwable?,
+        val detail: String? = null,
+    ) : PlaybackError() {
+        override val message: String get() = "cannot store ${redactUri(uri)}" + (detail?.let { ": ${redactUrisIn(it)}" } ?: "")
+    }
+
     /** The bytes were reached and are not media the demuxer recognises. */
     public data class NotMedia(val uri: String, val detail: String? = null) : PlaybackError() {
         override val message: String

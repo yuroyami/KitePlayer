@@ -300,6 +300,7 @@ class WorkerProtocolTest {
         PlaybackError.NotMedia("https://example.com/x", "no stream"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8", "Widevine"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8"),
+        PlaybackError.StoreFailed("https://example.com/lesson.m3u8", null, "No space left on device"),
         PlaybackError.NotDownloaded("https://example.com/lesson.m3u8", "https://example.com/seg-3.ts"),
         PlaybackError.NoPlayableStream(tracks.all),
         PlaybackError.DecoderFailed("hevc", "no decoder"),

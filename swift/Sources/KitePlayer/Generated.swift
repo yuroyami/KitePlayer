@@ -19,6 +19,7 @@ public enum PlayerError: @unchecked Sendable {
     case schemeUnsupported(KitePlayerKit.PlaybackError.SchemeUnsupported)
     case sourceStalled(KitePlayerKit.PlaybackError.SourceStalled)
     case sourceUnavailable(KitePlayerKit.PlaybackError.SourceUnavailable)
+    case storeFailed(KitePlayerKit.PlaybackError.StoreFailed)
     /// A PlaybackError subclass newer than this package.
     case unknown(AnyObject)
 
@@ -38,6 +39,7 @@ public enum PlayerError: @unchecked Sendable {
         case let value as KitePlayerKit.PlaybackError.SchemeUnsupported: self = .schemeUnsupported(value)
         case let value as KitePlayerKit.PlaybackError.SourceStalled: self = .sourceStalled(value)
         case let value as KitePlayerKit.PlaybackError.SourceUnavailable: self = .sourceUnavailable(value)
+        case let value as KitePlayerKit.PlaybackError.StoreFailed: self = .storeFailed(value)
         default: self = .unknown(value)
         }
     }

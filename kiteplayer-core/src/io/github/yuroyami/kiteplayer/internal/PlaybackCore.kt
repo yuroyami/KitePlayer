@@ -8464,14 +8464,22 @@ internal class PlaybackCore(
         if (status != PlaybackStatus.Paused && status != PlaybackStatus.Ended) return
         if (playRequested && status != PlaybackStatus.Ended) return
         if (!active.source.seekable) return
-        if ((active.source as? io.github.yuroyami.kiteplayer.spi.RecordingCapable)?.recordingPath != null) return
+        if (isRecording(active)) return
         if (pendingSeek != null) return
-        // The picture on screen, which for an ended player is the last frame and not the position,
-        // the end of the media, where a seek would land past every frame.
-        val target = active.video?.shownPts() ?: currentPosition()
-        pendingSeek = SeekRequest(SeekTarget.Absolute(target), SeekMode.Precise, redraw = true)
+        pendingSeek = redrawRequest(active)
         wakeIn(Duration.ZERO)
     }
+
+    /**
+     * The seek that decodes the picture on screen once more. Its own time and not the position: the
+     * sound of a paused player stands between two pictures, and an exact seek there shows the next
+     * one (#1132), and an ended player's position is the end, past every picture.
+     */
+    private fun redrawRequest(active: OpenSession): SeekRequest =
+        SeekRequest(SeekTarget.Absolute(active.video?.shownPts() ?: currentPosition()), SeekMode.Precise, redraw = true)
+
+    private fun isRecording(active: OpenSession): Boolean =
+        (active.source as? io.github.yuroyami.kiteplayer.spi.RecordingCapable)?.recordingPath != null
 
     /** The renderer took an overlay; one that a subtitle setting asked for redraws a held picture (#463). */
     private fun overlayReachedRenderer() {
@@ -8511,8 +8519,10 @@ internal class PlaybackCore(
         // seek, or the capture is refused where the source cannot seek (#797).
         session.video?.let { video ->
             if (video.captureRequest.value == null) return@let
-            if (session.source.seekable) {
-                if (pendingSeek == null) queueSeek(SeekRequest(SeekTarget.Absolute(currentPosition()), SeekMode.Precise), null)
+            if (session.source.seekable && isRecording(session)) {
+                video.captureRequest.getAndSet(null)?.completeExceptionally(captureCutsRecording())
+            } else if (session.source.seekable) {
+                if (pendingSeek == null) pendingSeek = redrawRequest(session)
             } else {
                 video.captureRequest.getAndSet(null)?.completeExceptionally(
                     UnsupportedOperationException("the player paused before a frame was captured, and this source cannot seek to draw it again"),
@@ -13672,6 +13682,14 @@ internal class PlaybackCore(
                         "a paused capture re-presents its frame by precise seek, and this source is not seekable",
                     ),
                 )
+            // The seek below would end the recording, which nobody asked for (#1132).
+            !playRequested && pendingSeek == null && isRecording(active) -> reply.completeExceptionally(captureCutsRecording())
+            // A cover is the one picture of its song, so none comes after it (#1192).
+            pendingSeek == null && video.shownStill != null -> {
+                val shown = checkNotNull(video.shownStill).again()
+                shown.moment = captureMomentNow()
+                reply.complete(shown)
+            }
             else -> {
                 video.captureRequest.getAndSet(reply)?.completeExceptionally(
                     IllegalStateException("superseded by a newer captureFrame"),
@@ -13679,9 +13697,7 @@ internal class PlaybackCore(
                 // A seek the viewer asked for and that waits presents its own landing through the
                 // capture gate; a seek to where the clock stands would replace it, and the merge
                 // keeps the newer target (#794).
-                if (!playRequested && pendingSeek == null) {
-                    queueSeek(SeekRequest(SeekTarget.Absolute(currentPosition()), SeekMode.Precise), null)
-                }
+                if (!playRequested && pendingSeek == null) pendingSeek = redrawRequest(active)
             }
         }
     }
@@ -14425,7 +14441,7 @@ internal class PlaybackCore(
         }
         if (landed == null && !endOfStreamLanding && !preempted()) {
             resolveSeekReplies(
-                SeekResult.Rejected("the pipeline produced no frame for the seek target within $SEEK_DEADLINE"),
+                SeekResult.Rejected("the source gave nothing for the seek target for $SEEK_DEADLINE"),
             )
             if (!playRequested && status != PlaybackStatus.Ended) setStatus(PlaybackStatus.Paused)
             return
@@ -14434,6 +14450,10 @@ internal class PlaybackCore(
             // The picture is back. Nothing about the position or the status moved, so nothing is
             // published, answered or announced (#438).
             if (landed != null) presentFirstFrame(session)
+            // Whatever came of it, a capture that waited for this picture has its answer (#1132).
+            session.video?.captureRequest?.getAndSet(null)?.completeExceptionally(
+                IllegalStateException("the picture on screen could not be read again, so there is nothing to capture"),
+            )
             return
         }
         publishedPositionMicros.value = (landed ?: target).micros

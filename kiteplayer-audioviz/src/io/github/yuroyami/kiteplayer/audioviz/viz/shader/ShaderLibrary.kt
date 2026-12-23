@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.shader
 
+
 /**
  * The block of shader source every drawing here starts with.
  *
@@ -207,14 +208,15 @@ float3 palette(float where) {
     return uPaletteTex.eval(float2(0.5 + clamp(where, 0.0, 1.0) * float($PALETTE - 1), 0.5)).rgb;
 }
 
-// The palette treated as a loop, so a rising number cycles through it forever.
-float3 paletteCycled(float where) {
-    return palette(fract(where));
-}
-
 // The palette read there and back, so a rising number cycles through it with no seam.
 float3 paletteLoop(float where) {
     return palette(abs(fract(where) * 2.0 - 1.0));
+}
+
+// The palette as a ramp from 0 to 1 and back again from 1 to 2, so a rising number cycles through it
+// forever. The ramp's dark end does not meet its light one, so a plain wrap was a jump (#1223).
+float3 paletteCycled(float where) {
+    return paletteLoop(where * 0.5 + 0.5);
 }
 
 // Squashes bright values into the visible range instead of clipping them to white. Anything that

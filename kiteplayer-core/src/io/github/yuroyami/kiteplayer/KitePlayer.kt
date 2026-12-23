@@ -1133,15 +1133,14 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * It reads the formats an open-time [SubtitleSource] does, through the same path: see there.
      *
-     * When a container subtitle stream is already timing cues, the swap needs the same reopen
-     * [selectTrack] needs, and this call waits for it. A selection that does not apply takes the appended track back
-     * out of [PlayerSnapshot.tracks] rather than leaving a row nothing can show.
+     * The file takes the place of the subtitle that is on, without a pause in the picture or the
+     * sound. A selection that does not apply takes the appended track back out of
+     * [PlayerSnapshot.tracks] rather than leaving a row nothing can show.
      *
      * @throws IllegalStateException when nothing is open, or when the selection was replaced or
      *         torn down before it applied.
      * @throws IllegalArgumentException when the file cannot be read, cannot be parsed, or
      *         parses to no cues; the message says which.
-     * @throws PlaybackException when the reopen the selection needed failed.
      */
     @Throws(Exception::class)
     public suspend fun addExternalSubtitle(source: SubtitleSource): TrackId =

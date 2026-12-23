@@ -47,7 +47,9 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   the others' languages only in a transport stream descriptor the player does not read.
 - Synced lyrics: an `.lrc` file, or LRC lines in a song's own tags (an ID3 `USLT` frame, a Vorbis
   or Matroska `LYRICS`, an MP4 `©lyr`), become a track that shows line by line through
-  `subtitleCues`. The player selects that track when no other track is selected. Lyrics without
+  `subtitleCues`. The player selects that track when no other track is selected. The track from the
+  tags has the codec `tag/lrc` and the English title "Lyrics", so a menu can tell it by the codec and
+  give it a name in the viewer's language. Lyrics without
   times are `PlayerSnapshot.lyrics`, for the application to show.
 
 ## Choosing a track

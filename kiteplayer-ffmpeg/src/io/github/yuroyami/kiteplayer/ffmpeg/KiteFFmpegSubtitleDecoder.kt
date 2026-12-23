@@ -22,7 +22,7 @@ import io.github.yuroyami.kiteplayer.subtitle.WebVttTrackParser
  * plus the pure parsers in kiteplayer-subtitles. No C is involved, which is the whole point of
  * the text path. ASS decodes at the DIALOGUE tier: styles, colours, positioning and
  * the common override subset; typesetting-grade rendering is the optional libass module's.
- * Bitmap formats still need real engines.
+ * [KiteFFmpegImageSubtitleDecoder] reads the picture formats: PGS, DVB and VobSub.
  */
 internal class KiteFFmpegSubtitleDecoderFactory : SubtitleDecoderFactory {
 

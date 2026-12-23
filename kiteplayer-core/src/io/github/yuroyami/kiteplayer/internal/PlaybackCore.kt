@@ -1172,11 +1172,10 @@ internal class PlaybackCore(
                 tracks = tracks.copy(all = tracks.all + added.info)
                 subtitleChosenByPlayer = false
                 if (active.selectedSubtitleStream != null) {
-                    // A container stream is timing cues: route through the same rebuild the
-                    // ordinary selection path takes, so one selection owner survives. The caller
-                    // is deliberately NOT answered here. It asked for a subtitle to be SHOWING,
-                    // and handing it an id while the rebuild that makes that true has not run,
-                    // and can still fail the whole player, is the false success the audit named.
+                    // A container stream is timing cues: go through the ordinary selection, which
+                    // swaps the cues in place, so one selection owner survives. The caller is
+                    // deliberately NOT answered here. It asked for a subtitle to be SHOWING, and a
+                    // selection waits behind a seek and can be replaced before it applies.
                     pendingExternalSubtitle = id
                     val selection = CompletableDeferred<TrackChange>()
                     queueSelection(TrackKind.Subtitle, id, selection)

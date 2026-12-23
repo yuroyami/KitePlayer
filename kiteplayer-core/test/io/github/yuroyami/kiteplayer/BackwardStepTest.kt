@@ -2,8 +2,8 @@
 
 package io.github.yuroyami.kiteplayer
 
-import kotlinx.coroutines.async
-import kotlinx.coroutines.test.runTest
+import io.github.yuroyami.kiteplayer.spi.SourceEdition
+import io.github.yuroyami.kiteplayer.spi.SourceEditionPart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -12,6 +12,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 
 /**
  * A backward step lands on the last frame before the one on screen.
@@ -177,6 +179,28 @@ class BackwardStepTest {
         harness.core.play()
         harness.run(50.milliseconds)
         assertFailsWith<IllegalStateException> { harness.core.stepFrame(StepDirection.Backward) }
+        harness.close()
+    }
+
+    /** The picture before a part's first one is the last of the part before, not one the edition leaves out (#1248). */
+    @Test
+    fun aStepBackAtTheStartOfAPartShowsTheLastPictureOfThePartBefore() = runTest {
+        fun part(startUs: Long, endUs: Long) = SourceEditionPart(Pts(startUs), Pts(endUs), null, false, null, null)
+        val edition = SourceEdition(
+            uid = 1L, title = "cut", isDefault = true, isHidden = false, isOrdered = true, chapters = emptyList(),
+            parts = listOf(part(0L, 1_000_000L), part(3_000_000L, 5_000_000L)),
+        )
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 6_000_000, editions = listOf(edition)))
+        harness.openWithRenderer()
+        harness.core.seek(Pts(1_000_000), SeekMode.Precise)
+        harness.run(100.milliseconds)
+        assertEquals(3_000_000L, harness.onScreenUs(), "the second part starts at 3 s of the file")
+
+        harness.core.stepFrame(StepDirection.Backward)
+        harness.run(100.milliseconds)
+
+        assertTrue(harness.onScreenUs() in 900_000L..999_999L, "the step showed the picture at ${harness.onScreenUs()}us of the file")
+        assertTrue(harness.core.position() < 1.seconds, "the position is ${harness.core.position()}")
         harness.close()
     }
 }

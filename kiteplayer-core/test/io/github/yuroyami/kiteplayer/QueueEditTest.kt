@@ -2,13 +2,15 @@
 
 package io.github.yuroyami.kiteplayer
 
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 
 /**
  * Editing the queue while it plays.
@@ -364,6 +366,47 @@ class QueueEditTest {
         )
         assertEquals(opens, harness.backend.openCalls, "an edit that touched nothing playing reopened the media")
         assertTrue(harness.core.snapshots.value.status.isActive, "playback stopped somewhere in the batch")
+        harness.close()
+    }
+
+    /** A play button that reads the snapshot must not flip while the next item opens (#1248). */
+    @Test
+    fun removingThePlayingItemKeepsTheIntentToPlay() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 8_000_000))
+        openThree(harness)
+        harness.core.play()
+        harness.run(200.milliseconds)
+        val seen = mutableListOf<Pair<PlaybackStatus, Boolean>>()
+        val watching = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            harness.core.snapshots.collect { seen += it.status to it.playRequested }
+        }
+
+        harness.core.removeFromQueue(1)
+        harness.run(300.milliseconds)
+        watching.cancel()
+
+        assertTrue(seen.any { it.first == PlaybackStatus.Opening }, "the next item was never seen opening: $seen")
+        assertTrue(seen.all { it.second }, "the intent to play was lost on the way: $seen")
+        harness.close()
+    }
+
+    /** A play asked for while an item opens is the intent already, not only once it has opened (#1248). */
+    @Test
+    fun aPlayDuringAnOpenIsPublishedBeforeTheOpenEnds() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 8_000_000))
+        harness.attachRenderer()
+        val seen = mutableListOf<Pair<PlaybackStatus, Boolean>>()
+        val watching = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            harness.core.snapshots.collect {
+                seen += it.status to it.playRequested
+                if (it.status == PlaybackStatus.Opening && seen.count { (status, _) -> status == PlaybackStatus.Opening } == 1) {
+                    harness.core.play()
+                }
+            }
+        }
+        harness.core.open(MediaItem("scripted://a"))
+        watching.cancel()
+        assertTrue(PlaybackStatus.Opening to true in seen, "the play was not published while the item opened: $seen")
         harness.close()
     }
 }

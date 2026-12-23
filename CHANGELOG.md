@@ -500,6 +500,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Six small faults in the state of the player (#1248). `playRequested` stays true while the item
+  after a removed one opens, and shows a `play()` made during an open. An external clock that
+  answers below zero, before its start, is not followed and causes no seeks. A slow drag with
+  `KeyframeChoice.InSeekDirection` no longer jumps back and forth. A backward step at the start of a
+  part of an ordered edition shows the last picture of the part before. A subtitle track chosen
+  while an added file loads stays chosen after a rebuild. `setAbLoop`, `setSleepTimer` and `restore`
+  refuse infinite times.
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.

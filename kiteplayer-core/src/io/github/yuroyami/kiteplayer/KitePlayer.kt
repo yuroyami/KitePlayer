@@ -590,6 +590,14 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             "$name must be finite and at most $DELAY_MAX either way, was $value"
         }
 
+    private fun checkAbLoop(a: Duration?, b: Duration?) {
+        require(a != null || b == null) { "an A-B loop needs its A; B alone is not a loop" }
+        // A point that playback never reaches makes a loop that never starts (#1248).
+        require(a == null || a.isFinite() && a >= Duration.ZERO) { "A must be finite and not negative, was $a" }
+        require(b == null || b.isFinite()) { "B must be finite, was $b; without a B the loop runs to the end of the media" }
+        require(a == null || b == null || b > a) { "B must be after A: A=$a B=$b" }
+    }
+
     private fun checkBalance(value: Float) = require(value.isFinite() && value >= -1f && value <= 1f) {
         "balance must be between -1 and 1, was $value"
     }
@@ -628,13 +636,19 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * hour does not sleep through its own timer. [SleepTimer.At] fires at a media position.
      * [SleepTimer.EndOfItem] fires when the current item ends and does not advance a queue past it.
      *
-     * @throws IllegalArgumentException when [fade] is negative, or an [SleepTimer.After] is not in the future.
+     * @throws IllegalArgumentException when [fade] is negative, when an [SleepTimer.After] is not in the
+     *         future, or when any of the times is infinite.
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setSleepTimer(timer: SleepTimer?, fade: Duration = DEFAULT_SLEEP_FADE) {
-        require(fade >= Duration.ZERO) { "a sleep-timer fade must not be negative, was $fade" }
+        require(fade.isFinite() && fade >= Duration.ZERO) { "a sleep-timer fade must be finite and not negative, was $fade" }
         if (timer is SleepTimer.After) {
-            require(timer.duration > Duration.ZERO) { "a sleep timer must be set in the future, was ${timer.duration}" }
+            require(timer.duration.isFinite() && timer.duration > Duration.ZERO) {
+                "a sleep timer must be set at a finite time in the future, was ${timer.duration}"
+            }
+        }
+        if (timer is SleepTimer.At) {
+            require(timer.position.isFinite()) { "a sleep timer needs a finite position, was ${timer.position}" }
         }
         core.post(CoreCommand.SetSleepTimer(timer, fade, CompletableDeferred()))
     }
@@ -712,14 +726,12 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * does not wait for the engine. A loop armed earlier stays armed through the open of an
      * unseekable item, does not run on it, and that open publishes the same warning.
      *
-     * @throws IllegalArgumentException when a point is negative, when [b] alone is given, or
+     * @throws IllegalArgumentException when a point is negative or infinite, when [b] alone is given, or
      *         when [b] is not after [a].
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setAbLoop(a: Duration?, b: Duration? = null) {
-        require(a != null || b == null) { "an A-B loop needs its A; B alone is not a loop" }
-        require(a == null || a >= Duration.ZERO) { "A must not be negative, was $a" }
-        require(a == null || b == null || b > a) { "B must be after A: A=$a B=$b" }
+        checkAbLoop(a, b)
         core.post(CoreCommand.SetAbLoop(a, b, CompletableDeferred()))
     }
 
@@ -1511,6 +1523,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             flashGuard = snapshot.flashGuard,
             abLoopA = snapshot.abLoopA,
             abLoopB = snapshot.abLoopB,
+            stereo3dMode = snapshot.stereo3dMode,
         )
     }
 
@@ -1523,7 +1536,6 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * Every setting is checked before anything changes, so a memento this player refuses leaves
      * the player as it was. The volume is clamped to this player's [AudioConfig.volumeCeiling]
      * instead, because a memento from a player that allowed a boost is still a place to go back
-            stereo3dMode = snapshot.stereo3dMode,
      * to. The settings reach the player before the queue opens, so a source that cannot seek still
      * gets the saved speed; a session that was playing is stopped first for that reason. On such a
      * source the saved position is skipped and [PlaybackWarning.StartPositionIgnored] says so.
@@ -1561,9 +1573,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         }
         val loopA = memento.abLoopA
         val loopB = memento.abLoopB
-        require(loopA != null || loopB == null) { "an A-B loop needs its A; B alone is not a loop" }
-        require(loopA == null || loopA >= Duration.ZERO) { "A must not be negative, was $loopA" }
-        require(loopA == null || loopB == null || loopB > loopA) { "B must be after A: A=$loopA B=$loopB" }
+        checkAbLoop(loopA, loopB)
 
         // The queue opens only from a stopped player. Stopped, the player keeps each setting for
         // the open that follows.
@@ -1592,6 +1602,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         setRenderQuality(memento.renderQuality)
         setHdrPolicy(memento.hdrPolicy)
         setFlashGuard(memento.flashGuard)
+        setStereo3dMode(memento.stereo3dMode)
         setVideoEnabled(memento.videoEnabled)
         // Armed while stopped, as a speed is, so it holds for the open that follows.
         setAbLoop(loopA, loopB)
@@ -1602,7 +1613,6 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             core.restoreQueueOrder(memento.queueOrder)
         } else {
             setShuffle(memento.shuffle)
-        setStereo3dMode(memento.stereo3dMode)
         }
         if (memento.position > Duration.ZERO) {
             if (state.value.seekable) {

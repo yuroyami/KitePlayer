@@ -1230,7 +1230,12 @@ internal class PlaybackCore(
     /** [PlayerSnapshot.playRequested]: playing, buffering, or opening with play carried over. */
     private fun publishedPlayIntent(): Boolean = when (status) {
         PlaybackStatus.Playing, PlaybackStatus.Buffering -> true
-        PlaybackStatus.Opening -> openCarriesPlay
+        // A play or a pause asked for during the open waits for its end, and is the intent already (#1248).
+        PlaybackStatus.Opening ->
+            heldCommands.lastOrNull { it is CoreCommand.Play || it is CoreCommand.Pause }?.let { it is CoreCommand.Play }
+                ?: openCarriesPlay
+        // The item has opened and the play that goes on is given back in the next step.
+        PlaybackStatus.Paused -> openCarriesPlay || playRequested
         else -> false
     }
     private var loop: LoopMode = LoopMode.Off
@@ -1487,6 +1492,10 @@ internal class PlaybackCore(
     private val pendingSeekReplies = mutableListOf<CompletableDeferred<SeekResult>>()
     private var seekHeldSinceNanos: Long = 0
     private var lastSeekAtNanos: Long = 0
+
+    /** Where the last seek was asked to go, in the time of the file, and the keyframe it took (#1248). */
+    private var lastSeekTargetUs = 0L
+    private var lastSeekChoice = KeyframeChoice.Before
     private var framesShownAtLastSeek: Long = 0
     /**
      * The desired track selection: at most one request per kind, each with its caller waiting.
@@ -1679,7 +1688,12 @@ internal class PlaybackCore(
      * that plays, or no bound at all for an item that starts with its file (#456). No picture or
      * sound before it is ever shown, though a seek decodes from a keyframe before it.
      */
-    private fun itemFloorUs(session: OpenSession): Long = session.originUs.takeIf { it > 0L } ?: Long.MIN_VALUE
+    private fun itemFloorUs(session: OpenSession): Long {
+        // A run of an ordered edition starts inside its file, later than its origin, which is where
+        // the whole timeline would start (#1248). A stream run's own open bounds it.
+        val run = session.timeline?.runs?.getOrNull(session.run)?.takeIf { it.key == null }
+        return (run?.startUs ?: session.originUs).takeIf { it > 0L } ?: Long.MIN_VALUE
+    }
 
     /** A position of the file as the current item reports it: from its clip's start, never before it. */
     private fun itemTime(fileUs: Long): Long {
@@ -2860,6 +2874,7 @@ internal class PlaybackCore(
             val command = commands.tryReceive().getOrNull() ?: break
             heldCommands.addLast(command)
         }
+        if (status == PlaybackStatus.Opening && publishedPlayIntent() != snapshotState.value.playRequested) publishSnapshot()
         return heldCommands.any { (it is CoreCommand.Stop && stopApplies(it)) || it is CoreCommand.Close }
     }
 
@@ -3197,6 +3212,9 @@ internal class PlaybackCore(
                 StepDirection.Forward -> stepOneFrame(command.reply)
                 StepDirection.Backward -> stepOneFrameBack(command.reply)
             }
+            is CoreCommand.StepIntoPartBefore -> stepBackTo(
+                SeekTarget.Absolute(Pts(command.itemUs), itemUs = command.itemUs), command.onScreenUs, command.reply,
+            )
             is CoreCommand.StartRecording -> {
                 val recorder = session?.source as RecordingCapable
                 try {
@@ -5766,6 +5784,8 @@ internal class PlaybackCore(
                 tracks = tracks.withSelection(TrackKind.Subtitle, request.track)
                 publishSnapshot()
             }
+            // The later choice wins over a file that loaded meanwhile (#1248).
+            pendingExternalSubtitle = null
             pendingSelections.remove(TrackKind.Subtitle)
             request.reply.complete(TrackChange.Applied(TrackKind.Subtitle, request.track))
             if (changed && request.automatic) emitEvent(PlayerEvent.TrackChosenByPlayer(TrackKind.Subtitle, request.track))
@@ -10125,6 +10145,13 @@ internal class PlaybackCore(
         val moved = answerUs != null && externalLastAnswerUs != NO_POSITION &&
             abs(answerUs - externalLastAnswerUs) > EXTERNAL_MOVED_US
         externalLastAnswerUs = answerUs ?: NO_POSITION
+        // The item has not begun for a clock that answers before its start, so there is nothing to
+        // follow yet: a seek to the start for each answer repeated the first second (#1248).
+        if (answer != null && answer < Duration.ZERO) {
+            if (externalTrim != 1.0) applyExternalTrim(1.0)
+            externalSilentSinceNanos = NO_POSITION
+            return
+        }
         if (answerUs == null || !moved) {
             // No answer to follow, so the player runs on its own audio clock. A stopped clock is
             // never read as a pause: play and pause belong to the caller's commands.
@@ -11403,11 +11430,16 @@ internal class PlaybackCore(
      * seek in [mode] lands on [itemUs]. The picture holds meanwhile, the play intent carries on, and
      * a seek that waits is answered by the landing.
      */
-    private suspend fun reopenOnRun(run: Int, itemUs: Long, mode: SeekMode) {
+    private suspend fun reopenOnRun(
+        run: Int,
+        itemUs: Long,
+        mode: SeekMode,
+        landing: SeekLanding = SeekLanding.AtOrAfter,
+    ) {
         val current = session ?: return
         val timeline = current.timeline ?: return
         val main = media ?: return
-        openRun(timeline, main, current.openedKey, run, itemUs, mode)
+        openRun(timeline, main, current.openedKey, run, itemUs, mode, landing)
     }
 
     /**
@@ -11415,7 +11447,15 @@ internal class PlaybackCore(
      * stream run [fromKey]. A later stream run that fails to open with a content error is left
      * out with a warning, and the run after it opens in its place (#706).
      */
-    private suspend fun openRun(timeline: EditionTimeline, main: MediaItem, fromKey: String?, run: Int, itemUs: Long, mode: SeekMode) {
+    private suspend fun openRun(
+        timeline: EditionTimeline,
+        main: MediaItem,
+        fromKey: String?,
+        run: Int,
+        itemUs: Long,
+        mode: SeekMode,
+        landing: SeekLanding = SeekLanding.AtOrAfter,
+    ) {
         val fileUs = timeline.runs[run].fileUsAt(itemUs)
         val wasPlaying = playRequested
         val secondaryBefore = tracks.selectedSecondarySubtitle
@@ -11453,7 +11493,7 @@ internal class PlaybackCore(
             }
             // A live stream run cannot seek, and its open starts where the run starts (#706).
             if (pendingSeek == null && rebuilt.source.seekable) {
-                pendingSeek = SeekRequest(SeekTarget.Absolute(Pts(fileUs), itemUs = itemUs), mode)
+                pendingSeek = SeekRequest(SeekTarget.Absolute(Pts(fileUs), itemUs = itemUs), mode, landing)
             }
             playRequested = wasPlaying
             restoreSubtitleState(secondaryBefore)
@@ -13372,6 +13412,7 @@ internal class PlaybackCore(
         is CoreCommand.Seek, is CoreCommand.SeekLater,
         is CoreCommand.SelectTrack, is CoreCommand.SelectSecondarySubtitle,
         is CoreCommand.AttachRenderer, is CoreCommand.DetachRenderer, is CoreCommand.StepFrame,
+        is CoreCommand.StepIntoPartBefore,
         is CoreCommand.SetSleepTimer, is CoreCommand.SetAbLoop,
         -> true
         is CoreCommand.Stop -> stopApplies(command)
@@ -13473,34 +13514,44 @@ internal class PlaybackCore(
                 )
             onScreenUs == NO_POSITION ->
                 reply.completeExceptionally(IllegalStateException("no frame is on screen yet, so there is nothing to step back from"))
-            else -> {
-                val landing = CompletableDeferred<SeekResult>()
-                queueSeek(
-                    SeekRequest(SeekTarget.Absolute(Pts(onScreenUs)), SeekMode.Precise, SeekLanding.Before),
-                    landing,
-                )
-                // Every seek reply completes exactly once, so this answers the step exactly once too.
-                landing.invokeOnCompletion { cause ->
-                    if (cause != null) {
-                        reply.completeExceptionally(cause)
-                        return@invokeOnCompletion
-                    }
-                    when (val result = landing.getCompleted()) {
-                        // The reply counts in the item's time and the picture on screen in the file's (#456).
-                        is SeekResult.Applied -> if (result.landedAt.micros < itemTime(onScreenUs)) {
-                            reply.complete(Unit)
-                        } else {
-                            reply.completeExceptionally(
-                                IllegalStateException(
-                                    "no frame comes before the one at ${onScreenUs}us; it is the first frame of the media",
-                                ),
-                            )
-                        }
-                        // Like seek(): a request that a newer one replaced is not a failure.
-                        is SeekResult.Superseded -> reply.complete(Unit)
-                        is SeekResult.Rejected -> reply.completeExceptionally(IllegalStateException(result.reason))
-                    }
+            else -> stepBackTo(SeekTarget.Absolute(Pts(onScreenUs)), onScreenUs, reply)
+        }
+    }
+
+    /**
+     * Seeks to the last picture before [target], for a step back from the picture at [onScreenUs].
+     * When the part of an ordered edition that plays has none, the step goes on into the part
+     * before it, whose last picture is the one a viewer saw before this one (#1248).
+     */
+    private fun stepBackTo(target: SeekTarget.Absolute, onScreenUs: Long, reply: CompletableDeferred<Unit>) {
+        val fromItemUs = itemTime(onScreenUs)
+        val before = session?.let { active ->
+            active.timeline?.runs?.getOrNull(active.run)?.takeIf { active.run > 0 }?.atUs?.minus(1)
+        }
+        val landing = CompletableDeferred<SeekResult>()
+        queueSeek(SeekRequest(target, SeekMode.Precise, SeekLanding.Before), landing)
+        // Every seek reply completes exactly once, so this answers the step exactly once too.
+        landing.invokeOnCompletion { cause ->
+            if (cause != null) {
+                reply.completeExceptionally(cause)
+                return@invokeOnCompletion
+            }
+            when (val result = landing.getCompleted()) {
+                // The reply counts in the item's time and the picture on screen in the file's (#456).
+                is SeekResult.Applied -> if (result.landedAt.micros < fromItemUs) {
+                    reply.complete(Unit)
+                } else if (before != null && target.itemUs == null) {
+                    post(CoreCommand.StepIntoPartBefore(before, onScreenUs, reply))
+                } else {
+                    reply.completeExceptionally(
+                        IllegalStateException(
+                            "no frame comes before the one at ${onScreenUs}us; it is the first frame of the media",
+                        ),
+                    )
                 }
+                // Like seek(): a request that a newer one replaced is not a failure.
+                is SeekResult.Superseded -> reply.complete(Unit)
+                is SeekResult.Rejected -> reply.completeExceptionally(IllegalStateException(result.reason))
             }
         }
     }
@@ -13830,7 +13881,12 @@ internal class PlaybackCore(
         }
         val wasPlaying = playRequested
         queueIndex = next
-        openQueueItem(reply, step = 1)
+        openCarriesPlay = wasPlaying
+        try {
+            openQueueItem(reply, step = 1)
+        } finally {
+            openCarriesPlay = false
+        }
         playRequested = wasPlaying
     }
 
@@ -13923,6 +13979,18 @@ internal class PlaybackCore(
             teardownSession()
             fail(error)
         }
+    }
+
+    /**
+     * The keyframe a seek to [targetUs] takes in the direction the viewer moves (#496). While
+     * requests follow each other, as in a drag, that is measured from the last target and not from
+     * [originUs], the position: a drag forward lands ahead of the finger, so the next target lay
+     * behind the position and the picture jumped back (#1248).
+     */
+    private fun directionOfSeek(targetUs: Long, originUs: Long): KeyframeChoice {
+        val follows = lastSeekAtNanos != 0L && (clock.nanos() - lastSeekAtNanos).nanoseconds < SEEK_FOLLOWS_WITHIN
+        if (follows && targetUs == lastSeekTargetUs) return lastSeekChoice
+        return if (targetUs > (if (follows) lastSeekTargetUs else originUs)) KeyframeChoice.After else KeyframeChoice.Before
     }
 
     private fun shouldHold(request: SeekRequest, nowNanos: Long): Boolean {
@@ -14018,7 +14086,7 @@ internal class PlaybackCore(
         // A target in a run of another file of the ordered edition opens that file there (#501).
         val timeline = session.timeline
         if (timeline != null && targetRun != null && !timeline.sameOpen(targetRun, session.run)) {
-            reopenOnRun(targetRun, target.micros - timeline.runs[targetRun].originUs, request.mode)
+            reopenOnRun(targetRun, target.micros - timeline.runs[targetRun].originUs, request.mode, request.landing)
             return
         }
         val landsBefore = request.landing == SeekLanding.Before
@@ -14027,8 +14095,7 @@ internal class PlaybackCore(
         // screen, so both keep the keyframe before.
         val keyframe = when {
             request.mode != SeekMode.Keyframe || landsBefore -> KeyframeChoice.Before
-            request.keyframe == KeyframeChoice.InSeekDirection ->
-                if (target > origin) KeyframeChoice.After else KeyframeChoice.Before
+            request.keyframe == KeyframeChoice.InSeekDirection -> directionOfSeek(target.micros, origin.micros)
             else -> request.keyframe
         }
         // 1
@@ -14244,6 +14311,8 @@ internal class PlaybackCore(
         session.discardBeforeUs.value = Long.MIN_VALUE
         session.landsBeforeTarget.value = false
         lastSeekAtNanos = clock.nanos()
+        lastSeekTargetUs = target.micros
+        lastSeekChoice = keyframe
         framesShownAtLastSeek = session.framesReleased(session.video)
         // No landing frame is a real answer, not a formality to paper over. It is legitimate in
         // exactly two shapes: the seek ran off the end of the stream (nothing left to decode), or
@@ -18555,6 +18624,9 @@ internal class PlaybackCore(
         /** How far behind the position container cues survive before pruning. */
         const val CUE_PRUNE_BEHIND_MICROS = 30_000_000L
 
+        /** How soon after a seek the next one counts as part of the same drag (#1248). */
+        val SEEK_FOLLOWS_WITHIN = 1.seconds
+
         /** How far after a line's start a landing on it may read and still be on it (#491). */
         const val LINE_LANDING_SLACK_US = 1_000L
 
@@ -19313,6 +19385,13 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
 
     class StepFrame(
         val direction: StepDirection,
+        val reply: CompletableDeferred<Unit>,
+    ) : CoreCommand("stepFrame", reply)
+
+    /** The rest of a step back that found no earlier picture in its part of the edition (#1248). */
+    class StepIntoPartBefore(
+        val itemUs: Long,
+        val onScreenUs: Long,
         val reply: CompletableDeferred<Unit>,
     ) : CoreCommand("stepFrame", reply)
 

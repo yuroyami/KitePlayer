@@ -1,15 +1,21 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.CoreCommand
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 
 private const val SRT = "1\n00:00:01,000 --> 00:00:05,000\nFrom the file\n\n"
 
@@ -244,6 +250,39 @@ class RebuildSubtitleStateTest {
         harness.run(1.seconds)
         assertEquals(added, harness.core.snapshots.value.tracks.selectedSubtitle)
         assertEquals("file line", harness.core.subtitleCues.value.filterIsInstance<SubtitleCue.Text>().single().spans.joinToString("") { it.text })
+        harness.close()
+    }
+
+    /**
+     * A file that loads and a track chosen in the same moment: the later choice wins, and the next
+     * rebuild must not turn the file on (#1248).
+     */
+    @Test
+    fun aTrackChosenAsAFileLoadsStaysChosenThroughARebuild() = runTest {
+        val cue = SubtitleCue.Text(startMicros = 0, endMicros = 9_000_000, spans = listOf(StyledSpan("track line")))
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(
+                durationUs = 10_000_000,
+                additionalSubtitleTracks = listOf(ScriptedSubtitleTrack(index = 6, cues = listOf(cue))),
+            ),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        assertIs<TrackChange.Applied>(harness.core.selectTrack(TrackKind.Subtitle, TrackId(6)))
+        // The moment the file joins the table, the viewer picks the track again and changes the video.
+        val picks = listOf(CompletableDeferred<TrackChange>(), CompletableDeferred())
+        val watching = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            harness.core.snapshots.first { snapshot -> snapshot.tracks.all.any { it.id.value < 0 } }
+            harness.core.post(CoreCommand.SelectTrack(TrackKind.Subtitle, TrackId(6), picks[0]))
+            harness.core.post(CoreCommand.SelectTrack(TrackKind.Video, TrackId(0), picks[1]))
+        }
+        val add = backgroundScope.async { runCatching { harness.core.addExternalSubtitle(SubtitleSource("memory://late.srt", io = { SrtIo() })) } }
+        harness.run(2.seconds)
+        assertTrue(watching.isCompleted, "the file never loaded")
+        picks.forEach { assertIs<TrackChange.Applied>(it.await()) }
+        assertTrue(add.await().isFailure, "the file's own selection was replaced")
+        assertEquals(TrackId(6), harness.core.snapshots.value.tracks.selectedSubtitle, "the rebuild turned the file on")
         harness.close()
     }
 }

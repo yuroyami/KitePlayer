@@ -93,6 +93,27 @@ public class KitePlayerJavaTest {
     }
 
     @Test
+    public void aJavaAppLimitsTheVariantOfAStream() {
+        MediaItem item = new MediaItemBuilder("https://example.com/master.m3u8")
+                .maxVideoHeight(720)
+                .maxBitrate(3_000_000L)
+                .variant(2)
+                .program(1)
+                .edition(1)
+                .orderedEditions(false)
+                .liveStartMillis(12_000)
+                .build();
+        DemuxPolicy demux = item.getDemux();
+        assertEquals(Integer.valueOf(720), demux.getMaxVideoHeight());
+        assertEquals(Long.valueOf(3_000_000L), demux.getMaxBitrate());
+        assertEquals(Integer.valueOf(2), demux.getVariant());
+        assertEquals(Integer.valueOf(1), demux.getProgram());
+        assertEquals(Integer.valueOf(1), demux.getEdition());
+        assertFalse(demux.getOrderedEditions());
+        assertTrue(demux.toString(), demux.toString().contains("liveStart=12s"));
+    }
+
+    @Test
     public void aJavaAppOpensPlaysSeeksAndHearsEachStep() throws Exception {
         Clip clip = clip();
         Heard heard = new Heard();

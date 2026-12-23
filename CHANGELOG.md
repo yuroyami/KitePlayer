@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `MediaItemBuilder` can set every open setting of `DemuxPolicy` (#1082): `maxBitrate`,
+  `maxVideoHeight`, `variant`, `program`, `fit`, `edition`, `orderedEditions`, `liveStart` and
+  `liveStartMillis`. A Java app had to call a constructor with all of them to cap the quality of one
+  stream.
 - The public shape of passthrough to a receiver (#180): `AudioEncoding` (AC-3, E-AC-3, E-AC-3
   with Atmos, DTS, DTS-HD and TrueHD), `PassthroughConfig` with `Everything` and `Off`,
   `AudioConfig.passthrough`, which says which formats pass when `outputMode` is `Passthrough`, and

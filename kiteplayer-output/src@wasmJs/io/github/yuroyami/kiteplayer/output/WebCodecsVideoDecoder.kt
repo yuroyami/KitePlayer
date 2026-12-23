@@ -116,6 +116,10 @@ internal class WebCodecsVideoDecoder(
     private var draining = false
     private var drained = false
     private var waitingForKeyframe = true
+    private var workedSinceStart = false
+
+    override var damagedInputs: Long = 0L
+        private set
 
     /** The packet bytes, one array used again for each packet, as the issue's decision asks. */
     private var scratch = ByteArray(0)
@@ -126,7 +130,7 @@ internal class WebCodecsVideoDecoder(
 
     override suspend fun send(packet: PlayerPacket?): Boolean {
         check(!closed) { "the WebCodecs decoder is closed" }
-        failure()?.let { throw IllegalStateException("WebCodecs $codec: $it") }
+        outliveOneFailure()
         if (packet == null) {
             if (!draining) {
                 draining = true
@@ -143,22 +147,30 @@ internal class WebCodecsVideoDecoder(
         val timestamp = (packet.pts ?: packet.dts)?.micros?.toDouble() ?: 0.0
         val duration = packet.duration?.micros?.toDouble() ?: -1.0
         val error = webCodecsDecode(state, latin1Of(scratch, size), packet.isKeyframe, timestamp, duration)
-        if (error != null) throw IllegalStateException("WebCodecs $codec refused a packet: $error")
+        if (error != null) {
+            // Closed: the browser's own error callback says why, and the next call answers it.
+            if (failure() == null) throw IllegalStateException("WebCodecs $codec refused a packet: $error")
+            return true
+        }
         waitingForKeyframe = false
         return true
     }
 
     override suspend fun receive(): VideoFrame? {
         if (closed) return null
-        failure()?.let { throw IllegalStateException("WebCodecs $codec: $it") }
+        outliveOneFailure()
         val frame = webCodecsTake(state)
-        if (frame != null) return WebCodecsVideoFrame(frame, generation, stream)
+        if (frame != null) {
+            workedSinceStart = true
+            return WebCodecsVideoFrame(frame, generation, stream)
+        }
         if (draining && webCodecsDrainSettled(state)) drained = true
         return null
     }
 
     override suspend fun flush(newGeneration: Generation) {
         check(!closed) { "the WebCodecs decoder is closed" }
+        outliveOneFailure()
         generation = newGeneration
         draining = false
         drained = false
@@ -174,6 +186,22 @@ internal class WebCodecsVideoDecoder(
     }
 
     private fun failure(): String? = webCodecsError(state)
+
+    /**
+     * A browser closes its decoder at the first packet it cannot decode. One damaged packet must not
+     * end the picture, so a decoder that gave a picture since it started is made again and goes on
+     * at the next keyframe (#1410). One that fails before its first picture has failed for good.
+     */
+    private fun outliveOneFailure() {
+        val reason = failure() ?: return
+        // A picture nobody took yet is one it gave too, and it stays.
+        val worked = workedSinceStart || webCodecsBacklog(state) > 0
+        if (!worked || webCodecsRevive(state) != null) throw IllegalStateException("WebCodecs $codec: $reason")
+        workedSinceStart = false
+        damagedInputs += 1L
+        waitingForKeyframe = true
+        if (draining) webCodecsDrain(state)
+    }
 
     override fun toString(): String = "WebCodecs $codec"
 
@@ -290,12 +318,16 @@ private external fun webSupportedFlag(value: JsAny): Boolean
 @JsFun(
     """(config) => {
       const s = { config: config, frames: [], error: null, flushing: null, settled: false, decoder: null };
-      try {
-        s.decoder = new VideoDecoder({
-          output: (frame) => { if (s.decoder === null) frame.close(); else s.frames.push(frame); },
-          error: (e) => { if (!s.error) s.error = String((e && e.message) || e); },
+      s.open = () => {
+        const own = new VideoDecoder({
+          output: (frame) => { if (s.decoder !== own) frame.close(); else s.frames.push(frame); },
+          error: (e) => { if (s.decoder === own && !s.error) s.error = String((e && e.message) || e); },
         });
-        s.decoder.configure(config);
+        s.decoder = own;
+        own.configure(config);
+      };
+      try {
+        s.open();
       } catch (e) {
         return null;
       }
@@ -303,6 +335,22 @@ private external fun webSupportedFlag(value: JsAny): Boolean
     }""",
 )
 private external fun webCodecsOpen(config: JsAny): JsAny?
+
+/** Makes the decoder again after an error closed it. The pictures it gave already stay. Null on success. */
+@JsFun(
+    """(s) => {
+      s.flushing = null;
+      s.settled = false;
+      s.error = null;
+      try {
+        s.open();
+        return null;
+      } catch (e) {
+        return String((e && e.message) || e);
+      }
+    }""",
+)
+private external fun webCodecsRevive(state: JsAny): String?
 
 @JsFun("(s) => s.frames.length + (s.decoder ? s.decoder.decodeQueueSize : 0)")
 private external fun webCodecsBacklog(state: JsAny): Int

@@ -655,6 +655,20 @@ class DesktopAudioSinkTest {
         }
     }
 
+    @Test
+    fun onLinuxASurroundFrameLiesInTheOrderAlsaReads() = onSystem("Linux") {
+        assertEquals(listOf(1000, 2000, 5000, 6000, 3000, 4000), frameOnTheLine(6))
+        assertEquals(listOf(1000, 2000, 4000, 5000, 3000), frameOnTheLine(5))
+        assertEquals(listOf(1000, 2000, 5000, 6000, 3000, 4000, 7000, 8000), frameOnTheLine(8))
+        assertEquals(listOf(1000, 2000), frameOnTheLine(2))
+        assertEquals(listOf(1000, 2000, 3000, 4000), frameOnTheLine(4))
+    }
+
+    @Test
+    fun elsewhereASurroundFrameKeepsTheOrderOfTheEngine() = onSystem("Mac OS X") {
+        assertEquals(listOf(1000, 2000, 3000, 4000, 5000, 6000), frameOnTheLine(6))
+    }
+
     /** A mixer with no line at the source's rate opens at the next whole fraction it has (#1117). */
     @Test
     fun aRateTheMixerRefusesOpensAtTheNextOneItTakes() = runBlocking {

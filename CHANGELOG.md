@@ -36,6 +36,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   while a stream plays, for a phone that leaves the Wi-Fi (#1175).
 - `supportBundle()` names the version of KitePlayer, of FFmpeg and of the system, and
   `MediaBackend.version` lets a backend tell its own (#1131).
+- `MediaItem.withAudioFilter(audioFilters { ... })` in `kiteplayer-ffmpeg` sets an audio filter with
+  no opt-in, as `withVideoFilter` does for the picture (#1273). Each refuses a chain of the other
+  kind with a message that names the right call.
 - Times in milliseconds for Java and Swift apps on every builder and published value that had only a
   `Duration` (#1241): the config builders, `BufferPolicy`, `QueueConfig`, `SubtitleConfig`,
   `NetworkRecovery`, `Chapter`, `Marker`, `PlayerSnapshot`, `Progress.bufferedRangesMillis`,

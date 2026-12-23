@@ -228,6 +228,7 @@ final object io.github.yuroyami.kiteplayer.ffmpeg/Waveforms { // io.github.yuroy
 
 final fun (io.github.yuroyami.kiteplayer.spi/AudioBuffer).io.github.yuroyami.kiteplayer.ffmpeg/interleavedFloat(): kotlin/FloatArray // io.github.yuroyami.kiteplayer.ffmpeg/interleavedFloat|interleavedFloat@io.github.yuroyami.kiteplayer.spi.AudioBuffer(){}[0]
 final fun (io.github.yuroyami.kiteplayer.spi/SoftwareReadableFrame).io.github.yuroyami.kiteplayer.ffmpeg/encode(io.github.yuroyami.kiteplayer.ffmpeg/SnapshotFormat = ...): kotlin/ByteArray // io.github.yuroyami.kiteplayer.ffmpeg/encode|encode@io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame(io.github.yuroyami.kiteplayer.ffmpeg.SnapshotFormat){}[0]
+final fun (io.github.yuroyami.kiteplayer/MediaItem).io.github.yuroyami.kiteplayer.ffmpeg/withAudioFilter(io.github.yuroyami.kiteffmpeg.dsl/FilterChain): io.github.yuroyami.kiteplayer/MediaItem // io.github.yuroyami.kiteplayer.ffmpeg/withAudioFilter|withAudioFilter@io.github.yuroyami.kiteplayer.MediaItem(io.github.yuroyami.kiteffmpeg.dsl.FilterChain){}[0]
 final fun (io.github.yuroyami.kiteplayer/MediaItem).io.github.yuroyami.kiteplayer.ffmpeg/withVideoFilter(io.github.yuroyami.kiteffmpeg.dsl/FilterChain): io.github.yuroyami.kiteplayer/MediaItem // io.github.yuroyami.kiteplayer.ffmpeg/withVideoFilter|withVideoFilter@io.github.yuroyami.kiteplayer.MediaItem(io.github.yuroyami.kiteffmpeg.dsl.FilterChain){}[0]
 
 // Targets: [native]

@@ -233,8 +233,28 @@ val item = mediaItem("https://cdn.example.com/live/channel.ts") {
 `probe`, `corruptPackets`, `lowLatency` and the other demux settings say how the container opens,
 and they fill the item's `demux` field. Raw FFmpeg options still go in `openOptions`, but an option
 that a typed field also sets refuses the open with a typed error. `MediaItem` also carries
-`startPosition`, `externalSubtitles`, `externalAudio`, `linkedFiles`, `videoFilter` for an FFmpeg
-filter chain, and `formatHint` when a container needs naming.
+`startPosition`, `externalSubtitles`, `externalAudio`, `linkedFiles`, and `formatHint` when a
+container needs naming.
+
+## Filters for the picture and the sound
+
+FFmpeg can filter every decoded picture and every decoded sound buffer of an item. Build the chain
+with KiteFFmpeg's builders:
+
+```kotlin
+import io.github.yuroyami.kiteffmpeg.dsl.audioFilters
+import io.github.yuroyami.kiteffmpeg.dsl.videoFilters
+import io.github.yuroyami.kiteplayer.ffmpeg.withAudioFilter
+import io.github.yuroyami.kiteplayer.ffmpeg.withVideoFilter
+
+val smaller = item.withVideoFilter(videoFilters { scale(1280, 720) })
+val quieter = item.withAudioFilter(audioFilters { volume(0.5) })
+```
+
+A filter for the picture works on pictures in memory, so it turns hardware decoding off for the item,
+with a warning. The chain stays the same while the item plays. For a filter that the builders do not
+have, write `raw("hflip")` in the block. The web build has no filters, and an item with one fails to
+open there with a typed error.
 
 ## Audio beside the media
 

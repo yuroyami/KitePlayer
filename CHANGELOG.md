@@ -903,6 +903,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- Android plays 3.0, 4.0, 5.0, 6.1 and 7.0 sound in all its channels on an output that has them. It
+  was turned into stereo (#1140).
 - Android bit-perfect output picks the USB device that music plays on, and starts when a DAC is
   plugged in during playback (#1200).
 - Android passthrough: closing the player while the output opens no longer leaves the output taken,

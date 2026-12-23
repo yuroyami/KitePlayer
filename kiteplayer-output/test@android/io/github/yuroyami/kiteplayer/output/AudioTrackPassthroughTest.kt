@@ -295,7 +295,7 @@ class AudioTrackPassthroughTest {
     private class RouteProbe : AudioOutputProbe {
         var watcher: (() -> Unit)? = null
         override fun routeChannelCount(): Int? = 2
-        override fun spatializes(sampleRate: Int, channels: Int, content: AudioContent): Boolean = false
+        override fun spatializes(sampleRate: Int, channels: Int, channelMask: Int, content: AudioContent): Boolean = false
         override fun watch(onChange: () -> Unit): () -> Unit {
             watcher = onChange
             return { watcher = null }

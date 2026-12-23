@@ -46,7 +46,7 @@ class AudioTrackSpatialTest {
         var watcher: (() -> Unit)? = null
         var stopped = 0
         override fun routeChannelCount(): Int? = route
-        override fun spatializes(sampleRate: Int, channels: Int, content: AudioContent): Boolean {
+        override fun spatializes(sampleRate: Int, channels: Int, channelMask: Int, content: AudioContent): Boolean {
             asked += channels
             return spatial
         }
@@ -202,5 +202,58 @@ class AudioTrackSpatialTest {
         assertEquals(ChannelPlan(1, false), planOutputChannels(1, 2, yes))
         assertEquals(ChannelPlan(2, false), planOutputChannels(5, 2, yes))
         assertEquals(ChannelPlan(2, false), planOutputChannels(5, 8, yes))
+    }
+
+    /** The layouts FFmpeg gives, and the speakers of each as Android numbers them (#1140). */
+    private val layouts = listOf(
+        Triple(2, 0x3L, 0xC), // FL FR
+        Triple(3, 0x7L, 0x1C), // 3.0: FL FR FC
+        Triple(3, 0xBL, 0x2C), // 2.1: FL FR LFE
+        Triple(4, 0x107L, 0x41C), // 4.0: FL FR FC BC
+        Triple(4, 0x33L, 0xCC), // quad: FL FR BL BR
+        Triple(5, 0x37L, 0xDC), // 5.0: FL FR FC BL BR
+        Triple(6, 0x3FL, 0xFC), // 5.1
+        Triple(6, 0x60FL, 0x183C), // 5.1 side: FL FR FC LFE SL SR
+        Triple(7, 0x70FL, 0x1C3C), // 6.1: FL FR FC LFE BC SL SR
+        Triple(7, 0x637L, 0x18DC), // 7.0: FL FR FC BL BR SL SR
+        Triple(8, 0x63FL, 0x18FC), // 7.1
+    )
+
+    @Test
+    fun aReceiverGetsEveryLayoutOfTheSource() = runBlocking {
+        for ((channels, mask, platform) in layouts) {
+            assertEquals(platform, channelMaskFor(channels, mask), "the speakers of ${mask.toString(16)}")
+            val opened = mutableListOf<Int>()
+            val sink = sinkWith(FakeProbe(route = 8, spatial = false), opened)
+            val source = AudioFormat(48_000, channels, SampleFormat.F32, channelLayoutMask = mask)
+            val accepted = sink.open(source) { _, _, _ -> 0 }
+            assertEquals(listOf(channels), opened)
+            assertEquals(mask, accepted.channelLayoutMask, "the source's own layout, so nothing is mixed")
+            sink.close()
+        }
+        // No front pair, a left speaker without its right one, and a count the mask does not have.
+        for ((channels, mask) in listOf(3 to 0x34L, 3 to 0x13L, 5 to 0x3FL, 4 to 0x47L)) {
+            assertNull(platformMaskOf(channels, mask), mask.toString(16))
+        }
+        assertEquals(ChannelPlan(5, false), planOutputChannels(5, 6, { false }, 0x37L))
+        assertEquals(ChannelPlan(2, false), planOutputChannels(5, 2, { false }, 0x37L), "headphones still get the fold")
+        assertEquals(ChannelPlan(2, false), planOutputChannels(5, 6, { false }, null), "a source that names no layout")
+    }
+
+    @Test
+    fun aLayoutThePlatformRefusesOpensAsStereo() = runBlocking {
+        val tried = mutableListOf<Int>()
+        val sink = AudioTrackSink(
+            { accepted, _ ->
+                tried += accepted.channels
+                require(accepted.channels <= 2) { "no such mask" }
+                Driver()
+            },
+            Clock, HashMap(), FakeProbe(route = 8, spatial = false),
+        )
+        val accepted = sink.open(AudioFormat(48_000, 5, SampleFormat.F32, channelLayoutMask = 0x37L)) { _, _, _ -> 0 }
+        assertEquals(listOf(5, 2), tried)
+        assertEquals(2 to 0x3L, accepted.channels to accepted.channelLayoutMask)
+        sink.close()
     }
 }

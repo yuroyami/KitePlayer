@@ -2,16 +2,18 @@
 
 package io.github.yuroyami.kiteplayer
 
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 /**
  * The parts of the HLS interstitial contract past one asset at its start (#1010): an asset list, a
@@ -211,6 +213,59 @@ class InterstitialContractTest {
         assertTrue(harness.runUntil(2.seconds) { harness.core.position() > 3.seconds }, "the main content plays on")
         assertEquals(1, seen.started().size)
         assertEquals(InterstitialEnd.Finished, seen.ended().single().reason, "it played rather than failing")
+        harness.close()
+    }
+
+    private fun twoAds(scope: TestScope): CoreHarness {
+        val list = """{"ASSETS": [{"URI": "scripted://ad", "DURATION": 2.0}, {"URI": "scripted://ad2", "DURATION": 1.5}]}"""
+        val resolver = MediaIoResolver { uri -> if (uri == "https://cdn.test/ads.json") MediaIo.ofBytes(list.encodeToByteArray()).open() else null }
+        return harness(
+            scope,
+            range("X-ASSET-LIST" to "https://cdn.test/ads.json", "X-RESUME-OFFSET" to "0"),
+            PlayerConfig(network = NetworkConfig(ioResolver = resolver)),
+        )
+    }
+
+    /** The pause of an ad outlives a skip to the next one, as it outlives the way back to the film (#1232). */
+    @Test
+    fun aSkipWhilePausedLeavesTheNextAssetPaused() = runTest {
+        val harness = twoAds(this)
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the first asset plays")
+        harness.core.pause()
+        harness.run(100.milliseconds)
+        harness.core.skipInterstitial()
+        harness.run(300.milliseconds)
+        assertEquals(1, harness.core.interstitial.value?.assetIndex)
+        assertFalse(harness.core.snapshots.value.playRequested, "the skip pressed play")
+        assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+        harness.core.play()
+        assertTrue(harness.runUntil(4.seconds) { harness.core.interstitial.value == null }, "the second asset plays on")
+        harness.close()
+    }
+
+    /** A stop while an asset opens ends the break once, as stopped, and opens nothing more (#1232). */
+    @Test
+    fun aStopDuringTheOpenOfAnAssetEndsTheBreakOnce() = runTest {
+        val harness = twoAds(this)
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the first asset plays")
+        harness.core.pause()
+        harness.run(100.milliseconds)
+        harness.backend.openDelay = 500.milliseconds
+        val skip = launch { runCatching { harness.core.skipInterstitial() } }
+        harness.run(200.milliseconds)
+        val opens = harness.backend.openCalls
+        harness.core.stop()
+        harness.run(3.seconds)
+        skip.join()
+        assertEquals(listOf(InterstitialEnd.Skipped, InterstitialEnd.Stopped), seen.ended().map { it.reason })
+        assertEquals(opens, harness.backend.openCalls, "the stop opened something")
+        assertEquals(PlaybackStatus.Idle, harness.core.snapshots.value.status)
+        assertNull(harness.core.interstitial.value)
         harness.close()
     }
 }

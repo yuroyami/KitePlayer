@@ -12918,10 +12918,12 @@ internal class PlaybackCore(
         val asset = playing.assets[index]
         // The open would end the asset before as stopped; this one ends it as the list goes on.
         detour = null
+        // A player paused in the break stays paused through the assets that follow (#1232).
+        val wasPlaying = playRequested
         var refused: PlaybackError? = null
         keepingInterstitialRecord {
             openQuietly = true
-            openCarriesPlay = true
+            openCarriesPlay = wasPlaying
             try {
                 runOpen(CoreCommand.Open(assetItem(asset, playing.mainItem), CompletableDeferred())) { error ->
                     refused = error
@@ -12932,6 +12934,7 @@ internal class PlaybackCore(
                 openCarriesPlay = false
             }
         }
+        playRequested = wasPlaying
         // The item stays the one the caller opened.
         media = playing.mainItem
         val opened = session
@@ -12941,6 +12944,12 @@ internal class PlaybackCore(
         heldPositionMicros.value = playing.heldItemUs
         snapshotDirty = true
         emitEvent(PlayerEvent.InterstitialStarted(playing.playback))
+        if (refused == null && opened == null) {
+            // Nothing refused the asset: a stop or a close came first, and it is next in the
+            // mailbox. The break ends here once, and nothing more opens (#1232).
+            interstitialStopped()
+            return
+        }
         if (refused != null || opened == null) {
             io.github.yuroyami.kiteplayer.KiteLog.log(
                 "kiteplayer",
@@ -12950,7 +12959,6 @@ internal class PlaybackCore(
             return
         }
         interstitialState.value = playing.playback
-        playRequested = true
     }
 
     /** How long the asset that plays has played, as far as the playout limit lets it count. */
@@ -12987,7 +12995,7 @@ internal class PlaybackCore(
         // A post-roll leaves the main content at its end, which it reaches again at once.
         val targetUs = if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L) else atItemUs
         timedResumeUs = targetUs
-        val wasPlaying = playRequested || status == PlaybackStatus.Ended || status == PlaybackStatus.Failed
+        val wasPlaying = playRequested
         keepingInterstitialRecord {
             openCarriesPlay = wasPlaying
             try {

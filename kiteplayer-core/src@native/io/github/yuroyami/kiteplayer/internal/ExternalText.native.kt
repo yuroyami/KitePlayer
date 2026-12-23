@@ -2,10 +2,11 @@
 
 package io.github.yuroyami.kiteplayer.internal
 
+import kotlinx.cinterop.CPointer
 import platform.posix.EOF
+import platform.posix.FILE
 import platform.posix.fclose
 import platform.posix.fgetc
-import platform.posix.fopen
 
 internal actual fun readExternalFile(path: String, limit: Int): ExternalFile {
     // fgetc and nothing else, deliberately. fseek, ftell and fread all speak platform-width
@@ -14,7 +15,7 @@ internal actual fun readExternalFile(path: String, limit: Int): ExternalFile {
     // width-varying signatures there. fgetc returns Int on every libc that exists, so the
     // portable spelling is a byte loop into a growing buffer. A subtitle file is small text and
     // is read once per selection; this is not a hot path.
-    val file = fopen(path, "rb") ?: return ExternalFile.Unreadable
+    val file = openForReading(path) ?: return ExternalFile.Unreadable
     try {
         var buffer = ByteArray(minOf(INITIAL_CAPACITY, limit))
         var length = 0
@@ -43,3 +44,6 @@ internal actual fun playerSystemDescription(): String =
 
 /** The version of the system this runs on. */
 internal expect fun nativeSystemVersion(): String
+
+/** [path] opened for reading as bytes, or null when that fails. Windows needs a call of its own (#1307). */
+internal expect fun openForReading(path: String): CPointer<FILE>?

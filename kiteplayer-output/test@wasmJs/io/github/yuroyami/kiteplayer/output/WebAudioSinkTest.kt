@@ -342,6 +342,45 @@ class WebAudioSinkTest {
         sink.close()
     }
 
+    /** A device with nothing to play is suspended after a while, once, and a start wakes it (#1221). */
+    @Test
+    fun anIdleDeviceIsSuspended() = runTest {
+        val device = FakeDevice()
+        val sink = newSink(device)
+        sink.open(request, PatternCallback())
+        sink.start()
+        runCurrent()
+        // A seek stops and starts within moments, which suspends nothing.
+        sink.stop()
+        advanceTimeBy(200)
+        sink.start()
+        advanceTimeBy(5_000)
+        assertEquals(0, device.suspends, "the device plays")
+
+        device.queued = 0
+        sink.drain()
+        advanceTimeBy(1_000)
+        assertEquals(0, device.suspends)
+        advanceTimeBy(5_000)
+        assertEquals(1, device.suspends, "the item ended")
+        sink.close()
+    }
+
+    /** The last block is heard only after the delay of the output, so a drain waits for it (#1221). */
+    @Test
+    fun drainWaitsForTheOutputDelay() = runTest {
+        val device = FakeDevice(latencySeconds = 0.2)
+        val sink = newSink(device)
+        sink.open(request, PatternCallback())
+        sink.start()
+        runCurrent()
+        device.queued = 0
+        val from = testScheduler.currentTime
+        sink.drain()
+        assertEquals(200L, testScheduler.currentTime - from)
+        sink.close()
+    }
+
     /** A closed sink does not open again, as the Android and desktop sinks refuse it (#693). */
     @Test
     fun aClosedSinkRefusesToOpenAgain() = runTest {

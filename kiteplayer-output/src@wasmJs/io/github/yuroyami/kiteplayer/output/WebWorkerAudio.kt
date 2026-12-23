@@ -112,6 +112,9 @@ public fun workerOutputBackend(
  */
 internal class WorkletPort(port: JsAny, channels: Int) {
     val state: JsAny = webPortSetup(port, channels, WEB_BLOCK_FRAMES)
+
+    /** The device that last asked the page to play. */
+    var player: WorkletPortDevice? = null
 }
 
 /** A [WebAudioDevice] over the page's worklet, through [port]. Closing it leaves the port to the backend. */
@@ -144,9 +147,17 @@ internal class WorkletPortDevice(
 
     override fun endOfMedia(): Unit = webPortEnd(port.state)
 
-    override suspend fun resume(): Unit = control(true)
+    override suspend fun resume() {
+        port.player = this
+        control(true)
+    }
 
-    override suspend fun suspendPlayback(): Unit = control(false)
+    /** Only for the sink that plays: the sink of an item that ended does not stop the next one's (#1221). */
+    override suspend fun suspendPlayback() {
+        if (port.player === this) control(false)
+    }
+
+    override val outlivesSink: Boolean get() = true
 
     override fun close(): Unit = webPortFlush(port.state)
 }
@@ -163,7 +174,8 @@ internal class WorkletPortDevice(
         return Promise.resolve(null);
       }
       let ctx;
-      try { ctx = new Ctor(); } catch (e) { return Promise.resolve(null); }
+      // 'playback' asks for the buffer of the lowest power, not of the lowest delay (#1221).
+      try { ctx = new Ctor({ latencyHint: 'playback' }); } catch (e) { return Promise.resolve(null); }
       if (!ctx.audioWorklet) { try { ctx.close(); } catch (e) {} return Promise.resolve(null); }
       const max = ctx.destination.maxChannelCount || 2;
       const channels = Math.max(1, Math.min(wanted, max));

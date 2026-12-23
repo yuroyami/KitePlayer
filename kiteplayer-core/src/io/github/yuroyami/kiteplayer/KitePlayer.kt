@@ -1392,8 +1392,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * With [withSubtitles], the result also carries [CapturedFrame.overlay]: whatever text was on
      * screen, laid out for the FRAME's own size rather than for the display's. A screenshot of a
      * subtitled film without its subtitles is half a screenshot, and one carrying text laid out
-     * for a screen of a different shape is worse than either. Null there means nothing was showing
-     * or this build has no platform rasterizer; the pixels are unaffected either way, so a caller
+     * for a screen of a different shape is worse than either. A styled ASS track is drawn by the
+     * typesetter, as on the screen. Null there means nothing was showing
+     * or this build has nothing to draw it with; the pixels are unaffected either way, so a caller
      * composites when it wants them burned in.
      *
      * @throws IllegalStateException when nothing is open, when the media has ended (seek first), and

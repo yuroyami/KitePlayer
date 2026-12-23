@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- A screenshot with subtitles carries the lines of a styled ASS track as they look on the screen,
+  where it drew them in a plain style (#1349).
 - A new subtitle style reaches the second track at once when it shows beside a styled ASS track,
   also while paused (#1346).
 - An ASS track without its header, which some tools drop from a Matroska file, shows its lines with

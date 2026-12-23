@@ -89,7 +89,9 @@ public fun fileSegmentStore(
  * never evicts, or null where [fileSegmentStore] would answer null, as on the web, which has no
  * durable file store. A worker asks [openFileStore] instead, which says whether to try again. It holds what the app downloaded until the app removes it with
  * [KiteDownloads.remove], so give it a directory the system does not clear, unlike a cache
- * directory. This call lists that directory and reads none of its files, and a download is read
+ * directory. Keep that directory out of the backups of the system too: on Android use
+ * `noBackupFilesDir`, and on Apple platforms set `isExcludedFromBackup` on it (#1289). The guide in
+ * `docs/offline-downloads.md` shows both. This call lists that directory and reads none of its files, and a download is read
  * when it is first used. [namespace] and [privateToOneAccount] mean what they mean on [SegmentStore].
  */
 public fun fileDownloadStore(

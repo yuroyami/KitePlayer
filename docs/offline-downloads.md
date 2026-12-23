@@ -6,7 +6,8 @@ presentation, or a plain media file such as an MP4 or an MP3, so it can play lat
 
 ```kotlin
 // Once for the whole app, such as in the Application class.
-val downloads = fileDownloadStore("$filesDir/downloads") ?: return // null on the web
+// noBackupFilesDir, because Android backs up filesDir and stops at 25 MB for the whole app.
+val downloads = fileDownloadStore("${context.noBackupFilesDir}/downloads") ?: return // null on the web
 val lesson = MediaItem("https://school.example/lessons/week-2.m3u8")
 
 KiteDownloads.download(lesson, DownloadSelection(maxVideoHeight = 720, audioLanguages = listOf("en")), downloads)
@@ -82,7 +83,21 @@ that was downloaded with one token plays offline with a new one, or with none.
 ## The store
 
 `fileDownloadStore` never evicts, unlike the playback cache of [segment-cache.md](segment-cache.md).
-Give it a directory the system does not clear. A player can use both at once: set
+Give it a directory that the system does not clear and that no backup reads:
+
+- **Android.** Use `context.noBackupFilesDir`. Auto Backup copies `filesDir` to the cloud, and an app
+  with more than 25 MB there gets no backup at all, so one film would cost the user their settings.
+- **Apple platforms.** Use a folder in Application Support, and set `isExcludedFromBackup` on its URL
+  once the store has made it, because the app can download the files again:
+
+```swift
+var folder = URL(fileURLWithPath: directory)
+var values = URLResourceValues()
+values.isExcludedFromBackup = true
+try folder.setResourceValues(values)
+```
+
+A player can use both at once: set
 `NetworkConfig.segmentStore` to the cache and `NetworkConfig.downloadStore` to the downloads.
 
 ## Offline playback

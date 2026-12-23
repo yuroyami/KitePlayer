@@ -107,6 +107,15 @@ class LibraryBrowserTest {
         browser.close()
     }
 
+    /** The app cancelled its own request, at sign out for example, and the car must not wait for ever (#1469). */
+    @Test
+    fun aRequestTheAppCancelledIsAFailedLoad() = runTest {
+        val gone = CompletableDeferred<LibraryLoad>().apply { cancel() }
+        val browser = browser(Scripted(children = { gone.await() }))
+        assertIs<LibraryLoad.Failed>(browser.children("root", LibraryRequest()))
+        browser.close()
+    }
+
     @Test
     fun aNewerLoadOfTheSameScreenCancelsTheOlder() = runTest {
         var calls = 0

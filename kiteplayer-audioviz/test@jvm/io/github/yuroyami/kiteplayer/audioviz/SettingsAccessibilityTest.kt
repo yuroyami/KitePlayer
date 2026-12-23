@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import io.github.yuroyami.kiteplayer.audioviz.viz.PostSwitches
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,5 +56,28 @@ class SettingsAccessibilityTest {
         } finally {
             scene.close()
         }
+    }
+
+    /** A finger gets 48 dp of every control, whatever is drawn inside it (#1322). */
+    @Test
+    fun everyControlIsLargeEnoughForAFinger() {
+        val state = AudioVizState(clock = { VizClockReading(0L) })
+        val roles = HashSet<Role>()
+        for (drawing in state.catalogue) {
+            state.drawing = drawing
+            state.switches = PostSwitches(bloom = false)
+            val scene = ImageComposeScene(480, 6000, Density(1f), content = { AudioVizSettings(state) })
+            try {
+                scene.render(0L).close()
+                for (node in nodes(scene)) {
+                    val role = node.config.getOrNull(SemanticsProperties.Role) ?: continue
+                    roles += role
+                    assertTrue(node.size.height >= 48 && node.size.width >= 48, "${drawing.name}: a $role is ${node.size} on a screen of 1 px per dp")
+                }
+            } finally {
+                scene.close()
+            }
+        }
+        assertTrue(roles.containsAll(setOf(Role.Button, Role.Checkbox, Role.RadioButton)), "only $roles were measured")
     }
 }

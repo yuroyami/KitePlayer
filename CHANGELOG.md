@@ -1142,6 +1142,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- Every button, switch, option and colour in the visualiser's settings is at least 48 dp large for a
+  finger (#1322).
 - A phone that turns keeps the drawing, the palette and the settings that the viewer chose for the
   visualiser (#1460).
 - A second change of the visualiser's background inside a running one no longer jumps, the loudness

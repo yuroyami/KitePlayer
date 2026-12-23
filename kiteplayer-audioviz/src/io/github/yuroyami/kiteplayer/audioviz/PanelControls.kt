@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,6 +61,9 @@ internal object PanelColors {
 private val Rounded = RoundedCornerShape(6.dp)
 private val ThumbRadius = 6.dp
 
+/** The least width and height a finger gets, whatever is drawn inside it (#1322). */
+internal val TouchSize = 48.dp
+
 @Composable
 internal fun Heading(text: String, modifier: Modifier = Modifier) {
     BasicText(
@@ -76,12 +80,13 @@ internal fun Note(text: String, modifier: Modifier = Modifier, color: Color = Pa
 
 @Composable
 internal fun PanelButton(label: String, onClick: () -> Unit) {
-    BasicText(
-        label,
-        Modifier.clip(Rounded).background(PanelColors.Raised).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        style = TextStyle(color = PanelColors.Bright, fontSize = 12.sp),
-    )
+    Box(Modifier.clickable(role = Role.Button, onClick = onClick).sizeIn(TouchSize, TouchSize), Alignment.Center) {
+        BasicText(
+            label,
+            Modifier.clip(Rounded).background(PanelColors.Raised).padding(horizontal = 12.dp, vertical = 6.dp),
+            style = TextStyle(color = PanelColors.Bright, fontSize = 12.sp),
+        )
+    }
 }
 
 /** A box that is ticked or not, with its label. The whole row toggles. */
@@ -90,7 +95,7 @@ internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.clip(Rounded).toggleable(value = on, role = Role.Checkbox, onValueChange = onChange)
-            .padding(vertical = 3.dp),
+            .sizeIn(TouchSize, TouchSize),
     ) {
         Canvas(Modifier.size(16.dp)) {
             drawRoundRect(if (on) PanelColors.Bright else PanelColors.Raised, cornerRadius = CornerRadius(3.dp.toPx()))
@@ -111,13 +116,19 @@ internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
 /** A small button for one option of a choice, filled when it is the chosen one. */
 @Composable
 internal fun Chip(label: String, chosen: Boolean, onPick: () -> Unit) {
-    BasicText(
-        label,
-        Modifier.clip(RoundedCornerShape(4.dp)).background(if (chosen) PanelColors.Bright else PanelColors.Raised)
-            .selectable(selected = chosen, role = Role.RadioButton, onClick = onPick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        style = TextStyle(color = if (chosen) PanelColors.Dark else PanelColors.Bright, fontSize = 12.sp),
-    )
+    Box(
+        Modifier.selectable(selected = chosen, role = Role.RadioButton, onClick = onPick)
+            .sizeIn(TouchSize, TouchSize),
+        Alignment.Center,
+    ) {
+        BasicText(
+            label,
+            Modifier.clip(RoundedCornerShape(4.dp))
+                .background(if (chosen) PanelColors.Bright else PanelColors.Raised)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            style = TextStyle(color = if (chosen) PanelColors.Dark else PanelColors.Bright, fontSize = 12.sp),
+        )
+    }
 }
 
 /**
@@ -135,7 +146,7 @@ internal fun Slider(label: String, value: Float, range: ClosedFloatingPointRange
         Modifier
             .fillMaxWidth()
             // A touch target of 48 dp, the line drawn at its middle (#959).
-            .height(48.dp)
+            .height(TouchSize)
             // A keyboard or a television remote reaches it, and the left and right keys move it a
             // twentieth of its range (#959).
             .onKeyEvent { event ->

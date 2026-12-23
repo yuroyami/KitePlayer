@@ -2,21 +2,31 @@ package io.github.yuroyami.kiteplayer.srt
 
 import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
+import javax.crypto.Mac
 import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-// The passphrase is ASCII in practice. PBEKeySpec takes characters, and an ASCII character
-// encodes to the same byte under every provider.
+// PBKDF2 of RFC 8018 over the bytes themselves. The platform's own PBKDF2 takes characters and encodes
+// them again, so a passphrase with a letter outside ASCII gave another key than SRT's (#1484).
 internal actual fun pbkdf2HmacSha1(password: ByteArray, salt: ByteArray, iterations: Int, keyLength: Int): ByteArray {
-    val chars = CharArray(password.size) { (password[it].toInt() and 0xFF).toChar() }
-    val spec = PBEKeySpec(chars, salt, iterations, keyLength * 8)
-    return try {
-        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded
-    } finally {
-        spec.clearPassword()
+    val mac = Mac.getInstance("HmacSHA1").apply { init(SecretKeySpec(password, "HmacSHA1")) }
+    val key = ByteArray(keyLength)
+    var filled = 0
+    var block = 1
+    while (filled < keyLength) {
+        mac.update(salt)
+        var turn = mac.doFinal(byteArrayOf((block ushr 24).toByte(), (block ushr 16).toByte(), (block ushr 8).toByte(), block.toByte()))
+        val sum = turn.copyOf()
+        repeat(iterations - 1) {
+            turn = mac.doFinal(turn)
+            for (i in sum.indices) sum[i] = (sum[i].toInt() xor turn[i].toInt()).toByte()
+        }
+        val count = minOf(sum.size, keyLength - filled)
+        sum.copyInto(key, filled, 0, count)
+        filled += count
+        block++
     }
+    return key
 }
 
 // RFC 3394 over single AES blocks. Android has no "AESWrap" cipher in every release, and ECB

@@ -23,6 +23,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -156,8 +157,13 @@ class SrtInteropTest {
                 assertTrue(video >= 60 && audio >= 60, report)
                 assertTrue(relay.dropped >= 5, report)
                 assertTrue(stats.recovered >= 5, report)
-                assertEquals(0, stats.skipped, report)
-                assertEquals(0, stats.undecryptable, report)
+                assertEquals(0L, stats.skipped, report)
+                assertEquals(0L, stats.undecryptable, report)
+                // What an app reads through the player's statistics (#1372).
+                val transport = reader!!.transportStats()
+                assertTrue(transport.lostPackets >= 5 && transport.recoveredPackets >= 5, transport.toString())
+                assertTrue(transport.receivedPackets > transport.lostPackets, transport.toString())
+                assertTrue(transport.latency >= 120.milliseconds, transport.toString())
             } finally {
                 watchdog?.cancel()
                 session?.close()

@@ -17605,6 +17605,7 @@ internal class PlaybackCore(
                 masterClock = masterClockKind(session),
                 lostFrames = session?.renderer?.lostFrames,
             )
+                transport = session?.networkIo?.transportStats(),
         }
     }
 

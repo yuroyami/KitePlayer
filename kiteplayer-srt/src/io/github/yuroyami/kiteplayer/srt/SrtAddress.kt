@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.srt
 
+import io.github.yuroyami.kiteplayer.uri.FileUri
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
@@ -97,26 +98,6 @@ internal class SrtAddress(
                     percentDecode(pair.substring(0, equals)).lowercase() to percentDecode(pair.substring(equals + 1))
             }
 
-        /** Decodes `%XX` escapes as UTF-8 bytes. A `+` stays a `+`, because a passphrase may hold one. */
-        private fun percentDecode(text: String): String {
-            if ('%' !in text) return text
-            val source = text.encodeToByteArray()
-            val out = ByteArray(source.size)
-            var count = 0
-            var i = 0
-            while (i < source.size) {
-                val byte = source[i]
-                if (byte == '%'.code.toByte()) {
-                    val value = if (i + 2 < source.size) source.decodeToString(i + 1, i + 3).toIntOrNull(16) else null
-                    requireNotNull(value) { "A bad escape in an srt address near position $i" }
-                    out[count++] = value.toByte()
-                    i += 3
-                } else {
-                    out[count++] = byte
-                    i++
-                }
-            }
-            return out.decodeToString(0, count)
-        }
+        private fun percentDecode(text: String): String = FileUri.percentDecoded(text, strict = true)
     }
 }

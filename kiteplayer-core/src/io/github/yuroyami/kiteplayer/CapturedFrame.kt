@@ -100,6 +100,12 @@ public class CapturedFrame internal constructor(
     /** What the engine sampled beside the copy, read once by the capture that asked (#73). Not part of the picture. */
     internal var moment: Any? = null
 
+    /** The same picture for another caller, with planes of its own. */
+    internal fun again(): CapturedFrame = CapturedFrame(
+        pts, size, pixelFormat, colorSpace, rotationDegrees, mirrored, generation, strides, heights,
+        Array(planes.size) { planes[it].copyOf() }, overlay, crop,
+    )
+
     internal companion object {
         /**
          * Copies [frame]'s planes, or refuses typed when the frame keeps its pixels somewhere a

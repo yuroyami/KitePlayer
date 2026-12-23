@@ -61,4 +61,37 @@ class CaptureNeverWaitsTest {
         assertTrue(kotlin.math.abs(harness.core.position().inWholeMicroseconds - 40_000_000) < 100_000, "the player is at ${harness.core.position()}")
         harness.close()
     }
+
+    /** A song's cover is its only picture, and it is on screen already (#1192). */
+    @Test
+    fun aCaptureOfACoverAnswersAtOnce() = runTest {
+        for (playing in listOf(true, false)) {
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000, videoIsCoverArt = true, videoEndUs = 40_000))
+            harness.openWithRenderer()
+            harness.core.play()
+            harness.run(2.seconds)
+            if (!playing) harness.core.pause()
+            harness.run(100.milliseconds)
+            repeat(2) {
+                val capture = async(start = CoroutineStart.UNDISPATCHED) { harness.core.captureFrame() }
+                harness.run(1.seconds)
+                assertTrue(capture.isCompleted, "playing $playing, capture $it still waits")
+                capture.await()
+            }
+            harness.close()
+        }
+    }
+
+    @Test
+    fun aCaptureAfterTheLastPictureIsRefusedInTime() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000, videoEndUs = 2_000_000))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(4.seconds)
+        val capture = async(start = CoroutineStart.UNDISPATCHED) { runCatching { harness.core.captureFrame() } }
+        harness.run(1.seconds)
+        assertTrue(capture.isCompleted, "the capture waits for a picture that never comes")
+        assertTrue(capture.await().exceptionOrNull() is IllegalStateException)
+        harness.close()
+    }
 }

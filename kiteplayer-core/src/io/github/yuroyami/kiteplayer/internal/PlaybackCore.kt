@@ -575,6 +575,7 @@ internal class PlaybackCore(
     private suspend fun readSubtitleBytes(
         source: SubtitleSource,
         parent: MediaItem?,
+        limit: FileLimit = SUBTITLE_LIMIT,
     ): SubtitleBytes {
         // The stall limit starts before the reader exists, so a factory or a resolver that never
         // answers is bounded as a silent read is (#412).
@@ -1850,6 +1851,7 @@ internal class PlaybackCore(
         Handler("handleBuffering") { handleBuffering() },
         Handler("handleSubtitles") { handleSubtitles() },
         Handler("handleEof") { handleEof() },
+        Handler("handleCapture") { handleCapture() },
         Handler("handleLoop") { handleLoop() },
         Handler("handleExternalClock") { handleExternalClock() },
         Handler("handleLiveDelay") { handleLiveDelay() },
@@ -2502,7 +2504,7 @@ internal class PlaybackCore(
     /** The items of the one list at [uri], its own server's entries carrying [headers]. */
     private suspend fun readPlaylistItems(uri: String, headers: Map<String, String>): List<MediaItem> {
         val parent = MediaItem(uri, headers = headers)
-        val bytes = when (val read = readSubtitleBytes(SubtitleSource(uri = uri), parent)) {
+        val bytes = when (val read = readSubtitleBytes(SubtitleSource(uri = uri), parent, PLAYLIST_LIMIT)) {
             is SubtitleBytes.Read -> read.bytes
             is SubtitleBytes.Refused -> throw PlaybackException(
                 PlaybackError.SourceUnavailable(uri, cause = null, detail = "the playlist could not be read: ${read.reason}"),
@@ -4845,6 +4847,7 @@ internal class PlaybackCore(
             // Seed the schedule with the display the renderer already knows, before first frame.
             videoPlayback?.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             videoPlayback?.sampleCaptureMoment = ::captureMomentNow
+            videoPlayback?.keepsShownStill = videoStream.isCoverArt
             if (videoPlayback != null) {
                 rollback += { videoPlayback.close() }
                 // Pre-start, so it applies immediately; the scheduler for this playback does not
@@ -6521,6 +6524,7 @@ internal class PlaybackCore(
         ).also { created ->
             created.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             created.sampleCaptureMoment = ::captureMomentNow
+            created.keepsShownStill = stream.isCoverArt
             created.speed = effectiveSpeed
         }
         // The lanes are parked, so the frames of the picture before can go, and the schedule starts
@@ -10154,6 +10158,9 @@ internal class PlaybackCore(
         session.audio?.anchorClock()
         session.audio?.pause()
         session.furthestPositionUs = maxOf(session.furthestPositionUs, currentPosition().micros)
+        session.video?.captureRequest?.getAndSet(null)?.completeExceptionally(
+            IllegalStateException("the media ended before another picture came to capture; seek first"),
+        )
         // An asset's end is not the item's, and the item's own waits for its post-roll (#1010).
         if (detour == null && !postRollAhead()) emitEvent(PlayerEvent.Ended)
         setStatus(PlaybackStatus.Ended)
@@ -13791,6 +13798,7 @@ internal class PlaybackCore(
                 reply.complete(shown)
             }
             else -> {
+                captureArmedNanos = clock.nanos()
                 video.captureRequest.getAndSet(reply)?.completeExceptionally(
                     IllegalStateException("superseded by a newer captureFrame"),
                 )
@@ -13801,6 +13809,30 @@ internal class PlaybackCore(
             }
         }
     }
+
+    /** When the capture that waits was asked for. */
+    private var captureArmedNanos = 0L
+
+    /**
+     * Refuses a capture that waits for a picture when none is on its way (#1192): the picture of the
+     * item is over while its sound goes on. A picture that is only late has its packets here already.
+     */
+    private fun handleCapture() {
+        val active = session ?: return
+        val video = active.video ?: return
+        if (video.captureRequest.value == null || pendingSeek != null || seekPhase != SeekPhase.Idle) return
+        if (status != PlaybackStatus.Playing) return
+        val waited = clock.nanos() - captureArmedNanos
+        if (waited < CAPTURE_GRACE.inWholeNanoseconds) return wakeIn((CAPTURE_GRACE.inWholeNanoseconds - waited).nanoseconds)
+        if ((active.videoQueue?.count ?: 0) > 0 || active.videoInFlight.value > 0 || video.queuedFrames > 0) return wakeIn(WORKER_POLL)
+        video.captureRequest.getAndSet(null)?.completeExceptionally(
+            IllegalStateException("no further picture comes at this position, so there is none to capture; seek first"),
+        )
+    }
+
+    private fun captureCutsRecording() = IllegalStateException(
+        "a paused capture reads the picture on screen again, which would end the recording that runs; stop it or play first",
+    )
 
     /**
      * The queue index one step away in PLAY order, or null when there is no such item.
@@ -19195,6 +19227,13 @@ internal class PlaybackCore(
          * with a film, from being pulled whole into memory before anything notices.
          */
         const val MAX_SUBTITLE_BYTES: Int = 16 * 1024 * 1024
+        private val SUBTITLE_LIMIT = FileLimit(MAX_SUBTITLE_BYTES, "subtitle file")
+
+        /** How long a capture waits for a picture whose packets have not come (#1192). */
+        private val CAPTURE_GRACE = 500.milliseconds
+
+        /** A list with the whole catalogue of a television provider is longer than any subtitle (#1254). */
+        private val PLAYLIST_LIMIT = FileLimit(32 * 1024 * 1024, "playlist")
         const val NO_SUCH_FILE = "the file could not be read"
 
         /** Read in blocks rather than one call, because a reader may answer short. */

@@ -18,7 +18,8 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
  */
 internal val CueLayout.usesImplicitBottomStack: Boolean
     // A cue in a TTML region is placed by its region and stands in no stack (#492).
-    get() = positionY == null && region == null &&
+    // A WebVTT line number other than the last row counts rows of its own (#1488).
+    get() = positionY == null && region == null && (lineNumber == null || lineNumber == -1) &&
         (
             alignment == CueAlignment.BottomLeft ||
                 alignment == CueAlignment.BottomCenter ||

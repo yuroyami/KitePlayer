@@ -93,10 +93,58 @@ class WebVttCueSettingsTest {
         assertEquals(CueAlignment.BottomCenter, parse("align:middle").layout.alignment)
     }
 
+    /** The first row is 0 and the last is -1, and a number is never a fraction of the picture (#1488). */
+    @Test
+    fun `a line number counts rows from the top or from the bottom`() {
+        for ((settings, alignment, number) in listOf(
+            Triple("line:0", CueAlignment.TopCenter, 0),
+            Triple("line:5", CueAlignment.TopCenter, 5),
+            Triple("line:-1", CueAlignment.BottomCenter, -1),
+            Triple("line:-3 align:left", CueAlignment.BottomLeft, -3),
+        )) {
+            val layout = parse(settings).layout
+            assertEquals(alignment, layout.alignment, settings)
+            assertEquals(number, layout.lineNumber, settings)
+            assertNull(layout.positionY, settings)
+        }
+        assertNull(parse("line:10%").layout.lineNumber)
+        val inContainer = WebVttParser.trackParser("WEBVTT").parseCue("x", 0, 1_000_000, "line:0")
+        assertEquals(CueAlignment.TopCenter, inContainer?.layout?.alignment)
+    }
+
+    @Test
+    fun `a position can name the edge of the box it holds`() {
+        // Centred text in a box that starts a tenth of the way across and reaches the right edge.
+        val fromLeft = parse("position:10%,line-left").layout
+        assertNull(fromLeft.positionX)
+        assertEquals(0.1f, fromLeft.marginLeft, TOLERANCE)
+        assertEquals(0f, fromLeft.marginRight, TOLERANCE)
+
+        val fromRight = parse("position:60%,line-right align:left size:40%").layout
+        assertEquals(0.2f, fromRight.marginLeft, TOLERANCE)
+        assertEquals(0.4f, fromRight.marginRight, TOLERANCE)
+
+        val centred = parse("position:25%,center align:left").layout
+        assertEquals(0f, centred.marginLeft, TOLERANCE)
+        assertEquals(0.5f, centred.marginRight, TOLERANCE)
+    }
+
+    @Test
+    fun `the start of right to left text is its right side`() {
+        assertEquals(CueAlignment.BottomRight, parse("align:start", "\u05E9\u05DC\u05D5\u05DD").layout.alignment)
+        assertEquals(CueAlignment.BottomLeft, parse("align:end", "- \u0645\u0631\u062D\u0628\u0627").layout.alignment)
+        assertEquals(CueAlignment.BottomLeft, parse("align:left", "\u05E9\u05DC\u05D5\u05DD").layout.alignment)
+    }
+
+    @Test
+    fun `a vertical cue keeps the default place`() {
+        assertEquals(CueLayout(), parse("vertical:rl line:10% position:20% align:start").layout)
+    }
+
     @Test
     fun `a line given as a row number is not read as a fraction`() {
-        // A line number counts text rows and means nothing until the text is measured, so turning
-        // it into a fraction of the picture would put the cue somewhere nobody asked for.
+        // A line number counts text rows, so turning it into a fraction of the picture would put the
+        // cue somewhere nobody asked for.
         assertNull(parse("line:5").layout.positionY)
     }
 

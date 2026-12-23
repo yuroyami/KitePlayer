@@ -132,7 +132,7 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
         val pixels = ByteArray(packed.length) { packed[it].code.toByte() }
 
         // Shared by every rasterizer, so a cue lands in the same place on every platform.
-        val origin = cueOrigin(layoutSpec, viewportWidth, viewportHeight, width, height, position, stackedBottom)
+        val origin = cueOrigin(layoutSpec, viewportWidth, viewportHeight, width, height, position, stackedBottom, metrics.rowHeight(firstStyle))
         return OverlayImage(
             x = origin.x - shadow.origin - boxPad + cropLeft,
             y = origin.y - shadow.origin - boxPad,

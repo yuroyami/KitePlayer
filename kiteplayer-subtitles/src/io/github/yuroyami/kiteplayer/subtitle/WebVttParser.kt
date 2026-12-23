@@ -14,9 +14,9 @@ package io.github.yuroyami.kiteplayer.subtitle
  * - The millisecond separator is a full stop and hours are optional, which the shared timestamp
  *   grammar already accepts.
  * - A cue's identifier (the line before its timing line) is kept only for `::cue(#id)` rules.
- * - Cue settings after the timing (`position:`, `line:`, `align:`) are read for the one thing
- *   the text path draws today, the horizontal alignment; the rest is recorded nowhere rather
- *   than misdrawn.
+ * - The cue settings `line:`, `position:`, `size:` and `align:` after the timing place the cue, a
+ *   `line:` as a percentage or as a row number. `region:` and `vertical:` are not read, and a
+ *   vertical cue keeps the default place, because its other settings count along another axis.
  * - Inline `<b>`, `<i>`, `<u>`, `<c>` classes, `<v Speaker>` voices, `<lang>` and `<ruby>`: bold,
  *   italic and underline map to styles, the standard's colour classes such as `<c.yellow>` and
  *   `<c.bg_blue>` colour the text and its background, and the file's rules style classes and
@@ -79,7 +79,7 @@ public object WebVttParser {
                     startMicros = timing.start,
                     endMicros = timing.end,
                     spans = spans,
-                    layout = timing.layout,
+                    layout = layoutOf(timing.settings, spans.joinToString("") { it.text }),
                 )
             }
         }
@@ -114,7 +114,7 @@ public object WebVttParser {
         return WebVttTrackParser(sheet)
     }
 
-    private class Timing(val start: Long, val end: Long, val layout: CueLayout)
+    private class Timing(val start: Long, val end: Long, val settings: String)
 
     private fun parseTiming(line: String): Timing? {
         val match = findTiming(line, allowComma = false) ?: return null
@@ -123,57 +123,89 @@ public object WebVttParser {
         return Timing(
             start = start,
             end = if (end > start) end else start,
-            layout = layoutOf(line.substring(match.endIndex)),
+            settings = line.substring(match.endIndex),
         )
     }
 
     /**
-     * Where a cue with [settings], the text after its times such as `align:start line:10%`, sits on
-     * the picture. A file cue and a container cue, whose settings come beside the packet, share it.
+     * Where a cue of [text] with [settings], what follows its times such as `align:start line:10%`,
+     * sits on the picture. A file cue and a container cue, whose settings come beside the packet,
+     * share it.
      */
-    internal fun layoutOf(settings: String): CueLayout {
-        val align = ALIGN.find(settings)?.groupValues?.get(1)
-        // The column: left, centre or right.
-        val column = when (align) {
-            "start", "left" -> 0
-            "end", "right" -> 2
-            "center", "middle" -> 1
+    internal fun layoutOf(settings: String, text: String): CueLayout {
+        // A vertical cue is drawn along the picture here, and its settings count across it (#1488).
+        if (VERTICAL.containsMatchIn(settings)) return CueLayout()
+        // `start` and `end` are the sides of the text, so they change places in Arabic and Hebrew.
+        val startIsRight = readsRightToLeft(text)
+        val column = when (ALIGN.find(settings)?.groupValues?.get(1)) {
+            "left" -> LEFT
+            "right" -> RIGHT
+            "start" -> if (startIsRight) RIGHT else LEFT
+            "end" -> if (startIsRight) LEFT else RIGHT
+            "center", "middle" -> CENTRE
             else -> null
         }
         // Where the cue sits across the picture and how far down it is. The specification writes
         // both as percentages of the video, which is the same 0 to 1 fraction CueLayout carries.
-        val positionX = percentSetting(settings, POSITION)
+        val position = POSITION.find(settings)
+        val positionX = position?.groupValues?.get(1)?.toFloatOrNull()?.let { it / 100f }?.takeIf { it in 0f..1f }
         val line = LINE.find(settings)
         val positionY = line?.groupValues?.get(1)?.toFloatOrNull()?.let { it / 100f }?.takeIf { it in 0f..1f }
+        // Without a percentage it counts rows: from the top at 0 and above, from the bottom below 0.
+        val lineNumber = if (positionY != null) null else LINE_NUMBER.find(settings)?.groupValues?.get(1)?.toIntOrNull()
         // The row. A percentage line anchors the edge that its line alignment names, and that is the
         // top unless the cue says otherwise, so `line:0%` is the top of the picture. Without a line
-        // the cue stays in the bottom row. The line-number form counts text rows, which means
-        // nothing until the text is measured, so it is not read.
+        // the cue stays in the bottom row.
         val lineAlign = line?.groupValues?.get(2)
         val row = when {
+            lineNumber != null -> if (lineNumber >= 0) 0 else 2
             positionY == null -> 2
             lineAlign == "center" -> 1
             lineAlign == "end" -> 2
             else -> 0
         }
-        val alignment = if (column == null && positionY == null) null else ALIGNMENTS[row][column ?: 1]
-        val width = percentSetting(settings, SIZE)
+        val inColumn = column ?: CENTRE
         var layout = CueLayout()
-        if (alignment != null) layout = layout.copy(alignment = alignment)
-        if (positionX != null) layout = layout.copy(positionX = positionX)
+        if (column != null || row != 2 || positionY != null) layout = layout.copy(alignment = ALIGNMENTS[row][inColumn])
         if (positionY != null) layout = layout.copy(positionY = positionY)
-        if (width != null) {
-            // The box's own width, which CueLayout already expresses as the space left clear on
-            // each side. Where that box starts depends on which of its edges `position` anchors.
-            val anchor = positionX ?: DEFAULT_POSITION
-            val left = when (align) {
-                "start", "left" -> anchor
-                "end", "right" -> anchor - width
-                else -> anchor - width / 2f
-            }.coerceIn(0f, 1f - width)
-            layout = layout.copy(marginLeft = left, marginRight = 1f - left - width)
+        if (lineNumber != null) layout = layout.copy(lineNumber = lineNumber)
+
+        // The edge of the box that the position names: its own word, or the side the text is on.
+        val edge = when (position?.groupValues?.get(2)?.takeIf { positionX != null }) {
+            "line-left", "start" -> LEFT
+            "line-right", "end" -> RIGHT
+            "center", "middle" -> CENTRE
+            else -> inColumn
         }
-        return layout
+        // CueLayout.positionX is an anchor of the text's own side, so a box held by another edge is
+        // written as the margins it leaves clear instead.
+        if (positionX != null && edge == inColumn) layout = layout.copy(positionX = positionX)
+        val width = percentSetting(settings, SIZE)
+        if (width == null && edge == inColumn) return layout
+        val anchor = positionX ?: when (inColumn) {
+            LEFT -> 0f
+            RIGHT -> 1f
+            else -> DEFAULT_POSITION
+        }
+        // The specification's rule: a box is never wider than what its anchor leaves.
+        val most = when (edge) {
+            LEFT -> 1f - anchor
+            RIGHT -> anchor
+            else -> 2f * minOf(anchor, 1f - anchor)
+        }
+        val box = if (edge == inColumn) width ?: most else minOf(width ?: 1f, most)
+        val left = when (edge) {
+            LEFT -> anchor
+            RIGHT -> anchor - box
+            else -> anchor - box / 2f
+        }.coerceIn(0f, 1f - box)
+        return layout.copy(marginLeft = left, marginRight = 1f - left - box)
+    }
+
+    /** Whether the first strong character of [text] is a Hebrew, Arabic or other right-to-left letter. */
+    private fun readsRightToLeft(text: String): Boolean {
+        val strong = text.firstOrNull { it.isLetter() } ?: return false
+        return strong in '\u0590'..'\u08FF' || strong in '\uFB1D'..'\uFDFF' || strong in '\uFE70'..'\uFEFF'
     }
 
     /** A cue setting written as a percentage, as a 0 to 1 fraction. */
@@ -202,12 +234,18 @@ public object WebVttParser {
     private val LINE_BREAK = Regex("\r{1,2}\n|\n|\r")
     private val TIMESTAMP = Regex("""(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})\.(\d{1,3})""")
     private val ALIGN = Regex("""align:(\S+)""")
-    private val POSITION = Regex("""position:(-?[\d.]+)%""")
+    private val POSITION = Regex("""position:(-?[\d.]+)%(?:,([a-z-]+))?""")
     private val LINE = Regex("""line:(-?[\d.]+)%(?:,(start|center|end))?""")
+    private val LINE_NUMBER = Regex("""line:(-?\d+)(?![\d.%])""")
+    private val VERTICAL = Regex("""vertical:(?:rl|lr)""")
     private val SIZE = Regex("""size:(-?[\d.]+)%""")
 
     /** Where a cue sits across the picture when it says nothing: the middle, as the specification says. */
     private const val DEFAULT_POSITION = 0.5f
+
+    private const val LEFT = 0
+    private const val CENTRE = 1
+    private const val RIGHT = 2
 
     /** The alignment for a row (top, middle, bottom) and a column (left, centre, right). */
     private val ALIGNMENTS = arrayOf(
@@ -241,6 +279,6 @@ public class WebVttTrackParser internal constructor(private val sheet: VttStyleS
     ): SubtitleCue.Text? {
         val spans = bodySpans(body, sheet, identifier?.trim()?.ifEmpty { null })
         if (spans.isEmpty()) return null
-        return SubtitleCue.Text(startMicros, endMicros, spans, layout = WebVttParser.layoutOf(settings))
+        return SubtitleCue.Text(startMicros, endMicros, spans, layout = WebVttParser.layoutOf(settings, spans.joinToString("") { it.text }))
     }
 }

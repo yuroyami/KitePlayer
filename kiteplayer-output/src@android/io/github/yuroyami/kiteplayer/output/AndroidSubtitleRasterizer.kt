@@ -225,7 +225,7 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
         bitmap.copyPixelsToBuffer(ByteBuffer.wrap(pixels))
 
         // Shared by every rasterizer, so a cue lands in the same place on every platform.
-        val origin = cueOrigin(layoutSpec, viewportWidth, viewportHeight, width, height, position, stackedBottom)
+        val origin = cueOrigin(layoutSpec, viewportWidth, viewportHeight, width, height, position, stackedBottom, metrics.rowHeight(firstStyle ?: CueStyle()))
         // Placement above measured the TEXT box; the shadow's and the box's extra pixels hang
         // off it, so the words do not move when either is switched on.
         return OverlayImage(

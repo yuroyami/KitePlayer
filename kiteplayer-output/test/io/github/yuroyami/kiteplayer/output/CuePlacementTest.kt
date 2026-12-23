@@ -60,4 +60,28 @@ class CuePlacementTest {
         assertEquals(270 to 252, origin(CueAlignment.BottomCenter, stacked = 50))
         assertEquals(270 to (360 * 0.9f).toInt() - 58, origin(CueAlignment.BottomCenter, position = 0.9f))
     }
+
+    /** A WebVTT line number counts rows of text from the top margin, or from the bottom one below zero (#1488). */
+    @Test
+    fun aLineNumberCountsRowsOfText() {
+        fun y(number: Int, height: Int = 24) = cueOrigin(
+            CueLayout(alignment = if (number >= 0) CueAlignment.TopCenter else CueAlignment.BottomCenter, lineNumber = number),
+            viewportWidth = 640, viewportHeight = 360, width = 100, height = height, position = 1f, stackedBottom = 0, rowHeight = 20f,
+        ).y
+        assertEquals(18, y(0))
+        assertEquals(18 + 40, y(2))
+        assertEquals(360 - 18 - 24, y(-1))
+        assertEquals(360 - 18 - 60, y(-3))
+        assertEquals(360 - 18 - 80, y(-2, height = 80), "a cue taller than its rows ends on the bottom margin")
+        assertEquals(360 - 24, y(500), "a row below the picture is its last place")
+        assertEquals(0, y(-500))
+    }
+
+    /** Text that is centred between two unequal margins stands in the middle of what they leave. */
+    @Test
+    fun aCentredCueStandsBetweenItsMargins() {
+        val layout = CueLayout(marginLeft = 0.5f, marginRight = 0f)
+        assertEquals(320 + (320 - 100) / 2, cueOrigin(layout, 640, 360, 100, 40, 1f, 0).x)
+        assertEquals(540, cueOrigin(layout.copy(alignment = CueAlignment.BottomRight), 640, 360, 100, 40, 1f, 0).x)
+    }
 }

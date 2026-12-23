@@ -17,7 +17,8 @@ internal class CueOrigin(val x: Int, val y: Int)
  *
  * [width] and [height] are the text box, without the pixels that a shadow or a background box adds.
  * [position] is the viewer's sub-position, where 1 is the bottom edge. [stackedBottom] is how far
- * the cues already stacked below this one reach.
+ * the cues already stacked below this one reach. [rowHeight] is the height of a row of text, which a
+ * [CueLayout.lineNumber] counts from the top margin or, below zero, from the bottom one (#1488).
  */
 internal fun cueOrigin(
     layout: CueLayout,
@@ -27,8 +28,10 @@ internal fun cueOrigin(
     height: Int,
     position: Float,
     stackedBottom: Int,
+    rowHeight: Float = 0f,
 ): CueOrigin {
-    val marginXPx = (viewportWidth * layout.marginLeft).toInt()
+    val marginLeftPx = (viewportWidth * layout.marginLeft).toInt()
+    val marginRightPx = (viewportWidth * layout.marginRight).toInt()
     val marginYPx = (viewportHeight * layout.marginVertical).toInt()
     val x = layout.positionX?.let { fraction ->
         val anchor = (fraction * viewportWidth).toInt()
@@ -38,10 +41,13 @@ internal fun cueOrigin(
             else -> anchor - width / 2
         }
     } ?: when (layout.alignment) {
-        CueAlignment.BottomLeft, CueAlignment.MiddleLeft, CueAlignment.TopLeft -> marginXPx
-        CueAlignment.BottomRight, CueAlignment.MiddleRight, CueAlignment.TopRight -> viewportWidth - marginXPx - width
-        else -> (viewportWidth - width) / 2
+        CueAlignment.BottomLeft, CueAlignment.MiddleLeft, CueAlignment.TopLeft -> marginLeftPx
+        CueAlignment.BottomRight, CueAlignment.MiddleRight, CueAlignment.TopRight -> viewportWidth - marginRightPx - width
+        // The middle of what the margins leave.
+        else -> (viewportWidth - width + marginLeftPx - marginRightPx) / 2
     }
+    val row = layout.lineNumber
+    val bottomEdge = (viewportHeight * position).toInt() - marginYPx
     val y = layout.positionY?.let { fraction ->
         val anchor = (fraction * viewportHeight).toInt()
         when (layout.alignment) {
@@ -49,19 +55,21 @@ internal fun cueOrigin(
             CueAlignment.MiddleLeft, CueAlignment.MiddleCenter, CueAlignment.MiddleRight -> anchor - height / 2
             else -> anchor - height
         }
+    } ?: row?.takeIf { it != 0 && it != -1 }?.let {
+        if (it > 0) marginYPx + (it * rowHeight).toInt() else bottomEdge - maxOf(height, (-it * rowHeight).toInt())
     } ?: when (layout.alignment) {
         CueAlignment.TopLeft, CueAlignment.TopCenter, CueAlignment.TopRight -> marginYPx
         CueAlignment.MiddleLeft, CueAlignment.MiddleCenter, CueAlignment.MiddleRight -> (viewportHeight - height) / 2
         // The implicit bottom stack anchors at the viewer's sub-position: 1.0 is the plain bottom
         // edge, and a smaller value lifts the stack. Explicit positions above are the author's word
         // and never move with it, which is mpv's sub-pos rule.
-        else -> (viewportHeight * position).toInt() - marginYPx - height - stackedBottom
+        else -> bottomEdge - height - stackedBottom
     }
     // A positioned box stays inside the picture, as the WebVTT processing model requires: a line
     // at 100 percent would otherwise hang the box below the video. The stack is left alone,
     // because the viewer's sub-position may move it on purpose.
     return CueOrigin(
         x = if (layout.positionX != null) x.coerceIn(0, maxOf(0, viewportWidth - width)) else x,
-        y = if (layout.positionY != null) y.coerceIn(0, maxOf(0, viewportHeight - height)) else y,
+        y = if (layout.positionY != null || row != null && row != 0 && row != -1) y.coerceIn(0, maxOf(0, viewportHeight - height)) else y,
     )
 }

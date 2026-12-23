@@ -367,6 +367,8 @@ class WorkerProtocolTest {
         keyframeChoice = KeyframeChoice.Closest,
         flashGuard = FlashGuard.On,
         interstitials = false,
+        maxBitrate = 2_000_000,
+        maxVideoHeight = 480,
     )
 
     @Test
@@ -408,7 +410,7 @@ class WorkerProtocolTest {
             "offline",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
-            "interstitials",
+            "interstitials", "maxBitrate", "maxVideoHeight",
         )
         // The style's own fields, which the controls already carry.
         val style = Regex("""(\w+)=""").findAll(this.style.toString()).map { it.groupValues[1] }.toSet()

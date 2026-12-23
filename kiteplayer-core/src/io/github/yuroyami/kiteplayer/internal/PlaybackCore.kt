@@ -2263,6 +2263,27 @@ internal class PlaybackCore(
     /** The [KeyframeChoice] the next seek request takes. */
     val currentKeyframeChoice: KeyframeChoice get() = keyframeChoice.value
 
+    /** The player's own limits on the variant it chooses, for every item (#1175). */
+    class VariantLimits(val maxBitrate: Long?, val maxVideoHeight: Int?)
+
+    private val limits = atomic(VariantLimits(config.maxBitrate, config.maxVideoHeight))
+    val variantLimits: VariantLimits get() = limits.value
+
+    /** Sets [variantLimits]. The next step of [stepUpWhenFast] and every later open read them. */
+    fun setVariantLimits(maxBitrate: Long?, maxVideoHeight: Int?) {
+        limits.value = VariantLimits(maxBitrate, maxVideoHeight)
+    }
+
+    /** The limits of [demux] with the player's own beside them, the stricter one of each. */
+    private fun limited(demux: DemuxPolicy): DemuxPolicy {
+        val own = limits.value
+        if (own.maxBitrate == null && own.maxVideoHeight == null) return demux
+        return demux.copy(
+            maxBitrate = listOfNotNull(demux.maxBitrate, own.maxBitrate).minOrNull(),
+            maxVideoHeight = listOfNotNull(demux.maxVideoHeight, own.maxVideoHeight).minOrNull(),
+        )
+    }
+
     /** Seeks and returns what happened to this request: it landed, or a later request replaced it. */
     suspend fun seek(to: Pts, mode: SeekMode): SeekResult {
         val reply = CompletableDeferred<SeekResult>()
@@ -4658,7 +4679,8 @@ internal class PlaybackCore(
         val sessionIo = cachingIo ?: watchedIo
         val readItem = if (sessionIo == null) item else item.copy(io = { sessionIo })
         // The variant choice follows what the picture is drawn into, unless the item says (#447).
-        val effectiveItem = if (readItem.demux.fit != null) readItem else readItem.copy(demux = readItem.demux.copy(fit = outputFit()))
+        val limits = limited(readItem.demux)
+        val effectiveItem = readItem.copy(demux = if (limits.fit != null) limits else limits.copy(fit = outputFit()))
         val backendSession = try {
             // Only an open that reads through the engine's reader shows its progress, so only such
             // an open can stall. The backend's own protocols carry their own timeouts instead.
@@ -8989,11 +9011,12 @@ internal class PlaybackCore(
     }
 
     /**
-     * True when [variant] stays within the caps the item set on the player's own choice, and within
+     * True when [variant] stays within the caps the item and the player set on the player's own choice, and within
      * the fit, the item's own or else what the renderer draws into now, so a view that grew lets
      * the step go further (#447).
      */
-    private fun withinCaps(variant: StreamVariant, demux: DemuxPolicy): Boolean {
+    private fun withinCaps(variant: StreamVariant, itemDemux: DemuxPolicy): Boolean {
+        val demux = limited(itemDemux)
         val maxBitrate = demux.maxBitrate
         val maxHeight = demux.maxVideoHeight
         val height = variant.height

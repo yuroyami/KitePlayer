@@ -91,6 +91,16 @@ public class PlayerMemento(
     public val abLoopB: Duration? = null,
     /** What the player showed of a stereo 3D video (#1217). A viewing setting, so it travels. */
     public val stereo3dMode: Stereo3dMode = Stereo3dMode.PrimaryEye,
+    /** Which track of [audioLanguage] played, or null when the memento names only the language (#1160). */
+    public val audioTrack: TrackMemento? = null,
+    /** Which track of [subtitleLanguage] showed, or null when the memento names only the language. */
+    public val subtitleTrack: TrackMemento? = null,
+    /** Which track of [secondarySubtitleLanguage] showed, or null when the memento names only the language. */
+    public val secondarySubtitleTrack: TrackMemento? = null,
+    /** The bitrate limit of [KitePlayer.setVariantLimits], or null for none (#1175). */
+    public val maxBitrate: Long? = null,
+    /** The picture height limit of [KitePlayer.setVariantLimits], or null for none. */
+    public val maxVideoHeight: Int? = null,
 ) {
     /** The constructor from before [stereo3dMode], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -263,6 +273,8 @@ public class PlayerMemento(
         put("quality.smoothMotion", renderQuality.smoothMotion.toString())
         put("hdrPolicy", hdrPolicy.name)
         put("flashGuard", flashGuard.name)
+        maxBitrate?.let { put("maxBitrate", it.toString()) }
+        maxVideoHeight?.let { put("maxVideoHeight", it.toString()) }
         put("stereo3dMode", stereo3dMode.name)
         abLoopA?.let { put("abLoopA", it.inWholeMicroseconds.toString()) }
         abLoopB?.let { put("abLoopB", it.inWholeMicroseconds.toString()) }
@@ -448,6 +460,8 @@ public class PlayerMemento(
                 hdrPolicy = properties["hdrPolicy"]?.let { HdrPolicy.valueOf(it) } ?: HdrPolicy.Auto,
                 flashGuard = properties["flashGuard"]?.let { FlashGuard.valueOf(it) } ?: FlashGuard.FollowSystem,
                 stereo3dMode = properties["stereo3dMode"]?.let { Stereo3dMode.valueOf(it) } ?: Stereo3dMode.PrimaryEye,
+                maxBitrate = properties["maxBitrate"]?.toLong(),
+                maxVideoHeight = properties["maxVideoHeight"]?.toInt(),
                 abLoopA = properties["abLoopA"]?.toLong()?.microseconds,
                 abLoopB = properties["abLoopB"]?.toLong()?.microseconds,
                 videoEnabled = properties["videoEnabled"]?.toBooleanStrict() ?: true,
@@ -521,7 +535,9 @@ public class PlayerMemento(
             flashGuard == other.flashGuard &&
             abLoopA == other.abLoopA &&
             abLoopB == other.abLoopB &&
-            stereo3dMode == other.stereo3dMode
+            stereo3dMode == other.stereo3dMode &&
+            maxBitrate == other.maxBitrate &&
+            maxVideoHeight == other.maxVideoHeight
     }
 
     override fun hashCode(): Int {
@@ -566,6 +582,8 @@ public class PlayerMemento(
         result = 31 * result + abLoopA.hashCode()
         result = 31 * result + abLoopB.hashCode()
         result = 31 * result + stereo3dMode.hashCode()
+        result = 31 * result + maxBitrate.hashCode()
+        result = 31 * result + maxVideoHeight.hashCode()
         return result
     }
 
@@ -584,7 +602,7 @@ public class PlayerMemento(
             "stereoMode=$stereoMode, nightMode=$nightMode, dialogueLevelDb=$dialogueLevelDb, " +
             "pitchSemitones=$pitchSemitones, skipSilence=$skipSilence, sphericalView=$sphericalView, " +
             "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB, " +
-            "stereo3dMode=$stereo3dMode)"
+            "stereo3dMode=$stereo3dMode, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -626,6 +644,11 @@ public class PlayerMemento(
         abLoopA: Duration? = this.abLoopA,
         abLoopB: Duration? = this.abLoopB,
         stereo3dMode: Stereo3dMode = this.stereo3dMode,
+        audioTrack: TrackMemento? = this.audioTrack,
+        subtitleTrack: TrackMemento? = this.subtitleTrack,
+        secondarySubtitleTrack: TrackMemento? = this.secondarySubtitleTrack,
+        maxBitrate: Long? = this.maxBitrate,
+        maxVideoHeight: Int? = this.maxVideoHeight,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -665,6 +688,11 @@ public class PlayerMemento(
         abLoopA = abLoopA,
         abLoopB = abLoopB,
         stereo3dMode = stereo3dMode,
+        audioTrack = audioTrack,
+        subtitleTrack = subtitleTrack,
+        secondarySubtitleTrack = secondarySubtitleTrack,
+        maxBitrate = maxBitrate,
+        maxVideoHeight = maxVideoHeight,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -715,6 +743,11 @@ public class PlayerMemento(
         renderQuality, videoEnabled, queueOrder, hdrPolicy, stereoMode, nightMode, dialogueLevelDb,
         pitchSemitones, skipSilence, sphericalView, flashGuard, abLoopA, abLoopB,
         stereo3dMode = this.stereo3dMode,
+        audioTrack = this.audioTrack,
+        subtitleTrack = this.subtitleTrack,
+        secondarySubtitleTrack = this.secondarySubtitleTrack,
+        maxBitrate = this.maxBitrate,
+        maxVideoHeight = this.maxVideoHeight,
     )
 }
 

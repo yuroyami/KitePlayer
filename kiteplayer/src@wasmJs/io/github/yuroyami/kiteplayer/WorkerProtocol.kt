@@ -160,6 +160,7 @@ internal sealed class Control(val member: String) {
     data class SetSphericalView(val value: SphericalView) : Control("setSphericalView")
     data class SetStereo3dMode(val mode: Stereo3dMode) : Control("setStereo3dMode")
     data class SetHdrPolicy(val value: HdrPolicy) : Control("setHdrPolicy")
+    data class SetVariantLimits(val maxBitrate: Long?, val maxVideoHeight: Int?) : Control("setVariantLimits")
     data class SetFlashGuard(val value: FlashGuard) : Control("setFlashGuard")
     data class SetSubtitleDelay(val value: Duration) : Control("setSubtitleDelay")
     data class SetSubtitleScale(val value: Float) : Control("setSubtitleScale")
@@ -486,6 +487,10 @@ private fun encodeControl(control: Control): JsAny = record {
         is Control.SetSphericalView -> put("value", encodeView(control.value))
         is Control.SetStereo3dMode -> put("value", control.mode)
         is Control.SetHdrPolicy -> put("value", control.value)
+        is Control.SetVariantLimits -> {
+            put("maxBitrate", control.maxBitrate)
+            put("maxVideoHeight", control.maxVideoHeight)
+        }
         is Control.SetFlashGuard -> put("value", control.value)
         is Control.SetSubtitleDelay -> put("value", control.value)
         is Control.SetSubtitleScale -> put("value", control.value)
@@ -1020,6 +1025,8 @@ private fun encodeConfig(config: PlayerConfig): JsAny = record {
     put("keyframeChoice", config.keyframeChoice)
     put("flashGuard", config.flashGuard)
     put("interstitials", config.interstitials)
+    put("maxBitrate", config.maxBitrate)
+    put("maxVideoHeight", config.maxVideoHeight)
 }
 
 private fun encodeBuffer(value: BufferPolicy): JsAny = record {
@@ -1775,6 +1782,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "setSphericalView" -> Control.SetSphericalView(decodeView(o.child("value") ?: missing("value")))
     "setStereo3dMode" -> Control.SetStereo3dMode(o.enum<Stereo3dMode>("value") ?: missing("value"))
     "setHdrPolicy" -> Control.SetHdrPolicy(o.enum<HdrPolicy>("value") ?: missing("value"))
+    "setVariantLimits" -> Control.SetVariantLimits(o.long("maxBitrate"), o.int("maxVideoHeight"))
     "setFlashGuard" -> Control.SetFlashGuard(o.enum<FlashGuard>("value") ?: missing("value"))
     "setSubtitleDelay" -> Control.SetSubtitleDelay(o.micros("value") ?: missing("value"))
     "setSubtitleScale" -> Control.SetSubtitleScale(o.float("value") ?: missing("value"))
@@ -2223,6 +2231,8 @@ private fun decodeConfig(o: JsAny): PlayerConfig {
         keyframeChoice = o.enum<KeyframeChoice>("keyframeChoice") ?: default.keyframeChoice,
         flashGuard = o.enum<FlashGuard>("flashGuard") ?: default.flashGuard,
         interstitials = o.bool("interstitials") ?: default.interstitials,
+        maxBitrate = o.long("maxBitrate"),
+        maxVideoHeight = o.int("maxVideoHeight"),
     )
 }
 

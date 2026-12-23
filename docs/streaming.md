@@ -17,7 +17,7 @@ reads HTTP, HLS, DASH, radio and SRT streams, and how it recovers when the netwo
   keeps the headers on a redirect.
 - Your app declares the `INTERNET` permission. Your app's own policy decides about cleartext
   HTTP. Also declare `ACCESS_NETWORK_STATE`, which Android grants at install, and the provider of
-  `kiteplayer-network` that keeps the application context. The
+  `kiteplayer-network` that keeps the application context, or call `KitePlayer.install(context)`. The
   [module contract](module-contract.md) shows the manifest lines. With these, a player that waits
   for the network hears at once when the network comes back.
 - When the network stays down longer than the reader's reconnects, the item fails. With

@@ -2,23 +2,35 @@ package io.github.yuroyami.kiteplayer.network
 
 import android.content.ContentProvider
 import android.content.ContentValues
-import android.content.Context
 import android.database.Cursor
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import io.github.yuroyami.kiteplayer.NetworkStatus
-import kotlin.concurrent.Volatile
+import io.github.yuroyami.kiteplayer.internal.AndroidApplicationContext
+import kotlinx.atomicfu.atomic
 
 internal actual fun platformNetworkStatus(): NetworkStatus? {
-    val context = KiteNetworkContextProvider.application ?: return null
+    val context = AndroidApplicationContext.current
+    if (context == null) {
+        if (missingContextLogged.compareAndSet(expect = false, update = true)) android.util.Log.w("KitePlayer", NO_CONTEXT)
+        return null
+    }
     val manager = context.getSystemService(ConnectivityManager::class.java) ?: return null
     return ConnectivityNetworkStatus(manager)
 }
 
+/** One log line for each process, because the player asks at every wait. */
+private val missingContextLogged = atomic(false)
+
+private const val NO_CONTEXT: String =
+    "a wait for the network goes by its timer alone, because nothing gave KitePlayer the application context. Add the " +
+        "provider io.github.yuroyami.kiteplayer.network.KiteNetworkContextProvider to the manifest, or call " +
+        "KitePlayer.install(context)"
+
 /**
  * Android's network status (#461): the default network, from a `ConnectivityManager` callback.
- * It needs `ACCESS_NETWORK_STATE`, which this module's manifest adds; without it the watch throws
+ * It needs `ACCESS_NETWORK_STATE`, which the app declares in its manifest; without it the watch throws
  * and the player's timer alone tries.
  */
 internal class ConnectivityNetworkStatus(private val manager: ConnectivityManager) : NetworkStatus {
@@ -36,13 +48,14 @@ internal class ConnectivityNetworkStatus(private val manager: ConnectivityManage
 
 /**
  * Keeps the application context from the moment the app starts (#461), as `kiteplayer-io` does
- * (#457), so the network status needs no context passed by hand. It serves no data. An app that
- * does not want it removes it in its manifest with `tools:node="remove"`, and the player's timer
- * alone then tries.
+ * (#457), so the network status needs no context passed by hand. It serves no data. The app declares it
+ * in its own manifest, because this library's archive carries no manifest entries. One of the two
+ * providers is enough for both, and an app that wants neither calls `KitePlayer.install(context)` (#1224).
+ * With none of the three, the player's timer alone tries.
  */
 internal class KiteNetworkContextProvider : ContentProvider() {
     override fun onCreate(): Boolean {
-        application = context?.applicationContext
+        AndroidApplicationContext.keep(context)
         return true
     }
 
@@ -55,9 +68,4 @@ internal class KiteNetworkContextProvider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
-
-    internal companion object {
-        @Volatile
-        var application: Context? = null
-    }
 }

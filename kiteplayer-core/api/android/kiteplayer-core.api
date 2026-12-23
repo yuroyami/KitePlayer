@@ -3768,6 +3768,12 @@ public final class io/github/yuroyami/kiteplayer/audio/LoudnessResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/internal/AndroidApplicationContext {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/internal/AndroidApplicationContext;
+	public final fun getCurrent ()Landroid/content/Context;
+	public final fun keep (Landroid/content/Context;)V
+}
+
 public final class io/github/yuroyami/kiteplayer/mp4/Fmp4 {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/mp4/Fmp4;
 	public static final field MAX_SAMPLES_PER_SEGMENT J

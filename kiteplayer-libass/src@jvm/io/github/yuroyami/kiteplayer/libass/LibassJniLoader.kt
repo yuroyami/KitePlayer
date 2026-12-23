@@ -43,9 +43,42 @@ internal actual fun loadLibassJni() {
             ?: throw UnsatisfiedLinkError("the bundle manifest names $name but $directoryResource/$name is not in the jar.")
     }
     if (fileName !in files) throw UnsatisfiedLinkError("the bundle at $directoryResource carries no $fileName.")
-    val directory = extractBundle(File(System.getProperty("java.io.tmpdir")), files)
-    System.load(File(directory, fileName).absolutePath)
+    loadBundle(File(System.getProperty("java.io.tmpdir")), files, fileName, System::load)
 }
+
+/**
+ * Unpacks [files] under [temp] and hands [library] of them to [load] (#1176).
+ *
+ * The JVM refuses a path that another class loader of this process has loaded, as with two plugins
+ * of one host. Such a refusal of the shared copy gets one more copy in a private folder.
+ */
+internal fun loadBundle(temp: File, files: Map<String, ByteArray>, library: String, load: (String) -> Unit) {
+    val shared = File(extractBundle(temp, files), library).absolutePath
+    try {
+        load(shared)
+        return
+    } catch (first: UnsatisfiedLinkError) {
+        val private = File(writeBundle(privateDirectory(temp), files, temporary = true), library).absolutePath
+        try {
+            load(private)
+        } catch (second: UnsatisfiedLinkError) {
+            val failure = if (private.all { it.code < 128 }) {
+                second
+            } else {
+                // Windows turns the path into the code page of the system, and a letter outside it is lost.
+                UnsatisfiedLinkError(
+                    "${second.message}. The path $private has a letter that this system may not open. Name another " +
+                        "temporary folder with -Djava.io.tmpdir, or the library itself with -Dkiteplayer.libass.jni.path.",
+                ).apply { initCause(second) }
+            }
+            failure.addSuppressed(first)
+            throw failure
+        }
+    }
+}
+
+private fun privateDirectory(temp: File): File =
+    Files.createTempDirectory(temp.toPath(), EXTRACT_PREFIX).toFile().apply { deleteOnExit() }
 
 /**
  * Writes [files] into a folder of [temp] named for their contents and for this user, and answers
@@ -76,13 +109,14 @@ internal fun extractBundle(temp: File, files: Map<String, ByteArray>, nowMillis:
     val tag = digest.digest().take(12).joinToString("") { ((it.toInt() and 0xFF) + 0x100).toString(16).substring(1) }
     val shared = File(temp, "$EXTRACT_PREFIX-$tag-${userTag()}")
     removeStale(temp, keep = shared, nowMillis = nowMillis)
-    val directory = if (ownedDirectory(shared)) {
-        // Fresh at every launch, so a launch of another build leaves a folder in use alone.
-        shared.setLastModified(nowMillis)
-        shared
-    } else {
-        Files.createTempDirectory(EXTRACT_PREFIX).toFile().apply { deleteOnExit() }
-    }
+    if (!ownedDirectory(shared)) return writeBundle(privateDirectory(temp), files, temporary = true)
+    // Fresh at every launch, so a launch of another build leaves a folder in use alone.
+    shared.setLastModified(nowMillis)
+    return writeBundle(shared, files, temporary = false)
+}
+
+/** Puts [files] into [directory], and leaves a file alone that is there already with the same bytes. */
+private fun writeBundle(directory: File, files: Map<String, ByteArray>, temporary: Boolean): File {
     for ((name, bytes) in files) {
         val target = File(directory, name)
         if (target.isFile && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)) continue
@@ -102,7 +136,7 @@ internal fun extractBundle(temp: File, files: Map<String, ByteArray>, nowMillis:
         } finally {
             Files.deleteIfExists(partial)
         }
-        if (directory != shared) target.deleteOnExit()
+        if (temporary) target.deleteOnExit()
     }
     return directory
 }
@@ -155,9 +189,11 @@ private fun removeStale(temp: File, keep: File, nowMillis: Long) {
     }
 }
 
-/** Keeps two users of one machine out of each other's folder name. */
-private fun userTag(): String =
-    System.getProperty("user.name").orEmpty().filter { it.isLetterOrDigit() }.take(32).ifEmpty { "user" }
+/**
+ * Keeps two users of one machine out of each other's folder name. A hash and not the name, because
+ * Windows cannot load a library whose path has a letter outside the code page of the system (#1176).
+ */
+private fun userTag(): String = System.getProperty("user.name").orEmpty().hashCode().toUInt().toString(16)
 
 /** The folder name of every copy this loader writes, and of the folders the earlier loader made. */
 internal const val EXTRACT_PREFIX = "kiteplayer-libass-jni"

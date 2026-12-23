@@ -371,8 +371,8 @@ public sealed interface RendererEvent {
      * This renderer rolled HDR off to standard dynamic range to show it.
      *
      * Published by the renderer that DID it, at the moment it did, and by no one else. A renderer
-     * that hands HDR to a display able to present it publishes NOTHING, which is why this is an
-     * event rather than something the engine derives from the stream's metadata: only the renderer
+     * that hands HDR to a display able to present it publishes [HdrShown] instead. This is an event
+     * rather than something the engine derives from the stream's metadata, because only the renderer
      * knows which of those two happened. The engine turns the first one per open into
      * [io.github.yuroyami.kiteplayer.PlaybackWarning.HdrToneMapped] and ignores the rest.
      *

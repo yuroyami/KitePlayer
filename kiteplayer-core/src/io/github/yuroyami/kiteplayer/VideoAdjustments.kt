@@ -17,7 +17,8 @@ import kotlin.math.sin
  *
  * Not every renderer can apply every control:
  * - The Metal renderer, the Android renderers, the Apple Core Graphics renderers and the Compose
- *   video draw apply all five.
+ *   video draw apply all five. The Android view applies none while MediaCodec draws straight to its
+ *   Surface.
  * - The desktop AWT renderer, the web canvas renderer and the sample-buffer renderer apply none.
  *
  * A control that the attached renderer does not draw is told by

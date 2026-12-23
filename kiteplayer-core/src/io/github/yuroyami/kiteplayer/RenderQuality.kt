@@ -15,8 +15,8 @@ package io.github.yuroyami.kiteplayer
  *
  * Not every renderer can honour these. A renderer applies what it can and ignores the rest. One
  * that applies none of it answers false to `VideoRenderer.appliesRenderQuality`, and the engine
- * then warns [PlaybackWarning.RenderQualityUnavailable] once for it (#769). On Android the shipping interop path decodes straight to a
- * Surface with no shader of its own, so nothing here reaches it.
+ * then warns [PlaybackWarning.RenderQualityUnavailable] once for it (#769). The Android view applies
+ * none of it, with or without its flash guard or its 360 degree view, and `KiteVideo` on Android does.
  */
 public class RenderQuality @Throws(IllegalArgumentException::class) constructor(
     /**
@@ -100,9 +100,10 @@ public class RenderQuality @Throws(IllegalArgumentException::class) constructor(
      *
      * This is not motion interpolation: no picture is invented. A renderer that cannot mix frames
      * answers false to `VideoRenderer.blendsFrames`, and the engine then warns
-     * [PlaybackWarning.RenderQualityUnavailable] once for it. Of the built-in renderers, only the
-     * Metal renderer mixes frames, where the display reports its refresh rate. `SmoothMotion` in
-     * the `spi` package gives a renderer the mix of each refresh.
+     * [PlaybackWarning.RenderQualityUnavailable] once for it. The Smooth motion column of
+     * [docs/capabilities.md](https://github.com/yuroyami/KitePlayer/blob/main/docs/capabilities.md#video-renderers)
+     * says which built-in renderers mix frames, such as `KiteVideo` on Android and the Metal
+     * renderer. `SmoothMotion` in the `spi` package gives a renderer the mix of each refresh.
      */
     public val smoothMotion: Boolean = false,
 ) {

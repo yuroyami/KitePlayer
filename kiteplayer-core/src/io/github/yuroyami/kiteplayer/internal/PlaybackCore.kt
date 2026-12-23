@@ -8479,6 +8479,20 @@ internal class PlaybackCore(
         if (timedEventsState.value.isNotEmpty()) timedEventsState.value = emptyList()
     }
 
+    /**
+     * Sets the cursors of the markers and the timed events for a pass that follows without a gap and
+     * starts at [startItemUs] of its item. It already plays when the actor reads its first position,
+     * so a cursor seeded from that reading would start behind an event at the very start (#1238).
+     * With [startFires], what lies at the start itself is announced, as after an open.
+     */
+    private fun armCursors(startItemUs: Long, startFires: Boolean) {
+        val cursorUs = startItemUs.coerceAtLeast(0L) - if (startFires) 1L else 0L
+        markerCursorUs = cursorUs
+        markerCursorEpoch = requestedEpoch
+        timedCursorUs = cursorUs
+        timedCursorEpoch = requestedEpoch
+    }
+
     /** Takes the timed events the demux lane read into the item's list. */
     private fun takeTimedEventsRead(session: OpenSession) {
         val read = session.timedEventsRead.value
@@ -10707,13 +10721,12 @@ internal class PlaybackCore(
         queueIndex = joined.index
         queueMoved(from)
         lastChapterIndex = Int.MIN_VALUE
-        markerCursorUs = NO_POSITION
-        markerCursorEpoch = null
         forgetTimedEvents()
         loopRefusalWarned = false
         active.clipStartUs = joined.item.clip.startUs
         active.clipEndUs = joined.item.clip.endUs
         active.startUs = active.clipStartUs
+        armCursors(startItemUs = active.startUs - active.originUs, startFires = true)
         armJoin(active)
         if (active.join == null) active.lanesEndUs.value = active.clipEndUs
         active.furthestPositionUs = maxOf(active.furthestPositionUs, active.clipStartUs)
@@ -12287,9 +12300,8 @@ internal class PlaybackCore(
         queueIndex = next.index
         queueMoved(from)
         lastChapterIndex = Int.MIN_VALUE
-        markerCursorUs = NO_POSITION
-        markerCursorEpoch = null
         forgetTimedEvents()
+        armCursors(startItemUs = incoming.startUs - incoming.originUs, startFires = true)
         externalSubtitleTracks = emptyList()
         selectedExternalSubtitle = null
         selectedExternalSubtitle2 = null
@@ -12379,10 +12391,9 @@ internal class PlaybackCore(
         // next run of an ordered edition goes on along the timeline, so its markers are crossed
         // as the position reaches them (#501).
         if (!next.nextRun) {
-            markerCursorUs = NO_POSITION
-            markerCursorEpoch = null
-            timedCursorUs = NO_POSITION
-            timedCursorEpoch = null
+            // A turn of an A-B loop keeps A out, as the seek back to it would.
+            val wholeItem = next.wrapUs == null && next.startUs <= incoming.clipStartUs
+            armCursors(startItemUs = incoming.startUs - incoming.originUs, startFires = wholeItem)
         }
         endOfStream.reset()
         demuxUnderrunSeen = false

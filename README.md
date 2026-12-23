@@ -54,8 +54,8 @@ device has one) a hardware decoder. Here is what each platform gives you today:
 
 An empty cell means the player falls back to something else: software decoding, or HDR tone mapped
 for a standard screen. HDR shows as HDR only through the native view path, the Metal renderer on
-Apple platforms and the surface renderer on Android. `KiteRenderPath.ComposeCanvas` and the 360
-degree view tone map on every platform, so a 360 degree HDR video shows tone mapped. On Android, VP9 and AV1 decode in hardware through the view's direct
+Apple platforms and the surface renderer on Android. `KiteRenderPath.ComposeCanvas` tone maps on
+every platform, and so does the 360 degree view on Android. On Android, VP9 and AV1 decode in hardware through the view's direct
 MediaCodec path, and H.264 and HEVC through FFmpeg as well. On macOS, VP9 decodes in hardware
 when VideoToolbox reports that it can, which a MacBook Air M2 does. iOS and the desktop JVM on
 Windows and macOS decode VP9 in software. The Direct3D 11 route on Windows, AV1 included, is on by
@@ -601,8 +601,22 @@ capabilities, built from the code, are in [docs/capabilities.md](docs/capabiliti
   released yet*. `kiteplayer-compose`
   and `kiteplayer-audioviz` have no `iosX64`, because Compose Multiplatform publishes none. The
   other modules without Compose also build for `iosX64`.
-- The desktop JVM build carries FFmpeg and libass for macOS on Apple silicon, Linux (x64 and
-  arm64) and Windows (x64). It runs on Java 11 or later.
+- The oldest systems that each build is made for:
+
+  | Platform | Oldest version |
+  | --- | --- |
+  | Android | 8.0 (API level 26) |
+  | iOS, tvOS | 15.0 |
+  | macOS, native and desktop JVM | 12.0 |
+  | Linux, desktop JVM | glibc 2.17, with `libz.so.1` and `libstdc++.so.6`. Alpine and other musl systems cannot load the libraries. |
+  | Web | A browser with WebAssembly garbage collection |
+
+  These come from the build files and the published libraries. Nobody has run KitePlayer on each of
+  these oldest versions. An app for iOS, macOS, the web or another target that uses klibs needs
+  Kotlin 2.5.0 *(not released yet; 0.4.0 needs Kotlin 2.4)*.
+- The desktop JVM build carries FFmpeg and libass for macOS (Apple silicon and Intel), Linux (x64
+  and arm64) and Windows (x64). It runs on Java 11 or later. Intel Macs are *not released yet*, and
+  nobody has run the player on one.
 - On Linux, Windows and Android Native, KitePlayer has no audio output and no HTTPS. `KitePlayer()`
   throws there, and `KitePlayer.isAvailable` is false. Pass `KiteFFmpegMediaBackend()` and your own
   `OutputBackend` to `KitePlayer.create`. Android Native means `androidNativeArm32`,
@@ -635,10 +649,27 @@ KitePlayer puts FFmpeg and libass into your app as native code:
 
 - On Android, they add about 21 MB per ABI before compression (18.8 MB for FFmpeg and 2.6 MB for
   libass, measured on `arm64-v8a`).
-- On the desktop JVM, the KiteFFmpeg jar is about 39 MB, because it carries FFmpeg for four
-  desktop platforms. The libass jar adds about 5.3 MB.
-- On the web, the page downloads about 1.5 MB for the codec module and 0.9 MB for the worker
+- On the desktop JVM, KiteFFmpeg 0.8.0 has one jar of 9 to 12 MB for each of five platforms, and
+  the default dependency brings all of them, 52.5 MB together. The libass jar adds about 6 MB. An
+  installer for one platform needs only one of the five jars (see below).
+- On the web, the page downloads about 1.98 MB for the codec module and 1.14 MB for the worker
   player, with gzip.
+
+To ship one desktop platform, leave out the module that brings all five and add the one you need. In
+Gradle, for a Mac with Apple silicon:
+
+```kotlin
+dependencies {
+    implementation("io.github.yuroyami:kiteplayer:<version>") {
+        exclude(group = "io.github.yuroyami", module = "kiteffmpeg-desktop-natives")
+    }
+    implementation("io.github.yuroyami:kiteffmpeg-natives-macos-arm64:0.8.0")
+}
+```
+
+The other names end in `macos-x64`, `linux-x64`, `linux-arm64` and `windows-x64`. Exclude the module
+from every KitePlayer dependency that brings it, and use the KiteFFmpeg version that your KitePlayer
+version names. The five jars are *not released yet* for KitePlayer: 0.4.0 uses KiteFFmpeg 0.6.0.
 
 KitePlayer itself is Apache-2.0. FFmpeg, LAME, FriBidi and, on Windows, GNU libiconv use the LGPL,
 and the artifacts link them statically. LAME, the MP3 encoder, is in every build except the web
@@ -678,10 +709,9 @@ case in detail.
 - The Metal renderer converts Dolby Vision profile 5 and 10.0 to HDR10 on the GPU. Every other
   renderer gets the picture converted on the CPU, which keeps up at 1080p but not at 4K.
 - Nobody has played sound with the desktop JVM build on a real Linux or Windows computer yet.
-- You can only look around in a 360 degree video where `KiteVideo` draws it. The
-  native views that `KitePlayerVideo` uses by default on Android, iOS and the desktop JVM show the
-  whole frame flat, so pass `path = KiteRenderPath.ComposeCanvas` there. On Android, the 360 degree
-  view needs Android 13 or later.
+- A 360 degree video plays as a view that you turn on every platform, in the native views and in
+  `KiteVideo`. The limits: a cube map or a fisheye picture plays flat, an HDR one plays flat in the
+  native view below Android 12, and `KiteVideo` on Android needs Android 13 or later.
 
 Missing features and known bugs are [open issues](https://github.com/yuroyami/KitePlayer/issues).
 

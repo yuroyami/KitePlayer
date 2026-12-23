@@ -9938,7 +9938,13 @@ internal class PlaybackCore(
         val session = session ?: return
         if (status == PlaybackStatus.Failed || status == PlaybackStatus.Opening) return
 
-        endOfStream.demuxerEnded = session.selectedQueues().all { it.isEndOfStream }
+        // With nothing selected nothing has ended: a silent video with its picture off stands still (#1155).
+        // The sound of a file that could no longer be read ends nothing either (#1262).
+        val lostSound = session.audioQueue?.takeIf { queue ->
+            (session.source as? ExternalAudioSource)?.isLost(queue.streamIndex) == true
+        }
+        endOfStream.demuxerEnded = session.selectedQueues().filter { it !== lostSound }
+            .let { queues -> queues.isNotEmpty() && queues.all { it.isEndOfStream } }
         endOfStream.audioDecoderDrained = session.audioDecoder?.isDrained ?: true
         endOfStream.videoDecoderDrained = session.videoDecoder?.isDrained ?: true
 
@@ -16593,7 +16599,9 @@ internal class PlaybackCore(
      */
     private fun overBudget(session: OpenSession): Boolean {
         val queues = session.selectedQueues()
-        if (queues.isEmpty()) return false
+        // Nothing plays, as in a silent video whose picture is off, so nothing needs a read: the lane
+        // would otherwise throw the whole file away as fast as it comes (#1155).
+        if (queues.isEmpty()) return true
         // Every alternate cache counts toward the BYTE cap: retained packets are real memory. Only
         // playback-carrying queues count toward duration, otherwise retained history looks like
         // forward read-ahead and can deadlock the demuxer.
@@ -18045,7 +18053,10 @@ internal class PlaybackCore(
 
     /** Publishes what the scheduler alone may read, so the actor never touches the video clock. */
     private fun recordVideoClock(session: OpenSession, video: VideoPlayback) {
-        session.lastVideoPtsUs.value = video.position()?.micros ?: NO_POSITION
+        // With neither sound nor picture nothing plays, so the position stands with the picture (#1155).
+        if (!session.videoParked.value || session.audioLane != null) {
+            session.lastVideoPtsUs.value = video.position()?.micros ?: NO_POSITION
+        }
         session.shownSlot.value = video.shownSlot()
         session.driftUs.value = video.drift.inWholeMicroseconds
     }

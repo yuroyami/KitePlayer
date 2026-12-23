@@ -1089,6 +1089,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - TTML files that count time in frames, as Final Cut Pro and Compressor write them
   (`ttp:timeBase="smpte"`), no longer drift 3.6 seconds an hour at 23.976 frames a second. Dropped
   frames and a frame rate multiplier written with a colon are read too (#1358).
+- A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
+  such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
+  segments too high for a stream that counts from 1970, and the channel did not play (#1135).
 - A still picture is shown for five seconds of playing, so a pause no longer uses its time up. A PNG
   or JPEG file is shown that long too, where it was gone after 0.04 s, and the sound of a song with
   a cover can no longer be turned off, as in a song without one (#1227).

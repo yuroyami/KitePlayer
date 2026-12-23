@@ -74,37 +74,12 @@ internal class HlsOpen(
         val related = related ?: return null
         return object : MediaByteOpener {
             override fun open(url: String): MediaByteSource? =
-                request(lifetime) { related(url, 0L, null)?.let { BlockingMediaIo(it, lifetime) } }
+                ledger.request(lifetime) { related(url, 0L, null)?.let { BlockingMediaIo(it, lifetime) } }
 
             // FFmpeg's byte range segment, so its first request asks for the range only (#871).
             override fun open(url: String, offset: Long, length: Long?): MediaByteSource? =
-                request(lifetime) { related(url, offset, length)?.let { BlockingMediaIo(it, lifetime) } }
+                ledger.request(lifetime) { related(url, offset, length)?.let { BlockingMediaIo(it, lifetime) } }
         }
-    }
-
-    /** The request FFmpeg waits for now, the one for the next segment most often, or null. */
-    private val running = atomic<Job?>(null)
-
-    /** Runs [block] so that [cutRequest] can end it while its reader outlives it, on [lifetime]. */
-    private fun <T> request(lifetime: Job, block: suspend () -> T): T {
-        val call = Job(lifetime)
-        running.value = call
-        return try {
-            blockingIn(call, block)
-        } finally {
-            running.compareAndSet(call, null)
-            call.complete()
-        }
-    }
-
-    /**
-     * Ends the request that runs, for a seek that cuts a slow read short (#1145): a segment that
-     * still waits for its answer is no reader yet, so the cut of the open ones misses it. Call it
-     * after the source's own cut. Without that, FFmpeg takes the failure for a lost segment and
-     * goes on to the next one.
-     */
-    fun cutRequest() {
-        running.value?.cancel()
     }
 
     /**
@@ -145,7 +120,8 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     val failover = HlsFailover(master?.backups.orEmpty(), base)
     val times = HlsTimeOfDay()
     val window = HlsLiveWindow()
-    val nested = io.location != null && nestedOpensSupported
+    // A reader with no location of its own is asked too: the item's address stands in for it (#1211).
+    val nested = nestedOpensSupported
     // A stream with one variant, and a media playlist with no master, is served by a switch too, so
     // a map in another codec starts a stream run of its own there as well (#1017). A reader that
     // cuts its stream into runs itself, as the DASH stand-in does, is read as it is, and so is one
@@ -379,9 +355,16 @@ private suspend fun openRelatedIo(
         throw failure
     }
     if (related == null) {
-        ledger.failed(named(), "the reader refused the address")
+        val detail = "the reader's openRelated refused the address"
+        // A reader that names no location most likely never overrode openRelated, and then no address
+        // of the stream can be read, so the open says so rather than skip segment after segment (#1211).
+        if (io.location == null && !ledger.opened) {
+            throw ledger.refuse(PlaybackException(PlaybackError.SourceUnavailable(named(), null, "$detail; an HLS stream needs a MediaIo that overrides it")))
+        }
+        ledger.failed(named(), detail)
         return null
     }
+    ledger.opened = true
     times.opened(address)
     window.opened(address)
     // A playlist among the addresses, a variant's or a live reload, gives its dates (#444).
@@ -570,6 +553,40 @@ internal class HlsLedger(private val label: String) {
         protectedBy.compareAndSet(null, refusal)
         return protectedBy.value ?: refusal
     }
+
+    /** The request FFmpeg waits for now, the one for the next segment most often, or null. */
+    private val running = atomic<Job?>(null)
+
+    /** Runs [block] so that [cutRequest] can end it while its reader outlives it, on [lifetime]. */
+    fun <T> request(lifetime: Job, block: suspend () -> T): T {
+        val call = Job(lifetime)
+        running.value = call
+        return try {
+            blockingIn(call, block)
+        } finally {
+            running.compareAndSet(call, null)
+            call.complete()
+        }
+    }
+
+    /**
+     * Ends the request that runs, for a seek that cuts a slow read short (#1145): a segment that
+     * still waits for its answer is no reader yet, so the cut of the open ones misses it. Call it
+     * after the source's own cut. Without that, FFmpeg takes the failure for a lost segment and
+     * goes on to the next one.
+     */
+    fun cutRequest() {
+        running.value?.cancel()
+    }
+
+    /** Whether the reader opened any address of the stream (#1211). */
+    private val anyOpened = atomic(false)
+    var opened: Boolean
+        get() = anyOpened.value
+        set(value) {
+            anyOpened.value = value
+        }
+
     private val lastFailure = atomic<String?>(null)
     private val lock = SynchronizedObject()
 

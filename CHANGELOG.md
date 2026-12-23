@@ -504,6 +504,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A video whose stated frame rate is slightly off no longer drops up to a picture a second (#1187).
 - A seek back in a low-latency live stream plays at the normal speed, where it ran at 1.1 times the
   speed back to the live edge (#1184).
 - An MPEG-TS HLS stream with many ad breaks starts sooner, because the player reads its parts eight

@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
@@ -313,12 +314,18 @@ public object DashDoor {
                 )
             }
         }
-        if (DashHls.carries(manifest)) {
+        fun hls(of: DashManifest): HlsRoute {
             // Built here, so a manifest whose playlists cannot be written is refused before any open.
             // Every Period plays, joined onto the tracks of its stream run's widest Period (#403, #1018).
-            manifest.periodTimings()
-            return HlsRoute(mpdUrl, manifest, DashHls.presentation(period, live = manifest.isDynamic), policy)
+            of.periodTimings()
+            return HlsRoute(mpdUrl, of, DashHls.presentation(of.periods.first(), live = of.isDynamic), policy)
         }
+        if (DashHls.carries(manifest)) return hls(manifest)
+        // One file for each representation, with no index named: each is played by the index it has (#1327).
+        val indexed = manifest.withFilesIndexed(mpdUrl).takeIf { it !== manifest && DashHls.carries(it) }
+        // The kinds of media and the qualities that a single file of the first Period cannot give.
+        val sets = DashHls.offered(period).map { it.value }.filter { it.isVideo() || it.isAudio() }
+        if (indexed != null && (manifest.periods.size > 1 || sets.any { it.isVideo() } && sets.any { it.isAudio() && !it.isVideo() })) return hls(indexed)
         // Refused, not truncated: the one-stream reader byte-concatenates ONE Period's segments,
         // and silently playing period one of an ad-stitched presentation looked like a player that
         // stops after the pre-roll.
@@ -350,7 +357,8 @@ public object DashDoor {
             // BaseURL names the media, and then there is nothing to play.
             val file = representation.baseUrl
             require(file != mpdUrl) { "${shownUri(mpdUrl)} names no media for representation ${representation.id}" }
-            return FileRoute(file, Failover(mpdUrl, manifest.alternativeBaseUrls, policy))
+            val single = FileRoute(file, Failover(mpdUrl, manifest.alternativeBaseUrls, policy))
+            return if (indexed != null && sets.sumOf { it.representations.size } > 1) LadderOrFileRoute(hls(indexed), single) else single
         }
         // The plan itself is immutable and shared by every reader the route makes.
         return SegmentsRoute(
@@ -410,6 +418,9 @@ public object DashDoor {
         private val presentation: DashHlsPresentation,
         private val policy: DashUrlPolicy,
     ) : DashRoute {
+        /** The address of the first variant's playlist. */
+        val firstPlaylist: String get() = presentation.tracks.first().address
+
         override suspend fun reader(transport: DashTransport): MediaIo {
             // A live manifest fetched again may name its locations anew, and the reader keeps
             // the one it moved to for a base it still names.
@@ -451,6 +462,28 @@ public object DashDoor {
             openSegment = transport.openSegment,
             openRange = transport.openRange,
         )
+    }
+
+    /**
+     * Files that each hold the whole programme, one for each quality (#1327): through the HLS path
+     * when the first has a segment index, so the quality changes, and otherwise the best file alone,
+     * because a file with no index, such as a plain MP4, plays only as itself.
+     */
+    private class LadderOrFileRoute(private val ladder: HlsRoute, private val file: FileRoute) : DashRoute {
+        override suspend fun reader(transport: DashTransport): MediaIo {
+            val reader = ladder.reader(transport)
+            try {
+                val first = ladder.firstPlaylist
+                checkNotNull(reader.openRelated(first)) { "no playlist at $first" }.close()
+                return reader
+            } catch (refused: DashUnsupportedException) {
+                KiteLog.log("KiteDash", "the files play without quality changes: ${refused.message}")
+            } catch (refused: IllegalArgumentException) {
+                KiteLog.log("KiteDash", "the files play without quality changes: ${refused.message}")
+            }
+            // Dropped and not closed: closing it would release the transport, and it holds no other reader.
+            return file.reader(transport)
+        }
     }
 
     /** One file, read with range requests, so it seeks. */

@@ -1202,7 +1202,8 @@ public object DashManifestParser {
             segmentUrls = listed.mapNotNull { it.first },
             initializationUrl = initializationUrl,
             frameRate = (rep.attr("frameRate") ?: set.attr("frameRate"))?.let(::parseFrameRate),
-            audioChannels = (rep.child("AudioChannelConfiguration") ?: set.child("AudioChannelConfiguration"))?.let(::channelCount),
+            // A list may state the channels in several schemes, one of them unknown here (#1327).
+            audioChannels = (rep.children("AudioChannelConfiguration") + set.children("AudioChannelConfiguration")).firstNotNullOfOrNull(::channelCount),
             audioSamplingRate = (rep.attr("audioSamplingRate") ?: set.attr("audioSamplingRate"))
                 ?.trim()?.split(' ')?.firstOrNull()?.toIntOrNull()?.takeIf { it > 0 },
             // A representation that states its own transfer wins, standard range included.

@@ -10,7 +10,7 @@ package io.github.yuroyami.kiteplayer.subtitle
  * (`\fad`). Line breaks are honoured as libass reads them: `\N` always breaks, `\n` breaks only
  * in wrap style 2 and is a space in every other, and `\h` is a space that never wraps. The wrap
  * style starts from the script's `WrapStyle:` and `\q` changes it. Style resets (`\r`) are
- * honoured; karaoke timing tags are stripped with their text kept; vector drawings (`\p`) are
+ * honoured, and a tag with no value goes back to the style of the line; karaoke timing tags are stripped with their text kept; vector drawings (`\p`) are
  * dropped whole, and an animated `\t` is skipped whole, so the line shows its start state. The
  * first `\an` or `\a` and the first `\pos` or `\move` of a line win, as in libass. Everything
  * beyond that (rotation, shear, clipping, the animation of `\t`, `\fade`'s seven-argument form) is
@@ -71,6 +71,8 @@ internal class AssStyle(
     val marginL: Int,
     val marginR: Int,
     val marginV: Int,
+    /** `BorderStyle: 3`: an opaque box behind the text, in the outline's colour, in place of an outline. */
+    val opaqueBox: Boolean = false,
 )
 
 /** The parsed header plus the raw Dialogue lines when the text carried an `[Events]` section. */
@@ -93,11 +95,14 @@ internal class AssDocument(text: String) {
     private val styles = mutableMapOf<String, AssStyle>()
     val dialogueLines = mutableListOf<Map<String, String>>()
 
-    private val defaultStyle = AssStyle(
-        style = CueStyle(),
-        alignment = CueAlignment.BottomCenter,
-        marginL = 0, marginR = 0, marginV = 0,
-    )
+    /** The style of a line whose style the script does not have: the script's `Default`, else a plain one. */
+    private val fallbackStyle: AssStyle
+        get() = styles["default"] ?: PLAIN_STYLE
+
+    /** The style called [name], without the stars that old files put in front of one (#1364). */
+    private fun styleNamed(name: String?): AssStyle? = styles[styleKey(name ?: return null)]
+
+    private fun styleKey(name: String): String = name.trim().trimStart('*').lowercase()
 
     init {
         var section = ""
@@ -159,7 +164,11 @@ internal class AssDocument(text: String) {
         val name = f["name"] ?: return
         val alignmentRaw = f["alignment"]?.toIntOrNull() ?: 2
         val alignment = if (legacy) legacyAlignment(alignmentRaw) else numpadAlignment(alignmentRaw)
-        styles[name.lowercase()] = AssStyle(
+        val back = assColor(f["backcolour"])
+        // SSA has no outline colour: libass gives its outline the shadow's, and leaves the tertiary
+        // colour, which is karaoke's, alone (#1364).
+        val outline = if (legacy) back else assColor(f["outlinecolour"] ?: f["tertiarycolour"])
+        styles[styleKey(name)] = AssStyle(
             style = CueStyle(
                 fontFamily = f["fontname"]?.takeIf { it.isNotEmpty() },
                 fontSizePx = f["fontsize"]?.toFloatOrNull(),
@@ -168,8 +177,8 @@ internal class AssDocument(text: String) {
                 underline = assBool(f["underline"]),
                 strikeThrough = assBool(f["strikeout"]),
                 primaryColor = assColor(f["primarycolour"]) ?: 0xFFFFFFFF.toInt(),
-                outlineColor = assColor(f["outlinecolour"] ?: f["tertiarycolour"]) ?: 0xFF000000.toInt(),
-                shadowColor = assColor(f["backcolour"]) ?: 0x80000000.toInt(),
+                outlineColor = outline ?: 0xFF000000.toInt(),
+                shadowColor = back ?: 0x80000000.toInt(),
                 outlineWidthPx = f["outline"]?.toFloatOrNull() ?: 2f,
                 shadowOffsetPx = f["shadow"]?.toFloatOrNull() ?: 1f,
             ),
@@ -177,13 +186,14 @@ internal class AssDocument(text: String) {
             marginL = f["marginl"]?.toIntOrNull() ?: 0,
             marginR = f["marginr"]?.toIntOrNull() ?: 0,
             marginV = f["marginv"]?.toIntOrNull() ?: 0,
+            opaqueBox = f["borderstyle"]?.toIntOrNull() == 3,
         )
     }
 
     /** Builds one cue from an event's fields; shared by the document and embedded forms. */
     fun buildCue(fields: Map<String, String>, startMicros: Long, endMicros: Long): SubtitleCue.Text? {
-        val base = styles[fields["style"]?.trim()?.lowercase()] ?: defaultStyle
-        val parsed = parseOverrideText(fields["text"] ?: return null, base, styles, defaultStyle, wrapStyle)
+        val base = styleNamed(fields["style"]) ?: fallbackStyle
+        val parsed = parseOverrideText(fields["text"] ?: return null, base, ::styleNamed, wrapStyle)
         if (parsed.spans.isEmpty() || parsed.spans.all { it.text.isBlank() }) return null
 
         val marginL = fields["marginl"]?.toIntOrNull()?.takeIf { it > 0 } ?: base.marginL
@@ -213,6 +223,12 @@ internal class AssDocument(text: String) {
     }
 
     private companion object {
+        val PLAIN_STYLE = AssStyle(
+            style = CueStyle(),
+            alignment = CueAlignment.BottomCenter,
+            marginL = 0, marginR = 0, marginV = 0,
+        )
+
         val DEFAULT_EVENT_FORMAT = listOf(
             "layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text",
         )
@@ -233,14 +249,15 @@ private class ParsedText(
 private fun parseOverrideText(
     text: String,
     base: AssStyle,
-    styles: Map<String, AssStyle>,
-    defaultStyle: AssStyle,
+    /** The script's style of a name, or null when it has none. */
+    styleNamed: (String) -> AssStyle?,
     /** The script's `WrapStyle:`, which `\q` changes from here on. */
     scriptWrapStyle: Int,
 ): ParsedText {
     val spans = mutableListOf<StyledSpan>()
     val current = StringBuilder()
     var style = base.style
+    var opaqueBox = base.opaqueBox
     var alignment: CueAlignment? = null
     var posX: Float? = null
     var posY: Float? = null
@@ -251,7 +268,7 @@ private fun parseOverrideText(
 
     fun flushSpan() {
         if (current.isNotEmpty()) {
-            spans += StyledSpan(current.toString(), style)
+            spans += StyledSpan(current.toString(), if (opaqueBox) style.asOpaqueBox() else style)
             current.clear()
         }
     }
@@ -282,6 +299,9 @@ private fun parseOverrideText(
                     val tagEnd = block.indexOf('\\', tagAt + 1).let { if (it < 0) block.length else it }
                     val tag = block.substring(tagAt + 1, tagEnd).trim()
                     var newStyle = style
+                    var newBox = opaqueBox
+                    // A tag with no value goes back to the style of the line, as in libass (#1364).
+                    val own = base.style
                     when {
                         // The first alignment and the first position of a line win, as in libass
                         // and VSFilter, which ignore the later ones.
@@ -296,11 +316,20 @@ private fun parseOverrideText(
                         tag.startsWith("fad(") -> parsePair(tag, "fad(")?.let { (a, b) ->
                             fadeIn = a.toLong(); fadeOut = b.toLong()
                         }
-                        tag.startsWith("fn") -> newStyle = newStyle.copy(fontFamily = tag.drop(2).takeIf { it.isNotEmpty() })
-                        tag.startsWith("fs") && tag.getOrNull(2)?.isDigit() == true ->
-                            tag.drop(2).toFloatOrNull()?.let { newStyle = newStyle.copy(fontSizePx = it) }
+                        tag.startsWith("fn") -> {
+                            val family = tag.drop(2).trim()
+                            newStyle = newStyle.copy(fontFamily = if (family.isEmpty() || family == "0") own.fontFamily else family)
+                        }
+                        // `\fscx`, `\fscy` and `\fsp` start the same way and are no sizes.
+                        tag.startsWith("fs") && (tag.length == 2 || tag[2].isDigit() || tag[2] in "+-.") ->
+                            newStyle = sized(newStyle, own, tag.drop(2))
                         // An alpha tag sets the alpha alone, of all four colours or of one; the
                         // secondary colour is karaoke's, which this tier does not draw (#765).
+                        tag == "alpha" -> newStyle = newStyle.copy(
+                            primaryColor = withAlpha(newStyle.primaryColor, own.primaryColor ushr 24),
+                            outlineColor = withAlpha(newStyle.outlineColor, own.outlineColor ushr 24),
+                            shadowColor = withAlpha(newStyle.shadowColor, own.shadowColor ushr 24),
+                        )
                         tag.startsWith("alpha") -> assAlpha(tag.drop(5))?.let { a ->
                             newStyle = newStyle.copy(
                                 primaryColor = withAlpha(newStyle.primaryColor, a),
@@ -308,41 +337,48 @@ private fun parseOverrideText(
                                 shadowColor = withAlpha(newStyle.shadowColor, a),
                             )
                         }
-                        tag.startsWith("1a") -> assAlpha(tag.drop(2))?.let { newStyle = newStyle.copy(primaryColor = withAlpha(newStyle.primaryColor, it)) }
+                        tag.startsWith("1a") -> alphaOr(tag.drop(2), own.primaryColor)?.let { newStyle = newStyle.copy(primaryColor = withAlpha(newStyle.primaryColor, it)) }
                         tag.startsWith("2a") -> Unit
-                        tag.startsWith("3a") -> assAlpha(tag.drop(2))?.let { newStyle = newStyle.copy(outlineColor = withAlpha(newStyle.outlineColor, it)) }
-                        tag.startsWith("4a") -> assAlpha(tag.drop(2))?.let { newStyle = newStyle.copy(shadowColor = withAlpha(newStyle.shadowColor, it)) }
+                        tag.startsWith("3a") -> alphaOr(tag.drop(2), own.outlineColor)?.let { newStyle = newStyle.copy(outlineColor = withAlpha(newStyle.outlineColor, it)) }
+                        tag.startsWith("4a") -> alphaOr(tag.drop(2), own.shadowColor)?.let { newStyle = newStyle.copy(shadowColor = withAlpha(newStyle.shadowColor, it)) }
                         // A colour tag changes the colour and keeps its alpha, as in libass: a
                         // six-digit value has no alpha digits and used to make the text opaque (#765).
-                        tag.startsWith("1c") || (tag.startsWith("c") && !tag.startsWith("clip")) -> {
-                            val v = tag.substringAfter("c")
-                            assColor(v)?.let { newStyle = newStyle.copy(primaryColor = withColor(newStyle.primaryColor, it)) }
+                        tag.startsWith("1c") || (tag.startsWith("c") && !tag.startsWith("clip")) ->
+                            colorOr(tag.substringAfter("c"), own.primaryColor)?.let { newStyle = newStyle.copy(primaryColor = withColor(newStyle.primaryColor, it)) }
+                        tag.startsWith("3c") -> colorOr(tag.drop(2), own.outlineColor)?.let { newStyle = newStyle.copy(outlineColor = withColor(newStyle.outlineColor, it)) }
+                        tag.startsWith("4c") -> colorOr(tag.drop(2), own.shadowColor)?.let { newStyle = newStyle.copy(shadowColor = withColor(newStyle.shadowColor, it)) }
+                        tag.startsWith("bord") -> numberOr(tag.drop(4), own.outlineWidthPx)?.let { newStyle = newStyle.copy(outlineWidthPx = it) }
+                        tag.startsWith("shad") -> numberOr(tag.drop(4), own.shadowOffsetPx)?.let { newStyle = newStyle.copy(shadowOffsetPx = it) }
+                        FLAG_TAG.matches(tag) -> {
+                            val value = tag.drop(1).trim().toIntOrNull()
+                            // Only 0 and 1 are values, and a font weight for `\b`: anything else is the style's own.
+                            fun flag(of: Boolean) = when (value) {
+                                0 -> false
+                                1 -> true
+                                else -> of
+                            }
+                            newStyle = when (tag[0]) {
+                                'b' -> newStyle.copy(bold = if (value != null && value >= 100) value >= BOLD_WEIGHT else flag(own.bold))
+                                'i' -> newStyle.copy(italic = flag(own.italic))
+                                'u' -> newStyle.copy(underline = flag(own.underline))
+                                else -> newStyle.copy(strikeThrough = flag(own.strikeThrough))
+                            }
                         }
-                        tag.startsWith("3c") -> assColor(tag.drop(2))?.let { newStyle = newStyle.copy(outlineColor = withColor(newStyle.outlineColor, it)) }
-                        tag.startsWith("4c") -> assColor(tag.drop(2))?.let { newStyle = newStyle.copy(shadowColor = withColor(newStyle.shadowColor, it)) }
-                        tag.startsWith("bord") -> tag.drop(4).toFloatOrNull()?.let { newStyle = newStyle.copy(outlineWidthPx = it) }
-                        tag.startsWith("shad") -> tag.drop(4).toFloatOrNull()?.let { newStyle = newStyle.copy(shadowOffsetPx = it) }
-                        tag == "b1" -> newStyle = newStyle.copy(bold = true)
-                        tag == "b0" -> newStyle = newStyle.copy(bold = false)
-                        tag == "i1" -> newStyle = newStyle.copy(italic = true)
-                        tag == "i0" -> newStyle = newStyle.copy(italic = false)
-                        tag == "u1" -> newStyle = newStyle.copy(underline = true)
-                        tag == "u0" -> newStyle = newStyle.copy(underline = false)
-                        tag == "s1" -> newStyle = newStyle.copy(strikeThrough = true)
-                        tag == "s0" -> newStyle = newStyle.copy(strikeThrough = false)
                         tag.startsWith("q") -> tag.drop(1).toIntOrNull()?.takeIf { it in 0..3 }?.let { wrapStyle = it }
                         tag.startsWith("p") && tag.getOrNull(1)?.isDigit() == true ->
                             drawing = (tag.drop(1).toIntOrNull() ?: 0) > 0
                         tag.startsWith("r") -> {
-                            val named = tag.drop(1).trim()
-                            newStyle = if (named.isEmpty()) base.style
-                            else (styles[named.lowercase()] ?: defaultStyle).style
+                            // No name, or one the script does not have, is the style of the line.
+                            val named = styleNamed(tag.drop(1)) ?: base
+                            newStyle = named.style
+                            newBox = named.opaqueBox
                         }
                         // Karaoke and everything else: unknown tags are ignored, text kept.
                     }
-                    if (newStyle != style) {
+                    if (newStyle != style || newBox != opaqueBox) {
                         flushSpan()
                         style = newStyle
+                        opaqueBox = newBox
                     }
                     tagAt = if (tagEnd >= block.length) -1 else tagEnd
                 }
@@ -353,6 +389,8 @@ private fun parseOverrideText(
                     'N' -> { if (!drawing) current.append('\n'); i += 2 }
                     // A soft break: a line break only in wrap style 2, a space in every other (#629).
                     'n' -> { if (!drawing) current.append(if (wrapStyle == 2) '\n' else ' '); i += 2 }
+                    // An escaped brace is a brace, which is how FFmpeg writes one of a plain text (#1364).
+                    '{', '}' -> { if (!drawing) current.append(text[i + 1]); i += 2 }
                     'h' -> { if (!drawing) current.append(' '); i += 2 }
                     else -> { if (!drawing) current.append(ch); i++ }
                 }
@@ -364,6 +402,46 @@ private fun parseOverrideText(
     val wrap = if (wrapStyle == 2) CueWrap.Never else CueWrap.Balanced
     return ParsedText(spans, alignment, posX, posY, wrap, fadeIn, fadeOut)
 }
+
+/** A bold, italic, underline or strike tag, with its value or without one. */
+private val FLAG_TAG = Regex("""[bius]\s*(?:-?\d+)?""")
+
+/** The font weight from which text draws bold: libass thickens a normal face from here on. */
+private const val BOLD_WEIGHT = 600
+
+/** [style] at the size that `\fs` gives in [value]: a size, a step of tenths after a sign, or [own]'s for none. */
+private fun sized(style: CueStyle, own: CueStyle, value: String): CueStyle {
+    val number = value.trim().toFloatOrNull() ?: if (value.isBlank()) 0f else return style
+    val relative = value.trim().let { it.startsWith('+') || it.startsWith('-') }
+    val factor = 1f + number / 10f
+    val size = if (relative) style.fontSizePx?.times(factor) else number
+    return when {
+        relative && size == null && factor > 0f -> style.copy(relativeSize = style.relativeSize * factor)
+        size == null || size <= 0f -> style.copy(fontSizePx = own.fontSizePx, relativeSize = own.relativeSize)
+        else -> style.copy(fontSizePx = size)
+    }
+}
+
+/** The alpha that [value] gives, that of [own] for a tag with no value, or null for one that cannot be read. */
+private fun alphaOr(value: String, own: Int): Int? = if (value.isBlank()) own ushr 24 else assAlpha(value)
+
+/** The colour that [value] gives, [own] for a tag with no value, or null for one that cannot be read. */
+private fun colorOr(value: String, own: Int): Int? = if (value.isBlank()) own else assColor(value)
+
+/** The number that [value] gives, [own] for a tag with no value, or null for one that cannot be read. */
+private fun numberOr(value: String, own: Float): Float? = if (value.isBlank()) own else value.trim().toFloatOrNull()
+
+/**
+ * This style drawn with `BorderStyle: 3`: a box behind the text in the outline's colour, as much
+ * larger than the text as the outline is wide, in place of the outline. The shadow is the box's in
+ * libass, and a shadow of the letters on top of the box would be none.
+ */
+private fun CueStyle.asOpaqueBox(): CueStyle = copy(
+    backgroundColor = outlineColor,
+    backgroundPaddingPx = outlineWidthPx.coerceAtLeast(0f),
+    outlineWidthPx = 0f,
+    shadowOffsetPx = 0f,
+)
 
 /** The index of the `)` that closes the `(` just before [from] in [block], or -1 when none does. */
 private fun matchingParenthesis(block: String, from: Int): Int {

@@ -974,6 +974,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- The built-in ASS styling follows libass in seven more points: the outline colour of old SSA files,
+  style names with a star, lines with an unknown style, tags without a value, font weights and
+  relative sizes, escaped braces, and `BorderStyle: 3`, which draws an opaque box (#1364).
 - Serbian and Montenegrin teletext subtitles show č, ć, đ, š and ž, and Cyrillic pages show
   Cyrillic, when the broadcaster names no character region (#1361).
 - SubRip files show as they do in FFmpeg where their markup or their shape is unusual: `<br>` breaks

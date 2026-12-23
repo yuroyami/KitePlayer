@@ -5,9 +5,11 @@ import io.github.yuroyami.kiteffmpeg.FilterGraph
 import io.github.yuroyami.kiteffmpeg.Frame
 import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.Rational
+import io.github.yuroyami.kiteplayer.CapturedFrame
 import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame
+import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import kotlinx.coroutines.withContext
 
 /**
@@ -22,7 +24,8 @@ public enum class SnapshotFormat { Png, Jpeg }
  *
  * The image is the picture as a renderer shows it (#608): the frame's crop comes off, its pixels
  * become square by its pixel aspect, and its mirror and turn apply, so a portrait phone recording
- * saves upright and an anamorphic picture keeps its proportions. A subtitle overlay is not drawn.
+ * saves upright and an anamorphic picture keeps its proportions. The subtitles that a
+ * `CapturedFrame` took with it are drawn on top (#1229), unless [subtitles] is false.
  * Runs the pixel conversion FFmpeg needs on the calling thread and leaves this frame untouched.
  * A hardware frame that is read through a downloaded copy, such as a VideoToolbox frame, encodes
  * that copy.
@@ -34,7 +37,18 @@ public enum class SnapshotFormat { Png, Jpeg }
  *         the web
  * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when the encoder refuses the frame
  */
-public fun SoftwareReadableFrame.encode(format: SnapshotFormat = SnapshotFormat.Jpeg): ByteArray {
+public fun SoftwareReadableFrame.encode(format: SnapshotFormat = SnapshotFormat.Jpeg, subtitles: Boolean = true): ByteArray =
+    encodeWith(format, overlayToDraw(subtitles))
+
+/** [encode] from before its subtitles parameter, kept for compiled callers. */
+@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+public fun SoftwareReadableFrame.encode(format: SnapshotFormat = SnapshotFormat.Jpeg): ByteArray = encode(format, subtitles = true)
+
+private fun SoftwareReadableFrame.overlayToDraw(subtitles: Boolean): SubtitleOverlay? =
+    (this as? CapturedFrame)?.overlay?.takeIf { subtitles && it.images.isNotEmpty() }
+
+/** [encode] with [overlay] drawn on the picture. */
+internal fun SoftwareReadableFrame.encodeWith(format: SnapshotFormat, overlay: SubtitleOverlay?): ByteArray {
     if (browserImages != null) {
         throw UnsupportedOperationException("encode cannot wait for the browser's image encoder; call encodeImage, which suspends")
     }
@@ -52,7 +66,8 @@ public fun SoftwareReadableFrame.encode(format: SnapshotFormat = SnapshotFormat.
         size.width, size.height, size.pixelAspectNumerator, size.pixelAspectDenominator,
         crop, rotationDegrees, mirrored,
     )
-    val filter = shown.filter
+    // Subtitles are blended in RGB, on the picture as it is shown.
+    val filter = if (overlay == null) shown.filter else listOfNotNull(shown.filter, "format=rgb24").joinToString(",")
     if (filter == null) {
         try {
             return frame.encodeImage(codec)
@@ -76,7 +91,9 @@ public fun SoftwareReadableFrame.encode(format: SnapshotFormat = SnapshotFormat.
     }
     try {
         var image: ByteArray? = null
-        val take: (Frame) -> Unit = { out -> if (image == null) image = out.encodeImage(codec) }
+        val take: (Frame) -> Unit = { out ->
+            if (image == null) image = if (overlay == null) out.encodeImage(codec) else out.encodeWith(overlay, shown, codec)
+        }
         // The graph closes the frame it is fed.
         graph.feedInput(0, frame, take)
         if (image == null) graph.flushInput(0, take)
@@ -85,6 +102,15 @@ public fun SoftwareReadableFrame.encode(format: SnapshotFormat = SnapshotFormat.
         graph.close()
     }
 }
+
+/** This rgb24 frame, [shown] in size, encoded with [overlay] on it. */
+private fun Frame.encodeWith(overlay: SubtitleOverlay, shown: ShownGeometry, codec: CodecId): ByteArray {
+    val rgb = copyPlanesToByteArray()
+    drawOverlay(rgb, shown.width, shown.height, RGB_PIXEL, overlay)
+    return Frame.ofVideo(rgb, shown.width, shown.height, PixelFormat("rgb24")).use { it.encodeImage(codec) }
+}
+
+private const val RGB_PIXEL = 3
 
 /**
  * [encode] on every platform, the web included (#1235): the same picture, encoded off the caller's
@@ -95,11 +121,27 @@ public fun SoftwareReadableFrame.encode(format: SnapshotFormat = SnapshotFormat.
  * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when the encoder refuses the frame
  */
 @Throws(Exception::class)
-public suspend fun SoftwareReadableFrame.encodeImage(format: SnapshotFormat = SnapshotFormat.Jpeg): ByteArray =
+public suspend fun SoftwareReadableFrame.encodeImage(
+    format: SnapshotFormat = SnapshotFormat.Jpeg,
+    subtitles: Boolean = true,
+): ByteArray =
     withContext(blockingWork) {
-        val browser = browserImages ?: return@withContext encode(format)
+        val browser = browserImages ?: return@withContext encode(format, subtitles)
         if (planeFormat == PlayerPixelFormat.Opaque) {
             throw UnsupportedOperationException("a $planeFormat frame has no pixels an image encoder can take")
+        }
+        val overlay = overlayToDraw(subtitles)
+        if (overlay != null) {
+            val picture = shownRgba(overlay)
+            return@withContext browser.encode(
+                rgba = picture.pixels,
+                width = picture.width,
+                height = picture.height,
+                pixelAspectNumerator = 1,
+                pixelAspectDenominator = 1,
+                shown = ShownAs(null, 0, false),
+                format = format,
+            )
         }
         browser.encode(
             rgba = tightlyPackedToRgba(tightlyPackedPlanes(), size.width, size.height, planeFormat, colorSpace),

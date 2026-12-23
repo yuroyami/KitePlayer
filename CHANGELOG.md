@@ -552,6 +552,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A screenshot taken with its subtitles is saved with them (#1229).
 - A drag along the seek bar shows its preview pictures on a slow network: one download runs to its
   end, and the newest place is asked for next (#1365).
 - A station list opened with `open` keeps the headers of each entry, the names it gives and its text

@@ -61,13 +61,27 @@ date range as for any other, and then the first asset starts in place of the mai
    The player opens the asset `QueueConfig.preloadNext` before the date range, as it preloads a
    next item. The device does not stop, and the status stays `Playing`.
 4. At the asset's end, `PlayerEvent.InterstitialEnded` fires with `Finished`, and the next asset of
-   the list plays the same way, its sound following the asset's last sample. The player reads an
-   `X-ASSET-LIST` as it opens the first asset, through the same readers as an external subtitle
-   file, and resolves each asset's `URI` against the list's address.
+   the list plays the same way, its sound following the asset's last sample.
 5. After the last asset, `KitePlayer.interstitial` goes back to null and the main content resumes,
    by the rule below. The player opens the main content again at the resume point
    `QueueConfig.preloadNext` before the asset ends, and its sound follows the asset's last sample
    in the same way.
+
+The player reads an `X-ASSET-LIST` through the same readers as an external subtitle file, and
+resolves each asset's `URI` against the list's address. It reads the list ahead (#1471): a pre-roll's
+as soon as the item is open, and any other's ten seconds before playback reaches it. A list that was
+read is used for a minute, because the addresses in it can expire. The server has five seconds to
+answer. Playback that reaches the interstitial before the answer waits there, with the status
+`Buffering`, and every command applies during that wait. After five seconds the interstitial ends
+with `Failed` and the main content plays on.
+
+Two query parameters tell the servers of the assets about the playback, as the HLS specification
+asks (#1481). `_HLS_primary_id` goes on the request for a list and on the address of each asset. It
+is the same for each request of one open of the item and new for the next open.
+`_HLS_start_offset=0` goes on the request for a list, because the player always plays an
+interstitial from its start. A resolver of the application sees these parameters in the address it
+is given, so it must not compare the whole address. An address that already names one of them keeps
+its own value.
 
 The handoff is the one the gapless queue uses, so it needs what that one needs (see
 [the gapless queue](gapless-queue.md)): `QueueConfig.gapless` on and `preloadNext` above zero, a
@@ -98,10 +112,11 @@ While an asset plays:
   are refused with an `IllegalStateException` until the main content resumes, because they would
   take the asset for the item. The main content resumes with the tracks it played.
 - `position`, `duration` and `seekable` stay those of the main content, the position held at the
-  date range.
+  date range. A live stream with a window stays seekable (#1481).
   `InterstitialPlayback.position` gives how far the asset has played, and moves at
   `PlayerConfig.progressInterval`.
-- Pause, resume, the volume and the speed apply to the asset.
+- Pause, resume, the volume and the speed apply to the asset. An asset whose `X-RESTRICT` names
+  `SKIP` plays no faster than normal: a higher speed waits for the main content (#1481).
 - No chapter change, marker or timed event of the main content fires, and the asset's own timed
   events are not reported. The date range itself fires `TimedEventReached` as the asset starts.
 
@@ -135,6 +150,8 @@ start and the resume point fires a marker or a timed event.
 - **A seek while an asset plays** addresses the main content. It ends the asset with `Sought` and
   plays the main content from the target, the rest of the list skipped. When `X-RESTRICT` names
   `SKIP`, the seek is refused with an `IllegalStateException` instead and the asset plays on.
+- **`seekToLiveEdge` while an asset plays** ends the asset by the same rule, and the main content
+  plays on from the live edge.
 - **A seek back over an interstitial** plays it again the next time playback reaches it, as a
   timed event fires again on each pass. A `CUE` of `ONCE` plays only on the first pass of the
   item.
@@ -155,6 +172,12 @@ next asset of the list then plays, or the main content resumes by the resume rul
   under `LoopMode.One`, `LoopMode.All` with one item, or an A-B loop, plays no post-roll.
 - `stop`, `open`, `openQueue`, `next` and `previous` end an asset that plays, with `Stopped`.
   `close` ends it with no event.
+
+## An empty list
+
+An asset list with no asset, `{"ASSETS": []}`, says that there is nothing to play for this viewer.
+That is no failure: no event fires for the interstitial, and its `X-RESUME-OFFSET`, when it has one,
+still moves the main content on to the date range's position plus that offset (#1481).
 
 ## Failure
 

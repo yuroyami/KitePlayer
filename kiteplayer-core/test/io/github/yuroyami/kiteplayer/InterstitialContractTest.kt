@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.SeekResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -11,6 +12,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -163,7 +166,7 @@ class InterstitialContractTest {
     @Test
     fun anAssetListPlaysEachAssetInTurn() = runTest {
         val list = """{"ASSETS": [{"URI": "scripted://ad", "DURATION": 2.0}, {"URI": "scripted://ad2", "DURATION": 1.5}]}"""
-        val resolver = MediaIoResolver { uri -> if (uri == "https://cdn.test/ads.json") MediaIo.ofBytes(list.encodeToByteArray()).open() else null }
+        val resolver = MediaIoResolver { uri -> if (uri.startsWith("https://cdn.test/ads.json")) MediaIo.ofBytes(list.encodeToByteArray()).open() else null }
         val harness = harness(
             this,
             range("X-ASSET-LIST" to "https://cdn.test/ads.json", "X-RESUME-OFFSET" to "0"),
@@ -218,7 +221,7 @@ class InterstitialContractTest {
 
     private fun twoAds(scope: TestScope): CoreHarness {
         val list = """{"ASSETS": [{"URI": "scripted://ad", "DURATION": 2.0}, {"URI": "scripted://ad2", "DURATION": 1.5}]}"""
-        val resolver = MediaIoResolver { uri -> if (uri == "https://cdn.test/ads.json") MediaIo.ofBytes(list.encodeToByteArray()).open() else null }
+        val resolver = MediaIoResolver { uri -> if (uri.startsWith("https://cdn.test/ads.json")) MediaIo.ofBytes(list.encodeToByteArray()).open() else null }
         return harness(
             scope,
             range("X-ASSET-LIST" to "https://cdn.test/ads.json", "X-RESUME-OFFSET" to "0"),
@@ -362,6 +365,207 @@ class InterstitialContractTest {
         assertTrue(harness.runUntil(40.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Playing }, "the film goes on")
         harness.run(500.milliseconds)
         assertTrue(harness.core.position() in 3.seconds..5.seconds, "it goes on at ${harness.core.position()}")
+        harness.close()
+    }
+
+    /** A resolver that serves [list] as the asset list after [delay], or never, and notes each address it is asked for. */
+    private fun adServer(list: String?, asked: MutableList<String> = mutableListOf(), delay: Duration = Duration.ZERO) = MediaIoResolver { uri ->
+        if (!uri.startsWith("https://cdn.test/ads.json")) return@MediaIoResolver null
+        asked += uri
+        if (list == null) awaitCancellation()
+        delay(delay)
+        MediaIo.ofBytes(list.encodeToByteArray()).open()
+    }
+
+    /** The wait for the answer to a command sent [after] into the playback, with a server that never answers (#1471). */
+    private suspend fun TestScope.waitForACommand(range: HlsDateRange, after: Duration): Pair<Duration, List<PlayerEvent>> {
+        val harness = harness(this, range, PlayerConfig(network = NetworkConfig(ioResolver = adServer(null))))
+        val seen = watch(harness)
+        harness.open()
+        launch { harness.core.play() }
+        harness.run(after)
+        var waited = Duration.ZERO
+        val command = launch { harness.core.setLoop(LoopMode.One) }
+        while (!command.isCompleted && waited < 40.seconds) {
+            harness.run(10.milliseconds)
+            waited += 10.milliseconds
+        }
+        harness.core.setLoop(LoopMode.Off)
+        assertTrue(harness.runUntil(12.seconds) { harness.core.position() >= 5.seconds }, "the film plays: ${harness.core.position()}")
+        harness.close()
+        return waited to seen
+    }
+
+    @Test
+    fun aSilentAdServerHoldsNoCommandBeforeTheFilm() = runTest {
+        val (waited, seen) = waitForACommand(range("CUE" to "PRE", "X-ASSET-LIST" to "https://cdn.test/ads.json"), 1.seconds)
+        assertTrue(waited < 1.seconds, "the command waited $waited for the advertisement server")
+        assertEquals(InterstitialEnd.Failed, seen.ended().single().reason)
+    }
+
+    /** A turn that starts too near the ad to have read its list before (#1471). */
+    @Test
+    fun aSeekJustBeforeAnAdOfASilentServerHoldsNoCommand() = runTest {
+        val range = range("X-ASSET-LIST" to "https://cdn.test/ads.json")
+        val harness = harness(this, range, PlayerConfig(network = NetworkConfig(ioResolver = adServer(null))))
+        val seen = watch(harness)
+        harness.open()
+        harness.core.seek(Pts(2_600_000), SeekMode.Precise)
+        harness.core.play()
+        assertTrue(harness.runUntil(3.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Buffering }, "the film waits for the ad")
+        val held = harness.core.position()
+        assertTrue(held in 3.seconds..3.2.seconds, "it waits at the ad: $held")
+        val pause = launch { harness.core.pause() }
+        harness.run(100.milliseconds)
+        assertTrue(pause.isCompleted, "the pause waited")
+        assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+        harness.core.play()
+        assertTrue(harness.runUntil(7.seconds) { harness.core.position() > 4.seconds }, "the film goes on: ${harness.core.position()}")
+        assertEquals(InterstitialEnd.Failed, seen.ended().single().reason)
+        harness.close()
+    }
+
+    /** The list is read ahead, so an ad whose server takes two seconds still starts on time (#1471). */
+    @Test
+    fun aSlowListIsReadBeforePlaybackReachesTheAd() = runTest {
+        val list = """{"ASSETS": [{"URI": "scripted://ad"}]}"""
+        val resolver = adServer(list, delay = 2.seconds)
+        val harness = harness(this, range("X-ASSET-LIST" to "https://cdn.test/ads.json"), PlayerConfig(network = NetworkConfig(ioResolver = resolver)))
+        val statuses = mutableSetOf<PlaybackStatus>()
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { statuses += harness.core.snapshots.value.status; harness.core.interstitial.value != null }, "the ad plays")
+        assertEquals(3.seconds, harness.core.position())
+        assertFalse(PlaybackStatus.Buffering in statuses, "the film waited for the list")
+        harness.close()
+    }
+
+    @Test
+    fun aSeekOverARestrictedAdOfASilentServerStillLands() = runTest {
+        val range = range("X-ASSET-LIST" to "https://cdn.test/ads.json", "X-RESTRICT" to "JUMP")
+        val harness = harness(this, range, PlayerConfig(network = NetworkConfig(ioResolver = adServer(null))))
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        harness.run(500.milliseconds)
+        var result: SeekResult? = null
+        launch { result = harness.core.seek(Pts(6_000_000), SeekMode.Precise) }
+        assertTrue(harness.runUntil(8.seconds) { result != null }, "the seek is answered")
+        assertTrue(result is SeekResult.Applied, "$result")
+        assertTrue(harness.runUntil(1.seconds) { harness.core.position() >= 6.seconds }, "${harness.core.position()}")
+        assertEquals(InterstitialEnd.Failed, seen.ended().single().reason)
+        harness.close()
+    }
+
+    /** A stop while the ad server is silent stops at once, and the ad never starts (#1471). */
+    @Test
+    fun aStopWhileTheAdServerIsSilentStopsAtOnce() = runTest {
+        val range = range("CUE" to "PRE", "X-ASSET-LIST" to "https://cdn.test/ads.json")
+        val harness = harness(this, range, PlayerConfig(network = NetworkConfig(ioResolver = adServer(null))))
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        harness.run(200.milliseconds)
+        harness.core.stop()
+        assertEquals(PlaybackStatus.Idle, harness.core.snapshots.value.status)
+        harness.run(8.seconds)
+        assertEquals(emptyList(), seen, "nothing is told of an ad that never played")
+        harness.close()
+    }
+
+    /** An ad server with nothing to sell is no failure, and the resume offset of the break applies (#1481). */
+    @Test
+    fun anEmptyAssetListPlaysNothingAndAppliesTheResumeOffset() = runTest {
+        val range = range("X-ASSET-LIST" to "https://cdn.test/ads.json", "X-RESUME-OFFSET" to "4")
+        val harness = harness(this, range, PlayerConfig(network = NetworkConfig(ioResolver = adServer("""{"ASSETS": []}"""))))
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        harness.run(4.seconds)
+        assertTrue(harness.core.position() > 7.seconds, "the film is at ${harness.core.position()}")
+        assertEquals(emptyList(), seen.started())
+        assertEquals(emptyList(), seen.ended())
+        harness.close()
+    }
+
+    @Test
+    fun anEmptyListWithoutAnOffsetLetsTheFilmPlayOn() = runTest {
+        val range = range("X-ASSET-LIST" to "https://cdn.test/ads.json")
+        val harness = harness(this, range, PlayerConfig(network = NetworkConfig(ioResolver = adServer("""{"ASSETS": []}"""))))
+        val seen = watch(harness)
+        harness.open()
+        harness.core.play()
+        harness.run(4.seconds)
+        assertTrue(harness.core.position() in 3.8.seconds..4.1.seconds, "the film is at ${harness.core.position()}")
+        assertEquals(emptyList(), seen.started())
+        harness.close()
+    }
+
+    /** Every request for an ad names the playback it is for, the same one each time (#1481). */
+    @Test
+    fun theRequestsForAdsNameThePlayback() = runTest {
+        val asked = mutableListOf<String>()
+        val opened = mutableListOf<String>()
+        val list = """{"ASSETS": [{"URI": "https://cdn.test/ad.ts"}]}"""
+        val harness = harness(this, range("X-ASSET-LIST" to "https://cdn.test/ads.json?break=1"), PlayerConfig(network = NetworkConfig(ioResolver = adServer(list, asked))))
+        harness.backend.scriptFor = { item -> opened += item.uri; if ("ad.ts" in item.uri) ad else null }
+        harness.open()
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the ad plays")
+        assertEquals("https://cdn.test/ad.ts", harness.core.interstitial.value?.assetUri, "the address as the list gave it")
+        val request = asked.single()
+        val id = request.substringAfter("_HLS_primary_id=", "").substringBefore('&')
+        assertTrue(id.isNotEmpty(), request)
+        assertEquals("https://cdn.test/ads.json?break=1&_HLS_primary_id=$id&_HLS_start_offset=0", request)
+        assertEquals("https://cdn.test/ad.ts?_HLS_primary_id=$id", opened.single { "ad.ts" in it })
+        harness.close()
+    }
+
+    /** An ad that may not be skipped plays no faster than normal either, and the film takes the speed back (#1481). */
+    @Test
+    fun aRestrictedAdPlaysNoFasterThanNormal() = runTest {
+        for (asset in listOf("scripted://ad", "scripted://ad44")) {
+            val harness = harness(this, range("X-ASSET-URI" to asset, "X-RESTRICT" to "SKIP", "X-RESUME-OFFSET" to "0"))
+            harness.open()
+            harness.core.setSpeed(2.0)
+            harness.core.play()
+            assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the ad plays")
+            var lasted = Duration.ZERO
+            while (harness.core.interstitial.value != null && lasted < 5.seconds) {
+                if (lasted == 500.milliseconds) harness.core.setSpeed(1.5)
+                harness.run(5.milliseconds)
+                lasted += 5.milliseconds
+            }
+            assertTrue(lasted in 1.7.seconds..2.4.seconds, "$asset of 2 s played for $lasted")
+            assertTrue(harness.runUntil(2.seconds) { harness.core.position() > 3.3.seconds }, "the film goes on")
+            val from = harness.core.position()
+            harness.run(1.seconds)
+            val moved = harness.core.position() - from
+            assertTrue(moved in 1.4.seconds..1.6.seconds, "after $asset the film moved $moved in a second at 1.5")
+            harness.close()
+        }
+    }
+
+    /** A live stream keeps its seek bar during an ad, and its live edge is a way out of it (#1481). */
+    @Test
+    fun aLiveStreamStaysSeekableDuringAnAd() = runTest {
+        val live = MediaScript(
+            durationUs = 60_000_000, hasVideo = false, seekable = false,
+            liveWindow = LiveWindow(Duration.ZERO, 50.seconds),
+            timedEvents = listOf(0L to listOf<TimedEvent>(range("X-ASSET-URI" to "scripted://ad"))),
+        )
+        val harness = CoreHarness(this, script = live)
+        harness.backend.scriptFor = { item -> if (item.uri == "scripted://ad") ad else null }
+        val seen = watch(harness)
+        harness.open()
+        assertTrue(harness.core.snapshots.value.seekable, "the live stream seeks")
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the ad plays")
+        harness.run(300.milliseconds)
+        assertTrue(harness.core.snapshots.value.seekable, "the seek bar stays")
+        harness.core.seekToLiveEdge()
+        assertNull(harness.core.interstitial.value, "the ad ended")
+        assertEquals(InterstitialEnd.Sought, seen.ended().single().reason)
         harness.close()
     }
 }

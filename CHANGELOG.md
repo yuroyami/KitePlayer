@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- HLS interstitials: requests for an ad carry `_HLS_primary_id` and `_HLS_start_offset`, so a server
+  can decide for each session (#1481).
 - `PlaybackStats` counts the damaged packets each decoder skipped, so holes in a file look different
   from a slow device (#1335).
 - `KitePlayerListener` has `onSubtitleCues`, `onCoverArt` and `onStats` for Java apps (#1334).
@@ -518,6 +520,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- HLS interstitials: an empty ad list plays nothing and applies the resume offset, a live stream
+  stays seekable during an ad, `seekToLiveEdge()` ends the ad, and an ad that must not be skipped
+  plays at normal speed at most (#1481).
+- A slow ad server no longer blocks pause, stop and seek. The list of an ad break is read ahead of
+  the break, and a list that takes more than 5 seconds ends the break as failed (#1471).
 - A gapless move no longer gives the next item the quality state of the one before it, such as a
   change of a variant the caller pinned (#1467).
 - `thumbnailAt` answers null for an HLS image playlist whose tile values are out of range, where it

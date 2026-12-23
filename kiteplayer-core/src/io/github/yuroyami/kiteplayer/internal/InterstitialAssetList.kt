@@ -5,8 +5,9 @@ internal class ListedAsset(val uri: String, val durationUs: Long?)
 
 /**
  * The assets of an HLS interstitial's asset list, `{"ASSETS": [{"URI": ..., "DURATION": ...}]}`, in
- * order (#1010), or null when [text] is not such a list or names no asset. An entry without a
- * `URI` string is left out, and other members are ignored.
+ * order (#1010), or null when [text] is not such a list or no entry of it names an asset. A list
+ * without entries is an empty one: the server has nothing to play (#1481). An entry without a `URI`
+ * string is left out, and other members are ignored.
  */
 internal fun parseInterstitialAssetList(text: String): List<ListedAsset>? {
     val root = try {
@@ -15,12 +16,27 @@ internal fun parseInterstitialAssetList(text: String): List<ListedAsset>? {
         return null
     } as? Map<*, *> ?: return null
     val assets = root["ASSETS"] as? List<*> ?: return null
+    if (assets.isEmpty()) return emptyList()
     return assets.mapNotNull { entry ->
         val fields = entry as? Map<*, *> ?: return@mapNotNull null
         val uri = fields["URI"] as? String ?: return@mapNotNull null
         val seconds = (fields["DURATION"] as? Double)?.takeIf { it.isFinite() && it >= 0.0 }
         ListedAsset(uri, seconds?.let { (it * 1_000_000).toLong() })
     }.takeIf { it.isNotEmpty() }
+}
+
+/** A new id of one playback of an item, for the servers of its interstitials (#1481). */
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+internal fun newInterstitialSession(): String = kotlin.uuid.Uuid.random().toString()
+
+/** This `http` address with [name] set to [value] in its query, unless it names it already. Another address stays as it is. */
+internal fun String.withQuery(name: String, value: String): String {
+    if (!startsWith("http://", ignoreCase = true) && !startsWith("https://", ignoreCase = true)) return this
+    val address = substringBefore('#')
+    val query = address.substringAfter('?', "")
+    if (query.split('&').any { it.substringBefore('=') == name }) return this
+    val joint = if ('?' !in address) "?" else if (query.isEmpty() || query.endsWith('&')) "" else "&"
+    return "$address$joint$name=$value" + substring(address.length)
 }
 
 /**

@@ -10350,7 +10350,8 @@ internal class PlaybackCore(
      * A live playlist whose source asks for a [PlayerMediaSource.liveHoldBack] is held the same way
      * (#458), with the distance from the edge of its live window in place of what has arrived and not
      * been heard, and the hold back in place of the live delay. Its segments arrive faster than they
-     * play, so what has arrived says nothing there.
+     * play, so what has arrived says nothing there. A seek back in the window chooses a distance of
+     * its own, which is kept until a seek to the edge ([LiveDistance]).
      */
     private fun handleLiveDelay() {
         val active = session
@@ -10376,7 +10377,8 @@ internal class PlaybackCore(
         if (holdBack != null) {
             val edgeUs = liveWindowOf(active.source)?.edge?.inWholeMicroseconds ?: return
             delayUs = edgeUs - currentPosition().micros
-            readyUs = holdBack.inWholeMicroseconds
+            val chosen = liveDistance?.let { sought -> sought.us ?: delayUs.also { sought.us = it } }
+            readyUs = maxOf(holdBack.inWholeMicroseconds, chosen ?: 0L)
         } else {
             val newestUs = active.readRate.newestUs() ?: return
             delayUs = newestUs - currentPosition().micros
@@ -10391,6 +10393,17 @@ internal class PlaybackCore(
             delayUs <= readyUs + LIVE_CATCH_UP_UNTIL_US -> applyLiveTrim(1.0)
         }
     }
+
+    /**
+     * The distance behind the edge of a live window that a seek back chose (#1184), known once the
+     * seek has landed and plays. A replay ten seconds back stays ten seconds back, and only a stall
+     * after it is caught up with.
+     */
+    private class LiveDistance {
+        var us: Long? = null
+    }
+
+    private var liveDistance: LiveDistance? = null
 
     /** Sets the live trim and hands the new effective speed to both pipelines. */
     private fun applyLiveTrim(trim: Double) {
@@ -11686,6 +11699,8 @@ internal class PlaybackCore(
         val startUs = window.start.inWholeMicroseconds
         val edgeUs = window.edge.inWholeMicroseconds
         val atUs = targetUs.takeIf { it < edgeUs }?.coerceAtLeast(startUs)
+        // Where the seek lands is the distance to keep, and the edge itself has none of its own (#1184).
+        liveDistance = atUs?.let { LiveDistance() }
         val behind = atUs?.let { (edgeUs - it).coerceAtLeast(0L).microseconds }
         fun choice(index: Int?) = index?.let { StreamChoice.At(it) } ?: StreamChoice.None
         val video = choice(active.videoStream?.index)

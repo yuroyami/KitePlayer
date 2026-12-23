@@ -72,12 +72,47 @@ class LowLatencyHlsPlaybackTest {
         }
     }
 
+    /** A seek back in the window is a replay, which plays at its own speed and keeps its distance (#1184). */
+    @Test
+    fun aSeekBackPlaysAtTheNormalSpeed() = runBlocking {
+        LowLatencyHlsServer(parts(), lowLatency = true, history = 60).use { server ->
+            val moved = playing(server) { player, _ ->
+                delay(3.seconds)
+                val target = player.position() - 10.seconds
+                player.seek(target)
+                withTimeout(20.seconds) { while (player.state.value.status != PlaybackStatus.Playing || player.position() <= target) delay(20) }
+                delay(1.seconds)
+                val from = player.position()
+                val started = kotlin.time.TimeSource.Monotonic.markNow()
+                delay(15.seconds)
+                (player.position() - from) / started.elapsedNow()
+            }
+            println("a replay in a low-latency stream moved $moved seconds a second")
+            assertTrue(moved in 0.97..1.03, "the replay played at $moved times the speed")
+        }
+    }
+
     /**
      * Plays [server]'s stream and reads its distance from the edge every 100 ms for 30 seconds from
      * the moment it plays. The live catch-up wins back a slow start at a tenth of a second each
      * second, so the first readings can be seconds further than the last.
      */
-    private suspend fun distancesFromTheEdge(server: LowLatencyHlsServer): List<Duration> {
+    private suspend fun distancesFromTheEdge(server: LowLatencyHlsServer): List<Duration> = playing(server) { player, output ->
+        val distances = ArrayList<Duration>()
+        repeat(300) {
+            check(player.state.value.error == null) { "the player failed: ${player.state.value.error}" }
+            val progress = player.progress.value
+            val window = progress.liveWindow
+            if (window != null && player.state.value.status == PlaybackStatus.Playing) distances += window.edge - progress.position
+            delay(100)
+        }
+        assertTrue(distances.size >= 250, "the stream played for only ${distances.size} of 300 readings")
+        assertTrue(output.nonSilentFrames.get() > 48_000, "the stream was not heard")
+        distances
+    }
+
+    /** Runs [use] on a player that plays [server]'s stream. */
+    private suspend fun <T> playing(server: LowLatencyHlsServer, use: suspend (KitePlayer, CapturingOutput) -> T): T {
         val client = HttpClient()
         val resolver = KtorMediaIoResolver(
             client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0),
@@ -108,18 +143,9 @@ class LowLatencyHlsPlaybackTest {
             }
             player.play()
             awaitPlaying(player)
-            val distances = ArrayList<Duration>()
-            repeat(300) {
-                check(player.state.value.error == null) { "the player failed: ${player.state.value.error}" }
-                val progress = player.progress.value
-                val window = progress.liveWindow
-                if (window != null && player.state.value.status == PlaybackStatus.Playing) distances += window.edge - progress.position
-                delay(100)
-            }
+            val used = use(player, output)
             assertTrue(!timedOut, "the watchdog ended the stream")
-            assertTrue(distances.size >= 250, "the stream played for only ${distances.size} of 300 readings")
-            assertTrue(output.nonSilentFrames.get() > 48_000, "the stream was not heard")
-            return distances
+            return used
         } finally {
             watchdog.cancel()
             watching.cancel()

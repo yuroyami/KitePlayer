@@ -29,22 +29,22 @@ class CueLimitsTest {
     fun theOverlayStopsAtTheFirstCueThatDoesNotFitItsPixelBudget() {
         // 640 by 360 allows four viewports: four full-screen cues fit, and the fifth does not.
         val cues = List(5) { bitmapCue(640, 360, x = 0) } + bitmapCue(8, 8)
-        val limit = assertFailsWith<SubtitleOverlayLimitException> { rasterizeCues(cues, 640, 360, noText) }
+        val limit = assertFailsWith<SubtitleOverlayLimitException> { rasterizeCues(cues, 640, 360, drawText = noText) }
         assertEquals(4, limit.drawn.size)
         assertEquals(2, limit.skipped, "the cue that did not fit and the small one after it")
     }
 
     @Test
     fun cuesInsideTheBudgetAreAllDrawn() {
-        val drawn = rasterizeCues(List(4) { bitmapCue(640, 360) }, 640, 360, noText)
+        val drawn = rasterizeCues(List(4) { bitmapCue(640, 360) }, 640, 360, drawText = noText)
         assertEquals(4, drawn.size)
     }
 
     @Test
     fun aViewportPastTheLimitDrawsNothing() {
         val cues = listOf(bitmapCue(8, 8))
-        assertEquals(emptyList(), rasterizeCues(cues, SubtitleRasterizer.MAX_VIEWPORT_SIZE + 1, 360, noText))
-        assertEquals(emptyList(), rasterizeCues(cues, 640, 0, noText))
+        assertEquals(emptyList(), rasterizeCues(cues, SubtitleRasterizer.MAX_VIEWPORT_SIZE + 1, 360, drawText = noText))
+        assertEquals(emptyList(), rasterizeCues(cues, 640, 0, drawText = noText))
     }
 
     @Test

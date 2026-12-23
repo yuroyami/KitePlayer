@@ -4468,6 +4468,17 @@ public final class io/github/yuroyami/kiteplayer/spi/PassthroughAudioSink$Defaul
 	public static fun setOutputMode (Lio/github/yuroyami/kiteplayer/spi/PassthroughAudioSink;Lio/github/yuroyami/kiteplayer/AudioOutputMode;)V
 }
 
+public final class io/github/yuroyami/kiteplayer/spi/PictureArea {
+	public fun <init> (IIII)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHeight ()I
+	public final fun getLeft ()I
+	public final fun getTop ()I
+	public final fun getWidth ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/spi/PicturePoint {
 	public fun <init> (DD)V
 	public final fun component1 ()D
@@ -4971,6 +4982,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/SubtitleRaster
 	public static final field MAX_OVERLAY_TEXT_LENGTH I
 	public static final field MAX_VIEWPORT_SIZE I
 	public abstract fun rasterize (Ljava/util/List;IIFF)Ljava/util/List;
+	public fun rasterize (Ljava/util/List;IIFFLio/github/yuroyami/kiteplayer/spi/PictureArea;)Ljava/util/List;
 	public static synthetic fun rasterize$default (Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;Ljava/util/List;IIFFILjava/lang/Object;)Ljava/util/List;
 }
 
@@ -4986,6 +4998,7 @@ public final class io/github/yuroyami/kiteplayer/spi/SubtitleRasterizer$Companio
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/SubtitleRasterizer$DefaultImpls {
+	public static fun rasterize (Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;Ljava/util/List;IIFFLio/github/yuroyami/kiteplayer/spi/PictureArea;)Ljava/util/List;
 	public static synthetic fun rasterize$default (Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;Ljava/util/List;IIFFILjava/lang/Object;)Ljava/util/List;
 }
 

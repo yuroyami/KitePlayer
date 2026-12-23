@@ -86,9 +86,11 @@ changes shape, for example after a rotation.
   Under `Fill`, the picture is larger than the output, and the typesetter keeps ordinary dialogue in
   the part that shows. Under `Stretch`, the script is stretched with the picture. Zoom and pan do not
   move typeset text.
-- A bitmap cue's origin and extent scale together from its authored canvas onto the area that the
-  Kotlin tier lays out in, each axis on its own. A bitmap that lands on a different extent is
-  resampled, and one at its authored size passes through untouched.
+- A bitmap cue was drawn on the picture, so its origin and extent scale together from its authored
+  canvas onto the picture rectangle, by one factor where the two have the same shape. It keeps its
+  place on the picture under `Fit` and `Fill`, and in a letterbox it does not move into the bar
+  (#1491). A bitmap that lands on a different extent is resampled, and one at its authored size
+  passes through untouched. Only the part inside the area that the Kotlin tier lays out in shows.
 - A cue in a TTML region is placed by its region, whose box is a fraction of the area that the
   Kotlin tier lays out in, and stands in no bottom stack. [TTML regions](subtitle-regions.md) has
   the rule.

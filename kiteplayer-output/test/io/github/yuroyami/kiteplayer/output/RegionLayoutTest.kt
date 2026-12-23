@@ -51,7 +51,7 @@ class RegionLayoutTest {
     private fun inRegion(region: CueRegion, order: Int, alignment: CueAlignment = CueAlignment.TopCenter) =
         CueLayout(alignment = alignment, region = region, regionOrder = order)
 
-    private fun draw(vararg cues: SubtitleCue): List<OverlayImage> = rasterizeCues(cues.toList(), W, H, drawer)
+    private fun draw(vararg cues: SubtitleCue): List<OverlayImage> = rasterizeCues(cues.toList(), W, H, drawText = drawer)
 
     @Test
     fun paragraphsOfOneRegionStackInDocumentOrderNotTimeOrder() {

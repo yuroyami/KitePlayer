@@ -19,6 +19,7 @@ import android.text.style.TypefaceSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
+import io.github.yuroyami.kiteplayer.spi.PictureArea
 import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
@@ -47,7 +48,16 @@ internal class AndroidSubtitleRasterizer : SubtitleRasterizer {
         viewportHeight: Int,
         fontScale: Float,
         position: Float,
-    ): List<OverlayImage> = rasterizeCues(cues, viewportWidth, viewportHeight) { cue, stackedBottom, budget ->
+    ): List<OverlayImage> = rasterize(cues, viewportWidth, viewportHeight, fontScale, position, picture = null)
+
+    override fun rasterize(
+        cues: List<SubtitleCue>,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        fontScale: Float,
+        position: Float,
+        picture: PictureArea?,
+    ): List<OverlayImage> = rasterizeCues(cues, viewportWidth, viewportHeight, picture) { cue, stackedBottom, budget ->
         rasterizeText(cue, viewportWidth, viewportHeight, fontScale, stackedBottom, position, budget)
     }
 

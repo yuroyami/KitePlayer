@@ -2176,6 +2176,7 @@ internal class PlaybackCore(
                 io.github.yuroyami.kiteplayer.subtitle.SubtitleSafeArea.None,
                 applyOverride(matchAssColors(cues, moment.colorTarget), moment.style),
                 width, height, moment.scale, moment.position,
+                io.github.yuroyami.kiteplayer.spi.PictureArea(0, 0, width, height),
                 ::warnUndrawnSubtitles,
             )
             typesetImages + drawn.orEmpty()
@@ -10515,8 +10516,11 @@ internal class PlaybackCore(
         // The canvas is now the surface, so a rotation or a resize changes what the text should
         // have been rasterised onto. Cheap to ask, and asked only here, where cue timing already runs.
         val canvasNow = session.renderer.outputSize?.let { it.width to it.height }
-        if (active != session.publishedCueKey || canvasNow != session.publishedCanvas) {
+        // Only a picture subtitle is laid on the video, so only it follows a new size or scale of it.
+        val pictureNow = if (active.any { it is io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Bitmap }) shownPicture(session) else null
+        if (active != session.publishedCueKey || canvasNow != session.publishedCanvas || pictureNow != session.publishedPicture) {
             session.publishedCueKey = active.toList()
+            session.publishedPicture = pictureNow
             session.publishedCanvas = canvasNow
             // Published from the same branch that decides the overlay, so what an application reads
             // and what the renderer draws can never be two different sets.
@@ -10658,6 +10662,7 @@ internal class PlaybackCore(
         val (width, height) = subtitleCanvas(session)
         // Read here, on the actor, because the raster lane below must not read actor state.
         val safeArea = effectiveSafeArea()
+        val picture = shownPicture(session)
         val generation = session.overlayGeneration.incrementAndGet()
         if (active.isEmpty()) {
             // A clear costs no rasterisation; publish it inline so text vanishes on time. The
@@ -10680,7 +10685,7 @@ internal class PlaybackCore(
         session.rasterJob = scope.launch(dispatchers.raster) {
             // A rasterizer that failed publishes the empty overlay, so the text it replaced goes.
             val images = rasterizer.rasterizeWithinLimits(
-                safeArea, applyOverride(cues, subtitleStyle), width, height, subtitleScale, subtitlePosition,
+                safeArea, applyOverride(cues, subtitleStyle), width, height, subtitleScale, subtitlePosition, picture,
                 ::warnUndrawnSubtitles,
             ).orEmpty()
             if (session.overlayGeneration.value != generation) return@launch
@@ -10864,6 +10869,17 @@ internal class PlaybackCore(
         return if (shownQuarterTurn(session)) height to width else width to height
     }
 
+    /** Where the video lies on the canvas, which picture subtitles are laid on (#1491), or null with no video. */
+    private fun shownPicture(session: OpenSession): io.github.yuroyami.kiteplayer.spi.PictureArea? =
+        if (shownVideoSize(session) == null) null else pictureOf(typesetFrame(session))
+
+    private fun pictureOf(frame: io.github.yuroyami.kiteplayer.spi.TypesetFrame) = io.github.yuroyami.kiteplayer.spi.PictureArea(
+        frame.marginLeft,
+        frame.marginTop,
+        frame.width - frame.marginLeft - frame.marginRight,
+        frame.height - frame.marginTop - frame.marginBottom,
+    )
+
     /** The geometry the typesetter draws into, from the same canvas rule [publishOverlay] uses. */
     private fun typesetFrame(session: OpenSession): io.github.yuroyami.kiteplayer.spi.TypesetFrame {
         val (width, height) = subtitleCanvas(session)
@@ -11029,6 +11045,7 @@ internal class PlaybackCore(
                     frame.height,
                     frame.fontScale,
                     frame.linePosition,
+                    pictureOf(frame),
                     ::warnUndrawnSubtitles,
                 ).orEmpty()
             }
@@ -20665,6 +20682,9 @@ internal class PlaybackCore(
 
         /** The surface size the published overlay was rasterised for, so a resize can redraw it. */
         var publishedCanvas: Pair<Int, Int>? = null
+
+        /** Where the video lay under the published picture subtitles (#1491). */
+        var publishedPicture: io.github.yuroyami.kiteplayer.spi.PictureArea? = null
 
 
         /** The typesetting lane drawing the selected ASS track, or null when the Kotlin tier does. */

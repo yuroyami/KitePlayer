@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
+import io.github.yuroyami.kiteplayer.spi.PictureArea
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlayLimitException
 import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
@@ -38,7 +39,8 @@ internal class OverlayPixels(viewportWidth: Int, viewportHeight: Int) {
 
 /**
  * The loop that every built-in rasterizer runs: the limits of [SubtitleRasterizer.Companion], the
- * implicit bottom stack and the pixel budget. [drawText] lays out one text cue above a stack that
+ * implicit bottom stack and the pixel budget.
+ * [picture] is where the video lies, which a picture cue is laid on. [drawText] lays out one text cue above a stack that
  * is `stackedBottom` pixels high, asks the budget before it allocates, and returns null when it
  * draws nothing.
  *
@@ -48,6 +50,7 @@ internal fun rasterizeCues(
     cues: List<SubtitleCue>,
     viewportWidth: Int,
     viewportHeight: Int,
+    picture: PictureArea? = null,
     drawText: (cue: SubtitleCue.Text, stackedBottom: Int, budget: OverlayPixels) -> OverlayImage?,
 ): List<OverlayImage> {
     if (viewportWidth !in 1..SubtitleRasterizer.MAX_VIEWPORT_SIZE) return emptyList()
@@ -78,9 +81,9 @@ internal fun rasterizeCues(
                     stackedBottom += image.bitmap.height + STACK_GAP_PX
                 }
             }
-            cue is SubtitleCue.Bitmap -> for (picture in cue.regions) {
+            cue is SubtitleCue.Bitmap -> for (region in cue.regions) {
                 // Origin and extent both scale from the authored canvas to the viewport.
-                regionImage(picture, viewportWidth, viewportHeight, budget)?.let { images += it }
+                regionImage(region, viewportWidth, viewportHeight, budget, picture)?.let { images += it }
                 if (budget.exhausted) break
             }
         }

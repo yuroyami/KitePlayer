@@ -1,8 +1,8 @@
 /* The peak limiter: a frame past full scale is turned down smoothly instead of being clamped by the
  * device, and every other frame goes through untouched (#504).
  *
- * At or below unity the ring does not fold, so a loud downmix or an equaliser boost would hand the
- * device samples above 1, and the device clamps each one, squaring off the wave. The limiter reads
+ * A loud downmix, an equaliser boost or a volume above 1 would hand the device samples above 1, and
+ * the device clamps each one, squaring off the wave. The limiter reads
  * the frames waiting in the ring after the ones it renders and lowers the gain over the lookahead
  * before such a frame arrives. The properties:
  *
@@ -14,8 +14,8 @@
  *    after it come out exactly as they went in.
  *  - A loud frame the lookahead could not see, because the ring did not hold it yet, still never
  *    leaves above full scale.
- *  - A volume low enough that nothing passes full scale, and a steady boost, which the fold
- *    already keeps within it, leave the limiter out of the path.
+ *  - A volume low enough that nothing passes full scale, a boost included, is the plain product
+ *    and leaves the limiter out of the path. A boost past full scale leaves a tone a tone (#1112).
  *  - A flush starts the limiter over, so the new position plays untouched from its first frame.
  *  - A ceiling above full scale, which a sink with a volume after the ring sets (#612), lets a
  *    burst under it through bit for bit and holds a louder one at the ceiling instead of at 1.
@@ -76,6 +76,16 @@ static void make_burst(float level)
     for (i = 0; i < TOTAL; i++) {
         double amplitude = i >= BURST_START && i < BURST_START + BURST_FRAMES ? level : 0.5;
         float v = (float)(amplitude * sin(2.0 * PI * TONE_HZ * (double)i / RATE));
+        input[(size_t)i * CHANNELS] = v;
+        input[(size_t)i * CHANNELS + 1] = -v;
+    }
+}
+
+static void make_sine(double peak)
+{
+    int32_t i;
+    for (i = 0; i < TOTAL; i++) {
+        float v = (float)(peak * sin(2.0 * PI * TONE_HZ * (double)i / RATE));
         input[(size_t)i * CHANNELS] = v;
         input[(size_t)i * CHANNELS + 1] = -v;
     }
@@ -237,14 +247,45 @@ int main(void)
         kprt_ring_destroy(ring);
     }
 
-    kt_case("a steady boost is left to the fold");
+    kt_case("a sine at 0.45 and a volume of 2 is the plain product (#1112)");
     {
         kprt_ring *ring = kprt_ring_create(RATE, CHANNELS, CAPACITY);
+        int32_t i;
+        int exact = 1;
         KT_NOT_NULL(ring);
         kprt_ring_set_gain(ring, 2.0f);
-        make_burst(1.4f);
+        make_sine(0.45);
         play_all(ring, TOTAL);
+        for (i = 0; i < TOTAL * CHANNELS; i++)
+            if (output[i] != input[i] * 2.0f)
+                exact = 0;
+        KT_CHECK(exact);
         KT_EQ_I64(kprt_ring_limited_frames(ring), 0);
+        kprt_ring_destroy(ring);
+    }
+
+    kt_case("a sine at full scale and a volume of 2 stays a sine at full scale (#1112)");
+    {
+        kprt_ring *ring = kprt_ring_create(RATE, CHANNELS, CAPACITY);
+        double harmonics = 0.0;
+        double percent;
+        float largest = 0.0f;
+        int32_t i;
+        KT_NOT_NULL(ring);
+        kprt_ring_set_gain(ring, 2.0f);
+        make_sine(1.0);
+        play_all(ring, TOTAL);
+        for (i = 0; i < TOTAL * CHANNELS; i++) {
+            float a = fabsf(output[i]);
+            if (a > largest)
+                largest = a;
+        }
+        KT_CHECKF(largest <= 1.0f && largest > 0.99f, "the loudest sample left at %.9g", (double)largest);
+        for (i = 2; i <= 20; i++)
+            harmonics += power_at(output, 4800, 19200, TONE_HZ * i);
+        percent = 100.0 * sqrt(harmonics / power_at(output, 4800, 19200, TONE_HZ));
+        KT_CHECKF(percent < 0.1, "the harmonics are %.4f percent of the tone", percent);
+        KT_CHECK(kprt_ring_limited_frames(ring) > 0);
         kprt_ring_destroy(ring);
     }
 

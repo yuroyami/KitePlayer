@@ -1147,7 +1147,7 @@ public class AudioPlayback(
      * Playback volume, from silence at 0 through unity at 1 to amplification at 2.
      *
      * The pipeline's own bound is the ring's, because that is where the gain is applied and where
-     * a boost is folded through the saturator. The POLICY bound is the player's
+     * a boost past full scale is limited. The POLICY bound is the player's
      * [AudioConfig.volumeCeiling], which is 1 unless a consumer raised it: this class is reached
      * through the engine, and the engine refuses a boost the configuration did not allow.
      *

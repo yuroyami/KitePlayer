@@ -252,7 +252,7 @@ KPRT_API void kprt_ring_mark_ending(kprt_ring *ring);
 #define KPRT_GAIN_RAMP_MICROS 5000
 
 /* The loudest gain the ring accepts. Above unity is amplification, and it is safe because the
- * render folds what it would otherwise clip; see `kprt_ring_set_gain`.
+ * render's peak limiter turns down what would otherwise clip; see `kprt_ring_set_gain`.
  *
  * One law shared with KotlinAudioRing, whose `GAIN_MAX` carries the same value. */
 #define KPRT_GAIN_MAX 2.0f
@@ -265,10 +265,9 @@ KPRT_API int32_t kprt_gain_ramp_frames(int32_t sample_rate);
  * unity at 1 to amplification at KPRT_GAIN_MAX. The applied gain WALKS towards it at a fixed slope
  * rather than jumping, because a step in the waveform is a click.
  *
- * Above unity the render folds each sample through a saturator instead of letting it clip: a boost
- * on already-loud material would otherwise square off its peaks, which is the one sound worse than
- * being too quiet. At or below unity the saturator is not in the path at all, so nothing about the
- * old behaviour moves by a bit.
+ * A boost is a plain multiply, and the peak limiter turns down only what passes full scale (#1112):
+ * a boost on already-loud material would otherwise square off its peaks, which is the one sound
+ * worse than being too quiet.
  *
  * Read side, and deliberately so. A gain applied as samples are WRITTEN cannot reach audio already
  * buffered, so a volume change stays inaudible for the ring's whole depth. Applying it as frames
@@ -307,9 +306,8 @@ KPRT_API int32_t kprt_ring_is_silent(const kprt_ring *ring);
 
 /* How far ahead the render's peak limiter looks, in microseconds (#504).
  *
- * At or below unity the render does not fold, so a sample past full scale, which a downmix or an
- * equaliser can produce on its own, would reach the device and be clamped there, squaring off the
- * wave. The render instead turns the gain down smoothly before such a sample arrives, reading the
+ * A sample past full scale, which a downmix, an equaliser or a volume above unity can produce, would
+ * reach the device and be clamped there, squaring off the wave. The render instead turns the gain down smoothly before such a sample arrives, reading the
  * frames that wait in the ring after the ones it hands over. The ring already holds those frames,
  * so the lookahead adds no delay and nothing to the latency the clock accounts for. A frame whose
  * whole neighbourhood stays within full scale goes through untouched, bit for bit.

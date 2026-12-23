@@ -120,10 +120,8 @@ class AudioRingDifferentialTest {
      * The feeder hands over [frames] frames whose every sample is [value].
      *
      * [Feed] dates each frame by its own index, so its samples are 0, 1, 2 and upward: right for
-     * catching a wrap mistake, and useless for the saturator, which is shaped around full scale and
-     * is a flat line above 1.0. A gain boost over that ramp would fold every sample to nearly the
-     * same number and the two rings could agree while getting the curve wrong. A constant in the
-     * audio range puts the comparison where the fold actually bends.
+     * catching a wrap mistake, and useless for a boost, where the limiter would turn every sample to
+     * nearly full scale. A constant in the audio range is boosted and limited like real sound.
      */
     private class FeedConstant(val frames: Int, val value: Float) : Step
 
@@ -131,8 +129,7 @@ class AudioRingDifferentialTest {
      * The feeder hands over [frames] frames of a 1 kHz sine at [level] times full scale, continuing
      * the stream's phase, the second channel opposite the first and any further ones at half.
      *
-     * The peak limiter (#504) is shaped around full scale the way the fold is, so it needs audio
-     * that crosses it: a level above 1 makes both rings turn the gain down ahead of the loud frames,
+     * The peak limiter (#504) is shaped around full scale, so it needs audio that crosses it: a level above 1 makes both rings turn the gain down ahead of the loud frames,
      * and a level below 1 must leave every sample as it was.
      */
     private class FeedSine(val frames: Int, val level: Float) : Step
@@ -799,10 +796,8 @@ class AudioRingDifferentialTest {
 
     @Test
     fun `a boosted gain agrees sample for sample and never leaves full scale`() {
-        // The saturator above unity is the one piece of the gain path that is not a single multiply,
-        // so it is the one most able to drift between the two rings: a divide, a knee comparison and
-        // a sign fold, written twice. The samples are chosen to straddle the knee at gain 1.5, so
-        // some frames take the identity arm and some take the fold: 0.4 stays exact, 0.9 folds.
+        // A boost is a multiply and then the limiter, which now sees the boosted level (#1112). At a
+        // gain of 1.5 the 0.4 stays a plain product and the 0.9 is turned down.
         for (value in listOf(0.4f, 0.9f, 1f, -0.9f)) {
             runScenario(
                 Scenario(
@@ -811,14 +806,14 @@ class AudioRingDifferentialTest {
                     steps = listOf(
                         FeedConstant(frames = 2_048, value = value),
                         SetGain(1.5f),
-                        // The first pull snaps rather than walking, so this is the steady-state arm.
+                        // The first pull snaps rather than walking, so this is the steady state.
                         Pull(frames = 256),
                         SetGain(2f),
-                        // These cross the ramp, so they are the per-frame arm.
+                        // These cross the ramp.
                         Pull(frames = 64),
                         Pull(frames = 64),
                         Pull(frames = 512),
-                        // And back down through unity, where the fold has to stop being applied.
+                        // And back down through unity.
                         SetGain(0.9f),
                         Pull(frames = 64),
                         Pull(frames = 512),
@@ -832,8 +827,8 @@ class AudioRingDifferentialTest {
     @Test
     fun `the boost agrees at every rate and channel count`() {
         // The slope is derived from the rate, so the frame on which the walk crosses unity differs
-        // per rate, and that frame is where the fold switches on. Six channels because the fold is
-        // applied inside the per-channel loop and an off-by-one there would show only above stereo.
+        // per rate. Six channels because an off-by-one in the per-channel loop would show only above
+        // stereo.
         for (rate in rates) {
             for (channels in listOf(1, 2, 6)) {
                 runScenario(
@@ -970,7 +965,7 @@ class AudioRingDifferentialTest {
                             Hold(false),
                             Pull(frames = 96),
                             Pull(frames = 1_024),
-                            // A boost faded from above unity walks through the fold on the way down.
+                            // A boost faded out walks down through unity.
                             SetGain(2f),
                             Pull(frames = 1_024),
                             Hold(true),

@@ -203,8 +203,8 @@ internal fun framesToMicros(frames: Long, sampleRate: Int): Long {
 internal val GAIN_RAMP_DURATION: kotlin.time.Duration = kotlin.time.Duration.parse("5ms")
 
 /**
- * The loudest gain a ring accepts. 1 is unity; above it is amplification, folded through
- * [KotlinAudioRing.softClip] so a boost cannot clip.
+ * The loudest gain a ring accepts. 1 is unity; above it is amplification, and the peak limiter
+ * turns down what passes full scale, so a boost cannot clip.
  *
  * One law, in one place, and the C ring's `KPRT_GAIN_MAX` carries the same value.
  */
@@ -223,9 +223,8 @@ internal fun gainRampFrames(sampleRate: Int): Int {
 /**
  * How far ahead the render's peak limiter looks (#504).
  *
- * At or below unity the ring does not fold, so a sample past full scale, which a downmix or an
- * equaliser can produce on its own, would reach the device and be clamped there, squaring off the
- * wave. The render instead turns the gain down smoothly before such a sample arrives, reading the
+ * A sample past full scale, which a downmix, an equaliser or a volume above unity can produce, would
+ * reach the device and be clamped there, squaring off the wave. The render instead turns the gain down smoothly before such a sample arrives, reading the
  * frames that wait in the ring after the ones it hands over, so the lookahead adds no delay. One law
  * shared with the C ring's `KPRT_LIMIT_LOOKAHEAD_MICROS`.
  */

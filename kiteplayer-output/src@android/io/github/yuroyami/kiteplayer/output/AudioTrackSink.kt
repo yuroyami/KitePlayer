@@ -367,7 +367,12 @@ public class AudioTrackSink internal constructor(
             refusal = "bit-perfect output takes 1, 2, 6 or 8 channels, and this source has ${request.channels}"
             return null
         }
-        val route = runCatching { p.usbRoute() }.getOrNull()
+        val routes = runCatching { p.usbRoutes() }.getOrDefault(emptyList())
+        val route = usbRouteForMedia(routes)
+        if (route == null && routes.isNotEmpty()) {
+            refusal = "media does not play on the USB audio device ${routes.first().name}"
+            return null
+        }
         return when (val plan = planBitPerfect(p.sdkInt, route, request.sampleRate, request.channels)) {
             is BitPerfectPlan.Refused -> {
                 refusal = plan.reason
@@ -383,6 +388,7 @@ public class AudioTrackSink internal constructor(
      */
     private fun openBitPerfectOrNull(format: AudioFormat, route: UsbRoute, mixer: MixerFormat): AudioTrackDriver? {
         val p = probe ?: return null
+        triedUsbRoutes += route.name
         if (!runCatching { p.preferMixer(route, mixer) }.getOrDefault(false)) {
             refusal = "Android did not take the bit-perfect mixer for ${route.name}"
             return null
@@ -424,12 +430,12 @@ public class AudioTrackSink internal constructor(
         if (synchronized(lifecycle) { closed }) return
         if (mixerRoute != null) {
             // A bit-perfect track whose USB output went away plays nowhere useful (#432).
-            if (runCatching { probe?.usbRoute() }.getOrNull() == null) {
+            if (usbRouteForMedia(runCatching { probe?.usbRoutes() }.getOrNull().orEmpty()) == null) {
                 eventFlow.tryEmit(AudioSinkEvent.FormatChangeRequested("the USB audio device of the bit-perfect output is gone", replace = true))
             }
             return
         }
-        if (passthroughMayHaveChanged()) return
+        if (passthroughMayHaveChanged() || bitPerfectMayHaveCome()) return
         val request = openedRequest ?: return
         val before = openedPlan ?: return
         if (synchronized(lifecycle) { closed }) return
@@ -445,6 +451,29 @@ public class AudioTrackSink internal constructor(
                 },
             ),
         )
+    }
+
+    /* The USB outputs that an open or a request for one has tried, so each is asked for once (#1200). */
+    private val triedUsbRoutes = HashSet<String>()
+
+    /**
+     * Asks for a new output when a USB output that takes the track bit-perfect came while the sink
+     * plays PCM, although bit-perfect output is wanted (#1200).
+     */
+    private fun bitPerfectMayHaveCome(): Boolean {
+        if (outputMode != AudioOutputMode.BitPerfect) return false
+        val request = openedRequest ?: return false
+        val came = synchronized(lifecycle) {
+            val said = refusal
+            val route = chooseBitPerfect(request)?.first
+            // The refusal explains the output that plays, not the one that may come.
+            refusal = said
+            route != null && triedUsbRoutes.add(route.name)
+        }
+        if (came) {
+            eventFlow.tryEmit(AudioSinkEvent.FormatChangeRequested("a USB audio device that plays this track bit-perfect came"))
+        }
+        return came
     }
 
     /**

@@ -502,6 +502,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A seek in an HLS stream no longer waits for a segment request the server does not answer (#1145).
 - When a read fails for good, what is already in memory plays before the item fails (#1144).
 - An ad with a relative address is looked for beside the media playlist that names it, not beside
   the master playlist (#1141).

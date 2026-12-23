@@ -74,12 +74,37 @@ internal class HlsOpen(
         val related = related ?: return null
         return object : MediaByteOpener {
             override fun open(url: String): MediaByteSource? =
-                blockingIn(lifetime) { related(url, 0L, null)?.let { BlockingMediaIo(it, lifetime) } }
+                request(lifetime) { related(url, 0L, null)?.let { BlockingMediaIo(it, lifetime) } }
 
             // FFmpeg's byte range segment, so its first request asks for the range only (#871).
             override fun open(url: String, offset: Long, length: Long?): MediaByteSource? =
-                blockingIn(lifetime) { related(url, offset, length)?.let { BlockingMediaIo(it, lifetime) } }
+                request(lifetime) { related(url, offset, length)?.let { BlockingMediaIo(it, lifetime) } }
         }
+    }
+
+    /** The request FFmpeg waits for now, the one for the next segment most often, or null. */
+    private val running = atomic<Job?>(null)
+
+    /** Runs [block] so that [cutRequest] can end it while its reader outlives it, on [lifetime]. */
+    private fun <T> request(lifetime: Job, block: suspend () -> T): T {
+        val call = Job(lifetime)
+        running.value = call
+        return try {
+            blockingIn(call, block)
+        } finally {
+            running.compareAndSet(call, null)
+            call.complete()
+        }
+    }
+
+    /**
+     * Ends the request that runs, for a seek that cuts a slow read short (#1145): a segment that
+     * still waits for its answer is no reader yet, so the cut of the open ones misses it. Call it
+     * after the source's own cut. Without that, FFmpeg takes the failure for a lost segment and
+     * goes on to the next one.
+     */
+    fun cutRequest() {
+        running.value?.cancel()
     }
 
     /**

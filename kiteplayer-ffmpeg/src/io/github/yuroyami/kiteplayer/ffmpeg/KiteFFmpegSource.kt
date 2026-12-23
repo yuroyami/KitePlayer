@@ -607,6 +607,7 @@ public class KiteFFmpegSource internal constructor(
             return
         }
         source.cancelRead()
+        hls?.cutRequest()
     }
 
     /**

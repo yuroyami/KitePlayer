@@ -98,4 +98,69 @@ class CancelReadTest {
         assertNotNull(packet, "the source reads again after the seek").close()
         session.close()
     }
+
+    /** Serves a folder as a server does, and lets the open of [held] wait until it is cancelled. */
+    private class FolderReader(private val folder: java.io.File, name: String, private val held: (String) -> Boolean, private val waiting: CompletableDeferred<Unit>) : MediaIo {
+        private val bytes = folder.resolve(name).readBytes()
+        private var position = 0
+        override val location: String = "https://cdn.test/$name"
+        override val contentType: String? = if (name.endsWith(".m3u8")) "application/vnd.apple.mpegurl" else null
+        override val size: Long = bytes.size.toLong()
+        override val seekable: Boolean = true
+
+        override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
+            if (position >= bytes.size) return -1
+            val count = minOf(length, bytes.size - position)
+            bytes.copyInto(into, offset, position, position + count)
+            position += count
+            return count
+        }
+
+        override suspend fun seek(position: Long) {
+            this.position = position.toInt()
+        }
+
+        override suspend fun openRelated(uri: String): MediaIo {
+            val name = uri.substringAfterLast('/')
+            if (held(name)) {
+                waiting.complete(Unit)
+                awaitCancellation()
+            }
+            return FolderReader(folder, name, held, waiting)
+        }
+
+        override fun close() = Unit
+    }
+
+    /** The request for an HLS segment that waits for its answer is cut too (#1145). */
+    @Test
+    fun aSegmentRequestThatWaitsForItsAnswerEndsWithTheCut() {
+        val folder = java.io.File(formatMatrixMediaDir() ?: return, "hls")
+        val waiting = CompletableDeferred<Unit>()
+        val holding = java.util.concurrent.atomic.AtomicBoolean(true)
+        val held = { name: String -> holding.get() && name == "ts-0-3.ts" }
+        val session = runBlocking {
+            KiteFFmpegMediaBackend().open(MediaItem("https://cdn.test/ts-0.m3u8", io = { FolderReader(folder, "ts-0.m3u8", held, waiting) }))
+        }
+        val source = session.source
+        assertTrue(source.recoversFromCancel, "a finished HLS stream recovers from a cut")
+        source.selectStreams(source.streams.map { it.index }.toSet())
+        val ended = CompletableDeferred<Throwable?>()
+        thread(isDaemon = true, name = "cancel-segment-demux") {
+            ended.complete(runCatching { runBlocking { while (true) (source.readPacket() ?: break).close() } }.exceptionOrNull())
+        }
+        assertNotNull(runBlocking { withTimeoutOrNull(10.seconds) { waiting.await() } }, "the reads never asked for the held segment")
+
+        source.cancelRead()
+
+        val failure = runBlocking { withTimeoutOrNull(5.seconds) { ended.await() } }
+        assertNotNull(failure, "the read kept waiting for the segment, or went on past it")
+        assertEquals(ReadState.NeedsSeek, source.readState)
+
+        holding.set(false)
+        runBlocking { source.seekToKeyframe(Pts(8_000_000)) }
+        val packet = runBlocking { source.readPacket() }
+        assertNotNull(packet, "the source reads again after the seek").close()
+        session.close()
+    }
 }

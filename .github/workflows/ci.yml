@@ -523,6 +523,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/check-doc-types.py
 
+      # A hidden constructor or copy that no release had would stay for ever once one ships it (#1256).
+      - name: Hidden members match a released shape
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-hidden-shapes.py
+
       # A local build with the version of a release stands in for that release (#1265).
       - name: The version is not one that is released
         if: ${{ !cancelled() }}

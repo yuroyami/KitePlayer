@@ -104,8 +104,10 @@ When one of these classes gains a property, follow these steps:
 1. Add the property as the last constructor parameter, with a default.
 2. Add the same parameter as the last parameter of `copy`, with the current value as its default.
 3. Keep the old constructor and the old `copy` as members marked
-   `@Deprecated(level = DeprecationLevel.HIDDEN)`. Each one keeps its old defaults and calls the new
-   member.
+   `@Deprecated(level = DeprecationLevel.HIDDEN)` when the last release has that shape. Otherwise
+   change the hidden member that is already there. Each one keeps its old defaults and calls the new
+   member. `scripts/check-hidden-shapes.py` compares the hidden members with `released-shapes.txt`,
+   the shapes of the last release. The release commit writes that file again with `--write`.
 4. Add the property to `equals`, `hashCode` and `toString`.
 
 The ABI checks then report only added members, with one exception: in the JVM and Android dumps the

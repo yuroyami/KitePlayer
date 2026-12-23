@@ -105,35 +105,6 @@ public class TrackInfo(
      */
     public val isVisualImpaired: Boolean = false,
 ) {
-    /** The constructor from before [stereo3d], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public constructor(
-        id: TrackId,
-        kind: TrackKind,
-        codec: String,
-        language: String? = null,
-        title: String? = null,
-        isDefault: Boolean = false,
-        isForced: Boolean = false,
-        isAccessibility: Boolean = false,
-        bitrate: Long? = null,
-        videoSize: VideoSize? = null,
-        frameRate: Double? = null,
-        sampleRate: Int? = null,
-        channels: Int? = null,
-        isCoverArt: Boolean = false,
-        metadata: Map<String, String> = emptyMap(),
-        dolbyVision: DolbyVisionInfo? = null,
-        projection: VideoProjection? = null,
-        rotationDegrees: Int = 0,
-        mirrored: Boolean = false,
-    ) : this(
-        id, kind, codec, language, title, isDefault, isForced, isAccessibility, bitrate, videoSize,
-        frameRate, sampleRate, channels, isCoverArt, metadata, dolbyVision, projection, rotationDegrees,
-        mirrored,
-        stereo3d = null,
-    )
-
     /** The constructor from before [rotationDegrees] and [mirrored], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -301,36 +272,6 @@ public class TrackInfo(
         isCommentary = isCommentary,
         isHearingImpaired = isHearingImpaired,
         isVisualImpaired = isVisualImpaired,
-    )
-
-    /** The copy from before [stereo3d], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public fun copy(
-        id: TrackId = this.id,
-        kind: TrackKind = this.kind,
-        codec: String = this.codec,
-        language: String? = this.language,
-        title: String? = this.title,
-        isDefault: Boolean = this.isDefault,
-        isForced: Boolean = this.isForced,
-        isAccessibility: Boolean = this.isAccessibility,
-        bitrate: Long? = this.bitrate,
-        videoSize: VideoSize? = this.videoSize,
-        frameRate: Double? = this.frameRate,
-        sampleRate: Int? = this.sampleRate,
-        channels: Int? = this.channels,
-        isCoverArt: Boolean = this.isCoverArt,
-        metadata: Map<String, String> = this.metadata,
-        dolbyVision: DolbyVisionInfo? = this.dolbyVision,
-        projection: VideoProjection? = this.projection,
-        rotationDegrees: Int = this.rotationDegrees,
-        mirrored: Boolean = this.mirrored,
-    ): TrackInfo = copy(
-        id = id, kind = kind, codec = codec, language = language, title = title, isDefault = isDefault,
-        isForced = isForced, isAccessibility = isAccessibility, bitrate = bitrate, videoSize = videoSize,
-        frameRate = frameRate, sampleRate = sampleRate, channels = channels, isCoverArt = isCoverArt,
-        metadata = metadata, dolbyVision = dolbyVision, projection = projection,
-        rotationDegrees = rotationDegrees, mirrored = mirrored, stereo3d = this.stereo3d,
     )
 
     /** The copy from before [rotationDegrees] and [mirrored], kept for compiled callers. */

@@ -191,27 +191,6 @@ public class DemuxPolicy(
      */
     public val liveStart: Duration? = null,
 ) {
-    /** The constructor from before [liveStart], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public constructor(
-        probe: ProbeDepth = ProbeDepth.Default,
-        corruptPackets: CorruptPackets = CorruptPackets.Keep,
-        generateTimestamps: Boolean = false,
-        lowLatency: Boolean = false,
-        skipInitialBytes: Long = 0,
-        maxBitrate: Long? = null,
-        maxVideoHeight: Int? = null,
-        variant: Int? = null,
-        program: Int? = null,
-        fit: VariantFit? = null,
-        edition: Int? = null,
-        orderedEditions: Boolean = true,
-        streamRun: String? = null,
-    ) : this(
-        probe, corruptPackets, generateTimestamps, lowLatency, skipInitialBytes, maxBitrate,
-        maxVideoHeight, variant, program, fit, edition, orderedEditions, streamRun, liveStart = null,
-    )
-
     /** The constructor from before [streamRun], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -308,39 +287,6 @@ public class DemuxPolicy(
         streamRun: String? = this.streamRun,
         liveStart: Duration? = this.liveStart,
     ): DemuxPolicy = DemuxPolicy(
-        probe = probe,
-        corruptPackets = corruptPackets,
-        generateTimestamps = generateTimestamps,
-        lowLatency = lowLatency,
-        skipInitialBytes = skipInitialBytes,
-        maxBitrate = maxBitrate,
-        maxVideoHeight = maxVideoHeight,
-        variant = variant,
-        program = program,
-        fit = fit,
-        edition = edition,
-        orderedEditions = orderedEditions,
-        streamRun = streamRun,
-        liveStart = liveStart,
-    )
-
-    /** The copy from before [liveStart], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public fun copy(
-        probe: ProbeDepth = this.probe,
-        corruptPackets: CorruptPackets = this.corruptPackets,
-        generateTimestamps: Boolean = this.generateTimestamps,
-        lowLatency: Boolean = this.lowLatency,
-        skipInitialBytes: Long = this.skipInitialBytes,
-        maxBitrate: Long? = this.maxBitrate,
-        maxVideoHeight: Int? = this.maxVideoHeight,
-        variant: Int? = this.variant,
-        program: Int? = this.program,
-        fit: VariantFit? = this.fit,
-        edition: Int? = this.edition,
-        orderedEditions: Boolean = this.orderedEditions,
-        streamRun: String? = this.streamRun,
-    ): DemuxPolicy = copy(
         probe = probe,
         corruptPackets = corruptPackets,
         generateTimestamps = generateTimestamps,

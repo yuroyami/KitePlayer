@@ -92,8 +92,8 @@ fun buildHostJni(
     val javaHome = findJniJavaHome()
         ?: throw BuildFailure("No JDK with include/jni.h. Set JAVA_HOME to a JDK, or build a JVM module once so the toolchain unpacks one.")
     for ((host, chainDir) in LibassAdapters.CHAIN_DIR_FOR_HOST) {
-        if (host == "macos-arm64" && !hostIsMac) {
-            if (requireAll) throw BuildFailure("The macos-arm64 adapter links only on a Mac.")
+        if (host.startsWith("macos") && !hostIsMac) {
+            if (requireAll) throw BuildFailure("The $host adapter links only on a Mac.")
             log("jvm jar skips the $host adapter: this host is not a Mac.")
             continue
         }
@@ -113,9 +113,10 @@ fun buildHostJni(
             log("jvm jar skips the $host adapter: no ass chain for $chainDir.")
             continue
         }
+        // The merge reads only the archive format from the name, which is the same for both Macs.
         val mergeTarget = konanTarget ?: "macos_arm64"
         CompileKiteRt.ensureToolchain(mergeTarget, kotlinVersion, dataDir, log)
-        val merged = AssChain.merge(chain, mergeTarget, dataDir, work.resolve("merged/$mergeTarget"), log)
+        val merged = AssChain.merge(chain, mergeTarget, dataDir, work.resolve("merged/$host"), log)
         LibassAdapters.buildHostJni(
             hostTriple = host,
             sourceFile = driverDir.toFile().resolve("libass_jni.c"),

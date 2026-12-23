@@ -2,8 +2,10 @@
 
 package io.github.yuroyami.kiteplayer.build
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Each Apple target of kiteplayer-libass gets a chain folder and the archive format Apple's linker reads. */
 class AssChainTargetsTest {
@@ -14,6 +16,18 @@ class AssChainTargetsTest {
             .forEach { assertEquals("darwin", AssChain.archiveFormat(it), it) }
         listOf("linux_x64", "linux_arm64", "mingw_x64", "android_arm64")
             .forEach { assertEquals("gnu", AssChain.archiveFormat(it), it) }
+    }
+
+    /** The JVM jar carries libass for each desktop host of KiteFFmpeg 0.8.0, Intel Macs included (#1172). */
+    @Test
+    fun everyDesktopHostHasAChainFolderAndALinker() {
+        val hosts = setOf("macos-arm64", "macos-x64", "linux-x64", "linux-arm64", "windows-x64")
+        assertEquals(hosts, LibassAdapters.CHAIN_DIR_FOR_HOST.keys)
+        assertEquals(hosts, LibassAdapters.KONAN_TARGET_FOR_HOST.keys)
+        val pinFile = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }
+            .map { File(it, "kiteplayer-libass/ass-chain.sha256") }.first { it.isFile }
+        val pins = AssChain.readPins(pinFile)
+        LibassAdapters.CHAIN_DIR_FOR_HOST.values.forEach { assertTrue(it in pins, "ass-chain.sha256 has no line for $it") }
     }
 
     @Test

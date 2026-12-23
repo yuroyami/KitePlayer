@@ -27,12 +27,12 @@ import kotlin.jvm.JvmName
  * all a `KitePlayerView` needs. [KitePlayer.create] gives the views nothing: a view showing a player
  * it built needs a `rendererFactory` of its own, or a player built here first (#601).
  *
- * Android on `arm64-v8a`, `armeabi-v7a` and `x86_64`, iOS, macOS on Apple silicon, and the desktop
- * JVM on macOS on Apple silicon, Linux x64 and arm64 and Windows x64 have the default stack in a
- * correctly packaged app. The web has it once its codec module is loaded. Anywhere else, such as
- * an Intel Mac, Windows on Arm or an `x86` Android process, `KitePlayer.isAvailable` is false and
- * this throws, so check it first where that can happen, for example to fall back to another
- * engine.
+ * Every platform that KiteFFmpeg has a library for has the default stack in a correctly packaged
+ * app: Android on `arm64-v8a`, `armeabi-v7a` and `x86_64`, iOS, tvOS, native macOS on Apple silicon,
+ * and the desktop JVM on Macs with Apple silicon or an Intel processor, Linux x64 and arm64 and
+ * Windows x64. The web has it once its codec module is loaded. Anywhere else, such as Windows on Arm
+ * or an `x86` Android process, `KitePlayer.isAvailable` is false and this throws, so check it first
+ * where that can happen, for example to fall back to another engine.
  *
  * @throws PlaybackException with [PlaybackError.ConfigurationInvalid] when a backend is missing
  *         and this platform has no default for it. The detail says why.

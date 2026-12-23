@@ -32,6 +32,7 @@ ANDROID_ENTRIES=(
 # The hosts of LibassAdapters.CHAIN_DIR_FOR_HOST, with the library name each one links.
 JVM_ENTRIES=(
     kiteplayer-libass-native/macos-arm64/libkiteplayer_libass_jni.dylib
+    kiteplayer-libass-native/macos-x64/libkiteplayer_libass_jni.dylib
     kiteplayer-libass-native/linux-x64/libkiteplayer_libass_jni.so
     kiteplayer-libass-native/linux-arm64/libkiteplayer_libass_jni.so
     kiteplayer-libass-native/windows-x64/kiteplayer_libass_jni.dll
@@ -85,7 +86,7 @@ if [ "${1:-}" = "--falsify" ]; then
     scratch=$(mktemp -d)
     trap 'rm -rf "$scratch"' EXIT
     failures=0
-    for pair in "natives:${ANDROID_ENTRIES[1]}" "jvm:${JVM_ENTRIES[3]}"; do
+    for pair in "natives:${ANDROID_ENTRIES[1]}" "jvm:${JVM_ENTRIES[1]}" "jvm:${JVM_ENTRIES[4]}"; do
         which="${pair%%:*}"
         entry="${pair#*:}"
         cp "$NATIVES_JAR" "$scratch/natives.jar"

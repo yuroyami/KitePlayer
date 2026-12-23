@@ -12,9 +12,10 @@ object LibassAdapters {
     /** The jar resource folder of the desktop JNI libraries: `kiteplayer-libass-native/<host>/`. */
     const val RESOURCE_ROOT: String = "kiteplayer-libass-native"
 
-    /** Desktop host to its chain folder. The sibling builds no macos-x64 chain, so Intel Macs use the Kotlin tier. */
+    /** Desktop host to its chain folder: every desktop host that KiteFFmpeg has a library for (#1172). */
     val CHAIN_DIR_FOR_HOST: Map<String, String> = mapOf(
         "macos-arm64" to "macos-arm64",
+        "macos-x64" to "macos-x64",
         "linux-x64" to "linux-x64",
         "linux-arm64" to "linux-arm64",
         "windows-x64" to "mingw-x64",
@@ -23,6 +24,7 @@ object LibassAdapters {
     /** Desktop host to the konan target whose sysroot links it. macOS links with Xcode's clang. */
     val KONAN_TARGET_FOR_HOST: Map<String, String?> = mapOf(
         "macos-arm64" to null,
+        "macos-x64" to null,
         "linux-x64" to "linux_x64",
         "linux-arm64" to "linux_arm64",
         "windows-x64" to "mingw_x64",
@@ -63,8 +65,9 @@ object LibassAdapters {
             "-o", destination.absolutePath,
         )
         val command: List<String> = when (hostTriple) {
-            "macos-arm64" -> listOf(
-                "/usr/bin/clang", "-dynamiclib", "-arch", "arm64",
+            // One Mac links both: its SDK holds both architectures.
+            "macos-arm64", "macos-x64" -> listOf(
+                "/usr/bin/clang", "-dynamiclib", "-arch", if (hostTriple == "macos-x64") "x86_64" else "arm64",
                 "-isysroot", xcrunSdkPath("macosx"), "-mmacosx-version-min=12.0",
                 "-install_name", "@rpath/$libraryName",
                 "-I${jniInclude.resolve("darwin").absolutePath}",
@@ -112,7 +115,7 @@ object LibassAdapters {
 
     /** True when this machine can link the desktop adapter of [hostTriple] without a download. */
     fun hostToolchainReady(hostTriple: String, konanDataDir: File): Boolean = when (hostTriple) {
-        "macos-arm64" -> hostIsMac && File("/usr/bin/clang").canExecute()
+        "macos-arm64", "macos-x64" -> hostIsMac && File("/usr/bin/clang").canExecute()
         else -> {
             val target = KONAN_TARGET_FOR_HOST[hostTriple] ?: return false
             val sysroot = CompileKiteRt.specFor(target).konanSysroot ?: return false

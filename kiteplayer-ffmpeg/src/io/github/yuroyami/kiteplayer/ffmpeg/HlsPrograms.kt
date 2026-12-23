@@ -18,7 +18,7 @@ private const val TS_PACKET = 188
 internal const val TS_PROGRAM_PROBE_BYTES: Long = 64L * 1024
 
 /**
- * The elementary streams the first program map of [bytes], the start of an MPEG-TS segment, lists:
+ * The pictures and sounds the first program map of [bytes], the start of an MPEG-TS segment, lists:
  * each PID with its stream type, as `pid:type` in PID order and joined by commas. Null when the
  * bytes are not MPEG-TS or hold no whole program map.
  */
@@ -90,14 +90,55 @@ private fun streamsOf(section: ByteArray): String? {
     if (section.size < 16) return null
     val infoLength = ((section[10].toInt() and 0x0F) shl 8) or (section[11].toInt() and 0xFF)
     var at = 12 + infoLength
-    val streams = ArrayList<Pair<Int, Int>>()
+    val streams = ArrayList<Pair<Int, String>>()
     while (at + 5 <= section.size - 4) {
         val type = section[at].toInt() and 0xFF
         val pid = ((section[at + 1].toInt() and 0x1F) shl 8) or (section[at + 2].toInt() and 0xFF)
         val esInfo = ((section[at + 3].toInt() and 0x0F) shl 8) or (section[at + 4].toInt() and 0xFF)
-        streams += pid to type
+        soundOrPicture(type, section, at + 5, esInfo)?.let { streams += pid to it }
         at += 5 + esInfo
     }
     if (streams.isEmpty()) return null
     return streams.sortedBy { it.first }.joinToString(",") { (pid, type) -> "$pid:$type" }
 }
+
+/**
+ * How a stream of [type] is told from another on its PID, or null for one that carries no picture
+ * and no sound, such as timed ID3 or SCTE-35. An advertisement often lacks those, and it plays on in
+ * the same decoders without them (#1167). Type 0x06 is private data, which is sound or text as its
+ * descriptors, [length] bytes of [section] from [from], say.
+ */
+private fun soundOrPicture(type: Int, section: ByteArray, from: Int, length: Int): String? = when (type) {
+    0x05, in 0x08..0x0E, in 0x12..0x19, 0x86, 0xC0 -> null
+    0x06 -> privateSound(section, from, length)?.let { "$type/$it" }
+    else -> type.toString()
+}
+
+private fun privateSound(section: ByteArray, from: Int, length: Int): String? {
+    var at = from
+    val end = minOf(from + length, section.size)
+    while (at + 2 <= end) {
+        val tag = section[at].toInt() and 0xFF
+        val size = section[at + 1].toInt() and 0xFF
+        when (tag) {
+            // A registration: four letters that name the format, such as AC-3, EAC3, Opus or HEVC.
+            0x05 -> if (at + 6 <= end) {
+                val name = section.copyOfRange(at + 2, at + 6).decodeToString()
+                if (name !in DATA_REGISTRATIONS) return name
+            }
+            // AC-3, E-AC-3, DTS and AAC of ETSI EN 300 468, and its extension, which AC-4 and others use.
+            0x6A, 0x7A, 0x7B, 0x7C -> return tag.toString(16)
+            0x7F -> if (at + 3 <= end) {
+                val extension = section[at + 2].toInt() and 0xFF
+                if (extension in SOUND_EXTENSIONS) return "7f.${extension.toString(16)}"
+            }
+        }
+        at += 2 + size
+    }
+    return null
+}
+
+private val DATA_REGISTRATIONS = setOf("KLVA", "CUEI", "ID3 ", "VANC", "GA94")
+
+/** The extension tags for sound: DTS-HD, DTS Neural, AC-4, DTS-UHD and FFmpeg's own for Opus. */
+private val SOUND_EXTENSIONS = setOf(0x0E, 0x0F, 0x15, 0x21, 0x80)

@@ -502,6 +502,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An MPEG-TS ad without the timed metadata of its programme plays with no new open (#1167).
 - `timedEvents` holds the SCTE-35 splices of the selected programme only, not of every channel of
   the transport stream (#1165).
 - A gapless join shows the whole picture of a video whose sound ends first, and starts the next one

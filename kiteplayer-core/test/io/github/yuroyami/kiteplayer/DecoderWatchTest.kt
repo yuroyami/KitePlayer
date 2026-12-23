@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** A video decoder that hangs without an error is noticed, and a slow one is left alone (#1147). */
@@ -75,7 +76,9 @@ class DecoderWatchTest {
         harness.core.play()
         harness.run(2.seconds)
         faults.audioSendsRefused = true
-        harness.run(12.seconds)
+        harness.run(7.seconds)
+        assertTrue(harness.core.snapshots.value.status != PlaybackStatus.Failed, "the sound gets one new decoder first")
+        harness.run(6.seconds)
         assertEquals(PlaybackStatus.Failed, harness.core.snapshots.value.status)
         harness.close()
         assertEquals(0, harness.ledger.liveCount)
@@ -104,7 +107,30 @@ class DecoderWatchTest {
         assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
         val device = backgroundScope.launch { second.runDevice(harness.clock) }
         harness.run(2.seconds)
-        assertTrue(harness.core.position() > stood + 1.seconds, "the new output does not play on")
+        assertTrue(harness.core.position() > stood + 1.seconds, "the new output does not play on: $stood to ${harness.core.position()}")
+        assertTrue(harness.core.stats.value.avDrift.absoluteValue < 100.milliseconds, "the sound came back ${harness.core.stats.value.avDrift} from the picture")
+        device.cancel()
+        harness.close()
+    }
+
+    /** The picture ran ahead at half speed while the sound stood. Both go on from where the viewer was. */
+    @Test
+    fun aNewOutputGoesOnWhereTheSoundStopped() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000))
+        harness.openWithRenderer("film.mp4")
+        harness.core.play()
+        harness.run(3.seconds)
+        val second = ScriptedSink()
+        harness.output.laterSinks += second
+        val device = backgroundScope.launch { second.runDevice(harness.clock) }
+        harness.stopDevice()
+        harness.run(9.seconds)
+        val stood = harness.core.position()
+        harness.run(5.seconds)
+        assertEquals(1, second.openCount)
+        val moved = harness.core.position() - stood
+        assertTrue(moved in 2.seconds..4.seconds, "the position went from $stood to ${harness.core.position()}")
+        assertTrue(harness.core.stats.value.avDrift.absoluteValue < 100.milliseconds, "the sound came back ${harness.core.stats.value.avDrift} from the picture")
         device.cancel()
         harness.close()
     }

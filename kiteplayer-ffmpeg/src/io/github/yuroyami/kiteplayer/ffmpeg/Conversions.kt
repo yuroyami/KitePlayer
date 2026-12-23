@@ -12,9 +12,11 @@ import io.github.yuroyami.kiteffmpeg.ColorInfo
 import io.github.yuroyami.kiteffmpeg.ColorMatrix as KiteColorMatrix
 import io.github.yuroyami.kiteffmpeg.ColorPrimaries as KiteColorPrimaries
 import io.github.yuroyami.kiteffmpeg.ColorTransfer as KiteColorTransfer
+import io.github.yuroyami.kiteffmpeg.Frame as KiteFrame
 import io.github.yuroyami.kiteffmpeg.FrameInfo
 import io.github.yuroyami.kiteffmpeg.PixelFormat
 import io.github.yuroyami.kiteffmpeg.SampleFormat as KiteSampleFormat
+import kotlinx.atomicfu.atomic
 
 /**
  * Translation between KiteFFmpeg's vocabulary and the engine's.
@@ -659,53 +661,105 @@ internal class PackedCoefficients(
  * is 384 KB, against 187 MB for one second of 1080p60 video, and the engine has to touch every audio
  * sample anyway to resample and mix.
  */
-internal fun decodeToFloat(bytes: ByteArray, info: FrameInfo, outChannels: Int = info.channelCount): FloatArray {
+internal fun decodeToFloat(
+    bytes: ByteArray,
+    info: FrameInfo,
+    outChannels: Int = info.channelCount,
+    byteCount: Int = bytes.size,
+): FloatArray {
     val frames = info.sampleCount
     if (frames <= 0) return FloatArray(0)
-    return FloatArray(frames * outChannels.coerceAtLeast(1)).also { decodeToFloatInto(bytes, info, outChannels, it, 0) }
+    return FloatArray(frames * outChannels.coerceAtLeast(1)).also { decodeToFloatInto(bytes, info, outChannels, it, 0, byteCount) }
 }
 
-/** [decodeToFloat] into [into] from [offset], for a caller that reuses one array across buffers. */
-internal fun decodeToFloatInto(bytes: ByteArray, info: FrameInfo, outChannels: Int, into: FloatArray, offset: Int) {
+/**
+ * [decodeToFloat] into [into] from [offset], for a caller that reuses one array across buffers.
+ *
+ * The sample format is looked at once, and each format has a loop of its own (#1313).
+ *
+ * @param byteCount how much of [bytes] the frame filled, for an array that is larger than the frame.
+ */
+internal fun decodeToFloatInto(
+    bytes: ByteArray,
+    info: FrameInfo,
+    outChannels: Int,
+    into: FloatArray,
+    offset: Int,
+    byteCount: Int = bytes.size,
+) {
+    if (info.sampleCount <= 0) return
+    when (val format = info.sampleFormat) {
+        KiteSampleFormat.U8, KiteSampleFormat.U8p -> eachSample(info, outChannels, into, offset, byteCount, 1) { at ->
+            ((bytes[at].toInt() and 0xFF) - 128) / 128f
+        }
+        KiteSampleFormat.S16, KiteSampleFormat.S16p -> eachSample(info, outChannels, into, offset, byteCount, 2) { at ->
+            bytes.leShort(at) / 32_768f
+        }
+        KiteSampleFormat.S32, KiteSampleFormat.S32p -> eachSample(info, outChannels, into, offset, byteCount, 4) { at ->
+            bytes.leInt(at) / 2_147_483_648f
+        }
+        KiteSampleFormat.Flt, KiteSampleFormat.FltP -> eachSample(info, outChannels, into, offset, byteCount, 4) { at ->
+            finiteSample(Float.fromBits(bytes.leInt(at)))
+        }
+        KiteSampleFormat.Dbl, KiteSampleFormat.DblP -> eachSample(info, outChannels, into, offset, byteCount, 8) { at ->
+            finiteSample(Double.fromBits(bytes.leLong(at)).toFloat())
+        }
+        KiteSampleFormat.S64, KiteSampleFormat.S64p -> eachSample(info, outChannels, into, offset, byteCount, 8) { at ->
+            (bytes.leLong(at).toDouble() / 9.223372036854776E18).toFloat()
+        }
+        else -> error("unsupported sample format ${format.name}")
+    }
+}
+
+/** Writes each sample that [read] finds, [width] bytes apart, in interleaved order. Inline, so [read] is no call. */
+private inline fun eachSample(
+    info: FrameInfo,
+    outChannels: Int,
+    into: FloatArray,
+    offset: Int,
+    byteCount: Int,
+    width: Int,
+    read: (at: Int) -> Float,
+) {
     val frames = info.sampleCount
-    if (frames <= 0) return
     val channels = outChannels.coerceAtLeast(1)
     val sourceChannels = info.channelCount.coerceAtLeast(1)
-    val format = info.sampleFormat
-    val planar = format.name.endsWith("p")
-    val width = format.bytesPerSample()
-
+    val planar = info.sampleFormat.isPlanar
     for (channel in 0 until channels) {
         // A mono source feeding a stereo device plays in both channels rather than leaving one silent.
         val sourceChannel = if (channel < sourceChannels) channel else 0
+        var at = (if (planar) sourceChannel * frames else sourceChannel) * width
+        val step = (if (planar) 1 else sourceChannels) * width
         for (frame in 0 until frames) {
-            val at = if (planar) {
-                (sourceChannel * frames + frame) * width
-            } else {
-                (frame * sourceChannels + sourceChannel) * width
-            }
-            if (at + width > bytes.size) break
-            into[offset + frame * channels + channel] = bytes.readSample(at, format)
+            if (at + width > byteCount) break
+            into[offset + frame * channels + channel] = read(at)
+            at += step
         }
     }
 }
 
-private fun KiteSampleFormat.bytesPerSample(): Int = when (this) {
-    KiteSampleFormat.U8, KiteSampleFormat.U8p -> 1
-    KiteSampleFormat.S16, KiteSampleFormat.S16p -> 2
-    KiteSampleFormat.S32, KiteSampleFormat.S32p, KiteSampleFormat.Flt, KiteSampleFormat.FltP -> 4
-    KiteSampleFormat.S64, KiteSampleFormat.S64p, KiteSampleFormat.Dbl, KiteSampleFormat.DblP -> 8
-    else -> error("unsupported sample format ${this.name}")
-}
+/**
+ * One array for the bytes of a decoder's frames, filled again for each (#1313). A reader that finds it
+ * taken, because another thread reads a frame at the same moment, uses an array of its own.
+ */
+internal class PlaneBytes {
+    private val kept = atomic<ByteArray?>(null)
 
-private fun ByteArray.readSample(offset: Int, format: KiteSampleFormat): Float = when (format) {
-    KiteSampleFormat.U8, KiteSampleFormat.U8p -> ((this[offset].toInt() and 0xFF) - 128) / 128f
-    KiteSampleFormat.S16, KiteSampleFormat.S16p -> leShort(offset) / 32_768f
-    KiteSampleFormat.S32, KiteSampleFormat.S32p -> leInt(offset) / 2_147_483_648f
-    KiteSampleFormat.Flt, KiteSampleFormat.FltP -> finiteSample(Float.fromBits(leInt(offset)))
-    KiteSampleFormat.Dbl, KiteSampleFormat.DblP -> finiteSample(Double.fromBits(leLong(offset)).toFloat())
-    KiteSampleFormat.S64, KiteSampleFormat.S64p -> (leLong(offset).toDouble() / 9.223372036854776E18).toFloat()
-    else -> error("unsupported sample format ${format.name}")
+    /** Copies the samples of [frame] and gives [read] the array and how much of it they fill. */
+    inline fun <T> of(frame: KiteFrame, read: (bytes: ByteArray, count: Int) -> T): T {
+        val bytes = take(frame.planesByteCount())
+        try {
+            return read(bytes, frame.copyPlanesInto(bytes))
+        } finally {
+            put(bytes)
+        }
+    }
+
+    fun take(size: Int): ByteArray = kept.getAndSet(null)?.takeIf { it.size >= size } ?: ByteArray(size)
+
+    fun put(bytes: ByteArray) {
+        kept.value = bytes
+    }
 }
 
 private fun ByteArray.leShort(offset: Int): Int =

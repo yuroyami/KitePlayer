@@ -5,11 +5,11 @@ import io.github.yuroyami.kiteffmpeg.SampleFormat
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * Decoded audio arrives in whatever sample format the codec likes. One helper turns any of them
+ * Decoded audio arrives in whatever sample format the codec likes. [decodeToFloat] turns any of them
  * into interleaved floats in -1..1, which is what the meter and the waveform read.
  */
 class AudioSamplesTest {
@@ -33,7 +33,7 @@ class AudioSamplesTest {
         // Two frames of stereo: L0 R0 L1 R1.
         val frame = Frame.ofAudio(le16(16384, -16384, 32767, 0), sampleCount = 2, sampleRate = 48_000, channels = 2, sampleFormat = SampleFormat.S16)
         try {
-            val floats = AudioSamples.toFloatInterleaved(frame)
+            val floats = decodeToFloat(frame.copyPlanesToByteArray(), frame.info)
             assertEquals(4, floats.size)
             assertEquals(0.5f, floats[0], 1e-6f)
             assertEquals(-0.5f, floats[1], 1e-6f)
@@ -52,7 +52,7 @@ class AudioSamplesTest {
             sampleCount = 2, sampleRate = 48_000, channels = 2, sampleFormat = SampleFormat.FltP,
         )
         try {
-            assertContentEquals(floatArrayOf(0.25f, -0.25f, 0.5f, -0.5f), AudioSamples.toFloatInterleaved(frame))
+            assertContentEquals(floatArrayOf(0.25f, -0.25f, 0.5f, -0.5f), decodeToFloat(frame.copyPlanesToByteArray(), frame.info))
         } finally {
             frame.close()
         }
@@ -62,7 +62,7 @@ class AudioSamplesTest {
     fun `unsigned 8 bit is centred on zero`() {
         val frame = Frame.ofAudio(byteArrayOf(128.toByte(), 255.toByte(), 0), sampleCount = 3, sampleRate = 8_000, channels = 1, sampleFormat = SampleFormat.U8)
         try {
-            val floats = AudioSamples.toFloatInterleaved(frame)
+            val floats = decodeToFloat(frame.copyPlanesToByteArray(), frame.info)
             assertEquals(0f, floats[0])
             assertTrue(floats[1] > 0.99f)
             assertEquals(-1f, floats[2])
@@ -72,13 +72,38 @@ class AudioSamplesTest {
     }
 
     @Test
-    fun `a format nobody decodes to is refused by name`() {
-        val frame = Frame.ofAudio(ByteArray(16), sampleCount = 2, sampleRate = 48_000, channels = 1, sampleFormat = SampleFormat.S64)
+    fun sixtyFourBitIntegersAreReadToo() {
+        val bytes = ByteArray(16).also {
+            it[7] = 0x40
+            it[15] = 0x80.toByte()
+        }
+        val frame = Frame.ofAudio(bytes, sampleCount = 2, sampleRate = 48_000, channels = 1, sampleFormat = SampleFormat.S64)
         try {
-            val failure = assertFailsWith<IllegalArgumentException> { AudioSamples.toFloatInterleaved(frame) }
-            assertTrue("s64" in failure.message.orEmpty(), failure.message)
+            assertContentEquals(floatArrayOf(0.5f, -1f), decodeToFloat(frame.copyPlanesToByteArray(), frame.info))
         } finally {
             frame.close()
         }
+    }
+
+    /** The bytes of a longer frame that came before stay in the array, and none of them is played (#1313). */
+    @Test
+    fun aFrameInAnArrayUsedBeforeReadsOnlyItsOwnBytes() {
+        val planes = PlaneBytes()
+        val arrays = listOf(4 to 0.75f, 2 to 0.25f).map { (count, value) ->
+            val frame = Frame.ofAudio(
+                leFloats(*FloatArray(count * 2) { value }),
+                sampleCount = count, sampleRate = 48_000, channels = 2, sampleFormat = SampleFormat.FltP,
+            )
+            try {
+                planes.of(frame) { bytes, filled ->
+                    assertEquals(count * 8, filled)
+                    assertContentEquals(FloatArray(count * 2) { value }, decodeToFloat(bytes, frame.info, byteCount = filled))
+                    bytes
+                }
+            } finally {
+                frame.close()
+            }
+        }
+        assertSame(arrays[0], arrays[1], "one array serves both frames")
     }
 }

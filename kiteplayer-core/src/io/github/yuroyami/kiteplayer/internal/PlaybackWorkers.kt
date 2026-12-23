@@ -433,8 +433,15 @@ internal class AttachableRenderer : VideoRenderer {
      * when an overlay call did not end within [deadline]. Called by the session actor only.
      */
     suspend fun swap(renderer: VideoRenderer?, deadline: kotlin.time.Duration): Boolean {
-        if (kotlinx.coroutines.withTimeoutOrNull(deadline) { overlayFence.lock() } == null) return false
+        // The timeout can still answer null after its block took the fence, so the block says whether
+        // it did: a fence taken is used, and never left taken (#1247).
+        var fenced = false
         try {
+            val _ = kotlinx.coroutines.withTimeoutOrNull(deadline) {
+                overlayFence.lock()
+                fenced = true
+            }
+            if (!fenced) return false
             delegate = renderer
             val shown = shownOverlay
             if (renderer != null && shown != null) {
@@ -447,7 +454,7 @@ internal class AttachableRenderer : VideoRenderer {
                 }
             }
         } finally {
-            overlayFence.unlock()
+            if (fenced) overlayFence.unlock()
         }
         return true
     }

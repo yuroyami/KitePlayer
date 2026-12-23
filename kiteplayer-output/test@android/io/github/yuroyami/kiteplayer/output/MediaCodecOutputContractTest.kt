@@ -146,8 +146,8 @@ class MediaCodecOutputContractTest {
     fun directPreservationRequiresBothGpuAndMediaCodecColorRepresentation() {
         val srgb = ColorSpaceInfo(transfer = ColorTransfer.Srgb)
         assertTrue(isComposeGpuColorRepresentable(srgb))
-        assertFalse(canRepresentMediaCodecColorExactly(srgb))
-        assertNull(composeMediaCodecOutputContract(requirement(srgb), sdkInt = 31))
+        assertTrue(canRepresentMediaCodecColorExactly(srgb), "the codec reads the tags itself (#1408)")
+        assertNull(requireNotNull(composeMediaCodecOutputContract(requirement(srgb), sdkInt = 31)).requestedColorTransfer)
     }
 
     @Test

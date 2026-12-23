@@ -118,7 +118,7 @@ class MediaCodecConfigurationTest {
                 ),
             ),
         )
-        assertFalse(
+        assertTrue(
             canRepresentMediaCodecColorExactly(
                 ColorSpaceInfo(
                     matrix = ColorMatrix.Bt601,
@@ -404,10 +404,8 @@ class MediaCodecConfigurationTest {
         )
         assertEquals(ColorPrimaries.DisplayP3, displayP3.primaries)
         assertEquals(ColorTransfer.Srgb, displayP3.transfer)
-        assertFalse(
-            canRepresentMediaCodecColorExactly(displayP3),
-            "Android MediaFormat has no exact Display-P3 video standard",
-        )
+        assertTrue(canRepresentMediaCodecColorExactly(displayP3), "the codec reads the tags itself (#1408)")
+        assertNull(mediaCodecColorHints(displayP3).standard, "Android MediaFormat has no Display-P3 video standard")
         assertNull(
             mergeMediaCodecColor(
                 ColorSpaceInfo(

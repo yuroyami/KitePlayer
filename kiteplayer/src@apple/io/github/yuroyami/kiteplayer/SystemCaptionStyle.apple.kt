@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
+import io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook
 import kotlinx.cinterop.CFunction
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
@@ -53,23 +54,21 @@ public fun systemCaptionsWanted(): SystemCaptions? = AppleCaptionAppearance.want
 
 /**
  * Applies the viewer's system caption settings to this player now, its [systemSubtitleStyle] and
- * [systemSubtitleScale], and again at every change of them, until the handle is closed (#679). A
- * style or scale the app set itself is replaced for as long as the handle is open.
+ * [systemSubtitleScale], and again at every change of them, until the handle is closed (#679).
+ *
+ * A style or scale the app sets itself is covered for as long as the handle is open, and shows again
+ * after the close. A memento keeps the app's own (#1303).
  */
+@OptIn(KitePlayerInternalApi::class)
 public fun KitePlayer.followSystemCaptionStyle(): AutoCloseable {
-    val player = this
-    fun apply() {
-        try {
-            player.setSubtitleStyle(systemSubtitleStyle())
-            player.setSubtitleScale(systemSubtitleScale())
-        } catch (_: IllegalStateException) {
-            // The player closed while the handle was open; there is nothing left to style.
-        }
+    val follower = SystemCaptionFollower(this) { SystemCaptionLook(systemSubtitleStyle(), systemSubtitleScale()) }
+    follower.apply()
+    val name = AppleCaptionAppearance.changedNotification ?: return follower
+    val observer = NSNotificationCenter.defaultCenter.addObserverForName(name, `object` = null, queue = null) { _ -> follower.apply() }
+    return AutoCloseable {
+        NSNotificationCenter.defaultCenter.removeObserver(observer)
+        follower.close()
     }
-    apply()
-    val name = AppleCaptionAppearance.changedNotification ?: return AutoCloseable {}
-    val observer = NSNotificationCenter.defaultCenter.addObserverForName(name, `object` = null, queue = null) { _ -> apply() }
-    return AutoCloseable { NSNotificationCenter.defaultCenter.removeObserver(observer) }
 }
 
 /**

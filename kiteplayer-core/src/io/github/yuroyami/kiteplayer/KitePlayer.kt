@@ -1053,6 +1053,19 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Puts the caption look of the system above the app's style and scale, or takes it away again
+     * with null. While one is set, [setSubtitleStyle], [setSubtitleScale] and [restore] change only
+     * what shows after it, and [memento] keeps the app's own (#1303).
+     */
+    @KitePlayerInternalApi
+    @HiddenFromObjC
+    @JvmSynthetic
+    @Throws(IllegalStateException::class)
+    public fun setSystemCaptionLook(look: io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook?) {
+        core.post(CoreCommand.SetSystemCaptionLook(look, CompletableDeferred()))
+    }
+
+    /**
      * Moves the subtitles up the screen: [value] is where the implicit bottom stack anchors, as
      * a fraction of the viewport height, mpv's `sub-pos` over 100. 1.0, the default, is the
      * ordinary bottom edge; 0.9 lifts the stack a tenth of the screen, which is what a viewer
@@ -1583,7 +1596,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * a single item reports a queue of one; a player with nothing open reports an empty queue and
      * an index of -1, which [restore] refuses.
      */
+    @OptIn(KitePlayerInternalApi::class)
     public fun memento(): PlayerMemento {
+        val appCaptionLook = core.appCaptionLook.value
         val snapshot = state.value
         val tracks = snapshot.tracks
         val queue = snapshot.queue.ifEmpty { listOfNotNull(snapshot.media) }
@@ -1612,10 +1627,11 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             pitchSemitones = snapshot.pitchSemitones,
             skipSilence = snapshot.skipSilence,
             equalizer = snapshot.equalizer,
-            subtitleScale = snapshot.subtitleScale,
+            // The app's own, never the system's, which the next run follows afresh (#1303).
+            subtitleScale = appCaptionLook.scale,
             subtitlePosition = snapshot.subtitlePosition,
             forcedPicturesOnly = snapshot.forcedPicturesOnly,
-            subtitleStyle = snapshot.subtitleStyle,
+            subtitleStyle = appCaptionLook.style,
             videoScale = snapshot.videoScale,
             videoTransform = snapshot.videoTransform,
             sphericalView = snapshot.sphericalView,

@@ -1,7 +1,7 @@
 // onTimeout is the select clause that makes an actor's wait cancellation free. Its alternative, a
 // timeout wrapped around a receive, can consume a message and then be cancelled, which loses a command
 // and suspends its caller for ever.
-@file:OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class, io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
+@file:OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class, io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.internal
 
@@ -1659,7 +1659,14 @@ internal class PlaybackCore(
     private var subtitleDelay: Duration = config.subtitles.delay
 
     /** Runtime subtitle size, seeded from config, applied at the next rasterisation. */
-    private var subtitleScale: Float = config.subtitles.fontScale
+    private var appSubtitleScale: Float = config.subtitles.fontScale
+
+    /** The system's caption look while something follows it, which stands above the app's own (#1303). */
+    private var systemCaptionLook: io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook? = null
+    private val subtitleScale: Float get() = systemCaptionLook?.scale ?: appSubtitleScale
+
+    /** The size and the style the app chose, which a followed system look covers and a memento keeps. */
+    val appCaptionLook = atomic(io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook(config.subtitles.style, config.subtitles.fontScale))
 
     /** True once the installed typesetter failed to start or threw: this player stays on the Kotlin tier. */
     private var typesetterRefused: Boolean = false
@@ -1683,7 +1690,9 @@ internal class PlaybackCore(
     private val overlayGenerations = atomic(0L)
 
     /** The viewer's style override, seeded from config, applied at the next rasterisation. */
-    private var subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = config.subtitles.style
+    private var appSubtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = config.subtitles.style
+    private val subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?
+        get() = systemCaptionLook.let { if (it != null) it.style else appSubtitleStyle }
 
     /**
      * Where the implicit bottom stack anchors, as a fraction of the viewport height (mpv's
@@ -4179,13 +4188,21 @@ internal class PlaybackCore(
             }
             is CoreCommand.SubtitleLine -> answerSubtitleLine(command)
             is CoreCommand.SetSubtitleScale -> {
-                subtitleScale = command.value
+                appSubtitleScale = command.value
+                appCaptionLook.value = io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook(appSubtitleStyle, appSubtitleScale)
+                session?.publishedCueKey = null
+                redrawOnOverlay = status == PlaybackStatus.Paused || status == PlaybackStatus.Ended
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetSystemCaptionLook -> {
+                systemCaptionLook = command.value
                 session?.publishedCueKey = null
                 redrawOnOverlay = status == PlaybackStatus.Paused || status == PlaybackStatus.Ended
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetSubtitleStyle -> {
-                subtitleStyle = command.value
+                appSubtitleStyle = command.value
+                appCaptionLook.value = io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook(appSubtitleStyle, appSubtitleScale)
                 // Re-rasterised on the very next pass, the same key-drop as a scale change.
                 session?.publishedCueKey = null
                 redrawOnOverlay = status == PlaybackStatus.Paused || status == PlaybackStatus.Ended
@@ -21710,6 +21727,10 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         val value: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?,
         val reply: CompletableDeferred<Unit>,
     ) : CoreCommand("setSubtitleStyle", reply)
+    class SetSystemCaptionLook(
+        val value: io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook?,
+        val reply: CompletableDeferred<Unit>,
+    ) : CoreCommand("setSystemCaptionLook", reply)
     class SetSubtitlePosition(val value: Float, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setSubtitlePosition", reply)
     class SetForcedPicturesOnly(val value: Boolean, val reply: CompletableDeferred<Unit>) :

@@ -223,4 +223,26 @@ class PassthroughPlaybackTest {
         assertTrue(opened[1].framesPlayed > 10_000)
         harness.close()
     }
+
+    /** A track whose units no receiver can read plays decoded, with one warning (#1178). */
+    @Test
+    fun aTrackInAnUnreadableFormIsDecoded() = runTest {
+        val junk = script { ByteArray(16) { 0x55 } }
+        val harness = eventHarness(this, junk)
+        harness.sink.passthroughEncodings = setOf(AudioEncoding.Ac3)
+        val second = ScriptedSink(publishesEvents = true).also { it.passthroughEncodings = setOf(AudioEncoding.Ac3) }
+        backgroundScope.launch { second.runDevice(harness.clock) }
+        // The units are found unreadable while the item opens, so both outputs are there before it.
+        harness.output.laterSinks += harness.sink
+        harness.output.laterSinks += second
+        harness.core.open(MediaItem("scripted://ac3-junk"))
+        harness.core.play()
+        harness.run(2.seconds)
+
+        assertEquals(0, harness.sink.unitsPlayed.size + second.unitsPlayed.size)
+        assertTrue(second.framesPlayed > 30_000, "decoded sound plays: ${second.framesPlayed}")
+        assertTrue(harness.core.position().inWholeMilliseconds > 700, "${harness.core.position()}")
+        assertTrue("do not pass through" in harness.modeRefusals().single() || "does not pass through" in harness.modeRefusals().single())
+        harness.close()
+    }
 }

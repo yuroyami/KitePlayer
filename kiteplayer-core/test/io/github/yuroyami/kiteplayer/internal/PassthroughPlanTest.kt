@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.AudioEncoding
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.PassthroughConfig
 import io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -130,10 +131,29 @@ class PassthroughPlanTest {
     fun anEAc3UnitWithADependentSubstreamCountsTheIndependentOneOnly() {
         // Two frames of six bytes each (frmsiz 2, three words), both of six blocks: an independent
         // one, then a dependent one (strmtyp 1) that carries the same time again.
-        val independent = hex("0b 77 00 02 3f 00")
-        val dependent = hex("0b 77 40 02 3f 00")
+        val independent = hex("0b 77 00 02 3f 80")
+        val dependent = hex("0b 77 40 02 3f 80")
         val unit = byteArrayOf(*independent, *dependent)
         assertEquals(1536, encodedFrames(AudioEncoding.EAc3, unit, 0, unit.size, 48_000))
+    }
+
+    /** A Blu-ray disc's E-AC-3: an AC-3 frame and a dependent frame in one unit (#1178). */
+    @Test
+    fun anAc3FrameWithADependentEAc3FrameCountsTheAc3One() {
+        // 448 kbit/s at 48 kHz makes AC-3 frames of 1792 bytes.
+        val core = ByteArray(1792).also { hex("0b 77 b5 0b 1e 40 eb f8").copyInto(it) }
+        val unit = core + hex("0b 77 40 02 3f 80")
+        assertEquals(1536, encodedFrames(AudioEncoding.EAc3, unit, 0, unit.size, 48_000))
+        val two = unit + unit
+        assertEquals(3072, encodedFrames(AudioEncoding.EAc3, two, 0, two.size, 48_000))
+        // The sizes FFmpeg lists for 32 and 640 kbit/s, at 44.1 kHz with and without the odd word, and at 32 kHz.
+        for ((code, bytes) in listOf(0x40 to 138, 0x41 to 140, 0x64 to 2_786, 0x65 to 2_788, 0x80 to 192, 0xA4 to 3_840)) {
+            val frame = ByteArray(bytes).also { hex("0b 77 b5 0b 00 40").copyInto(it); it[4] = code.toByte() }
+            val pair = frame + frame
+            assertEquals(3072, encodedFrames(AudioEncoding.EAc3, pair, 0, pair.size, 44_100), "code $code")
+        }
+        val reserved = core.copyOf().also { it[4] = 0x3F }
+        assertNull(encodedFrames(AudioEncoding.EAc3, reserved, 0, reserved.size, 48_000))
     }
 
     /** DTS-HD decodes above the rate of its core, and its frames are counted there (#1169). */
@@ -161,12 +181,70 @@ class PassthroughPlanTest {
         assertEquals(160, encodedFrames(AudioEncoding.DolbyTrueHd, unit, 0, unit.size, 192_000))
     }
 
+    /** Only some TrueHD units have a sync word; the others say their length (#1178). */
+    @Test
+    fun aTrueHdUnitWithNoSyncWordIsKnownByItsLength() {
+        val unit = hex("a0 08 ff d8 11 22 33 44 55 66 77 88 99 aa bb cc")
+        assertEquals(40, encodedFrames(AudioEncoding.DolbyTrueHd, unit, 0, unit.size, 48_000))
+        val two = unit + unit
+        assertEquals(80, encodedFrames(AudioEncoding.DolbyTrueHd, two, 0, two.size, 48_000))
+        assertNull(encodedFrames(AudioEncoding.DolbyTrueHd, unit, 0, unit.size - 1, 48_000))
+    }
+
     @Test
     fun aUnitWithNoSyncWordCarriesNothingKnown() {
         val junk = ByteArray(16) { 0x55 }
-        for (encoding in listOf(AudioEncoding.Ac3, AudioEncoding.EAc3, AudioEncoding.Dts, AudioEncoding.DtsHd)) {
+        for (encoding in AudioEncoding.entries) {
             assertNull(encodedFrames(encoding, junk, 0, junk.size, 48_000), "$encoding")
         }
+    }
+
+    /** Fourteen-bit DTS, as a DTS CD holds it, has another sync word and is decoded (#1178). */
+    @Test
+    fun aRunOfUnreadableUnitsSaysSoAndOneBadUnitDoesNot() = runTest {
+        val decoder = PassthroughDecoder(EncodedAudioFormat(AudioEncoding.Dts, 48_000, 6, "dts"), coreOnly = false)
+        val good = hex("7f fe 80 01 fc 3c 75 b2 76 c0 05 38 00 09 ef 7b")
+        val fourteenBit = hex("1f ff e8 00 07 f0 00 00 00 00 00 00 00 00 00 00")
+        suspend fun send(bytes: ByteArray) {
+            decoder.send(BytesPacket(bytes))
+            decoder.receive()
+        }
+        repeat(20) {
+            send(good)
+            repeat(3) { send(fourteenBit) }
+        }
+        assertTrue(!decoder.unreadable, "a damaged spot is passed over")
+        repeat(20) { send(fourteenBit) }
+        assertTrue(decoder.unreadable)
+    }
+
+    /** A receiver plays TrueHD from a major sync on, so what comes before one stays out (#1178). */
+    @Test
+    fun trueHdStartsAtAUnitWithAMajorSync() = runTest {
+        val decoder = PassthroughDecoder(EncodedAudioFormat(AudioEncoding.DolbyTrueHd, 48_000, 8, "truehd"), coreOnly = false)
+        val plain = hex("a0 08 ff d8 11 22 33 44 55 66 77 88 99 aa bb cc")
+        val sync = hex("a0 08 ff d8 f8 72 6f ba 00 50 a0 01 b7 52 00 00")
+        suspend fun passed(bytes: ByteArray): Boolean {
+            decoder.send(BytesPacket(bytes))
+            return decoder.receive() != null
+        }
+        assertEquals(listOf(false, false, true, true), listOf(plain, plain, sync, plain).map { passed(it) })
+        decoder.flush(io.github.yuroyami.kiteplayer.Generation(1))
+        assertEquals(listOf(false, true, true), listOf(plain, sync, plain).map { passed(it) }, "and after a seek")
+        repeat(40) { passed(plain) }
+        assertTrue(!decoder.unreadable)
+    }
+
+    private class BytesPacket(private val bytes: ByteArray) : io.github.yuroyami.kiteplayer.spi.PlayerPacket {
+        override val streamIndex: Int = 0
+        override val pts: io.github.yuroyami.kiteplayer.Pts? = null
+        override val dts: io.github.yuroyami.kiteplayer.Pts? = null
+        override val duration: io.github.yuroyami.kiteplayer.Pts? = null
+        override val isKeyframe: Boolean = true
+        override val bytePosition: Long? = null
+        override val sizeBytes: Int get() = bytes.size
+        override fun copyBytes(): ByteArray = bytes
+        override fun close() = Unit
     }
 
     @Test

@@ -10254,7 +10254,12 @@ internal class PlaybackCore(
 
         val remaining: Duration = when (timer) {
             is SleepTimer.After -> sleepRemainingNanos.nanoseconds
-            is SleepTimer.At -> timer.position - itemTime(currentPosition().micros).microseconds
+            // An interstitial's asset holds the item where it stopped (#1010), and with it the timer.
+            is SleepTimer.At -> {
+                val held = heldPositionMicros.value
+                val itemUs = if (held != NO_POSITION) held else itemTime(currentPosition().micros)
+                timer.position - itemUs.microseconds
+            }
             // Handled by the end-of-stream path, which knows when an item is genuinely over.
             SleepTimer.EndOfItem -> return
         }
@@ -10263,10 +10268,10 @@ internal class PlaybackCore(
             fireSleepTimer()
             return
         }
-        if (sleepFade > Duration.ZERO && remaining < sleepFade) {
-            val level = (remaining / sleepFade).toFloat().coerceIn(0f, 1f)
-            audio?.setFadeLevel(level)
-        }
+        // On every pass, the full level included: a seek back, a move to the next item or an ad
+        // leaves the fade without the timer changing (#1237).
+        val inFade = sleepFade > Duration.ZERO && remaining < sleepFade
+        audio?.setFadeLevel(if (inFade) (remaining / sleepFade).toFloat().coerceIn(0f, 1f) else 1f)
     }
 
     /** Pauses, disarms, and gives the level back so the next play is not silent. */

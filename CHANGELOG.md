@@ -491,6 +491,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The sound comes back to its full level when a seek back, the next item or an ad leaves the fade of
+  a sleep timer (#1237). A timer at a position also stands still during an ad.
 - `Progress.bufferedAhead` leaves out a stream that has ended (#1233). It read zero for a song with
   a cover picture, and for a film whose picture or sound ends first.
 - Skipping an ad while paused leaves the next ad paused, and a stop while an ad opens ends the break

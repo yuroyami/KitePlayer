@@ -640,6 +640,7 @@ private fun encodeDemux(demux: DemuxPolicy): JsAny = record {
     put("maxBitrate", demux.maxBitrate)
     put("maxVideoHeight", demux.maxVideoHeight)
     put("variant", demux.variant)
+    put("liveStart", demux.liveStart)
     put("program", demux.program)
     put("edition", demux.edition)
     put("streamRun", demux.streamRun)
@@ -1212,13 +1213,14 @@ private fun encodeEvent(event: PlayerEvent): JsAny = record {
             kind("FirstFrameRendered")
             put("latency", event.latency)
         }
-        // Never sent from the worker, whose player leaves frameEvents off; named so this stays complete.
+        // Sent when the page sets frameEvents and a renderer reports its frames, which no web output does yet.
         is PlayerEvent.FramePresented -> {
             kind("FramePresented")
             put("pts", event.pts.micros)
             putExact("atNanos", event.atNanos)
             put("latency", event.latency)
             put("exact", event.exact)
+            put("latencyKnown", event.latencyKnown)
         }
         // No web output reports it; coded so the list stays complete. The mark is an exact long.
         is PlayerEvent.AudioOutputBecameNoisy -> {
@@ -1863,6 +1865,7 @@ private fun decodeDemux(o: JsAny): DemuxPolicy = DemuxPolicy(
     edition = o.int("edition"),
     orderedEditions = o.bool("orderedEditions") ?: true,
     streamRun = o.str("streamRun"),
+    liveStart = o.micros("liveStart"),
     fit = o.child("fit")?.let { fit ->
         VariantFit(drawnWidth = fit.int("drawnWidth"), drawnHeight = fit.int("drawnHeight"), showsHdr = fit.flag("showsHdr"))
     },
@@ -2396,6 +2399,7 @@ private fun decodeEvent(o: JsAny): PlayerEvent? = when (o.str("t")) {
         atNanos = o.exact("atNanos") ?: missing("atNanos"),
         latency = o.micros("latency") ?: missing("latency"),
         exact = o.flag("exact"),
+        latencyKnown = o.bool("latencyKnown") ?: true,
     )
     "AudioOutputBecameNoisy" -> PlayerEvent.AudioOutputBecameNoisy(o.exact("transportMark") ?: missing("transportMark"))
     "Ended" -> PlayerEvent.Ended

@@ -147,7 +147,7 @@ internal class PaperMarch {
                 if (shadowOnly && low >= SHADOW_BAND) continue
                 // The diagonal that keeps the right corners joined in a saddle; a to c otherwise.
                 val saddle = (fa >= 0f) == (fc >= 0f) && (fb >= 0f) == (fd >= 0f) && (fa >= 0f) != (fb >= 0f)
-                val acrossAc = !saddle || fa * fc - fb * fd >= 0f
+                val acrossAc = !saddle || joinsAc(fa, fb, fc, fd)
                 val upper = banks[a] + banks[b] + banks[c] + banks[d] >= 2f
                 val colour = if (upper) upperColour else lowerColour
                 if (acrossAc) {
@@ -264,9 +264,9 @@ internal class PaperMarch {
             6, 9 -> segment(path, topX, top, bottomX, bottom)
             7, 8 -> segment(path, left, leftY, bottomX, bottom)
             5, 10 -> {
-                // a and c on one side: joined through the middle when the saddle sign says so.
-                val joinedAc = fa * fc - fb * fd >= 0f
-                if ((pattern == 5) == joinedAc) {
+                // Cut round b and d when the fills join a to c, and round a and c when they join b to
+                // d, whichever pair is above the level (#1240).
+                if (joinsAc(fa, fb, fc, fd)) {
                     segment(path, topX, top, right, rightY)
                     segment(path, left, leftY, bottomX, bottom)
                 } else {
@@ -276,6 +276,9 @@ internal class PaperMarch {
             }
         }
     }
+
+    /** Whether the middle of a saddle cell joins the corners a and c, for the fills and the edges alike. */
+    private fun joinsAc(fa: Float, fb: Float, fc: Float, fd: Float): Boolean = fa * fc - fb * fd >= 0f
 
     private fun crossing(from: Float, to: Float): Float {
         val span = from - to

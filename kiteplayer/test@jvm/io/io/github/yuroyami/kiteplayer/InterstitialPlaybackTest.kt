@@ -164,8 +164,8 @@ class InterstitialPlaybackTest {
         }
     }
 
-    private suspend fun awaitOutput(phase: String, player: KitePlayer, output: CapturingOutput, ready: () -> Boolean) {
-        val reached = withTimeoutOrNull(30.seconds) {
+    private suspend fun awaitOutput(phase: String, player: KitePlayer, output: CapturingOutput, within: Duration = 30.seconds, ready: () -> Boolean) {
+        val reached = withTimeoutOrNull(within) {
             while (true) {
                 output.failure.get()?.let { throw AssertionError("the sound device failed $phase", it) }
                 check(player.state.value.error == null) { "player failed $phase: ${player.state.value.error}" }
@@ -175,5 +175,114 @@ class InterstitialPlaybackTest {
             true
         }
         assertTrue(reached == true, "the player did not get $phase: ${player.state.value}, ${player.progress.value}")
+    }
+
+    private fun hlsMedia(needed: String): File = requireTestMedia(
+        sequenceOf(System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, "hls") }, File("testmedia/hls"), File("../testmedia/hls"))
+            .filterNotNull().firstOrNull { File(it, needed).isFile && File(it, "ad-0.m3u8").isFile },
+        "testmedia/hls/$needed or ad-0.m3u8 is missing; run scripts/testmedia.sh",
+    )
+
+    /** Every segment of [playlist] at the server's root, so the playlist may stand in any folder. */
+    private fun atTheRoot(playlist: String): String = playlist.lines().joinToString("\n") { line ->
+        if (line.isEmpty() || line.startsWith("#EXT-X-MAP")) line.replace("URI=\"", "URI=\"/") else if (line.startsWith("#")) line else "/$line"
+    }
+
+    /** Plays [uri] with the whole player until [use] is done, and answers the events it saw. */
+    private suspend fun playing(uri: String, use: suspend (KitePlayer, CapturingOutput, List<PlayerEvent>) -> Unit) {
+        val client = HttpClient()
+        val resolver = KtorMediaIoResolver(
+            client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0),
+        )
+        val backend = ObservedBackend()
+        val output = CapturingOutput()
+        val screen = CapturingScreen()
+        val player = KitePlayer.create(
+            PlayerConfig(
+                backends = Backends(backend, output),
+                network = NetworkConfig(ioResolver = resolver),
+                hardwareDecode = HwdecPolicy.Off,
+                buffer = BufferPolicy(totalDuration = 4.seconds, stallTimeout = 20.seconds),
+                progressInterval = 20.milliseconds,
+            ),
+        )
+        val events = CopyOnWriteArrayList<PlayerEvent>()
+        val watching = CoroutineScope(Dispatchers.Default)
+        try {
+            watching.launch { player.events.collect { events += it } }
+            withTimeout(30.seconds) {
+                player.attachRendererAndAwait(screen)
+                player.open(MediaItem(uri))
+            }
+            player.play()
+            use(player, output, events)
+        } finally {
+            watching.cancel()
+            backend.source.get()?.interrupt()
+            runCatching { withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } } }
+            listOf(output, screen, resolver, client).forEach { runCatching { it.close() } }
+        }
+    }
+
+    /** The master and the media playlist are in two folders, and the advertisement is beside the second (#1141). */
+    @Test
+    fun aRelativeAdvertisementIsFoundBesideItsOwnPlaylist() = runBlocking {
+        val media = hlsMedia("ladder-0.m3u8")
+        for (attribute in listOf("X-ASSET-URI=\"ads/ad.m3u8\"", "X-ASSET-LIST=\"ads/break.json\"")) {
+            val main = atTheRoot(mainPlaylist(media)).replace("X-ASSET-URI=\"ad-0.m3u8\"", attribute)
+            val files = mapOf(
+                "show/master.m3u8" to "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nv5/prog.m3u8\n",
+                "show/v5/prog.m3u8" to main,
+                "show/v5/ads/ad.m3u8" to atTheRoot(File(media, "ad-0.m3u8").readText()),
+                "show/v5/ads/break.json" to """{"ASSETS":[{"URI":"ad.m3u8","DURATION":4.0}]}""",
+            )
+            FixtureServer(media) { path -> files[path]?.encodeToByteArray() }.use { server ->
+                playing("${server.root}/show/master.m3u8") { player, output, events ->
+                    awaitOutput("past the advertisement of $attribute", player, output) { events.any { it is PlayerEvent.InterstitialEnded } }
+                    val ended = events.filterIsInstance<PlayerEvent.InterstitialEnded>().single()
+                    assertEquals(InterstitialEnd.Finished, ended.reason, "$attribute: the server was asked for ${server.asked}")
+                }
+            }
+        }
+    }
+
+    /** A live stream keeps its numbers and its next advertisement across the first one (#1111). */
+    @Test
+    fun aLiveStreamKeepsItsPositionAcrossTwoAdvertisements() = runBlocking {
+        val media = hlsMedia("live-74.ts")
+        // On the air for a minute, so the window of thirty segments is full.
+        val onAir = System.nanoTime() - 60_000_000_000L
+        val start = java.time.Instant.parse("2026-10-07T21:00:00.000Z")
+        FixtureServer(media) { path ->
+            if (path != "live.m3u8") return@FixtureServer null
+            val edge = ((System.nanoTime() - onAir) / 2_000_000_000L).toInt().coerceAtMost(75)
+            val first = (edge - 30).coerceAtLeast(0)
+            buildString {
+                append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:").append(first).append('\n')
+                append("#EXT-X-PROGRAM-DATE-TIME:").append(start.plusSeconds(2L * first)).append('\n')
+                for (at in listOf(68L, 90L)) {
+                    append("#EXT-X-DATERANGE:ID=\"ad-").append(at).append("\",CLASS=\"com.apple.hls.interstitial\",START-DATE=\"")
+                    append(start.plusSeconds(at)).append("\",DURATION=4,X-ASSET-URI=\"ad-0.m3u8\"\n")
+                }
+                for (segment in first until edge) append("#EXTINF:2.000000,\nlive-").append(segment).append(".ts\n")
+            }.encodeToByteArray()
+        }.use { server ->
+            playing("${server.root}/live.m3u8") { player, output, events ->
+                var highest = Duration.ZERO
+                val fellBack = CopyOnWriteArrayList<String>()
+                awaitOutput("past the second advertisement", player, output, within = 90.seconds) {
+                    val now = player.position()
+                    if (now < highest - 1.seconds) fellBack += "$highest to $now"
+                    highest = maxOf(highest, now)
+                    events.count { it is PlayerEvent.InterstitialEnded } == 2 && player.interstitial.value == null
+                }
+                assertEquals(emptyList(), fellBack.take(3), "the position went back")
+                assertEquals(
+                    listOf("ad-68", "ad-90"),
+                    events.filterIsInstance<PlayerEvent.InterstitialStarted>().map { it.playback.dateRange.id },
+                )
+                assertEquals(emptyList(), player.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.StartPositionIgnored>())
+            }
+        }
     }
 }

@@ -68,7 +68,8 @@ public sealed interface TimedEvent {
  *   its class starts.
  * @property attributes every attribute of the tag as it wrote it, the ones above included, with
  *   the quotes of a quoted string removed. `SCTE35-CMD`, `SCTE35-OUT` and `SCTE35-IN` stay in the
- *   hexadecimal text the tag gives.
+ *   hexadecimal text the tag gives. `X-ASSET-URI` and `X-ASSET-LIST` are the exception: a relative
+ *   address comes resolved against the media playlist that holds the tag.
  */
 public class HlsDateRange(
     override val position: Duration,

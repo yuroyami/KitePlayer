@@ -627,7 +627,7 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
             line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> ownDate = parseProgramDateTimeMicros(line.substringAfter(':'))
             line == "#EXT-X-DISCONTINUITY" -> discontinuity = true
             line == "#EXT-X-ENDLIST" -> ended = true
-            line.startsWith("#EXT-X-DATERANGE:") -> parseHlsDateRange(line.substringAfter(':'))?.let(dateRanges::add)
+            line.startsWith("#EXT-X-DATERANGE:") -> parseHlsDateRange(line.substringAfter(':'), base)?.let(dateRanges::add)
             line.startsWith(STAND_IN_PLAN_TIME_TAG) -> planMicros = line.substringAfter(':').trim().toLongOrNull()
             line.startsWith(STAND_IN_EVENT_TAG) -> readStandInEvent(line)?.let { (offset, event) ->
                 val list = events ?: ArrayList<io.github.yuroyami.kiteplayer.TimedEvent>().also { events = it }

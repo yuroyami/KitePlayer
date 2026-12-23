@@ -93,6 +93,14 @@ internal fun ffmpegDecoderForCodec(name: String): String? {
     }
 }
 
+/**
+ * True when this build of KitePlayer decodes the codec [name], written as a playlist or a manifest
+ * writes it, such as `hvc1.1.6.L93.B0`, or cannot tell. The player chooses its own HLS variant by
+ * it. Give it to a download, so what is stored plays on this device:
+ * `DownloadSelection(playsCodec = ::playsCodec)` (#1123).
+ */
+public fun playsCodec(name: String): Boolean = hlsCodecDecodable(name.trim().lowercase())
+
 /** True when this build of FFmpeg decodes the codec [name] that a variant lists, or cannot tell. */
 internal fun hlsCodecDecodable(name: String): Boolean {
     val decoder = ffmpegDecoderForCodec(name) ?: return true

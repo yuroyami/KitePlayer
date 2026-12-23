@@ -299,6 +299,50 @@ class KiteDownloadsTest {
         }
     }
 
+    private val noHevc = DownloadSelection(playsCodec = { !it.startsWith("hvc1") && !it.startsWith("hev1") })
+
+    @Test
+    fun aRefusedCodecIsNotDownloaded() = runBlocking {
+        server.put(
+            "/film.m3u8",
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,CODECS=\"hvc1.1.6.L120.90,mp4a.40.2\"\nhevc.m3u8\n" +
+                "#EXT-X-STREAM-INF:BANDWIDTH=5000000,CODECS=\"avc1.640028,mp4a.40.2\"\navc.m3u8\n",
+        )
+        for (name in listOf("hevc", "avc")) {
+            server.put("/$name.m3u8", playlist("$name.ts"))
+            server.put("/$name.ts", ByteArray(10))
+        }
+        assertTrue(download(item("/film.m3u8"), noHevc).finished)
+        assertEquals(setOf("/film.m3u8", "/avc.m3u8", "/avc.ts"), server.take().toSet())
+        val nothing = assertFailsWith<PlaybackException> { download(item("/film.m3u8?2"), DownloadSelection(playsCodec = { false })) }
+        assertIs<PlaybackError.ConfigurationInvalid>(nothing.error)
+        // Without the rule the highest one is taken, as the codec is not known to be refused.
+        assertTrue(download(item("/film.m3u8?3")).finished)
+        assertTrue("/hevc.ts" in server.take())
+        val sets = video("h", codecs = "hvc1.1.6.L120.90", bandwidth = 8000) + video("a", bandwidth = 5000)
+        assertEquals(
+            setOf("/a-init.mp4", "/a-1.m4s", "/a-2.m4s"),
+            downloadDash(mpd("<Period>$sets</Period>"), listOf("/a-init.mp4", "/a-1.m4s", "/a-2.m4s"), noHevc),
+        )
+    }
+
+    @Test
+    fun aProtectedStreamIsRefusedBeforeItsFirstSegment() = runBlocking {
+        server.put(
+            "/film.m3u8",
+            playlist("1.ts").replace("#EXTINF", "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXTINF"),
+        )
+        server.put("/master.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000\nfilm.m3u8\n")
+        val widevine = "<ContentProtection schemeIdUri=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"/>"
+        server.put("/film.mpd", mpd("<Period>${video("v").replace("<Segment", "$widevine<Segment")}</Period>"))
+        for ((path, system) in listOf("/film.m3u8" to "FairPlay", "/master.m3u8" to "FairPlay", "/film.mpd" to "Widevine")) {
+            val refusal = assertFailsWith<PlaybackException> { download(item(path)) }
+            assertEquals(system, assertIs<PlaybackError.DrmUnsupported>(refusal.error).system)
+        }
+        assertEquals(setOf("/film.m3u8", "/master.m3u8", "/film.mpd"), server.take().toSet())
+        assertEquals(emptySet(), kept(), "a refused download left files")
+    }
+
     /** A master playlist with one picture and the sound in English and in French. */
     private fun serveTwoLanguages() {
         server.put(

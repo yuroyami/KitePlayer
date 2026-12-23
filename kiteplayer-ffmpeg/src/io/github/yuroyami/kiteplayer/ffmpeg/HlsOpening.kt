@@ -14,6 +14,7 @@ import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.network.HlsLowLatencyPlaylist
 import io.github.yuroyami.kiteplayer.network.chooseHlsVariant
+import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
 import io.github.yuroyami.kiteplayer.network.hlsSuggestedStartUs
 import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
@@ -650,41 +651,4 @@ internal class HlsLedger(private val label: String) {
     private companion object {
         const val MAX_EARLY_WARNINGS = 16
     }
-}
-
-/**
- * The refusal of an HLS playlist protected by digital rights management, or null for one this
- * player plays (#624). A key line refuses when its method is `SAMPLE-AES-CTR`, which FFmpeg reads
- * as no encryption at all, when its `KEYFORMAT` is not `identity`, as Widevine, PlayReady and
- * FairPlay write theirs, or when its key is at an address of another kind than http, https or
- * data, as FairPlay's `skd:` is. FFmpeg keeps the last key line of a segment whatever its format, so
- * one protected line is enough to refuse, even beside one it could read.
- */
-internal fun hlsDrmRefusal(text: String, label: String): PlaybackException? {
-    for (raw in text.lineSequence()) {
-        val line = raw.trim()
-        if (!line.startsWith("#EXT-X-KEY:") && !line.startsWith("#EXT-X-SESSION-KEY:")) continue
-        val attributes = parseHlsAttributes(line.substringAfter(':'))
-        val method = attributes["METHOD"]?.uppercase() ?: continue
-        if (method == "NONE") continue
-        val format = attributes["KEYFORMAT"]?.trim()?.takeIf { it.isNotEmpty() } ?: "identity"
-        val uri = attributes["URI"].orEmpty()
-        val scheme = uri.substringBefore(':', "").lowercase().takeIf { ':' in uri && it.all { c -> c.isLetterOrDigit() || c in "+-." } }
-        val system = when {
-            !format.equals("identity", ignoreCase = true) -> drmSystemOf(format)
-            scheme != null && scheme !in setOf("http", "https", "data") -> if (scheme == "skd") "FairPlay" else "a key at a $scheme: address"
-            method == "SAMPLE-AES-CTR" -> "SAMPLE-AES-CTR"
-            else -> null
-        } ?: continue
-        return PlaybackException(PlaybackError.DrmUnsupported(label, system))
-    }
-    return null
-}
-
-/** The protection a `KEYFORMAT` names, by its common name where it has one. */
-private fun drmSystemOf(format: String): String = when (format.lowercase()) {
-    "urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed" -> "Widevine"
-    "com.apple.streamingkeydelivery" -> "FairPlay"
-    "com.microsoft.playready", "urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95" -> "PlayReady"
-    else -> format
 }

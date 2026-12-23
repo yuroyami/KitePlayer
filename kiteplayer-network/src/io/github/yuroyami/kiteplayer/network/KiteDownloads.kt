@@ -54,6 +54,9 @@ public object KiteDownloads {
      * stays until the new download is finished, so the item plays offline as before until then, and
      * is removed after that.
      *
+     * A stream protected by digital rights management is refused with [PlaybackError.DrmUnsupported]
+     * before any of its segments is asked for (#1123).
+     *
      * A live stream, one whose playlist or manifest can still grow, is refused with [io.github.yuroyami.kiteplayer.PlaybackException], and so is a failed
      * request. A failure of [store], as on a full disk, is [PlaybackError.StoreFailed], and a failure
      * of the server is [PlaybackError.SourceUnavailable] (#1286).
@@ -127,6 +130,16 @@ public class DownloadSelection(
     public val audioLanguages: List<String> = emptyList(),
     /** The languages of the subtitle renditions to download; empty takes the default one, if any. */
     public val subtitleLanguages: List<String> = emptyList(),
+    /**
+     * Answers whether the device can decode a codec, written as the playlist or the manifest writes
+     * it, or null to take any (#1123). A stream often has an HEVC or an AV1 rendition above the
+     * H.264 one, and offline there is no other one to change to. `playsCodec` in `kiteplayer-ffmpeg`
+     * answers for the default player. A download where it refuses every rendition fails with
+     * [PlaybackError.ConfigurationInvalid].
+     *
+     * Two selections that differ here only are the same choice for a download that is stored.
+     */
+    public val playsCodec: ((String) -> Boolean)? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -134,7 +147,8 @@ public class DownloadSelection(
         return maxVideoHeight == other.maxVideoHeight &&
             maxBitrate == other.maxBitrate &&
             audioLanguages == other.audioLanguages &&
-            subtitleLanguages == other.subtitleLanguages
+            subtitleLanguages == other.subtitleLanguages &&
+            playsCodec == other.playsCodec
     }
 
     override fun hashCode(): Int {
@@ -142,6 +156,7 @@ public class DownloadSelection(
         result = 31 * result + maxBitrate.hashCode()
         result = 31 * result + audioLanguages.hashCode()
         result = 31 * result + subtitleLanguages.hashCode()
+        result = 31 * result + playsCodec.hashCode()
         return result
     }
 
@@ -155,7 +170,8 @@ public class DownloadSelection(
 
     override fun toString(): String =
         "DownloadSelection(maxVideoHeight=$maxVideoHeight, maxBitrate=$maxBitrate, " +
-            "audioLanguages=$audioLanguages, subtitleLanguages=$subtitleLanguages)"
+            "audioLanguages=$audioLanguages, subtitleLanguages=$subtitleLanguages, " +
+            "playsCodec=${if (playsCodec == null) "null" else "given"})"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -163,7 +179,8 @@ public class DownloadSelection(
         maxBitrate: Long? = this.maxBitrate,
         audioLanguages: List<String> = this.audioLanguages,
         subtitleLanguages: List<String> = this.subtitleLanguages,
-    ): DownloadSelection = DownloadSelection(maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages)
+        playsCodec: ((String) -> Boolean)? = this.playsCodec,
+    ): DownloadSelection = DownloadSelection(maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages, playsCodec)
 }
 
 /**

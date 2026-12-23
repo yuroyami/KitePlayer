@@ -124,6 +124,7 @@ internal class Downloader(
         val bodies = ArrayList<Body>()
         when {
             head.startsWith("#EXTM3U") -> {
+                hlsDrmRefusal(text, item.uri)?.let { throw it }
                 val master = if ("#EXT-X-STREAM-INF:" in text) keepRendition(text) else null
                 bodies += Body(rootName, root.location, root.contentType, (master ?: text).encodeToByteArray())
                 if (master == null) {
@@ -135,6 +136,7 @@ internal class Downloader(
                     for (child in masterChildren(master, root.location, variables)) {
                         val playlist = root.openRelated(child, null) ?: throw unreachable(child)
                         val body = playlist.use { readText(it) }
+                        hlsDrmRefusal(body, item.uri)?.let { throw it }
                         bodies += Body(downloads.name(child), playlist.location, playlist.contentType, body.encodeToByteArray())
                         mediaResources(body, playlist.location, HlsVariables.of(body, playlist.location, variables)).forEach { resources[downloads.name(it)] = it }
                         seconds = maxOf(seconds, secondsOf(body))
@@ -146,6 +148,7 @@ internal class Downloader(
                 val dash = DashDownloads.plan(
                     text.encodeToByteArray(), root.location,
                     selection.maxVideoHeight, selection.maxBitrate, selection.audioLanguages, selection.subtitleLanguages,
+                    selection.playsCodec,
                 ) ?: throw PlaybackException(
                     PlaybackError.NotMedia(item.uri, "it is a page or a document, not media, an HLS playlist or a DASH manifest"),
                 )
@@ -312,7 +315,13 @@ internal class Downloader(
 
     /** The master [text] with one variant, and the audio and subtitle renditions [selection] asks for. */
     private fun keepRendition(text: String): String? {
-        val master = keepOneHlsVariant(text, selection.maxBitrate, selection.maxVideoHeight) ?: return null
+        val plays = selection.playsCodec ?: { true }
+        val master = keepOneHlsVariant(text, selection.maxBitrate, selection.maxVideoHeight, decodable = plays) ?: return null
+        if (!master.variants[master.chosen].codecs.all(plays)) {
+            throw PlaybackException(
+                PlaybackError.ConfigurationInvalid("no variant of ${shownUri(item.uri)} has only codecs that this device plays"),
+            )
+        }
         val lines = master.playlist.split('\n')
         val dropped = HashSet<Int>()
         lines.forEachIndexed { at, line -> if (line.startsWith("#EXT-X-IMAGE-STREAM-INF:")) dropped += at }

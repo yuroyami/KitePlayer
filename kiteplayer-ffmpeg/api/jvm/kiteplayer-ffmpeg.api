@@ -3,6 +3,10 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/AudioAnalysis {
 	public final fun measureLoudness (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class io/github/yuroyami/kiteplayer/ffmpeg/HlsPlaylistsKt {
+	public static final fun playsCodec (Ljava/lang/String;)Z
+}
+
 public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegAudioDecoderFactory : io/github/yuroyami/kiteplayer/spi/AudioDecoderFactory {
 	public fun create (Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getName ()Ljava/lang/String;

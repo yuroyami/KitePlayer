@@ -974,6 +974,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- TTML text that its author hides with `visibility` or `display` is not shown, a region whose
+  lengths start with a full stop such as `.5c` is placed, and an ideographic space (U+3000) or a
+  no-break space at the ends of a TTML, WebVTT or SubRip line is kept (#1359).
 - TTML files that count time in frames, as Final Cut Pro and Compressor write them
   (`ttp:timeBase="smpte"`), no longer drift 3.6 seconds an hour at 23.976 frames a second. Dropped
   frames and a frame rate multiplier written with a colon are read too (#1358).

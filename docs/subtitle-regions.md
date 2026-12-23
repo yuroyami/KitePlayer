@@ -113,6 +113,8 @@ SubRip line, aligned as its `textAlign` says, and centred like a SubRip line whe
   `showBackground`, `overflow` and `zIndex`, which becomes the cue's `layer`. The styles a region
   sets for its text, such as `color` or `textAlign`, are inherited by the paragraphs flowed into it,
   before the paragraph's own.
+- `visibility="hidden"` and `display="none"` hide the text, or the region with its background. The
+  hidden text takes no room, so the text beside it moves together.
 - `textAlign` and `direction` set the horizontal alignment. `wrapOption="noWrap"` is `CueWrap.Never`.
 - Lengths in percent, in cells (`ttp:cellResolution`, 32 by 15 by default), and in pixels when the
   root `tt` element states its `tts:extent` in pixels. A font size in cells or pixels becomes a

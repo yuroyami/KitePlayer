@@ -248,7 +248,8 @@ public object TtmlParser {
                 leaves[index]?.forEach { at -> shown.removeAt(shown.binarySearch(at)) }
                 joins[index]?.forEach { at -> shown.add(-(shown.binarySearch(at) + 1), at) }
                 if (shown.isEmpty()) continue
-                val spans = spansOf(shown.map(runs::get))
+                // Hidden text still holds its times, and shows nothing (#1359).
+                val spans = spansOf(shown.map(runs::get).filterNot { it.look.isHidden })
                 if (spans.isEmpty()) continue
                 cueOf(edges[index], edges[index + 1], spans, runs, look, def)
             }
@@ -447,11 +448,11 @@ public object TtmlParser {
             if (text.isNotEmpty()) collapsed += run.with(text)
         }
         while (collapsed.isNotEmpty() && !collapsed.first().preserve) {
-            val head = collapsed.first().let { it.with(it.text.trimStart()) }
+            val head = collapsed.first().let { it.with(it.text.trimStart(::isXmlSpace)) }
             if (head.text.isEmpty()) collapsed.removeAt(0) else { collapsed[0] = head; break }
         }
         while (collapsed.isNotEmpty() && !collapsed.last().preserve) {
-            val tail = collapsed.last().let { it.with(it.text.trimEnd()) }
+            val tail = collapsed.last().let { it.with(it.text.trimEnd(::isXmlSpace)) }
             if (tail.text.isEmpty()) collapsed.removeAt(collapsed.lastIndex) else { collapsed[collapsed.lastIndex] = tail; break }
         }
         return collapsed
@@ -520,7 +521,12 @@ public object TtmlParser {
         val overflow: String? = null,
         val zIndex: String? = null,
         val writingMode: String? = null,
+        val visibility: String? = null,
+        val display: String? = null,
     ) {
+        /** Whether this hides what it styles, as `visibility="hidden"` and `display="none"` do. */
+        val hides: Boolean get() = visibility?.trim() == "hidden" || display?.trim() == "none"
+
         /** This, with what [later] sets put over it. */
         fun then(later: Effect): Effect = Effect(
             later.fontStyle ?: fontStyle,
@@ -542,6 +548,8 @@ public object TtmlParser {
             later.overflow ?: overflow,
             later.zIndex ?: zIndex,
             later.writingMode ?: writingMode,
+            later.visibility ?: visibility,
+            later.display ?: display,
         )
 
         companion object {
@@ -568,6 +576,8 @@ public object TtmlParser {
                 overflow = source.attr("overflow"),
                 zIndex = source.attr("zIndex"),
                 writingMode = source.attr("writingMode"),
+                visibility = source.attr("visibility"),
+                display = source.attr("display"),
             )
 
             /** Two decorations, the later one's words winning where both speak of one line. */
@@ -595,7 +605,14 @@ public object TtmlParser {
         val outlineColor: Int?,
         val outlineNone: Boolean,
         val noWrap: Boolean,
+        /** `visibility="hidden"`, which is inherited and which a part inside can take back. */
+        val invisible: Boolean = false,
+        /** Inside an element with `display="none"`, which nothing inside it can take back. */
+        val notDisplayed: Boolean = false,
     ) {
+        /** Whether the author hides this text (#1359). */
+        val isHidden: Boolean get() = invisible || notDisplayed
+
         /** This look under [effect]'s inherited properties. */
         fun with(effect: Effect?, space: Space): Look {
             if (effect == null || effect == Effect.NONE) return this
@@ -627,6 +644,8 @@ public object TtmlParser {
                 }
             }
             effect.wrapOption?.let { look = look.copy(noWrap = it.trim() == "noWrap") }
+            effect.visibility?.let { look = look.copy(invisible = it.trim() == "hidden") }
+            if (effect.display?.trim() == "none") look = look.copy(notDisplayed = true)
             return look
         }
 
@@ -746,7 +765,7 @@ public object TtmlParser {
                     "after" -> CueDisplayAlign.After
                     else -> CueDisplayAlign.Before
                 },
-                backgroundColor = effect.backgroundColor?.let(::colorOf) ?: 0,
+                backgroundColor = if (effect.hides) 0 else effect.backgroundColor?.let(::colorOf) ?: 0,
                 showBackground = if (effect.showBackground?.trim() == "whenActive") CueShowBackground.WhenActive else CueShowBackground.Always,
                 clip = effect.overflow?.trim() != "visible",
             )
@@ -987,9 +1006,10 @@ public object TtmlParser {
         "cyan" to 0xFF00FFFF.toInt(),
     )
 
-    private val WHITESPACE = Regex("\\s+")
+    /** White space as [isXmlSpace] has it. `\s` matches U+3000 and U+00A0 on some platforms only. */
+    private val WHITESPACE = Regex("[ \\t\\r\\n]+")
     private val MULTIPLIER_SEPARATOR = Regex("[\\s:]+")
-    private val NUMBER = Regex("""^[+-]?\d+(?:\.\d+)?""")
+    private val NUMBER = Regex("""^[+-]?(?:\d+(?:\.\d+)?|\.\d+)""")
     private val CLOCK_TIME = Regex("""(\d+):(\d{2}):(\d{2})(?:(\.\d+)|:(\d+)(?:\.(\d+))?)?""")
     private val OFFSET_TIME = Regex("""(\d+(?:\.\d+)?)(h|ms|m|s|f|t)""")
 }

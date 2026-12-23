@@ -64,7 +64,7 @@ public object SubRipParser {
                 val line = lines[i]
                 // A blank line ends the cue only when it is not followed by more text that
                 // belongs to it. Looking ahead for a timing line is what distinguishes the two.
-                if (line.isBlank()) {
+                if (isXmlBlank(line)) {
                     val next = lines.getOrNull(i + 1)
                     if (next == null || next.isBlank() || parseTiming(next) != null || looksLikeIndex(next)) {
                         i++
@@ -111,7 +111,8 @@ public object SubRipParser {
     }
 
     private fun markup(body: String): InlineMarkup.Parsed {
-        val parsed = InlineMarkup.parse(body.trim(), braceTags = true)
+        if (body.isBlank()) return InlineMarkup.Parsed(emptyList(), null)
+        val parsed = InlineMarkup.parse(body.trim(::isXmlSpace), braceTags = true)
         return InlineMarkup.Parsed(parsed.spans.decodeSpanEntities(), parsed.alignment)
     }
 }

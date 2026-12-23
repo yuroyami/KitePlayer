@@ -552,7 +552,8 @@ public class KiteFFmpegSource internal constructor(
 
     /**
      * Records the streams this source reads, except cover art, which is one picture the file
-     * would never show again, and a subtitle format Matroska cannot hold.
+     * would never show again, and what Matroska cannot hold: a data stream, such as a camera's
+     * timecode, and some subtitle formats.
      *
      * Every stream the source has is declared when the file starts, because Matroska takes no
      * new track once it has begun, so a track selected during the recording is in the file too;
@@ -563,7 +564,12 @@ public class KiteFFmpegSource internal constructor(
         check(readStreams.isNotEmpty()) { "streams must be selected before a recording starts" }
         // The web reads through the async runtime, and the web has no muxer to record with either.
         val recorder = recorder ?: throw UnsupportedOperationException("this platform cannot record a stream")
-        recorder.start(path, source.streams.filterNot { it.disposition.attachedPicture }, known = source.streams.map { it.index }.toSet())
+        recorder.start(
+            path,
+            source.streams.filterNot { it.disposition.attachedPicture },
+            known = source.streams.map { it.index }.toSet(),
+            picture = readStreams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }?.index,
+        )
     }
 
     override fun stopRecording() {

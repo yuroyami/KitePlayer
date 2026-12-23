@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A recording of an item with a data stream, such as a camera's timecode, keeps the picture and the
+  sound instead of ending at its first packet (#1086).
 - A subtitle, playlist or thumbnail file loads from every address a film plays from (#1250): a
   `file:` address, a Compose resource, `smb:` and `nfs:`, and a scheme that
   `NetworkConfig.ioResolver` serves. Only `http` and `https` went to a resolver before, and every

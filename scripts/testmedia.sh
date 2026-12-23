@@ -557,6 +557,11 @@ ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=20
   -f lavfi -i "testsrc2=size=600x600:rate=1:duration=1" -map 0:a -map 1:v \
   -c:a libmp3lame -b:a 128k -c:v mjpeg -disposition:v attached_pic -id3v2_version 3 coverart-song.mp3
 
+echo "A camera's clip with a timecode track, which is a data stream"
+ffmpeg -v error -y -f lavfi -i "testsrc=size=320x240:rate=25:duration=5" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=5" -timecode 01:00:00:00 \
+  -c:v mpeg4 -g 25 -c:a aac timecode.mov
+
 echo "A chained Ogg, two songs one after the other as a station plays them, each with its own comments"
 # Some runner builds omit libvorbis. Keep this fixture on those builds with the built-in encoder,
 # which requires experimental opt-in and stereo input. Read the whole encoder list under pipefail.

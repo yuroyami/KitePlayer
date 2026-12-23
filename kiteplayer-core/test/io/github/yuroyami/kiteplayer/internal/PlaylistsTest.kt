@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.Playlists
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -278,5 +279,52 @@ class PlaylistsTest {
         for ((reference, expected) in cases) {
             assertEquals(expected, resolveUriReference(base, reference), "for \"$reference\"")
         }
+    }
+
+    /** A sheet with one file for each track, whose gap stands at the end of the file before (#1149). */
+    @Test
+    fun aCueSheetWithAFileForEachTrackKeepsEveryTrack() {
+        val cue = """
+            TITLE "Album"
+            FILE "01 One.wav" WAVE
+              TRACK 01 AUDIO
+                TITLE "One"
+                INDEX 01 00:00:00
+              TRACK 02 AUDIO
+                TITLE "Two"
+                INDEX 00 03:58:20
+            FILE "02 Two.wav" WAVE
+                INDEX 01 00:00:00
+              TRACK 03 AUDIO
+                TITLE "Three"
+                INDEX 00 04:10:00
+            FILE "03 Three.wav" WAVE
+                INDEX 01 00:00:00
+        """.trimIndent()
+        val items = Playlists.parse(cue, "/music/album.cue").orEmpty()
+        assertEquals(
+            listOf("/music/01 One.wav" to "One", "/music/02 Two.wav" to "Two", "/music/03 Three.wav" to "Three"),
+            items.map { it.uri to it.title },
+        )
+        assertTrue(items.all { it.album == "Album" })
+    }
+
+    /** An IPTV list as Kodi writes it: headers behind a bar, and attributes for each channel (#1258). */
+    @Test
+    fun anIptvListKeepsItsHeadersAndItsAttributes() {
+        val list = "#EXTM3U\n" +
+            "#EXTINF:-1 tvg-id=\"one.tv\" tvg-logo=\"https://img.test/one,1.png\" group-title=\"News\",One\n" +
+            "https://tv.test/one.m3u8|User-Agent=Box%201.0&Referer=https://tv.test/\n" +
+            "#EXTINF:-1,Two\n#EXTGRP:Sport\n#KODIPROP:inputstream.adaptive.manifest_type=mpd\nhttps://tv.test/two.mpd\n" +
+            "/music/a|b=c.mp3\n"
+        val entries = io.github.yuroyami.kiteplayer.Playlists.entries(list, "https://lists.test/tv.m3u")!!
+        val one = entries[0]
+        assertEquals("https://tv.test/one.m3u8", one.item.uri)
+        assertEquals(mapOf("User-Agent" to "Box 1.0", "Referer" to "https://tv.test/"), one.item.headers)
+        assertEquals("One", one.item.title)
+        assertEquals(mapOf("tvg-id" to "one.tv", "tvg-logo" to "https://img.test/one,1.png", "group-title" to "News"), one.attributes)
+        assertEquals(mapOf("group-title" to "Sport", "inputstream.adaptive.manifest_type" to "mpd"), entries[1].attributes)
+        assertEquals(emptyMap(), entries[2].attributes)
+        assertEquals("/lists/a|b=c.mp3", io.github.yuroyami.kiteplayer.Playlists.parse("a|b=c.mp3", "/lists/x.m3u")!!.single().uri)
     }
 }

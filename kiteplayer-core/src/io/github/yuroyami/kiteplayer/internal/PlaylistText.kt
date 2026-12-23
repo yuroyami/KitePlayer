@@ -121,12 +121,14 @@ internal object PlaylistText {
      * of the next track of the same file. A pregap, from a track's `INDEX 00` to its `INDEX 01`,
      * therefore plays at the end of the track before it, as foobar2000 plays it, and two tracks of
      * one file meet at one boundary, so they join with no gap. The first track starts at its own
-     * `INDEX 01`, past any pregap before it. The last track of a file runs to the file's end. A track takes its own `TITLE` and `PERFORMER`, the
+     * `INDEX 01`, past any pregap before it. The last track of a file runs to the file's end. A sheet
+     * with a file for each track may put a track's line and pregap under the file before; the track is
+     * then the file its `INDEX 01` stands in (#1149). A track takes its own `TITLE` and `PERFORMER`, the
      * sheet's `PERFORMER` when it names none, and the sheet's `TITLE` as its album. Times are
      * minutes, seconds and frames of a compact disc, 75 to the second.
      */
     private fun cueSheet(text: String, base: String): List<MediaItem> {
-        class Track(val file: String, var title: String? = null, var performer: String? = null, var start: Long? = null)
+        class Track(var file: String, var title: String? = null, var performer: String? = null, var start: Long? = null)
         var albumTitle: String? = null
         var albumPerformer: String? = null
         var file: String? = null
@@ -140,7 +142,8 @@ internal object PlaylistText {
                 "FILE" -> {
                     // FILE "name" WAVE, or the name unquoted before its type.
                     file = if (rest.startsWith('"')) cueValue(rest) else cueValue(rest.substringBeforeLast(' '))
-                    current = null
+                    // The track stays open: with a file for each track, a track's line may stand under
+                    // the file before its own, where its pregap is (#1149).
                 }
                 "TRACK" -> {
                     val name = file ?: continue
@@ -154,7 +157,11 @@ internal object PlaylistText {
                     // INDEX 00, a pregap, needs no note: it plays at the end of the track before.
                     val number = rest.substringBefore(' ').toIntOrNull() ?: continue
                     val time = cueTime(rest.substringAfter(' ').trim()) ?: continue
-                    if (number == 1) track.start = time
+                    if (number == 1 && track.start == null) {
+                        track.start = time
+                        // The file its music is in, which can be another than its line stood under.
+                        file?.let { track.file = it }
+                    }
                 }
             }
         }

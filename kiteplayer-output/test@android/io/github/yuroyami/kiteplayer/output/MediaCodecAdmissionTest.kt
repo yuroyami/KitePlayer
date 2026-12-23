@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.spi.Vp9ChromaSubsampling
 import io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration
 import io.github.yuroyami.kiteplayer.spi.Vp9Profile
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -59,6 +60,36 @@ class MediaCodecAdmissionTest {
         assertEquals(MediaCodecInfo.CodecProfileLevel.VP9Level41, level41.level)
         assertNull(assertNotNull(parseMediaCodecConfiguration("vp9", byteArrayOf(1, 1, 0), typed)).level)
         assertNull(parseMediaCodecConfiguration("vp9", byteArrayOf(1, 1, 2), typed))
+    }
+
+    /** The parameter sets of an H.264 transport stream, as FFmpeg 6.1 gives them (#1506). */
+    @Test
+    fun h264FromATransportStreamIsTaken() {
+        val extradata = hex(H264_BASELINE)
+        val parsed = assertNotNull(parseMediaCodecConfiguration("h264", extradata))
+        assertEquals(MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline, parsed.profile)
+        assertEquals(MediaCodecInfo.CodecProfileLevel.AVCLevel31, parsed.level)
+        assertEquals(8, parsed.bitDepth)
+        val csd = assertNotNull(parsed.csd)
+        // Each unit again, with a start code of four bytes. The SPS is the 25 bytes after the first.
+        assertContentEquals(hex("00000001") + extradata.copyOfRange(3, 28), csd.csd0)
+        assertContentEquals(hex("00000001") + extradata.copyOfRange(32, extradata.size), csd.csd1)
+    }
+
+    /** The same for HEVC, whose three parameter sets go in one buffer (#1506). */
+    @Test
+    fun hevcFromATransportStreamIsTaken() {
+        val parsed = assertNotNull(parseMediaCodecConfiguration("hevc", hex(HEVC_MAIN)))
+        assertEquals(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain, parsed.profile)
+        assertEquals(MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel31, parsed.level)
+        assertEquals(8, parsed.bitDepth)
+        val sets = annexBUnits(assertNotNull(parsed.csd).csd0)
+        assertEquals(listOf(32, 33, 34), sets.map { (it[0].toInt() ushr 1) and 0x3F })
+        assertContentEquals(annexBUnits(hex(HEVC_MAIN)).reduce(ByteArray::plus), sets.reduce(ByteArray::plus))
+
+        val main10 = assertNotNull(parseMediaCodecConfiguration("hevc", hex(HEVC_MAIN_10)))
+        assertEquals(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10, main10.profile)
+        assertEquals(10, main10.bitDepth)
     }
 
     /** An untagged file keeps this library's guess, which Android's own default does not share (#1401). */
@@ -127,6 +158,24 @@ class MediaCodecAdmissionTest {
                 ),
             )
             assertNull(contract.requestedColorTransfer, "$guess")
+        }
+    }
+
+    private companion object {
+        const val H264_BASELINE =
+            "0000016742c01fd9005005bb011000000300100000030320f18324800000000168cb83cb20"
+        const val HEVC_MAIN =
+            "00000140010c01ffff01600000030090000003000003005d95980900000001420101016000000300" +
+                "90000003000003005da00280802d165959a4932bc05a020000030002000003003c10000000014401" +
+                "c172b46240"
+        const val HEVC_MAIN_10 =
+            "00000140010c01ffff02200000030090000003000003005d95980900000001420101022000000300" +
+                "90000003000003005da00280802d1365959a4932bc05a020000003002000000303c1000000014401" +
+                "c172b46240"
+
+        fun hex(text: String): ByteArray {
+            val digits = text.filterNot { it.isWhitespace() }
+            return ByteArray(digits.length / 2) { digits.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
         }
     }
 }

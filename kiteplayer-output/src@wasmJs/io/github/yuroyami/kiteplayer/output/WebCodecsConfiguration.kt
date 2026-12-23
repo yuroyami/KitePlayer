@@ -237,41 +237,6 @@ private fun h273(matrix: ColorMatrix): Int = when (matrix) {
     ColorMatrix.ICtCp -> 14
 }
 
-/** The NAL units of Annex B bytes, each without its start code. */
-private fun annexBUnits(bytes: ByteArray): List<ByteArray> {
-    val starts = mutableListOf<Int>()
-    var i = 0
-    while (i + 2 < bytes.size) {
-        if (bytes[i].u8() == 0 && bytes[i + 1].u8() == 0 && bytes[i + 2].u8() == 1) {
-            starts += i + 3
-            i += 3
-        } else {
-            i++
-        }
-    }
-    return starts.mapIndexed { index, start ->
-        var end = if (index + 1 < starts.size) starts[index + 1] - 3 else bytes.size
-        while (end > start && bytes[end - 1].u8() == 0) end--
-        bytes.copyOfRange(start, end)
-    }
-}
-
-/** The payload of a NAL unit from [from], with each emulation prevention byte taken out. */
-private fun withoutEmulationPrevention(unit: ByteArray, from: Int): ByteArray {
-    val out = ArrayList<Byte>(unit.size)
-    var zeros = 0
-    for (i in from until unit.size) {
-        val b = unit[i].u8()
-        if (zeros >= 2 && b == 3) {
-            zeros = 0
-            continue
-        }
-        zeros = if (b == 0) zeros + 1 else 0
-        out += b.toByte()
-    }
-    return out.toByteArray()
-}
-
 private fun hex(bytes: ByteArray, from: Int, count: Int): String =
     (from until from + count).joinToString("") { bytes[it].u8().toString(16).uppercase().padStart(2, '0') }
 

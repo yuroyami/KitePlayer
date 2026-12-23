@@ -297,7 +297,8 @@ private fun mediaCodecFormat(
     setInteger(MediaFormat.KEY_PROFILE, configuredProfile)
     if (codec.levelDeclared) setInteger(MediaFormat.KEY_LEVEL, codec.androidLevel)
     codec.csd?.let { data ->
-        setByteBuffer("csd-0", ByteBuffer.wrap(data.csd0))
+        // An HEVC record can leave the parameter sets to the stream (#1506).
+        if (data.csd0.isNotEmpty()) setByteBuffer("csd-0", ByteBuffer.wrap(data.csd0))
         data.csd1?.let { setByteBuffer("csd-1", ByteBuffer.wrap(it)) }
     }
     codec.opaqueCsd?.takeIf { it.isNotEmpty() }?.let {
@@ -365,6 +366,8 @@ private data class CodecInput(
     /** False when [androidLevel] is computed. The format then names no level (#1505). */
     val levelDeclared: Boolean = true,
     val csd: CodecSpecificData? = null,
+    /** True when the packets hold start codes already (#1506). */
+    val annexB: Boolean = false,
     val opaqueCsd: ByteArray? = null,
     val colorSpace: ColorSpaceInfo? = null,
     val bitDepth: Int,
@@ -380,7 +383,7 @@ private data class CodecInput(
         )
 
     fun packetBytes(bytes: ByteArray): ByteArray {
-        if (bytes.isEmpty()) return bytes
+        if (bytes.isEmpty() || annexB) return bytes
         return csd?.let {
             AnnexB.toAnnexB(bytes, it.nalLengthSize)
                 ?: throw IllegalArgumentException("malformed length-prefixed video packet")
@@ -389,7 +392,7 @@ private data class CodecInput(
 
     fun configBuffers(): List<ByteArray> = buildList {
         csd?.let { data ->
-            add(data.csd0)
+            data.csd0.takeIf { it.isNotEmpty() }?.let(::add)
             data.csd1?.let(::add)
         } ?: opaqueCsd?.takeIf { it.isNotEmpty() }?.let(::add)
     }
@@ -443,6 +446,7 @@ private fun codecInput(stream: PlayerStreamInfo, size: VideoSize): CodecInput? {
         androidLevel = level,
         levelDeclared = parsed.level != null,
         csd = parsed.csd,
+        annexB = parsed.annexB,
         opaqueCsd = parsed.opaqueCsd,
         colorSpace = color,
         bitDepth = parsed.bitDepth,

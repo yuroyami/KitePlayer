@@ -144,7 +144,7 @@ class AnnexBTest {
     }
 
     @Test
-    fun refusesOneByteHvcCUnitAndTrailingGarbage() {
+    fun refusesOneByteHvcCUnit() {
         val oneByteUnit = hvcc.toMutableList().apply {
             this[26] = 0
             this[27] = 1
@@ -152,7 +152,18 @@ class AnnexBTest {
         }.toByteArray()
 
         assertNull(AnnexB.parseHvcC(oneByteUnit))
-        assertNull(AnnexB.parseHvcC(hvcc + byteArrayOf(0)))
+    }
+
+    /** The three records that FFmpeg plays and this once refused (#1506). */
+    @Test
+    fun acceptsVersionZeroNoParameterSetsAndTrailingBytes() {
+        val csd0 = AnnexB.parseHvcC(hvcc)!!.csd0
+        assertContentEquals(csd0, AnnexB.parseHvcC(hvcc + byteArrayOf(0))!!.csd0)
+        assertContentEquals(csd0, AnnexB.parseHvcC(hvcc.copyOf().also { it[0] = 0 })!!.csd0)
+        val bare = AnnexB.parseHvcC(hvcc.copyOf(23).also { it[22] = 0 })!!
+        assertEquals(0, bare.csd0.size)
+        assertEquals(4, bare.nalLengthSize)
+        assertNull(AnnexB.parseHvcC(hvcc.copyOf().also { it[0] = 2 }))
     }
 
     @Test

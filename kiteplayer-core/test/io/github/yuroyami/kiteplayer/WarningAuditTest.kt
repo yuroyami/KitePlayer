@@ -48,6 +48,7 @@ class WarningAuditTest {
         PlaybackWarning.ProjectionUnavailable(ProjectionKind.Equirectangular, "x"),
         PlaybackWarning.Stereo3dModeUnavailable(Stereo3dMode.Anaglyph, "x"),
         PlaybackWarning.PictureControlsUnavailable("x"),
+        PlaybackWarning.FlashGuardUnavailable("x"),
         PlaybackWarning.ContainerDeclarationDiverged(0, "Width", "1920", "1440"),
         PlaybackWarning.TypesetterUnavailable("io.github.yuroyami.kiteplayer.libass", "x"),
         PlaybackWarning.SubtitlesNotDrawn("x"),
@@ -144,6 +145,9 @@ class WarningAuditTest {
                 "screenshot overlay, when the cues or the images pass a SubtitleRasterizer limit or the " +
                 "rasterizer throws",
             "PlaybackCore.showOverlayFromRasterLane, when the renderer throws from setOverlay",
+        )
+        is PlaybackWarning.FlashGuardUnavailable -> listOf(
+            "PlaybackCore.watchRendererEvents, on RendererEvent.FlashGuardLost, once for each reason of an item",
         )
         is PlaybackWarning.ResamplerUnavailable -> listOf(
             "AudioPlayback's conversion stage, when AudioConfig.resampler throws while making a " +

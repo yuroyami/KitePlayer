@@ -1566,6 +1566,10 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             kind("SubtitlesNotDrawn")
             put("detail", warning.detail)
         }
+        is PlaybackWarning.FlashGuardUnavailable -> {
+            kind("FlashGuardUnavailable")
+            put("detail", warning.detail)
+        }
         is PlaybackWarning.ResamplerUnavailable -> {
             kind("ResamplerUnavailable")
             put("detail", warning.detail)
@@ -2601,6 +2605,7 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         )
         "TypesetterUnavailable" -> PlaybackWarning.TypesetterUnavailable(o.str("provider").orEmpty(), detail)
         "SubtitlesNotDrawn" -> PlaybackWarning.SubtitlesNotDrawn(detail)
+        "FlashGuardUnavailable" -> PlaybackWarning.FlashGuardUnavailable(detail)
         "ResamplerUnavailable" -> PlaybackWarning.ResamplerUnavailable(detail)
         "SegmentStoreFailed" -> PlaybackWarning.SegmentStoreFailed(detail)
         "ProxyIgnored" -> PlaybackWarning.ProxyIgnored(detail)

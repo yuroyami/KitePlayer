@@ -591,6 +591,19 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The flash guard is on, and the attached renderer cannot dim the pictures of this stream (#1402).
+     * [detail] says why. Android's native view sends it for an HDR stream that the device's decoder
+     * cannot tone map. Told once for each reason of an item. The video plays, with no guard, so an
+     * application whose viewer needs one should say so or stop.
+     */
+    public data class FlashGuardUnavailable(val detail: String) : PlaybackWarning() {
+        override val fields: Map<String, String>
+            get() = super.fields + mapOf("detail" to detail)
+
+        override val message: String get() = "flashing video is not dimmed: $detail"
+    }
+
+    /**
      * A render quality other than the neutral one is set with [KitePlayer.setRenderQuality], and
      * the attached [renderer] has no shader to apply any of it, so the picture shows as decoded
      * (#769). Also told when [RenderQuality.smoothMotion] is on and the renderer cannot mix frames

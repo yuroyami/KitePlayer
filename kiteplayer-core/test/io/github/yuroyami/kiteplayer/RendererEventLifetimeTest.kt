@@ -89,6 +89,22 @@ class RendererEventLifetimeTest {
     }
 
     @Test
+    fun aFlashGuardThatIsLostIsToldOnceForEachReason() = runTest {
+        val renderer = ReplayingRenderer()
+        val harness = CoreHarness(this, renderer = null)
+        harness.core.attachRenderer(renderer)
+        harness.open()
+        harness.core.play()
+        harness.run(500.milliseconds)
+        repeat(3) { renderer.feed.tryEmit(RendererEvent.FlashGuardLost("the decoder keeps HDR")) }
+        harness.run(500.milliseconds)
+
+        val told = harness.core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.FlashGuardUnavailable>()
+        assertEquals(listOf("the decoder keeps HDR"), told.map { it.detail })
+        harness.close()
+    }
+
+    @Test
     fun aClosedPlayerStopsCollectingItsRenderersEvents() = runTest {
         val renderer = ReplayingRenderer()
         val harness = CoreHarness(this, renderer = null)

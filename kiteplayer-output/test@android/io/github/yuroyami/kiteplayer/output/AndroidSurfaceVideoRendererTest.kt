@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CountDownLatch
@@ -314,6 +316,10 @@ class AndroidSurfaceVideoRendererTest {
             assertFalse(direct.showsHdr)
             direct.setDisplayHdr(intArrayOf(android.view.Display.HdrCapabilities.HDR_TYPE_HLG), 1f)
             assertTrue(direct.showsHdr)
+            direct.setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard.On)
+            assertFalse(direct.showsHdr, "the guard draws in standard range, so the SDR variant is the one to take")
+            direct.setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard.Off)
+            assertTrue(direct.showsHdr)
             direct.setHdrPolicy(io.github.yuroyami.kiteplayer.HdrPolicy.ToneMap)
             assertFalse(direct.showsHdr, "a renderer told to tone map said it shows HDR")
         } finally {
@@ -435,6 +441,24 @@ class AndroidSurfaceVideoRendererTest {
             r.close()
         }
         assertEquals(listOf(VideoSize(16, 8)), synchronized(heard) { heard.toList() }, "a flat picture keeps its own shape")
+    }
+
+    /** A viewer who needs the guard cannot read a log (#1402). */
+    @Test
+    fun aLostFlashGuardIsToldOnlyWhileTheGuardIsOn() = runBlocking {
+        val r = AndroidSurfaceVideoRenderer(convert = exactConverter(), target = FakeTarget(), codecTarget = MediaCodecSurfaceTarget())
+        try {
+            val heard = kotlinx.coroutines.channels.Channel<RendererEvent>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            val listening = launch(start = CoroutineStart.UNDISPATCHED) { r.events.collect { heard.trySend(it) } }
+            r.noteLostFlashGuard("only the 360 degree view is lost")
+            r.setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard.On)
+            r.noteLostFlashGuard("the decoder keeps HDR")
+            val first = withTimeout(5_000) { heard.receive() }
+            assertEquals(RendererEvent.FlashGuardLost("the decoder keeps HDR"), first)
+            listening.cancel()
+        } finally {
+            r.close()
+        }
     }
 
     /** Each word to the view starts a layout of the whole window (#1414). */

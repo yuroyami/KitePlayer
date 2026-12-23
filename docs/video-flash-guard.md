@@ -133,8 +133,10 @@ detector, `VideoFlashGuard` in the core's `spi` package, so every renderer appli
   window, turned and mirrored as the viewer asks, at the time the engine aimed it at through
   `eglPresentationTimeANDROID`. It measures each picture first, as the Android GL renderer does, so
   the picture that completes a run is already dimmed. The decoder tone maps HDR on this route.
-  Where it cannot, below Android 12 or when it refuses, the picture stays on the direct path, where
-  nothing dims it, and the reason is logged. With the guard off the view is on the direct path, as
+  While the guard is on the view reports a standard range display, so a stream with both ranges
+  plays its SDR variant (#1402). Where only HDR is there and the decoder cannot tone map it, below
+  Android 12 or when it refuses, the picture stays on the direct path, where nothing dims it. The
+  player then sends `PlaybackWarning.FlashGuardUnavailable` with the reason. With the guard off the view is on the direct path, as
   before.
 
 The engine tells each renderer the mode through `VideoRenderer.setFlashGuard(mode)`, defaulted to

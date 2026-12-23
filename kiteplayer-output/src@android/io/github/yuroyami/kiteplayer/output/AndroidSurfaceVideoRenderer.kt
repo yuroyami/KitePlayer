@@ -433,7 +433,10 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                     wantsGl = { stream -> flashGuardOn.value || stream.projection?.let { SphericalLens.draws(it.kind) } == true },
                     direct = direct::create,
                     glDecoder = { stream, hwdec -> createGlDecoder(target, stream, hwdec) },
-                    unavailable = { reason -> KiteLog.log(GL_ROUTE_LOG_TAG, reason) },
+                    unavailable = { reason ->
+                        KiteLog.log(GL_ROUTE_LOG_TAG, reason)
+                        noteLostFlashGuard(reason)
+                    },
                 ),
             )
         }.orEmpty()
@@ -443,6 +446,11 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      * the GL route and back (#562), so the engine builds the decoder again when the guard changes.
      */
     override val flashGuardChoosesDecoder: Boolean get() = codecTarget != null
+
+    /** The next pictures go to the Surface with nothing that dims them, so the engine warns (#1402). */
+    internal fun noteLostFlashGuard(reason: String) {
+        if (flashGuardOn.value) eventFlow.tryEmit(RendererEvent.FlashGuardLost(reason))
+    }
 
     /** The view into a 360 degree picture while one is projected, or null to draw flat (#586). */
     private val sphereLook = atomic<ViewSphereLook?>(null)
@@ -613,10 +621,12 @@ public class AndroidSurfaceVideoRenderer internal constructor(
      * True when HDR shows as HDR here (#447): under [HdrPolicy.Auto], on the direct codec path,
      * which hands the codec's HDR to the system, and on a display that says it supports PQ or HLG.
      * The software path tone maps every frame, and a display the view has not described yet counts
-     * as standard range, so the variant choice keeps SDR until the view says otherwise.
+     * as standard range, so the variant choice keeps SDR until the view says otherwise. The flash
+     * guard needs pictures in standard range too, so it asks for the SDR variant (#1402).
      */
     override val showsHdr: Boolean
-        get() = hdrPolicy.value == HdrPolicy.Auto && codecTarget != null && displayShowsHdr(displayHdr.value?.types)
+        get() = hdrPolicy.value == HdrPolicy.Auto && !flashGuardOn.value && codecTarget != null &&
+            displayShowsHdr(displayHdr.value?.types)
 
     /**
      * Neither target has a shader: the canvas paints, and MediaCodec releases straight to the

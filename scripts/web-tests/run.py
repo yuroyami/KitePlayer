@@ -21,32 +21,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-# The modules whose tests run on each platform.
-JS_MODULES = (
-    "kiteplayer-core",
-    "kiteplayer-subtitles",
-    "kiteplayer-io",
-    "kiteplayer-output",
-    "kiteplayer-adaptive",
-    "kiteplayer-network",
-    "kiteplayer",
-    "kiteplayer-libass",
-    "kiteplayer-view",
-)
-WASM_NODE_MODULES = (
-    "kiteplayer-core",
-    "kiteplayer-subtitles",
-    "kiteplayer-io",
-    "kiteplayer-output",
-    "kiteplayer-ffmpeg",
-    "kiteplayer",
-    "kiteplayer-libass",
-    "kiteplayer-adaptive",
-    "kiteplayer-network",
-    "kiteplayer-view",
-)
-# The worker player and the WebGL pass need a page, so these two run only in the browser.
-WASM_BROWSER_MODULES = WASM_NODE_MODULES + ("kiteplayer-web-worker", "kiteplayer-compose-video")
+sys.path.insert(0, str(ROOT / "scripts"))
+import test_runs  # noqa: E402  the table of every test run of CI (#1231)
+
+# The modules whose tests run on each platform. The worker player and the WebGL pass need a page, so
+# the table lists those two for the browser only.
+JS_MODULES = test_runs.modules("web-js")
+WASM_NODE_MODULES = test_runs.modules("web-wasmJs")
+WASM_BROWSER_MODULES = test_runs.modules("web-wasmJsBrowser")
 ARTIFACTS = ROOT / "build/artifacts/CompiledWebArtifact"
 LOGS = ROOT / "build/web-tests"
 CACHE = Path.home() / ("Library/Caches/JetBrains/Kotlin" if sys.platform == "darwin" else ".cache/JetBrains/Kotlin")

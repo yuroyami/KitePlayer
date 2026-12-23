@@ -20,8 +20,9 @@
 #     `~/.konan` themselves when the toolchain has not unpacked it yet, so no warm-up step is
 #     needed. The caches leave that copy out: on a warm runner the plugins use the toolchain's
 #     own copy, which the cache holds.
-#   - Every `./kotlin test` names its platforms with `-p`. Without it, a macOS runner would also try
-#     to run the Linux and Windows test binaries.
+#   - scripts/test-runs.txt lists every test run: the module, the platform and the tests left out. A
+#     step runs one set of it with `scripts/test_runs.py run <set>`, which goes on after a failing
+#     module and fails at the end (#1108, #1231).
 #   - Every job says what it does NOT cover. A green tick that quietly skipped something is the
 #     failure mode this project keeps paying for.
 #
@@ -187,21 +188,24 @@ jobs:
       - name: Kotlin/Native macosArm64 tests
         run: |
           . scripts/test-env.sh
-          # The device soaks fail without KPRT_DEVICE_SOAK and are left out (#641). On Kotlin/Native,
-          # toolchain 0.14.0 discovers no test at all for an exclude with no include, so both are set.
-          ./kotlin test -p macosArm64 -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
-            -m kiteplayer-rt -m kiteplayer-libass -m kiteplayer-adaptive -m kiteplayer-network \
-            -m kiteplayer -m kiteplayer-view -m kiteplayer-srt -m kiteplayer-smb -m kiteplayer-nfs --include-classes='*' --exclude-classes='*SoakTest'
-          ./scripts/run-native-tests.sh -m kiteplayer-output -p macosArm64 --exclude-set no-audio-hardware
-          ./scripts/run-native-tests.sh -m kiteplayer-ffmpeg -p macosArm64 --exclude-set no-audio-hardware
+          python3 scripts/test_runs.py run macos-native
+
+      # The tests that measure milliseconds on a shared runner. They still fail the job, and no
+      # other step waits for them (#1108).
+      - name: Kotlin/Native macosArm64 tests that read a real clock
+        if: ${{ !cancelled() }}
+        run: |
+          . scripts/test-env.sh
+          python3 scripts/test_runs.py run macos-native-timing
 
       # The Swift package against the macOS slice of its framework, built here (#393). The iOS
       # simulator slice is compiled too: Swift cannot import a Kotlin subclass of a UIKit class,
       # and only a compile for iOS shows that. No simulator starts.
       - name: The Swift package, built and tested
+        if: ${{ !cancelled() }}
         run: |
           . scripts/test-env.sh
-          ./kotlin test -p macosArm64 -m kiteplayer-swift
+          python3 scripts/test_runs.py run macos-swift
           python3 scripts/build-xcframework.py -p macosArm64 -p iosSimulatorArm64
           # The script wrote the Swift enums again from the framework's header (#1209).
           git diff --exit-code -- swift/Sources/KitePlayer/Generated.swift
@@ -209,8 +213,13 @@ jobs:
           KITEPLAYER_LOCAL_XCFRAMEWORK=1 xcodebuild -scheme KitePlayer \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/swift-ios build
 
+      - name: The macOS sample compiles
+        if: ${{ !cancelled() }}
+        run: ./kotlin build -m kiteplayer-sample
+
       # Dokka fails on an unresolved KDoc link, which would otherwise render as plain text.
       - name: API reference
+        if: ${{ !cancelled() }}
         run: |
           # `do` is a command of the kotlin script here, not the shell keyword.
           # shellcheck disable=SC1010
@@ -315,13 +324,16 @@ jobs:
           KITEPLAYER_REQUIRE_TESTMEDIA: "1"
         run: |
           . scripts/test-env.sh
-          for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-output \
-              kiteplayer-view kiteplayer-adaptive kiteplayer-network kiteplayer-ffmpeg kiteplayer-libass \
-              kiteplayer kiteplayer-compose-video kiteplayer-compose-ui kiteplayer-compose-interop \
-              kiteplayer-compose kiteplayer-sample-shared kiteplayer-srt kiteplayer-smb kiteplayer-nfs; do
-            ./kotlin test -m "$module" -p jvm
-          done
-          ./scripts/audioviz-tests.sh gate
+          python3 scripts/test_runs.py run macos-jvm
+
+      # As in macos-host: the tests that measure milliseconds, apart from the rest (#1108).
+      - name: JVM tests that read a real clock
+        if: ${{ !cancelled() }}
+        env:
+          KITEPLAYER_REQUIRE_TESTMEDIA: "1"
+        run: |
+          . scripts/test-env.sh
+          python3 scripts/test_runs.py run macos-jvm-timing
 
       # One line per hot path gate (HotPathGate.kt in the core and FFmpeg JVM tests). A slow drift
       # shows here long before it reaches a bound of ten times the measured median.
@@ -395,28 +407,19 @@ jobs:
 
       # Every test binary links before any test runs, one link at a time. A link that ran beside the
       # simulator starved it on this small runner, and a test ran out of its one-minute limit (#991).
-      # The two module lists are the same. They stay written out, because check-test-coverage.py
-      # reads the modules of each test command from its literal -m flags.
       - name: iosSimulatorArm64 tests
         run: |
           . scripts/test-env.sh
-          for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-rt kiteplayer-view \
-            kiteplayer-adaptive kiteplayer-network kiteplayer-libass kiteplayer-audioviz kiteplayer \
-            kiteplayer-compose-video kiteplayer-carplay kiteplayer-srt kiteplayer-smb kiteplayer-nfs; do
-            ./kotlin task ":${module}:linkIosSimulatorArm64TestDebug"
-          done
-          ./kotlin test -p iosSimulatorArm64 -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
-            -m kiteplayer-rt -m kiteplayer-view -m kiteplayer-adaptive -m kiteplayer-network \
-            -m kiteplayer-libass -m kiteplayer-audioviz -m kiteplayer -m kiteplayer-compose-video \
-            -m kiteplayer-carplay -m kiteplayer-srt -m kiteplayer-smb -m kiteplayer-nfs -m kiteplayer-swift
-          ./scripts/run-native-tests.sh -m kiteplayer-output -p iosSimulatorArm64 --exclude-set simulator-audio
+          python3 scripts/test_runs.py run ios-simulator --link-first
 
       - name: Compile the iOS device targets
+        if: ${{ !cancelled() }}
         run: |
           ./kotlin build -p iosArm64 -m kiteplayer-core -m kiteplayer-output -m kiteplayer-ffmpeg \
             -m kiteplayer-libass -m kiteplayer-view -m kiteplayer-audioviz -m kiteplayer-carplay
 
       - name: The iOS sample app, built, installed and launched in its smoke mode
+        if: ${{ !cancelled() }}
         run: ./scripts/ios-sample-smoke.sh
 
       - name: Upload test reports
@@ -433,10 +436,11 @@ jobs:
   # simctl, so these run through scripts/run-native-tests.sh.
   # ---------------------------------------------------------------------------------------------
   tvos-watchos-simulator:
-    name: tvOS and watchOS simulators arm64 (core, subtitles, io, rt, tvOS ffmpeg)
+    name: tvOS and watchOS simulators arm64
     runs-on: macos-26
-    # The tvOS kiteplayer-ffmpeg suite compiles FFmpeg's klib and reads the clips (#774).
-    timeout-minutes: 90
+    # The tvOS kiteplayer-ffmpeg suite compiles FFmpeg's klib and reads the clips (#774), and the
+    # other modules that have common tests run here too (#1231).
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
@@ -464,56 +468,11 @@ jobs:
 
       - name: tvosSimulatorArm64 and watchosSimulatorArm64 tests
         run: |
-          set +e
-          mkdir -p "$RUNNER_TEMP/test-logs"
-          status=0
-          for platform in tvosSimulatorArm64 watchosSimulatorArm64; do
-            for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-rt; do
-              echo "::group::$module $platform"
-              ./scripts/run-native-tests.sh -m "$module" -p "$platform" 2>&1 |
-                tee "$RUNNER_TEMP/test-logs/$module-$platform.log"
-              code=${PIPESTATUS[0]}
-              echo "::endgroup::"
-              [ "$code" -eq 0 ] || { echo "::error::$module $platform: exit $code"; status=1; }
-            done
-          done
-          # The source and decoder tests of kiteplayer-ffmpeg, without the whole-player tests that
-          # no simulator can run (#774). tvOS only: KiteFFmpeg has no watchOS build.
-          echo "::group::kiteplayer-ffmpeg tvosSimulatorArm64"
-          ./scripts/run-native-tests.sh -m kiteplayer-ffmpeg -p tvosSimulatorArm64 --exclude-set simulator-player 2>&1 |
-            tee "$RUNNER_TEMP/test-logs/kiteplayer-ffmpeg-tvosSimulatorArm64.log"
-          code=${PIPESTATUS[0]}
-          echo "::endgroup::"
-          [ "$code" -eq 0 ] || { echo "::error::kiteplayer-ffmpeg tvosSimulatorArm64: exit $code"; status=1; }
-          # The tvOS player view and its controls, and the modules that build it (#774).
-          echo "::group::kiteplayer-view tvosSimulatorArm64"
-          ./scripts/run-native-tests.sh -m kiteplayer-view -p tvosSimulatorArm64 2>&1 |
-            tee "$RUNNER_TEMP/test-logs/kiteplayer-view-tvosSimulatorArm64.log"
-          code=${PIPESTATUS[0]}
-          echo "::endgroup::"
-          [ "$code" -eq 0 ] || { echo "::error::kiteplayer-view tvosSimulatorArm64: exit $code"; status=1; }
-          ./kotlin build -m kiteplayer-view-bindings -m kiteplayer -p tvosSimulatorArm64 || { echo "::error::the tvOS player view modules do not build"; status=1; }
-          exit $status
+          python3 scripts/test_runs.py run tvos-watchos
 
-      - name: The test counts
-        if: always()
-        run: |
-          python3 - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
-          import itertools, os, re
-          print("### tvOS and watchOS simulator tests\n")
-          print("| Module | Platform | Tests | Failed |\n|---|---|---:|---:|")
-          rows = list(itertools.product(("tvosSimulatorArm64", "watchosSimulatorArm64"),
-                  ("kiteplayer-core", "kiteplayer-subtitles", "kiteplayer-io", "kiteplayer-rt")))
-          rows.append(("tvosSimulatorArm64", "kiteplayer-ffmpeg"))
-          rows.append(("tvosSimulatorArm64", "kiteplayer-view"))
-          for platform, module in rows:
-              path = os.path.join(os.environ["RUNNER_TEMP"], "test-logs", f"{module}-{platform}.log")
-              text = open(path, errors="replace").read() if os.path.exists(path) else ""
-              ran = re.search(r"^\[=+\] (\d+) tests? from .* ran", text, re.M)
-              failed = re.search(r"^\[  FAILED  \] (\d+) tests?, listed below", text, re.M)
-              cells = f"{ran[1]} | {failed[1] if failed else 0}" if ran else "no results |"
-              print(f"| {module} | {platform} | {cells} |")
-          EOF
+      - name: The tvOS player view modules build
+        if: ${{ !cancelled() }}
+        run: ./kotlin build -m kiteplayer-view-bindings -m kiteplayer -p tvosSimulatorArm64
 
   # ---------------------------------------------------------------------------------------------
   # Linux x64: the JVM and the Android host tests, which need no clips.
@@ -578,14 +537,14 @@ jobs:
       - name: JVM tests, media-free modules
         run: |
           . scripts/test-env.sh
-          ./kotlin test -p jvm -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
-            -m kiteplayer-output -m kiteplayer-view -m kiteplayer-adaptive -m kiteplayer-network
+          python3 scripts/test_runs.py run linux-jvm
 
       # The clips as the web job makes them, with the pinned series and the strict check, so the
       # Linux x64 JNI library of the published KiteFFmpeg jar plays real media in CI (#639). Only
       # macOS loaded a native library in a test before, so a Linux library that failed to load or
       # to decode reached users with every job green.
       - name: Install the ffmpeg CLI the clips are recorded against
+        if: ${{ !cancelled() }}
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           # brew exits 1 when one bottle download failed, even after its own retry got it.
@@ -593,6 +552,7 @@ jobs:
           echo "$(brew --prefix ffmpeg)/bin" >> "$GITHUB_PATH"
 
       - name: Generate the test clips
+        if: ${{ !cancelled() }}
         run: ./scripts/testmedia.sh
         env:
           TESTMEDIA_STRICT_FFMPEG: "1"
@@ -603,6 +563,7 @@ jobs:
       # them. The packaged Ganesha service is stopped, so the tests' own server can register NFS
       # with the port mapper.
       - name: Install Samba and NFS-Ganesha
+        if: ${{ !cancelled() }}
         run: |
           sudo apt-get update
           sudo apt-get install -y samba nfs-ganesha nfs-ganesha-vfs rpcbind
@@ -612,15 +573,23 @@ jobs:
       # the clips, so a test that finds one missing fails rather than skipping. kiteplayer-libass
       # loads the Linux x64 libass adapter its jar carries, which no job loaded before (#639).
       - name: JVM tests, media-backed modules on the Linux library
+        if: ${{ !cancelled() }}
         env:
           KITEPLAYER_REQUIRE_TESTMEDIA: "1"
           KITEPLAYER_REQUIRE_SAMBA: "1"
           KITEPLAYER_REQUIRE_NFS: "1"
         run: |
           . scripts/test-env.sh
-          for module in kiteplayer-ffmpeg kiteplayer kiteplayer-libass kiteplayer-smb kiteplayer-nfs; do
-            ./kotlin test -m "$module" -p jvm
-          done
+          python3 scripts/test_runs.py run linux-jvm-media
+
+      # The tests that measure milliseconds, apart from the rest (#1108).
+      - name: JVM tests that read a real clock
+        if: ${{ !cancelled() }}
+        env:
+          KITEPLAYER_REQUIRE_TESTMEDIA: "1"
+        run: |
+          . scripts/test-env.sh
+          python3 scripts/test_runs.py run linux-jvm-timing
 
       - name: The hot path numbers
         if: always()
@@ -637,14 +606,13 @@ jobs:
       # `-p android` runs the Android unit tests on the JVM, the Android host tests. kiteplayer holds
       # the media session's, and kiteplayer-ffmpeg the decoder choice's, which no job ran (#637).
       - name: Android host tests, media-free tests
+        if: ${{ !cancelled() }}
         run: |
           . scripts/test-env.sh
-          ./kotlin test -p android -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
-            -m kiteplayer-output -m kiteplayer-compose-video -m kiteplayer-view -m kiteplayer-adaptive \
-            -m kiteplayer-network -m kiteplayer-audioviz -m kiteplayer-sample-shared -m kiteplayer-libass \
-            -m kiteplayer -m kiteplayer-ffmpeg -m kiteplayer-srt -m kiteplayer-smb -m kiteplayer-nfs
+          python3 scripts/test_runs.py run android-host
 
       - name: No class compiled by two published modules
+        if: ${{ !cancelled() }}
         run: |
           modules=$(scripts/published-modules.sh | sed 's/^/-m /' | tr '\n' ' ')
           # shellcheck disable=SC2086 # one word per flag
@@ -654,6 +622,7 @@ jobs:
       # The sample bundles the clip as an asset; the clips step above made it, and a placeholder
       # stands in should that step have been skipped.
       - name: Package the sample app for every Android ABI
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p testmedia
           [ -s testmedia/sync1080p30.mp4 ] || printf 'placeholder' > testmedia/sync1080p30.mp4
@@ -666,6 +635,12 @@ jobs:
               unzip -l "$apk" "lib/$abi/$lib" > /dev/null || { echo "$apk has no lib/$abi/$lib"; exit 1; }
             done
           done
+
+      # Three samples that no job compiled, each in a job that already builds its platform (#1231).
+      # The README sends a new reader to this one first.
+      - name: The desktop sample compiles
+        if: ${{ !cancelled() }}
+        run: ./kotlin build -m kiteplayer-sample-desktop
 
       - name: Upload test reports
         if: failure()
@@ -768,13 +743,11 @@ jobs:
           kiteplayer-rt/native/scripts/render-audit.sh --prove-it-can-fail
 
       # An isolated external Gradle consumer must retain optional registration after Native
-      # release optimization. A hosted runner also verifies public HTTPS independently of host
-      # firewalls. Staging writes Maven Local and build/verification-maven; it never uploads. It
-      # stages again, so it runs after the upload of build/verification-maven above.
-      - name: Published-format Native consumer and HTTPS
-        run: |
-          ./scripts/verify-network-distribution.sh --stage
-          ./scripts/verify-network-distribution.sh --run --target macos --url https://example.com
+      # release optimization. It reads from a server that the script starts here, so an outage of
+      # somebody else's site cannot fail this job (#1231). It uses what the publish above staged. The
+      # JVM and the Android release build are in the network-consumer job.
+      - name: Published-format Native consumer
+        run: ./scripts/verify-network-distribution.sh --run --target macos --serve
 
       # Every published artifact against artifact-size-baseline.txt: the JVM jar, the Android
       # archive and the macOS and iOS klibs. Its publish finds every compile up to date.
@@ -801,6 +774,39 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 scripts/readme-install-lines.py --check
+
+  # ---------------------------------------------------------------------------------------------
+  # The network module in a Gradle app of its own: it runs on the JVM, and it is built for Android
+  # with R8, with and without optimisation. No device: the script reads R8's mapping and the app
+  # (#1231). The macOS half runs in the publish job, and iOS and Wasm run by hand.
+  # ---------------------------------------------------------------------------------------------
+  network-consumer:
+    name: Network module in a Gradle app (JVM run, Android R8 build)
+    needs: device-test-artifacts
+    if: ${{ !cancelled() && needs.device-test-artifacts.outputs.staged == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: verification-maven
+          path: build/verification-maven
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: The JVM app reads from a local server
+        run: ./scripts/verify-network-distribution.sh --run --target jvm --serve
+
+      - name: The Android app keeps the network reader under R8
+        if: ${{ !cancelled() }}
+        run: ./scripts/verify-network-distribution.sh --run --target android --build-only --reuse-staged-cache
+
+      - name: The same with -dontoptimize
+        if: ${{ !cancelled() }}
+        run: ./scripts/verify-network-distribution.sh --run --target android --build-only --dont-optimize --reuse-staged-cache
 
   # ---------------------------------------------------------------------------------------------
   # Android on an x86_64 emulator: the device tests and the Android native test binaries.
@@ -896,7 +902,7 @@ jobs:
 
       - name: Build the Android native test binaries and the device test APKs
         run: |
-          for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-rt; do
+          for module in $(python3 scripts/test_runs.py modules android-native); do
             ./kotlin task ":$module:linkAndroidNativeX64TestDebug"
           done
           ./scripts/run-device-tests.sh --no-stage assembleAndroidTest
@@ -1003,7 +1009,7 @@ jobs:
           set +e
           mkdir -p "$RUNNER_TEMP/test-logs"
           status=0
-          for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-rt; do
+          for module in $(python3 scripts/test_runs.py modules android-native); do
             binary=$(find "build/tasks/_${module}_linkAndroidNativeX64TestDebug" -maxdepth 1 -name '*.kexe' | head -1)
             if [ -z "$binary" ]; then
               echo "::error::$module: no androidNativeX64 test binary"
@@ -1039,7 +1045,9 @@ jobs:
         if: always()
         run: |
           python3 - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
-          import glob, os, re, xml.etree.ElementTree as ET
+          import glob, os, re, sys, xml.etree.ElementTree as ET
+          sys.path.insert(0, "scripts")
+          import test_runs
           print("### Android emulator: device tests\n")
           print("| Test project | Tests | Failed | Skipped |\n|---|---:|---:|---:|")
           for project in ("io", "output", "ffmpeg", "libass", "compose-video", "sample-android"):
@@ -1067,7 +1075,7 @@ jobs:
                   print(f"- `{os.path.basename(path)[:-3]}`")
           print("\n### Android emulator: androidNativeX64 test binaries\n")
           print("| Test binary | Tests | Failed | Skipped |\n|---|---:|---:|---:|")
-          for module in ("kiteplayer-core", "kiteplayer-subtitles", "kiteplayer-io", "kiteplayer-rt"):
+          for module in test_runs.modules("android-native"):
               path = os.path.join(os.environ["RUNNER_TEMP"], "test-logs", f"{module}.log")
               text = open(path, errors="replace").read() if os.path.exists(path) else ""
               ran = re.search(r"^\[=+\] (\d+) tests? from .* ran", text, re.M)
@@ -1126,15 +1134,14 @@ jobs:
       - name: linuxX64 tests, media-free modules
         run: |
           . scripts/test-env.sh
-          ./kotlin test -p linuxX64 -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io \
-            -m kiteplayer-output -m kiteplayer-rt -m kiteplayer-libass -m kiteplayer -m kiteplayer-adaptive \
-            -m kiteplayer-view -m kiteplayer-network
+          python3 scripts/test_runs.py run linux-native
 
       # kiteplayer-ffmpeg's suites read clips, so the clips are made as the JVM job makes them and
       # the suite runs on the Linux native FFmpeg it links (#639). It was linked and never run: its
       # first run here passed 376 of 378, the two others failing on a reference clip that ffmpeg 6.1
       # drew a step apart from the clip it describes, since fixed in testmedia.sh.
       - name: Install the ffmpeg CLI the clips are recorded against
+        if: ${{ !cancelled() }}
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           # brew exits 1 when one bottle download failed, even after its own retry got it.
@@ -1142,18 +1149,21 @@ jobs:
           echo "$(brew --prefix ffmpeg)/bin" >> "$GITHUB_PATH"
 
       - name: Generate the test clips
+        if: ${{ !cancelled() }}
         run: ./scripts/testmedia.sh
         env:
           TESTMEDIA_STRICT_FFMPEG: "1"
 
       - name: linuxX64 tests, the FFmpeg backend on real media
+        if: ${{ !cancelled() }}
         env:
           KITEPLAYER_REQUIRE_TESTMEDIA: "1"
         run: |
           . scripts/test-env.sh
-          ./kotlin test -p linuxX64 -m kiteplayer-ffmpeg
+          python3 scripts/test_runs.py run linux-native-media
 
       - name: Link the androidNativeArm32 test binaries
+        if: ${{ !cancelled() }}
         run: |
           for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-rt; do
             ./kotlin task ":$module:linkAndroidNativeArm32TestDebug"
@@ -1201,9 +1211,7 @@ jobs:
       - name: Link the linuxArm64 test binaries
         run: |
           mkdir -p linux-arm64-tests
-          for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-output \
-                        kiteplayer-rt kiteplayer-libass kiteplayer kiteplayer-ffmpeg kiteplayer-adaptive \
-                        kiteplayer-view kiteplayer-network; do
+          for module in $(python3 scripts/test_runs.py modules linux-arm64); do
             ./kotlin task ":$module:linkLinuxArm64TestDebug"
             binary=$(find "build/tasks/_${module}_linkLinuxArm64TestDebug" -maxdepth 1 -name '*.kexe' | head -1)
             [ -n "$binary" ] || { echo "::error::$module: no linuxArm64 test binary"; exit 1; }
@@ -1241,55 +1249,12 @@ jobs:
 
       - name: linuxArm64 tests, the media-free modules and the FFmpeg backend on real media
         run: |
-          set +e
-          mkdir -p "$RUNNER_TEMP/test-logs"
+          chmod +x linux-arm64-tests/*.kexe
           # The FFmpeg backend's tests write their pictures and sound beside the clips, in build/,
           # which a job that downloads its binaries and builds nothing does not have.
-          mkdir -p "$GITHUB_WORKSPACE/build"
-          status=0
-          for module in kiteplayer-core kiteplayer-subtitles kiteplayer-io kiteplayer-output \
-                        kiteplayer-rt kiteplayer-libass kiteplayer kiteplayer-ffmpeg kiteplayer-adaptive \
-                        kiteplayer-view kiteplayer-network; do
-            binary="$GITHUB_WORKSPACE/linux-arm64-tests/$module.kexe"
-            if [ ! -f "$binary" ]; then
-              echo "::error::$module: no test binary at $binary"
-              status=1
-              continue
-            fi
-            chmod +x "$binary"
-            echo "::group::$module"
-            (cd "$module" && TMPDIR="$RUNNER_TEMP" KITEPLAYER_TESTMEDIA="$GITHUB_WORKSPACE/testmedia" \
-              "$binary") 2>&1 | tee "$RUNNER_TEMP/test-logs/$module.log"
-            code=${PIPESTATUS[0]}
-            echo "::endgroup::"
-            if [ "$code" -ne 0 ]; then
-              echo "::error::$module: the test binary exited with code $code"
-              status=1
-            fi
-          done
-          exit $status
-
-      - name: The test counts
-        if: always()
-        run: |
-          python3 - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
-          import os, re
-          print("### linuxArm64 test binaries, executed on an arm64 runner\n")
-          print("| Test binary | Tests | Failed | Skipped |\n|---|---:|---:|---:|")
-          for module in ("kiteplayer-core", "kiteplayer-subtitles", "kiteplayer-io", "kiteplayer-output",
-                         "kiteplayer-rt", "kiteplayer-libass", "kiteplayer", "kiteplayer-ffmpeg", "kiteplayer-adaptive",
-                         "kiteplayer-view", "kiteplayer-network"):
-              path = os.path.join(os.environ["RUNNER_TEMP"], "test-logs", f"{module}.log")
-              text = open(path, errors="replace").read() if os.path.exists(path) else ""
-              ran = re.search(r"^\[=+\] (\d+) tests? from .* ran", text, re.M)
-              passed = re.search(r"^\[  PASSED  \] (\d+) tests?", text, re.M)
-              failed = re.search(r"^\[  FAILED  \] (\d+) tests?, listed below", text, re.M)
-              if not ran:
-                  print(f"| {module} | no results | | |")
-                  continue
-              tests, ok, bad = int(ran[1]), int(passed[1]) if passed else 0, int(failed[1]) if failed else 0
-              print(f"| {module} | {tests} | {bad} | {tests - ok - bad} |")
-          EOF
+          mkdir -p build
+          export TMPDIR="$RUNNER_TEMP" KITEPLAYER_TESTMEDIA="$GITHUB_WORKSPACE/testmedia"
+          python3 scripts/test_runs.py run linux-arm64 --binaries linux-arm64-tests
 
       - name: Upload test logs
         if: failure()
@@ -1322,10 +1287,7 @@ jobs:
             kotlin-mingw-x64-
 
       - name: mingwX64 tests, media-free modules
-        run: >
-          kotlin.bat test -p mingwX64
-          -m kiteplayer-core -m kiteplayer-subtitles -m kiteplayer-io -m kiteplayer-output -m kiteplayer-rt
-          -m kiteplayer-libass -m kiteplayer -m kiteplayer-adaptive -m kiteplayer-view -m kiteplayer-network
+        run: python scripts/test_runs.py run windows-native
 
       # kiteplayer-ffmpeg's suites read clips, so this job makes them with the ffmpeg that Chocolatey
       # installs and runs the suite on the Windows native FFmpeg it links (#639). It was linked and
@@ -1333,23 +1295,27 @@ jobs:
       # too. No strict series check: Chocolatey's series moves on its own schedule, and the MANIFEST
       # records which ffmpeg made the clips.
       - name: Install the ffmpeg CLI for the clips
+        if: ${{ !cancelled() }}
         run: choco install ffmpeg-full -y --no-progress
 
       - name: Generate the test clips
+        if: ${{ !cancelled() }}
         shell: bash
         run: ./scripts/testmedia.sh
 
       # The settings that every Linux test step sources, for the cmd steps below.
       - name: Test settings
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           . scripts/test-env.sh
           echo "KITEPLAYER_TESTMEDIA=$KITEPLAYER_TESTMEDIA" >> "$GITHUB_ENV"
 
       - name: mingwX64 tests, the FFmpeg backend on real media
+        if: ${{ !cancelled() }}
         env:
           KITEPLAYER_REQUIRE_TESTMEDIA: "1"
-        run: kotlin.bat test -p mingwX64 -m kiteplayer-ffmpeg
+        run: python scripts/test_runs.py run windows-native-media
 
       - name: Upload test reports
         if: failure()
@@ -1407,7 +1373,7 @@ jobs:
       - name: JVM tests, the FFmpeg backend on the Windows library
         env:
           KITEPLAYER_REQUIRE_TESTMEDIA: "1"
-        run: kotlin.bat test -m kiteplayer-ffmpeg -p jvm
+        run: python scripts/test_runs.py run windows-jvm
 
       - name: Upload test reports
         if: failure()
@@ -1482,6 +1448,10 @@ jobs:
             echo "::error::The browser format matrix left no conformance report"
             exit 1
           fi
+
+      - name: The web sample compiles
+        if: ${{ !cancelled() }}
+        run: ./kotlin build -m kiteplayer-sample-web
 
       - name: The web modules' sizes
         run: ./scripts/check-web-size.sh

@@ -31,7 +31,7 @@ the check, not a test failure.
   device that you name
 - for iOS: a simulator UDID that you name
 
-The script does not start a server or an Android emulator. It only boots the iOS simulator that you
+The script starts a server only with `--serve`, and never an Android emulator. It only boots the iOS simulator that you
 name.
 
 ## Stage the artifacts
@@ -60,7 +60,13 @@ scripts/verify-network-distribution.sh --run --target macos --url http://localho
 scripts/verify-network-distribution.sh --run --target ios --simulator UDID --url http://localhost:8765/media
 scripts/verify-network-distribution.sh --run --target wasm --node /path/to/node --url http://localhost:8765/media
 scripts/verify-network-distribution.sh --run --target android --android-serial emulator-5554 --url http://10.0.2.2:8765/media
+scripts/verify-network-distribution.sh --run --target android --build-only
 ```
+
+- `--serve` starts a server for the run, so `--target jvm --serve` needs nothing else. CI uses it.
+- `--build-only` needs no device. It builds the Android app and reads R8's mapping and the app: R8 must
+  not rename the reader's class or its interface, and must not remove the class. With `--dont-optimize`
+  R8 leaves the lookup in the code, and the app must also hold the service file.
 
 - `10.0.2.2` is how the Android emulator reaches the host. A physical device needs an address that
   it can reach.

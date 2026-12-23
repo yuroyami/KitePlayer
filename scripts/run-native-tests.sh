@@ -12,6 +12,7 @@
 #   scripts/run-native-tests.sh -m kiteplayer-output -p iosSimulatorArm64 --exclude-set simulator-audio
 #   scripts/run-native-tests.sh -m kiteplayer-ffmpeg -p tvosSimulatorArm64 --exclude-set simulator-player
 #   scripts/run-native-tests.sh -m kiteplayer-core -p macosArm64 --exclude '*SomeTest.a test name'
+#   scripts/run-native-tests.sh -m kiteplayer-output -p macosArm64 --include '*CoreAudioSinkTest.*'
 #
 # Platforms: macosArm64, linuxX64 or linuxArm64 on a Linux host, and the iOS, tvOS and watchOS
 # simulators. A simulator binary runs through `xcrun simctl spawn --standalone` on a shut-down
@@ -27,6 +28,7 @@ cd "$ROOT"
 
 module=""
 platform=""
+includes=()
 excludes=()
 
 # The named exclusion sets. Each pattern is `*<Class>` or `*<Class>.<test name>`.
@@ -85,9 +87,10 @@ while [ $# -gt 0 ]; do
     case "$1" in
         -m) module="$2"; shift 2 ;;
         -p) platform="$2"; shift 2 ;;
+        --include) includes+=("$2"); shift 2 ;;
         --exclude) excludes+=("$2"); shift 2 ;;
         --exclude-set) exclude_set "$2"; shift 2 ;;
-        *) echo "usage: $0 -m MODULE -p PLATFORM [--exclude PATTERN]... [--exclude-set NAME]..." >&2; exit 2 ;;
+        *) echo "usage: $0 -m MODULE -p PLATFORM [--include PATTERN]... [--exclude PATTERN]... [--exclude-set NAME]..." >&2; exit 2 ;;
     esac
 done
 [ -n "$module" ] && [ -n "$platform" ] || { echo "usage: $0 -m MODULE -p PLATFORM ..." >&2; exit 2; }
@@ -106,12 +109,10 @@ binary=$(find "build/tasks/_${module}_${task}" -maxdepth 1 -name '*.kexe' -type 
 [ -n "$binary" ] || { echo "no test binary in build/tasks/_${module}_${task}" >&2; exit 1; }
 binary="$ROOT/$binary"
 
+# The filter is `positive-negative`, so a "-" inside a test name becomes the "?" wildcard.
 filter="*"
-if [ ${#excludes[@]} -gt 0 ]; then
-    # The filter is `positive-negative`, so a "-" inside a test name becomes the "?" wildcard.
-    negative=$(IFS=:; echo "${excludes[*]}" | sed 's/-/?/g')
-    filter="*-$negative"
-fi
+if [ ${#includes[@]} -gt 0 ]; then filter=$(IFS=:; echo "${includes[*]}" | sed 's/-/?/g'); fi
+if [ ${#excludes[@]} -gt 0 ]; then filter="$filter-$(IFS=:; echo "${excludes[*]}" | sed 's/-/?/g')"; fi
 echo "== $module $platform: --ktest_filter=$filter"
 
 cd "$ROOT/$module"

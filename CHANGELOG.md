@@ -470,6 +470,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   what changed is converted and uploaded (#1378).
 - `Dash.manifest` and `Dash.open` throw `KtorMediaIoException` with the status when the server
   refuses the manifest, in place of `IllegalArgumentException` (#1329).
+- A paused visualiser stops drawing after six seconds and starts again at once with the music or
+  with a change of its settings. It redrew the same picture on every frame. A hidden one
+  rests too (#1304).
 - The web artifacts end in `-wasm-js` again, for example `kiteplayer-wasm-js`. Kotlin Toolchain
   0.15.0 builds this release and uses the names that the Kotlin Gradle plugin uses. Releases
   0.3.0 and 0.4.0 published them with `-wasmjs`. A dependency on the module itself, such as

@@ -22,6 +22,8 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDirector
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizFuture
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
+import io.github.yuroyami.kiteplayer.audioviz.viz.motion.ChoiceGene
+import io.github.yuroyami.kiteplayer.audioviz.viz.motion.NumberGene
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -248,6 +250,60 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
     private var refreshCount = 0
     private var refreshIndex = 0
 
+    /** The refresh period of the display, in milliseconds, as the frame callbacks show it. */
+    internal val refreshMillis: Float get() = refreshNanos / 1_000_000f
+
+    /**
+     * True once the clock of the player has stood still for [REST_NANOS] and nothing was changed: the
+     * picture has come to rest, and the loops that draw it wait (#1304).
+     */
+    internal var resting: Boolean by mutableStateOf(false)
+        private set
+    private var stillNanos = 0L
+    private var lastReading: VizClockReading? = null
+    private var lastControls = 0
+
+    /** Browsers open over this state. Their tiles need the analysis while the picture is hidden. */
+    internal var browsers: Int by mutableStateOf(0)
+
+    /** Starts the picture again after a change that the clock does not show. */
+    internal fun wake() {
+        stillNanos = 0L
+        resting = false
+    }
+
+    /** Whether the clock runs, or a control that Compose does not see moved since the last frame. */
+    internal fun movedOn(reading: VizClockReading = clock()): Boolean =
+        (reading.positionMicros != null && reading.rate != 0.0) || reading != lastReading || controls() != lastControls
+
+    /** The settings that are plain values, as one number that moves when any of them does. */
+    private fun controls(): Int {
+        val drawing = showing
+        var sum = quality.scale.toRawBits() * 31 + if (quality.dynamic) 1 else 0
+        for (i in drawing.params.indices) sum = sum * 31 + drawing.params[i].value.toRawBits()
+        drawing.genes?.let { sum = sum * 31 + it.changes }
+        drawing.genes?.all?.let { genes ->
+            for (i in genes.indices) {
+                sum = sum * 31 + when (val gene = genes[i]) {
+                    is NumberGene -> gene.target.toRawBits()
+                    is ChoiceGene -> gene.value
+                }
+            }
+        }
+        return sum
+    }
+
+    private fun noteStill(frameTimeNanos: Long, reading: VizClockReading) {
+        // A change of drawing goes on under a pause until it is through.
+        if (movedOn(reading) || (directing && director.changing)) {
+            lastReading = reading
+            lastControls = controls()
+            wake()
+        }
+        if (stillNanos == 0L) stillNanos = frameTimeNanos
+        if (frameTimeNanos - stillNanos > REST_NANOS) resting = true
+    }
+
     /** Forgets what every event cursor has read, for a stall, a new track or a new feed. */
     private fun resetCursors() {
         eventCursor?.reset()
@@ -305,6 +361,7 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
         }
         estimatedDisplayDelay = displayDelay ?: refreshNanos.nanoseconds
         val reading = clock()
+        if (frameTimeNanos != null) noteStill(frameTimeNanos, reading)
         val feed = analysisFeed
         // The analysis runs ahead of the sound. This is where the picture moves on to the next song.
         reading.positionMicros?.let { feed?.timeline?.follow(reading.generation, it) }
@@ -424,5 +481,8 @@ internal data class VizClockReading(
 )
 
 private const val INITIAL_REFRESH_NANOS = 16_666_667L
+
+/** Every drawing stands still five seconds after a pause, see PausedPictureTest. */
+private const val REST_NANOS = 6_000_000_000L
 
 private val SILENT = SpectrumFrame.silent(BAND_COUNT, SCOPE_POINTS)

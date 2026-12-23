@@ -47,12 +47,28 @@ class FrameDurationEstimatorTest {
     @Test
     fun `snapping needs the configured number of agreeing samples`() {
         val e = estimator(rate = 25.0)
-        // 25 fps is 40 000 us. Feed values 1 ms off, inside the 3.1 ms tolerance.
-        repeat(FrameDurationEstimator.SNAP_AFTER_SAMPLES - 1) {
-            val d = e.estimate(measuredUs = 41_000, decoderReportedUs = null)
-            assertEquals(41_000, d, "before the sample threshold the measurement is used as-is")
+        // 25 fps is 40 000 us. Feed values 1 ms off either way, inside the 3.1 ms tolerance.
+        repeat(FrameDurationEstimator.SNAP_AFTER_SAMPLES - 1) { i ->
+            val measured = if (i % 2 == 0) 41_000L else 39_000L
+            assertEquals(measured, e.estimate(measured, null), "before the sample threshold the measurement is used as-is")
         }
-        assertEquals(40_000, e.estimate(measuredUs = 41_000, decoderReportedUs = null))
+        assertEquals(40_000, e.estimate(measuredUs = 39_000, decoderReportedUs = null))
+    }
+
+    /** A stated rate close to the real one, as the average of a recording with lost frames is (#1187). */
+    @Test
+    fun aDeclaredRateThatRunsAwayFromTheTimestampsIsNotUsed() {
+        for ((rate, real) in listOf(24.0 to 40_000L, 29.547 to 33_333L)) {
+            val e = estimator(rate = rate)
+            var last = 0L
+            repeat(60) { last = e.estimate(real, null) }
+            assertEquals(real, last, "with $rate stated")
+        }
+        // The real rate of a Matroska file at 25 fps that states 24.8, from whole milliseconds.
+        val e = estimator(rate = 30.4)
+        var last = 0L
+        repeat(3_000) { i -> last = e.estimate(if (i % 3 == 0) 34_000 else 33_000, null) }
+        assertTrue(last in 33_300..33_366, "the mean of the measurements was $last")
     }
 
     @Test

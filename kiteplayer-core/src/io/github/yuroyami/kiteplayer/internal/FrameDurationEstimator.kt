@@ -14,7 +14,7 @@ import kotlin.math.roundToLong
  * exactly like a renderer bug.
  *
  * So: measure, sanity check, and once enough measurements agree with the container's declared frame
- * rate, snap to that rate and stop wobbling.
+ * rate, one by one and in their sum, snap to that rate and stop wobbling.
  *
  * One instance per video stream. Reset it on a seek, because a measurement taken across a seek
  * boundary is meaningless.
@@ -30,6 +30,13 @@ internal class FrameDurationEstimator(
 
     private var agreeingSamples = 0
     private var snapped: Long? = null
+
+    /** How far the agreeing measurements have run ahead of the declared durations, in all. */
+    private var driftUs = 0L
+
+    /** The newest agreeing measurements, for their mean. */
+    private var meanSumUs = 0L
+    private var meanCount = 0
 
     /** Measurements this far from the declared duration still count as agreeing with it. */
     private val toleranceUs = TIMESTAMP_UNROUNDING_TOLERANCE_US
@@ -47,12 +54,23 @@ internal class FrameDurationEstimator(
         if (measured != null && declaredUs != null) {
             if (abs(measured - declaredUs) <= toleranceUs) {
                 if (agreeingSamples < SNAP_AFTER_SAMPLES) agreeingSamples++
-                if (agreeingSamples >= SNAP_AFTER_SAMPLES) snapped = declaredUs
+                driftUs += measured - declaredUs
+                if (meanCount == MEAN_OF_SAMPLES) {
+                    meanSumUs /= 2
+                    meanCount /= 2
+                }
+                meanSumUs += measured
+                meanCount++
+                // Each measurement can agree while the declared rate is still wrong, as the average
+                // rate of a recording with lost frames is (#1187). Then their sums part, and the mean
+                // takes its place, which smooths rounded timestamps as well.
+                if (agreeingSamples >= SNAP_AFTER_SAMPLES) {
+                    snapped = if (abs(driftUs) <= toleranceUs) declaredUs else (meanSumUs.toDouble() / meanCount).roundToLong()
+                }
             } else {
                 // A real rate change, or a discontinuity. Stop trusting the declared rate until the
                 // measurements agree with it again.
-                agreeingSamples = 0
-                snapped = null
+                reset()
             }
         }
 
@@ -71,6 +89,9 @@ internal class FrameDurationEstimator(
     fun reset() {
         agreeingSamples = 0
         snapped = null
+        driftUs = 0L
+        meanSumUs = 0L
+        meanCount = 0
     }
 
     internal companion object {
@@ -82,6 +103,9 @@ internal class FrameDurationEstimator(
 
         /** How many agreeing measurements before the declared rate is trusted outright. */
         const val SNAP_AFTER_SAMPLES: Int = 16
+
+        /** How many measurements the mean covers, newest weighing most. */
+        const val MEAN_OF_SAMPLES: Int = 256
 
         const val FALLBACK_DURATION_US: Long = 40_000
     }

@@ -1,8 +1,12 @@
+@file:OptIn(ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.VideoAdjustments
+import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.math.pow
+import kotlin.native.HiddenFromObjC
 
 /**
  * Applies [VideoAdjustments.toColorMatrix], then the gamma curve, to tightly packed RGBA bytes.
@@ -15,6 +19,7 @@ import kotlin.math.pow
  * it has the size of [rgba], which it may be itself.
  */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun adjustRgba(
     rgba: ByteArray,
     adjustments: VideoAdjustments,

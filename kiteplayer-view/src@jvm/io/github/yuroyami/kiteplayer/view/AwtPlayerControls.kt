@@ -330,10 +330,10 @@ internal class AwtPlayerControls(
         return layout().parts.entries.filter { takesPresses(it.key) }.sortedWith(compareBy({ it.value.y }, { it.value.x })).map { it.key }
     }
 
-    /** Does what a press and a release on [control] do. Also what a screen reader's action does. */
     /** Hidden controls take no press; the button of a failed item always shows. */
     private fun takesPresses(control: AwtControl): Boolean = shown.visible || control == AwtControl.Retry
 
+    /** Does what a press and a release on [control] do. Also what a screen reader's action does. */
     fun activate(control: AwtControl) {
         if (!enabled(control)) return
         val at = layout().parts.let { it[control] ?: it[AwtControl.More] }

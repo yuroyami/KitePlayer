@@ -119,7 +119,7 @@ public class KtorMediaIo private constructor(
     override val location: String,
     override val contentType: String?,
     /** The strong entity tag of the first response, or null. Every ranged request asks for it. */
-    private val entityTag: String?,
+    internal val entityTag: String?,
     /** The `Date` header of the first response, which a live DASH clock can read (#404), or null. */
     internal val date: String?,
     /** True for a live radio stream, whose server closing the body is a drop and not an end (#508). */
@@ -140,8 +140,8 @@ public class KtorMediaIo private constructor(
     private val reuse: SegmentReuse? = null,
     /** This reader's entry in the store, when its address is a segment the store keeps. */
     private val stored: StoredSpans? = null,
-    /** The `Last-Modified` of a stored resource with no entity tag, which then guards its ranged requests. */
-    private val lastModified: String? = null,
+    /** The `Last-Modified` of the first response. For a stored resource with no entity tag it guards the ranged requests. */
+    internal val lastModified: String? = null,
     /** The byte the first response starts at, past zero for a reader opened at an offset (#619). */
     startsAt: Long = 0L,
     /** Where the first response ends when it answered a closed range, exclusive, or null for the end. */
@@ -149,6 +149,9 @@ public class KtorMediaIo private constructor(
     /** True when the open's 200 offered byte ranges and no ranged read has proved them yet (#870). */
     private var rangesUnproven: Boolean = false,
 ) : MediaIo {
+
+    /** The byte the first response began at. A server that ignored the range it was asked for began at zero. */
+    internal val firstByte: Long = startsAt
 
     /** Finds the segments an HLS playlist names as its bytes pass. A stored segment is never a playlist. */
     private val names: PlaylistNames? =
@@ -1057,7 +1060,7 @@ public class KtorMediaIo private constructor(
                 stationTags = answer.stationTags,
                 reuse = reuse,
                 stored = answer.stored,
-                lastModified = answer.lastModified.takeIf { answer.stored != null },
+                lastModified = answer.lastModified,
                 startsAt = answer.startsAt,
                 firstBodyEnd = answer.endsAt,
                 rangesUnproven = answer.rangesUnproven,

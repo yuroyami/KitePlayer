@@ -27,13 +27,16 @@ player.open(lesson)
 - It stores the playlist or manifest cut down to that rendition, so a player can only choose what
   is stored, and then every media playlist, initialization segment, key and media segment it
   names, each whole.
-- It emits a `DownloadProgress` after each resource. The total is 0 until the playlists are read.
+- It emits a `DownloadProgress` once the playlists are read, after each resource, and after every
+  few megabytes of a large file.
 - A live stream is refused. So is a request that fails.
 
 ## Pause, resume and remove
 
 Cancelling the collection pauses the download. Collecting again, even in a new process with a
-new store over the same directory, resumes it: a resource that is stored is not fetched again.
+new store over the same directory, resumes it: a resource that is stored is not fetched again, and
+a large file goes on after its last stored part of about 4 MB. A file that changed on the server, by
+its tag, its date or its size, starts again, and so does one whose server gives no ranges.
 `KiteDownloads.status` reads how far a download came with no request, and `KiteDownloads.remove`
 takes it out of the store. A segment that two downloads share stays until the last of them is
 removed. `KiteDownloads.items` lists the addresses of the items that a store holds.

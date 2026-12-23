@@ -7,9 +7,8 @@ import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 
 /**
  * What [KiteDownloads] put in [store] for the item at [itemUri] (#680), as the readers of a player
- * see it. Each resource is one entry holding the whole response from byte 0 and a [StoredResponse]
- * record. A resource is complete once its record is written, which happens after its bytes are
- * published.
+ * see it. Each resource is one entry holding the response in touching spans from byte 0 and a
+ * [StoredResponse] record. A resource is complete once its spans reach the size in its record.
  *
  * With [offline], a resource that is not complete fails the open rather than reach the network.
  */
@@ -113,8 +112,7 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
         fun completeRecord(entry: SegmentStoreEntry): StoredResponse? {
             val record = runCatching { entry.record?.let(StoredResponse::decode) }.getOrNull() ?: return null
             if (record.size == 0L) return record
-            val whole = runCatching { entry.spans().any { it.first == 0L && it.last + 1 >= record.size } }.getOrDefault(false)
-            return record.takeIf { whole }
+            return record.takeIf { runCatching { endOfRun(entry.spans()) >= record.size }.getOrDefault(false) }
         }
 
         /** [names] as the record of the list entry. */

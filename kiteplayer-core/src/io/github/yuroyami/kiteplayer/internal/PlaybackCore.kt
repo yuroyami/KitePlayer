@@ -4969,6 +4969,7 @@ internal class PlaybackCore(
                 cachingIo = cachingIo,
                 relatedTraffic = watchedIo?.related,
                 stallWatch = stallWatch,
+                decoderWatch = DecoderWatch(config.buffer.decoderTimeout, clock),
                 networkIo = suppliedIo,
                 overlayGeneration = overlayGenerations,
             ).also { built ->
@@ -16745,7 +16746,13 @@ internal class PlaybackCore(
                         // The decoder contract lets send refuse while its output side is full, so the signal
                         // is only marked delivered when accepted; a refusal loops back through drainFrames
                         // and retries, otherwise the decoder never drains and end-of-file hangs forever.
-                        if (videoDecoderSend(decoder, null)) ending = true
+                        if (videoDecoderSend(decoder, null)) {
+                            ending = true
+                            session.decoderWatch.worked()
+                        } else {
+                            session.decoderWatch.idle(video.queuedFrames > 0 || session.videoInFlight.value > 0)
+                            worker.napUntil(handoverRetry(session)) { video.awaitDeparture() }
+                        }
                         continue
                     }
                     // The stream ran out before any frame reached a backward target, so the frame held
@@ -16758,6 +16765,8 @@ internal class PlaybackCore(
                     if (decoder.isDrained) {
                         session.videoStream?.let { session.captionQueuesOf(it.index) }
                             ?.forEach { it.signalEndOfStream(epoch) }
+                    } else {
+                        session.decoderWatch.idle(video.queuedFrames > 0 || session.videoInFlight.value > 0)
                     }
                     // The last frames still leave the schedule, and each may owe its decoder a release.
                     worker.napUntil(WORKER_POLL) { video.awaitDeparture() }
@@ -16838,7 +16847,7 @@ internal class PlaybackCore(
         var kept = false
         try {
             if (readCaptions) captions?.read(packet, epoch)
-            while (!videoDecoderSend(decoder, packet)) {
+            while (!videoDecoderSend(decoder, packet).also { taken -> if (taken) session.decoderWatch.worked() }) {
                 // False means the decoder did NOT take this packet. A synchronous codec usually
                 // has output immediately, but Android's asynchronous internals can transiently
                 // expose neither an input slot nor an output frame. Retry in bounded steps so
@@ -16849,6 +16858,7 @@ internal class PlaybackCore(
                     session.videoInFlight.incrementAndGet()
                     if (handOver(session, worker, video, decoder, frame, epoch, held, captions)) continue
                 } else if (!worker.quiesceRequested) {
+                    session.decoderWatch.idle(video.queuedFrames > 0 || session.videoInFlight.value > 0)
                     worker.napUntil(handoverRetry(session)) { video.awaitDeparture() }
                     continue
                 }
@@ -16952,6 +16962,7 @@ internal class PlaybackCore(
         val startedNanos = clock.nanos()
         val frame = videoDecoderReceive(decoder)
         if (frame != null) {
+            session.decoderWatch.worked()
             noteUnfittedCrop(session, frame)
             val endedNanos = clock.nanos()
             session.decodeTimes.add(endedNanos - startedNanos)
@@ -18109,6 +18120,8 @@ internal class PlaybackCore(
         val relatedTraffic: RelatedTraffic? = null,
         /** How long the demux lane has waited for the source; see `BufferPolicy.stallTimeout`. */
         val stallWatch: StallWatch,
+        /** Watches the video decoder for a hang (#1147). The video decode lane's alone. */
+        val decoderWatch: DecoderWatch,
         /** The reader the item's address resolved to, before the engine's own layers, for its network rate. */
         val networkIo: MediaIo? = null,
         /**
@@ -19466,6 +19479,39 @@ internal sealed interface SeekResult {
      * gives nothing after the move is refused too, with the position at the target (#1128).
      */
     data class Rejected(val reason: String) : SeekResult
+}
+
+/**
+ * How long a video decoder has neither taken a packet nor given a picture (#1147). A codec that hangs
+ * says nothing, so the picture stood still for ever while the player said it was playing. The time
+ * counts only while no picture waits to be shown, because a decoder with a few output buffers takes
+ * nothing until one of them leaves. Used by the video decode lane alone.
+ */
+private class DecoderWatch(private val limit: Duration, private val clock: MonotonicClock) {
+    private var idleNanos = 0L
+    private var lastNanos = NEVER
+
+    fun worked() {
+        idleNanos = 0L
+        lastNanos = NEVER
+    }
+
+    /** One more look at a decoder that did nothing. Throws once it did nothing for [limit]. */
+    fun idle(pictureWaits: Boolean) {
+        if (pictureWaits || limit.isInfinite()) return worked()
+        val now = clock.nanos()
+        // A device that slept in between was not a decoder that hung, so one step counts for little.
+        if (lastNanos != NEVER) idleNanos += (now - lastNanos).coerceIn(0L, MAX_STEP_NANOS)
+        lastNanos = now
+        if (idleNanos < limit.inWholeNanoseconds) return
+        worked()
+        throw VideoDecoderRuntimeFailure("wait", IllegalStateException("it took no packet and gave no picture for $limit"))
+    }
+
+    private companion object {
+        const val NEVER = Long.MIN_VALUE
+        const val MAX_STEP_NANOS = 500_000_000L
+    }
 }
 
 /** Marks the only worker failures safe for renderer-hardware recovery. */

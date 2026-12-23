@@ -21,7 +21,7 @@ public annotation class PlayerConfigDsl
  * }
  * ```
  *
- * Every field starts at the default of [PlayerConfig], and the data classes check their values
+ * Every field starts at the default of [PlayerConfig], and the classes it holds check their values
  * when the block ends, exactly as their constructors do.
  */
 @Throws(IllegalArgumentException::class)
@@ -435,6 +435,14 @@ public class BufferPolicyBuilder(from: BufferPolicy = BufferPolicy()) {
         get() = liveDelay?.inWholeMilliseconds
         set(value) { liveDelay = value?.milliseconds }
 
+    /** See [BufferPolicy.decoderTimeout]. */
+    public var decoderTimeout: Duration = from.decoderTimeout
+
+    /** [BufferPolicy.decoderTimeout] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var decoderTimeoutMillis: Long
+        get() = decoderTimeout.inWholeMilliseconds
+        set(value) { decoderTimeout = value.milliseconds }
+
     /** The [BufferPolicy] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): BufferPolicy = BufferPolicy(
@@ -446,6 +454,7 @@ public class BufferPolicyBuilder(from: BufferPolicy = BufferPolicy()) {
         videoFrameQueue = videoFrameQueue,
         stallTimeout = stallTimeout,
         liveDelay = liveDelay,
+        decoderTimeout = decoderTimeout,
     )
 }
 

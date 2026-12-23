@@ -712,6 +712,14 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
      * or [totalDuration], starts once the read-ahead is full. A live playlist does not use it yet.
      */
     public val liveDelay: Duration? = null,
+    /**
+     * How long the video decoder may take no packet and give no picture, with none waiting to be
+     * shown, before the player takes it as broken (#1147). A hardware decoder then gives way to the
+     * software one, once for each item and as after an error it reports itself; with none to give
+     * way to, the item fails with [PlaybackError.DecoderFailed]. A slow decoder is not broken, so
+     * keep this above what one picture takes. [Duration.INFINITE] waits for ever.
+     */
+    public val decoderTimeout: Duration = 5.seconds,
 ) {
     /** The constructor from before [liveDelay], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -744,6 +752,7 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
         // Zero would end every session on its first read.
         require(stallTimeout > Duration.ZERO) { "stallTimeout must be positive, was $stallTimeout" }
         require(liveDelay == null || liveDelay >= Duration.ZERO) { "liveDelay must not be negative, was $liveDelay" }
+        require(decoderTimeout > Duration.ZERO) { "decoderTimeout must be positive, was $decoderTimeout" }
     }
 
     /** [readyDuration] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
@@ -761,6 +770,9 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
     /** [liveDelay] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
     public val liveDelayMillis: Long? get() = liveDelay?.inWholeMilliseconds
 
+    /** [decoderTimeout] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val decoderTimeoutMillis: Long get() = decoderTimeout.inWholeMilliseconds
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is BufferPolicy) return false
@@ -771,7 +783,8 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
             totalDuration == other.totalDuration &&
             videoFrameQueue == other.videoFrameQueue &&
             stallTimeout == other.stallTimeout &&
-            liveDelay == other.liveDelay
+            liveDelay == other.liveDelay &&
+            decoderTimeout == other.decoderTimeout
     }
 
     override fun hashCode(): Int {
@@ -783,13 +796,15 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + videoFrameQueue.hashCode()
         result = 31 * result + stallTimeout.hashCode()
         result = 31 * result + liveDelay.hashCode()
+        result = 31 * result + decoderTimeout.hashCode()
         return result
     }
 
     override fun toString(): String =
         "BufferPolicy(readyDuration=$readyDuration, readyPackets=$readyPackets, " +
             "softTarget=$softTarget, totalBytes=$totalBytes, totalDuration=$totalDuration, " +
-            "videoFrameQueue=$videoFrameQueue, stallTimeout=$stallTimeout, liveDelay=$liveDelay)"
+            "videoFrameQueue=$videoFrameQueue, stallTimeout=$stallTimeout, liveDelay=$liveDelay, " +
+            "decoderTimeout=$decoderTimeout)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -802,6 +817,7 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
         videoFrameQueue: Int = this.videoFrameQueue,
         stallTimeout: Duration = this.stallTimeout,
         liveDelay: Duration? = this.liveDelay,
+        decoderTimeout: Duration = this.decoderTimeout,
     ): BufferPolicy = BufferPolicy(
         readyDuration = readyDuration,
         readyPackets = readyPackets,
@@ -811,6 +827,7 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
         videoFrameQueue = videoFrameQueue,
         stallTimeout = stallTimeout,
         liveDelay = liveDelay,
+        decoderTimeout = decoderTimeout,
     )
 
     /** The copy from before [liveDelay], kept for compiled callers. */

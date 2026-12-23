@@ -1030,6 +1030,7 @@ private fun encodeBuffer(value: BufferPolicy): JsAny = record {
     put("videoFrameQueue", value.videoFrameQueue)
     put("stallTimeout", value.stallTimeout)
     put("liveDelay", value.liveDelay)
+    put("decoderTimeout", value.decoderTimeout)
 }
 
 private fun encodeAudioConfig(value: AudioConfig): JsAny = record {
@@ -2233,6 +2234,7 @@ private fun decodeBuffer(o: JsAny): BufferPolicy {
         videoFrameQueue = o.int("videoFrameQueue") ?: default.videoFrameQueue,
         stallTimeout = o.micros("stallTimeout") ?: default.stallTimeout,
         liveDelay = o.micros("liveDelay"),
+        decoderTimeout = o.micros("decoderTimeout") ?: default.decoderTimeout,
     )
 }
 

@@ -984,6 +984,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- On native Windows, a recording and a local subtitle file work in a folder whose name has a letter
+  outside ASCII, such as é (#1307).
 - The subtitle menus of the two built-in control sets know the second subtitle track. They mark it,
   they switch it off when it is picked again, and Off ends both. A pick of that track did nothing
   before (#1385).

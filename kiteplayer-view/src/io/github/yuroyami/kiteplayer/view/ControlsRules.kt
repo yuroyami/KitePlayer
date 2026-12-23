@@ -1,4 +1,4 @@
-@file:OptIn(KitePlayerInternalApi::class)
+@file:OptIn(KitePlayerInternalApi::class, ExperimentalObjCRefinement::class)
 
 package io.github.yuroyami.kiteplayer.view
 
@@ -13,9 +13,11 @@ import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
+import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.math.abs
 import kotlin.math.cbrt
 import kotlin.math.roundToInt
+import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -28,6 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** What a seek bar stands for: a whole item, or the window of a live stream (#1371). */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public class SeekSpan(public val start: Duration, public val end: Duration, public val live: Boolean) {
     public val length: Duration get() = end - start
 
@@ -40,6 +43,7 @@ public class SeekSpan(public val start: Duration, public val end: Duration, publ
 
 /** The span of the seek bar, or null when there is nothing to place a position against. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun seekSpanOf(player: PlayerSnapshot, progress: Progress): SeekSpan? {
     player.duration?.takeIf { it > Duration.ZERO }?.let { return SeekSpan(Duration.ZERO, it, live = false) }
     return progress.liveWindow?.takeIf { it.edge > it.start }?.let { SeekSpan(it.start, it.edge, live = true) }
@@ -47,6 +51,7 @@ public fun seekSpanOf(player: PlayerSnapshot, progress: Progress): SeekSpan? {
 
 /** How far the picture is behind the live edge, or null when the item is no live stream with a window. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun behindLiveOf(player: PlayerSnapshot, progress: Progress): Duration? {
     val span = seekSpanOf(player, progress)?.takeIf { it.live } ?: return null
     return (span.end - progress.position).coerceAtLeast(Duration.ZERO)
@@ -57,6 +62,7 @@ public fun behindLiveOf(player: PlayerSnapshot, progress: Progress): Duration? {
  * itself and the edge, and the newest one is listed only once it is whole.
  */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun countsAsLive(behind: Duration): Boolean = behind < LiveSlack
 
 private val LiveSlack: Duration = 30.seconds
@@ -67,6 +73,7 @@ private val LiveSlack: Duration = 30.seconds
  * [seekToLive]. [changed] hears each new target, and null when the scrub ends.
  */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public class SeekScrub(
     private val snapshot: () -> PlayerSnapshot,
     private val progress: () -> Progress,
@@ -175,6 +182,7 @@ public class SeekScrub(
 
 /** How much of the span a drag across the whole picture stands for: all of it, or ten minutes of a longer one. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun pictureScrubShare(span: SeekSpan): Float = (minOf(PictureScrubSpan, span.length) / span.length).toFloat()
 
 /** The most of an item a drag across the whole picture stands for. */
@@ -182,6 +190,7 @@ private val PictureScrubSpan: Duration = 10.minutes
 
 /** What a finger on the picture that moved from where it went down is doing (#1373). */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public enum class PictureDrag {
     /** It has not moved far enough to say. */
     Undecided,
@@ -195,6 +204,7 @@ public enum class PictureDrag {
 
 /** Whether a finger that moved [dx] and [dy] scrubs, given the platform's [slop] in the same unit. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun pictureDrag(dx: Float, dy: Float, slop: Float): PictureDrag = when {
     dx * dx + dy * dy <= slop * slop -> PictureDrag.Undecided
     abs(dx) > abs(dy) -> PictureDrag.Scrubs
@@ -203,6 +213,7 @@ public fun pictureDrag(dx: Float, dy: Float, slop: Float): PictureDrag = when {
 
 /** True when the queue has an item one step in [direction], counting a queue that repeats as round. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun queueStep(player: PlayerSnapshot, direction: Int): Boolean {
     if (player.queue.size < 2 || player.queueIndex < 0) return false
     if (player.loop == LoopMode.All) return true
@@ -218,6 +229,7 @@ public fun queueStep(player: PlayerSnapshot, direction: Int): Boolean {
  * with the byte cache off, this is one range from the position to as far as the demuxer has read.
  */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun bufferedFractions(progress: Progress, span: SeekSpan?): List<ClosedFloatingPointRange<Float>> {
     if (span == null) return emptyList()
     val ranges = progress.bufferedRanges.ifEmpty {
@@ -228,14 +240,17 @@ public fun bufferedFractions(progress: Progress, span: SeekSpan?): List<ClosedFl
 
 /** The slider value for a player [volume]: its cube root, so the slider follows hearing. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun volumeLevelOf(volume: Float): Float = cbrt(volume.coerceIn(0f, 1f))
 
 /** The player volume for a slider [level]: its cube. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun volumeOf(level: Float): Float = level.coerceIn(0f, 1f).let { it * it * it }
 
 /** The commands that the entries of a menu give. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public sealed interface MenuChoice {
     public class Track(public val kind: TrackKind, public val id: TrackId?) : MenuChoice
     public class Variant(public val index: Int?) : MenuChoice
@@ -244,10 +259,12 @@ public sealed interface MenuChoice {
 
 /** One entry of a menu. [key] stays the same for the same track, quality or speed while the list around it changes. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public class MenuEntry(public val key: String, public val label: String, public val selected: Boolean, public val choice: MenuChoice)
 
 /** The tracks of [kind], subtitles after an off entry. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun trackEntries(player: PlayerSnapshot, kind: TrackKind, words: PlayerControlsStrings): List<MenuEntry> {
     val selected = player.tracks.selected(kind)
     val tracks = player.tracks.all.filter { it.kind == kind }
@@ -261,6 +278,7 @@ public fun trackEntries(player: PlayerSnapshot, kind: TrackKind, words: PlayerCo
 
 /** The qualities, the best first, after an automatic entry. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun qualityEntries(player: PlayerSnapshot, words: PlayerControlsStrings): List<MenuEntry> {
     val variants = player.tracks.variants
     if (variants.isEmpty()) return emptyList()
@@ -276,6 +294,7 @@ public fun qualityEntries(player: PlayerSnapshot, words: PlayerControlsStrings):
 
 /** The speeds of [speeds] that a player takes. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun speedEntries(player: PlayerSnapshot, speeds: List<Double>, words: PlayerControlsStrings): List<MenuEntry> =
     speeds.filter { it >= KitePlayer.SPEED_MIN && it <= KitePlayer.SPEED_MAX }.map { speed ->
         MenuEntry("speed:$speed", words.speedName(speed), abs(speed - player.speed) < SPEED_MATCH, MenuChoice.Speed(speed))
@@ -283,6 +302,7 @@ public fun speedEntries(player: PlayerSnapshot, speeds: List<Double>, words: Pla
 
 /** The speeds the speed menu offers. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public val DefaultControlsSpeeds: List<Double> = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 
 /** Close enough to call a speed the one that plays: a speed set from text can carry rounding. */
@@ -337,14 +357,17 @@ private fun codecFamily(codecs: String?): String? {
 
 /** True when a play button offers play: the player was not asked to play, or its item failed. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun showsPlay(player: PlayerSnapshot): Boolean = !player.playRequested || player.status == PlaybackStatus.Failed
 
 /** The buttons beside the transport, in the order a row shows them. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public enum class SideButton { Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen }
 
 /** What [placeSideButtons] answers: the buttons with a place of their own, and those one more menu holds. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public class SideButtons(public val shown: List<SideButton>, public val inMore: List<SideButton>)
 
 /**
@@ -353,6 +376,7 @@ public class SideButtons(public val shown: List<SideButton>, public val inMore: 
  * full screen, then the subtitles (#1497).
  */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun placeSideButtons(wanted: Collection<SideButton>, room: Float, size: Float): SideButtons {
     // A little over, so a width that is exactly enough does not lose a button to rounding.
     val places = ((room + 0.5f) / size).toInt()
@@ -369,13 +393,16 @@ private val SideButtonRank = listOf(
 
 /** What a key of a keyboard, a remote or a headset asks of the controls wherever the focus is (#1377). */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public enum class ControlsCommand { TogglePlay, Play, Pause, Next, Previous, Forward, Back }
 
 /** Whether the controls say that the player works on something, or that it failed (#1375). */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun isWaiting(player: PlayerSnapshot): Boolean =
     player.status == PlaybackStatus.Opening || player.status == PlaybackStatus.Buffering
 
 /** How long a wait lasts before the controls show it, so a short one flashes nothing. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public val LoadingDelay: Duration = 500.milliseconds

@@ -18801,12 +18801,6 @@ internal class PlaybackCore(
         val playback: VideoPlayback?,
     )
 
-    /**
-     * Everything one opened media item owns.
-     *
-     * Held as one object so teardown is one place, and so the workers get a single reference rather than
-     * a handful of fields that could be swapped underneath them.
-     */
     /** The damaged packets of one lane, over every decoder the lane had (#1335). Actor only. */
     private class DamageCount {
         private var before = 0L
@@ -18824,6 +18818,12 @@ internal class PlaybackCore(
         }
     }
 
+    /**
+     * Everything one opened media item owns.
+     *
+     * Held as one object so teardown is one place, and so the workers get a single reference rather than
+     * a handful of fields that could be swapped underneath them.
+     */
     private class OpenSession(
         val token: Long,
         val backendSession: BackendSession,

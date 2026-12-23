@@ -831,10 +831,10 @@ private fun MutableMap<String, String>.putDemux(prefix: String, demux: DemuxPoli
     if (!demux.orderedEditions) put("${prefix}orderedEditions", "false")
 }
 
-/** Reads what [putDemux] wrote. A missing key is the default for its field. */
 /** What the keys of the queue's items start with, before the item's number. */
 private const val QUEUE_PREFIX: String = "queue."
 
+/** Reads what [putDemux] wrote. A missing key is the default for its field. */
 private fun demuxFrom(properties: Map<String, String>, prefix: String): DemuxPolicy {
     fun need(key: String): String = requireNotNull(properties[prefix + key]) { "memento is missing $prefix$key" }
     val probe = when (val name = properties["${prefix}probe"]) {

@@ -1,4 +1,9 @@
+@file:OptIn(ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.internal
+
+import kotlin.experimental.ExperimentalObjCRefinement
+import kotlin.native.HiddenFromObjC
 
 /**
  * A language tag reduced to what track selection compares (#435).
@@ -219,4 +224,5 @@ internal class LanguagePreferences(tags: List<String>) {
  * `zho-Hant`, or null when it names no language. For the name of a track in a menu (#1376).
  */
 @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+@HiddenFromObjC
 public fun menuLanguageTag(tag: String?): String? = LanguageTag.parse(tag)?.toString()

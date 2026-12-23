@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.spi
 
 import io.github.yuroyami.kiteplayer.Chapter
@@ -10,6 +12,8 @@ import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoProjection
 import io.github.yuroyami.kiteplayer.VideoSize
+import kotlin.experimental.ExperimentalObjCRefinement
+import kotlin.native.HiddenFromObjC
 
 /**
  * Opens media and produces a packet cursor over it.
@@ -1095,6 +1099,7 @@ public interface PlayerThumbnails {
 
 /** The kind of image [bytes] are, read from their first bytes, else guessed from [uri]. */
 @KitePlayerInternalApi
+@HiddenFromObjC
 public fun thumbnailMimeType(uri: String, bytes: ByteArray): String? {
     fun at(index: Int) = bytes.getOrNull(index)?.toInt()?.and(0xFF)
     return when {

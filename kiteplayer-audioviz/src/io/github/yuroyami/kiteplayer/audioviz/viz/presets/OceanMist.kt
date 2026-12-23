@@ -298,6 +298,7 @@ internal class OceanMist : Layered(
         now[LIFT] = lift
         now[LOBE] = lobe
         now[DROP] = dropCrest
+        now[TURNED] = chop
         rows.push(now, step.toDouble())
         heard += step
         placeAnchor()
@@ -587,14 +588,15 @@ internal class OceanMist : Layered(
             val second = cross * CROSS_SHARE
             val row = count * MAX_POINTS
             val birthF = (birth % 1000.0).toFloat()
+            val turned = if (rowBuffer[TURNED] < 0f) -1f else 1f
             for (index in 0 until points) {
                 val u = xs[index] / w
-                val across = if (chop < 0f) 1f - u else u
-                var at = repeats * (across + shift - 0.5f) + 0.5f + phase
+                // The stored samples are already mirrored under a turned chop, so only the carrier turns here.
+                var at = repeats * (u + shift - 0.5f) + 0.5f + phase
                 at -= floor(at)
                 val left = periodic(rowBuffer, LEFT, at)
                 val value = if (mix == 0f) left else left + (periodic(rowBuffer, RIGHT, at) - left) * mix
-                val wave = repeats * (across - 0.5f)
+                val wave = repeats * (u - 0.5f) * turned
                 val carrier = CARRIER * (0.6f * sin(TAU * (1.1f * wave + 0.23f * birthF)) +
                     0.4f * sin(TAU * (2.3f * wave - 0.17f * birthF + 0.4f)) +
                     second * sin(TAU * (2.3f * crossSign * wave - 0.19f * birthF + 0.15f)))
@@ -988,7 +990,10 @@ internal class OceanMist : Layered(
         const val LIFT = HELD_FROM
         const val LOBE = LIFT + 1
         const val DROP = LOBE + 1
-        const val CHANNELS = DROP + 1
+
+        /** Which way the chop ran when the row was written, 1 or -1: the carrier wave keeps it (#1468). */
+        const val TURNED = DROP + 1
+        const val CHANNELS = TURNED + 1
 
         // The lines.
         const val MAX_LINES = 240

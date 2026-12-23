@@ -245,6 +245,9 @@ public class KitePlayerJava(
     /** `KitePlayer.startRecording`. */
     public fun startRecordingAsync(path: String): CompletableFuture<Void?> = launchCall { player.startRecording(path) }
 
+    /** `KitePlayer.startRecording`, into a sink. */
+    public fun startRecordingAsync(sink: RecordingSink): CompletableFuture<Void?> = launchCall { player.startRecording(sink) }
+
     /** `KitePlayer.stopRecording`. */
     public fun stopRecordingAsync(): CompletableFuture<Void?> = launchCall { player.stopRecording() }
 

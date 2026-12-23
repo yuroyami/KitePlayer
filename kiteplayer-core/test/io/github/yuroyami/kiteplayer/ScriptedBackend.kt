@@ -1159,6 +1159,12 @@ internal class ScriptedRecordingSource(private val inner: ScriptedSource) :
         recordingPath = path
     }
 
+    override fun startRecording(sink: io.github.yuroyami.kiteplayer.RecordingSink) {
+        check(recordingPath == null) { "a recording to $recordingPath already runs" }
+        calls += "start sink ${sink.name}"
+        recordingPath = sink.name
+    }
+
     /** Runs inside every stop that ends a recording, before it does: a file whose trailer is slow to write. */
     var finishing: (() -> Unit)? = null
 

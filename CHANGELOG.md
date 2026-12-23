@@ -491,6 +491,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A still picture is shown for five seconds of playing, so a pause no longer uses its time up. A PNG
+  or JPEG file is shown that long too, where it was gone after 0.04 s, and the sound of a song with
+  a cover can no longer be turned off, as in a song without one (#1227).
 - `selectProgram(null)` cancels a programme change that still waits (#1242). The last call wins now,
   as for a variant and an edition.
 - A marker or a timed event at the start of an item fires after a gapless move and on each turn of a

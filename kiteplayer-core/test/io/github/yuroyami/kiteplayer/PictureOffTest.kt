@@ -143,4 +143,37 @@ class PictureOffTest {
         harness.close()
         assertEquals(0, harness.ledger.liveCount)
     }
+
+    /** The five seconds of a picture alone count only while the player plays (#1227). */
+    @Test
+    fun aStillPictureThatWaitedPausedStillGetsItsTime() = runTest {
+        val cover = MediaScript(hasAudio = false, videoIsCoverArt = true, durationUs = 40_000)
+        val harness = CoreHarness(this, script = cover)
+        harness.openWithRenderer()
+        harness.run(10.seconds)
+        harness.core.play()
+        harness.run(3.seconds)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        harness.core.pause()
+        harness.run(10.seconds)
+        harness.core.play()
+        harness.run(1.seconds)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status, "the pause counted")
+        harness.run(2.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+        harness.close()
+    }
+
+    /** A cover carries no time, so the sound beside it cannot go, as in a song without one (#1227). */
+    @Test
+    fun theSoundOfASongWithACoverCannotBeTurnedOff() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000, videoIsCoverArt = true))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1.seconds)
+        assertFailsWith<UnsupportedOperationException> { harness.core.selectTrack(TrackKind.Audio, null) }
+        harness.run(7.seconds)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        harness.close()
+    }
 }

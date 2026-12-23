@@ -7,8 +7,9 @@ public final class io/github/yuroyami/kiteplayer/network/Aes128Cbc {
 }
 
 public final class io/github/yuroyami/kiteplayer/network/DatedPlaylist {
-	public fun <init> (Ljava/util/List;ZLjava/util/List;)V
-	public synthetic fun <init> (Ljava/util/List;ZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/List;ZLjava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;ZLjava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDateRangeAttributes ()Ljava/util/List;
 	public final fun getDateRanges ()Ljava/util/List;
 	public final fun getEnded ()Z
 	public final fun getSegments ()Ljava/util/List;
@@ -113,6 +114,10 @@ public final class io/github/yuroyami/kiteplayer/network/HlsSegmentRest {
 	public final fun getOffset ()J
 	public final fun getParts ()Ljava/util/List;
 	public final fun getSegment ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsTimedEventsKt {
+	public static final synthetic fun hlsDateRange (Ljava/util/Map;)Lio/github/yuroyami/kiteplayer/HlsDateRange;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsTtml {

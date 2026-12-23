@@ -281,6 +281,28 @@ class HlsPlaylistsTest {
         assertNull(readDatedPlaylist("segment-0.ts\n", liveBase))
     }
 
+    /** Every tag with one ID describes one range, and only one of them needs the start (#1201). */
+    @Test
+    fun theTagsOfOneDateRangeArePutTogether() {
+        fun range(vararg tags: String) = assertNotNull(
+            readDatedPlaylist("#EXTM3U\n" + tags.joinToString("") { "#EXT-X-DATERANGE:$it\n" } + "#EXTINF:2,\na.ts\n", liveBase),
+        ).dateRanges.single()
+        val splice = range(
+            "ID=\"splice-1\",START-DATE=\"2026-10-07T21:34:01Z\",PLANNED-DURATION=60,SCTE35-OUT=0xFC01",
+            "ID=\"splice-1\",DURATION=12.5,SCTE35-IN=0xFC02",
+        )
+        assertEquals(12_500_000L, splice.duration?.inWholeMicroseconds)
+        assertEquals("0xFC01", splice.attributes["SCTE35-OUT"])
+        assertEquals("0xFC02", splice.attributes["SCTE35-IN"])
+        val advert = range(
+            "ID=\"ad\",CLASS=\"com.apple.hls.interstitial\",START-DATE=\"2026-10-07T21:34:01Z\",X-ASSET-URI=\"ad.m3u8\"",
+            "ID=\"ad\",START-DATE=\"2026-10-07T21:34:01Z\",DURATION=30",
+        )
+        assertEquals("com.apple.hls.interstitial", advert.className)
+        assertEquals("ad.m3u8", advert.attributes["X-ASSET-URI"])
+        assertEquals(30L, advert.duration?.inWholeSeconds)
+    }
+
     @Test
     fun theDateRangesOfAPlaylistAreReadWithEveryAttribute() {
         val text = playlist(0, 2, mapOf(0L to "2026-10-07T21:34:00Z")).replace(
@@ -292,7 +314,7 @@ class HlsPlaylistsTest {
                 "#EXT-X-DATERANGE:START-DATE=\"2026-10-07T21:34:02Z\"\n",
         )
         val ranges = assertNotNull(readDatedPlaylist(text, liveBase)).dateRanges
-        assertEquals(listOf("ad-1", "next"), ranges.map { it.id }, "a range needs an ID and a START-DATE")
+        assertEquals(listOf("ad-1", "next"), ranges.map { it.id }, "a range needs an ID, and a START-DATE in one of its tags")
         val (ad, next) = ranges
         assertEquals("com.example.ad", ad.className)
         assertEquals((origin + 1_000_000) / 1_000, ad.startDateMillis)

@@ -1091,6 +1091,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - TTML files that count time in frames, as Final Cut Pro and Compressor write them
   (`ttp:timeBase="smpte"`), no longer drift 3.6 seconds an hour at 23.976 frames a second. Dropped
   frames and a frame rate multiplier written with a colon are read too (#1358).
+- An ad break of a live HLS stream that two `EXT-X-DATERANGE` tags describe keeps what each one
+  says. The second tag, which gives the real length and the end, was lost or replaced the first
+  (#1201).
 - A pause or a slow network leaves no hole in a low-latency HLS stream. A segment that the player
   knew by its first parts, and that the server then listed whole, now plays to its end (#1196).
 - A low-latency HLS stream goes on reading its parts early after its server refused one that it had

@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.network.DatedPlaylist
 import io.github.yuroyami.kiteplayer.network.InbandEventSource
+import io.github.yuroyami.kiteplayer.network.hlsDateRange
 import io.github.yuroyami.kiteplayer.network.readDatedPlaylist
 import io.github.yuroyami.kiteplayer.DashEvent
 import io.github.yuroyami.kiteplayer.HlsDateRange
@@ -51,8 +52,12 @@ internal class HlsTimeOfDay {
     /** The anchored playlist as it was last read, for the span it lists. */
     private var latest: DatedPlaylist? = null
 
-    /** Every date range read from any playlist, by its `ID`, as it was last read (#702). */
-    private val dateRanges = LinkedHashMap<String, HlsDateRange>()
+    /**
+     * The attributes of every date range read from any playlist, by its `ID` (#702). A later tag, or
+     * a later playlist, adds to what is known: the tag that ends a break often states only the end,
+     * and the one that started it may have left the playlist by then (#1201).
+     */
+    private val dateRanges = LinkedHashMap<String, Map<String, String>>()
 
     /** The events [newEvents] handed out, by what makes them one event, as they were handed out. */
     private val handedOut = HashMap<Any, TimedEvent>()
@@ -74,9 +79,9 @@ internal class HlsTimeOfDay {
         val playlist = readDatedPlaylist(text, base) ?: return
         if (playlist.segments.none { it.dateMicros != null || it.events.isNotEmpty() || it.planMicros != null }) return
         synchronized(lock) {
-            for (range in playlist.dateRanges) {
-                dateRanges.remove(range.id)
-                dateRanges[range.id] = range
+            for (attributes in playlist.dateRangeAttributes) {
+                val id = attributes["ID"] ?: continue
+                dateRanges[id] = dateRanges.remove(id).orEmpty() + attributes
                 // A live stream's ranges go with the oldest first, as its segments do.
                 if (dateRanges.size > MAX_DATE_RANGES) dateRanges.remove(dateRanges.keys.first())
             }
@@ -153,7 +158,8 @@ internal class HlsTimeOfDay {
                 handOut(identityOf(at), at)
             }
         }
-        for (range in dateRanges.values) {
+        for (attributes in dateRanges.values) {
+            val range = hlsDateRange(attributes) ?: continue
             val position = placeDate(range.startDateMillis * 1_000L) ?: continue
             handOut(identityOf(range), range.copy(position = position.microseconds))
         }

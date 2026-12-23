@@ -598,7 +598,8 @@ public class DatedSegment(
 
 /**
  * A media playlist's segments, whether it has ended, as `EXT-X-ENDLIST` says, and its
- * `EXT-X-DATERANGE` tags (#702), each at position zero until the stream's timeline places it.
+ * date ranges (#702), each at position zero until the stream's timeline places it. A range is every
+ * `EXT-X-DATERANGE` tag of one `ID`, put together (#1201).
  *
  * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
@@ -608,6 +609,11 @@ public class DatedPlaylist(
     public val segments: List<DatedSegment>,
     public val ended: Boolean,
     public val dateRanges: List<io.github.yuroyami.kiteplayer.HlsDateRange> = emptyList(),
+    /**
+     * The attributes of each `ID` that `EXT-X-DATERANGE` tags name, one with no `START-DATE` among
+     * them, because the tag that starts a range may have left a live playlist already (#1201).
+     */
+    public val dateRangeAttributes: List<Map<String, String>> = emptyList(),
 )
 
 /**
@@ -628,7 +634,7 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
     var discontinuity = false
     var ended = false
     val segments = ArrayList<DatedSegment>()
-    val dateRanges = ArrayList<io.github.yuroyami.kiteplayer.HlsDateRange>()
+    val dateRanges = LinkedHashMap<String, Map<String, String>>()
     var events: MutableList<io.github.yuroyami.kiteplayer.TimedEvent>? = null
     var planMicros: Long? = null
     for (raw in text.lineSequence()) {
@@ -647,7 +653,10 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
             line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> ownDate = parseProgramDateTimeMicros(line.substringAfter(':'))
             line == "#EXT-X-DISCONTINUITY" -> discontinuity = true
             line == "#EXT-X-ENDLIST" -> ended = true
-            line.startsWith("#EXT-X-DATERANGE:") -> parseHlsDateRange(line.substringAfter(':'), base)?.let(dateRanges::add)
+            line.startsWith("#EXT-X-DATERANGE:") -> {
+                val attributes = dateRangeAttributes(line.substringAfter(':'), base)
+                attributes["ID"]?.let { id -> dateRanges[id] = dateRanges[id].orEmpty() + attributes }
+            }
             line.startsWith(STAND_IN_PLAN_TIME_TAG) -> planMicros = line.substringAfter(':').trim().toLongOrNull()
             line.startsWith(STAND_IN_EVENT_TAG) -> readStandInEvent(line)?.let { (offset, event) ->
                 val list = events ?: ArrayList<io.github.yuroyami.kiteplayer.TimedEvent>().also { events = it }
@@ -668,7 +677,8 @@ public fun readDatedPlaylist(text: String, base: String): DatedPlaylist? {
             }
         }
     }
-    return if (started) DatedPlaylist(segments, ended, dateRanges) else null
+    if (!started) return null
+    return DatedPlaylist(segments, ended, dateRanges.values.mapNotNull(::hlsDateRange), dateRanges.values.toList())
 }
 
 /**

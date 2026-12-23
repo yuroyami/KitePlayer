@@ -211,4 +211,37 @@ class SleepTimerTest {
         assertNull(harness.core.snapshots.value.sleepTimer, "a refused timer was armed anyway")
         harness.close()
     }
+
+    /** A position is sought back out of a fade, so the level has to come back too (#1237). */
+    @Test
+    fun `a seek back out of the fade restores the level`() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000, audioChannelMarkers = listOf(0.5f, 0.5f)))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(200.milliseconds)
+        harness.core.post(CoreCommand.SetSleepTimer(SleepTimer.At(10.seconds), 4.seconds, CompletableDeferred()))
+        harness.run(8.seconds)
+        harness.core.seek(Pts(0), SeekMode.Precise)
+        harness.run(1.seconds)
+        harness.sink.clearChannelPeaks()
+        harness.run(2.seconds)
+        // The scripted sound halves with the seek's new generation, so 0.25 is its full level here.
+        assertTrue(harness.sink.channelPeak(0) > 0.24f, "the sound stayed at ${harness.sink.channelPeak(0)}")
+        harness.close()
+    }
+
+    @Test
+    fun `a gapless move out of the fade restores the level`() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 6_000_000, hasVideo = false, audioChannelMarkers = listOf(0.5f, 0.5f)))
+        harness.core.openQueue(listOf(MediaItem("scripted://first"), MediaItem("scripted://second")), 0)
+        harness.core.play()
+        // The first item ends at 6 s, inside the fade of a timer at 7 s, and the second one starts at 0.
+        harness.core.post(CoreCommand.SetSleepTimer(SleepTimer.At(7.seconds), 3.seconds, CompletableDeferred()))
+        harness.run(7.seconds)
+        assertEquals(1, harness.core.snapshots.value.queueIndex)
+        harness.sink.clearChannelPeaks()
+        harness.run(2.seconds)
+        assertTrue(harness.sink.channelPeak(0) > 0.45f, "the sound stayed at ${harness.sink.channelPeak(0)}")
+        harness.close()
+    }
 }

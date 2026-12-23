@@ -1355,8 +1355,7 @@ public class AudioPlayback(
     /** Sets the engine's own fade multiplier. 1 is no fade. Rides the ring's ramp, so it never clicks. */
     internal fun setFadeLevel(level: Float) {
         require(level.isFinite() && level in 0f..1f) { "a fade level must be between 0 and 1, was $level" }
-        fadeLevel.value = level
-        pushGain()
+        if (fadeLevel.getAndSet(level) != level) pushGain()
     }
 
     /**

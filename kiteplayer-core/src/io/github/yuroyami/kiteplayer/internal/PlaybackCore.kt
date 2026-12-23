@@ -8057,6 +8057,30 @@ internal class PlaybackCore(
         val timeline: EditionTimeline? = null,
     )
 
+    /**
+     * Joins a live stream that cannot seek again at its live edge, in software, when its hardware
+     * decoder died and [failure] says so (#1210). [videoRecoveryFor] goes back to a position, which
+     * such a stream has no way to do. The same policy and the same single attempt decide.
+     */
+    private fun joinLiveInSoftware(active: OpenSession, failure: Throwable): Boolean {
+        val died = failure as? VideoDecoderRuntimeFailure ?: return false
+        val hardware = active.videoDecoder?.hardware ?: return false
+        if (hardware == HwdecStatus.Software || config.hardwareDecode != HwdecPolicy.Auto || videoRecoveryAttempted) return false
+        if (active.source.seekable || !(active.source.realTime || liveWindowOf(active.source) != null)) return false
+        videoRecoveryAttempted = true
+        forceBackendSoftwareForMedia = true
+        warn(
+            PlaybackWarning.HardwareDecodeUnavailable(
+                active.videoStream?.codec ?: "video",
+                "hardware video ${died.operation} failed${causeDetail(died.cause ?: died)}; joining the live stream again in software",
+            ),
+        )
+        if (status == PlaybackStatus.Playing) setStatus(PlaybackStatus.Buffering)
+        pendingRejoin = true
+        wakeIn(Duration.ZERO)
+        return true
+    }
+
     private data class VideoRecoveryResult(
         val session: OpenSession,
         val landedAt: Pts,

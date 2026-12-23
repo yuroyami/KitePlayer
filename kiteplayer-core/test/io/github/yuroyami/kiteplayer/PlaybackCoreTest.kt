@@ -2246,4 +2246,25 @@ private fun rendererDecoderFailingOnFirstFlush(
             delegate.flush(newGeneration)
         }
     }
+
+    /** A live stream has no position to go back to, so it is joined again at its edge in software (#1210). */
+    @Test
+    fun aLiveStreamWhoseHardwareDecoderDiesIsJoinedAgainInSoftware() = runTest {
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(durationUs = 120_000_000, live = true, seekable = false),
+            faults = FaultPlan().apply { videoDecodeFailsAfterFrames = 12 },
+            config = PlayerConfig(hardwareDecode = HwdecPolicy.Auto),
+        )
+        harness.backend.videoDecoderStatus.value = HwdecStatus.HardwareWithDownload(HwdecKind.VideoToolbox)
+        val warnings = mutableListOf<PlaybackWarning>()
+        backgroundScope.launch { harness.core.events.collect { if (it is PlayerEvent.Warning) warnings += it.warning } }
+        harness.openWithRenderer("live")
+        harness.core.play()
+        harness.run(4.seconds)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        assertEquals(HwdecStatus.Software, harness.core.stats.value.hardwareDecode)
+        assertTrue(warnings.any { it is PlaybackWarning.HardwareDecodeUnavailable }, "the warnings were $warnings")
+        harness.close()
+    }
 }

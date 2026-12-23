@@ -112,6 +112,10 @@ plugins:
 
 
 # The JVM tests run in the module folder. They read the clips of scripts/testmedia.sh from here.
+test-settings@android:
+  # JUnit 4: the Java test of the session uses org.junit.Assert.
+  junit: junit-4
+
 test-settings@jvm:
   # JUnit 4: some suites use org.junit.Assume and JUnit 4 rules.
   junit: junit-4

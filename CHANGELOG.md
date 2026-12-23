@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- A SubViewer 1 file shows its subtitles, which the player took for lyrics with no words, and a
+  lyrics line keeps its translation below it and not above (#1360).
 - A WebVTT cue whose first line is a space shows its text, a `STYLE` block goes on past such a line,
   and a file whose line ends are `\r\r\n` keeps its cues (#1486).
 - CEA-708 captions stay inside the safe title area and off the edges of the picture, and stand where

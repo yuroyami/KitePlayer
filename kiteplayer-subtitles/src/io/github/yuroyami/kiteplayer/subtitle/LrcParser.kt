@@ -79,7 +79,8 @@ public object LrcParser {
                 stamped += (stamp - offsetMillis * 1_000L).coerceAtLeast(0L) to words
             }
         }
-        // Stable, so lines that share a time keep the file's order, the first at the bottom.
+        // Stable, so lines that share a time keep the file's order. They stack in it too, the first at
+        // the top: an original line and then its translation (#1360).
         val ordered = stamped.sortedBy { it.first }
         val cues = ArrayList<SubtitleCue.Text>(ordered.size)
         var next = 0
@@ -93,7 +94,7 @@ public object LrcParser {
                 lengthMicros != null && lengthMicros > start -> lengthMicros
                 else -> start + LAST_LINE_MICROS
             }
-            cues += SubtitleCue.Text(start, end, listOf(StyledSpan(words)))
+            cues += SubtitleCue.Text(start, end, listOf(StyledSpan(words)), IN_FILE_ORDER)
         }
         return cues
     }
@@ -177,6 +178,8 @@ public object LrcParser {
         }
         return out.toString()
     }
+
+    private val IN_FILE_ORDER = CueLayout(stacking = CueStacking.LastAtBottom)
 
     private val LINE_BREAK = Regex("\r\n|\n|\r")
 

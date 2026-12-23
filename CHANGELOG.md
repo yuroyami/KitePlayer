@@ -974,6 +974,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- One property that the player cannot show, such as `text-shadow`, no longer turns off a whole
+  WebVTT `::cue` rule, and all CSS colour names are read (#1487).
 - CEA-708 captions clear old text after a lost packet, keep a caption's colours when its window is
   defined again, and show Korean characters (#1357).
 - A MicroDVD file whose first line names its frame rate in another form, such as `{1}{1}23.976 fps`

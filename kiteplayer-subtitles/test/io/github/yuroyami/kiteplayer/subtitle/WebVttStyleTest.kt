@@ -80,19 +80,38 @@ class WebVttStyleTest {
     }
 
     @Test
-    fun aRuleWithAnythingItCannotCarryIsIgnoredWhole() {
+    fun aRuleWhoseSelectorItCannotReadIsIgnoredWhole() {
         val style = """
-            ::cue(.shadow) { color: red; text-shadow: 1px 1px black }
             ::cue(.past), ::cue(:past) { color: red }
-            ::cue(.odd) { color: notacolour }
-            ::cue(.px) { color: red; font-size: 16px }
             @media (min-width: 100px) { ::cue(.media) { color: red } }
             /* ::cue(.comment) { color: red } */
             ::cue(.ok) { color: red }
         """.trimIndent()
-        val spans = spans(file(style, "<c.shadow>s</c><c.past>p</c><c.odd>o</c><c.px>x</c><c.media>m</c><c.comment>c</c><c.ok>k</c>"))
-        for (text in listOf("s", "p", "o", "x", "m", "c")) assertEquals(white, colourOf(spans, text), "the rule for $text applied")
+        val spans = spans(file(style, "<c.past>p</c><c.media>m</c><c.comment>c</c><c.ok>k</c>"))
+        for (text in listOf("p", "m", "c")) assertEquals(white, colourOf(spans, text), "the rule for $text applied")
         assertEquals(red, colourOf(spans, "k"))
+    }
+
+    /** CSS drops a declaration that it cannot read and keeps the rest of the rule (#1487). */
+    @Test
+    fun aDeclarationItCannotCarryIsDroppedAlone() {
+        for (other in listOf(
+            "text-shadow: 1px 1px black", "opacity: 0.5", "line-height: 2", "white-space: pre", "font: 12px serif",
+            "outline: 1px solid", "background-image: url(\"a;b.png\")", "font-size: 16px", "font-size: 5vh",
+            "color: notacolour", "font-weight: heavy", "nonsense",
+        )) {
+            for (rule in listOf("color: red; $other", "$other; color: red")) {
+                assertEquals(red, colourOf(spans(file("::cue(.a) { $rule }", "<c.a>x</c>")), "x"), rule)
+            }
+        }
+        assertEquals(1f, spans(file("::cue { font-size: 16px }", "x")).single().style.relativeSize)
+    }
+
+    @Test
+    fun everyCssColourNameIsRead() {
+        assertEquals(0xFF8B0000.toInt(), VttStyleSheet.cssColor("DarkRed"))
+        assertEquals(0xFF696969.toInt(), VttStyleSheet.cssColor("dimgray"))
+        assertEquals(0xFF663399.toInt(), VttStyleSheet.cssColor("rebeccapurple"))
     }
 
     @Test

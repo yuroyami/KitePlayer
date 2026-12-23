@@ -76,8 +76,9 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   lines, and with `HideStrict` every parenthesis. The setting does not change ASS scripts.
 - WebVTT keeps its colors: the standard's color classes such as `<c.yellow>` and `<c.bg_blue>`,
   and the `::cue` rules of its `STYLE` blocks for color, background, bold, italic, underline, font
-  and relative size, by class, voice and cue identifier. The player ignores a whole rule that asks
-  for anything more. A `SubtitleStyleOverride` still wins over the file's colors.
+  and relative size, by class, voice and cue identifier. The player drops a property that it
+  cannot show, such as `text-shadow`, and keeps the rest of the rule. It ignores a whole rule whose
+  selector it cannot read. A `SubtitleStyleOverride` still wins over the file's colors.
 - The player matches an ASS script's colors to the video through its `YCbCr Matrix` header, which
   keeps a sign that was colored to blend into the picture blending in. A script with no header
   counts as BT.601 at studio range. `None` keeps the script's colors, and so do HDR and RGB video.

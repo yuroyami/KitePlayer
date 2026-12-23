@@ -9,8 +9,8 @@ package io.github.yuroyami.kiteplayer.subtitle
  * - The `WEBVTT` signature line, optionally after a byte order mark, optionally with a trailing
  *   description. A file without it is still read, because files without it exist.
  * - `NOTE` and `REGION` blocks are skipped whole. `STYLE` blocks are read for the `::cue` rules a
- *   cue here can carry, and a rule with anything more is ignored whole, never half applied
- *   (#498).
+ *   cue here can carry (#498). A declaration it cannot carry is dropped alone, and a rule whose
+ *   selector it cannot read is ignored whole (#1487).
  * - The millisecond separator is a full stop and hours are optional, which the shared timestamp
  *   grammar already accepts.
  * - A cue's identifier (the line before its timing line) is kept only for `::cue(#id)` rules.

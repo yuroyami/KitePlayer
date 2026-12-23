@@ -411,9 +411,14 @@ public class AudioPlayback(
         val passing = sink as? io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink
             ?: error("the ${sink::class.simpleName} output cannot pass a compressed stream through")
         val decoded = AudioFormat(encoded.sampleRate, encoded.channels, io.github.yuroyami.kiteplayer.spi.SampleFormat.S16)
-        val encodedRing = io.github.yuroyami.kiteplayer.internal.EncodedRing(decoded, bufferDuration.inWholeMicroseconds * 2)
+        val capacityUs = bufferDuration.inWholeMicroseconds * 2
+        val encodedRing = io.github.yuroyami.kiteplayer.internal.EncodedRing(
+            decoded, capacityUs, if (encoded.encoding == AudioEncoding.DolbyTrueHd) TRUEHD_GROUP else 1,
+        )
         passthroughOpened = passing.openPassthrough(encoded, encodedRing)
-        fullRingWait = FULL_RING_WAIT_MIN
+        // A quarter of the queue, as for samples. The queue takes no unit before one has left, so
+        // asking more often finds nothing new (#1188).
+        fullRingWait = (capacityUs / 4).microseconds.coerceIn(FULL_RING_WAIT_MIN, FULL_RING_WAIT_MAX)
         synchronized(lock) { ring = encodedRing }
         format = decoded
         synchronized(lock) {
@@ -1503,6 +1508,9 @@ public class AudioPlayback(
          * change was heard more than a second late. The device holds its own buffer on top.
          */
         const val DEVICE_BUFFER_MULTIPLE = 2
+
+        /** TrueHD access units in one write, as receivers expect them. */
+        const val TRUEHD_GROUP = 16
 
         /** The shortest wait on a full ring, for a ring so small that a quarter of it is less. */
         val FULL_RING_WAIT_MIN: Duration = 2.milliseconds

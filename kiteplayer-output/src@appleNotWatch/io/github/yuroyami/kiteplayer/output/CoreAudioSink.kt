@@ -765,7 +765,7 @@ public class CoreAudioSink private constructor(
      * How many anchors had to be estimated because CoreAudio said its host time was not valid.
      *
      * Kept for the appleTest that proves the flag is honoured, and as the note this sink can make about
-     * anchor quality: [latencyQuality] already says `Estimated` for every anchor, so there is no quality
+     * anchor quality: [latencyQuality] speaks for the route and not for one anchor, so there is no quality
      * left to downgrade, and a real-time thread may not log. Counts the whole life of the sink.
      */
     internal val estimatedAnchors: Long get() = readStats { it.estimated_anchors }
@@ -859,7 +859,7 @@ public class CoreAudioSink private constructor(
         fun verdictName(verdict: Int): String = when (verdict) {
             0 -> "no failure"
             1 -> "a bad argument"
-            2 -> "an unsupported platform: kiteplayer-rt implements its device glue for macOS and iOS only"
+            2 -> "an unsupported platform: kiteplayer-rt implements its device glue for macOS, iOS and tvOS only"
             3 -> "finding the Apple output component"
             4 -> "creating the audio unit"
             5 -> "setting the stream format, which is how a device refuses a rate or a channel count"

@@ -1,8 +1,8 @@
 /* The device sink on a platform that has no backend yet.
  *
  * Every `kprt_sink_*` entry point exists here and refuses. A refusal is better than a missing
- * symbol for one measurable reason: `kiteplayer-core` declares sixteen native targets and its
- * `nativeMain` is shared across all of them, so a link error here would be a link error for a
+ * symbol for one measurable reason: `kiteplayer-core` declares many native targets and its
+ * `src@native` is shared across all of them, so a link error here would be a link error for a
  * target nobody had built yet. It is also better than silence, because KPRT_SINK_UNSUPPORTED_PLATFORM
  * says which of the two possible things went wrong. Compiling on a target proves only that it
  * compiles, and this file makes no claim beyond that.
@@ -41,6 +41,7 @@ int32_t kprt_sink_create(int32_t sample_rate, int32_t channels, kprt_sink **out_
         out_format->sample_rate = 0;
         out_format->channels = 0;
         out_format->device_buffer_frames = 0;
+        out_format->channel_layout_mask = 0;
     }
     if (out_os_status != NULL)
         *out_os_status = 0;
@@ -123,6 +124,7 @@ void kprt_sink_read_stats(const kprt_sink *sink, kprt_sink_stats *out)
         out->last_deadline_nanos = 0;
         out->running = 0;
         out->has_ring = 0;
+        out->device_buffer_frames = 0;
     }
 }
 

@@ -26,9 +26,9 @@ import kotlin.math.min
  *
  * ### Where this one runs, and where it does not
  *
- * This is the implementation for every target, and on macOS arm64 it is no longer
+ * This is the implementation for every target, and on macOS, iOS and tvOS it is no longer
  * the one the device path uses; there the C ring in `kiteplayer-rt` is. It is not dead code and it
- * cannot be deleted: `commonMain` targets js and wasmJs, which can never contain C, and it is the
+ * cannot be deleted: the common code targets js and wasmJs, which can never contain C, and it is the
  * only oracle the C ring can be checked against. This must be stated
  * plainly rather than left for a reader to discover, and it is stated again in
  * `AudioRingTest`'s KDoc and in the README, because a green total quietly covering a ring the shipped

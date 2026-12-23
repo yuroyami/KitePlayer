@@ -6,7 +6,7 @@
  * <stdint.h>, so it compiles for every Kotlin/Native target KitePlayer declares. Second, added
  * later, the audio device itself: the render callback and the whole AudioUnit lifecycle, so that no
  * Kotlin code is on the device's real-time thread and no Kotlin code touches an `AudioUnit`. The
- * device half is declared unconditionally and implemented on macOS and iOS; everywhere else its
+ * device half is declared unconditionally and implemented on macOS, iOS and tvOS; everywhere else its
  * entry points answer KPRT_SINK_UNSUPPORTED_PLATFORM rather than failing to link, and a declaration
  * that answers "not here" is not a support claim.
  *
@@ -14,16 +14,16 @@
  * `internal/KotlinAudioRing.kt`. The problem it cannot solve is that on macOS the device's
  * real-time thread entered managed Kotlin on its first instruction, so it became a mutator the
  * garbage collector had to stop at a safepoint. The fix is a callback that
- * never leaves C on either supported Apple target, and that callback needs a ring that lives in C. First this
+ * never leaves C on any supported Apple target, and that callback needs a ring that lives in C. First this
  * library was built, tested and proved against the Kotlin ring while deliberately NOT on the
- * device path. Then the shipped macOS path moved onto it, and iOS carries that same C callback and
+ * device path. Then the shipped macOS path moved onto it, and iOS and tvOS carry that same C callback and
  * lifecycle without putting managed code back on the device thread.
  *
  * WHAT REPLACES THE KOTLIN RING, AND WHAT NEVER WILL. Nothing deletes `KotlinAudioRing`.
- * `kiteplayer-core`'s `commonMain` targets js and wasmJs, which can never contain C, and the
+ * `kiteplayer-core`'s common `src` folder targets js and wasmJs, which can never contain C, and the
  * Kotlin ring is the only oracle this code can be checked against. Two implementations of one
  * contract therefore exist forever, and the differential oracle at
- * `kiteplayer-core/src/nativeTest/kotlin/.../AudioRingDifferentialTest.kt` is the only thing that
+ * `kiteplayer-core/test@native/.../AudioRingDifferentialTest.kt` is the only thing that
  * keeps them from drifting apart.
  *
  * THREADING CONTRACT, clause by clause, because every clause is load bearing.
@@ -433,7 +433,7 @@ KPRT_API int64_t kprt_frames_to_micros(int64_t frames, int32_t sample_rate);
  * `kprt_ring_render`, and only the code that stops the device can promise that, so the code that
  * stops the device is the code that releases the ring.
  *
- * PLATFORM. Implemented with DefaultOutput on macOS and RemoteIO on iOS. The iOS owner activates
+ * PLATFORM. Implemented with DefaultOutput on macOS and RemoteIO on iOS and tvOS. The owner there activates
  * AVAudioSession before opening the sink; no Objective-C session work occurs here or on the callback
  * thread. On every other target these functions are present and answer
  * KPRT_SINK_UNSUPPORTED_PLATFORM, so a caller gets a verdict instead of a link error and no reader
@@ -586,7 +586,7 @@ KPRT_API int32_t kprt_sink_create(int32_t sample_rate, int32_t channels, kprt_si
  * device_id 0 is the system default, exactly as `kprt_sink_create`. Any other value is an
  * AudioDeviceID on macOS: the sink plays through a HALOutput unit bound to it, where the default
  * uses the DefaultOutput unit, which follows every change of the system default. A device the unit
- * will not take, such as one that has gone away, is KPRT_SINK_DEVICE_REFUSED. On iOS the audio
+ * will not take, such as one that has gone away, is KPRT_SINK_DEVICE_REFUSED. On iOS and tvOS the audio
  * session owns the route, so any value but 0 is KPRT_SINK_BAD_ARGUMENT, before anything is made. */
 KPRT_API int32_t kprt_sink_create_on_device(uint32_t device_id, int32_t sample_rate, int32_t channels,
                                             kprt_sink **out_sink, kprt_sink_format *out_format,
@@ -637,7 +637,7 @@ KPRT_API int32_t kprt_sink_route_channels(uint32_t device_id, int32_t channels);
  * route plays its sound later than the clock says, by the route's whole delay.
  *
  * The owner reads the figure from the system (the device's and the stream's latency on macOS, the
- * audio session's output latency on iOS) at open and whenever the route changes. Any thread but
+ * audio session's output latency on iOS and tvOS) at open and whenever the route changes. Any thread but
  * the device's may call this. A negative value is stored as zero and one above ten seconds as ten
  * seconds. Tolerates NULL. */
 KPRT_API void kprt_sink_set_output_latency_nanos(kprt_sink *sink, int64_t nanos);

@@ -1,7 +1,7 @@
 /* The correctness suite for the C ring.
  *
  * These cases are the C counterparts of `AudioRingTest`'s, deliberately: the Kotlin ring is the
- * specification, the differential oracle in `kiteplayer-core/src/nativeTest` compares the two
+ * specification, the differential oracle in `kiteplayer-core/test@native` compares the two
  * implementations against each other, and this suite is what makes a C-side failure land here,
  * with a case name and a byte index, instead of arriving as "the oracle disagrees somewhere".
  *

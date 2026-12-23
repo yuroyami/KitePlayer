@@ -53,7 +53,7 @@ import kotlin.test.assertTrue
  * This is a small suite on purpose. The ring's behaviour is proved by the eight C suites in
  * `native/tests`, under three build variants and a fourth run mode, and by the differential oracle in
  * `kiteplayer-core`'s
- * `nativeTest`, which compares it to the Kotlin ring case by case. What NEITHER of those can catch
+ * `test@native`, which compares it to the Kotlin ring case by case. What NEITHER of those can catch
  * is a mistake in the wiring between them: a stale archive inside the klib, a struct whose field
  * offsets Kotlin and C disagree about, a header macro that did not reach the Kotlin side, or a
  * `staticLibraries` line pointing at nothing. Every case here fails on exactly one of those.
@@ -263,7 +263,7 @@ class KiteRtBindingTest {
         // `kiteplayer-output`'s appleTest, which is where a real AudioUnit belongs.
         //
         // THE VERDICT DEPENDS ON THE TARGET, and this used to assert only the Apple one. This file
-        // is `nativeTest`, so it runs on every native target, but the assertion was
+        // is `test@native`, so it runs on every native target, but the assertion was
         // KPRT_SINK_BAD_ARGUMENT, which only the Apple sink gives: everywhere else
         // kite_rt_sink_unsupported.c answers KPRT_SINK_UNSUPPORTED_PLATFORM before it looks at a
         // single argument. It went unnoticed because these tests had never EXECUTED off an Apple

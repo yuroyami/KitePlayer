@@ -53,12 +53,12 @@ import platform.posix.memcpy
  *
  * ### What this is on the shipped path
  *
- * On macOS this is the ring the audio device reads. `AudioPlayback.open` goes through
+ * On macOS, iOS and tvOS this is the ring the audio device reads. `AudioPlayback.open` goes through
  * `openAudioPath`, whose native `actual` hands a sink that owns a C device callback
  * (`NativeRingAudioSink`) the job of creating both the device and the ring, and wraps the result in
  * this class through [adopting]. Everywhere else, and for every sink that does not own a C callback,
  * the engine still uses [KotlinAudioRing]; that implementation is not going away, cannot go away, and
- * must never be presented as covering the macOS path.
+ * must never be presented as covering that path.
  *
  * ### Two ownership modes, and the reason they both exist
  *

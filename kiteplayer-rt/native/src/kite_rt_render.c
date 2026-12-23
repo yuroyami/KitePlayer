@@ -18,12 +18,12 @@
  * WHAT IS DELIBERATELY NOT IN HERE. Any platform header. `mach_absolute_time` and
  * `mach_timebase_info` are Apple functions and belong to the file that knows about Apple; the ticks
  * arrive here as a `uint64_t` and the timebase arrives as two integers cached at create. That is
- * also why this unit compiles for all seventeen Kotlin/Native targets while the device unit
- * compiles to nothing on sixteen of them.
+ * also why this unit compiles for every Kotlin/Native target while the device unit compiles to
+ * nothing on most of them.
  *
  * The Kotlin ring at `kiteplayer-core/src/.../internal/KotlinAudioRing.kt` is the
  * specification for the ring half of this file, and the differential oracle at
- * `kiteplayer-core/src/nativeTest/.../AudioRingDifferentialTest.kt` is what keeps the two from
+ * `kiteplayer-core/test@native/.../AudioRingDifferentialTest.kt` is what keeps the two from
  * drifting. The three deliberate differences are listed at the top of `kite_rt_ring.c`.
  */
 

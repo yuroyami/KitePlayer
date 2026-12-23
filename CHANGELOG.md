@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `addExternalAudio` opens an audio file, such as a dub, while the media plays, and plays it with
+  the picture going on (#1297).
 - The Swift layer covers the tracks, subtitles, chapters, quality, queue, playlists, frame steps,
   captures and recording, and the guide says what it leaves out (#1085, #1252).
 - On Apple TV, `player.attachMediaSession()` fills the Now Playing card, takes the buttons of the

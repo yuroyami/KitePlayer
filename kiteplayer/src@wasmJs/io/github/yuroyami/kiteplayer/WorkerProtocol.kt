@@ -98,6 +98,7 @@ internal sealed class Command(val member: String) {
     data class SelectProgram(val number: Int?) : Command("selectProgram")
     data class SelectEdition(val index: Int) : Command("selectEdition")
     data class AddExternalSubtitle(val source: SubtitleSource) : Command("addExternalSubtitle")
+    data class AddExternalAudio(val source: AudioSource) : Command("addExternalAudio")
     data class ReloadExternalSubtitle(val track: TrackId, val encoding: String?) : Command("reloadExternalSubtitle")
     data object DiagnosticsDump : Command("diagnosticsDump")
     data object SupportBundle : Command("supportBundle")
@@ -282,6 +283,10 @@ internal fun crossingRefusal(item: MediaItem): PlaybackException? = refusal(
 internal fun crossingRefusal(source: SubtitleSource): PlaybackException? =
     refusal("a subtitle", listOfNotNull("a reader of its own".takeIf { source.io != null }))
 
+/** Why [source] cannot cross to the worker, or null when it can. */
+internal fun crossingRefusal(source: AudioSource): PlaybackException? =
+    refusal("an audio file", listOfNotNull("a reader of its own".takeIf { source.io != null }))
+
 /**
  * Why [config] cannot cross to the worker, or null when it can (#902). A field that holds code
  * cannot cross between threads, so each one that is set is named; every other field crosses.
@@ -444,6 +449,7 @@ private fun encodeCommand(command: Command): JsAny = record {
         is Command.SelectProgram -> put("number", command.number)
         is Command.SelectEdition -> put("index", command.index)
         is Command.AddExternalSubtitle -> put("source", encodeSubtitle(command.source))
+        is Command.AddExternalAudio -> put("source", encodeAudio(command.source))
         is Command.ReloadExternalSubtitle -> {
             put("track", command.track.value)
             put("encoding", command.encoding)
@@ -1760,6 +1766,7 @@ private fun decodeCommand(o: JsAny): Command? = when (o.str("t")) {
     "selectProgram" -> Command.SelectProgram(o.int("number"))
     "selectEdition" -> Command.SelectEdition(o.int("index") ?: missing("index"))
     "addExternalSubtitle" -> Command.AddExternalSubtitle(decodeSubtitle(o.child("source") ?: missing("source")))
+    "addExternalAudio" -> Command.AddExternalAudio(decodeAudio(o.child("source") ?: missing("source")))
     "reloadExternalSubtitle" -> Command.ReloadExternalSubtitle(TrackId(o.int("track") ?: missing("track")), o.str("encoding"))
     "diagnosticsDump" -> Command.DiagnosticsDump
     "supportBundle" -> Command.SupportBundle

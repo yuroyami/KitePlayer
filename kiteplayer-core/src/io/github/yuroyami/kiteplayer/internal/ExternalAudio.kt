@@ -77,29 +77,10 @@ internal suspend fun openWithExternalAudio(
                 leftOut += PlaybackWarning.AudioSourceUnreadable(declared.uri, "an item plays at most $EXTERNAL_AUDIO_INPUT_LIMIT of them")
                 return@forEachIndexed
             }
-            // The item's headers go only to the item's own server, as for an external subtitle.
-            val headers = if (sameHttpOrigin(declared.uri, item.uri)) item.headers else emptyMap()
-            val asItem = MediaItem(uri = declared.uri, headers = headers, io = declared.io)
-            var reader: MediaIo? = null
             try {
-                reader = resolve(asItem)
-                val owned = reader
-                val session = backend.open(if (owned == null) asItem else asItem.copy(io = MediaIoFactory { owned }), context)
-                val input = ExternalAudioInput(number, declared, session, owned)
-                if (input.streams.isEmpty()) {
-                    val _ = runCatching { input.close() }
-                    leftOut += PlaybackWarning.AudioSourceUnreadable(declared.uri, "it holds no audio track")
-                } else {
-                    inputs += input
-                }
-            } catch (cancellation: CancellationException) {
-                val _ = reader?.let { runCatching { it.close() } }
-                throw cancellation
-            } catch (failure: Throwable) {
-                // The backend's own unwind may have closed the reader first. A second close is allowed.
-                val _ = reader?.let { runCatching { it.close() } }
-                val detail = failure.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
-                leftOut += PlaybackWarning.AudioSourceUnreadable(declared.uri, "it could not be opened$detail")
+                inputs += openExternalAudio(backend, item, declared, context, resolve).inputAt(number)
+            } catch (refused: ExternalAudioRefused) {
+                leftOut += PlaybackWarning.AudioSourceUnreadable(declared.uri, refused.reason)
             }
         }
     } catch (failure: Throwable) {
@@ -109,6 +90,74 @@ internal suspend fun openWithExternalAudio(
         throw failure
     }
     return ExternalAudioSession(main, inputs, leftOut)
+}
+
+/** An audio file or stream opened to play beside an item, before it has its place among the item's others. */
+internal class OpenedExternalAudio(private val declared: AudioSource, private val session: BackendSession, private val reader: MediaIo?) {
+    /** This audio as input [number] of its item, which owns it from then on. */
+    fun inputAt(number: Int): ExternalAudioInput = ExternalAudioInput(number, declared, session, reader)
+
+    fun close() {
+        try {
+            session.close()
+        } finally {
+            val _ = reader?.let { runCatching { it.close() } }
+        }
+    }
+}
+
+/** Why an audio file or stream cannot play beside an item. */
+internal class ExternalAudioRefused(val reason: String, cause: Throwable? = null) : Exception(reason, cause)
+
+/**
+ * Opens [declared] to play beside [item], with its reader from [resolve].
+ *
+ * @throws ExternalAudioRefused when it cannot be opened or holds no audio track. Nothing stays open.
+ */
+internal suspend fun openExternalAudio(
+    backend: MediaBackend,
+    item: MediaItem,
+    declared: AudioSource,
+    context: OpenContext,
+    resolve: suspend (MediaItem) -> MediaIo?,
+): OpenedExternalAudio {
+    // The item's headers go only to the item's own server, as for an external subtitle.
+    val headers = if (sameHttpOrigin(declared.uri, item.uri)) item.headers else emptyMap()
+    val asItem = MediaItem(uri = declared.uri, headers = headers, io = declared.io)
+    var reader: MediaIo? = null
+    val opened = try {
+        reader = resolve(asItem)
+        val owned = reader
+        OpenedExternalAudio(declared, backend.open(if (owned == null) asItem else asItem.copy(io = MediaIoFactory { owned }), context), owned)
+    } catch (failure: Throwable) {
+        // The backend's own unwind may have closed the reader first. A second close is allowed.
+        val _ = reader?.let { runCatching { it.close() } }
+        if (failure is CancellationException) throw failure
+        val detail = failure.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+        throw ExternalAudioRefused("it could not be opened$detail", failure)
+    }
+    if (opened.inputAt(0).streams.isEmpty()) {
+        val _ = runCatching { opened.close() }
+        throw ExternalAudioRefused("it holds no audio track")
+    }
+    return opened
+}
+
+/**
+ * [session] with [input] added while it plays (#1297), for the demux lane alone, between two reads.
+ * [reading] is what the source reads now, and [readToUs] is the latest time it gave, or null when it
+ * gave none yet. The input is not read until one of its streams is selected, and [warn] hears of it.
+ */
+internal fun withInputAdded(
+    session: BackendSession,
+    input: ExternalAudioInput,
+    reading: Set<Int>,
+    readToUs: Long?,
+    warn: (PlaybackWarning) -> Unit,
+): BackendSession {
+    input.session.setWarningSink(warn)
+    if (session is ExternalAudioSession && session.join(input)) return session
+    return ExternalAudioSession(session, listOf(input), emptyList()).also { it.takeOver(reading, readToUs, warn) }
 }
 
 /**
@@ -196,10 +245,27 @@ internal class ExternalAudioInput(
  */
 internal class ExternalAudioSession(
     private val main: BackendSession,
-    private val inputs: List<ExternalAudioInput>,
+    opened: List<ExternalAudioInput>,
     leftOut: List<PlaybackWarning>,
 ) : BackendSession {
-    private val joined: ExternalAudioSource? = if (inputs.isEmpty()) null else ExternalAudioSource(main.source, inputs)
+    /** Replaced whole when the demux lane adds one (#1297), and read by the decoders' lanes too. */
+    private val held = atomic(opened)
+    private val inputs: List<ExternalAudioInput> get() = held.value
+    private val joined: ExternalAudioSource? = if (opened.isEmpty()) null else ExternalAudioSource(main.source, opened)
+
+    /** Adds [input], and answers false when this session joins none, because every input was left out. */
+    fun join(input: ExternalAudioInput): Boolean {
+        val source = joined ?: return false
+        held.value = inputs + input
+        source.join(input)
+        return true
+    }
+
+    /** The media was read alone until now, [reading] of it, up to [readToUs], and it has its sink already. */
+    fun takeOver(reading: Set<Int>, readToUs: Long?, warn: (PlaybackWarning) -> Unit) {
+        joined?.takeOver(reading, readToUs)
+        joined?.warn = warn
+    }
 
     /** The media's own source when every input was left out, so the item plays as if it named none. */
     override val source: PlayerMediaSource = joined ?: main.source
@@ -213,21 +279,21 @@ internal class ExternalAudioSession(
      * stream of the media it asks the media's factory at that place, and for a stream of an input,
      * that input's.
      */
-    override val audioDecoders: List<AudioDecoderFactory> =
-        if (inputs.isEmpty()) {
+    override val audioDecoders: List<AudioDecoderFactory>
+        get() = if (inputs.isEmpty()) {
             main.audioDecoders
         } else {
             List(maxOf(main.audioDecoders.size, inputs.maxOf { it.session.audioDecoders.size })) { place -> Decoders(place) }
         }
 
     /** The warnings of the inputs left out, held until the engine gives its sink. */
-    private val held = atomic<List<PlaybackWarning>>(leftOut)
+    private val unsaid = atomic<List<PlaybackWarning>>(leftOut)
 
     override fun setWarningSink(sink: (PlaybackWarning) -> Unit) {
         main.setWarningSink(sink)
         joined?.warn = sink
         inputs.forEach { it.session.setWarningSink(sink) }
-        held.getAndSet(emptyList()).forEach(sink)
+        unsaid.getAndSet(emptyList()).forEach(sink)
     }
 
     override fun close() {
@@ -308,9 +374,12 @@ internal class ExternalAudioPacket(
  * is not passed on.
  */
 internal class ExternalAudioSource(
-    private val main: PlayerMediaSource,
-    private val inputs: List<ExternalAudioInput>,
+    internal val main: PlayerMediaSource,
+    opened: List<ExternalAudioInput>,
 ) : PlayerMediaSource by main {
+
+    private val joined = atomic(opened)
+    private val inputs: List<ExternalAudioInput> get() = joined.value
 
     /** One reader: the media's, or an input's. It is read only while one of its streams is selected. */
     private class Reader(val source: PlayerMediaSource, val input: ExternalAudioInput?) {
@@ -344,7 +413,24 @@ internal class ExternalAudioSource(
         }
     }
 
-    private val readers: List<Reader> = listOf(Reader(main, null)) + inputs.map { Reader(it.session.source, it) }
+    /** Replaced whole when an input is added, because [interrupt] and [isLost] are asked from other threads. */
+    private val allReaders = atomic(listOf(Reader(main, null)) + opened.map { Reader(it.session.source, it) })
+    private val readers: List<Reader> get() = allReaders.value
+
+    /** Adds [input], which is not read until one of its streams is selected (#1297). Demux lane only. */
+    fun join(input: ExternalAudioInput) {
+        allReaders.value = readers + Reader(input.session.source, input)
+        joined.value = inputs + input
+    }
+
+    /** The media was read alone until this source took it over: [reading] of it, up to [readToUs]. Demux lane only. */
+    fun takeOver(reading: Set<Int>, readToUs: Long?) {
+        val media = readers[0]
+        media.selected = reading
+        media.reading = reading.isNotEmpty()
+        media.asked = media.reading
+        frontierUs = readToUs ?: NO_TIME
+    }
 
     /** Where a lost input is reported. The session sets it when the engine gives its sink. */
     var warn: (PlaybackWarning) -> Unit = {}

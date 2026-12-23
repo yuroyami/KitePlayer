@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.internal.openWithExternalAudio
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -147,6 +148,74 @@ class ExternalAudioTest {
         assertTrue(harness.cuts().isEmpty(), "${harness.cuts()}")
         assertEquals(0, harness.ledger.liveCount, "a packet read ahead was never closed")
         harness.close()
+    }
+
+    @Test
+    fun aFileAddedWhileTheFilmPlaysIsHeardWithThePictureGoingOn() = runTest {
+        val media = film()
+        val harness = harness(this, media)
+        harness.openItem(item())
+        harness.core.play()
+        harness.run(3.seconds)
+        val statuses = harness.core.statusHistory.size
+        assertEquals(dub, harness.core.addExternalAudio(AudioSource(dubUri, language = "fre")))
+        harness.sink.audibleValues.clear()
+        harness.run(1.seconds)
+        assertTrue(heardOnly(harness.sink.audibleValues, 0.5f), "heard ${harness.sink.audibleValues} after the add")
+        val snapshot = harness.core.snapshots.value
+        assertEquals(listOf(TrackId(1), dub), snapshot.tracks.audio.map { it.id })
+        assertEquals(dub, snapshot.tracks.selectedAudio)
+        assertEquals("fre", snapshot.tracks.audio.last().language)
+        // The item holds the file, so a memento and a later open have it.
+        assertEquals(listOf(AudioSource(dubUri, language = "fre")), snapshot.media?.externalAudio)
+        // A second one joins the first.
+        assertEquals(commentary, harness.core.addExternalAudio(AudioSource(commentaryUri)))
+        harness.sink.audibleValues.clear()
+        harness.run(1.seconds)
+        assertTrue(heardOnly(harness.sink.audibleValues, 0.25f), "heard ${harness.sink.audibleValues} after the second add")
+        assertEquals(emptyList(), harness.core.statusHistory.drop(statuses), "an add changed the status")
+        harness.run(30.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+        val shown = harness.renderer!!.timestamps.map { it.micros }
+        assertEquals((0 until 750).map { it * 40_000L }, shown, "a picture was lost, or shown twice")
+        assertTrue(harness.cuts().isEmpty(), "${harness.cuts()}")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    @Test
+    fun aSeekMovesAnAddedFileWithThePicture() = runTest {
+        val harness = harness(this, film())
+        harness.openItem(item())
+        harness.core.play()
+        harness.run(2.seconds)
+        harness.core.addExternalAudio(AudioSource(dubUri))
+        harness.core.seek(Pts(20_000_000), SeekMode.Precise)
+        harness.sink.audibleValues.clear()
+        harness.run(2.seconds)
+        // A seek halves the scripted samples and turns them over: the media's own sound would be -0.5.
+        assertTrue(heardOnly(harness.sink.audibleValues, -0.25f), "heard ${harness.sink.audibleValues} after the seek")
+        assertTrue(harness.core.position() >= 21.seconds, "at ${harness.core.position()}")
+        harness.close()
+    }
+
+    @Test
+    fun aFileThatCannotBeAddedChangesNothing() = runTest {
+        val harness = harness(this, film(), dubScript = MediaScript(durationUs = 30_000_000, hasAudio = false))
+        harness.openItem(item())
+        harness.core.play()
+        harness.run(1.seconds)
+        val refused = assertFailsWith<IllegalArgumentException> { harness.core.addExternalAudio(AudioSource(dubUri)) }
+        assertTrue("no audio track" in refused.message.orEmpty(), refused.message.orEmpty())
+        harness.backend.openFailureFor = { if (it.uri == dubUri) IllegalStateException("no such file") else null }
+        val missing = assertFailsWith<IllegalArgumentException> { harness.core.addExternalAudio(AudioSource(dubUri)) }
+        assertTrue("no such file" in missing.message.orEmpty(), missing.message.orEmpty())
+        val snapshot = harness.core.snapshots.value
+        assertEquals(listOf(TrackId(1)), snapshot.tracks.audio.map { it.id })
+        assertEquals(TrackId(1), snapshot.tracks.selectedAudio)
+        assertEquals(emptyList(), snapshot.media?.externalAudio)
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
     }
 
     @Test

@@ -225,6 +225,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Command.SelectProgram -> selectProgram(command.number)
             is Command.SelectEdition -> selectEdition(command.index)
             is Command.AddExternalSubtitle -> return Answer.Track(addExternalSubtitle(command.source))
+            is Command.AddExternalAudio -> return Answer.Track(addExternalAudio(command.source))
             is Command.ReloadExternalSubtitle -> reloadExternalSubtitle(command.track, command.encoding)
             Command.DiagnosticsDump -> return Answer.Text(diagnosticsDump())
             Command.SupportBundle -> return Answer.Text(supportBundle())

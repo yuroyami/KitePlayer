@@ -1082,6 +1082,24 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.addExternalSubtitle(source)
 
     /**
+     * Opens an audio file or stream during playback to play beside the media, such as a dub, adds its
+     * tracks to [PlayerSnapshot.tracks], selects the first, and returns its id once it plays (#1297).
+     *
+     * It plays as an input of [MediaItem.externalAudio] does: see [AudioSource]. The picture goes on
+     * meanwhile. The item then holds [source] in its [MediaItem.externalAudio], so a later open of
+     * the item, a repeat and a [memento] have the file too.
+     *
+     * @throws IllegalArgumentException when [source] cannot be opened or holds no audio track. The
+     *         player is as it was.
+     * @throws IllegalStateException when nothing is open, when a recording runs, or when the media or
+     *         the selection changed before the file played.
+     * @throws UnsupportedOperationException for an item that plays an ordered edition, or a live
+     *         stream whose codec changes along it.
+     */
+    @Throws(Exception::class)
+    public suspend fun addExternalAudio(source: AudioSource): TrackId = core.addExternalAudio(source)
+
+    /**
      * Reads an external subtitle track's file again, in [encoding], and puts the new reading in
      * place of the old one (#515).
      *

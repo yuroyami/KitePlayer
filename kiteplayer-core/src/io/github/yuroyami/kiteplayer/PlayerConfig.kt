@@ -440,17 +440,6 @@ public class NetworkConfig(
      */
     public val offline: Boolean = false,
 ) {
-    /** The constructor from before [downloadStore], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public constructor(
-        ioResolver: MediaIoResolver? = null,
-        ioCache: IoCachePolicy = IoCachePolicy(),
-        autoResolve: Boolean = true,
-        recovery: NetworkRecovery? = null,
-        segmentStore: SegmentStore? = null,
-        proxy: NetworkProxy? = null,
-    ) : this(ioResolver, ioCache, autoResolve, recovery, segmentStore, proxy, downloadStore = null)
-
     /** The constructor from before [proxy], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -510,25 +499,6 @@ public class NetworkConfig(
         proxy = proxy,
         downloadStore = downloadStore,
         offline = offline,
-    )
-
-    /** The copy from before [downloadStore], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public fun copy(
-        ioResolver: MediaIoResolver? = this.ioResolver,
-        ioCache: IoCachePolicy = this.ioCache,
-        autoResolve: Boolean = this.autoResolve,
-        recovery: NetworkRecovery? = this.recovery,
-        segmentStore: SegmentStore? = this.segmentStore,
-        proxy: NetworkProxy? = this.proxy,
-    ): NetworkConfig = copy(
-        ioResolver = ioResolver,
-        ioCache = ioCache,
-        autoResolve = autoResolve,
-        recovery = recovery,
-        segmentStore = segmentStore,
-        proxy = proxy,
-        downloadStore = downloadStore,
     )
 
     /** The copy from before [proxy], kept for compiled callers. */
@@ -1137,51 +1107,6 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
      */
     public val passthrough: PassthroughConfig = PassthroughConfig.Everything,
 ) {
-    /** The constructor from before [passthrough], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    @Throws(IllegalArgumentException::class)
-    public constructor(
-        preferredLanguages: List<String> = emptyList(),
-        preservePitch: Boolean = true,
-        downmix: DownmixConfig = DownmixConfig(),
-        volumeCeiling: Float = 1f,
-        equalizer: EqualizerSettings = EqualizerSettings.Flat,
-        replayGain: ReplayGainMode = ReplayGainMode.Off,
-        replayGainPreampDb: Float = 0f,
-        replayGainFallbackDb: Float = 0f,
-        resampler: AudioResamplerFactory? = null,
-        upmix: UpmixMode = UpmixMode.Off,
-        matchOutputChannels: Boolean = false,
-        outputMode: AudioOutputMode = AudioOutputMode.Pcm,
-        binauralDownmix: Boolean = false,
-    ) : this(
-        preferredLanguages, preservePitch, downmix, volumeCeiling, equalizer, replayGain,
-        replayGainPreampDb, replayGainFallbackDb, resampler, upmix, matchOutputChannels, outputMode,
-        binauralDownmix, passthrough = PassthroughConfig.Everything,
-    )
-
-    /** The constructor from before [binauralDownmix], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    @Throws(IllegalArgumentException::class)
-    public constructor(
-        preferredLanguages: List<String> = emptyList(),
-        preservePitch: Boolean = true,
-        downmix: DownmixConfig = DownmixConfig(),
-        volumeCeiling: Float = 1f,
-        equalizer: EqualizerSettings = EqualizerSettings.Flat,
-        replayGain: ReplayGainMode = ReplayGainMode.Off,
-        replayGainPreampDb: Float = 0f,
-        replayGainFallbackDb: Float = 0f,
-        resampler: AudioResamplerFactory? = null,
-        upmix: UpmixMode = UpmixMode.Off,
-        matchOutputChannels: Boolean = false,
-        outputMode: AudioOutputMode = AudioOutputMode.Pcm,
-    ) : this(
-        preferredLanguages, preservePitch, downmix, volumeCeiling, equalizer, replayGain,
-        replayGainPreampDb, replayGainFallbackDb, resampler, upmix, matchOutputChannels, outputMode,
-        binauralDownmix = false,
-    )
-
     /** The constructor from before [outputMode], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     @Throws(IllegalArgumentException::class)
@@ -1292,72 +1217,6 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         outputMode = outputMode,
         binauralDownmix = binauralDownmix,
         passthrough = passthrough,
-    )
-
-    /** The copy from before [passthrough], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    @Throws(IllegalArgumentException::class)
-    public fun copy(
-        preferredLanguages: List<String> = this.preferredLanguages,
-        preservePitch: Boolean = this.preservePitch,
-        downmix: DownmixConfig = this.downmix,
-        volumeCeiling: Float = this.volumeCeiling,
-        equalizer: EqualizerSettings = this.equalizer,
-        replayGain: ReplayGainMode = this.replayGain,
-        replayGainPreampDb: Float = this.replayGainPreampDb,
-        replayGainFallbackDb: Float = this.replayGainFallbackDb,
-        resampler: AudioResamplerFactory? = this.resampler,
-        upmix: UpmixMode = this.upmix,
-        matchOutputChannels: Boolean = this.matchOutputChannels,
-        outputMode: AudioOutputMode = this.outputMode,
-        binauralDownmix: Boolean = this.binauralDownmix,
-    ): AudioConfig = copy(
-        preferredLanguages = preferredLanguages,
-        preservePitch = preservePitch,
-        downmix = downmix,
-        volumeCeiling = volumeCeiling,
-        equalizer = equalizer,
-        replayGain = replayGain,
-        replayGainPreampDb = replayGainPreampDb,
-        replayGainFallbackDb = replayGainFallbackDb,
-        resampler = resampler,
-        upmix = upmix,
-        matchOutputChannels = matchOutputChannels,
-        outputMode = outputMode,
-        binauralDownmix = binauralDownmix,
-        passthrough = this.passthrough,
-    )
-
-    /** The copy from before [binauralDownmix], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    @Throws(IllegalArgumentException::class)
-    public fun copy(
-        preferredLanguages: List<String> = this.preferredLanguages,
-        preservePitch: Boolean = this.preservePitch,
-        downmix: DownmixConfig = this.downmix,
-        volumeCeiling: Float = this.volumeCeiling,
-        equalizer: EqualizerSettings = this.equalizer,
-        replayGain: ReplayGainMode = this.replayGain,
-        replayGainPreampDb: Float = this.replayGainPreampDb,
-        replayGainFallbackDb: Float = this.replayGainFallbackDb,
-        resampler: AudioResamplerFactory? = this.resampler,
-        upmix: UpmixMode = this.upmix,
-        matchOutputChannels: Boolean = this.matchOutputChannels,
-        outputMode: AudioOutputMode = this.outputMode,
-    ): AudioConfig = copy(
-        preferredLanguages = preferredLanguages,
-        preservePitch = preservePitch,
-        downmix = downmix,
-        volumeCeiling = volumeCeiling,
-        equalizer = equalizer,
-        replayGain = replayGain,
-        replayGainPreampDb = replayGainPreampDb,
-        replayGainFallbackDb = replayGainFallbackDb,
-        resampler = resampler,
-        upmix = upmix,
-        matchOutputChannels = matchOutputChannels,
-        outputMode = outputMode,
-        binauralDownmix = binauralDownmix,
     )
 
     /** The copy from before [outputMode], kept for compiled callers. */

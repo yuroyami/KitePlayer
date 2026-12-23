@@ -40,14 +40,6 @@ public class OpenContext(
     /** How video decoders are opened, from [io.github.yuroyami.kiteplayer.PlayerConfig.decoderTuning] (#1266). */
     public val decoderTuning: DecoderTuning = DecoderTuning(),
 ) {
-    /** The constructor from before [downloadStore], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public constructor(
-        stallTimeout: Duration = Duration.INFINITE,
-        proxy: NetworkProxy? = null,
-        segmentStore: SegmentStore? = null,
-    ) : this(stallTimeout, proxy, segmentStore, downloadStore = null)
-
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is OpenContext) return false
@@ -89,12 +81,4 @@ public class OpenContext(
         offline = offline,
         decoderTuning = decoderTuning,
     )
-
-    /** The copy from before [downloadStore], kept for compiled callers. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public fun copy(
-        stallTimeout: Duration = this.stallTimeout,
-        proxy: NetworkProxy? = this.proxy,
-        segmentStore: SegmentStore? = this.segmentStore,
-    ): OpenContext = copy(stallTimeout = stallTimeout, proxy = proxy, segmentStore = segmentStore, downloadStore = downloadStore)
 }

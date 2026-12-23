@@ -322,8 +322,6 @@ internal class Lines : Visualization, HasArtistLook {
         const val MORPH_CYCLES = 3f
         const val BIRTH_CYCLES = 4f
 
-        /** A jump back of more than this is a seek. */
-
         /** The reference stack, and the most rows a phone draws. */
         const val REFERENCE_ROWS = 24
         const val PHONE_ROWS = 20

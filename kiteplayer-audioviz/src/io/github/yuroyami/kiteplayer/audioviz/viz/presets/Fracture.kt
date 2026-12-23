@@ -930,8 +930,6 @@ internal class Fracture : Visualization, HasArtistLook {
         const val FLIP_WIDTH = 4
         const val FLIP_TURN = 0.35f
 
-        /** The most the strip hue turns toward the key, in degrees. */
-
         /** How much of the palette's span the columns cover. */
         const val SHARD_SPAN = 0.6f
 

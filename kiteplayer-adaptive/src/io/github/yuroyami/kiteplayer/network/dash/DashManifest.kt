@@ -421,20 +421,6 @@ public class DashAdaptationSet(
         label: String? = null,
         roles: List<String> = emptyList(),
         contentProtectionSchemes: List<String> = emptyList(),
-        inbandEventSchemes: List<String> = emptyList(),
-    ) : this(contentType, mimeType, segmentTemplate, representations, lang, id, label, roles, contentProtectionSchemes, inbandEventSchemes, emptyList(), emptyList())
-
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public constructor(
-        contentType: String?,
-        mimeType: String?,
-        segmentTemplate: DashSegmentTemplate?,
-        representations: List<DashRepresentation>,
-        lang: String? = null,
-        id: String? = null,
-        label: String? = null,
-        roles: List<String> = emptyList(),
-        contentProtectionSchemes: List<String> = emptyList(),
     ) : this(contentType, mimeType, segmentTemplate, representations, lang, id, label, roles, contentProtectionSchemes, emptyList())
 
     override fun equals(other: Any?): Boolean {
@@ -504,33 +490,6 @@ public class DashAdaptationSet(
         inbandEventSchemes = inbandEventSchemes,
         switchableSetIds = switchableSetIds,
         viewpoints = viewpoints,
-    )
-
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public fun copy(
-        contentType: String? = this.contentType,
-        mimeType: String? = this.mimeType,
-        segmentTemplate: DashSegmentTemplate? = this.segmentTemplate,
-        representations: List<DashRepresentation> = this.representations,
-        lang: String? = this.lang,
-        id: String? = this.id,
-        label: String? = this.label,
-        roles: List<String> = this.roles,
-        contentProtectionSchemes: List<String> = this.contentProtectionSchemes,
-        inbandEventSchemes: List<String> = this.inbandEventSchemes,
-    ): DashAdaptationSet = copy(
-        contentType = contentType,
-        mimeType = mimeType,
-        segmentTemplate = segmentTemplate,
-        representations = representations,
-        lang = lang,
-        id = id,
-        label = label,
-        roles = roles,
-        contentProtectionSchemes = contentProtectionSchemes,
-        inbandEventSchemes = inbandEventSchemes,
-        switchableSetIds = this.switchableSetIds,
-        viewpoints = this.viewpoints,
     )
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)

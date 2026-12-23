@@ -369,10 +369,18 @@ final class io.github.yuroyami.kiteplayer.output/WebWorkletAudio { // io.github.
     final fun close() // io.github.yuroyami.kiteplayer.output/WebWorkletAudio.close|close(){}[0]
     final fun resume() // io.github.yuroyami.kiteplayer.output/WebWorkletAudio.resume|resume(){}[0]
     final fun suspend() // io.github.yuroyami.kiteplayer.output/WebWorkletAudio.suspend|suspend(){}[0]
+    final fun tellSound(kotlin/Boolean? = ..., kotlin/Boolean? = ...) // io.github.yuroyami.kiteplayer.output/WebWorkletAudio.tellSound|tellSound(kotlin.Boolean?;kotlin.Boolean?){}[0]
 
     final object Companion { // io.github.yuroyami.kiteplayer.output/WebWorkletAudio.Companion|null[0]
         final suspend fun createOrNull(kotlin/Int = ...): io.github.yuroyami.kiteplayer.output/WebWorkletAudio? // io.github.yuroyami.kiteplayer.output/WebWorkletAudio.Companion.createOrNull|createOrNull(kotlin.Int){}[0]
     }
+}
+
+// Targets: [wasmJs]
+final object io.github.yuroyami.kiteplayer.output/WebAudioSession { // io.github.yuroyami.kiteplayer.output/WebAudioSession|null[0]
+    final var managed // io.github.yuroyami.kiteplayer.output/WebAudioSession.managed|{}managed[0]
+        final fun <get-managed>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/WebAudioSession.managed.<get-managed>|<get-managed>(){}[0]
+        final fun <set-managed>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.output/WebAudioSession.managed.<set-managed>|<set-managed>(kotlin.Boolean){}[0]
 }
 
 // Targets: [wasmJs]

@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, KitePlayerLowLevelApi::class)
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, KitePlayerLowLevelApi::class, KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer
 
@@ -387,6 +387,9 @@ public class KitePlayerWorker private constructor(
         sending(memento.queue, replaces = true) { crossing ->
             call(Command.Restore(memento.asProperties(includeSecrets = true), crossing))
         }
+        volumeWanted = memento.volume
+        mutedWanted = memento.muted
+        tellAudible()
     }
 
     /**
@@ -427,7 +430,19 @@ public class KitePlayerWorker private constructor(
     public fun setKeyframeChoice(choice: KeyframeChoice): Unit = send(Control.SetKeyframeChoice(choice))
 
     /** Sets the volume. */
-    public fun setVolume(value: Float): Unit = send(Control.SetVolume(value))
+    public fun setVolume(value: Float) {
+        volumeWanted = value
+        tellAudible()
+        send(Control.SetVolume(value))
+    }
+
+    private var volumeWanted = 1f
+    private var mutedWanted = false
+
+    /** Tells the page's audio session whether this player has sound (#1096). */
+    private fun tellAudible() {
+        audio?.tellSound(audible = !mutedWanted && volumeWanted > 0f)
+    }
 
     /** Lowers the sound by [level] without touching the volume. */
     public fun setDuckLevel(level: Float): Unit = send(Control.SetDuckLevel(level))
@@ -451,7 +466,11 @@ public class KitePlayerWorker private constructor(
     public fun setSkipSilence(on: Boolean): Unit = send(Control.SetSkipSilence(on))
 
     /** Silences the sound without losing the volume. */
-    public fun setMuted(value: Boolean): Unit = send(Control.SetMuted(value))
+    public fun setMuted(value: Boolean) {
+        mutedWanted = value
+        tellAudible()
+        send(Control.SetMuted(value))
+    }
 
     /** Parks or resumes video decoding in place. */
     public fun setVideoEnabled(enabled: Boolean): Unit = send(Control.SetVideoEnabled(enabled))
@@ -740,7 +759,10 @@ public class KitePlayerWorker private constructor(
                     else -> event
                 },
             )
-            is WorkerMessage.Audio -> if (message.resume) audio?.resume() else audio?.suspend()
+            is WorkerMessage.Audio -> {
+                audio?.tellSound(playing = message.resume)
+                if (message.resume) audio?.resume() else audio?.suspend()
+            }
         }
     }
 

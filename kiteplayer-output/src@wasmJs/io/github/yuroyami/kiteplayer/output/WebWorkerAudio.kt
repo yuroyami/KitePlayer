@@ -43,8 +43,19 @@ public class WebWorkletAudio private constructor(private val state: JsAny) {
     /** Stops the device without closing it, as a pause does. */
     public fun suspend(): Unit = webWorkletSuspend(state)
 
+    /**
+     * What the worker's player does, for [WebAudioSession]: whether its sound plays, and whether its
+     * volume is above zero. Null leaves a value as it was. It starts stopped and audible.
+     */
+    @io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+    public fun tellSound(playing: Boolean? = null, audible: Boolean? = null): Unit =
+        webAudioSessionUse(state, playing, audible)
+
     /** Disconnects the worklet and closes the context. */
-    public fun close(): Unit = webWorkletClose(state)
+    public fun close() {
+        webAudioSessionLeave(state)
+        webWorkletClose(state)
+    }
 
     public companion object {
         /**

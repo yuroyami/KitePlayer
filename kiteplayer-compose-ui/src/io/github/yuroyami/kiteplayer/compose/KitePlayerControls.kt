@@ -53,7 +53,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1068,9 +1067,18 @@ private fun ScrubPreview(
 ) {
     val target = state.scrubTarget ?: return
     val picture = state.preview
-    val image by produceState<ImageBitmap?>(null, picture?.image) {
-        val bytes = picture?.image
-        value = if (bytes == null) null else withContext(Dispatchers.Default) { decodePreview(bytes) }
+    // The picture and its decoded sheet change together, so a tile is never cut out of another sheet (#1365).
+    var shown by remember { mutableStateOf<ShownPreview?>(null) }
+    LaunchedEffect(picture) {
+        val held = shown
+        shown = when {
+            picture == null -> null
+            held != null && held.picture.image === picture.image -> ShownPreview(picture, held.image)
+            else -> {
+                shown = null
+                withContext(Dispatchers.Default) { decodePreview(picture.image) }?.let { ShownPreview(picture, it) }
+            }
+        }
     }
     val radius = with(LocalDensity.current) { ThumbRadius.toPx() }
     AtFraction(state.fraction, radius, modifier) {
@@ -1078,8 +1086,7 @@ private fun ScrubPreview(
             Modifier.clip(MenuShape).background(style.menuColor).padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val shown = image
-            if (shown != null && picture != null) PreviewPicture(shown, picture)
+            shown?.let { PreviewPicture(it.image, it.picture) }
             BasicText(
                 labels.time(target),
                 Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1088,6 +1095,9 @@ private fun ScrubPreview(
         }
     }
 }
+
+/** A seek bar picture with the sheet it is cut from, decoded. */
+private class ShownPreview(val picture: StreamThumbnail, val image: ImageBitmap)
 
 @Composable
 private fun PreviewPicture(image: ImageBitmap, picture: StreamThumbnail) {

@@ -1329,7 +1329,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * [MediaItem.thumbnails] file, or else from the stream itself, a DASH thumbnail set or an HLS
      * image playlist, which [Tracks.thumbnails] lists. An image downloads only when it is asked
      * for, and a few recent ones are kept, so asking at every step of a scrub costs one download
-     * for each image. The picture's times count from the item's start, as [position] does.
+     * for each image. The read runs on a thread of the player, one at a time, so any thread may
+     * ask. A caller that cancels leaves a running download to finish, for the next step to use. The picture's times count from the item's start, as [position] does.
      *
      * @throws IllegalStateException when the player is closed, declared for Swift as every other
      *         suspending call is (#652).

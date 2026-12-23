@@ -67,6 +67,14 @@ internal interface PlaybackDispatchers : AutoCloseable {
      */
     val parse: CoroutineContext get() = session
 
+    /**
+     * Where the seek bar pictures are read, one at a time (#1365). A lane of its own: an image is
+     * read from a file or the network, which may block, and neither the caller's thread, the actor
+     * nor the demux worker may wait for it. The default answers with the session lane, as for
+     * [release].
+     */
+    val pictures: CoroutineContext get() = session
+
     companion object {
         /**
          * Every worker on one context.

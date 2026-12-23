@@ -116,7 +116,7 @@ public class SeekBarState internal constructor(
         seekToLive = ::goLive,
         changed = { target ->
             scrubTarget = target
-            if (target == null) dropPreview() else fetchPreview(target)
+            if (target == null) dropPreview() else fetchPreview()
         },
     )
 
@@ -207,21 +207,48 @@ public class SeekBarState internal constructor(
         preview = null
     }
 
-    private fun fetchPreview(at: Duration) {
+    private fun StreamThumbnail.standsFor(at: Duration): Boolean = at >= start && at < end
+
+    /**
+     * Asks for the picture of the scrub target, one call at a time (#1365). A step made while a call
+     * runs only moves the target: when the call ends, its picture shows if it still fits, else the
+     * newest target is asked for. Cancelling the call at every step started its download again each
+     * time, so a slow network showed nothing until the finger rested.
+     */
+    private fun fetchPreview() {
         val snapshot = source.snapshot
         // Asking costs nothing when the item has no pictures, but a coroutine per drag step is still waste.
         if (snapshot.tracks.thumbnails == null && snapshot.media?.thumbnails == null) return
-        previewJob?.cancel()
+        if (previewJob?.isActive == true) return
         previewJob = previews.launch {
-            val picture = try {
-                source.target.thumbnailAt(at)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
+            var asked: Duration? = null
+            while (true) {
+                val at = scrubTarget ?: return@launch
+                if (at == asked || preview?.standsFor(at) == true) return@launch
+                asked = at
+                // The picture of another place goes, but not for an answer that comes at once, so
+                // the preview does not blink from one tile to the next.
+                val fade = launch {
+                    delay(PREVIEW_GRACE)
+                    if (scrubTarget?.let { preview?.standsFor(it) } == false) preview = null
+                }
+                val picture = try {
+                    source.target.thumbnailAt(at)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                fade.cancel()
+                val now = scrubTarget ?: return@launch
+                preview = picture?.takeIf { now == at || it.standsFor(now) }
             }
-            if (scrubTarget == at) preview = picture
         }
+    }
+
+    private companion object {
+        /** How long the picture of the last place may stand while the next one is read. */
+        val PREVIEW_GRACE = 100.milliseconds
     }
 }
 

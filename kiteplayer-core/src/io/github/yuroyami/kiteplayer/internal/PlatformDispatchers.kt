@@ -79,5 +79,9 @@ internal class SharedLaneDispatchers(
     // Computation, and serial, so two files parse one after the other and never on the actor.
     override val parse: CoroutineContext = calm.limitedParallelism(1)
 
+    // Blocking, because a picture may be read from a file.
+    @kotlinx.coroutines.ExperimentalCoroutinesApi
+    override val pictures: CoroutineContext = blocking.limitedParallelism(1)
+
     override fun close() {}
 }

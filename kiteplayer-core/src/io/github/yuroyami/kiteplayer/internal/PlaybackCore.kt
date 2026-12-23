@@ -8062,11 +8062,11 @@ internal class PlaybackCore(
             attempt++
         }
 
-        rebuilt.discardBeforeUs.value = Long.MIN_VALUE
+        liftDiscard(rebuilt, epoch)
         seekPhase = SeekPhase.Idle
         val endOfStreamLanding = rebuilt.selectedQueues().all { it.isEndOfStream } && rebuilt.decodersDrained()
         if (landed == null && !endOfStreamLanding) {
-            error("the software recovery produced no frame at $target within $SEEK_DEADLINE")
+            error("the software recovery produced no frame at $target, and nothing arrived for $SEEK_DEADLINE")
         }
         val applied = landed ?: target
         publishedPositionMicros.value = applied.micros
@@ -14328,7 +14328,7 @@ internal class PlaybackCore(
             KiteTrace.span("seek", phase, phaseBegin, clock.nanos(), seekTraceArgs(target, landed))
         }
         seekPhase = SeekPhase.Idle
-        session.discardBeforeUs.value = Long.MIN_VALUE
+        liftDiscard(session, epoch)
         session.landsBeforeTarget.value = false
         lastSeekAtNanos = clock.nanos()
         lastSeekTargetUs = target.micros
@@ -14374,7 +14374,13 @@ internal class PlaybackCore(
         if (pendingSeek == null && seekMasksHandled()) maskedSeekTargetMicros.value = NO_SEEK_MASK
         // A landing that ran off the end of the stream has no frame to show by definition, so it
         // takes the silent form: warning there would fire on every seek to the end of a file.
-        if (landed != null) reportFirstFrame(session, "seek") else presentFirstFrame(session)
+        when {
+            landed == null -> presentFirstFrame(session)
+            // The sound plays on from the target, and the picture joins it when the decoder gets there,
+            // so nothing holds the player until then (#1101).
+            playRequested && session.firstVideo.of(epoch) == null -> Unit
+            else -> reportFirstFrame(session, "seek")
+        }
         emitEvent(PlayerEvent.SeekCompleted(epoch, itemTime((landed ?: target).micros).microseconds))
         resolveSeekReplies(SeekResult.Applied(landed ?: target))
         // An applied seek is the one legal exit from Ended besides open and stop: the position
@@ -14532,6 +14538,7 @@ internal class PlaybackCore(
         session.audioTailFlushed.value = false
         session.audioSwitchDiscardBeforeUs.value = Long.MIN_VALUE
         session.pictureSwitchDiscardBeforeUs.value = Long.MIN_VALUE
+        session.latePictureTargetUs.value = Long.MIN_VALUE
         // A seek owns the position, so a take-back's resume gives way to it (#467).
         session.resumeAfterTakeBackUs = NO_POSITION
         endOfStream.tailRequestedNanos = 0
@@ -14549,6 +14556,16 @@ internal class PlaybackCore(
 
     private fun releaseWorkers(session: OpenSession, epoch: Generation) {
         session.workers.forEach { it.release(epoch) }
+    }
+
+    /**
+     * Ends the discard of a landed seek. When the sound answered it, the decoder may still be
+     * between the keyframe and the target, so the pictures keep the limit until one reaches it (#1101).
+     */
+    private fun liftDiscard(session: OpenSession, epoch: Generation) {
+        val limitUs = session.discardBeforeUs.value
+        if (session.firstVideo.of(epoch) == null && session.pictureComes) session.latePictureTargetUs.value = limitUs
+        session.discardBeforeUs.value = Long.MIN_VALUE
     }
 
     /**
@@ -16124,6 +16141,7 @@ internal class PlaybackCore(
             }
             // The timeline is measured on one stream, the video when there is one.
             val measured = session.videoStream?.index ?: session.audioStream?.index
+            session.packetsRead.incrementAndGet()
             session.readRate.read(
                 clock.nanos() - readStartedNanos,
                 packet?.takeIf { it.streamIndex == measured }?.pts?.micros,
@@ -16610,7 +16628,7 @@ internal class PlaybackCore(
                 val skipNonReference = skipNonReferenceBeforeTarget(
                     packetPtsUs = packet.pts?.micros,
                     packetDurationUs = packet.duration?.micros,
-                    discardBeforeUs = session.discardBeforeUs.value,
+                    discardBeforeUs = session.picturesFromUs,
                     landsBeforeTarget = session.landsBeforeTarget.value,
                 )
                 if (skipNonReference != skippingNonReference) {
@@ -16720,7 +16738,7 @@ internal class PlaybackCore(
         isKeyframe = packet.isKeyframe,
         packetPtsUs = packet.pts?.micros,
         positionUs = publishedPositionMicros.value,
-        discardBeforeUs = session.discardBeforeUs.value,
+        discardBeforeUs = session.picturesFromUs,
         alreadySkipping = skipping,
         lateThresholdUs = LATE_BEFORE_DECODE_US,
     )
@@ -16900,7 +16918,10 @@ internal class PlaybackCore(
             // would call every correct precise seek an overshoot.
             session.firstDecodedVideo.record(epoch, frame.pts)
             session.landingArrived.trySend(Unit)
-            if (frame.pts.micros < session.discardBeforeUs.value) {
+            val latePictureTarget = session.latePictureTargetUs.value
+            val targetUs = session.picturesFromUs
+            if (frame.pts.micros < targetUs) {
+                session.pictureArrived.value = true
                 // A backward step lands on the last frame before its target, so the newest frame
                 // below it is kept in place of the one before instead of being thrown away.
                 // Never one from before the item, so a step back at its first picture has nothing to show (#456).
@@ -18430,6 +18451,19 @@ internal class PlaybackCore(
         val shownSlot = atomic<ShownSlot?>(null)
         val driftUs = atomic(0L)
         val discardBeforeUs = atomic(Long.MIN_VALUE)
+        /**
+         * The target of an exact seek whose sound landed while the decoder was still on its way to
+         * the picture. The video lane goes on throwing away what comes before it, and lifts it with
+         * the first picture at or after it (#1101).
+         */
+        val latePictureTargetUs = atomic(Long.MIN_VALUE)
+
+        /** Packets the source gave, so the wait for a seek's landing can see that data still comes (#1128). */
+        val packetsRead = atomic(0L)
+
+        /** Before this, the video lane shows nothing. */
+        val picturesFromUs: Long get() = maxOf(discardBeforeUs.value, latePictureTargetUs.value)
+
         /**
          * True while a backward step lands: the video lane keeps the newest frame below
          * [discardBeforeUs] instead of closing it, and shows that frame when the first one at or

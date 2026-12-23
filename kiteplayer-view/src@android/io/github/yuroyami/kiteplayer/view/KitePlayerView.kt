@@ -110,7 +110,8 @@ public open class KitePlayerView @JvmOverloads constructor(
                     },
                 )
                 try {
-                    renderer.setSurface(currentSurface)
+                    // Before the attach, so the first open already knows the display (#1418).
+                    renderer.prepareForAttach(currentSurface, display?.refreshRate ?: 0f, displayHdr())
                     reportSubtitleArea(renderer)
                     renderer
                 } catch (configurationFailure: Throwable) {
@@ -562,7 +563,12 @@ public open class KitePlayerView @JvmOverloads constructor(
      * answers per display mode and reports the current headroom; older versions answer per display.
      */
     private fun feedDisplayHdr() {
-        val display = display ?: return
+        val hdr = displayHdr() ?: return
+        binding.activeSession?.setDisplayHdr(hdr.types, hdr.headroom)
+    }
+
+    private fun displayHdr(): DisplayHdrFacts? {
+        val display = display ?: return null
         val types = if (Build.VERSION.SDK_INT >= 34) {
             display.mode.supportedHdrTypes
         } else {
@@ -570,7 +576,7 @@ public open class KitePlayerView @JvmOverloads constructor(
             display.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)
         }
         val headroom = if (Build.VERSION.SDK_INT >= 34 && display.isHdrSdrRatioAvailable) display.hdrSdrRatio else 1f
-        binding.activeSession?.setDisplayHdr(types, headroom)
+        return DisplayHdrFacts(types, headroom)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -703,6 +709,19 @@ public interface AndroidPlayerViewRenderer : PlayerViewRenderer {
      * that report nothing about HDR.
      */
     public fun setDisplayHdr(types: IntArray, headroom: Float) {}
+}
+
+/** What the view knows of its display's HDR. See [AndroidPlayerViewRenderer.setDisplayHdr]. */
+internal class DisplayHdrFacts(val types: IntArray, val headroom: Float)
+
+/**
+ * Gives a new renderer the Surface and the display before a player gets it. The engine asks whether
+ * the renderer shows HDR when it opens an item, and picks the variant by the answer (#1418).
+ */
+internal fun AndroidPlayerViewRenderer.prepareForAttach(surface: Surface?, refreshRate: Float, hdr: DisplayHdrFacts?) {
+    setSurface(surface)
+    setDisplayRefreshRate(refreshRate)
+    if (hdr != null) setDisplayHdr(hdr.types, hdr.headroom)
 }
 
 /** Creates the Android renderer adapter used by [KitePlayerView]. */

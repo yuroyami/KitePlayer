@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.session.LibraryPickTarget
 import io.github.yuroyami.kiteplayer.session.LibraryRequest
 import io.github.yuroyami.kiteplayer.session.MediaLibrary
 import kotlinx.coroutines.Dispatchers
+import platform.Foundation.NSProcessInfo
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -124,6 +125,63 @@ class CarPlayAdapterTest {
         assertEquals(listOf("Blue", "Red"), rows.sections.single().rows.map { it.title })
     }
 
+    /** A folder that is open stays on the screen when the top level gets one more (#1193). */
+    @Test
+    fun aChangeOfTheTopLevelLeavesTheDriverWhereTheyAre() {
+        tree[MediaLibrary.ROOT_ID] = listOf(albums, podcasts, blue.copy(id = "radio", title = "Radio", playable = false, browsable = true))
+        car.attach(host)
+        val before = assertIs<CarScreen.Tabs>(host.root).tabs
+        val mixRow = assertIs<CarScreen.Rows>(host.updates.getValue(before[0].key)).sections.single().rows.single()
+        car.carEvents.rowTapped(before[0].key, mixRow) {}
+        host.atTop = false
+        host.roots.clear()
+
+        val added = LibraryNode(id = "new", title = "New", browsable = true)
+        tree["new"] = listOf(blue)
+        tree[MediaLibrary.ROOT_ID] = listOf(podcasts, albums, added)
+        library.notifyChanged(MediaLibrary.ROOT_ID)
+        val after = assertIs<CarScreen.Tabs>(host.roots.single()).tabs
+        assertEquals(listOf("Podcasts", "Albums", "New"), after.map { it.node.title })
+        assertEquals(listOf(before[1].key, before[0].key), after.take(2).map { it.key }, "a tab that stays keeps its list")
+        assertIs<CarScreen.Rows>(host.updates.getValue(after[2].key))
+        host.updates.clear()
+        library.notifyChanged("mix")
+        assertEquals(host.pushed.keys, host.updates.keys.toSet(), "the open folder is still known")
+    }
+
+    @Test
+    fun aTopLevelThatChangesItsShapeWaitsForTheDriver() {
+        car.attach(host)
+        host.atTop = false
+        host.roots.clear()
+        tree[MediaLibrary.ROOT_ID] = listOf(albums, blue)
+        library.notifyChanged(MediaLibrary.ROOT_ID)
+        assertEquals(emptyList(), host.roots, "the driver is in a folder")
+        host.atTop = true
+        car.carEvents.backAtTop()
+        assertIs<CarScreen.Rows>(host.roots.single())
+        car.carEvents.backAtTop()
+        assertEquals(1, host.roots.size, "once")
+
+        tree[MediaLibrary.ROOT_ID] = listOf(albums, blue, mix)
+        library.notifyChanged(MediaLibrary.ROOT_ID)
+        assertEquals(1, host.roots.size, "one list changes in place")
+        assertEquals(3, assertIs<CarScreen.Rows>(host.updates.getValue("root")).sections.sumOf { it.rows.size })
+
+        tree.remove(MediaLibrary.ROOT_ID)
+        library.notifyChanged(MediaLibrary.ROOT_ID)
+        assertEquals(1, host.roots.size, "a reload that fails leaves what is there")
+    }
+
+    /** The rule behind each `==` in [UIKitCarHost]: one Apple object comes into Kotlin as two (#1098). */
+    @Test
+    fun oneAppleObjectIsTwoKotlinObjects() {
+        val first = NSProcessInfo.processInfo
+        val second = NSProcessInfo.processInfo
+        assertTrue(first == second)
+        assertTrue(first !== second)
+    }
+
     @Test
     fun aPoppedListNoLongerReloads() {
         car.attach(host)
@@ -189,7 +247,9 @@ class CarPlayAdapterTest {
         val updates = mutableMapOf<String, CarScreen>()
         val alerts = mutableListOf<String>()
         var nowPlaying = 0
+        val roots = mutableListOf<CarScreen>()
 
+        override var atTop = true
         override val maxItems = 12
         override val maxSections = 5
         override val maxTabs = 4
@@ -197,6 +257,7 @@ class CarPlayAdapterTest {
 
         override fun setRoot(key: String, screen: CarScreen) {
             root = screen
+            roots += screen
         }
 
         override fun push(key: String, screen: CarScreen) {

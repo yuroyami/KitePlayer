@@ -7,6 +7,7 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.ceil
 
 /**
@@ -16,7 +17,7 @@ import kotlin.math.ceil
  * a segment, served at `seg-N.m4s` as their bytes one after another.
  *
  * [history] parts are published when the server starts, and one more each time the last one has
- * played. `live.m3u8` lists the last [WINDOW] segments. With [lowLatency] it lists the parts of the
+ * played. `live.m3u8` lists the last [window] segments. With [lowLatency] it lists the parts of the
  * last two segments and of the segment in progress, hints at the next part, and holds a request that
  * asks for a later part with `_HLS_msn` and `_HLS_part` until that part is published, as RFC 8216bis
  * asks of a server that can block a reload. Without it the playlist is a plain live one, of whole
@@ -24,7 +25,19 @@ import kotlin.math.ceil
  *
  * Every request is kept in [asked], with its query.
  */
-internal class LowLatencyHlsServer(private val media: File, private val lowLatency: Boolean, private val history: Int) : AutoCloseable {
+internal class LowLatencyHlsServer(
+    private val media: File,
+    private val lowLatency: Boolean,
+    private val history: Int,
+    /** How many requests for a part that is not published yet get a 404, as a dropped part does (#1089). */
+    refusedEarly: Int = 0,
+    /** The segments a playlist lists. */
+    private val window: Int = WINDOW,
+) : AutoCloseable {
+    private val refusals = AtomicInteger(refusedEarly)
+
+    /** The parts whose early request got a 404. */
+    val refused = CopyOnWriteArrayList<Int>()
     val asked = CopyOnWriteArrayList<String>()
     private val durations = File(media, "parts.txt").readLines().filter { it.isNotBlank() }.map { it.trim().toDouble() }
     private val started = System.nanoTime()
@@ -62,7 +75,7 @@ internal class LowLatencyHlsServer(private val media: File, private val lowLaten
             path == "live.m3u8" -> playlist(query)
             path == "init.mp4" -> File(media, path).readBytes()
             path.startsWith("p") && path.endsWith(".m4s") -> path.removePrefix("p").removeSuffix(".m4s").toIntOrNull()
-                ?.takeIf { it in durations.indices && awaitPart(it, 5_000) }
+                ?.takeIf { it in durations.indices && !refusesEarly(it) && awaitPart(it, 5_000) }
                 ?.let { File(media, path).readBytes() }
             path.startsWith("seg-") && path.endsWith(".m4s") -> path.removePrefix("seg-").removeSuffix(".m4s").toIntOrNull()
                 ?.takeIf { it in 0 until segments && awaitPart((it + 1) * PARTS_PER_SEGMENT - 1, 5_000) }
@@ -76,6 +89,12 @@ internal class LowLatencyHlsServer(private val media: File, private val lowLaten
         if (path.endsWith(".m3u8")) exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
         exchange.sendResponseHeaders(200, body.size.toLong())
         exchange.responseBody.use { it.write(body) }
+    }
+
+    private fun refusesEarly(index: Int): Boolean {
+        if (published() > index || refusals.getAndDecrement() <= 0) return false
+        refused += index
+        return true
     }
 
     /** Waits until part [index] is published, for at most [limitMillis]. True when it is. */
@@ -107,7 +126,7 @@ internal class LowLatencyHlsServer(private val media: File, private val lowLaten
         }
         val count = published()
         val complete = count / PARTS_PER_SEGMENT
-        val first = (complete - WINDOW).coerceAtLeast(0)
+        val first = (complete - window).coerceAtLeast(0)
         val ended = count == durations.size
         return buildString {
             append("#EXTM3U\n")

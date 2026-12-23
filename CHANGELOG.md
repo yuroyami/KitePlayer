@@ -1091,6 +1091,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - TTML files that count time in frames, as Final Cut Pro and Compressor write them
   (`ttp:timeBase="smpte"`), no longer drift 3.6 seconds an hour at 23.976 frames a second. Dropped
   frames and a frame rate multiplier written with a colon are read too (#1358).
+- A low-latency HLS stream goes on reading its parts early after its server refused one that it had
+  announced. Every later early request failed after that, so the picture could stop at each new part
+  (#1089).
 - A DASH or Smooth Streaming manifest that a busy server refuses is asked for again, and a refusal
   says the server's status. When the manifest of a live stream stays away, the player warns once for
   each outage (#1329).

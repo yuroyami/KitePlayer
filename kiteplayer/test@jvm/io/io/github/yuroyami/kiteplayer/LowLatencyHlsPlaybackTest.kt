@@ -58,6 +58,17 @@ class LowLatencyHlsPlaybackTest {
         }
     }
 
+    /** A server may drop a part it announced, and the parts after it must still be read early (#1089). */
+    @Test
+    fun aRefusedEarlyRequestDoesNotStopTheStream() = runBlocking {
+        LowLatencyHlsServer(parts(), lowLatency = true, history = HISTORY, refusedEarly = 1).use { server ->
+            distancesFromTheEdge(server)
+            val refused = server.refused.single()
+            val after = server.partRequests().map { it.removePrefix("p").removeSuffix(".m4s").toInt() }.filter { it > refused }
+            assertTrue(after.toSet().size >= 60, "after part $refused was refused, only ${after.toSet().size} parts were read")
+        }
+    }
+
     @Test
     fun aPlainLivePlaylistOfTheSameMediaPlaysAsBefore() = runBlocking {
         LowLatencyHlsServer(parts(), lowLatency = false, history = HISTORY).use { server ->

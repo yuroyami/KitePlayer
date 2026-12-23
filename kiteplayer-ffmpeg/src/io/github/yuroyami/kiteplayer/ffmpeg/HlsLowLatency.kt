@@ -3,13 +3,16 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.network.HlsLowLatencyPlaylist
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -38,7 +41,9 @@ internal class HlsLowLatencyReads(
 ) {
     private class Feed(val playlist: HlsLowLatencyPlaylist, var base: String)
 
-    private val scope = CoroutineScope(Job(lifetime) + Dispatchers.Default)
+    // Supervised, because a server may drop a part it announced, and one failed early request
+    // would otherwise cancel every one after it (#1089).
+    private val scope = CoroutineScope(SupervisorJob(lifetime) + Dispatchers.Default)
     private val lock = Mutex()
     private val feeds = HashMap<String, Feed>()
     private val plain = HashSet<String>()
@@ -105,18 +110,28 @@ internal class HlsLowLatencyReads(
         val early = lock.withLock { hinted.remove(address) } ?: return null
         return try {
             early.await()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (failure: Throwable) {
+            if (!currentCoroutineContext().isActive) {
+                discard(early)
+                throw failure
+            }
             // The part is asked for again, as it would have been without the hint.
             null
         }
     }
 
+    /** Closes every part opened early and not asked for. The end of [lifetime] calls it, which cannot wait for [lock]. */
     private fun dropHints() {
-        val all = ArrayList(hinted.values)
-        hinted.clear()
-        all.forEach(::discard)
+        fun drop() {
+            val all = ArrayList(hinted.values)
+            hinted.clear()
+            all.forEach(::discard)
+        }
+        if (lock.tryLock()) {
+            try { drop() } finally { lock.unlock() }
+        } else {
+            CoroutineScope(Dispatchers.Default).launch { lock.withLock { drop() } }
+        }
     }
 
     private fun discard(early: Deferred<MediaIo?>) {

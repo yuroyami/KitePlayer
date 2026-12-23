@@ -247,7 +247,7 @@ class LoudnessMeterTest {
     fun `a meter refuses impossible construction and use after reading`() {
         assertFailsWith<IllegalArgumentException> { LoudnessMeter(0, 2) }
         assertFailsWith<IllegalArgumentException> { LoudnessMeter(48_000, 0) }
-        assertFailsWith<IllegalArgumentException> { LoudnessMeter(48_000, 9) }
+        assertFailsWith<IllegalArgumentException> { LoudnessMeter(48_000, 65) }
         val meter = LoudnessMeter(48_000, 1)
         meter.result()
         assertFailsWith<IllegalStateException> { meter.feed(FloatArray(10), 10) }
@@ -281,5 +281,18 @@ class LoudnessMeterTest {
     fun `a result made the old way reads its sample peak as the true peak`() {
         val result = io.github.yuroyami.kiteplayer.audio.LoudnessResult(-23.0, 0.5f, 10)
         assertEquals(0.5f, result.truePeak)
+    }
+
+    /** One sample that is not a number counts as one of silence, not as the end of the measurement (#1243). */
+    @Test
+    fun oneBadSampleCostsOneSampleOfTheMeasurement() {
+        fun measured(bad: Float) = LoudnessMeter(48_000, 1).run {
+            val samples = sine(997.0, 5.0, 48_000, 0.5f)
+            samples[20_000] = bad
+            feed(samples, samples.size)
+            result()
+        }
+        val expected = measured(0f)
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) assertEquals(expected, measured(bad), "$bad")
     }
 }

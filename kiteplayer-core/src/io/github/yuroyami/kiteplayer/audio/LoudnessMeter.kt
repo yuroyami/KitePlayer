@@ -148,7 +148,9 @@ public class LoudnessMeter(
         for (frame in 0 until frames) {
             truePeakAt = (truePeakAt + 1) % TRUE_PEAK_TAPS
             for (channel in 0 until channels) {
-                val raw = samples[base + channel]
+                // A sample that is not a number counts as silence: the filters would keep it (#1243).
+                val given = samples[base + channel]
+                val raw = if (given.isFinite()) given else 0f
                 val magnitude = if (raw < 0f) -raw else raw
                 if (magnitude > peak) peak = magnitude
                 oversample(channel, raw.toDouble())

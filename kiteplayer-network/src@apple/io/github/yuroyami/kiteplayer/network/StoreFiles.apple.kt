@@ -73,7 +73,9 @@ private object PosixStoreFiles : StoreFiles {
     }
 
     override fun readAll(path: String): ByteArray? {
-        val file = fopen(path, "rb") ?: return null
+        // A file that is there and does not open, as one protected while the phone is locked, is a
+        // failure and not a missing file (#1458).
+        val file = fopen(path, "rb") ?: if (errno == ENOENT) return null else throw failure("open", path)
         try {
             if (fseeko(file, 0, SEEK_END) != 0) throw failure("seek", path)
             val size = ftello(file)

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
@@ -8,6 +9,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** What the readers of a player find in a download store (#680), over files in memory. */
 class DownloadsTest {
@@ -19,8 +22,9 @@ class DownloadsTest {
     private fun open(): SegmentStore =
         assertNotNull(directorySegmentStore(files, "/downloads", Long.MAX_VALUE), "the directory gave no store")
 
-    private fun keep(store: SegmentStore) {
-        store.open(Downloads(store, offline = false, uri).name(uri, emptyMap())).use { entry ->
+    private fun keep(store: SegmentStore, uri: String = this.uri): String {
+        val name = Downloads(store, offline = false, uri).name(uri, emptyMap())
+        store.open(name).use { entry ->
             entry.write(0).use { writer ->
                 writer.write(body, 0, body.size)
                 writer.publish()
@@ -33,6 +37,7 @@ class DownloadsTest {
                 ).encode(),
             )
         }
+        return name
     }
 
     /** [store], whose entries refuse every read while [failing] is true. */
@@ -75,7 +80,7 @@ class DownloadsTest {
     /** A file that does not open now may open later, unlike one that is shorter than its name says (#856). */
     @Test
     fun aPartThatDoesNotOpenAtTheStartIsKept() {
-        open().use(::keep)
+        open().use { keep(it) }
         files.unreadable = { it.endsWith(".span") }
         val locked = open()
         val _ = runCatching { Downloads(locked, offline = true, uri).find(uri, emptyMap())?.second?.close() }
@@ -86,5 +91,62 @@ class DownloadsTest {
             assertEquals(100, spans.read(0, ByteArray(100), 0, 100))
             spans.close()
         }
+    }
+
+    /** Notes in [store] that [item] is downloaded and is made of [names]. */
+    private fun list(store: SegmentStore, item: MediaItem, names: List<String>) {
+        val downloads = Downloads(store, offline = false, item.uri)
+        store.open(downloads.listName).use { it.putRecord(Downloads.encodeList(names)) }
+        store.open(downloads.stateName).use { it.putRecord(DownloadState(names.size, names.size, 100L * names.size).encode()) }
+    }
+
+    private val film = MediaItem("https://cdn.example/film.m3u8")
+
+    @Test
+    fun aStatusReadsOneRecordAndWritesNothing() {
+        open().use { store -> list(store, film, List(500) { keep(store, "https://cdn.example/$it.ts") }) }
+        open().use { store ->
+            files.created = 0
+            files.operations = 0
+            assertEquals(DownloadProgress(500, 500, 50_000), KiteDownloads.status(film, store))
+            assertEquals(0, files.created, "files written by one status")
+            assertTrue(files.operations <= 10, "one status did ${files.operations} file operations")
+        }
+    }
+
+    @Test
+    fun aStoreOfManyDownloadsOpensAfterAFewReads() {
+        open().use { store -> repeat(500) { keep(store, "https://cdn.example/$it.ts") } }
+        files.operations = 0
+        open().use { store ->
+            assertTrue(files.operations <= 50, "the start did ${files.operations} file operations for 500 entries")
+            val found = assertNotNull(Downloads(store, offline = true, uri).find("https://cdn.example/7.ts", emptyMap())).second
+            assertEquals(100, found.read(0, ByteArray(100), 0, 100))
+            found.close()
+            assertEquals(50_000, store.sizeBytes, "the size counts what was not read yet")
+            store.remove(Downloads(store, offline = true, uri).name("https://cdn.example/8.ts", emptyMap()))
+            assertEquals(49_900, store.sizeBytes)
+        }
+        open().use { store ->
+            assertNull(Downloads(store, offline = true, uri).find("https://cdn.example/8.ts", emptyMap()), "a removed download came back")
+            store.clear()
+        }
+        open().use { assertEquals(0, it.sizeBytes, "a cleared download came back") }
+    }
+
+    /** The mark of a removal stands beside the directory, where a start that reads no entry still sees it (#1293). */
+    @Test
+    fun aDownloadRemovedWhileItIsReadDoesNotComeBackAfterACrash() {
+        val first = open()
+        val name = keep(first)
+        val reader = first.open(name)
+        first.remove(name)
+        first.close()
+        open().use { store ->
+            assertNull(store.open(name).use { it.record })
+            assertEquals(0, store.sizeBytes)
+        }
+        reader.close()
+        assertTrue(files.files.keys.none { "/v1/" in it }, "files stayed: ${files.files.keys}")
     }
 }

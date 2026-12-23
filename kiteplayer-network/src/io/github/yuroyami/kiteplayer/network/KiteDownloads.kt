@@ -6,8 +6,12 @@ import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * Downloads one rendition of a finished HLS or DASH presentation for playback with no network
@@ -24,14 +28,15 @@ import kotlinx.coroutines.flow.flow
  */
 public object KiteDownloads {
     /**
-     * Downloads [item] into [store], as [selection] chooses, and emits the progress after each
-     * resource that was stored: the playlist or manifest first, then every initialization segment,
-     * key and media segment. The last value is [DownloadProgress.finished].
+     * Downloads [item] into [store], as [selection] chooses, and emits the progress when the
+     * playlists or the manifest are read, and then after each initialization segment, key and media
+     * segment that was stored. The last value is [DownloadProgress.finished].
      *
      * Cancelling the collection pauses the download. Collecting again resumes it: what is already
      * in [store] is not fetched again. A live stream, one whose playlist or manifest can still
      * grow, is refused with [io.github.yuroyami.kiteplayer.PlaybackException], and so is a failed
-     * request. The item's headers go with every request.
+     * request. The item's headers go with every request. The files are read and written off the
+     * thread that collects.
      */
     public fun download(
         item: MediaItem,
@@ -51,34 +56,31 @@ public object KiteDownloads {
         } finally {
             client.close()
         }
+        // With no buffer between, a collector that stops after a value stops the download there.
+    }.buffer(Channel.RENDEZVOUS).flowOn(Dispatchers.Default)
+
+    /**
+     * How far the download of [item] in [store] has come, or null when it never started. It reads
+     * one small file, writes none and makes no request. It answers what the last run of [download]
+     * counted; only the next run looks at the files themselves.
+     */
+    public fun status(item: MediaItem, store: SegmentStore): DownloadProgress? {
+        val name = Downloads(store, offline = false, item.uri).stateName
+        val state = store.open(name).use { entry -> entry.record?.let(DownloadState::decode) } ?: return null
+        return DownloadProgress(state.done, state.total, state.bytes)
     }
 
     /**
-     * How far the download of [item] in [store] has come, or null when it never started. Reads
-     * the store only and makes no request.
+     * Removes from [store] everything that was downloaded for [item]. Does nothing when there is
+     * none. It deletes a file for every resource, so call it off the main thread.
      */
-    public fun status(item: MediaItem, store: SegmentStore): DownloadProgress? {
-        val names = listed(item, store) ?: return null
-        var done = 0
-        var bytes = 0L
-        for (name in names) {
-            val record = runCatching { store.open(name).use(Downloads::completeRecord) }.getOrNull() ?: continue
-            done++
-            bytes += record.size
-        }
-        return DownloadProgress(done, names.size, bytes)
-    }
-
-    /** Removes from [store] everything that was downloaded for [item]. Does nothing when there is none. */
     public fun remove(item: MediaItem, store: SegmentStore) {
-        val names = listed(item, store) ?: return
-        for (name in names) store.remove(name)
-        store.remove(Downloads.listName(store, item.uri))
+        val downloads = Downloads(store, offline = false, item.uri)
+        val names = store.open(downloads.listName).use { entry -> entry.record?.let(Downloads::decodeList) }
+        names?.forEach(store::remove)
+        store.remove(downloads.listName)
+        store.remove(downloads.stateName)
     }
-
-    /** The names of every resource of the download of [item], or null when none was listed. */
-    private fun listed(item: MediaItem, store: SegmentStore): List<String>? =
-        store.open(Downloads.listName(store, item.uri)).use { entry -> entry.record?.let(Downloads::decodeList) }
 }
 
 /**

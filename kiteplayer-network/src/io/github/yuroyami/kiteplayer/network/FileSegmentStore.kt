@@ -29,7 +29,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  *
  * A span reaches its entry through a temporary file and a rename, so a reader never sees half of
  * one, and a store that starts over a directory whose last process died removes what was left
- * unfinished.
+ * unfinished. This call reads every entry in the directory, so make it off the main thread.
  */
 public fun fileSegmentStore(
     directory: String,
@@ -47,7 +47,8 @@ public fun fileSegmentStore(
  * never evicts, or null where [fileSegmentStore] would answer null, as on the web, which has no
  * durable file store. It holds what the app downloaded until the app removes it with
  * [KiteDownloads.remove], so give it a directory the system does not clear, unlike a cache
- * directory. [namespace] and [privateToOneAccount] mean what they mean on [SegmentStore].
+ * directory. This call lists that directory and reads none of its files, and a download is read
+ * when it is first used. [namespace] and [privateToOneAccount] mean what they mean on [SegmentStore].
  */
 public fun fileDownloadStore(
     directory: String,
@@ -162,8 +163,12 @@ internal class StoreLock : SynchronizedObject() {
  * of the entry's name and a sequence number, and holds the record, one file for each span, and a
  * count that orders the entries by their last use.
  *
- * An entry that was removed while a reader held it keeps its directory, marked, until the reader
- * closes, and a new entry of the same name starts in a new directory.
+ * An entry that was removed while a reader held it keeps its directory, with a mark beside it,
+ * until the reader closes, and a new entry of the same name starts in a new directory.
+ *
+ * A store that evicts needs the size and the last use of every entry, so it reads them all when it
+ * starts. A store of downloads never evicts and can hold many thousands of entries, so it lists
+ * their names only, and reads an entry when it is first used (#1293).
  */
 internal class DirectorySegmentStore(
     private val files: StoreFiles,
@@ -192,6 +197,11 @@ internal class DirectorySegmentStore(
     private val base = "$root/$VERSION_DIRECTORY"
     private val live = HashMap<String, Resource>()
 
+    /** The directories of an earlier process that were not read yet, by the key of their entry. */
+    private val unread = HashMap<String, MutableList<String>>()
+
+    private val evicts = maxBytes != Long.MAX_VALUE
+
     /** The bytes of every span on the disk, those of removed entries that a reader still holds included. */
     private var total = 0L
 
@@ -203,22 +213,35 @@ internal class DirectorySegmentStore(
 
     init {
         files.makeDirectory(base)
-        for (name in files.list(base)) recover(name)
-        lock.withLock { makeRoom(0, keep = null) }
+        val names = files.list(base)
+        val removed = names.filter { it.endsWith(REMOVED_SUFFIX) }
+        for (mark in removed) deleteDirectory("$base/${mark.removeSuffix(REMOVED_SUFFIX)}")
+        val gone = removed.mapTo(HashSet()) { it.removeSuffix(REMOVED_SUFFIX) } + removed
+        for (name in names) if (name !in gone) notice(name)
+        if (evicts) {
+            lock.withLock {
+                readAllEntries()
+                makeRoom(0, keep = null)
+            }
+        }
     }
 
-    override val sizeBytes: Long get() = lock.withLock { total }
+    override val sizeBytes: Long get() = lock.withLock {
+        readAllEntries()
+        total
+    }
 
     override fun open(name: String): SegmentStoreEntry {
         val key = sha256Hex(name.encodeToByteArray())
         val resource = lock.withLock {
             check(!closed) { "the segment store is closed" }
+            readEntry(key)
             val found = live.getOrPut(key) { (sequence++).let { Resource(key, "$base/$key.$it", it) } }
             found.holders++
             found.used = ++useCount
             found
         }
-        if (resource.onDisk) {
+        if (evicts && resource.onDisk) {
             // Only the order of eviction reads this, so a write that fails loses nothing.
             val _ = runCatching { writeWhole("${resource.directory}/$USED_FILE", resource.used.toString().encodeToByteArray()) }
         }
@@ -229,6 +252,8 @@ internal class DirectorySegmentStore(
         val key = sha256Hex(name.encodeToByteArray())
         lock.withLock {
             check(!closed) { "the segment store is closed" }
+            // What was never read has no reader, so its files go unread.
+            unread.remove(key)?.forEach { deleteDirectory("$base/$it") }
             live.remove(key)?.let(::retire)
         }
     }
@@ -236,6 +261,8 @@ internal class DirectorySegmentStore(
     override fun clear() {
         lock.withLock {
             check(!closed) { "the segment store is closed" }
+            unread.values.forEach { names -> names.forEach { deleteDirectory("$base/$it") } }
+            unread.clear()
             val all = live.values.toList()
             live.clear()
             all.forEach(::retire)
@@ -255,7 +282,7 @@ internal class DirectorySegmentStore(
             erase(resource)
         } else {
             // The mark outlives a crash, so the next start removes the directory.
-            files.create("${resource.directory}/$GONE_FILE").close()
+            files.create(resource.directory + REMOVED_SUFFIX).close()
         }
     }
 
@@ -271,6 +298,7 @@ internal class DirectorySegmentStore(
     private fun deleteDirectory(directory: String) {
         for (name in files.list(directory)) files.delete("$directory/$name")
         files.delete(directory)
+        files.delete(directory + REMOVED_SUFFIX)
     }
 
     private fun release(resource: Resource) {
@@ -310,29 +338,62 @@ internal class DirectorySegmentStore(
      * open now says nothing about its length, and it may open later, so its name is believed (#1458).
      */
     private fun holdsExactly(path: String, length: Long): Boolean = runCatching {
-        val probe = ByteArray(1)
-        files.read(path, length - 1, probe, 0, 1) == 1 && files.read(path, length, probe, 0, 1) <= 0
+        val reader = files.openReader(path)
+        try {
+            val probe = ByteArray(2)
+            reader.read(length - 1, probe, 0, 2) == 1
+        } finally {
+            reader.close()
+        }
     }.getOrDefault(true)
 
-    /**
-     * Reads the directory [name] of an earlier process into the index, or removes it when it is not a whole entry.
-     */
-    private fun recover(name: String) {
-        val directory = "$base/$name"
+    /** Notes the directory [name] of an earlier process for [readEntry], or removes what is not one. */
+    private fun notice(name: String) {
         val key = name.substringBeforeLast('.')
         val number = name.substringAfterLast('.', "").toLongOrNull()
-        val found = files.list(directory)
-        if (number == null || key.isEmpty() || GONE_FILE in found) {
-            deleteDirectory(directory)
+        if (number == null || key.isEmpty()) {
+            deleteDirectory("$base/$name")
             return
         }
         sequence = maxOf(sequence, number + 1)
+        unread.getOrPut(key) { ArrayList(1) } += name
+    }
+
+    /** Reads what an earlier process kept of the entry [key], the first time it is asked for. Called under [lock]. */
+    private fun readEntry(key: String) {
+        val names = unread[key] ?: return
+        while (names.isNotEmpty()) {
+            recover(names.last(), key)
+            names.removeLast()
+        }
+        unread.remove(key)
+    }
+
+    /**
+     * Reads every entry that was not read yet. One that cannot be read now stays on the disk and
+     * is tried again when it is opened. Called under [lock].
+     */
+    private fun readAllEntries() {
+        for (key in unread.keys.toList()) { val _ = runCatching { readEntry(key) } }
+    }
+
+    /** Reads the directory [name] of the entry [key] into the index, or removes it when it is not a whole entry. */
+    private fun recover(name: String, key: String) {
+        val directory = "$base/$name"
+        val number = name.substringAfterLast('.').toLong()
+        val found = files.list(directory)
+        if (GONE_FILE in found) {
+            deleteDirectory(directory)
+            return
+        }
         val resource = Resource(key, directory, number)
         resource.onDisk = true
         for (file in found) {
             when {
                 file == RECORD_FILE -> resource.record = files.readAll("$directory/$file")
-                file == USED_FILE -> resource.used = files.readAll("$directory/$file")?.decodeToString()?.trim()?.toLongOrNull() ?: 0
+                file == USED_FILE -> if (evicts) {
+                    resource.used = files.readAll("$directory/$file")?.decodeToString()?.trim()?.toLongOrNull() ?: 0
+                }
                 file.endsWith(SPAN_SUFFIX) -> {
                     val range = file.removeSuffix(SPAN_SUFFIX)
                     val start = range.substringBefore('-').toLongOrNull()
@@ -370,7 +431,7 @@ internal class DirectorySegmentStore(
         if (resource.onDisk) return
         files.makeDirectory(resource.directory)
         resource.onDisk = true
-        writeWhole("${resource.directory}/$USED_FILE", resource.used.toString().encodeToByteArray())
+        if (evicts) writeWhole("${resource.directory}/$USED_FILE", resource.used.toString().encodeToByteArray())
     }
 
     private fun writeWhole(path: String, bytes: ByteArray) {
@@ -575,7 +636,12 @@ internal class DirectorySegmentStore(
         const val VERSION_DIRECTORY = "v1"
         const val RECORD_FILE = "record"
         const val USED_FILE = "used"
+
+        /** How a store before #1293 marked an entry that was removed while it was held. */
         const val GONE_FILE = "gone"
+
+        /** Ends the name of the mark that stands beside the directory of an entry removed while it was held. */
+        const val REMOVED_SUFFIX = ".removed"
         const val SPAN_SUFFIX = ".span"
         const val TEMPORARY_SUFFIX = ".tmp"
     }

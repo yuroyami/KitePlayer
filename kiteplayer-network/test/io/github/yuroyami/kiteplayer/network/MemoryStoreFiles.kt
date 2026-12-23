@@ -13,7 +13,12 @@ internal class MemoryStoreFiles : StoreFiles {
     /** The files that do not open for a read, as one that the system protects for now. */
     var unreadable: (String) -> Boolean = { false }
 
+    /** How many operations reached the files, and how many files were created. */
+    var operations = 0
+    var created = 0
+
     private fun check() {
+        operations++
         if (failing) throw IllegalStateException("the disk is gone")
     }
 
@@ -82,6 +87,7 @@ internal class MemoryStoreFiles : StoreFiles {
 
     override fun create(path: String): StoreFileSink {
         check()
+        created++
         files[path] = ByteArray(0)
         return object : StoreFileSink {
             override fun write(from: ByteArray, offset: Int, length: Int) {

@@ -25,61 +25,83 @@ internal class Downloader(
     private val downloads: Downloads,
 ) {
     private var done = 0
+    private var total = 0
     private var bytes = 0L
+
+    /** A resource read whole while the download is planned: a playlist or a manifest. */
+    private class Body(val name: String, val location: String, val contentType: String?, val bytes: ByteArray)
+
+    /** What a download needs: the [bodies] already read, the root first, and the address of every other resource by its name. */
+    private class Plan(val bodies: List<Body>, val addresses: Map<String, String>)
 
     suspend fun run(client: HttpClient, progress: suspend (DownloadProgress) -> Unit) {
         val root = KtorMediaIo.open(item.uri, client, item.headers, HttpReaderPolicy(), redirects = null, downloads = downloads)
         root.use {
-            val rootName = downloads.name(root.uri, root.requestHeaders)
-            val held = holds(rootName)
-            val text = readText(root)
-            val resources = LinkedHashMap<String, String>()
-            val kept: String
-            val children: List<String>
-            when {
-                text.trimStart('﻿', ' ', '\r', '\n', '\t').startsWith("#EXTM3U") -> {
-                    val master = if ("#EXT-X-STREAM-INF:" in text) keepRendition(text) else null
-                    kept = master ?: text
-                    children = if (master != null) masterChildren(master, root.location) else emptyList()
-                    if (master == null) mediaResources(text, root.location).forEach { resources[nameOf(root, it)] = it }
-                }
-                "<MPD" in text -> {
-                    val (manifest, urls) = keepRepresentations(text, root.location)
-                    kept = manifest
-                    children = emptyList()
-                    urls.forEach { resources[nameOf(root, it)] = it }
-                }
-                else -> throw PlaybackException(PlaybackError.NotMedia(item.uri, "not an HLS playlist or a DASH manifest"))
-            }
-            if (!held) put(rootName, root.location, root.contentType, kept.encodeToByteArray())
-            done++
-            bytes += kept.encodeToByteArray().size
-            progress(DownloadProgress(done, 0, bytes))
-            val playlists = LinkedHashMap<String, String>()
-            for (child in children) {
-                val name = nameOf(root, child)
-                playlists[name] = child
-                val stored = holds(name)
-                val playlist = root.openRelated(child, null) ?: throw unreachable(child)
-                val body = playlist.use { readText(it).also { body -> if (!stored) put(name, it.location, it.contentType, body.encodeToByteArray()) } }
-                mediaResources(body, playlist.location).forEach { resources[nameOf(root, it)] = it }
+            val plan = plan(root)
+            store.open(downloads.listName).use { it.putRecord(Downloads.encodeList(plan.bodies.map { body -> body.name } + plan.addresses.keys)) }
+            total = plan.bodies.size + plan.addresses.size
+            for (body in plan.bodies) {
+                if (!holds(body.name)) put(body)
                 done++
-                bytes += body.encodeToByteArray().size
-                progress(DownloadProgress(done, 0, bytes))
+                bytes += body.bytes.size
             }
-            for (name in playlists.keys) resources.remove(name)
-            resources.remove(rootName)
-            val names = listOf(rootName) + playlists.keys + resources.keys
-            store.open(Downloads.listName(store, item.uri)).use { it.putRecord(Downloads.encodeList(names)) }
-            val total = names.size
-            progress(DownloadProgress(done, total, bytes))
-            for ((name, address) in resources) {
+            // Every resource is looked up before the first request, so a status in between never
+            // tells of fewer than are stored.
+            val missing = LinkedHashMap<String, String>()
+            for ((name, address) in plan.addresses) {
                 val stored = store.open(name).use(Downloads::completeRecord)
-                bytes += stored?.size ?: fetch(root, name, address)
+                if (stored == null) {
+                    missing[name] = address
+                } else {
+                    done++
+                    bytes += stored.size
+                }
+            }
+            report(progress)
+            for ((name, address) in missing) {
+                bytes += fetch(root, name, address)
                 done++
-                progress(DownloadProgress(done, total, bytes))
+                report(progress)
             }
         }
+    }
+
+    /** Writes how far the download has come where [KiteDownloads.status] reads it, and tells [progress]. */
+    private suspend fun report(progress: suspend (DownloadProgress) -> Unit) {
+        store.open(downloads.stateName).use { it.putRecord(DownloadState(done, total, bytes).encode()) }
+        progress(DownloadProgress(done, total, bytes))
+    }
+
+    /** Reads the root and the playlists it names, and lists what the chosen rendition needs. Stores nothing. */
+    private suspend fun plan(root: KtorMediaIo): Plan {
+        val rootName = downloads.name(root.uri, root.requestHeaders)
+        val text = readText(root)
+        val resources = LinkedHashMap<String, String>()
+        val bodies = ArrayList<Body>()
+        when {
+            text.trimStart('\uFEFF', ' ', '\r', '\n', '\t').startsWith("#EXTM3U") -> {
+                val master = if ("#EXT-X-STREAM-INF:" in text) keepRendition(text) else null
+                bodies += Body(rootName, root.location, root.contentType, (master ?: text).encodeToByteArray())
+                if (master == null) {
+                    mediaResources(text, root.location).forEach { resources[nameOf(root, it)] = it }
+                } else {
+                    for (child in masterChildren(master, root.location)) {
+                        val playlist = root.openRelated(child, null) ?: throw unreachable(child)
+                        val body = playlist.use { readText(it) }
+                        bodies += Body(nameOf(root, child), playlist.location, playlist.contentType, body.encodeToByteArray())
+                        mediaResources(body, playlist.location).forEach { resources[nameOf(root, it)] = it }
+                    }
+                }
+            }
+            "<MPD" in text -> {
+                val (manifest, urls) = keepRepresentations(text, root.location)
+                bodies += Body(rootName, root.location, root.contentType, manifest.encodeToByteArray())
+                urls.forEach { resources[nameOf(root, it)] = it }
+            }
+            else -> throw PlaybackException(PlaybackError.NotMedia(item.uri, "not an HLS playlist or a DASH manifest"))
+        }
+        bodies.forEach { resources.remove(it.name) }
+        return Plan(bodies, resources)
     }
 
     /** The name the player's reader looks [address] up by: without a login, with the headers it sends there. */
@@ -117,14 +139,14 @@ internal class Downloader(
         }
     }
 
-    /** Stores [body] whole under [name]. */
-    private fun put(name: String, location: String, contentType: String?, body: ByteArray) {
-        store.open(name).use { entry ->
+    /** Stores [body] whole. */
+    private fun put(body: Body) {
+        store.open(body.name).use { entry ->
             entry.write(0).use { writer ->
-                writer.write(body, 0, body.size)
+                writer.write(body.bytes, 0, body.bytes.size)
                 writer.publish()
             }
-            entry.putRecord(recordOf(location, contentType, body.size.toLong()).encode())
+            entry.putRecord(recordOf(body.location, body.contentType, body.bytes.size.toLong()).encode())
         }
     }
 

@@ -903,6 +903,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `PlayerMemento` keeps the 3D mode, and the text form keeps the external subtitles and the
   thumbnails of each item (#1217). `encodeToString` writes format 14; a text of an earlier format
   still reads. The KDoc names the settings of a player that a memento leaves behind.
+- On a Linux desktop, 5.0, 5.1 and 7.1 sound plays from the right speakers. The dialogue came from
+  the rear left one (#1083).
 - A DSD file or a file above 192 kHz opens on Android 15 and older, and on a desktop device without
   that rate. It plays at the nearest rate the output takes (#1117).
 - Android plays 3.0, 4.0, 5.0, 6.1 and 7.0 sound in all its channels on an output that has them. It

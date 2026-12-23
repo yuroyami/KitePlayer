@@ -73,6 +73,9 @@ public class DesktopAudioSink internal constructor(
     private var frameBytes = 0
     private var blockBuffer = FloatArray(0)
     private var wireBuffer = ByteArray(0)
+
+    /** Which channel of the engine goes out at each place of a frame, or null for the same place. */
+    private var wireOrder: IntArray? = null
     private var blockAdapter: BlockBuffer? = null
 
     private var writer: Thread? = null
@@ -181,6 +184,7 @@ public class DesktopAudioSink internal constructor(
             blockBuffer = FloatArray(512 * format.channels)
             wireBuffer = ByteArray(512 * frameBytes)
             blockAdapter = BlockBuffer(format, blockBuffer)
+            wireOrder = if (isLinux()) alsaChannelOrder(format.channels) else null
             clearHeldBlock()
             submittedFrames = 0L
             rebasePosition(opened)
@@ -529,12 +533,20 @@ public class DesktopAudioSink internal constructor(
      *
      * The 32768 scale and the rounding are FFmpeg's own, the inverse of how the decode side reads
      * S16, so a 16-bit source at unity gain reaches the line bit for bit (#260).
+     *
+     * On Linux a surround frame is put in ALSA's channel order on the way (#1083).
      */
     private fun packBlock(samples: Int) {
         var b = 0
+        val order = wireOrder
         for (i in 0 until samples) {
             // roundToInt throws on NaN, and a NaN from a sink's source killed the writer (#716).
-            val sample = blockBuffer[i]
+            val sample = if (order == null) {
+                blockBuffer[i]
+            } else {
+                val channel = i % order.size
+                blockBuffer[i - channel + order[channel]]
+            }
             val v = if (sample.isNaN()) {
                 0
             } else {
@@ -664,6 +676,22 @@ public class DesktopAudioSink internal constructor(
     }
 }
 
+/** Read at each open, so a test can name another system. */
+internal fun isLinux(): Boolean = System.getProperty("os.name").orEmpty().startsWith("Linux", ignoreCase = true)
+
+/**
+ * The engine's channel for each place of an ALSA frame of [channels], or null when the two orders are
+ * the same (#1083). The engine's order is FFmpeg's, FL FR FC LFE BL BR SL SR, and ALSA's is
+ * FL FR RL RR FC LFE SL SR. The JDK sets no channel map on Linux, so the samples have to be in that
+ * order. FFmpeg's own ALSA output does the same for these three counts.
+ */
+internal fun alsaChannelOrder(channels: Int): IntArray? = when (channels) {
+    5 -> intArrayOf(0, 1, 3, 4, 2)
+    6 -> intArrayOf(0, 1, 4, 5, 2, 3)
+    8 -> intArrayOf(0, 1, 4, 5, 2, 3, 6, 7)
+    else -> null
+}
+
 /** Creates [DesktopAudioSink]s for the engine. One sink per playback session. */
 public class DesktopAudioSinkFactory private constructor(
     /** The output mixer every sink plays through, or null for the system default. */
@@ -680,7 +708,10 @@ public class DesktopAudioSinkFactory private constructor(
 
     override val name: String get() = "SourceDataLine"
 
-    /** The most channels the mixer opens a line for, of eight, six and two (#466). */
+    /**
+     * The most channels the mixer opens a line for, of eight, six and two (#466). Null on Linux when
+     * that is more than two: see [widestOutput].
+     */
     override fun outputChannelCount(): Int? =
         widestOutput(if (device == null) PlatformSourceDataLineDriverFactory else MixerSourceDataLineDriverFactory(device))
 }
@@ -688,8 +719,12 @@ public class DesktopAudioSinkFactory private constructor(
 /**
  * The widest of 7.1, 5.1 and stereo that [factory] opens a line for, or null when it opens none.
  * The mixer is what Java Sound has of the speaker setup, so this is as far as the JVM can see.
+ *
+ * On Linux a line of six or eight channels says nothing about the speakers: PulseAudio, PipeWire and
+ * ALSA's plug devices open one on a stereo computer and fold it themselves. So an answer above two is
+ * no answer there, and null keeps the engine from preferring a surround track on two speakers (#1083).
  */
 internal fun widestOutput(factory: SourceDataLineDriverFactory): Int? = listOf(8, 6, 2).firstOrNull { channels ->
     runCatching { factory.supports(AudioFormat(sampleRate = 48_000, channels = channels, sampleFormat = SampleFormat.F32)) }
         .getOrDefault(false)
-}
+}?.takeUnless { it > 2 && isLinux() }

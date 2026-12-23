@@ -106,7 +106,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      */
     public val flashGuard: FlashGuard = FlashGuard.FollowSystem,
     /**
-     * Whether the HLS interstitials a stream announces play (#1010). True plays each asset in its
+     * Whether interstitials play: those an HLS stream announces (#1010) and those of
+     * [MediaItem.interstitials] (#1296). True plays each asset in its
      * place, as `docs/interstitials.md` describes. False plays the main content straight through,
      * and the interstitial's date range is only reported, in [KitePlayer.timedEvents].
      */

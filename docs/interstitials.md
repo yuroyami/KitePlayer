@@ -1,15 +1,45 @@
-# HLS interstitials
+# Interstitials
 
-An HLS stream can ask the player to play another asset in the middle of the main content, usually
-an advertisement: an HLS interstitial. This page is the contract for how KitePlayer plays them
-(#1010).
+The player can play another asset in the middle of the main content, usually an advertisement. An
+HLS stream asks for it with an HLS interstitial (#1010), and an application asks for it with
+`MediaItem.interstitials`, for any media (#1296). This page is the contract for how KitePlayer
+plays both.
 
 Status: the player plays everything below. The limits that remain are listed under
 [What the player does not do](#what-the-player-does-not-do).
 
-## What an interstitial is
+## An interstitial of the application
 
-An interstitial is an `EXT-X-DATERANGE` tag of a media playlist whose `CLASS` is
+```kotlin
+MediaItem(
+    uri = film,
+    interstitials = listOf(
+        Interstitial(at = 20.minutes, assets = listOf(MediaItem(ad)), skippable = false, once = true),
+    ),
+)
+```
+
+| Property | Meaning | In an HLS playlist |
+| --- | --- | --- |
+| `at` | Where the main content stops, in the item's time. Zero or less plays the assets before the main content, wherever that starts. A position at or past the end, or `Duration.INFINITE`, plays them after it. | The date range's position, `CUE` of `PRE` or `POST` |
+| `assets` | What plays, in turn. Each `MediaItem` keeps its own headers, reader and options. | `X-ASSET-URI`, `X-ASSET-LIST` |
+| `skippable` | False refuses `skipInterstitial` and a seek out of the assets, plays them no faster than normal, and makes a seek over them play them first. | `X-RESTRICT` of `SKIP` and `JUMP` |
+| `once` | True plays them only the first time playback reaches them after an open. | `CUE` of `ONCE` |
+| `resumeOffset` | Where the main content resumes, counted from `at`. Zero, the default, resumes where it stopped. Null resumes as far on as the assets played. | `X-RESUME-OFFSET` |
+| `playoutLimit` | The most time the assets play in all. | `X-PLAYOUT-LIMIT` |
+
+An item plays one interstitial before it, one after it and one at each position, so an application
+gives a break of three advertisements three assets. The interstitials of an asset do not play.
+`InterstitialPlayback.interstitial` names the interstitial that asked for the asset, and
+`dateRange` is null then. No timed event exists for it, so `TimedEventReached` does not fire. In all
+else, the rest of this page holds for it as for an interstitial of a playlist. The address and the
+requests of an asset stay as the application wrote them, without the query parameters below.
+
+A saved state (`PlayerMemento`) keeps the interstitials of each item, and not which of them played.
+
+## What an HLS interstitial is
+
+An HLS interstitial is an `EXT-X-DATERANGE` tag of a media playlist whose `CLASS` is
 `com.apple.hls.interstitial`. The player reads it as an `HlsDateRange`, like any date range, and
 lists it in `KitePlayer.timedEvents`. These attributes of the tag decide how it plays:
 
@@ -34,7 +64,7 @@ val interstitials: Boolean = true
 val interstitial: StateFlow<InterstitialPlayback?>
 suspend fun skipInterstitial(): Boolean
 
-class InterstitialPlayback(dateRange, assetUri, assetIndex, assetCount, duration, position, skippable)
+class InterstitialPlayback(dateRange, assetUri, assetIndex, assetCount, duration, position, skippable, interstitial)
 enum class InterstitialEnd { Finished, Skipped, Sought, Failed, Stopped }
 
 // PlayerEvent
@@ -42,8 +72,8 @@ data class InterstitialStarted(val playback: InterstitialPlayback) : PlayerEvent
 data class InterstitialEnded(val playback: InterstitialPlayback, val reason: InterstitialEnd) : PlayerEvent
 ```
 
-`PlayerConfig.interstitials` false plays the main content straight through, as before, and leaves
-each interstitial a plain date range.
+`PlayerConfig.interstitials` false plays the main content straight through, plays no interstitial of
+the application either, and leaves each one of a playlist a plain date range.
 
 `InterstitialPlayback` is a plain class with `copy`, `equals` and `toString`, so it can gain a
 property later without a binary break.

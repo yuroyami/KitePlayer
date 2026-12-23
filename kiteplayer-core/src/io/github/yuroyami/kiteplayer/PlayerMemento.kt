@@ -162,7 +162,10 @@ public class PlayerMemento(
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
      * `queue.N.externalAudio.M.uri`, `.title` and `.language`, for each external subtitle
      * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding` and `.selectImmediately`,
-     * for each linked file `queue.N.linkedFile.M.uri`, and `queue.N.thumbnails.uri`; then `queueOrder` as space-separated
+     * for each linked file `queue.N.linkedFile.M.uri`, `queue.N.thumbnails.uri` and
+     * `queue.N.thumbnailsFromVideo`, and for each interstitial `queue.N.interstitial.M.at`,
+     * `.skippable`, `.once`, `.resumeOffset` and `.playoutLimit`, with the keys of each asset after
+     * `queue.N.interstitial.M.asset.K.`; then `queueOrder` as space-separated
      * positions when there is one, one key per setting, durations in microseconds, and
      * `audioLanguage` and `subtitleLanguage` only when known, and for each of the three tracks
      * that was selected its `.place`, `.title` and `.channels`, as `audioTrack.place`.
@@ -179,41 +182,9 @@ public class PlayerMemento(
     /** [asProperties], with the credentials it carries kept only when [includeSecrets] is true (#915). */
     @OptIn(KitePlayerLowLevelApi::class)
     public fun asProperties(includeSecrets: Boolean): Map<String, String> = buildMap {
-        fun address(uri: String) = if (includeSecrets) uri else withoutSecrets(uri)
         put("version", FORMAT_VERSION.toString())
         put("queue.size", queue.size.toString())
-        queue.forEachIndexed { n, item ->
-            put("queue.$n.uri", address(item.uri))
-            item.formatHint?.let { put("queue.$n.formatHint", it) }
-            item.startPosition?.let { put("queue.$n.startPosition", it.inWholeMicroseconds.toString()) }
-            item.clip?.let { clip ->
-                put("queue.$n.clipStart", clip.start.inWholeMicroseconds.toString())
-                clip.end?.let { put("queue.$n.clipEnd", it.inWholeMicroseconds.toString()) }
-            }
-            item.growth?.let { put("queue.$n.growth", it.endsAfter.inWholeMicroseconds.toString()) }
-            item.title?.let { put("queue.$n.title", it) }
-            item.artist?.let { put("queue.$n.artist", it) }
-            item.album?.let { put("queue.$n.album", it) }
-            if (item.audioContent != AudioContent.Automatic) put("queue.$n.audioContent", item.audioContent.name)
-            if (item.runsIntoNext) put("queue.$n.runsIntoNext", "true")
-            if (includeSecrets) item.headers.forEach { (name, value) -> put("queue.$n.header.$name", value) }
-            item.openOptions.forEach { (key, value) -> put("queue.$n.option.$key", value) }
-            putDemux("queue.$n.demux.", item.demux)
-            item.externalAudio.forEachIndexed { m, audio ->
-                put("queue.$n.externalAudio.$m.uri", address(audio.uri))
-                audio.title?.let { put("queue.$n.externalAudio.$m.title", it) }
-                audio.language?.let { put("queue.$n.externalAudio.$m.language", it) }
-            }
-            item.externalSubtitles.forEachIndexed { m, subtitle ->
-                put("queue.$n.externalSubtitle.$m.uri", address(subtitle.uri))
-                subtitle.title?.let { put("queue.$n.externalSubtitle.$m.title", it) }
-                subtitle.language?.let { put("queue.$n.externalSubtitle.$m.language", it) }
-                subtitle.encoding?.let { put("queue.$n.externalSubtitle.$m.encoding", it) }
-                if (subtitle.selectImmediately) put("queue.$n.externalSubtitle.$m.selectImmediately", "true")
-            }
-            item.linkedFiles.forEachIndexed { m, file -> put("queue.$n.linkedFile.$m.uri", address(file.uri)) }
-            item.thumbnails?.let { put("queue.$n.thumbnails.uri", address(it.uri)) }
-        }
+        queue.forEachIndexed { n, item -> putItem("queue.$n.", item, includeSecrets) }
         put("queueIndex", queueIndex.toString())
         if (queueOrder.isNotEmpty()) put("queueOrder", queueOrder.joinToString(" "))
         put("position", position.inWholeMicroseconds.toString())
@@ -320,7 +291,8 @@ public class PlayerMemento(
             // about an item's external audio, version 10 nothing about an item's linked files
             // or the edition it plays, version 11 nothing about the view into a 360 degree
             // video, version 12 nothing about a growing item, the flash guard or the A-B loop,
-            // and version 13 nothing about an item's subtitle and thumbnail files or the 3D mode.
+            // and version 13 nothing about an item's subtitle and thumbnail files, its interstitials,
+            // the pictures made from its video or the 3D mode.
             // Each reads back with the defaults for those, which is what a player that had never
             // been told about them would have had anyway.
             require(version != null && version in 1..FORMAT_VERSION) {
@@ -328,77 +300,94 @@ public class PlayerMemento(
             }
             fun need(key: String): String = requireNotNull(properties[key]) { "memento is missing $key" }
             // The headers and the open options of every item, from one walk through the keys: a walk
-            // for each item took seconds for a queue of thousands (#1205).
-            val headers = HashMap<Int, MutableMap<String, String>>()
-            val options = HashMap<Int, MutableMap<String, String>>()
+            // for each item took seconds for a queue of thousands (#1205). Each map is kept under what
+            // its keys start with, `queue.0.` or `queue.0.interstitial.0.asset.0.`.
+            val headers = HashMap<String, MutableMap<String, String>>()
+            val options = HashMap<String, MutableMap<String, String>>()
             for ((key, value) in properties) {
                 if (!key.startsWith(QUEUE_PREFIX)) continue
-                val dot = key.indexOf('.', QUEUE_PREFIX.length)
-                if (dot < 0) continue
-                val into = when {
-                    key.startsWith("header.", dot + 1) -> headers
-                    key.startsWith("option.", dot + 1) -> options
-                    else -> continue
-                }
-                val item = key.substring(QUEUE_PREFIX.length, dot).toIntOrNull() ?: continue
-                into.getOrPut(item) { LinkedHashMap() }[key.substring(dot + 1 + "header.".length)] = value
+                val header = key.indexOf(".header.").let { if (it < 0) Int.MAX_VALUE else it }
+                val option = key.indexOf(".option.").let { if (it < 0) Int.MAX_VALUE else it }
+                val dot = minOf(header, option)
+                if (dot == Int.MAX_VALUE) continue
+                val into = if (header < option) headers else options
+                into.getOrPut(key.substring(0, dot + 1)) { LinkedHashMap() }[key.substring(dot + 1 + "header.".length)] = value
             }
+
+            fun itemAt(at: String): MediaItem = MediaItem(
+                uri = need("${at}uri"),
+                headers = headers[at].orEmpty(),
+                startPosition = properties["${at}startPosition"]?.toLong()?.microseconds,
+                formatHint = properties["${at}formatHint"],
+                openOptions = options[at].orEmpty(),
+                demux = demuxFrom(properties, "${at}demux."),
+                title = properties["${at}title"],
+                artist = properties["${at}artist"],
+                album = properties["${at}album"],
+                audioContent = properties["${at}audioContent"]?.let(AudioContent::valueOf) ?: AudioContent.Automatic,
+                clip = properties["${at}clipStart"]?.let { start ->
+                    MediaClip(start.toLong().microseconds, properties["${at}clipEnd"]?.toLong()?.microseconds)
+                },
+                runsIntoNext = properties["${at}runsIntoNext"]?.toBooleanStrict() ?: false,
+                growth = properties["${at}growth"]?.let { FileGrowth(it.toLong().microseconds) },
+                // One uri key for each input, so the keys bound the count as they bound the queue.
+                externalAudio = generateSequence(0) { it + 1 }
+                    .map { m -> "${at}externalAudio.$m." }
+                    .takeWhile { prefix -> "${prefix}uri" in properties }
+                    .map { prefix ->
+                        AudioSource(
+                            uri = properties.getValue("${prefix}uri"),
+                            title = properties["${prefix}title"],
+                            language = properties["${prefix}language"],
+                        )
+                    }
+                    .toList(),
+                externalSubtitles = generateSequence(0) { it + 1 }
+                    .map { m -> "${at}externalSubtitle.$m." }
+                    .takeWhile { prefix -> "${prefix}uri" in properties }
+                    .map { prefix ->
+                        SubtitleSource(
+                            uri = properties.getValue("${prefix}uri"),
+                            title = properties["${prefix}title"],
+                            language = properties["${prefix}language"],
+                            selectImmediately = properties["${prefix}selectImmediately"]?.toBooleanStrict() ?: false,
+                            encoding = properties["${prefix}encoding"],
+                        )
+                    }
+                    .toList(),
+                thumbnails = properties["${at}thumbnails.uri"]?.let { ThumbnailSource(it) },
+                linkedFiles = generateSequence(0) { it + 1 }
+                    .map { m -> "${at}linkedFile.$m.uri" }
+                    .takeWhile { it in properties }
+                    .map { LinkedFile(properties.getValue(it)) }
+                    .toList(),
+                interstitials = generateSequence(0) { it + 1 }
+                    .map { m -> "${at}interstitial.$m." }
+                    .takeWhile { prefix -> "${prefix}at" in properties }
+                    .map { prefix ->
+                        Interstitial(
+                            at = durationFromMemento(properties.getValue("${prefix}at")),
+                            assets = generateSequence(0) { it + 1 }
+                                .map { k -> "${prefix}asset.$k." }
+                                .takeWhile { "${it}uri" in properties }
+                                .map(::itemAt)
+                                .toList(),
+                            skippable = properties["${prefix}skippable"]?.toBooleanStrict() ?: true,
+                            once = properties["${prefix}once"]?.toBooleanStrict() ?: false,
+                            resumeOffset = need("${prefix}resumeOffset").takeIf { it != "played" }?.let(::durationFromMemento),
+                            playoutLimit = properties["${prefix}playoutLimit"]?.let(::durationFromMemento),
+                        )
+                    }
+                    .toList(),
+                thumbnailsFromVideo = properties["${at}thumbnailsFromVideo"]?.toBooleanStrict(),
+            )
 
             val size = need("queue.size").toInt()
             require(size >= 0) { "queue.size must not be negative, was $size" }
             // Checked before anything is allocated: every item needs its own uri key, so a size
             // above the number of keys is a lie, and trusting it ran out of memory (#214).
             require(size <= properties.size) { "queue.size $size is more than the ${properties.size} keys hold" }
-            val queue = List(size) { n ->
-                MediaItem(
-                    uri = need("queue.$n.uri"),
-                    headers = headers[n].orEmpty(),
-                    startPosition = properties["queue.$n.startPosition"]?.toLong()?.microseconds,
-                    formatHint = properties["queue.$n.formatHint"],
-                    openOptions = options[n].orEmpty(),
-                    demux = demuxFrom(properties, "queue.$n.demux."),
-                    title = properties["queue.$n.title"],
-                    artist = properties["queue.$n.artist"],
-                    album = properties["queue.$n.album"],
-                    audioContent = properties["queue.$n.audioContent"]?.let(AudioContent::valueOf) ?: AudioContent.Automatic,
-                    clip = properties["queue.$n.clipStart"]?.let { start ->
-                        MediaClip(start.toLong().microseconds, properties["queue.$n.clipEnd"]?.toLong()?.microseconds)
-                    },
-                    runsIntoNext = properties["queue.$n.runsIntoNext"]?.toBooleanStrict() ?: false,
-                    growth = properties["queue.$n.growth"]?.let { FileGrowth(it.toLong().microseconds) },
-                    // One uri key for each input, so the keys bound the count as they bound the queue.
-                    externalAudio = generateSequence(0) { it + 1 }
-                        .map { m -> "queue.$n.externalAudio.$m." }
-                        .takeWhile { prefix -> "${prefix}uri" in properties }
-                        .map { prefix ->
-                            AudioSource(
-                                uri = properties.getValue("${prefix}uri"),
-                                title = properties["${prefix}title"],
-                                language = properties["${prefix}language"],
-                            )
-                        }
-                        .toList(),
-                    externalSubtitles = generateSequence(0) { it + 1 }
-                        .map { m -> "queue.$n.externalSubtitle.$m." }
-                        .takeWhile { prefix -> "${prefix}uri" in properties }
-                        .map { prefix ->
-                            SubtitleSource(
-                                uri = properties.getValue("${prefix}uri"),
-                                title = properties["${prefix}title"],
-                                language = properties["${prefix}language"],
-                                selectImmediately = properties["${prefix}selectImmediately"]?.toBooleanStrict() ?: false,
-                                encoding = properties["${prefix}encoding"],
-                            )
-                        }
-                        .toList(),
-                    thumbnails = properties["queue.$n.thumbnails.uri"]?.let { ThumbnailSource(it) },
-                    linkedFiles = generateSequence(0) { it + 1 }
-                        .map { m -> "queue.$n.linkedFile.$m.uri" }
-                        .takeWhile { it in properties }
-                        .map { LinkedFile(properties.getValue(it)) }
-                        .toList(),
-                )
-            }
+            val queue = List(size) { n -> itemAt("queue.$n.") }
             return PlayerMemento(
                 queue = queue,
                 queueIndex = need("queueIndex").toInt(),
@@ -869,3 +858,54 @@ internal fun withoutSecrets(uri: String): String {
     val login = bare.lastIndexOf('@', authorityEnd - 1)
     return if (login >= authorityStart) bare.substring(0, authorityStart) + bare.substring(login + 1) else bare
 }
+
+/** The keys of [item], each one after [at]. */
+@OptIn(KitePlayerLowLevelApi::class)
+private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, includeSecrets: Boolean) {
+    fun address(uri: String) = if (includeSecrets) uri else withoutSecrets(uri)
+    put("${at}uri", address(item.uri))
+    item.formatHint?.let { put("${at}formatHint", it) }
+    item.startPosition?.let { put("${at}startPosition", it.inWholeMicroseconds.toString()) }
+    item.clip?.let { clip ->
+        put("${at}clipStart", clip.start.inWholeMicroseconds.toString())
+        clip.end?.let { put("${at}clipEnd", it.inWholeMicroseconds.toString()) }
+    }
+    item.growth?.let { put("${at}growth", it.endsAfter.inWholeMicroseconds.toString()) }
+    item.title?.let { put("${at}title", it) }
+    item.artist?.let { put("${at}artist", it) }
+    item.album?.let { put("${at}album", it) }
+    if (item.audioContent != AudioContent.Automatic) put("${at}audioContent", item.audioContent.name)
+    if (item.runsIntoNext) put("${at}runsIntoNext", "true")
+    if (includeSecrets) item.headers.forEach { (name, value) -> put("${at}header.$name", value) }
+    item.openOptions.forEach { (key, value) -> put("${at}option.$key", value) }
+    putDemux("${at}demux.", item.demux)
+    item.externalAudio.forEachIndexed { m, audio ->
+        put("${at}externalAudio.$m.uri", address(audio.uri))
+        audio.title?.let { put("${at}externalAudio.$m.title", it) }
+        audio.language?.let { put("${at}externalAudio.$m.language", it) }
+    }
+    item.externalSubtitles.forEachIndexed { m, subtitle ->
+        put("${at}externalSubtitle.$m.uri", address(subtitle.uri))
+        subtitle.title?.let { put("${at}externalSubtitle.$m.title", it) }
+        subtitle.language?.let { put("${at}externalSubtitle.$m.language", it) }
+        subtitle.encoding?.let { put("${at}externalSubtitle.$m.encoding", it) }
+        if (subtitle.selectImmediately) put("${at}externalSubtitle.$m.selectImmediately", "true")
+    }
+    item.linkedFiles.forEachIndexed { m, file -> put("${at}linkedFile.$m.uri", address(file.uri)) }
+    item.thumbnails?.let { put("${at}thumbnails.uri", address(it.uri)) }
+    item.interstitials.forEachIndexed { m, asked ->
+        val into = "${at}interstitial.$m."
+        put("${into}at", asked.at.asMemento())
+        if (!asked.skippable) put("${into}skippable", "false")
+        if (asked.once) put("${into}once", "true")
+        put("${into}resumeOffset", asked.resumeOffset?.asMemento() ?: "played")
+        asked.playoutLimit?.let { put("${into}playoutLimit", it.asMemento()) }
+        asked.assets.forEachIndexed { k, asset -> putItem("${into}asset.$k.", asset, includeSecrets) }
+    }
+    item.thumbnailsFromVideo?.let { put("${at}thumbnailsFromVideo", it.toString()) }
+}
+
+/** This time as the memento writes it: microseconds, or a word for the end of an item of any length. */
+private fun Duration.asMemento(): String = if (this == Duration.INFINITE) "end" else inWholeMicroseconds.toString()
+
+private fun durationFromMemento(text: String): Duration = if (text == "end") Duration.INFINITE else text.toLong().microseconds

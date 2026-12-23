@@ -276,6 +276,9 @@ internal fun crossingRefusal(item: MediaItem): PlaybackException? = refusal(
         "an external audio input with a reader of its own".takeIf { item.externalAudio.any { it.io != null } },
         "a linked file with a reader of its own".takeIf { item.linkedFiles.any { it.io != null } },
         "a thumbnail file with a reader of its own".takeIf { item.thumbnails?.io != null },
+        "an interstitial whose asset has a reader of its own".takeIf {
+            item.interstitials.any { asked -> asked.assets.any { crossingRefusal(it) != null } }
+        },
     ),
 )
 
@@ -622,6 +625,18 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     if (item.runsIntoNext) put("runsIntoNext", true)
     put("audio", item.externalAudio.encodeEach(::encodeAudio))
     put("linked", item.linkedFiles.encodeEach { file -> record { put("uri", file.uri) } })
+    put("interstitials", item.interstitials.encodeEach(::encodeBreak))
+    put("thumbnailsFromVideo", item.thumbnailsFromVideo?.toString())
+}
+
+/** An interstitial of the application (#1296). Its place can be the end, which is no number of microseconds. */
+private fun encodeBreak(asked: Interstitial): JsAny = record {
+    if (asked.at == Duration.INFINITE) put("atEnd", true) else put("at", asked.at)
+    put("assets", asked.assets.encodeEach(::encodeItem))
+    put("skippable", asked.skippable)
+    put("once", asked.once)
+    put("resumeOffset", asked.resumeOffset)
+    put("playoutLimit", asked.playoutLimit)
 }
 
 private fun encodeAudio(source: AudioSource): JsAny = record {
@@ -884,9 +899,10 @@ private fun encodeMarker(marker: Marker): JsAny = record {
     put("id", marker.id)
 }
 
-/** An interstitial asset that plays (#1010), its date range as a timed event. */
+/** An interstitial asset that plays (#1010), with what asked for it: a date range or an [Interstitial]. */
 private fun encodeInterstitial(playback: InterstitialPlayback): JsAny = record {
-    put("dateRange", encodeTimedEvent(playback.dateRange))
+    playback.dateRange?.let { put("dateRange", encodeTimedEvent(it)) }
+    playback.interstitial?.let { put("interstitial", encodeBreak(it)) }
     put("assetUri", playback.assetUri)
     put("assetIndex", playback.assetIndex)
     put("assetCount", playback.assetCount)
@@ -1877,6 +1893,17 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     runsIntoNext = o.flag("runsIntoNext"),
     externalAudio = o.list("audio", ::decodeAudio).orEmpty(),
     linkedFiles = o.list("linked") { LinkedFile(it.str("uri") ?: missing("uri")) }.orEmpty(),
+    interstitials = o.list("interstitials", ::decodeBreak).orEmpty(),
+    thumbnailsFromVideo = o.str("thumbnailsFromVideo")?.toBooleanStrict(),
+)
+
+private fun decodeBreak(o: JsAny): Interstitial = Interstitial(
+    at = if (o.flag("atEnd")) Duration.INFINITE else o.micros("at") ?: missing("at"),
+    assets = o.list("assets", ::decodeItem).orEmpty(),
+    skippable = o.flag("skippable"),
+    once = o.flag("once"),
+    resumeOffset = o.micros("resumeOffset"),
+    playoutLimit = o.micros("playoutLimit"),
 )
 
 private fun decodeAudio(o: JsAny): AudioSource = AudioSource(
@@ -2113,13 +2140,14 @@ private fun decodeMarker(o: JsAny): Marker = Marker(o.micros("position") ?: miss
 
 /** The timed event in [o], or null for a kind this side does not know. */
 private fun decodeInterstitial(o: JsAny): InterstitialPlayback = InterstitialPlayback(
-    dateRange = decodeTimedEvent(o.child("dateRange") ?: missing("dateRange")) as? HlsDateRange ?: missing("dateRange"),
+    dateRange = o.child("dateRange")?.let(::decodeTimedEvent) as? HlsDateRange,
     assetUri = o.str("assetUri") ?: missing("assetUri"),
     assetIndex = o.int("assetIndex") ?: missing("assetIndex"),
     assetCount = o.int("assetCount") ?: missing("assetCount"),
     duration = o.micros("duration"),
     position = o.micros("position") ?: missing("position"),
     skippable = o.flag("skippable"),
+    interstitial = o.child("interstitial")?.let(::decodeBreak),
 )
 
 private fun decodeTimedEvent(o: JsAny): TimedEvent? {

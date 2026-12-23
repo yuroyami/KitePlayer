@@ -76,6 +76,14 @@ class WorkerProtocolTest {
             AudioSource("https://example.com/commentary.opus"),
         ),
         linkedFiles = listOf(LinkedFile("https://example.com/op.mkv"), LinkedFile("https://example.com/ed.mkv")),
+        interstitials = listOf(
+            Interstitial(
+                20.minutes, listOf(MediaItem("https://example.com/ad.mp4", headers = mapOf("X-Ad" to "1")), MediaItem("https://example.com/ad2.mp4")),
+                skippable = false, once = true, resumeOffset = null, playoutLimit = 30.seconds,
+            ),
+            Interstitial(kotlin.time.Duration.INFINITE, listOf(MediaItem("https://example.com/after.mp4")), resumeOffset = 2.seconds),
+        ),
+        thumbnailsFromVideo = false,
     )
 
     private val tracks = Tracks(
@@ -635,6 +643,9 @@ class WorkerProtocolTest {
         )
         val events = listOf(
             PlayerEvent.Opened(item, tracks),
+            PlayerEvent.InterstitialStarted(
+                InterstitialPlayback(null, "https://example.com/ad.mp4", 0, 2, 15.seconds, 0.seconds, false, item.interstitials.first()),
+            ),
             PlayerEvent.SeekCompleted(Generation(7), 61_500.milliseconds),
             PlayerEvent.VideoSizeChanged(VideoSize(1280, 720, 1, 1)),
             PlayerEvent.AudioFormatChanged(44_100, 6),

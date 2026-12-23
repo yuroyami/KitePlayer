@@ -584,6 +584,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- A 360 degree view in `KitePlayerView` on Android fills the whole view in every scale mode, and a
+  360 degree video that plays flat there now sends `ProjectionUnavailable` (#1399).
 - `KitePlayerView` on Android applies the zoom, the pan and the forced aspect of `setVideoTransform`
   to a hardware-decoded picture too, by placing its Surface. Before, only a software picture
   followed them (#1398).

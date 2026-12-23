@@ -219,6 +219,23 @@ class SphericalViewTest {
     }
 
     @Test
+    fun aRendererThatTurnsOutToDrawFlatIsWarnedAboutOnceAtItsFirstPicture() = runTest {
+        val renderer = projecting().apply { projectsUntilAPicture = true }
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 10_000_000, videoProjection = sphere), renderer = renderer)
+        val player = KitePlayer(harness.core)
+        harness.openWithRenderer()
+        player.play()
+        harness.run(1.seconds)
+        player.setSphericalView(SphericalView(yaw = 20f))
+        harness.run(1.seconds)
+        assertEquals(
+            listOf(PlaybackWarning.ProjectionUnavailable(ProjectionKind.Equirectangular, "the renderer draws only flat pictures")),
+            harness.projectionWarnings(),
+        )
+        harness.close()
+    }
+
+    @Test
     fun `a paused player redraws a turned view only where the renderer draws the view`() = runTest {
         // Neither renderer keeps a copy of its picture, as Android's do not while MediaCodec draws.
         suspend fun redrawsAfterTurn(renderer: RecordingRenderer): Boolean {

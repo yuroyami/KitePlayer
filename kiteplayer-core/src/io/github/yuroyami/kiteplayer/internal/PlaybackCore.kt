@@ -68,6 +68,7 @@ import io.github.yuroyami.kiteplayer.Tracks
 import io.github.yuroyami.kiteplayer.ShownSlot
 import io.github.yuroyami.kiteplayer.VideoPlayback
 import io.github.yuroyami.kiteplayer.VideoAdjustments
+import io.github.yuroyami.kiteplayer.VideoProjection
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoTransform
 import io.github.yuroyami.kiteplayer.ProjectionKind
@@ -4463,6 +4464,11 @@ internal class PlaybackCore(
         tellStereo3d()
         val projection = session?.videoStream?.projection
         renderer.setProjection(projection, sphericalView)
+        warnOfFlatProjection(renderer, projection)
+    }
+
+    /** Tells the application once that [renderer] shows the 360 degree picture that plays flat (#460). */
+    private fun warnOfFlatProjection(renderer: VideoRenderer, projection: VideoProjection?) {
         if (projection == null || renderer.projects(projection.kind)) return
         if (projectionWarned.any { it === renderer }) return
         projectionWarned += renderer
@@ -8562,6 +8568,11 @@ internal class PlaybackCore(
             emitEvent(
                 PlayerEvent.FirstFrameRendered((clock.nanos() - openedAtNanos).nanoseconds),
             )
+        }
+        // A renderer can learn only from the pictures it gets that it draws this one flat (#1399).
+        val projection = session.videoStream?.projection
+        if (projection != null && session.framesOut(video) > 0) {
+            pendingRenderer?.let { warnOfFlatProjection(it, projection) }
         }
         notePictureSize(session)
         if (video.queuedFrames > 0 && session.schedulerMode.value == SCHEDULER_RUNNING) {

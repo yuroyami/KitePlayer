@@ -519,7 +519,7 @@ internal class AudioPipeline(
      * Exposed rather than configured through the constructor because it is set AFTER open, once the
      * container's tags have been read and the peak clamp resolved against the volume ceiling.
      */
-    val trim: TrimStage = TrimStage(targetFormat.channels)
+    val trim: TrimStage = TrimStage(targetFormat.channels, rampFrames = targetFormat.sampleRate / 100)
 
     /**
      * What the two front speakers play (#462), on the device's channels, after the downmix. Ramped
@@ -655,6 +655,7 @@ internal class AudioPipeline(
         equalizer.reset()
         // The night mode's follower and gain hold the level of the old position too (#823).
         night.reset()
+        trim.reset()
     }
 
     /** Releases the rate conversion. The owner calls it when it replaces this pipeline or closes. */

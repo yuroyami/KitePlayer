@@ -1,10 +1,14 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.TrimStage
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * The pipeline's per-channel pre-gain.
@@ -93,5 +97,42 @@ class TrimStageTest {
         stage.apply(samples, frames = 1)
         assertContentEquals(original, samples)
         assertEquals(true, stage.isIdentity)
+    }
+
+    /** The balance moves over ten milliseconds, so it has no edge, and a rewrite of one value moves nothing (#1122). */
+    @Test
+    fun aChangeWhilePlayingRampsRatherThanSteps() {
+        val rate = 48_000
+        for (place in 0 until 48) {
+            val stage = TrimStage(channels = 2, rampFrames = rate / 100)
+            val before = 960 + place * 5
+            val samples = FloatArray((before + 4_800) * 2) { 0.25f * sin(2.0 * PI * 220.0 * (it / 2) / rate).toFloat() }
+            val head = samples.copyOfRange(0, before * 2)
+            stage.apply(head, before)
+            val heard = head.toList().toMutableList()
+            for (block in 0 until 10) {
+                // The feeder writes the gains again before every buffer.
+                stage.set(floatArrayOf(0f, 1f))
+                val buffer = samples.copyOfRange((before + block * 480) * 2, (before + (block + 1) * 480) * 2)
+                stage.apply(buffer, 480)
+                heard += buffer.toList()
+            }
+            val left = heard.filterIndexed { index, _ -> index % 2 == 0 }
+            val largest = left.zipWithNext { a, b -> abs(b - a) }.max()
+            assertTrue(largest <= 2 * 0.0072f, "a step of $largest at $before")
+            assertTrue(left.takeLast(4_000).all { it == 0f }, "the left side never went silent")
+            assertEquals(samples.filterIndexed { index, _ -> index % 2 == 1 }, heard.filterIndexed { index, _ -> index % 2 == 1 }, "the right side moved")
+        }
+    }
+
+    /** A stage that has played nothing takes its gain at once, and so does one a seek has reset (#1122). */
+    @Test
+    fun aStageThatHasPlayedNothingTakesItsGainAtOnce() {
+        val stage = TrimStage(channels = 1, rampFrames = 480)
+        stage.setAll(0.5f)
+        assertContentEquals(floatArrayOf(0.5f), floatArrayOf(1f).also { stage.apply(it, 1) })
+        stage.setAll(0.25f)
+        stage.reset()
+        assertContentEquals(floatArrayOf(0.25f), floatArrayOf(1f).also { stage.apply(it, 1) })
     }
 }

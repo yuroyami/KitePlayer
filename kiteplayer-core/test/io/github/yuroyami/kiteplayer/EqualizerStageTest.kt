@@ -233,4 +233,66 @@ class EqualizerStageTest {
             }
         }
     }
+
+    /**
+     * No change while sound plays makes a step above twice the largest one of the tone itself
+     * (#1122): a preset turned off, one turned on, one replaced by another, and the preamp alone,
+     * each at 48 places of the wave, and a slider that moves faster than one change fades.
+     */
+    @Test
+    fun aChangeWhilePlayingNeverClicks() {
+        val bass = EqualizerSettings(listOf(0f, 9f, 9f, 9f, 6f, 0f, 0f, 0f, 0f, 0f))
+        val cut = EqualizerSettings(List(10) { -9f })
+        val changes = listOf(
+            Triple(100.0, bass, EqualizerSettings.Flat),
+            Triple(100.0, EqualizerSettings.Flat, bass),
+            Triple(100.0, bass, cut),
+            Triple(220.0, EqualizerSettings(List(10) { 0f }, preampDb = -6f), EqualizerSettings.Flat),
+        )
+        for ((hz, first, second) in changes) {
+            for (place in 0 until 48) {
+                val stage = EqualizerStage(channels = 1, sampleRate = rate)
+                stage.set(first)
+                val before = 24_000 + place * 11
+                val tone = FloatArray(before + 24_000) { 0.25f * sin(2.0 * PI * hz * it / rate).toFloat() }
+                val head = tone.copyOfRange(0, before)
+                stage.apply(head, before)
+                stage.set(second)
+                val tail = tone.copyOfRange(before, tone.size)
+                stage.apply(tail, tail.size)
+                fun largest(samples: FloatArray, from: Int, to: Int) = (from + 1 until to).maxOf { abs(samples[it] - samples[it - 1]) }
+                val steady = maxOf(largest(head, before - 4_800, before), largest(tail, tail.size - 4_800, tail.size))
+                val joined = head + tail
+                val step = largest(joined, before - 10, joined.size)
+                assertTrue(step <= 2 * steady, "from ${first.gainsDb} to ${second.gainsDb} at $before: a step of $step, the tone's own $steady")
+                if (second.isFlat) {
+                    assertTrue(stage.isFlat, "the stage never settled to flat")
+                    assertContentEquals(tone.copyOfRange(before + 12_000, tone.size), tail.copyOfRange(12_000, tail.size), "the sound after the fade")
+                }
+            }
+        }
+    }
+
+    /** A slider that sends many small changes gives no rattle, and the last one is the one that stays (#1122). */
+    @Test
+    fun aDraggedSliderNeverRattlesAndItsLastValueStays() {
+        val stage = EqualizerStage(channels = 1, sampleRate = rate)
+        val tone = FloatArray(96_000) { 0.25f * sin(2.0 * PI * 1000.0 * it / rate).toFloat() }
+        val heard = tone.copyOf()
+        var at = 0
+        var db = 0f
+        while (at < tone.size) {
+            if (at < 48_000) stage.set(bandGains(5 to db)).also { db = if (db >= 6f) -6f else db + 0.5f }
+            else if (at == 48_000) stage.set(bandGains(5 to 6f))
+            val block = heard.copyOfRange(at, at + 128)
+            stage.apply(block, 128)
+            block.copyInto(heard, at)
+            at += 128
+        }
+        val largest = (1 until heard.size).maxOf { abs(heard[it] - heard[it - 1]) }
+        // At +6 dB the tone's own largest step is 0.065.
+        assertTrue(largest < 0.075f, "a step of $largest")
+        val end = (72_000 until heard.size).maxOf { abs(heard[it]) }
+        assertEquals(0.5f, end, 0.01f, "the last value of the slider")
+    }
 }

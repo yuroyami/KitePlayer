@@ -29,10 +29,14 @@ import kotlin.math.tan
  * the unit circle, and closer the higher the rate, that a `Float` moved the 31 Hz band by up to
  * 1.3 dB at the 352.8 kHz of a DSD file (#1234). The samples stay `Float`.
  *
+ * A change while sound flows runs the old filters and the new ones side by side for ten milliseconds
+ * and crossfades from one output to the other, because a swap from one sample to the next clicks
+ * (#1122). Flat is the sound as it came. A change that arrives during a crossfade waits for its end,
+ * and only the last such change is played, so a dragged slider crossfades from value to value. A
+ * stage that has played nothing since it was made or reset takes its settings at once.
+ *
  * Not thread safe. The feeder owns it, and a settings change is applied by that same worker between
- * buffers, which is also why a change is a coefficient swap rather than an interpolation: the
- * transient of a swap is one buffer and inaudible, and interpolating twenty coefficients per sample
- * to avoid it would cost more than the filter.
+ * buffers.
  */
 internal class EqualizerStage(private val channels: Int, private val sampleRate: Int) {
 
@@ -43,17 +47,38 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
 
     private val bandCount = EqualizerSettings.Bands.size
 
-    /** Per band: b0, b1, b2, a1, a2, already normalised by a0. */
-    private val coefficients = DoubleArray(bandCount * 5)
+    /** One setting's filters and what they remember. */
+    private inner class Filters {
+        /** Per band: b0, b1, b2, a1, a2, already normalised by a0. */
+        val coefficients = DoubleArray(bandCount * 5)
 
-    /** Per band per channel: x1, x2, y1, y2. */
-    private val history = DoubleArray(bandCount * channels * 4)
+        /** Per band per channel: x1, x2, y1, y2. */
+        val history = DoubleArray(bandCount * channels * 4)
 
-    private var preamp = 1.0
+        var preamp = 1.0
+
+        /** True when these leave the sound as it came. */
+        var flat = true
+    }
+
+    /** The filters the stage plays, and those a crossfade leaves behind. */
+    private var now = Filters()
+    private var before = Filters()
+
+    /** Frames of a crossfade from [before] to [now], and how many of them are left. */
+    private val rampFrames = (sampleRate / 100).coerceAtLeast(1)
+    private var rampLeft = 0
+
+    private var settings = EqualizerSettings.Flat
+
+    /** The last change that arrived during a crossfade, which starts when it ends. */
+    private var waiting: EqualizerSettings? = null
+
+    /** True once sound has passed, after which a change crossfades. */
+    private var started = false
 
     /** True while the stage would do nothing, in which case [apply] does nothing. */
-    var isFlat: Boolean = true
-        private set
+    val isFlat: Boolean get() = now.flat && rampLeft == 0
 
     /**
      * A band whose centre is at or above the Nyquist frequency is skipped.
@@ -63,21 +88,40 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
      */
     private val bandActive = BooleanArray(bandCount)
 
-    fun set(settings: EqualizerSettings) {
-        preamp = 10.0.pow(settings.preampDb / 20.0)
-        isFlat = settings.isFlat
-        if (isFlat) {
-            reset()
+    init {
+        for (band in 0 until bandCount) bandActive[band] = EqualizerSettings.Bands[band] * 2f < sampleRate
+    }
+
+    fun set(next: EqualizerSettings) {
+        if (rampLeft > 0) {
+            waiting = next.takeIf { it != settings }
             return
         }
-        for (band in 0 until bandCount) {
-            val centre = EqualizerSettings.Bands[band]
-            val active = centre * 2f < sampleRate
-            bandActive[band] = active
+        if (next == settings) return
+        settings = next
+        if (!started) {
+            configure(now, next)
+            return
+        }
+        val old = now
+        now = before
+        before = old
+        // The new filters go on from what the old ones remember, so they start in the sound.
+        old.history.copyInto(now.history)
+        configure(now, next)
+        rampLeft = rampFrames
+    }
+
+    private fun configure(filters: Filters, settings: EqualizerSettings) {
+        filters.preamp = 10.0.pow(settings.preampDb / 20.0)
+        filters.flat = settings.isFlat
+        if (filters.flat) {
+            filters.history.fill(0.0)
+            return
         }
         val gains = filterGains(settings.gainsDb)
         for (band in 0 until bandCount) {
-            if (bandActive[band]) writeCoefficients(band, EqualizerSettings.Bands[band], gains[band])
+            if (bandActive[band]) writeCoefficients(filters.coefficients, band, EqualizerSettings.Bands[band], gains[band])
         }
     }
 
@@ -138,7 +182,7 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
     }
 
     /** The cookbook peaking filter. At [centre] its magnitude is exactly [gainDb]. */
-    private fun writeCoefficients(band: Int, centre: Float, gainDb: Double) {
+    private fun writeCoefficients(coefficients: DoubleArray, band: Int, centre: Float, gainDb: Double) {
         val a = 10.0.pow(gainDb / 40.0)
         val w0 = 2.0 * PI * centre / sampleRate
         val alpha = sin(w0) / (2.0 * Q)
@@ -151,9 +195,23 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
         coefficients[at + 4] = (1.0 - alpha / a) / a0
     }
 
-    /** Forgets every filter's history. Called on a flush, so a seek carries no tail across. */
+    /**
+     * Forgets every filter's history, and ends a crossfade where it was going. Called on a flush, so
+     * a seek carries no tail across.
+     */
     fun reset() {
-        history.fill(0.0)
+        now.history.fill(0.0)
+        before.history.fill(0.0)
+        rampLeft = 0
+        started = false
+        takeWaiting()
+    }
+
+    /** Starts the change that waited for the crossfade before it. */
+    private fun takeWaiting() {
+        val next = waiting ?: return
+        waiting = null
+        set(next)
     }
 
     /**
@@ -163,37 +221,76 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
      * and longer conversion that has already been handed on.
      */
     fun apply(samples: FloatArray, frames: Int) {
-        if (isFlat || frames <= 0) return
-        var base = 0
-        for (frame in 0 until frames) {
-            for (channel in 0 until channels) {
-                var value = samples[base + channel] * preamp
-                for (band in 0 until bandCount) {
-                    if (!bandActive[band]) continue
-                    val c = band * 5
-                    val h = (band * channels + channel) * 4
-                    val x1 = history[h]
-                    val x2 = history[h + 1]
-                    val y1 = history[h + 2]
-                    val y2 = history[h + 3]
-                    val out = coefficients[c] * value +
-                        coefficients[c + 1] * x1 +
-                        coefficients[c + 2] * x2 -
-                        coefficients[c + 3] * y1 -
-                        coefficients[c + 4] * y2
-                    history[h + 1] = x1
-                    history[h] = value
-                    history[h + 3] = y1
-                    history[h + 2] = out
-                    value = out
-                }
-                samples[base + channel] = value.toFloat()
+        if (frames <= 0) return
+        started = true
+        var from = 0
+        while (from < frames && rampLeft > 0) {
+            val until = minOf(frames, from + rampLeft)
+            crossfade(samples, from, until)
+            from = until
+            if (rampLeft == 0) {
+                settle(before)
+                takeWaiting()
             }
-            base += channels
         }
-        // After sound turns to digital silence the history decays towards zero, and the samples it
-        // gives would pass through the subnormal floats, which x86 multiplies slowly. A value this
-        // small is far below any output's resolution, so it is snapped to zero once a block (#824).
+        if (now.flat) return
+        for (frame in from until frames) {
+            for (channel in 0 until channels) {
+                val at = frame * channels + channel
+                samples[at] = step(now, channel, samples[at].toDouble()).toFloat()
+            }
+        }
+        settle(now)
+    }
+
+    private fun crossfade(samples: FloatArray, from: Int, until: Int) {
+        for (frame in from until until) {
+            rampLeft--
+            val weight = 1.0 - rampLeft.toDouble() / rampFrames
+            for (channel in 0 until channels) {
+                val at = frame * channels + channel
+                val sample = samples[at].toDouble()
+                val old = if (before.flat) sample else step(before, channel, sample)
+                val new = if (now.flat) sample else step(now, channel, sample)
+                samples[at] = (old + (new - old) * weight).toFloat()
+            }
+        }
+    }
+
+    /** Runs one sample of [channel] through [filters]. */
+    private fun step(filters: Filters, channel: Int, sample: Double): Double {
+        val coefficients = filters.coefficients
+        val history = filters.history
+        var value = sample * filters.preamp
+        for (band in 0 until bandCount) {
+            if (!bandActive[band]) continue
+            val c = band * 5
+            val h = (band * channels + channel) * 4
+            val x1 = history[h]
+            val x2 = history[h + 1]
+            val y1 = history[h + 2]
+            val y2 = history[h + 3]
+            val out = coefficients[c] * value +
+                coefficients[c + 1] * x1 +
+                coefficients[c + 2] * x2 -
+                coefficients[c + 3] * y1 -
+                coefficients[c + 4] * y2
+            history[h + 1] = x1
+            history[h] = value
+            history[h + 3] = y1
+            history[h + 2] = out
+            value = out
+        }
+        return value
+    }
+
+    /**
+     * After sound turns to digital silence the history decays towards zero, and the samples it
+     * gives would pass through the subnormal floats, which x86 multiplies slowly. A value this
+     * small is far below any output's resolution, so it is snapped to zero once a block (#824).
+     */
+    private fun settle(filters: Filters) {
+        val history = filters.history
         for (i in history.indices) {
             if (abs(history[i]) < DENORMAL_FLOOR) history[i] = 0.0
         }

@@ -53,9 +53,14 @@
 # then does the upload job run (#777). It builds on a fresh runner, fails before the upload when any
 # listed byte differs, uploads, and compares once more after, so the attested list is the bytes that
 # went up and nothing is released before its attestation exists.
-# Only the attest job holds the id-token and attestations permissions, and it reads only the list.
+# Only the attest job holds the attestations permission, and it reads only the list. The docs job is
+# the one other job with an id-token, which GitHub Pages asks for.
 # A publish from the maintainer's machine carries no attestation; the release notes say which
 # version's files carry one.
+#
+# API REFERENCE. When the release input is on, the run waits until Maven Central shows every module
+# and then deploys the API reference of this commit to GitHub Pages (#1125). A version such as
+# 1.0.0-beta.1 leaves the site alone. After a run with the input off, run docs.yml with the tag.
 #
 # PREREQUISITES
 #   Repository secrets:
@@ -372,3 +377,29 @@ jobs:
             echo "::error::the build gave other bytes after the upload than the attested ones" >&2
             exit 1
           fi
+
+  # Central can take an hour to show a validated deployment, and the API reference must not name a
+  # version that nobody can resolve yet (#1125).
+  on-central:
+    name: Maven Central shows every module
+    if: ${{ inputs.release && !contains(inputs.version, '-') }}
+    needs: upload
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - name: Wait for the POM of each module
+        env:
+          VERSION: ${{ inputs.version }}
+        run: ./scripts/wait-for-central.sh "$VERSION"
+
+  docs:
+    name: API reference of this version
+    needs: on-central
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      ref: ${{ github.sha }}

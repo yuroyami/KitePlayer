@@ -1121,6 +1121,7 @@ private fun encodeAudioSettings(value: AudioSettings): JsAny = record {
     put("binauralDownmix", value.binauralDownmix)
     put("outputMode", value.outputMode)
     put("passthrough", encodePassthrough(value.passthrough))
+    put("outputDeviceId", value.outputDeviceId)
 }
 
 private fun encodeSubtitleConfig(value: SubtitleConfig): JsAny = record {
@@ -2397,6 +2398,7 @@ private fun decodeAudioSettings(o: JsAny): AudioSettings {
         binauralDownmix = o.flag("binauralDownmix"),
         outputMode = o.enum<AudioOutputMode>("outputMode") ?: default.outputMode,
         passthrough = o.child("passthrough")?.let(::decodePassthrough) ?: default.passthrough,
+        outputDeviceId = o.str("outputDeviceId"),
     )
 }
 

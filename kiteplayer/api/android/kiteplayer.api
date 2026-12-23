@@ -102,6 +102,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun setAbLoop (Ljava/lang/Long;Ljava/lang/Long;)V
 	public static synthetic fun setAbLoop$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)V
 	public final fun setAudioDelay (J)V
+	public final fun setAudioOutputDeviceAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public final fun setExternalClockMillis (Lio/github/yuroyami/kiteplayer/KitePlayerJava$ExternalClockMillis;)V
 	public final fun setItemDetailsAsync (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public final fun setSleepTimer (Lio/github/yuroyami/kiteplayer/SleepTimer;)V

@@ -2536,6 +2536,25 @@ internal class ScriptedOutput(
         }
     }
 
+    /**
+     * The devices an app can choose from by id, each with the sink that plays on it (#1182), or null
+     * for a platform that owns the route. A null sink is a device that is listed and does not open.
+     */
+    var deviceSinks: MutableMap<String, ScriptedSink?>? = null
+
+    override val audioDevices: io.github.yuroyami.kiteplayer.spi.AudioOutputDevices?
+        get() = deviceSinks?.let { sinks ->
+            object : io.github.yuroyami.kiteplayer.spi.AudioOutputDevices {
+                override fun list() = sinks.keys.map { AudioOutputDevice(it, it, isDefault = false) }
+                override val changes get() = kotlinx.coroutines.flow.flowOf(list())
+                override fun sinkFor(id: String): AudioSinkFactory = object : AudioSinkFactory {
+                    override val name: String = id
+                    override suspend fun create(): AudioSink =
+                        sinks[id] ?: throw PlaybackException(PlaybackError.AudioDeviceUnavailable(id, "it does not open"))
+                }
+            }
+        }
+
     /** One 1x1 image per cue: enough to prove the raster call and count what was drawn. */
     override val subtitleRasterizer: io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer =
         object : io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer {

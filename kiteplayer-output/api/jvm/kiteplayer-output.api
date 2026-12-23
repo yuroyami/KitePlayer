@@ -108,6 +108,7 @@ public final class io/github/yuroyami/kiteplayer/output/DesktopMonotonicClock : 
 public final class io/github/yuroyami/kiteplayer/output/DesktopOutputBackend : io/github/yuroyami/kiteplayer/spi/OutputBackend {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/output/DesktopOutputBackend;
 	public final fun audioOutputDevices ()Ljava/util/List;
+	public fun getAudioDevices ()Lio/github/yuroyami/kiteplayer/spi/AudioOutputDevices;
 	public fun getAudioSink ()Lio/github/yuroyami/kiteplayer/spi/AudioSinkFactory;
 	public fun getClock ()Lio/github/yuroyami/kiteplayer/MonotonicClock;
 	public fun getSubtitleRasterizer ()Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;

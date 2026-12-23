@@ -204,6 +204,8 @@ final object io.github.yuroyami.kiteplayer.output/AppleHostClock : io.github.yur
 
 // Targets: [apple]
 final object io.github.yuroyami.kiteplayer.output/AppleOutputBackend : io.github.yuroyami.kiteplayer.spi/OutputBackend { // io.github.yuroyami.kiteplayer.output/AppleOutputBackend|null[0]
+    final val audioDevices // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.audioDevices|{}audioDevices[0]
+        final fun <get-audioDevices>(): io.github.yuroyami.kiteplayer.spi/AudioOutputDevices? // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.audioDevices.<get-audioDevices>|<get-audioDevices>(){}[0]
     final val audioSink // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.audioSink|{}audioSink[0]
         final fun <get-audioSink>(): io.github.yuroyami.kiteplayer.spi/AudioSinkFactory // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.audioSink.<get-audioSink>|<get-audioSink>(){}[0]
     final val clock // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.clock|{}clock[0]

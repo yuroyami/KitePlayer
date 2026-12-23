@@ -20,6 +20,11 @@ public class AudioSettings(
     public val outputMode: AudioOutputMode = AudioOutputMode.Pcm,
     /** What may pass through to a receiver while [outputMode] is [AudioOutputMode.Passthrough]. */
     public val passthrough: PassthroughConfig = PassthroughConfig.Everything,
+    /**
+     * The output device the app chose, or null for the one of [PlayerConfig.backends], which is
+     * normally the system default. See [KitePlayer.setAudioOutputDevice].
+     */
+    public val outputDeviceId: String? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -29,7 +34,8 @@ public class AudioSettings(
             replayGainFallbackDb.compareTo(other.replayGainFallbackDb) == 0 &&
             binauralDownmix == other.binauralDownmix &&
             outputMode == other.outputMode &&
-            passthrough == other.passthrough
+            passthrough == other.passthrough &&
+            outputDeviceId == other.outputDeviceId
     }
 
     override fun hashCode(): Int {
@@ -39,13 +45,14 @@ public class AudioSettings(
         result = 31 * result + binauralDownmix.hashCode()
         result = 31 * result + outputMode.hashCode()
         result = 31 * result + passthrough.hashCode()
+        result = 31 * result + outputDeviceId.hashCode()
         return result
     }
 
     override fun toString(): String =
         "AudioSettings(replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
             "replayGainFallbackDb=$replayGainFallbackDb, binauralDownmix=$binauralDownmix, " +
-            "outputMode=$outputMode, passthrough=$passthrough)"
+            "outputMode=$outputMode, passthrough=$passthrough, outputDeviceId=$outputDeviceId)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -55,7 +62,8 @@ public class AudioSettings(
         binauralDownmix: Boolean = this.binauralDownmix,
         outputMode: AudioOutputMode = this.outputMode,
         passthrough: PassthroughConfig = this.passthrough,
+        outputDeviceId: String? = this.outputDeviceId,
     ): AudioSettings = AudioSettings(
-        replayGain, replayGainPreampDb, replayGainFallbackDb, binauralDownmix, outputMode, passthrough,
+        replayGain, replayGainPreampDb, replayGainFallbackDb, binauralDownmix, outputMode, passthrough, outputDeviceId,
     )
 }

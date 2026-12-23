@@ -502,6 +502,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A cue sheet that names one file for each track opens all of its tracks (#1149).
 - A hardware video decoder that hangs is replaced after `BufferPolicy.decoderTimeout`, five seconds
   by default, where the picture stood still for ever (#1147).
 - A seek in an HLS stream no longer waits for a segment request the server does not answer (#1145).

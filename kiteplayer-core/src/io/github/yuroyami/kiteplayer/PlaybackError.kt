@@ -352,9 +352,9 @@ public sealed class PlaybackWarning {
      * The DEVICE reported that it ran dry, through the sink's own event feed.
      *
      * A different path from [AudioUnderrun]: that one is the engine's ring arithmetic on its
-     * stats tick, this one is the platform speaking for itself (the feed used to be
-     * read and dropped). Warned once per session, because a stuttering device would otherwise
-     * bury every other warning a caller is listening for.
+     * stats tick, this one is the platform speaking for itself. Warned
+     * once per session, because a stuttering device would otherwise bury every other warning a caller
+     * is listening for.
      */
     public data class AudioDeviceUnderrun(val detail: String) : PlaybackWarning() {
         override val message: String get() = "the audio device reported an underrun: $detail"
@@ -540,8 +540,7 @@ public sealed class PlaybackWarning {
      * An external subtitle could not be read or parsed, so it was skipped.
      *
      * The open never fails over a subtitle: a film that plays without its captions beats a film
-     * that does not play. This says which file and why, in a shape an application can act on,
-     * rather than the free-text deselection it used to arrive as.
+     * that does not play. This says which file and why, in a shape an application can act on.
      */
     public data class SubtitleSourceUnreadable(
         val uri: String,
@@ -743,11 +742,9 @@ public sealed class PlaybackWarning {
     /**
      * Tearing a session down did not release everything cleanly.
      *
-     * Teardown runs every close in its own `runCatching` so that one failure cannot strand the
-     * resources after it, which is right. What was wrong is that the failures then vanished: a
-     * decoder or device that refused to close left no trace anywhere, and the next open met a
-     * machine in a state nothing had reported. The session is gone either way,
-     * which is why this is a warning and not a failure, but it is now a warning that exists.
+     * Teardown closes every part on its own, so that one failure cannot strand the parts after it, and
+     * this names the decoder or the device that refused. The session is gone either way, so it is a
+     * warning and not a failure. A next open that behaves oddly may owe it to what stayed open.
      */
     public data class ResourcesNotReleased(val detail: String) : PlaybackWarning() {
         override val message: String get() = "the session did not release cleanly: $detail"
@@ -775,8 +772,8 @@ public sealed class PlaybackWarning {
      * The renderer lost its surface. Audio continues and video frames are discarded.
      *
      * Emitted when an attached renderer reports `RendererEvent.SurfaceLost`. A renderer that merely
-     * refuses a frame does not raise this: a refusal costs that frame, is counted as a drop, and
-     * playback carries on.
+     * refuses a frame does not raise this: a refusal costs that frame, is counted in
+     * `PlaybackStats.refusedFrames`, and playback carries on.
      */
     public data class NoRenderSurface(val detail: String) : PlaybackWarning() {
         override val message: String get() = "no render surface: $detail"

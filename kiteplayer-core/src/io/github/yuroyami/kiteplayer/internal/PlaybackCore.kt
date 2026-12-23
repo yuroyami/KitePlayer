@@ -5544,7 +5544,8 @@ internal class PlaybackCore(
      * Calls into a source that outlived their grace time, a container seek or a live resume that
      * ignored its interrupt (#711). They run in jobs of their own, outside the session's, so the
      * release did not wait for them and a seek still inside the backend could run while its source
-     * closed. Actor only.
+     * closed. The actor adds to it. [joinSourceCalls] also runs on the release lane, in a session's
+     * release, and the actor waits for that release only up to its deadline.
      */
     private val sourceCalls = mutableListOf<Job>()
 
@@ -16534,9 +16535,10 @@ internal class PlaybackCore(
     /**
      * Everything a bug report needs, in one string: the resolved
      * configuration, the backends by name, the tracks and selections, the three published
-     * snapshots, the filters attached to the session, and the warning history. Reads only
-     * published state, so it is safe from any thread at any moment, including after failure,
-     * which is when it is usually called.
+     * snapshots, the filters of the media item, and the warning history. Safe from any thread at any
+     * moment, including after failure, which is when it is usually called: it reads published state,
+     * and of the session only names and sizes that a race can make old but not wrong to read. A new
+     * line here must keep to that.
      */
     fun diagnosticsDump(redactPaths: Boolean = false): String = buildString {
         fun path(uri: String): String = if (redactPaths) redactUri(uri) else uri
@@ -16614,7 +16616,8 @@ internal class PlaybackCore(
         snapshot.tracks.all.forEach { track ->
             val selected = track.id == snapshot.tracks.selectedVideo ||
                 track.id == snapshot.tracks.selectedAudio ||
-                track.id == snapshot.tracks.selectedSubtitle
+                track.id == snapshot.tracks.selectedSubtitle ||
+                track.id == snapshot.tracks.selectedSecondarySubtitle
             appendLine("  ${if (selected) "*" else " "} ${track.id} ${track.kind} ${track.codec}" +
                 (track.language?.let { " lang=$it" } ?: ""))
         }
@@ -16637,11 +16640,7 @@ internal class PlaybackCore(
             " canvas=" + (session?.publishedCanvas?.let { "${it.first}x${it.second}" } ?: "video-sized"))
         appendLine()
         appendLine("filters")
-        // The filter the media item actually carries. This line used to say "none attached"
-        // unconditionally, so a support bundle from a session running a filter graph denied that
-        // the graph existed, which is the one fact such a bundle is collected to establish
-        // Typed filter plans are still roadmap work; a raw graph string is what
-        // can be attached today, and it is what is reported.
+        // The filter graphs that the media item carries, as raw strings.
         @OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
         val attachedFilter = snapshot.media?.videoFilter
         @OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)

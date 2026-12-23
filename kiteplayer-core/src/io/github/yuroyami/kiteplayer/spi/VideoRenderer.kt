@@ -267,9 +267,8 @@ public interface VideoRenderer : AutoCloseable {
      * back. An item that ended, or failed while it played, is not told, so its last picture stays,
      * as in other players.
      *
-     * Never called while a [present] is running. Defaulted so an existing renderer keeps
-     * compiling; such a renderer keeps its last picture on screen, which is what every renderer
-     * did before this existed.
+     * Never called while a [present] is running. The default does nothing, so such a renderer keeps
+     * its last picture on screen.
      */
     public fun clearPicture() {}
 
@@ -286,7 +285,7 @@ public interface VideoRenderer : AutoCloseable {
      * the picture of a paused player again to a renderer whose [redrawsHeldPicture] is false.
      *
      * Emitting is optional. A renderer that cannot draw refuses the frame instead, which the
-     * schedule counts as a drop and carries on from, so a silent feed costs only the chance to
+     * schedule counts as refused and carries on from, so a silent feed costs only the chance to
      * report why.
      *
      * A feed that replays to a new collector may replay surface state, such as
@@ -420,10 +419,6 @@ public sealed interface RendererEvent {
      * software renderer for the engine to fall back to, because a renderer owns a surface the
      * application gave it and only the application can supply another. Attaching a new one is
      * therefore the application's move, and it is legal at any time.
-     *
-     * This used to say the engine falls back to software, and nothing did: the
-     * failed renderer stayed attached, kept refusing every frame, and the picture stayed black for
-     * the rest of the session.
      */
     public data class Failed(val detail: String) : RendererEvent
 }

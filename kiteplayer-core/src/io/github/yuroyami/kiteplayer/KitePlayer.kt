@@ -30,9 +30,9 @@ import kotlin.time.Duration.Companion.seconds
  * ### What it is made of
  *
  * The state and the decisions live in one session actor, with workers beside it for demux, video decode,
- * audio decode, audio feed, video schedule, subtitle raster and release. Each of the eight runs on a
+ * audio decode, audio feed, video schedule, subtitle raster, external subtitle parse and release. Each runs on a
  * serial lane of its own, so it does one thing at a time, but a lane is not a thread: on the JVM, Android
- * and the native targets all eight are lanes over the shared `Dispatchers.Default` and `Dispatchers.IO`
+ * and the native targets all nine are lanes over the shared `Dispatchers.Default` and `Dispatchers.IO`
  * pools, and on the web they share the page's one thread. This class is the outside of that.
  * Accepted state-changing commands are actor messages: awaited calls carry one reply each, while
  * fire-and-forget calls discard or omit theirs. The two close routes instead share one terminal result. After the actor
@@ -1063,9 +1063,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * It reads the formats an open-time [SubtitleSource] does, through the same path: see there.
      *
      * When a container subtitle stream is already timing cues, the swap needs the same reopen
-     * [selectTrack] needs, and this call waits for it. It used to return the id as soon as the file
-     * parsed, so a caller held an id for a track whose selection had not run and might still fail
-     * the player. A selection that does not apply takes the appended track back
+     * [selectTrack] needs, and this call waits for it. A selection that does not apply takes the appended track back
      * out of [PlayerSnapshot.tracks] rather than leaving a row nothing can show.
      *
      * @throws IllegalStateException when nothing is open, or when the selection was replaced or
@@ -1728,7 +1726,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * Selections of DIFFERENT kinds made close together apply together, and a video change takes the
      * audio or subtitle change waiting beside it into its one reopen. Two requests
      * for the SAME kind cannot both be honoured, and the earlier one returns
-     * [TrackChange.Superseded] rather than the success it used to report. Read the
+     * [TrackChange.Superseded]. Read the
      * result when it matters; ignore it when your application only ever selects from one place.
      *
      * @return [TrackChange.Applied] when this request is the live selection,
@@ -2032,7 +2030,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
          * explicit pair is `KiteFFmpegMediaBackend()` from `kiteplayer-ffmpeg` and `AppleOutputBackend` from
          * `kiteplayer-output`; the engine never names either, which is what keeps it free of any platform.
          *
-         * The player owns no thread. From here until terminal close completes it runs eight serial lanes,
+         * The player owns no thread. From here until terminal close completes it runs nine serial lanes,
          * one for the session actor and one for each worker, over the shared `Dispatchers.Default` and
          * `Dispatchers.IO` pools, and each lane does one thing at a time, which is the confinement every
          * contract inside the engine is written against. The one thread that is pinned is the audio

@@ -501,10 +501,8 @@ public class Tracks(
  *
  * There is a result type here because the answer is genuinely not a boolean and genuinely not
  * always success. Only one selection of a kind can be pending at a time, so two callers asking for
- * two different audio tracks at once means one of them does not get what it asked for, and the
- * engine used to complete BOTH of them normally: the loser was told its track was selected while a
- * different one was playing. A stop, a close and a call made against no open
- * media did the same. Each of those now has its own answer.
+ * two different audio tracks at once means one of them does not get what it asked for. A stop, a
+ * close or a new open can also end a request first. Each of those has its own answer.
  *
  * A selection that fails because the media or the device failed still throws [PlaybackException],
  * and one made with a track id of the wrong kind, on an unseekable source, or for a format no

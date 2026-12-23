@@ -1238,10 +1238,9 @@ public class PlaybackStats(
     /**
      * Frames a renderer was handed and refused, for example because its surface is gone.
      *
-     * Counted apart from [droppedFramesLate], which it used to be folded into. They are different
-     * diagnoses with different fixes: a late drop says the pipeline could not keep up, a refusal
-     * says the output could not draw, and one number for both made a dead surface read as a slow
-     * decoder. A run with a healthy [decodedVideoFrames] and a rising figure here
+     * Counted apart from [droppedFramesLate], because they are different diagnoses with different
+     * fixes: a late drop says the pipeline could not keep up, and a refusal says the output could not
+     * draw. A run with a healthy [decodedVideoFrames] and a rising figure here
      * is a picture problem and nothing else.
      */
     public val refusedFrames: Long = 0,
@@ -1915,11 +1914,9 @@ public class Chapter(
 /**
  * The chapter whose span holds [positionMicros], or null when none does.
  *
- * The one place this question is answered, because it used to be answered twice and both answers
- * ignored [Chapter.end]: a position in a GAP between chapters reported the expired one, so a file
- * with real gaps announced a chapter that had already finished. Searched from the
- * end so overlapping tables resolve to the latest chapter that starts at or before the position,
- * which is the same tie-break the previous readings used.
+ * The one place this question is answered. A position in a GAP between two chapters is in neither,
+ * because [Chapter.end] counts. Searched from the end, so overlapping tables resolve to the latest
+ * chapter that starts at or before the position.
  */
 internal fun List<Chapter>.chapterHolding(positionMicros: Long): Chapter? =
     lastOrNull { it.holds(positionMicros) }

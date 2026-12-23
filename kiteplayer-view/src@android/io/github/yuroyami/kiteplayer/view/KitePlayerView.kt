@@ -57,19 +57,35 @@ import kotlin.math.roundToInt
  * view from a window is not proof that it will not be reused, so detachment does not release it.
  *
  * All members must be used from the main thread, where Android delivers the callbacks that drive them.
+ *
+ * The picture lies under the window by default, so it does not turn with this view, and before Android
+ * 14 it does not fade. A view that has to do either is made with [VideoSurfaceKind.Texture], in code or
+ * with `surfaceKind="texture"`, with no prefix, in a layout (#1445).
  */
-public open class KitePlayerView @JvmOverloads constructor(
+public open class KitePlayerView(
     context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0,
+    attrs: AttributeSet?,
+    defStyleAttr: Int,
+    /** What the picture is shown in. It cannot change later. */
+    public val surfaceKind: VideoSurfaceKind,
 ) : FrameLayout(context, attrs, defStyleAttr) {
+
+    @JvmOverloads
+    public constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0) :
+        this(context, attrs, defStyleAttr, surfaceKindOf(attrs))
+
+    /** A view made in code whose picture is shown in [surfaceKind]. */
+    public constructor(context: Context, surfaceKind: VideoSurfaceKind) : this(context, null, 0, surfaceKind)
 
     /**
      * KiteCanvas's host of the video surface: a SurfaceView whose life cycle the client set in `init`
      * follows. It gives the surface 8 bits for each channel, where Android's own default is RGB 565,
      * which showed bands in software-decoded pictures (#1397).
      */
-    private val surfaceView = KiteSurfaceView(context, SurfaceKind.Overlay)
+    private val surfaceView = KiteSurfaceView(
+        context,
+        if (surfaceKind == VideoSurfaceKind.Texture) SurfaceKind.Texture else SurfaceKind.Overlay,
+    )
 
     /** The surface the host reported ready, or null between its gone and the next ready. */
     private var currentSurface: Surface? = null
@@ -114,7 +130,7 @@ public open class KitePlayerView @JvmOverloads constructor(
                 )
                 try {
                     // Before the attach, so the first open already knows the display (#1418).
-                    renderer.prepareForAttach(currentSurface, display?.refreshRate ?: 0f, displayHdr(), displayRateMatch)
+                    renderer.prepareForAttach(currentSurface, display?.refreshRate ?: 0f, displayHdr(), rateMatchFor(surfaceKind, displayRateMatch))
                     reportSubtitleArea(renderer)
                     renderer
                 } catch (configurationFailure: Throwable) {
@@ -320,7 +336,7 @@ public open class KitePlayerView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
-            binding.activeSession?.setDisplayRateMatch(value)
+            binding.activeSession?.setDisplayRateMatch(rateMatchFor(surfaceKind, value))
         }
 
     /** The [keepScreenOn] the app had set before the hold, which the release puts back (#932). */
@@ -593,6 +609,8 @@ public open class KitePlayerView @JvmOverloads constructor(
     }
 
     private fun displayHdr(): DisplayHdrFacts? {
+        // A texture is drawn into the window, which is in standard range.
+        if (surfaceKind == VideoSurfaceKind.Texture) return DisplayHdrFacts(IntArray(0), 1f)
         val display = display ?: return null
         val types = if (Build.VERSION.SDK_INT >= 34) {
             display.mode.supportedHdrTypes
@@ -741,6 +759,10 @@ public interface AndroidPlayerViewRenderer : PlayerViewRenderer {
      */
     public fun setDisplayRateMatch(match: DisplayRateMatch) {}
 }
+
+/** A texture has no layer of its own whose rate the display could follow. */
+internal fun rateMatchFor(kind: VideoSurfaceKind, asked: DisplayRateMatch): DisplayRateMatch =
+    if (kind == VideoSurfaceKind.Texture) DisplayRateMatch.Off else asked
 
 /** What the view knows of its display's HDR. See [AndroidPlayerViewRenderer.setDisplayHdr]. */
 internal class DisplayHdrFacts(val types: IntArray, val headroom: Float)

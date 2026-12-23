@@ -354,7 +354,8 @@ class InterstitialTest {
         harness.core.play()
         assertTrue(harness.runUntil(10.seconds) { harness.core.interstitial.value?.assetUri == "scripted://first" }, "the first asset started")
         harness.run(1.seconds)
-        harness.backend.sessions.last().scriptedSource.readFailure = IllegalStateException("the server went away")
+        // The second session opened is the first asset. The next asset may be open already.
+        harness.backend.sessions[1].scriptedSource.readFailure = IllegalStateException("the server went away")
         assertTrue(harness.runUntil(90.seconds) { seen.count { it.event is PlayerEvent.InterstitialEnded } == 2 }, "both assets ended: ${seen.map { it.event }}")
         val ends = seen.map { it.event }.filterIsInstance<PlayerEvent.InterstitialEnded>()
         assertEquals(InterstitialEnd.Failed, ends[0].reason)

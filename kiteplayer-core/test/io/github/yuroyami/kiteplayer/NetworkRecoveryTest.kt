@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.SeekResult
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -11,6 +10,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 
 /**
  * Waiting for a lost network and opening the item again (#461), with a scripted source whose reads
@@ -73,13 +74,13 @@ class NetworkRecoveryTest {
     private fun CoreHarness.reconnectWarnings() =
         core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.Reconnecting>()
 
-    /** Plays [address] for five seconds, then takes the network away and waits for the wait to start. */
+    /** Plays [address] for five seconds, takes the network away, and plays out what is in memory (#1144). */
     private suspend fun CoreHarness.playThenLoseTheNetwork(faults: FaultPlan, network: FakeNetwork?, uri: String = address) {
         openWithRenderer(uri)
         core.play()
         run(5.seconds)
         goOffline(faults, network)
-        assertTrue(runUntil(5.seconds) { snapshot().reconnecting || snapshot().status == PlaybackStatus.Failed }, "the read did not fail")
+        assertTrue(runUntil(40.seconds) { snapshot().reconnecting || snapshot().status == PlaybackStatus.Failed }, "the read did not fail")
     }
 
     @Test
@@ -286,7 +287,7 @@ class NetworkRecoveryTest {
         harness.core.play()
         harness.run(5.seconds)
         harness.goOffline(faults, network)
-        assertTrue(harness.runUntil(5.seconds) { harness.snapshot().reconnecting }, "the read did not fail: ${harness.snapshot().status} ${harness.snapshot().error} ${harness.core.warningHistory().map { it.warning }}")
+        assertTrue(harness.runUntil(40.seconds) { harness.snapshot().reconnecting }, "the read did not fail")
         val result = harness.core.seek(Pts(20_000_000), SeekMode.Precise)
         assertEquals(SeekResult.Applied(Pts(20_000_000)), result, "the landing in the item's time")
         assertEquals(20.seconds, harness.core.position())
@@ -351,6 +352,64 @@ class NetworkRecoveryTest {
         // The server answers again: reads no longer wedge, and the timer's attempt opens the item.
         faults.readWedgesAfter = null
         assertTrue(harness.runUntil(5.seconds) { harness.snapshot().status == PlaybackStatus.Playing }, "status ${harness.snapshot().status}")
+        harness.close()
+    }
+
+    /** A transport stream reads to seek, so the seek itself is what the lost network fails (#1121). */
+    @Test
+    fun aContainerSeekThatTheLostNetworkFailsWaitsForIt() = runTest {
+        val faults = FaultPlan()
+        val network = FakeNetwork()
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000), faults = faults, config = config(network))
+        harness.openWithRenderer("https://cdn.test/film.ts")
+        harness.core.play()
+        harness.run(5.seconds)
+        harness.goOffline(faults, network)
+        faults.seekFailsOnce = {}
+        harness.core.seek(Pts(40_000_000), SeekMode.Precise)
+        harness.run(1.seconds)
+        assertTrue(harness.snapshot().reconnecting, "the player waits, and is ${harness.snapshot().status}")
+        harness.goOnline(faults, network)
+        assertTrue(harness.runUntil(30.seconds) { harness.snapshot().status == PlaybackStatus.Playing }, "playback goes on")
+        harness.run(500.milliseconds)
+        assertTrue(harness.core.position() in 40.seconds..43.seconds, "it went on at ${harness.core.position()}")
+        harness.close()
+    }
+
+    /** Half a minute in memory is played before a failed read ends anything (#1144). */
+    @Test
+    fun whatIsInMemoryPlaysAfterAFailedRead() = runTest {
+        val faults = FaultPlan()
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 600_000_000), faults = faults)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(5.seconds)
+        faults.readsFail = true
+        harness.run(5.seconds)
+        assertEquals(PlaybackStatus.Playing, harness.snapshot().status)
+        val ahead = harness.core.progress.value.bufferedAhead
+        assertTrue(harness.runUntil(ahead + 5.seconds) { harness.snapshot().status == PlaybackStatus.Failed })
+        assertIs<PlaybackError.SourceUnavailable>(harness.snapshot().error)
+        assertTrue(harness.core.position() == Duration.ZERO || harness.core.position() > 30.seconds, "it failed at ${harness.core.position()}")
+        assertTrue(harness.events.none { it is PlayerEvent.Ended }, "a failure is not the end")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount, "nothing leaked")
+    }
+
+    /** A seek needs the source, so the failure that waited comes at once (#1144). */
+    @Test
+    fun aSeekAfterAFailedReadFailsAtOnce() = runTest {
+        val faults = FaultPlan()
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 600_000_000), faults = faults)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(5.seconds)
+        faults.readsFail = true
+        harness.run(2.seconds)
+        val seeking = async { runCatching { harness.core.seek(Pts(300_000_000), SeekMode.Precise) } }
+        harness.run(1.seconds)
+        assertTrue(seeking.isCompleted)
+        assertEquals(PlaybackStatus.Failed, harness.snapshot().status)
         harness.close()
     }
 }

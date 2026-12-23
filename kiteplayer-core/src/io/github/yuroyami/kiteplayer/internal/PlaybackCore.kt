@@ -7548,6 +7548,8 @@ internal class PlaybackCore(
 
     /** Audio/subtitle are live transactions; only video selection rebuilds the session. */
     private suspend fun handleTrackChanges() {
+        // A seek or another track needs the source, which a failed read already took away (#1144).
+        session?.let { active -> active.readFailure?.takeIf { needsSource() }?.let { settleFailedRead(active, it) } }
         // A renderer failure has already torn the old graph down. The recovery reopen folds these
         // choices into its one replacement graph so nothing is lost and no second open happens.
         if (pendingVideoRecovery != null) return
@@ -9005,7 +9007,7 @@ internal class PlaybackCore(
         val limit = config.buffer.stallTimeout.let { timeout ->
             media?.growth?.let { maxOf(timeout, it.endsAfter + GROWTH_STALL_MARGIN) } ?: timeout
         }
-        if (limit.isInfinite() || session.stallInterruptRefused) return false
+        if (limit.isInfinite() || session.stallInterruptRefused || session.readFailure != null) return false
         val stalledFor = session.stallWatch.stalledFor() ?: return false
         if (stalledFor < limit) {
             wakeIn(limit - stalledFor)
@@ -9024,6 +9026,7 @@ internal class PlaybackCore(
             return false
         }
         val error = PlaybackError.SourceStalled(media?.uri ?: "", stalledFor)
+        if (playsOnAfter(session, error)) return false
         // A stall over the network waits for the network instead, when the recovery asks (#461).
         if (startReconnect(session, error)) return true
         teardownSession()
@@ -10046,6 +10049,12 @@ internal class PlaybackCore(
             endOfStream.sinkDrained = true
         }
 
+        // Everything in memory has played, and what ended the reads is what the item ends with (#1144).
+        session.readFailure?.let { error ->
+            settleFailedRead(session, error)
+            return
+        }
+
         // The picture stays. The renderer holds its own last image, so nothing here has to keep a frame
         // alive to make that true.
         endOfStream.keepOpen = true
@@ -10697,6 +10706,8 @@ internal class PlaybackCore(
         // once, and the item a swap made current gets its own turn and preload (#467).
         val active = session ?: return
         if (pendingNext != null) return
+        // After a failed read nothing follows, except an item whose sound is in the queue already (#1144).
+        if (active.readFailure != null && active.joinState.value != JOIN_COMMITTED) return
         if (stepJoin(active)) return
         settleTurn(active)
         // A next item that joins on these reads needs no preload.
@@ -15383,6 +15394,39 @@ internal class PlaybackCore(
         )
     }
 
+    /**
+     * Keeps [session] playing what it has in memory after [error] ended its reads (#1144): up to half
+     * a minute was thrown away. Each queue ends where the reads did, and [handleEof] takes the error
+     * for the item's end. False when nothing is left to play, or when a request waits that needs the
+     * source, and the caller fails at once.
+     */
+    private suspend fun playsOnAfter(session: OpenSession, error: PlaybackError): Boolean {
+        if (status != PlaybackStatus.Playing && status != PlaybackStatus.Paused && status != PlaybackStatus.Buffering) return false
+        if (needsSource()) return false
+        val left = session.selectedQueues().any { it.count > 0 } || (session.video?.queuedFrames ?: 0) > 0 ||
+            (session.audio?.buffered ?: Duration.ZERO) > Duration.ZERO
+        if (!left) return false
+        session.readFailure = error
+        // The end of what was read is not the item's end, so nothing may follow it there.
+        dropPending(null)
+        session.demuxQueues.forEach { it.signalEndOfStream(requestedEpoch) }
+        wakeIn(Duration.ZERO)
+        return true
+    }
+
+    /** Whether something the caller asked for reads the source. */
+    private fun needsSource(): Boolean = pendingSeek != null || pendingSelections.any { (kind, request) ->
+        kind != TrackKind.Subtitle || request.track?.let { !isExternalSubtitle(it) } == true
+    }
+
+    /** Takes the failure that [playsOnAfter] kept: the wait for the network, or the item's failure. */
+    private suspend fun settleFailedRead(session: OpenSession, error: PlaybackError) {
+        if (startReconnect(session, error)) return
+        teardownSession()
+        fail(error)
+        resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
+    }
+
     private suspend fun handleWorkerOutcome(outcome: WorkerOutcome) {
         val cause = outcome.cause ?: return
         if (pendingNext?.prepared?.session?.token == outcome.sessionToken) {
@@ -15401,6 +15445,9 @@ internal class PlaybackCore(
             pendingVideoRecovery = recovery
             return
         }
+        if (outcome.name == VIDEO_DECODE_WORKER && joinLiveInSoftware(session, cause)) return
+        // The end of the reads is known already, and what they left behind plays (#1144).
+        if (outcome.name == DEMUX_WORKER && session.readFailure != null) return
         // A read that failed because the server refused an expired address is cured by a fresh one (#453).
         if (outcome.name == DEMUX_WORKER && renewIfRefused(session)) return
         val error = when {
@@ -15419,6 +15466,7 @@ internal class PlaybackCore(
                 audioFeedError(session, cause) { "the ${outcome.name} worker failed" }
             else -> PlaybackError.Internal("the ${outcome.name} worker failed", cause)
         }
+        if (outcome.name == DEMUX_WORKER && playsOnAfter(session, error)) return
         // A read the network failed waits for the network instead, when the recovery asks (#461).
         if (outcome.name == DEMUX_WORKER && startReconnect(session, error)) return
         // A dead worker is a handled failure and never a hang, which is why every worker reports here.
@@ -18630,6 +18678,10 @@ internal class PlaybackCore(
         val videoParked = atomic(false)
         /** The start of every line each subtitle stream has delivered, which no seek clears (#491). Actor only. */
         val subtitleLineStarts: MutableMap<Int, MutableSet<Long>> = HashMap()
+        /** What ended the reads while memory still held something to play, or null (#1144). Actor only. */
+        var readFailure: PlaybackError? = null
+        /** The seek the source needs before it reads again, or null (#1152). Actor only. */
+        var owedSeek: OwedSeek? = null
         /** The position a redraw of the held picture keeps, or [NO_POSITION] (#438). Actor only. */
         var heldPositionUs: Long = NO_POSITION
         /** What a paused player told the sender of a real-time stream (#441). */

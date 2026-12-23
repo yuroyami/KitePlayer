@@ -2067,7 +2067,8 @@ class PlaybackCoreTest {
         harness.run(1.seconds)
         // Once the item plays, a read a little further on throws.
         faults.failReadAfter = harness.source.reads + 20
-        harness.run(20.seconds)
+        // What is in memory plays first (#1144).
+        harness.run(60.seconds)
         val snapshot = harness.core.snapshots.value
         assertEquals(PlaybackStatus.Failed, snapshot.status, "status ${harness.core.statusHistory}")
         assertNotNull(snapshot.error, "and the failure is named")

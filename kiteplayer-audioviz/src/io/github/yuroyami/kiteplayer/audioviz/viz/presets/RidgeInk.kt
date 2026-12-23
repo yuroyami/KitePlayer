@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Path
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.max
 import kotlin.math.min
@@ -208,9 +209,9 @@ internal class RidgeInk {
         preparedLight = bright
         preparedGlow = lines
         preparedRows = n
-        val own = palette === LOOK.palette || palette === VizPalette.Artist
-        val line = if (own) IVORY else lineFor(palette)
-        val base = if (own) BLACK else groundFor(palette)
+        val own = if (palette === VizPalette.Artist) 1f else palette.ownShare
+        val line = ownOr(own, { IVORY }, { lineFor(palette) })
+        val base = ownOr(own, { BLACK }, { groundFor(palette) })
         ground = lit(base, bright)
         for (j in 0 until n) {
             val age = if (n > 1) j / (n - 1f) else 0f

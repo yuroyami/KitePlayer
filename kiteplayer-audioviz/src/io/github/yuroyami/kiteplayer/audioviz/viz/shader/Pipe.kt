@@ -442,9 +442,7 @@ internal class Pipe : ShaderPreset(
     }
 
     override fun DrawScope.drawTop(state: VizRenderState) {
-        // A look has no hue walk, so the sparks under Pipe's own look walk Prism's circle as before.
-        val sparks = if (state.palette === LOOK.palette) VizPalette.Prism else state.palette
-        with(debris) { drawSprites(sparks, 0f, alpha = glowOf(state)) }
+        with(debris) { drawSprites(state.palette, 0f, alpha = glowOf(state)) }
     }
 
     override fun onReset() {
@@ -557,6 +555,8 @@ internal class Pipe : ShaderPreset(
             mid = VizPalette.Prism.mid,
             high = VizPalette.Prism.high,
             cap = VizPalette.Prism.cap,
+            // The sparks walk the whole circle, as they do under Prism.
+            walks = VizPalette.Prism,
         )
 
         private val GLOW = PostSpec(bloom = 0.35f, bloomRadius = 0.03f, threshold = 0.9f, vignette = 0.2f,

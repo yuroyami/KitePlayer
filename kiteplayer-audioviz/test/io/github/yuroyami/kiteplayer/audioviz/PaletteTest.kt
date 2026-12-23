@@ -230,4 +230,24 @@ class PaletteTest {
         val dark = (0 until 360).filter { cuspLightness(it.toFloat()) < 0.35f }
         assertTrue(dark.isEmpty(), "these hues are most colourful near black: $dark")
     }
+
+    /** The turn moves slowly also where the key passes the hue opposite the palette's (#1474). */
+    @Test
+    fun noChangeOfKeyTurnsAPaletteAtOnce() {
+        val wrong = ArrayList<String>()
+        for (palette in VizPalette.entries) for (from in 0 until 12) for (to in 0 until 12) {
+            if (from == to) continue
+            val fade = PaletteFade()
+            var last = palette
+            var most = 0f
+            for (step in 0 until 480) {
+                val key = if (step < 150) from else to
+                val shown = fade.advance(palette, frameWith(keyHue = key / 12f, keyConfidence = 1f), 1f / 60f)
+                most = maxOf(most, abs(shown.baseHue - last.baseHue))
+                last = shown
+            }
+            if (most > 2f) wrong += "${palette.name} from $from to $to: $most degrees"
+        }
+        assertTrue(wrong.isEmpty(), "${wrong.size} changes of key jump: ${wrong.take(5)}")
+    }
 }

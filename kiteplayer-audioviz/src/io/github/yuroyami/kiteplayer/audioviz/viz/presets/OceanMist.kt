@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame
@@ -873,8 +874,9 @@ internal class OceanMist : Layered(
     private fun prepareColours(palette: VizPalette) {
         if (palette === cachedPalette) return
         cachedPalette = palette
-        val own = palette === LOOK.palette || palette.hueSpan > 300f
-        if (own) {
+        // Prism has the look's own swatches too, and a fade mixes them in by its share (#1463).
+        val own = (palette.ownShare + palette.circleShare).coerceIn(0f, 1f)
+        if (own >= 1f) {
             skyTop = SKY.toArgb()
             skyLow = SKY_LOW.toArgb()
             seaTop = SEA_TOP.toArgb()
@@ -904,7 +906,21 @@ internal class OceanMist : Layered(
         moonCream = safe(0.96f, min(cap.chroma, 0.035f), cap.hue)
         moonLimb = safe(0.86f, min(cap.chroma + 0.02f, 0.06f), cap.hue)
         mistColour = safe(0.66f, min(mid.chroma, 0.03f), mid.hue)
+        if (own <= 0f) return
+        skyTop = towards(skyTop, SKY, own)
+        skyLow = towards(skyLow, SKY_LOW, own)
+        seaTop = towards(seaTop, SEA_TOP, own)
+        seaLow = towards(seaLow, SEA_LOW, own)
+        deep = towards(deep, DEEP, own)
+        teal = towards(teal, TEAL, own)
+        foam = towards(foam, FOAM, own)
+        silver = towards(silver, SILVER, own)
+        moonCream = towards(moonCream, CREAM, own)
+        moonLimb = towards(moonLimb, LIMB, own)
+        mistColour = towards(mistColour, MIST, own)
     }
+
+    private fun towards(read: Int, own: Color, share: Float): Int = lerp(Color(read), own, share).toArgb()
 
     override fun onReset() {
         rows.clear()

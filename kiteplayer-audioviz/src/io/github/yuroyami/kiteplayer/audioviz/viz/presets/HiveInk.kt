@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
-import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.cuspLightness
@@ -121,10 +120,23 @@ internal class HiveInk {
         }
     }
 
-    /** Writes [scheme] for [palette] into [table]. */
+    /** Writes [scheme] for [palette] into [table], with the acid hues for the share of the own look in it (#1463). */
     private fun bake(table: FloatArray, scheme: Int, palette: VizPalette) {
+        val own = palette.ownShare
+        if (own <= 0f || own >= 1f) {
+            bake(table, scheme, palette, own = own >= 1f)
+            return
+        }
+        bake(table, scheme, palette, own = false)
+        bake(mixing, scheme, palette, own = true)
+        for (i in table.indices) table[i] += (mixing[i] - table[i]) * own
+    }
+
+    private val mixing = FloatArray(STEPS * 3)
+
+    private fun bake(table: FloatArray, scheme: Int, palette: VizPalette, own: Boolean) {
         val anchors = FloatArray(9)
-        if (palette.name == ArtistLook.ARTIST_NAME) {
+        if (own) {
             ACID_SCHEMES[scheme].copyInto(anchors)
         } else {
             // The palette's own span, at the strongest colour it shows, less the palette's own greyness.

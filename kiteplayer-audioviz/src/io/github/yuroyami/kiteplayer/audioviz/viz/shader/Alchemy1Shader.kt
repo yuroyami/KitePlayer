@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.shader
 
+
 /**
  * Alchemy 1's picture: the memory field as banded, lit ink with iso-lines, the core, the kick push
  * ring from the impulse list, and the Gas form's filaments. No pixel holds saturated red, in any
@@ -35,8 +36,8 @@ half4 main(float2 position) {
     float2 slope = fieldSlope(position);
     float value = ink.x;
     float age = ink.y;
-    // The palette walks with the genes and leans a little towards the song's key when it is known.
-    float hue = uWalk + uKeyHue * 0.15;
+    // The palette walks with the genes. It is already turned towards the song's key when that is known.
+    float hue = uWalk;
 
     // Banded ink: the palette walked by the ink's age, held to flat steps, lit from the upper left.
     float stepped = bands(value, uInkSteps);

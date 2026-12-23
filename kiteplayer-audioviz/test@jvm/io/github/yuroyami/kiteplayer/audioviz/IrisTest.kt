@@ -205,8 +205,8 @@ class IrisTest {
             assertTrue(close(own.toArgb(), prism.toArgb(), 1), "the look ${hex(own.toArgb())} against Prism ${hex(prism.toArgb())}")
         }
         assertSame(look.palette, paletteFor(VizPalette.Artist, iris))
-        assertSame(VizPalette.Prism, Iris.huesOf(look.palette))
-        assertSame(VizPalette.Sunset, Iris.huesOf(VizPalette.Sunset))
+        assertEquals(VizPalette.Prism.baseHue, look.palette.baseHue)
+        assertEquals(VizPalette.Prism.hueSpan, look.palette.hueSpan)
         // The same song in the look and in Prism gives the same picture.
         val inLook = lastFrame(Iris(), look.palette)
         val inPrism = lastFrame(Iris(), VizPalette.Prism)

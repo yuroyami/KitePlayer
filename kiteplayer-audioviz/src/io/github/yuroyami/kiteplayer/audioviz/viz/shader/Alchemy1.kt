@@ -33,6 +33,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Impulses
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.hatSpawn
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.lift
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
+import io.github.yuroyami.kiteplayer.audioviz.viz.thereAndBack
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
@@ -82,7 +83,6 @@ internal class Alchemy1 : ShaderPreset(
         VizDrive(VizDriver.Drop, VizProperty.Cut, VizCurve.Discrete),
         VizDrive(VizDriver.Breakdown, VizProperty.Cut, VizCurve.Discrete),
         VizDrive(VizDriver.Section, VizProperty.Cut, VizCurve.Discrete),
-        VizDrive(VizDriver.Key, VizProperty.Colour),
         // The flows are paced by the music's motion rate, which mood is part of, but a steady frame
         // draws a picture that stands still, so no speed is declared that a probe could not see.
         silence = VizSilence.Fade,
@@ -405,10 +405,9 @@ internal class Alchemy1 : ShaderPreset(
             val y = half + half * ys[i]
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        // The cool end of the ramp the shader inks with, lifted towards white, and leaning to the key.
-        val lean = state.frame.keyHue * state.frame.keyConfidence * KEY_LEAN
-        val at = 0.3f + genes.walk + lean
-        val colour = redSafe(lerp(state.palette.ramp(at - floor(at)), Color.White, 0.4f)).copy(alpha = light)
+        // The cool end of the ramp the shader inks with, lifted towards white.
+        val at = 0.3f + genes.walk
+        val colour = redSafe(lerp(state.palette.ramp(thereAndBack(at)), Color.White, 0.4f)).copy(alpha = light)
         drawPath(path, colour, style = Stroke(max(1.5f, size.height / 720f), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 
@@ -499,9 +498,6 @@ internal class Alchemy1 : ShaderPreset(
         /** Julia constants on the edge of the main cardioid. */
         val JULIA_X = floatArrayOf(-0.75f, -0.4f, 0.28f, -0.12f)
         val JULIA_Y = floatArrayOf(0.11f, 0.6f, 0.53f, 0.74f)
-
-        /** How far a known key moves the palette positions, as a share of the ramp per turn of key hue. */
-        const val KEY_LEAN = 0.15f
 
         /** How far the gold reaches from the core, in centred units. */
         const val GOLD_REACH = 0.9f

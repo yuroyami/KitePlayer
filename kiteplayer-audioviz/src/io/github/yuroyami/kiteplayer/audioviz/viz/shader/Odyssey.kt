@@ -548,13 +548,8 @@ internal class Odyssey : ShaderPreset(
     private fun updateColours(palette: VizPalette) {
         if (palette === colourFor) return
         colourFor = palette
-        if (palette === LOOK.palette) {
-            linear(LOOK.background, colours[0])
-            linear(LOOK.low, colours[1])
-            linear(LOOK.mid, colours[2])
-            linear(LOOK.high, colours[3])
-            linear(LOOK.material("ice", ICE), colours[4])
-        } else {
+        val own = palette.ownShare
+        if (own < 1f) {
             linear(palette.background, colours[0])
             linear(palette.vividRamp(0.15f), colours[1])
             linear(palette.vividRamp(0.55f), colours[2])
@@ -564,6 +559,14 @@ internal class Odyssey : ShaderPreset(
             val ice = FloatArray(3)
             linear(ICE, ice)
             for (c in 0..2) colours[4][c] = ice[c] * 0.85f + grey * 0.15f
+        }
+        if (own > 0f) {
+            // All of the look, or its share in the middle of a change of palette (#1463).
+            val look = FloatArray(3)
+            for ((index, colour) in listOf(LOOK.background, LOOK.low, LOOK.mid, LOOK.high, LOOK.material("ice", ICE)).withIndex()) {
+                linear(colour, look)
+                for (c in 0..2) colours[index][c] = if (own >= 1f) look[c] else colours[index][c] + (look[c] - colours[index][c]) * own
+            }
         }
     }
 

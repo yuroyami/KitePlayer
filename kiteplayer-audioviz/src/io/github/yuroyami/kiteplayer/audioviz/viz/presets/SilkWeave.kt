@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.ownOrStops
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.exp
 import kotlin.math.max
@@ -53,7 +54,7 @@ internal class SilkWeave {
         if (palette === preparedFor && bright == preparedLight) return
         preparedFor = palette
         preparedLight = bright
-        val stops = if (palette === LOOK.palette) ARTIST_STOPS else stopsOf(palette)
+        val stops = stopsOf(palette)
         linear(stops[0], thin, bright)
         linear(stops[1], fold, bright)
         linear(stops[2], deep, bright)
@@ -144,12 +145,11 @@ internal class SilkWeave {
         fun deepAlpha(depth: Float): Float = DEEP_MOST * smooth(DEEP_FROM, DEEP_TO, depth)
 
         /** The four dye colours of [palette]: thin, fold, deep and glint, each held under the red rule. */
-        fun stopsOf(palette: VizPalette): Array<Color> {
-            if (palette === LOOK.palette) return ARTIST_STOPS
+        fun stopsOf(palette: VizPalette): Array<Color> = ownOrStops(palette.ownShare, ARTIST_STOPS) {
             val high = palette.high.toOklab().toOklch()
             val mid = palette.mid.toOklab().toOklch()
             val low = palette.low.toOklab().toOklch()
-            return arrayOf(
+            arrayOf(
                 redSafe(colourOf(0.84f, min(high.chroma, 0.11f), high.hue)),
                 redSafe(colourOf(0.63f, min(mid.chroma, 0.15f), mid.hue)),
                 redSafe(colourOf(0.40f, min(low.chroma, 0.09f), low.hue)),

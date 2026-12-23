@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.toArgb
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
+import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.GlitchFields.Companion.GROUPS
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -408,12 +409,12 @@ internal class GlitchGeometry {
         if (palette === coloursFor && light == coloursLight) return
         coloursFor = palette
         coloursLight = light
-        val own = palette === Glitch.LOOK.palette
-        val groundBase = if (own) DIRTY_BLACK else mixed(DIRTY_BLACK, palette.background, 0.35f)
-        val markBase = if (own) ACID else SilkWeave.redSafe(mixed(palette.mid, palette.high, 0.35f))
-        val carrierBase = if (own) OLIVE else mixed(groundBase, markBase, 0.22f)
-        val brightBase = if (own) PAPER_WHITE else SilkWeave.redSafe(mixed(palette.high, Color.White, 0.5f))
-        val traceBase = if (own) PAPER_WHITE else mixed(palette.cap, Color.White, 0.65f)
+        val own = palette.ownShare
+        val groundBase = ownOr(own, { DIRTY_BLACK }, { mixed(DIRTY_BLACK, palette.background, 0.35f) })
+        val markBase = ownOr(own, { ACID }, { SilkWeave.redSafe(mixed(palette.mid, palette.high, 0.35f)) })
+        val carrierBase = ownOr(own, { OLIVE }, { mixed(groundBase, markBase, 0.22f) })
+        val brightBase = ownOr(own, { PAPER_WHITE }, { SilkWeave.redSafe(mixed(palette.high, Color.White, 0.5f)) })
+        val traceBase = ownOr(own, { PAPER_WHITE }, { mixed(palette.cap, Color.White, 0.65f) })
         ground = lit(groundBase, light)
         groundArgb = ground.toArgb()
         carrier = lit(carrierBase, light).toArgb()

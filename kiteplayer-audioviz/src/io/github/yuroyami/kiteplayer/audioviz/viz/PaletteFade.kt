@@ -10,7 +10,10 @@ import kotlin.math.round
  * A change of palette fades over eight accepted pulses instead of cutting, by blending the old colours into the
  * new ones; with no tempo it takes three seconds. When the key is clear, every hue turns up to twenty
  * degrees towards the key's own colour, so two songs in the same palette still look a little different.
- * The lean comes in over two seconds, and its hue moves at most a quarter turn a second. When the key
+ * The lean comes in over two seconds, its hue moves at most a quarter turn a second, and the turn of
+ * the palette moves at most [TURN_PER_SECOND] degrees a second, also where the key passes the hue opposite
+ * the palette's and the short way round changes sides (#1474). This is the one place that leans, for every
+ * drawing: a drawing reads the turn from [VizPalette.keyTurn] when its colours do not come from the palette. When the key
  * becomes unknown the lean keeps its hue and fades out over eight seconds instead of snapping back.
  *
  * A drawing's own colours under the Artist palette are locked: `lean = false` eases the lean to
@@ -26,6 +29,7 @@ internal class PaletteFade {
     private var leaned: VizPalette? = null
     private var leanHue = 0f
     private var leanAmount = 0f
+    private var turn = 0f
     private var hasLeanHue = false
 
     fun advance(wanted: VizPalette, frame: SpectrumFrame, deltaSeconds: Float, lean: Boolean = true): VizPalette =
@@ -50,6 +54,7 @@ internal class PaletteFade {
         leaned = null
         leanHue = 0f
         leanAmount = 0f
+        turn = 0f
         hasLeanHue = false
     }
 
@@ -94,12 +99,14 @@ internal class PaletteFade {
         // Locked colours ease out at the rise rate rather than the slow fade.
         leanAmount = if (sure >= leanAmount) minOf(sure, leanAmount + dt / RISE_SECONDS)
             else maxOf(sure, leanAmount - dt / if (lean) FADE_SECONDS else RISE_SECONDS)
-        if (leanAmount <= 0f || !hasLeanHue) return base
+        if (!hasLeanHue) return base
         var towards = leanHue * 360f - base.baseHue
         while (towards > 180f) towards -= 360f
         while (towards < -180f) towards += 360f
         // Whole degrees only, so the palette is rebuilt when the lean moves rather than every frame.
-        val degrees = round(towards.coerceIn(-20f, 20f) * leanAmount)
+        val wanted = towards.coerceIn(-MOST_TURN, MOST_TURN) * leanAmount
+        turn += (wanted - turn).coerceIn(-TURN_PER_SECOND * dt, TURN_PER_SECOND * dt)
+        val degrees = round(turn)
         if (degrees == 0f) return base
         if (base !== leanedFrom || degrees != leanedBy) {
             leaned = base.turned(degrees)
@@ -112,6 +119,10 @@ internal class PaletteFade {
     private companion object {
         const val HUE_TURNS_PER_SECOND = 0.25f
         const val RISE_SECONDS = 2f
+
+        /** The most a palette turns towards the key, in degrees, and the most the turn moves in a second. */
+        const val MOST_TURN = 20f
+        const val TURN_PER_SECOND = 20f
         const val FADE_SECONDS = 8f
     }
 }

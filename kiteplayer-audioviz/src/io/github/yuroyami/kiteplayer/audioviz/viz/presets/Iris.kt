@@ -136,7 +136,6 @@ internal class Iris : Layered(
         VizDrive(VizDriver.Breakdown, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(LID_SECONDS)),
         // A section changes the form at once and sends out a ring.
         VizDrive(VizDriver.Section, VizProperty.Cut, VizCurve.Discrete),
-        VizDrive(VizDriver.Key, VizProperty.Colour),
         // The petals turn two wedges a visual cycle, which the pulse or, without one, the mood paces.
         // The pulse's share is not declared: against the free cycle its turn differs by too little
         // at the probe's size, where the petals are a few pixels long.
@@ -242,7 +241,6 @@ internal class Iris : Layered(
     private var cyanDim = 0f
     private val anaglyph: Boolean get() = splitting || build > 0.01f
 
-    private val keyLean = Slew(maxPerSecond = KEY_TURN_PER_SECOND)
 
     // Where the spectrum's weight sits, 0 low to 1 high, settled over REGISTER_SECONDS. Below zero until the first frame.
     private var register = -1f
@@ -278,7 +276,6 @@ internal class Iris : Layered(
 
         readAnalyser(frame, dt)
         if (live) petals.read(frame.scopeLeft, frame.scopeRight, frame.waveformGain)
-        leanTowardsKey(frame, huesOf(state.palette), heard)
         followRegister(frame, heard)
 
         // A breakdown closes the eye until the next turn; a drop or a surge opens the Vortex for a cycle.
@@ -392,15 +389,6 @@ internal class Iris : Layered(
         }
         val mean = sum / (NUM_BARS / 2) * VissonanceBins.HEIGHT.toFloat()
         loudness += (mean - loudness) * (1f - keep)
-    }
-
-    /** Turns every hue up to [KEY_TURN] degrees towards the key, as sure as the key is. */
-    private fun leanTowardsKey(frame: SpectrumFrame, palette: VizPalette, heard: Float) {
-        val sure = ((frame.keyConfidence - 0.6f) / 0.4f).coerceIn(0f, 1f)
-        var towards = frame.keyHue * 360f - (palette.baseHue + 0.5f * spanOf(palette))
-        while (towards > 180f) towards -= 360f
-        while (towards < -180f) towards += 360f
-        keyLean.advance(towards.coerceIn(-KEY_TURN, KEY_TURN) * sure, heard)
     }
 
     /** Follows where the weight of the spectrum sits, so the petals and the rings can take the register's colour. */
@@ -578,22 +566,21 @@ internal class Iris : Layered(
         val light = state.lift.coerceIn(0f, 1f)
         val middleX = size.width / 2f
         val middleY = size.height / 2f
-        val palette = huesOf(state.palette)
+        val palette = state.palette
         paintFibres(palette, state.frame)
         drawFibres(middleX, middleY, light)
         if (fibresOnly) return
         paintTones(palette)
         drawPetalSets(middleX, middleY, light)
         with(rings) {
-            drawRings(dotMesh, middleX, middleY, middleY, palette.baseHue, spanOf(palette), keyLean.value + registerLean(), genes.walk, light)
+            drawRings(dotMesh, middleX, middleY, middleY, palette.baseHue, spanOf(palette), registerLean(), genes.walk, light)
         }
         drawSparks(light)
         drawLids(palette, light)
     }
 
     /**
-     * Each fibre's colour: a hue from the palette spread across the bars, walked by the genes and
-     * leaned towards the key, with its saturation and light following its own band.
+     * Each fibre's colour: a hue from the palette spread across the bars, walked by the genes, with its saturation and light following its own band.
      */
     private fun paintFibres(palette: VizPalette, frame: SpectrumFrame) {
         val span = spanOf(palette)
@@ -602,7 +589,7 @@ internal class Iris : Layered(
         for (bar in 0 until NUM_BARS / 2) {
             val share = bar / last
             val band = bands.sampleAt(share).coerceIn(0f, 1f)
-            val hue = palette.baseHue + Ease.pingPong(FIBRE_HUE + genes.walk + share * FIBRE_SPREAD + band * FIBRE_HEAT) * span + keyLean.value
+            val hue = palette.baseHue + Ease.pingPong(FIBRE_HUE + genes.walk + share * FIBRE_SPREAD + band * FIBRE_HEAT) * span
             val chroma = (FIBRE_GREY + (1f - FIBRE_GREY) * band) * mostChroma(FIBRE_LIGHTNESS, hue)
             val colour = redSafe(FIBRE_LIGHTNESS, chroma, hue)
             // The light rises with the square of the band, so a loud band's fibre stands out from the rest.
@@ -618,7 +605,7 @@ internal class Iris : Layered(
         val span = spanOf(palette)
         for (step in 0 until IrisPetals.TONES) {
             val code = step * 2f / (IrisPetals.TONES - 1) - 1f
-            val hue = palette.baseHue + Ease.pingPong(PETAL_HUE + genes.walk + code * TONE_SPREAD) * span + keyLean.value + registerLean()
+            val hue = palette.baseHue + Ease.pingPong(PETAL_HUE + genes.walk + code * TONE_SPREAD) * span + registerLean()
             val lightness = PETAL_LIGHTNESS - 0.1f * abs(code)
             val chroma = (0.65f + 0.35f * abs(code)) * mostChroma(lightness, hue)
             tones[step] = redSafe(lightness, chroma, hue).toArgb() and 0xFFFFFF
@@ -754,8 +741,7 @@ internal class Iris : Layered(
         val slit = max(SLIT_PIXELS, size.height * SLIT_SHARE)
         val height = slit + open * open * LID_SPAN * middleY
         val position = PETAL_HUE + genes.walk
-        val lashHue = palette.baseHue + (position - floor(position)) * palette.hueSpan
-        val lash = redSafe(LASH_LIGHTNESS, LASH_CHROMA, lashHue).copy(alpha = (LASH_LIGHT * light).coerceIn(0f, 1f)).toArgb()
+        val lash = palette.cycling(position) { redSafe(LASH_LIGHTNESS, LASH_CHROMA, it) }.copy(alpha = (LASH_LIGHT * light).coerceIn(0f, 1f)).toArgb()
         lidMesh.clear()
         for (side in 0..1) {
             val sign = if (side == 0) -1f else 1f
@@ -822,7 +808,6 @@ internal class Iris : Layered(
         build = 0f
         apart = 0f
         cyanDim = 0f
-        keyLean.reset()
         pupilUnits = FOCAL * INNER_BASE / FAR_DEPTH
     }
 
@@ -955,8 +940,6 @@ internal class Iris : Layered(
         const val PETAL_HUE = 0.35f
         const val PETAL_LIGHTNESS = 0.78f
         const val TONE_SPREAD = 0.12f
-        const val KEY_TURN = 30f
-        const val KEY_TURN_PER_SECOND = 12f
 
         /**
          * The register: where the spectrum's weight sits, 0 to 1, settled over [REGISTER_SECONDS]. The petals
@@ -1022,16 +1005,8 @@ internal class Iris : Layered(
 
         /** Iris's own look: Prism's colours, which Iris showed by default before it had a look. */
         val LOOK: ArtistLook = VizPalette.Prism.let {
-            ArtistLook(background = it.background, low = it.low, mid = it.mid, high = it.high, cap = it.cap)
+            ArtistLook(background = it.background, low = it.low, mid = it.mid, high = it.high, cap = it.cap, walks = it)
         }
-
-        /**
-         * The palette Iris takes its hues from. Its own look has no span of hue, so under the Artist
-         * palette the hues come from Prism, the palette that look is made of. A fade into the look
-         * carries the look's name and so walks Prism's hues from its first step.
-         */
-        fun huesOf(palette: VizPalette): VizPalette =
-            if (palette.name == ArtistLook.ARTIST_NAME) VizPalette.Prism else palette
 
         /** The most of a colour's light, in linear light, that may be red. Saturated red starts at 0.8. */
         const val RED_SHARE_LIMIT = 0.76f

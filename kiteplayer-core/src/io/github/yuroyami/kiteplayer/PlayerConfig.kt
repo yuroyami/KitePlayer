@@ -527,6 +527,18 @@ public class NetworkRecovery @Throws(IllegalArgumentException::class) constructo
         require(maxWait.isPositive()) { "maxWait must be positive, was $maxWait" }
     }
 
+    /** [maxWait] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val maxWaitMillis: Long get() = maxWait.inWholeMilliseconds
+
+    public companion object {
+        /** A recovery that keeps trying for [maxWaitMillis] milliseconds. For Java, which cannot make a [Duration] (#1241). */
+        @kotlin.jvm.JvmStatic
+        @kotlin.jvm.JvmOverloads
+        @Throws(IllegalArgumentException::class)
+        public fun ofMillis(maxWaitMillis: Long, status: NetworkStatus? = null): NetworkRecovery =
+            NetworkRecovery(maxWaitMillis.milliseconds, status)
+    }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is NetworkRecovery) return false
@@ -734,6 +746,21 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
         require(liveDelay == null || liveDelay >= Duration.ZERO) { "liveDelay must not be negative, was $liveDelay" }
     }
 
+    /** [readyDuration] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val readyDurationMillis: Long get() = readyDuration.inWholeMilliseconds
+
+    /** [softTarget] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val softTargetMillis: Long get() = softTarget.inWholeMilliseconds
+
+    /** [totalDuration] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val totalDurationMillis: Long get() = totalDuration.inWholeMilliseconds
+
+    /** [stallTimeout] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val stallTimeoutMillis: Long get() = stallTimeout.inWholeMilliseconds
+
+    /** [liveDelay] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
+    public val liveDelayMillis: Long? get() = liveDelay?.inWholeMilliseconds
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is BufferPolicy) return false
@@ -870,6 +897,12 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         /** The longest [crossfade]. */
         public val MAX_CROSSFADE: Duration = 30.seconds
     }
+
+    /** [crossfade] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val crossfadeMillis: Long get() = crossfade.inWholeMilliseconds
+
+    /** [preloadNext] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val preloadNextMillis: Long get() = preloadNext.inWholeMilliseconds
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -1649,6 +1682,9 @@ public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor
             "delay must be finite and at most ${KitePlayer.DELAY_MAX} either way, was $delay"
         }
     }
+
+    /** [delay] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val delayMillis: Long get() = delay.inWholeMilliseconds
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

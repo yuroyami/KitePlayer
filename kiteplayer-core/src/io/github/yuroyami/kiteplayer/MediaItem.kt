@@ -254,6 +254,9 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         append(")")
     }
 
+    /** [startPosition] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
+    public val startPositionMillis: Long? get() = startPosition?.inWholeMilliseconds
+
     @OptIn(KitePlayerLowLevelApi::class)
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -399,6 +402,9 @@ public data class MediaClip @Throws(IllegalArgumentException::class) constructor
 
     /** How long the clip is, or null when it runs to the end of the file, whose length decides. */
     public val length: Duration? get() = end?.minus(start)
+
+    /** [length] in milliseconds, or null when there is none. For Java (#1241). */
+    public val lengthMillis: Long? get() = length?.inWholeMilliseconds
 
     public companion object {
         /**

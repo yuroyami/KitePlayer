@@ -82,4 +82,40 @@ class JavaFacadeCoverageTest {
     fun aMarkerIsMadeInMilliseconds() {
         assertEquals(Marker(1_500.milliseconds, "intro"), KitePlayerJava.marker(1_500, "intro"))
     }
+
+    /**
+     * Every builder and every value that the player publishes answers its times in milliseconds too,
+     * because Kotlin mangles the name of a member with a `Duration` and Java cannot write it (#1241).
+     */
+    @Test
+    fun everyTimeOfABuilderOrAPublishedValueHasAMillisForm() {
+        val ours = "io.github.yuroyami.kiteplayer"
+        val seen = linkedSetOf<Class<*>>()
+        fun visit(type: java.lang.reflect.Type) {
+            when (type) {
+                is java.lang.reflect.ParameterizedType -> { visit(type.rawType); type.actualTypeArguments.forEach(::visit) }
+                is java.lang.reflect.WildcardType -> type.upperBounds.forEach(::visit)
+                is Class<*> -> if (type.name.startsWith(ours) && !type.isEnum && seen.add(type)) {
+                    type.methods.filter { it.name.startsWith("get") && it.parameterCount == 0 }.forEach { visit(it.genericReturnType) }
+                    type.permittedSubclasses?.forEach(::visit)
+                }
+            }
+        }
+        val builders = listOf(
+            PlayerConfigBuilder::class, AudioConfigBuilder::class, SubtitleConfigBuilder::class, NetworkConfigBuilder::class,
+            IoCachePolicyBuilder::class, BufferPolicyBuilder::class, QueueConfigBuilder::class,
+        ).map { it.java }
+        (listOf(PlayerSnapshot::class.java, Progress::class.java) + builders).forEach(::visit)
+        assertTrue(Chapter::class.java in seen, "the walk found only $seen")
+        // The hash after the dash names the types: these are "() -> Duration" and "() -> Duration?".
+        val times = setOf("UwyO8pc", "FghU774")
+        val missing = seen.flatMap { type ->
+            val names = type.methods.map { it.name }.toSet()
+            type.methods.filter { it.name.substringAfter('-', "") in times && !it.name.startsWith("component") }.map { it.name.substringBefore('-') }
+                .flatMap { getter -> listOf(getter) + listOf(getter.replaceFirst("get", "set")).filter { set -> names.any { it.startsWith("$set-") } } }
+                .filter { "${it}Millis" !in names }.map { "${type.simpleName}.$it" }
+        }
+        assertEquals(emptyList(), missing.sorted(), "times that Java cannot read or set")
+        assertTrue(Progress::class.java.methods.any { it.name == "getBufferedRangesMillis" }, "the buffered ranges hold Durations")
+    }
 }

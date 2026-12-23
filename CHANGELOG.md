@@ -12,6 +12,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- Times in milliseconds for Java and Swift apps on every builder and published value that had only a
+  `Duration` (#1241): the config builders, `BufferPolicy`, `QueueConfig`, `SubtitleConfig`,
+  `NetworkRecovery`, `Chapter`, `Marker`, `PlayerSnapshot`, `Progress.bufferedRangesMillis`,
+  `DemuxPolicy`, `MediaItem`, `MediaClip`, `MediaEdition` and `ThumbnailSet`. `Marker.ofMillis` and
+  `NetworkRecovery.ofMillis` build the two that Java could not make.
 - `MediaItemBuilder` can set every open setting of `DemuxPolicy` (#1082): `maxBitrate`,
   `maxVideoHeight`, `variant`, `program`, `fit`, `edition`, `orderedEditions`, `liveStart` and
   `liveStartMillis`. A Java app had to call a constructor with all of them to cap the quality of one

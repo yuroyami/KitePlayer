@@ -16,6 +16,9 @@ public class ThumbnailSet(
     /** How much of the item one tile stands for, or null when the tiles are not evenly spaced. */
     public val interval: Duration? = null,
 ) {
+    /** [interval] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
+    public val intervalMillis: Long? get() = interval?.inWholeMilliseconds
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ThumbnailSet) return false

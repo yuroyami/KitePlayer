@@ -32,6 +32,9 @@ public class MediaEdition(
      */
     public val duration: Duration?,
 ) {
+    /** [duration] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
+    public val durationMillis: Long? get() = duration?.inWholeMilliseconds
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is MediaEdition) return false

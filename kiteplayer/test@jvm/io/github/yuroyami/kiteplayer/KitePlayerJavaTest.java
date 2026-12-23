@@ -113,6 +113,20 @@ public class KitePlayerJavaTest {
         assertTrue(demux.toString(), demux.toString().contains("liveStart=12s"));
     }
 
+    /** The times of a config and of a chapter, which Java could neither write nor read (#1241). */
+    @Test
+    public void aJavaAppSetsAndReadsTimesInMilliseconds() {
+        QueueConfigBuilder queue = new QueueConfigBuilder();
+        queue.setCrossfadeMillis(4_000);
+        PlayerConfigBuilder builder = new PlayerConfigBuilder();
+        builder.setQueue(queue.build());
+        assertEquals(4_000, builder.build().getQueue().getCrossfadeMillis());
+        Marker marker = Marker.ofMillis(90_000, "intro-end");
+        assertEquals(90_000, marker.getPositionMillis());
+        assertEquals(30_000, NetworkRecovery.ofMillis(30_000).getMaxWaitMillis());
+        assertTrue(new Progress().getBufferedRangesMillis().isEmpty());
+    }
+
     @Test
     public void aJavaAppOpensPlaysSeeksAndHearsEachStep() throws Exception {
         Clip clip = clip();

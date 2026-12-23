@@ -10,18 +10,20 @@ import kotlin.time.Duration.Companion.microseconds
  * string form for applications that keep key-value text, and [fromProperties] reads it back.
  *
  * What the text form cannot carry: [MediaItem.io] factories, which nobody can store,
- * [MediaItem.externalSubtitles], [MediaItem.thumbnails], [MediaItem.videoFilter] and
- * [MediaItem.audioFilter]. [asProperties] drops all five, and an item that needs one is rebuilt by the application before
- * [KitePlayer.restore]. Headers, raw
- * open options, the format hint, the demux settings, the start position, the clip, the growth of
+ * [MediaItem.videoFilter] and [MediaItem.audioFilter]. [asProperties] drops all three, and an item
+ * that needs one is rebuilt by the application before [KitePlayer.restore]. Headers, raw open options, the format hint, the demux settings, the start position, the clip, the growth of
  * a file still being written, the title, artist and album, and whether an item runs into the
  * next are strings and travel. So do the
  * address, title and language of each [MediaItem.externalAudio] input, but not its [AudioSource.io],
- * and the address of each [MediaItem.linkedFiles] file, but not its [LinkedFile.io].
+ * the address of each [MediaItem.linkedFiles] file, but not its [LinkedFile.io], each value of the
+ * [MediaItem.externalSubtitles] but the [SubtitleSource.io], and the address of the
+ * [MediaItem.thumbnails], but not the [ThumbnailSource.io].
  *
- * Of the player's own settings, a memento leaves out only what belongs to the application rather
- * than the viewer: the markers, an external clock, and the [PlayerConfig] the player was built
- * with. The flash guard and the A-B loop travel (#914).
+ * These settings of the player stay behind, and the application sets them again:
+ * [KitePlayer.setMarkers], [KitePlayer.setExternalClock], [KitePlayer.setKeyframeChoice],
+ * [KitePlayer.setDuckLevel], [KitePlayer.setSubtitleSafeArea], [KitePlayer.setControlsInset] and
+ * [KitePlayer.setSleepTimer], as well as the [PlayerConfig] the player was built with. They belong
+ * to the application or to the moment, not to what the viewer chose. Every other setting travels.
  *
  * Tracks are remembered by LANGUAGE rather than by id, because ids belong to one open of one
  * container and a memento outlives both.
@@ -86,7 +88,58 @@ public class PlayerMemento(
     public val abLoopA: Duration? = null,
     /** The B of the A-B loop, or null when it ran to the end of the media or none was armed. */
     public val abLoopB: Duration? = null,
+    /** What the player showed of a stereo 3D video (#1217). A viewing setting, so it travels. */
+    public val stereo3dMode: Stereo3dMode = Stereo3dMode.PrimaryEye,
 ) {
+    /** The constructor from before [stereo3dMode], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        queue: List<MediaItem>,
+        queueIndex: Int,
+        position: Duration,
+        speed: Double,
+        preservePitch: Boolean,
+        volume: Float,
+        muted: Boolean,
+        loop: LoopMode,
+        shuffle: Boolean,
+        subtitleDelay: Duration,
+        audioDelay: Duration,
+        audioLanguage: String?,
+        subtitleLanguage: String?,
+        subtitlesOff: Boolean,
+        secondarySubtitleLanguage: String? = null,
+        balance: Float = 0f,
+        equalizer: EqualizerSettings = EqualizerSettings.Flat,
+        subtitleScale: Float = 1f,
+        subtitlePosition: Float = 1f,
+        forcedPicturesOnly: Boolean = false,
+        subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
+        videoScale: VideoScale = VideoScale.Fit,
+        videoTransform: VideoTransform = VideoTransform.Identity,
+        videoAdjustments: VideoAdjustments = VideoAdjustments.Identity,
+        renderQuality: RenderQuality = RenderQuality.Off,
+        videoEnabled: Boolean = true,
+        queueOrder: List<Int> = emptyList(),
+        hdrPolicy: HdrPolicy = HdrPolicy.Auto,
+        stereoMode: StereoMode = StereoMode.Stereo,
+        nightMode: Boolean = false,
+        dialogueLevelDb: Float = 0f,
+        pitchSemitones: Double = 0.0,
+        skipSilence: Boolean = false,
+        sphericalView: SphericalView = SphericalView(),
+        flashGuard: FlashGuard = FlashGuard.FollowSystem,
+        abLoopA: Duration? = null,
+        abLoopB: Duration? = null,
+    ) : this(
+        queue, queueIndex, position, speed, preservePitch, volume, muted, loop, shuffle,
+        subtitleDelay, audioDelay, audioLanguage, subtitleLanguage, subtitlesOff,
+        secondarySubtitleLanguage, balance, equalizer, subtitleScale, subtitlePosition,
+        forcedPicturesOnly, subtitleStyle, videoScale, videoTransform, videoAdjustments,
+        renderQuality, videoEnabled, queueOrder, hdrPolicy, stereoMode, nightMode, dialogueLevelDb,
+        pitchSemitones, skipSilence, sphericalView, flashGuard, abLoopA, abLoopB,
+        stereo3dMode = Stereo3dMode.PrimaryEye,
+    )
 
     /**
      * Flat string pairs, version-stamped. Keys: `version`, `queue.size`, then per item
@@ -96,8 +149,9 @@ public class PlayerMemento(
      * `queue.N.title`, `queue.N.artist`, `queue.N.album`, `queue.N.audioContent` when it is not
      * automatic, `queue.N.header.<name>`,
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
-     * `queue.N.externalAudio.M.uri`, `.title` and `.language`, and for each linked file
-     * `queue.N.linkedFile.M.uri`; then `queueOrder` as space-separated
+     * `queue.N.externalAudio.M.uri`, `.title` and `.language`, for each external subtitle
+     * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding` and `.selectImmediately`,
+     * for each linked file `queue.N.linkedFile.M.uri`, and `queue.N.thumbnails.uri`; then `queueOrder` as space-separated
      * positions when there is one, one key per setting, durations in microseconds, and
      * `audioLanguage` and `subtitleLanguage` only when known.
      *
@@ -138,7 +192,15 @@ public class PlayerMemento(
                 audio.title?.let { put("queue.$n.externalAudio.$m.title", it) }
                 audio.language?.let { put("queue.$n.externalAudio.$m.language", it) }
             }
+            item.externalSubtitles.forEachIndexed { m, subtitle ->
+                put("queue.$n.externalSubtitle.$m.uri", address(subtitle.uri))
+                subtitle.title?.let { put("queue.$n.externalSubtitle.$m.title", it) }
+                subtitle.language?.let { put("queue.$n.externalSubtitle.$m.language", it) }
+                subtitle.encoding?.let { put("queue.$n.externalSubtitle.$m.encoding", it) }
+                if (subtitle.selectImmediately) put("queue.$n.externalSubtitle.$m.selectImmediately", "true")
+            }
             item.linkedFiles.forEachIndexed { m, file -> put("queue.$n.linkedFile.$m.uri", address(file.uri)) }
+            item.thumbnails?.let { put("queue.$n.thumbnails.uri", address(it.uri)) }
         }
         put("queueIndex", queueIndex.toString())
         if (queueOrder.isNotEmpty()) put("queueOrder", queueOrder.joinToString(" "))
@@ -196,6 +258,7 @@ public class PlayerMemento(
         put("quality.smoothMotion", renderQuality.smoothMotion.toString())
         put("hdrPolicy", hdrPolicy.name)
         put("flashGuard", flashGuard.name)
+        put("stereo3dMode", stereo3dMode.name)
         abLoopA?.let { put("abLoopA", it.inWholeMicroseconds.toString()) }
         abLoopB?.let { put("abLoopB", it.inWholeMicroseconds.toString()) }
         subtitleStyle?.let { style ->
@@ -216,7 +279,7 @@ public class PlayerMemento(
 
     public companion object {
         /** The version [asProperties] stamps. [fromProperties] also reads every older one. */
-        public const val FORMAT_VERSION: Int = 13
+        public const val FORMAT_VERSION: Int = 14
 
         /**
          * Reads what [asProperties] wrote.
@@ -239,7 +302,8 @@ public class PlayerMemento(
             // version 8 nothing about an item that runs into the next, version 9 nothing
             // about an item's external audio, version 10 nothing about an item's linked files
             // or the edition it plays, version 11 nothing about the view into a 360 degree
-            // video, and version 12 nothing about a growing item, the flash guard or the A-B loop.
+            // video, version 12 nothing about a growing item, the flash guard or the A-B loop,
+            // and version 13 nothing about an item's subtitle and thumbnail files or the 3D mode.
             // Each reads back with the defaults for those, which is what a player that had never
             // been told about them would have had anyway.
             require(version != null && version in 1..FORMAT_VERSION) {
@@ -284,6 +348,20 @@ public class PlayerMemento(
                             )
                         }
                         .toList(),
+                    externalSubtitles = generateSequence(0) { it + 1 }
+                        .map { m -> "queue.$n.externalSubtitle.$m." }
+                        .takeWhile { prefix -> "${prefix}uri" in properties }
+                        .map { prefix ->
+                            SubtitleSource(
+                                uri = properties.getValue("${prefix}uri"),
+                                title = properties["${prefix}title"],
+                                language = properties["${prefix}language"],
+                                selectImmediately = properties["${prefix}selectImmediately"]?.toBooleanStrict() ?: false,
+                                encoding = properties["${prefix}encoding"],
+                            )
+                        }
+                        .toList(),
+                    thumbnails = properties["queue.$n.thumbnails.uri"]?.let { ThumbnailSource(it) },
                     linkedFiles = generateSequence(0) { it + 1 }
                         .map { m -> "queue.$n.linkedFile.$m.uri" }
                         .takeWhile { it in properties }
@@ -361,6 +439,7 @@ public class PlayerMemento(
                 ),
                 hdrPolicy = properties["hdrPolicy"]?.let { HdrPolicy.valueOf(it) } ?: HdrPolicy.Auto,
                 flashGuard = properties["flashGuard"]?.let { FlashGuard.valueOf(it) } ?: FlashGuard.FollowSystem,
+                stereo3dMode = properties["stereo3dMode"]?.let { Stereo3dMode.valueOf(it) } ?: Stereo3dMode.PrimaryEye,
                 abLoopA = properties["abLoopA"]?.toLong()?.microseconds,
                 abLoopB = properties["abLoopB"]?.toLong()?.microseconds,
                 videoEnabled = properties["videoEnabled"]?.toBooleanStrict() ?: true,
@@ -430,7 +509,8 @@ public class PlayerMemento(
             sphericalView == other.sphericalView &&
             flashGuard == other.flashGuard &&
             abLoopA == other.abLoopA &&
-            abLoopB == other.abLoopB
+            abLoopB == other.abLoopB &&
+            stereo3dMode == other.stereo3dMode
     }
 
     override fun hashCode(): Int {
@@ -471,6 +551,7 @@ public class PlayerMemento(
         result = 31 * result + flashGuard.hashCode()
         result = 31 * result + abLoopA.hashCode()
         result = 31 * result + abLoopB.hashCode()
+        result = 31 * result + stereo3dMode.hashCode()
         return result
     }
 
@@ -487,7 +568,8 @@ public class PlayerMemento(
             "videoEnabled=$videoEnabled, queueOrder=$queueOrder, hdrPolicy=$hdrPolicy, " +
             "stereoMode=$stereoMode, nightMode=$nightMode, dialogueLevelDb=$dialogueLevelDb, " +
             "pitchSemitones=$pitchSemitones, skipSilence=$skipSilence, sphericalView=$sphericalView, " +
-            "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB)"
+            "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB, " +
+            "stereo3dMode=$stereo3dMode)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -528,6 +610,7 @@ public class PlayerMemento(
         flashGuard: FlashGuard = this.flashGuard,
         abLoopA: Duration? = this.abLoopA,
         abLoopB: Duration? = this.abLoopB,
+        stereo3dMode: Stereo3dMode = this.stereo3dMode,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -566,6 +649,57 @@ public class PlayerMemento(
         flashGuard = flashGuard,
         abLoopA = abLoopA,
         abLoopB = abLoopB,
+        stereo3dMode = stereo3dMode,
+    )
+
+    /** The copy from before [stereo3dMode], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        queue: List<MediaItem> = this.queue,
+        queueIndex: Int = this.queueIndex,
+        position: Duration = this.position,
+        speed: Double = this.speed,
+        preservePitch: Boolean = this.preservePitch,
+        volume: Float = this.volume,
+        muted: Boolean = this.muted,
+        loop: LoopMode = this.loop,
+        shuffle: Boolean = this.shuffle,
+        subtitleDelay: Duration = this.subtitleDelay,
+        audioDelay: Duration = this.audioDelay,
+        audioLanguage: String? = this.audioLanguage,
+        subtitleLanguage: String? = this.subtitleLanguage,
+        subtitlesOff: Boolean = this.subtitlesOff,
+        secondarySubtitleLanguage: String? = this.secondarySubtitleLanguage,
+        balance: Float = this.balance,
+        equalizer: EqualizerSettings = this.equalizer,
+        subtitleScale: Float = this.subtitleScale,
+        subtitlePosition: Float = this.subtitlePosition,
+        forcedPicturesOnly: Boolean = this.forcedPicturesOnly,
+        subtitleStyle: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = this.subtitleStyle,
+        videoScale: VideoScale = this.videoScale,
+        videoTransform: VideoTransform = this.videoTransform,
+        videoAdjustments: VideoAdjustments = this.videoAdjustments,
+        renderQuality: RenderQuality = this.renderQuality,
+        videoEnabled: Boolean = this.videoEnabled,
+        queueOrder: List<Int> = this.queueOrder,
+        hdrPolicy: HdrPolicy = this.hdrPolicy,
+        stereoMode: StereoMode = this.stereoMode,
+        nightMode: Boolean = this.nightMode,
+        dialogueLevelDb: Float = this.dialogueLevelDb,
+        pitchSemitones: Double = this.pitchSemitones,
+        skipSilence: Boolean = this.skipSilence,
+        sphericalView: SphericalView = this.sphericalView,
+        flashGuard: FlashGuard = this.flashGuard,
+        abLoopA: Duration? = this.abLoopA,
+        abLoopB: Duration? = this.abLoopB,
+    ): PlayerMemento = PlayerMemento(
+        queue, queueIndex, position, speed, preservePitch, volume, muted, loop, shuffle,
+        subtitleDelay, audioDelay, audioLanguage, subtitleLanguage, subtitlesOff,
+        secondarySubtitleLanguage, balance, equalizer, subtitleScale, subtitlePosition,
+        forcedPicturesOnly, subtitleStyle, videoScale, videoTransform, videoAdjustments,
+        renderQuality, videoEnabled, queueOrder, hdrPolicy, stereoMode, nightMode, dialogueLevelDb,
+        pitchSemitones, skipSilence, sphericalView, flashGuard, abLoopA, abLoopB,
+        stereo3dMode = this.stereo3dMode,
     )
 }
 

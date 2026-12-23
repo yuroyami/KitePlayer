@@ -236,6 +236,11 @@ class MementoTest {
             audioContent = AudioContent.Speech,
             clip = MediaClip(start = 4.seconds, end = 61.seconds),
             runsIntoNext = true,
+            externalSubtitles = listOf(
+                SubtitleSource("https://host.test/a.srt", title = "Signs", language = "pol", selectImmediately = true, encoding = "windows-1250"),
+                SubtitleSource("/films/a.ass"),
+            ),
+            thumbnails = ThumbnailSource("https://host.test/a-tiles.vtt"),
         )
         // A clip with no end runs to the end of the file, and must not come back with one.
         val toTheEnd = MediaItem("album.flac", clip = MediaClip(start = 61.seconds))
@@ -362,7 +367,7 @@ class MementoTest {
         val item = MediaItem(
             uri = "label",
             io = { error("never opened here") },
-            externalSubtitles = listOf(SubtitleSource("/tmp/x.srt")),
+            externalSubtitles = listOf(SubtitleSource("/tmp/x.srt", io = { error("never opened here") })),
         )
         val memento = PlayerMemento(
             queue = listOf(item),
@@ -383,7 +388,7 @@ class MementoTest {
         val back = PlayerMemento.fromProperties(memento.asProperties()).queue.single()
         assertEquals("label", back.uri)
         assertNull(back.io, "a factory cannot be stored, so it must not come back as anything")
-        assertEquals(emptyList(), back.externalSubtitles)
+        assertEquals(listOf(SubtitleSource("/tmp/x.srt")), back.externalSubtitles, "its address travels, its reader cannot")
     }
 
     @Test
@@ -675,5 +680,37 @@ class MementoTest {
         assertFailsWith<IllegalArgumentException> { player.restore(memento().copy(abLoopB = 2.seconds)) }
         assertEquals(PlaybackStatus.Idle, player.state.value.status)
         harness.close()
+    }
+
+    /** The 3D mode is the viewer's setting, and a restore brought the default back (#1217). */
+    @Test
+    fun theStereo3dModeComesBack() = runTest {
+        val first = CoreHarness(this, script = script())
+        val original = KitePlayer(first.core)
+        first.attachRenderer()
+        original.open(MediaItem("scripted://film"))
+        original.setStereo3dMode(Stereo3dMode.RightEye)
+        first.run(50.milliseconds)
+        val second = CoreHarness(this, script = script())
+        val restored = KitePlayer(second.core)
+        second.attachRenderer()
+        restored.restore(PlayerMemento.fromProperties(original.memento().asProperties()))
+        second.run(50.milliseconds)
+        assertEquals(Stereo3dMode.RightEye, restored.state.value.stereo3dMode)
+        first.close()
+        second.close()
+    }
+
+    /** A subtitle file's address can hold a token, as an item's can (#1217). */
+    @Test
+    fun theSubtitleAndThumbnailAddressesLoseTheirSecretsToo() {
+        val item = MediaItem(
+            uri = "https://host.test/a.mkv",
+            externalSubtitles = listOf(SubtitleSource("https://host.test/a.srt?sig=secret")),
+            thumbnails = ThumbnailSource("https://u:secret@host.test/a.vtt"),
+        )
+        val text = memento().copy(queue = listOf(item)).asProperties(includeSecrets = false)
+        assertEquals("https://host.test/a.srt", text["queue.0.externalSubtitle.0.uri"])
+        assertEquals("https://host.test/a.vtt", text["queue.0.thumbnails.uri"])
     }
 }

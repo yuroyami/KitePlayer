@@ -1,0 +1,33 @@
+package io.github.yuroyami.kiteplayer
+
+import java.lang.reflect.Modifier
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Every setter of [KitePlayer] has a field in [PlayerMemento], or its page says that it stays behind (#1217). */
+class MementoCoverageTest {
+
+    /** The setters that the page of [PlayerMemento] names as staying behind. Keep the two in step. */
+    private val staysBehind = setOf(
+        "Markers", "ExternalClock", "KeyframeChoice", "DuckLevel", "SubtitleSafeArea", "ControlsInset", "SleepTimer",
+        // Writes into the queue's own item, which the memento holds.
+        "ItemDetails",
+    )
+
+    @Test
+    fun everySetterTravelsOrIsNamed() {
+        val setters = KitePlayer::class.java.declaredMethods
+            .filter { Modifier.isPublic(it.modifiers) && it.name.startsWith("set") && !it.name.endsWith("\$default") }
+            .map { it.name.removePrefix("set").substringBefore('-') }
+            .toSortedSet()
+        assertTrue("Volume" in setters && "SubtitleDelay" in setters, "the reflection found only $setters")
+        val fields = PlayerMemento::class.java.declaredFields
+            .filterNot { Modifier.isStatic(it.modifiers) }
+            .map { it.name.lowercase() }
+        // A field can say its unit too, as `pitchSemitones` does, or be one of a pair, as `abLoopA` is.
+        val missing = setters.filter { setter -> setter !in staysBehind && fields.none { it.startsWith(setter.lowercase()) } }
+        assertEquals(emptyList(), missing, "settings that a restore loses without a word")
+        assertEquals(emptySet(), staysBehind - setters, "names that are no setter")
+    }
+}

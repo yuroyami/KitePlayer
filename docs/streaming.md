@@ -65,6 +65,8 @@ as [HLS interstitials](interstitials.md) describe (#1010).
   null, the player never steps up.
 - A step up waits 30 s after a step down, and twice as long after each step up that did not last,
   up to 5 minutes.
+- A step to a variant that cannot be opened is not made: the variant that plays goes on, the player
+  warns `VariantUnavailable`, and it leaves that variant out for 60 s. `selectVariant` throws then.
 - A variant that you selected stays. A step up never passes `DemuxPolicy.maxBitrate`,
   `maxVideoHeight` or the fit, and never moves between SDR and HDR.
 - MPEG-TS and fMP4 segments, byte ranges, AES-128 keys, separate audio and subtitle renditions, and

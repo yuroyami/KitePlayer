@@ -11,6 +11,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -45,6 +46,65 @@ class SelectVariantTest {
         assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
         val after = harness.core.position()
         assertTrue(abs((after - before).inWholeMilliseconds) < 1_500, "it went on near $before, not from $after")
+        harness.close()
+    }
+
+    /** A step down into a variant that answers 404 leaves the film on the variant it had (#1459). */
+    @Test
+    fun aStepToAVariantThatDoesNotOpenIsNotMade() = runTest {
+        val slow = MediaScript(durationUs = 60_000_000, variants = variants, readDelayUsByVariant = mapOf(0 to 200_000L))
+        val harness = CoreHarness(this, script = slow)
+        harness.backend.openFailureFor = { if (it.demux.variant == 1) IllegalStateException("404 Not Found") else null }
+        harness.openWithRenderer("https://cdn.test/film.m3u8")
+        harness.core.play()
+        harness.run(15.seconds)
+        val snapshot = harness.core.snapshots.value
+        assertTrue(snapshot.status == PlaybackStatus.Playing || snapshot.status == PlaybackStatus.Buffering, "${snapshot.status}: ${snapshot.error}")
+        assertEquals(0, snapshot.tracks.selectedVariant)
+        val failed = harness.core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.VariantUnavailable>()
+        assertEquals(listOf<Int?>(1), failed.map { it.index }, "warned once, and left out for a minute")
+        val opens = harness.backend.openCalls
+        harness.run(20.seconds)
+        assertEquals(opens, harness.backend.openCalls)
+        harness.close()
+    }
+
+    /** The network goes while a step down is due: the player waits for it, and plays on after it (#1459). */
+    @Test
+    fun aStepWithNoNetworkWaitsForIt() = runTest {
+        val slow = MediaScript(durationUs = 60_000_000, variants = variants, readDelayUsByVariant = mapOf(0 to 200_000L))
+        val config = PlayerConfig(network = NetworkConfig(autoResolve = false, recovery = NetworkRecovery(maxWait = 2.minutes, status = null)))
+        val harness = CoreHarness(this, script = slow, config = config)
+        harness.openWithRenderer("https://cdn.test/film.m3u8")
+        var online = false
+        harness.backend.openFailureFor = { if (online) null else IllegalStateException("no route to host") }
+        harness.core.play()
+        harness.run(15.seconds)
+        assertEquals(PlaybackStatus.Buffering, harness.core.snapshots.value.status, "${harness.core.snapshots.value.error}")
+        assertTrue(harness.core.warningHistory().any { it.warning is PlaybackWarning.Reconnecting })
+        val at = harness.core.position()
+        online = true
+        harness.run(15.seconds)
+        assertTrue(harness.core.position() > at, "it plays on from $at, and stands at ${harness.core.position()}")
+        assertEquals(null, harness.core.snapshots.value.error)
+        harness.close()
+    }
+
+    /** A source that cannot read the variant it is asked to move to goes on as it is (#1459). */
+    @Test
+    fun aVariantTheSourceCannotReadChangesNothing() = runTest {
+        val script = MediaScript(durationUs = 30_000_000, variants = variants, variantsMovedInPlace = setOf(0), unreadableVariants = setOf(1))
+        val harness = CoreHarness(this, script = script)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(3.seconds)
+        val opens = harness.backend.openCalls
+        val change = async { runCatching { harness.core.selectVariant(1) } }
+        harness.run(1.seconds)
+        assertIs<PlaybackException>(change.await().exceptionOrNull())
+        assertEquals(opens, harness.backend.openCalls)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        assertEquals(0, harness.core.snapshots.value.tracks.selectedVariant)
         harness.close()
     }
 

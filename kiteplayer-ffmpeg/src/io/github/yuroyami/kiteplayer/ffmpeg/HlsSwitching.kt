@@ -178,6 +178,8 @@ internal class HlsVariantSwitch(
     private val passThrough: Set<String> = emptySet(),
     /** Told when the stream's playlists number their discontinuities differently, so no run can be cut (#621). */
     private val apart: () -> Unit = {},
+    /** Whether the first open may take the next lower variant when the chosen one cannot be read (#1459). */
+    private val mayStepDownAtOpen: Boolean = false,
     /** Playlists already read whole, by address, with the address each came from, which the plan reads in place of a request. */
     read: Map<String, Pair<ByteArray, String>> = emptyMap(),
 ) {
@@ -446,7 +448,39 @@ internal class HlsVariantSwitch(
 
     private fun lastPart(slot: Int) = latest[slot]?.playlist?.segments?.lastOrNull()?.discontinuitySequence
 
+    /**
+     * Moves to the next lower variant while the playlist of the chosen one cannot be read, before
+     * FFmpeg reads anything (#1459). With none that can, the chosen one stays, and its failure is
+     * the one the open reports. Under [planLock].
+     */
+    private suspend fun settleFirst() {
+        if (!mayStepDownAtOpen || traits.isEmpty()) return
+        val chosen = target.value
+        val order = listOf(chosen) + traits.indices
+            .filter { it != chosen && traits[it].bandwidth < traits[chosen].bandwidth && sameKind(traits[chosen], traits[it]) }
+            .filter { index -> renditions.none { it.addresses[index] == null } }
+            .sortedByDescending { traits[it].bandwidth }
+        for (index in order) {
+            val address = addresses[index]
+            val failure = try {
+                val read = prefetched[address] ?: fetched(address) { openAddress(address) }
+                if (read != null) {
+                    prefetched[address] = read
+                    target.value = index
+                    return
+                }
+                "it opened nothing"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                failure.message ?: failure.toString()
+            }
+            leftOut(address, failure)
+        }
+    }
+
     private suspend fun planLocked() {
+        settleFirst()
         for ((slot, address) in sources().withIndex()) {
             val (bytes, location) = prefetched[address] ?: fetched(address) { openAddress(address) } ?: return
             prefetched[address] = bytes to location
@@ -622,7 +656,8 @@ internal class HlsVariantSwitch(
      * differ, the playlist is one this switch does not serve, the segments are MP4 in another
      * codec than H.264, HEVC, AV1 and VP9, or laid out in other tracks, or they are WebM whose
      * headers count time in different scales. The same holds for each audio rendition that moves
-     * with the variant, and the new variant's group must name one for each (#859).
+     * with the variant, and the new variant's group must name one for each (#859). Throws when the
+     * new variant could not be read, and the stream then stays on its own (#1459).
      *
      * A choice made while another still reads its playlists starts again from where that one left the
      * stream, and the newest choice stands: an older one that finds the stream moved gives up (#1213).
@@ -679,7 +714,10 @@ internal class HlsVariantSwitch(
      */
     private class Move(val start: Start?, val next: Loaded?, val planned: Planned?)
 
-    /** Reads what a move from [from] to [wanted] needs, or null when this switch cannot follow it. */
+    /**
+     * Reads what a move from [from] to [wanted] needs, or null when this switch cannot follow it.
+     * Throws when a playlist or an initialization of the new variant cannot be read (#1459).
+     */
     private suspend fun prepared(from: Int, wanted: Int): Move? {
         val start = lock.withLock {
             // An audio rendition that both variants name, or whose playlist FFmpeg has not read yet,
@@ -689,21 +727,10 @@ internal class HlsVariantSwitch(
             if (passedThrough || frozen) return null
             Start(current, wanted, from, init, base, HashMap(fits), HashMap(helds))
         }
-        val next = try {
-            load(wanted)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Throwable) {
-            null
-        } ?: return null
+        // A failed read is the caller's to hear: the stream then stays on its variant (#1459).
+        val next = load(wanted) ?: return null
         if (!sameSegments(start.current.playlist, next.playlist)) return null
-        val planned = if (start.current.playlist.init == null) null else try {
-            planned(start, next) ?: return null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Throwable) {
-            return null
-        }
+        val planned = if (start.current.playlist.init == null) null else planned(start, next) ?: return null
         return Move(start, next, planned)
     }
 

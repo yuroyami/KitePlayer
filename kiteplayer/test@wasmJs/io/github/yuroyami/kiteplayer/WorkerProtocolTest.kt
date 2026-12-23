@@ -270,6 +270,7 @@ class WorkerProtocolTest {
         PlaybackWarning.SegmentSkipped("https://example.com/seg1.ts", "HTTP 500"),
         PlaybackWarning.ExternalClockSilent("none set"),
         PlaybackWarning.VariantLowered(2, 1, "waited 3s"),
+        PlaybackWarning.VariantUnavailable(0, PlaybackError.SourceUnavailable("https://example.com/4k.m3u8", null, "HTTP 403")),
         PlaybackWarning.QueueItemSkipped(1, "https://example.com/gone.mp4", PlaybackError.SourceUnavailable("https://example.com/gone.mp4", null, "HTTP 404")),
         PlaybackWarning.StreamRunSkipped("https://example.com/live.mpd", 20.seconds, PlaybackError.NotMedia("https://example.com/live.mpd", "x")),
         PlaybackWarning.Reconnecting(PlaybackError.SourceStalled("https://example.com/live.m3u8", 30.seconds)),

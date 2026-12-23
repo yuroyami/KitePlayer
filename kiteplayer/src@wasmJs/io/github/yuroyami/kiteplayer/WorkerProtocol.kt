@@ -1615,6 +1615,11 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             put("to", warning.to)
             put("detail", warning.detail)
         }
+        is PlaybackWarning.VariantUnavailable -> {
+            kind("VariantUnavailable")
+            warning.index?.let { put("index", it) }
+            put("error", encodeError(warning.error))
+        }
         is PlaybackWarning.Reconnecting -> {
             kind("Reconnecting")
             put("error", encodeError(warning.error))
@@ -2578,6 +2583,7 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         "SegmentSkipped" -> PlaybackWarning.SegmentSkipped(o.str("uri").orEmpty(), detail)
         "ExternalClockSilent" -> PlaybackWarning.ExternalClockSilent(detail)
         "VariantLowered" -> PlaybackWarning.VariantLowered(o.int("from") ?: missing("from"), o.int("to") ?: missing("to"), detail)
+        "VariantUnavailable" -> PlaybackWarning.VariantUnavailable(o.int("index"), o.child("error")?.let(::decodeError) ?: missing("error"))
         "SourceDamaged" -> PlaybackWarning.SourceDamaged(o.micros("at") ?: Duration.ZERO)
         "Reconnecting" -> PlaybackWarning.Reconnecting(o.child("error")?.let(::decodeError) ?: missing("error"))
         "QueueItemSkipped" -> PlaybackWarning.QueueItemSkipped(

@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -158,6 +159,7 @@ class HlsSwitchingTest {
         initial: Int = 0,
         choose: Int = 1,
         leftOut: (address: String, detail: String) -> Unit = { _, _ -> },
+        mayStepDown: Boolean = false,
     ) = HlsVariantSwitch(
         addresses = listOf("https://cdn.test/low.m3u8", "https://cdn.test/high.m3u8", "https://cdn.test/hevc.m3u8"),
         traits = traits,
@@ -168,7 +170,41 @@ class HlsSwitchingTest {
             stream.files[address]?.let { Text(it, address, stream.closed) } ?: stream.bytes[address]?.let { BytesMediaIo(it, address) }
         },
         leftOut = leftOut,
+        mayStepDownAtOpen = mayStepDown,
     )
+
+    /** The chosen variant is refused at the open, so the next lower one plays (#1459). */
+    @Test
+    fun anOpenTakesTheNextLowerVariantWhenTheChosenOneCannotBeRead() = runTest {
+        val stream = Stream(files().also { it.remove("https://cdn.test/high.m3u8") })
+        val skipped = mutableListOf<String>()
+        val switch = switchOver(stream, initial = 1, leftOut = { address, _ -> skipped += address }, mayStepDown = true)
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertEquals(0, switch.selected)
+        assertEquals(listOf("https://cdn.test/high.m3u8"), skipped)
+        assertEquals("low 0", assertNotNull(switch.open("https://kite-hls.invalid/segment/7.ts")).text())
+    }
+
+    /** A move to a variant that cannot be read throws, and the stream goes on as it was (#1459). */
+    @Test
+    fun aMoveToAVariantThatCannotBeReadThrowsAndChangesNothing() = runTest {
+        val files = files()
+        val stream = Stream(files)
+        val switch = HlsVariantSwitch(
+            addresses = listOf("https://cdn.test/low.m3u8", "https://cdn.test/high.m3u8", "https://cdn.test/hevc.m3u8"),
+            traits = traits,
+            initial = 0,
+            choose = { 1 },
+            openAddress = { address ->
+                if (address.endsWith("high.m3u8")) throw IllegalStateException("403 Forbidden")
+                files[address]?.let { Text(it, address, stream.closed) }
+            },
+        )
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertFailsWith<IllegalStateException> { switch.request(1) }
+        assertEquals(0, switch.selected)
+        assertEquals("low 0", assertNotNull(switch.open("https://kite-hls.invalid/segment/7.ts")).text())
+    }
 
     private fun files() = mutableMapOf(
         "https://cdn.test/low.m3u8" to vod("low"),
@@ -716,6 +752,19 @@ class HlsSwitchingTest {
             assertEquals(newestLast, first.await(), "the first choice moved the stream only when it came first")
             assertTrue(second.await(), "the second choice moved the stream in place")
             assertEquals("hevc 1", assertNotNull(switch.open("https://kite-hls.invalid/segment/8.ts")).text())
+        }
+    }
+
+    /** A WebM stream writes the short codec names, and is a picture all the same (#1331). */
+    @Test
+    fun theShortNamesOfVp9AndVp8ArePictures() {
+        val variant = variant("BANDWIDTH=1000000,CODECS=\"vp9,opus\"")
+        assertFalse(variant.audioOnly)
+        assertEquals("vp09", variant.videoCodec)
+        assertEquals("vp08", variant("BANDWIDTH=1000000,CODECS=\"vp8\"").videoCodec)
+        assertTrue(variant("BANDWIDTH=1000000,CODECS=\"opus\"").audioOnly)
+        for ((name, decoder) in mapOf("vp9" to "vp9", "vp09.00.10.08" to "vp9", "avc1.640028" to "h264", "vvc1.1.L51" to "vvc")) {
+            assertEquals(decoder, ffmpegDecoderForCodec(name))
         }
     }
 }

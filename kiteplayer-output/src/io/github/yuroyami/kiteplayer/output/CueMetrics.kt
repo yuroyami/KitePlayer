@@ -32,11 +32,12 @@ internal class CueMetrics(
 
     /**
      * The room to leave at the left and the right of the text: half of the widest outline stands
-     * outside the letters, and a slanted letter leans out of its own width (#1354).
+     * outside the letters, and a slanted letter leans out of its own width (#1354). A letter larger
+     * than the area must not grow its image without end.
      */
     fun sideRoom(spans: List<StyledSpan>): Int = spans.maxOfOrNull { span ->
         val slant = if (span.style.italic) fontSize(span.style) * SLANT else 0f
-        ceil(outline(span.style) / 2f + slant).toInt()
+        ceil(outline(span.style) / 2f + slant).toInt().coerceAtMost(MAX_SIDE_ROOM)
     } ?: 0
 
     /**
@@ -60,6 +61,7 @@ internal class CueMetrics(
         const val DEFAULT_LINES = 1080f
         const val ROW_HEIGHT = 1.2f
         const val SLANT = 0.2f
+        const val MAX_SIDE_ROOM = 64
     }
 }
 

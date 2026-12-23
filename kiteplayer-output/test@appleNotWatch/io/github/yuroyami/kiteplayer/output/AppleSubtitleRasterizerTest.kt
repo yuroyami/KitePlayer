@@ -122,7 +122,8 @@ class AppleSubtitleRasterizerTest {
         assertEquals(320 - (bottom.bitmap.width - shadowPad) / 2, bottom.x, "an \\an2 anchor centres the text on the point")
         assertEquals(180 - (bottom.bitmap.height - shadowPad), bottom.y, "an \\an2 anchor puts the bottom of the text on the point")
         val top = placed(CueAlignment.TopLeft, 0.25f, 0.25f)
-        assertEquals(160, top.x, "an \\an7 anchor puts the left edge on the point")
+        // One column on each side is room for the outline (#1354).
+        assertEquals(160 - 1, top.x, "an \\an7 anchor puts the left edge on the point")
         assertEquals(90, top.y, "an \\an7 anchor puts the top edge on the point")
     }
 
@@ -567,4 +568,36 @@ class AppleSubtitleRasterizerTest {
     // One cue looks the same on every platform (#1354).
 
     private val flat = CueStyle(fontSizePx = 40f, outlineWidthPx = 0f, shadowOffsetPx = 0f)
+
+    @Test
+    fun aStruckLineHasABarThroughIt() {
+        fun widest(style: CueStyle): Int {
+            val image = draw("l l l l", style)
+            return (0 until image.bitmap.height).maxOf { y -> (0 until image.bitmap.width).count { image.alphaAt(it, y) > 128 } }
+        }
+        assertTrue(widest(flat.copy(strikeThrough = true)) > 2 * widest(flat))
+    }
+
+    @Test
+    fun aTranslucentBoxOfTwoLinesHasOneShade() {
+        val style = flat.copy(primaryColor = 0, backgroundColor = 0x80000000.toInt(), backgroundPaddingPx = 8f)
+        val image = draw("one\none", style)
+        val shades = (0 until image.bitmap.height).map { image.alphaAt(image.bitmap.width / 2, it) }.filter { it > 100 }.toSet()
+        assertTrue(shades.all { it in 126..130 }, "$shades")
+    }
+
+    @Test
+    fun aLongPlacedLineThatNeverWrapsReachesTheEdgesOfTheOutput() {
+        val layout = CueLayout(alignment = CueAlignment.TopCenter, positionX = 0.5f, positionY = 0.5f, wrap = CueWrap.Never)
+        assertEquals(640, draw("w".repeat(200), flat, layout = layout).bitmap.width)
+    }
+
+    @Test
+    fun theOutlineOfAPlacedLetterIsNotCut() {
+        val layout = CueLayout(alignment = CueAlignment.TopCenter, positionX = 0.5f, positionY = 0.5f)
+        val image = draw("W", flat.copy(fontSizePx = 96f, outlineWidthPx = 8f), layout = layout)
+        for (x in listOf(0, image.bitmap.width - 1)) {
+            assertEquals(0, (0 until image.bitmap.height).count { image.alphaAt(x, it) > 200 }, "solid ink in column $x")
+        }
+    }
 }

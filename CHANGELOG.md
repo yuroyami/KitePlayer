@@ -980,6 +980,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - One sample that is no number, from a damaged file or an app's own resampler, no longer silences
   the sound until the next seek. It plays as one sample of silence, and the loudness measurement
   passes over it (#1243).
+- A subtitle looks the same on Android, Apple, the desktop and the web. Apple draws struck text with
+  a line through it, a translucent box has one shade behind two lines, a placed line that must not
+  wrap can reach the edges of the output, and the outline of a placed letter is no longer cut at the
+  sides (#1354).
 - The lines of a subtitle with two or more lines are centred on Apple platforms, or stand on the
   side that the subtitle names. The shorter line started at the left edge of the longer one (#1353).
 - White subtitles stay white on Apple platforms. The black outline was drawn over the letters and

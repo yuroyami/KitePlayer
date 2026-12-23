@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
@@ -40,6 +41,9 @@ class DesktopSubtitleRasterizerTest {
      * is why the numbers below subtract this rather than shifting.
      */
     private val shadowPad = 1
+
+    /** Half of the default outline, which stands outside the text on each side (#1354). */
+    private val outlineRoom = 1
 
     private fun rasterize(
         vararg cues: SubtitleCue,
@@ -144,9 +148,9 @@ class DesktopSubtitleRasterizerTest {
 
         // The safe width is the viewport minus both margins, exactly like Android's StaticLayout.
         assertEquals(
-            576 + shadowPad,
+            576 + shadowPad + 2 * outlineRoom,
             image.bitmap.width,
-            "an unpositioned cue's bitmap is the whole safe width, plus room for the shadow",
+            "an unpositioned cue's bitmap is the whole safe width, plus room for the outline and the shadow",
         )
         // Bottom centre, the Android arithmetic verbatim: y = height - margin - textHeight.
         assertEquals(
@@ -165,7 +169,7 @@ class DesktopSubtitleRasterizerTest {
             cue("Hello from KitePlayer, this line is long enough that AWT has to break it into several lines"),
         ).single()
         assertEquals(
-            576 + shadowPad,
+            576 + shadowPad + 2 * outlineRoom,
             many.bitmap.width,
             "wrapping must never widen the bitmap past the safe width",
         )
@@ -197,7 +201,7 @@ class DesktopSubtitleRasterizerTest {
         val middle = rasterize(cue("mid", alignment = CueAlignment.MiddleCenter)).single()
         assertEquals((360 - (middle.bitmap.height - shadowPad)) / 2, middle.y)
         val left = rasterize(cue("left", alignment = CueAlignment.BottomLeft)).single()
-        assertEquals((640 * 0.05f).toInt(), left.x)
+        assertEquals((640 * 0.05f).toInt() - outlineRoom, left.x)
     }
 
     // An authored \pos is an ANCHOR oriented by the alignment, and the bitmap of a
@@ -692,5 +696,49 @@ class DesktopSubtitleRasterizerTest {
         val long = rasterize(para("word ".repeat(40).trim(), 0)).last()
         assertTrue(long.bitmap.width <= 461 + 2 * shadowPad + 1, "broke at ${long.bitmap.width}")
         assertTrue(long.bitmap.height > first.bitmap.height * 2, "into several lines")
+    }
+
+    // One cue looks the same on every platform (#1354).
+
+    private val flat = CueStyle(fontSizePx = 40f, outlineWidthPx = 0f, shadowOffsetPx = 0f)
+
+    private fun OverlayImage.alphaAt(x: Int, y: Int) = bitmap.pixels[(y * bitmap.width + x) * 4 + 3].toInt() and 0xFF
+
+    @Test
+    fun aStruckLineHasABarThroughIt() {
+        fun widest(style: CueStyle): Int {
+            val image = rasterize(cue("l l l l", style = style)).single()
+            return (0 until image.bitmap.height).maxOf { y -> (0 until image.bitmap.width).count { image.alphaAt(it, y) > 128 } }
+        }
+        assertTrue(widest(flat.copy(strikeThrough = true)) > 2 * widest(flat))
+    }
+
+    @Test
+    fun aTranslucentBoxOfTwoLinesHasOneShade() {
+        val style = flat.copy(primaryColor = 0, backgroundColor = 0x80000000.toInt(), backgroundPaddingPx = 8f)
+        val image = rasterize(cue("one\ntwo", style = style)).single()
+        val shades = (0 until image.bitmap.height).map { image.alphaAt(image.bitmap.width / 2, it) }.filter { it > 0 }
+        // The first and the last row are the soft edge of the box.
+        assertEquals(setOf(0x80), shades.drop(1).dropLast(1).toSet())
+    }
+
+    @Test
+    fun aLongPlacedLineThatNeverWrapsReachesTheEdgesOfTheOutput() {
+        val layout = CueLayout(alignment = CueAlignment.TopCenter, positionX = 0.5f, positionY = 0.5f, wrap = CueWrap.Never)
+        val image = rasterize(cue("w".repeat(200), style = flat, layout = layout)).single()
+        assertEquals(640, image.bitmap.width)
+    }
+
+    @Test
+    fun theOutlineOfAPlacedLetterIsNotCut() {
+        val layout = CueLayout(alignment = CueAlignment.TopCenter, positionX = 0.5f, positionY = 0.5f)
+        for (italic in listOf(false, true)) {
+            val style = flat.copy(fontSizePx = 96f, outlineWidthPx = 8f, italic = italic)
+            val image = rasterize(cue("W", style = style, layout = layout)).single()
+            for (x in listOf(0, image.bitmap.width - 1)) {
+                val cut = (0 until image.bitmap.height).count { image.alphaAt(x, it) > 200 }
+                assertEquals(0, cut, "solid ink in column $x of ${image.bitmap.width}, italic $italic")
+            }
+        }
     }
 }

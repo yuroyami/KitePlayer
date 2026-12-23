@@ -129,7 +129,7 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
         // a bitmap grown past the screen is pixels nobody can see, and a centred line wider than
         // its box hangs off both ends evenly, which is what an overlong unbroken cue looks like.
         val width = if (positioned) {
-            textWidth.coerceIn(1, safeWidth)
+            textWidth.coerceIn(1, metrics.widthLimit(safeWidth))
         } else {
             textWidth.coerceIn(safeWidth, maxOf(safeWidth, viewportWidth))
         }
@@ -142,7 +142,9 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
         // grows by the padding on every side so the box is never clipped. Transparent draws
         // nothing and costs nothing, which is every cue no override touched.
         val boxPad = metrics.boxPad(firstStyle)
-        val imageWidth = width + shadow.pad + 2 * boxPad
+        // The outline reaches past the text at both ends, inside the padding when there is a box.
+        val side = maxOf(boxPad, metrics.sideRoom(cue.spans))
+        val imageWidth = width + shadow.pad + 2 * side
         val imageHeight = height + shadow.pad + 2 * boxPad
         if (!budget.take(imageWidth, imageHeight)) return null
 
@@ -151,30 +153,32 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
         val g = image.createGraphics()
         try {
             applyHints(g)
-            val inset = shadow.origin + boxPad
+            val left = (shadow.origin + side).toFloat()
+            val top = (shadow.origin + boxPad).toFloat()
             if (boxPad > 0) {
                 drawBoxes(
                     g, lines, width, layoutSpec.alignment,
-                    inset.toFloat(), inset.toFloat(), boxPad.toFloat(),
+                    left, top, boxPad.toFloat(),
                     Color(firstStyle.backgroundColor, true),
                 )
             }
             if (shadow.draws) {
-                val at = inset + shadow.offset
-                drawLines(g, lines, runs, width, layoutSpec.alignment, at, at, metrics::outline, Color(firstStyle.shadowColor, true))
+                drawLines(
+                    g, lines, runs, width, layoutSpec.alignment, left + shadow.offset, top + shadow.offset,
+                    metrics::outline, Color(firstStyle.shadowColor, true),
+                )
             }
-            val at = inset.toFloat()
-            drawLines(g, lines, runs, width, layoutSpec.alignment, at, at, metrics::outline, silhouette = null)
+            drawLines(g, lines, runs, width, layoutSpec.alignment, left, top, metrics::outline, silhouette = null)
         } finally {
             g.dispose()
         }
 
         // Shared by every rasterizer, so a cue lands in the same place on every platform.
         val origin = cueOrigin(layoutSpec, viewportWidth, viewportHeight, width, height, position, stackedBottom, metrics.rowHeight(firstStyle))
-        // Placement above measured the TEXT box; the shadow's and the box's extra pixels hang
+        // Placement above measured the TEXT box; the extra pixels of the shadow, box and outline hang
         // off it, so the words do not move when either is switched on.
         return OverlayImage(
-            x = origin.x - shadow.origin - boxPad,
+            x = origin.x - shadow.origin - side,
             y = origin.y - shadow.origin - boxPad,
             bitmap = RgbaBitmap(image.width, image.height, premultipliedRgba(image)),
         )

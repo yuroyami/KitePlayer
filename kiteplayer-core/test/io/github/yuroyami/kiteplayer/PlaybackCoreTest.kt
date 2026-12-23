@@ -71,6 +71,7 @@ class PlaybackCoreTest {
             "handleBuffering",
             "handleSubtitles",
             "handleEof",
+            "handleCapture",
             "handleLoop",
             // After the status and the position have settled for this pass, so the difference from
             // an external clock is measured on what this pass will publish.

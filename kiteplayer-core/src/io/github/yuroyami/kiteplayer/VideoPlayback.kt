@@ -531,6 +531,13 @@ public class VideoPlayback(
     internal val captureRequest: kotlinx.atomicfu.AtomicRef<kotlinx.coroutines.CompletableDeferred<CapturedFrame>?> =
         kotlinx.atomicfu.atomic(null)
 
+    /** True for a cover, whose one picture is kept once shown, for a capture that comes later (#1192). */
+    internal var keepsShownStill: Boolean = false
+
+    /** The cover that was shown last, or null. */
+    internal val shownStill: CapturedFrame? get() = still.value
+    private val still: kotlinx.atomicfu.AtomicRef<CapturedFrame?> = kotlinx.atomicfu.atomic(null)
+
     /**
      * What else a capture keeps of the moment its frame is copied, sampled at that same instant
      * (#73): the engine reads the subtitles and the viewer's turn there, so a caller that resumes
@@ -558,6 +565,8 @@ public class VideoPlayback(
         videoClock.setAt(at, generation, maxOf(now, slotNanos))
         // The capture copies BEFORE ownership moves: from the renderer's first instruction the
         // frame may be recycled into a decoder pool, and a headless present closes it outright.
+        // A picture no processor can read is not kept, and a capture of it then says so in time.
+        if (keepsShownStill) still.value = runCatching { CapturedFrame.of(frame) }.getOrNull()
         captureRequest.getAndSet(null)?.let { request ->
             runCatching { CapturedFrame.of(frame).also { it.moment = sampleCaptureMoment?.invoke() } }
                 .onSuccess(request::complete)
@@ -565,7 +574,7 @@ public class VideoPlayback(
         }
         // Against what the master will read when the frame is due, not at an early hand-over.
         val aheadUs = ((slotNanos - now).coerceAtLeast(0L) / 1_000L * appliedSpeed).toLong()
-        masterClock?.let { lastDriftUs = frame.pts.micros - (it.micros + aheadUs) }
+        masterClock?.let { lastDriftUs = at.micros - (it.micros + aheadUs) }
 
         val renderer = this.renderer
         if (renderer == null) {

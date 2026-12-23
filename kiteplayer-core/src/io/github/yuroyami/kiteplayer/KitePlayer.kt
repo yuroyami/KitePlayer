@@ -1332,8 +1332,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * documented use of [io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame].
      *
      * Playing, the copy is taken from the very next frame the schedule presents; paused, the
-     * current frame is re-presented through a precise seek and copied at the same boundary. The
-     * copy is taken before the renderer ever owns the frame, so it is always coherent.
+     * picture on screen is decoded and presented again and copied at the same boundary, with the
+     * position where it was. That reads the media again, which would cut a recording, so a paused
+     * capture is refused with an [IllegalStateException] while one runs. The copy is taken before the renderer ever owns the frame, so it is always coherent.
      *
      * With [withSubtitles], the result also carries [CapturedFrame.overlay]: whatever text was on
      * screen, laid out for the FRAME's own size rather than for the display's. A screenshot of a

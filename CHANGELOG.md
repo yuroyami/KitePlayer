@@ -504,6 +504,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `captureFrame` answers for a song's cover and at the end of an item, where it waited for a picture
+  that never came (#1192).
 - A video whose stated frame rate is slightly off no longer drops up to a picture a second (#1187).
 - A seek back in a low-latency live stream plays at the normal speed, where it ran at 1.1 times the
   speed back to the live edge (#1184).

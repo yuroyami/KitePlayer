@@ -167,7 +167,8 @@ public class VizRenderState(
      * How much of the light the picture may give this frame, 0 to 1.
      *
      * The surface sets it from the flash guard. It is 1 nearly always, and less for the frames
-     * where giving the light a drawing asked for would be the fourth flash of a second. Every
+     * where giving the light a drawing asked for would be the fourth flash of a second. It falls at
+     * once and comes back slowly. It is a factor on the encoded colour, or on an alpha. Every
      * drawing's brightness follows it, through `lift`, so the guard works on what the drawings
      * draw rather than on a guess at the finished frame.
      */

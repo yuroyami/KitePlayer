@@ -22,6 +22,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprite
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.motion.CalmLight
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Envelope
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Slew
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Spring
@@ -138,6 +139,8 @@ internal class Pipe : ShaderPreset(
     internal var streak = 0f
         private set
     private var quiet = 0f
+    private val calmLight = CalmLight()
+    private var levelLight = lightFor(0f)
 
     /** The cycle count the chamber lasts to after a drop, or -1 when there is none. */
     private var chamberUntil = -1
@@ -296,6 +299,7 @@ internal class Pipe : ShaderPreset(
         }
         debris.advance(dt, drag = 0.2f)
 
+        levelLight = calmLight.next(lightFor(frame.level), dt)
         quiet += ((1f - frame.audible) - quiet) * (1f - exp(-dt / 0.5f))
         railsFrom(frame.scope, frame.waveformGain * frame.audible, step)
     }
@@ -401,7 +405,7 @@ internal class Pipe : ShaderPreset(
      * so a silence still shows the tube as an ember. The flash guard's scale multiplies all of it.
      */
     private fun glowOf(state: VizRenderState): Float =
-        (state.lightScale * (GLOW_FLOOR + (1f - GLOW_FLOOR) * lightFor(state.frame.level))).coerceIn(0f, 1f)
+        (state.lightScale * (GLOW_FLOOR + (1f - GLOW_FLOOR) * levelLight)).coerceIn(0f, 1f)
 
     override fun extraUniforms(program: ShaderProgram, state: VizRenderState) {
         for (ring in 0 until RINGS) {
@@ -464,6 +468,7 @@ internal class Pipe : ShaderPreset(
         lightSpeedUntil = -1
         streak = 0f
         quiet = 0f
+        calmLight.reset()
         laneSlewX.reset()
         laneSlewY.reset()
         laneX = 0f
@@ -510,7 +515,7 @@ internal class Pipe : ShaderPreset(
         /** A loud band's usual height: every cell starts from it, so a song's first seconds are not all lit. */
         private const val PEAK_START = 0.6f
         /** Heard seconds a cell rests after a jump before it may jump again. */
-        private const val CELL_GAP = 0.5f
+        private const val CELL_GAP = 0.7f
         /** A rise larger than this is a jump, and starts the cell's rest. */
         private const val JUMP = 0.12f
         /** How fast a resting cell may rise, in light per heard second: too slow to read as a flash. */

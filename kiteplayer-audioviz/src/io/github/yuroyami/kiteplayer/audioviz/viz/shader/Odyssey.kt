@@ -27,6 +27,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.field.Flows
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField
 import io.github.yuroyami.kiteplayer.audioviz.viz.hashBits
 import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.linearScale
 import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import kotlin.math.PI
@@ -605,7 +606,7 @@ internal class Odyssey : ShaderPreset(
         program.uniform("uRing", ringLight.value * (1f + TREBLE_LIFT * treble), treble, RING_DEPTH, BAND_DENSITY)
         // The head moves smoothly between columns; it trails the newest column by one, so "now"
         // never reads past it into the oldest.
-        program.uniform("uLook", lift * EXPOSURE * (1f + DROP_LIFT * dropGlow()), state.lightScale.coerceIn(0f, 1f), head + columnCredit - 1f, starLight.value)
+        program.uniform("uLook", lift * EXPOSURE * (1f + DROP_LIFT * dropGlow()), state.linearScale, head + columnCredit - 1f, starLight.value)
         program.uniform("uClouds", drift, faceLon, CHURN + CHURN_BASS * stir, swirl)
         program.uniform("uSpace", colours[0][0], colours[0][1], colours[0][2])
         program.uniform("uUmber", colours[1][0], colours[1][1], colours[1][2])

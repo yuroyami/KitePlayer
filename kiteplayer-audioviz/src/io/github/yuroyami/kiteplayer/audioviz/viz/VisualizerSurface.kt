@@ -120,6 +120,7 @@ internal class SurfaceMemory {
     /** True while the picture is hidden: the time that passes then is no reason to start over. */
     var hidden = false
 
+    val guardedLight = GuardedLight()
     private var guard = FlashGuard(FLASHES_PER_SECOND)
     private var guarded = FLASHES_PER_SECOND
     private var directed: VizDirector? = null
@@ -791,7 +792,7 @@ private fun SurfaceCanvas(
         val deltaSeconds = if (fresh) tick?.deltaSeconds ?: 0f else 0f
         val heard = tick?.frame ?: Snapshot.withoutReadObservation { frame() }
         val current = memory.calmReading.of(heard, motionScale, deltaSeconds)
-        val light = memory.guardOf(flashesPerSecond).allowance(lightFor(current.level), deltaSeconds)
+        val light = memory.guardedLight.next(memory.guardOf(flashesPerSecond), lightFor(current.level), deltaSeconds)
         memory.allowance[0] = light
         director?.let(memory::follow)
         val stage = memory.stage

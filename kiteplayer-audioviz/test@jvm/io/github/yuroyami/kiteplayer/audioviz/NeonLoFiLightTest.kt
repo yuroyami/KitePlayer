@@ -95,7 +95,8 @@ class NeonLoFiLightTest {
                 "light $eased left the way from $easedBefore to $wanted at step $i")
             easedBefore = eased
             // A redraw of the same step passes no time, so the guard's allowance scales that same light.
-            val guarded = VizRenderState(frame, i / 4f, 0f, neutral).also { it.lightScale = 0.5f }
+            // The allowance is a factor on the encoded colour, and the exposure is linear (#1456).
+            val guarded = VizRenderState(frame, i / 4f, 0f, neutral).also { it.lightScale = 0.5f.pow(1f / 2.2f) }
             paint.prepare(guarded, world)
             assertEquals(eased, paint.light, 0f)
             assertEquals(world.controls[3] * exposureOf(eased) * 0.5f, paint.exposure, 0.000001f)

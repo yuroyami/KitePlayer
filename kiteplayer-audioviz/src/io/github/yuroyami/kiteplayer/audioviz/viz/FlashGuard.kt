@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz
 
 import io.github.yuroyami.kiteplayer.audioviz.AudioVizAuthoringApi
+import kotlin.math.pow
 
 /**
  * Holds the light of a picture to a flash limit, whatever asked for the light.
@@ -269,3 +270,39 @@ public class FlashGuard(
         const val HISTORY = 160
     }
 }
+
+/**
+ * The factor that every drawing scales its light by, worked out once a frame for the whole picture
+ * (#1456).
+ *
+ * The drawings give [lightFor] of the level as an encoded colour, and the guard counts in linear
+ * light, as WCAG does. So the guard is asked for the linear light, and the answer goes back as a
+ * factor on the encoded colour.
+ *
+ * The factor falls at once and comes back slowly. A drawing whose light does not follow the level
+ * multiplies a steady light by it, and a factor that jumped back would be a flash of its own there.
+ */
+internal class GuardedLight {
+    private var share = 1f
+
+    /** The factor on an encoded colour for a picture that wants the encoded light [wanted]. */
+    fun next(guard: FlashGuard, wanted: Float, deltaSeconds: Float): Float {
+        val passed = deltaSeconds.takeIf { it.isFinite() && it > 0f }?.coerceAtMost(0.5f) ?: 0f
+        val open = (share + RISE * passed).coerceAtMost(1f)
+        val asked = wanted.coerceIn(0f, 1f).pow(GAMMA)
+        // The guard hears what is shown, which the slow return has lowered already.
+        share = open * guard.allowance(asked * open, deltaSeconds)
+        return share.pow(1f / GAMMA)
+    }
+
+    internal companion object {
+        /** How much of the light may come back in a second: under one step of the policy in 0.3 seconds, on white. */
+        const val RISE = 0.3f
+
+        /** The power that stands for the sRGB curve. */
+        const val GAMMA = 2.2f
+    }
+}
+
+/** [VizRenderState.lightScale] for a drawing that scales linear light and not an encoded colour (#1456). */
+internal val VizRenderState.linearScale: Float get() = lightScale.coerceIn(0f, 1f).pow(GuardedLight.GAMMA)

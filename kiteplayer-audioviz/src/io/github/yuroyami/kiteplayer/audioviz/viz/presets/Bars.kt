@@ -26,6 +26,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.chromaThatFits
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
+import io.github.yuroyami.kiteplayer.audioviz.viz.linearScale
 import io.github.yuroyami.kiteplayer.audioviz.viz.lit
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
 import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
@@ -113,7 +114,7 @@ internal class Bars : Layered(
     private var viewWidth = 0f
     private var viewHeight = 0f
 
-    /** The light the paper and the marks are drawn at: the guard's allowance, eased. */
+    /** The light the paper and the marks are drawn at: the guard's allowance. */
     private var light = Float.NaN
 
     private var formFrom = TIGHT
@@ -240,9 +241,7 @@ internal class Bars : Layered(
         morph = (morph + state.stepSeconds / morphSeconds).coerceAtMost(1f)
         if (focusStart >= 0) focus = (focus + state.stepSeconds / (gestures.cycleSeconds * 2f)).coerceAtMost(1f)
 
-        // The light eases towards what the guard allows, so the paper never flickers with it.
-        val allowed = state.lightScale.coerceIn(0f, 1f)
-        light = if (light.isNaN()) allowed else light + (allowed - light) * (1f - exp(-dt / LIGHT_SECONDS))
+        light = state.linearScale
         advanceColours(frame, dt)
 
         if (count > 0 && viewWidth > 0f && viewHeight > 0f) {
@@ -502,7 +501,6 @@ internal class Bars : Layered(
         const val FALL_SECONDS = 0.18f
         const val HOLD_SECONDS = 0.115f
         const val MARK_FALL = 0.62f
-        private const val LIGHT_SECONDS = 0.4f
 
         const val MARGIN = 0.035f
         const val SPAN = 0.93f

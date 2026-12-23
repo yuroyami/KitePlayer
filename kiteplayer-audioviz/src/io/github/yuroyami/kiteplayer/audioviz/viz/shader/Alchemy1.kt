@@ -29,9 +29,10 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.actors.Sprite
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.Flow
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.Flows
 import io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField
+import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.motion.CalmLight
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Impulses
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.hatSpawn
-import io.github.yuroyami.kiteplayer.audioviz.viz.presets.lift
 import io.github.yuroyami.kiteplayer.audioviz.viz.redHeld
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import io.github.yuroyami.kiteplayer.audioviz.viz.thereAndBack
@@ -149,6 +150,8 @@ internal class Alchemy1 : ShaderPreset(
     override val forms: FormReadout get() = FormReadout("$drawerName + $flowName", morphs, births)
 
     /** The whole picture's light. The ink already shows each note as it flows, so the light only rises with them (#1456). */
+    private val calmLight = CalmLight()
+    private var shownLight = lightFor(0f)
 
     override fun advance(state: VizRenderState) {
         memory.size(kit.aspect)
@@ -225,6 +228,7 @@ internal class Alchemy1 : ShaderPreset(
             }
         }
         sparks.advance(dt, drag = 1f)
+        shownLight = calmLight.next(lightFor(frame.level), dt)
     }
 
     /** A 0..1 position folded in half, so a shape drawn round a circle reads the bands with no seam. */
@@ -397,6 +401,7 @@ internal class Alchemy1 : ShaderPreset(
     }
 
     override fun extraUniforms(program: ShaderProgram, state: VizRenderState) {
+        program.uniform("uExposure", shownLight * state.lightScale)
         program.uniform("uInkSteps", inkSteps.value)
         program.uniform("uGold", goldSpread, goldCool, rayGold, 0f)
         program.uniform("uPush", push)
@@ -405,7 +410,7 @@ internal class Alchemy1 : ShaderPreset(
     }
 
     override fun DrawScope.drawTop(state: VizRenderState) {
-        val light = state.lift
+        val light = shownLight * state.lightScale
         if (light <= 0f) return
         // The live drawer, crisp, over the field: the same points the field was just written with.
         if (state.frame.audible > 0f) drawDrawer(state, light)
@@ -481,6 +486,7 @@ internal class Alchemy1 : ShaderPreset(
     }
 
     override fun onReset() {
+        calmLight.reset()
         memory.clear()
         drawer = 0
         flowKind = 0

@@ -108,6 +108,41 @@ class FlashCaptureTest {
     }
 
     /**
+     * A chord that is held, cut by a gate, or played in short notes (#1456). A drum loop never goes
+     * quiet, so it does not show a drawing that follows the level down and up again.
+     */
+    @Test
+    fun noChordFlashesMoreThanThePolicyAllows() {
+        val songs = listOf("held" to 0f) + (3..8).map { "$it gates" to it.toFloat() }
+        overTheCatalogue(songs.map { (name, gates) -> name to SyntheticSong.chord(CHORD_SECONDS + 4f, gates) } +
+            ("staccato" to SyntheticSong.chord(CHORD_SECONDS + 4f, 4f, open = 0.2f)))
+    }
+
+    /** Runs every drawing over every one of [songs], in Artist, and fails on each count over its limit. */
+    private fun overTheCatalogue(
+        songs: List<Pair<String, FloatArray>>,
+        count: Int = (CHORD_SECONDS * 60f).toInt(),
+    ) {
+        val chosen = System.getenv("AUDIOVIZ_SURVEY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()?.takeIf { it.isNotEmpty() }
+        val names = VizCatalog.create().map { it.name }.filter { chosen == null || it in chosen }
+        val problems = RenderHarness.inParallel(names) { name ->
+            val found = ArrayList<String>()
+            // A reader of its own, because the counts of the last run are fields.
+            val reader = FlashCaptureTest()
+            for ((song, samples) in songs) {
+                val drawing = VizCatalog.create().first { it.name == name }
+                reader.capture(samples, count) { frame ->
+                    VisualizerSurface(drawing, frame, VizPalette.Artist, Modifier.fillMaxSize())
+                }
+                reader.clean(drawing, song, found)
+            }
+            reader.printRead(name)
+            found
+        }.flatten()
+        assertTrue(problems.isEmpty(), "drawings that flash too often or in saturated red:\n" + problems.joinToString("\n"))
+    }
+
+    /**
      * The red rule read across changes of drawing: a director with short holds walks through the
      * catalogue on the drum loop, so outgoing and incoming drawings share frames (#1050). Sunset is
      * the warmest palette, Prism the default.
@@ -158,8 +193,26 @@ class FlashCaptureTest {
         if (redFlashesSeen > 0) problems += "${drawing.name}: $redFlashesSeen saturated red flashes a second $where"
     }
 
+    /** Adds a problem when the last run passed either limit: three flashes a second, and no red one at all (#784). */
+    private fun clean(drawing: Visualization, where: String, problems: MutableList<String>) {
+        read += "$where $flashesSeen/$redFlashesSeen"
+        if (flashesSeen > MOST) problems += "${drawing.name}: $flashesSeen flashes a second $where"
+        if (redFlashesSeen > 0) problems += "${drawing.name}: $redFlashesSeen saturated red flashes a second $where"
+    }
+
     /** The largest share of the picture that swung together in the last run. Diagnostics. */
     private var swing = 0f
+
+    /** The most flashes in a second of the last run. */
+    private var flashesSeen = 0
+
+    /** Every case read since the last print, as flashes and red flashes. */
+    private val read = ArrayList<String>()
+
+    private fun printRead(name: String) {
+        println("  ${name.padEnd(20)} ${read.joinToString(", ")}")
+        read.clear()
+    }
 
     /** The most saturated red flashes in a second of the last run (#784). */
     private var redFlashesSeen = 0
@@ -204,6 +257,10 @@ class FlashCaptureTest {
          * count that a tenth of the pixels reached, each counting its own pairs of opposing swings.
          */
         var recent: Int = 0
+            private set
+
+        /** The cell that [recent] counts, row by row from the top left. */
+        var busiest: Int = 0
             private set
 
         /**
@@ -336,6 +393,10 @@ class FlashCaptureTest {
         var recent: Int = 0
             private set
 
+        /** The cell that [recent] counts, row by row from the top left. */
+        var busiest: Int = 0
+            private set
+
         fun add(light: FloatArray, deltaSeconds: Float) {
             require(light.size == width * height) { "a frame of ${light.size} pixels, not $width by $height" }
             seconds += deltaSeconds
@@ -391,7 +452,10 @@ class FlashCaptureTest {
                 var inSecond = 0
                 val kept = minOf(legCounts[cell], TURNS_KEPT)
                 for (k in 0 until kept) if (seconds - legTimes[cell * TURNS_KEPT + k] < SECOND) inSecond++
-                if (inSecond / 2 > recent) recent = inSecond / 2
+                if (inSecond / 2 > recent) {
+                    recent = inSecond / 2
+                    busiest = cell
+                }
             }
         }
     }
@@ -456,6 +520,7 @@ class FlashCaptureTest {
         scene.close()
         swing = counter.widest
         redFlashesSeen = mostRed
+        flashesSeen = most
         return most
     }
 
@@ -467,6 +532,7 @@ class FlashCaptureTest {
 
         /** Seconds the transition run lasts: long enough for a director with two second holds to change several times. */
         const val TRANSITION_SECONDS = 20f
+        const val CHORD_SECONDS = 8f
 
         /** The opposing change in relative luminance that makes a leg of a flash. WCAG 2.2. */
         const val STEP = 0.10f

@@ -1,7 +1,9 @@
 package io.github.yuroyami.kiteplayer.audioviz
 
 import io.github.yuroyami.kiteplayer.audioviz.viz.FlashGuard
+import io.github.yuroyami.kiteplayer.audioviz.viz.GuardedLight
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -240,5 +242,21 @@ class FlashGuardTest {
         // The first dip is a fall, which nothing can hold: only light can be taken away.
         val shown = run(guard, frames).drop(126)
         assertTrue(busiest(shown) == 0, "the guard let ${busiest(shown)} flashes through")
+    }
+
+    /** A gate at five times a second, seen by a drawing that follows the level and by one that does not (#1456). */
+    @Test
+    fun theSharedLightIsNoFlashOfItsOwn() {
+        val guard = FlashGuard()
+        val light = GuardedLight()
+        val wanted = List(480) { if (it / 6 % 2 == 0) 0.9f else 0.1f }
+        val factors = wanted.map { light.next(guard, it, step) }
+        val following = wanted.zip(factors) { asked, factor -> (asked * factor).pow(2.2f) }
+        val steady = factors.map { it.pow(2.2f) }
+        assertTrue(factors.min() < 0.9f, "the guard never held this light, so the test proves nothing")
+        assertTrue(busiest(following) <= 3, "a drawing that follows the level: ${busiest(following)} flashes")
+        assertTrue(busiest(steady) <= 3, "a steady drawing: ${busiest(steady)} flashes")
+        val rise = (18 until steady.size).maxOf { steady[it] - steady[it - 18] }
+        assertTrue(rise < 0.1f, "the light came back by $rise in 0.3 seconds, which is a leg of a flash")
     }
 }

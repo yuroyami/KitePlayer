@@ -40,9 +40,9 @@ internal class NeonLoFiFlight {
      * beats. Without one, the mood sets the pace. Flight speed 0 and zero motion stop at once.
      */
     fun advance(dt: Float, audible: Float, mood: Float, speed: Float, beatSeconds: Float = 0f) {
-        val cruise = if (beatSeconds > 0.15f) DASH / beatSeconds else 6f + 18f * mood
+        val cruise = if (beatSeconds > 0.15f) DASH / beatSeconds else 2f + (MOST_SPEED - 2f) * mood
         val target = if (audible > 0f) cruise * speed * motion else 0f
-        velocity = if (speed == 0f || motion == 0f) 0f else approach(velocity, target.coerceIn(0f, 48f), dt, 0.7f)
+        velocity = if (speed == 0f || motion == 0f) 0f else approach(velocity, target.coerceIn(0f, MOST_SPEED), dt, 0.7f)
         // In a silence the car rolls to a stop, then stands exactly still.
         if (audible <= 0f && velocity < 0.05f) velocity = 0f
         travel += (velocity * dt).toDouble()
@@ -122,6 +122,9 @@ internal class NeonLoFiFlight {
         const val HORIZON_TALL = 0.50f
         /** One lane dash in world distance; a lamp stands every [LAMP_EVERY] of them. */
         const val DASH = 7f
+
+        /** The most distance in a second. A dash passes the car under three times a second at it, inside the flash policy (#1456). */
+        const val MOST_SPEED = 20f
         const val LAMP_EVERY = 2
         const val CORRIDOR = 3.6f // 7.2-wide swept clearance, in road-local coordinates.
         /** The steady right-hand bend, in 1 / world units. */

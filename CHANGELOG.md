@@ -500,6 +500,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The position of a live stream goes on after an ad of its playlist, and the ads after the first one
+  play (#1111).
 - A preferred language no longer picks a commentary over the film's own sound, and `TrackInfo` has
   `isCommentary`, `isHearingImpaired` and `isVisualImpaired` for a track menu (#1109).
 - A gapless queue goes on past an item whose sound track holds nothing, where it stood still for

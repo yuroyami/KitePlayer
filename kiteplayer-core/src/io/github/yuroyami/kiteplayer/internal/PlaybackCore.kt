@@ -329,7 +329,11 @@ internal class PlaybackCore(
     private var media: MediaItem? = null
         set(value) {
             // Another item has its own window, and the item's time starts at the window it opens with (#677).
-            if (value?.uri != field?.uri) liveOriginUs = null
+            // Only an interstitial comes back to the item it left, which goes on counting (#1111).
+            if (value?.uri != field?.uri) liveOriginUs = keptLiveOrigin?.takeIf { it.first == value?.uri }?.second
+            // The same item with one field changed, such as a title or a variant, keeps where its
+            // time starts, which is the session's to say (#1102).
+            val same = value != null && value.uri == field?.uri && value.clip == field?.clip
             field = value
             itemOriginMicros.value = value?.clip?.start?.inWholeMicroseconds ?: 0L
         }
@@ -340,6 +344,9 @@ internal class PlaybackCore(
      * included, keeps it, so the position runs on across them. Actor only.
      */
     private var liveOriginUs: Long? = null
+
+    /** The address and [liveOriginUs] of the live stream an interstitial interrupted, while its assets play (#1111). */
+    private var keptLiveOrigin: Pair<String, Long>? = null
 
     /** Told once per open: the same disagreement does not become a warning per seek. */
     private var divergencesReported: Boolean = false
@@ -12991,6 +12998,7 @@ internal class PlaybackCore(
     /** Forgets the asset that played: the position and the snapshot read the main content again. */
     private fun endDetourState() {
         detour = null
+        keptLiveOrigin = null
         heldPositionMicros.value = NO_POSITION
         interstitialState.value = null
         snapshotDirty = true
@@ -13026,6 +13034,7 @@ internal class PlaybackCore(
         val asset = playing.assets[index]
         // The open would end the asset before as stopped; this one ends it as the list goes on.
         detour = null
+        liveOriginUs?.takeIf { media?.uri == playing.mainItem.uri }?.let { keptLiveOrigin = playing.mainItem.uri to it }
         // A player paused in the break stays paused through the assets that follow (#1232).
         val wasPlaying = playRequested
         var refused: PlaybackError? = null
@@ -13115,7 +13124,6 @@ internal class PlaybackCore(
         playRequested = wasPlaying
         // The item stays the one the caller opened, without the start the resume gave it.
         media = playing.mainItem
-        session?.let { itemOriginMicros.value = it.originUs }
         snapshotDirty = true
     }
 

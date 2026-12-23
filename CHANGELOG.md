@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- On a Linux desktop with Java 16 or later, `attachMediaSession()` shows the player in the media
+  controls of GNOME and KDE and connects the media keys (#1295).
 - The web player in a worker has a media session, so media keys and the system's own controls reach
   it, and it gives the page the cover picture (#1337).
 - On the web, `Thumbnails.at` works in a browser and `encodeImage` saves a screenshot, both through

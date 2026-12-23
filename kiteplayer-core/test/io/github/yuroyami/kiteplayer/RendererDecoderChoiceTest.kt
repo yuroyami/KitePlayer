@@ -20,9 +20,11 @@ class RendererDecoderChoiceTest {
         private val refusal: String? = null,
     ) : VideoDecoderFactory {
         val asked = mutableListOf<HwdecPolicy>()
+        val streams = mutableListOf<PlayerStreamInfo>()
         override val name: String = "the view's own"
         override suspend fun create(stream: PlayerStreamInfo, hwdec: HwdecPolicy): VideoDecoder? {
             asked += hwdec
+            streams += stream
             refusal?.let { throw IllegalArgumentException(it) }
             val kinds = (hwdec as? HwdecPolicy.Prefer)?.order
             if (kinds != null && HwdecKind.MediaCodec !in kinds) return null
@@ -81,6 +83,25 @@ class RendererDecoderChoiceTest {
         // The script's sound names no channel layout, which has nothing to do with the picture.
         val warnings = harness.core.warningHistory().map { it.warning }.filterNot { it is PlaybackWarning.ChannelLayoutUnknown }
         assertEquals(emptyList(), warnings)
+        harness.close()
+    }
+
+    /** A change of variant stays in the decoder, so the decoder learns the largest one at the start (#1411). */
+    @Test
+    fun aFactoryLearnsTheSizeOfTheLargestVariant() = runTest {
+        val variants = listOf(640 to 360, 3840 to 2160, 1920 to 1080)
+            .mapIndexed { index, (width, height) -> StreamVariant(index, bitrate = 1_000_000L * width, width = width, height = height) }
+        val script = MediaScript(durationUs = 5_000_000, variants = variants)
+        val ledger = LeakLedger()
+        val factory = RendererFactory(script, ledger)
+        val harness = CoreHarness(
+            this,
+            script = script,
+            ledger = ledger,
+            renderer = RecordingRenderer(decoderFactories = listOf(factory)),
+        )
+        harness.openWithRenderer()
+        assertEquals(listOf<VideoSize?>(VideoSize(3840, 2160)), factory.streams.map { it.largestVideoSize })
         harness.close()
     }
 

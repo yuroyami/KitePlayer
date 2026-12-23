@@ -501,6 +501,13 @@ public class PlayerStreamInfo(
      * audio description. [isAccessibility] is true for it too.
      */
     public val isVisualImpaired: Boolean = false,
+    /**
+     * The largest picture this stream can change to while it plays, such as the largest variant of
+     * an HLS master playlist, or null when it does not change (#1411). The engine fills it in for a
+     * VideoDecoderFactory, so a decoder that keeps one buffer size for its whole life can plan for
+     * it.
+     */
+    public val largestVideoSize: VideoSize? = null,
 ) {
     /** The constructor from before [codecProfile], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -627,7 +634,8 @@ public class PlayerStreamInfo(
             codecProfile == other.codecProfile &&
             (codecExtradata?.contentEquals(other.codecExtradata) ?: (other.codecExtradata == null)) &&
             isHearingImpaired == other.isHearingImpaired &&
-            isVisualImpaired == other.isVisualImpaired
+            isVisualImpaired == other.isVisualImpaired &&
+            largestVideoSize == other.largestVideoSize
     }
 
     override fun hashCode(): Int {
@@ -663,6 +671,7 @@ public class PlayerStreamInfo(
         result = 31 * result + (codecExtradata?.contentHashCode() ?: 0)
         result = 31 * result + isHearingImpaired.hashCode()
         result = 31 * result + isVisualImpaired.hashCode()
+        result = 31 * result + largestVideoSize.hashCode()
         return result
     }
 
@@ -677,7 +686,7 @@ public class PlayerStreamInfo(
             "fieldOrder=$fieldOrder, hdr=$hdr, mirrored=$mirrored, dolbyVision=$dolbyVision, " +
             "isCommentary=$isCommentary, crop=$crop, projection=$projection, stereo3d=$stereo3d, " +
             "codecProfile=$codecProfile, isHearingImpaired=$isHearingImpaired, " +
-            "isVisualImpaired=$isVisualImpaired)"
+            "isVisualImpaired=$isVisualImpaired, largestVideoSize=$largestVideoSize)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -713,6 +722,7 @@ public class PlayerStreamInfo(
         codecProfile: Int? = this.codecProfile,
         isHearingImpaired: Boolean = this.isHearingImpaired,
         isVisualImpaired: Boolean = this.isVisualImpaired,
+        largestVideoSize: VideoSize? = this.largestVideoSize,
     ): PlayerStreamInfo = PlayerStreamInfo(
         index = index,
         kind = kind,
@@ -746,6 +756,7 @@ public class PlayerStreamInfo(
         codecProfile = codecProfile,
         isHearingImpaired = isHearingImpaired,
         isVisualImpaired = isVisualImpaired,
+        largestVideoSize = largestVideoSize,
     )
 
     /** The copy from before [codecProfile], kept for compiled callers. */

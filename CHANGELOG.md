@@ -579,6 +579,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - On Android, a car or a watch that reads the description of the media session shows the artist
   under the title (#1317).
+- An HLS stream that climbs to a much larger variant stays on the hardware decoder on Android. The
+  decoder plans its buffers for the largest variant, which `PlayerStreamInfo.largestVideoSize` now
+  gives, and makes room when a keyframe is still larger (#1411).
 - One damaged packet no longer ends hardware decoding for the whole file on Android and in the
   browser. The packet counts in `damagedVideoInputs` and the picture recovers (#1410).
 - `HwdecPolicy.Prefer(listOf(HwdecKind.MediaCodec))` uses the direct decoder of the Android view, as

@@ -5580,6 +5580,7 @@ internal class PlaybackCore(
         // shows that eye with no work of its own (#697).
         @Suppress("NAME_SHADOWING")
         val stream = stream.forDecoding(stereo3dMode, pendingRenderer?.drawsAnaglyph == true)
+            .withLargestVariant(session.source)
         val failures = pending?.failures ?: mutableListOf<String>().also { decoderCandidateFailures = it }
         failures.clear()
         val report = pending?.report ?: ::warn
@@ -5648,6 +5649,18 @@ internal class PlaybackCore(
             return SelectedVideoDecoder(decoder, VideoDecoderOrigin.Backend, rendererAsked, factory.name, failures.toList())
         }
         return null
+    }
+
+    /** The stream with the size of the largest variant it can move to in the same decoder (#1411). */
+    private fun PlayerStreamInfo.withLargestVariant(source: PlayerMediaSource): PlayerStreamInfo {
+        val own = videoSize ?: return this
+        val largest = source.variants
+            .filter { source.decodesVariant(it.index) }
+            .mapNotNull { variant -> VideoSize(variant.width ?: return@mapNotNull null, variant.height ?: return@mapNotNull null) }
+            .maxByOrNull { it.width.toLong() * it.height }
+            ?.takeIf { it.width.toLong() * it.height > own.width.toLong() * own.height }
+            ?: return this
+        return copy(largestVideoSize = largest)
     }
 
     /**

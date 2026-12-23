@@ -15,6 +15,8 @@ class SurveyBaselineTest {
     init { useSkiaGraphics() }
 
     private val suites = setOf("density", "change", "motion", "recipe")
+    /** The sources of the held-out music, which stand where the other suites name a drawing (#1255). */
+    private val sources = setOf("groove", "slakh")
     private val checks = setOf(
         "anchors", "driver-injection", "mapping-silence", "mapping-loud", "mapping-held-tone",
         "mapping-late", "mood-lively", "mood-awake",
@@ -25,6 +27,10 @@ class SurveyBaselineTest {
         val baseline = SurveyBaseline.parsed
         val drawings = VizCatalog.create().map { it.name }.toSet()
         for ((suite, _, drawing) in baseline.floors.keys) {
+            if (suite == "corpus") {
+                assertTrue(drawing in sources, "a corpus floor names the unknown source $drawing")
+                continue
+            }
             assertTrue(suite in suites, "a floor names the unknown suite $suite")
             assertTrue(drawing in drawings, "a floor names $drawing, which the catalogue does not have")
         }

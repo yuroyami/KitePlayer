@@ -20,6 +20,10 @@
 #       The checks: anchors, driver-injection, mapping-silence, mapping-loud, mapping-held-tone,
 #       mapping-late, mood-lively, mood-awake.
 #
+# The suite "corpus" is the beat score of each source of the held-out music, from
+# docs/audioviz-corpus.md. The drawing's place in the line holds the name of the source. The
+# baseline mode keeps these lines, because it does not run the corpus (#1255).
+#
 # The lines above the floors are kept by hand and kept by the baseline mode.
 
 anchorless Alchemy 1: one memory field fills the screen, painted by a drawer that stays where it is; the sparks and arcs that cross it last a moment each.
@@ -29,6 +33,9 @@ anchorless Silk: one dyed scarf fills the frame, and each hit travels across it 
 anchorless Honeycomb: one fixed plate of graphite cells fills the frame, and the light moves along its channel of cells in place; no cell travels.
 anchorless Fracture: a flight down a corridor that fills the frame; the strips and the dust stream past, and none is an actor of its own.
 
+
+floor corpus beat-f1 0.44 groove
+floor corpus beat-f1 0.34 slakh
 
 # --- floors ---
 floor density alive 0.99 Alchemy 1

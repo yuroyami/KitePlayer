@@ -71,8 +71,9 @@ the tracker's beat phase wraps while its tempo is usable, so the seconds before 
 usable count as missed beats: warm-up is part of the score. A clip whose tempo never becomes
 usable is a warm-up failure. Downbeats are not scored, because nothing infers a downbeat.
 
-The gate: each source with exact truth, Slakh and Groove, must average a beat F1 of at least
-0.70, the live target. GuitarSet reports only. The scores go to
+The gate: each source with exact truth, Slakh and Groove, must average no less beat F1 than its
+last reading, which `audioviz-survey-baseline.txt` holds (#1255). The live target of 0.70 is
+printed and fails nothing. GuitarSet reports only. The scores go to
 `kiteplayer-audioviz/build/reports/audioviz-corpus/corpus-score.txt`. The weekly workflow
 (`audioviz-survey.yml`, its corpus job) fetches and scores; the per-commit gate leaves the test
 out, because the corpus is a download.

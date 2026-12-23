@@ -143,4 +143,37 @@ class LanguageMatchTest {
 
     private fun audio(index: Int, language: String, default: Boolean = false, accessibility: Boolean = false) =
         PlayerStreamInfo(index = index, kind = TrackKind.Audio, codec = "aac", language = language, isDefault = default, isAccessibility = accessibility)
+
+    private fun sound(index: Int, language: String, default: Boolean = false, commentary: Boolean = false, title: String? = null) =
+        PlayerStreamInfo(
+            index = index, kind = TrackKind.Audio, codec = "aac", language = language, title = title,
+            isDefault = default, isCommentary = commentary,
+        )
+
+    private fun picked(vararg streams: PlayerStreamInfo): Int? = pickAudioStream(streams.toList(), listOf("en"))?.index
+
+    /** A viewer who asked for English wants the film in English, not someone talking over it (#1109). */
+    @Test
+    fun aPreferredLanguageNeverPicksACommentaryOverTheFilm() {
+        assertEquals(2, picked(sound(1, "eng", commentary = true), sound(2, "eng")))
+        assertEquals(2, picked(sound(1, "eng", title = "Director's Commentary"), sound(2, "eng")))
+        assertEquals(1, picked(sound(1, "jpn", default = true), sound(2, "eng", commentary = true)))
+        assertEquals(1, picked(sound(1, "eng", commentary = true)), "a commentary alone still plays")
+    }
+
+    @Test
+    fun theDefaultTrackDecidesInsideALanguage() {
+        assertEquals(2, picked(sound(1, "eng"), sound(2, "eng", default = true)))
+        assertEquals(2, picked(sound(1, "jpn", default = true), sound(2, "eng")))
+    }
+
+    @Test
+    fun aTrackMenuTellsTheTracksOfOneLanguageApart() {
+        val track = TrackInfo(TrackId(1), TrackKind.Audio, "aac", language = "eng")
+        assertEquals("eng", track.label)
+        assertEquals("eng [commentary]", track.copy(isCommentary = true).label)
+        assertEquals("Director's commentary (eng)", track.copy(title = "Director's commentary", isCommentary = true).label)
+        assertEquals("eng [audio description]", track.copy(isVisualImpaired = true).label)
+        assertEquals("eng [hearing impaired]", track.copy(isHearingImpaired = true).label)
+    }
 }

@@ -1196,6 +1196,8 @@ internal fun StreamInfo.toPlayerStream(
         isDefault = disposition.default,
         isForced = disposition.forced,
         isAccessibility = disposition.hearingImpaired || disposition.visualImpaired,
+        isHearingImpaired = disposition.hearingImpaired,
+        isVisualImpaired = disposition.visualImpaired,
         isCommentary = disposition.comment,
         bitrate = bitrateBps,
         // Verbatim. `language` and `title` above are parsed readings of two of these keys; an

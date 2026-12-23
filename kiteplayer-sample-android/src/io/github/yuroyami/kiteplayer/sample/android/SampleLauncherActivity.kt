@@ -9,6 +9,7 @@ import android.widget.Button
 internal class SampleLauncherActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refuseForceDark()
 
         // Preserve a convenient generic smoke launch as well as the historical explicit
         // .MainActivity component used by the measured harness.

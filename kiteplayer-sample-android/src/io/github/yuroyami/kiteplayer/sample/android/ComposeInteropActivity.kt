@@ -15,6 +15,7 @@ internal class ComposeInteropActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refuseForceDark()
         controller = SampleController(applicationContext)
         val player = controller.player
 

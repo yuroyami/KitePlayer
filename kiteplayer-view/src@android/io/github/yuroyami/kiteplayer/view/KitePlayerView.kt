@@ -498,6 +498,7 @@ public open class KitePlayerView @JvmOverloads constructor(
         get() = failedBefore + (binding.activeSession?.failedFrames ?: 0L)
 
     init {
+        refuseForceDark()
         // A screen reader saw an unlabelled rectangle. This view IS the video, so it is the
         // element that announces itself; the surface and the subtitle overlay inside it are
         // decoration and stay out of the reader's way.

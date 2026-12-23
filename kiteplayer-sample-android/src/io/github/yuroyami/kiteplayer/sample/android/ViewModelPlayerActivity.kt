@@ -26,6 +26,7 @@ internal class ViewModelPlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refuseForceDark()
         val controller = model.controller
         setContent {
             SampleComposeScreen(

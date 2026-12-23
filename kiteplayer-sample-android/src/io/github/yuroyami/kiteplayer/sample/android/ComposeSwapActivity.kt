@@ -31,6 +31,7 @@ internal class ComposeSwapActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refuseForceDark()
         controller = SampleController(applicationContext)
 
         setContent {

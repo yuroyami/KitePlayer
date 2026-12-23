@@ -43,6 +43,7 @@ internal class VisualizerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refuseForceDark()
         // Keep the display awake while this sample is visible, including between tracks.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // A song the resume card started gives way to this screen's own player.

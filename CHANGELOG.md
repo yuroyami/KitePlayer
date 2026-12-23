@@ -502,6 +502,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An item with a `startPosition` shows that place first, not a picture from up to ten seconds before
+  it (#1133).
 - `captureFrame` on a paused player returns the picture on screen and leaves it there, where it
   returned the next one (#1132).
 - An exact seek over a slow link goes on while it still reads or decodes, where it was refused after

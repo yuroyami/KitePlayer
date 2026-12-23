@@ -4436,7 +4436,8 @@ internal class PlaybackCore(
                 // A clipped item starts as a pass of an A-B loop does, with the lanes dropping what
                 // comes before the target, so nothing before the clip is ever shown or heard, even
                 // for a moment, and a source that cannot seek decodes forward to it (#456).
-                if (built.clipStartUs > 0L) built.discardBeforeUs.value = startTargetUs
+                // An item with a start position does the same (#1133).
+                if (built.clipStartUs > 0L || built.source.seekable) built.discardBeforeUs.value = startTargetUs
                 if (built.source.seekable) boundedContainerSeek(built.source, Pts(startTargetUs), preemptible = true)
                 publishedPositionMicros.value = startTargetUs
                 built.startUs = startTargetUs
@@ -4499,10 +4500,13 @@ internal class PlaybackCore(
             selectTagLyricsIfNoneShows()
             selectPreferredSecondarySubtitle()
             refreshTypesetting()
-            // The start position's second half: the exact landing, as an ordinary precise seek
-            // through the ordinary machine, so the masked position report, generation fencing
-            // and pause preservation all hold without a special case.
-            if (startTargetUs != null && built.clipStartUs == 0L) {
+            // Some containers, MPEG-TS among them, land after the target they were asked for, and only
+            // the seek machine backs off and tries again, so such an open ends with a seek (#1133).
+            val epoch = requestedEpoch
+            val readFrom = (built.firstDecodedVideo.of(epoch) ?: built.firstAudio.of(epoch))?.micros
+            val startOvershot = startTargetUs != null && readFrom != null &&
+                readFrom > startTargetUs + SeekTiming.PRECISE_TOLERANCE_US
+            if (startTargetUs != null && built.clipStartUs == 0L && startOvershot) {
                 queueSeek(SeekRequest(SeekTarget.Absolute(Pts(startTargetUs)), SeekMode.Precise), null)
             }
             // The item before it may have left a picture, and this one has none to replace it.

@@ -238,12 +238,14 @@ public final class io/github/yuroyami/kiteplayer/AudioSource {
 public abstract interface class io/github/yuroyami/kiteplayer/AudioTap {
 	public abstract fun onAudio-9yvNpTU (J[FILio/github/yuroyami/kiteplayer/spi/AudioFormat;)V
 	public fun onAudio-eGsrvZU (JJ[FILio/github/yuroyami/kiteplayer/spi/AudioFormat;)V
+	public fun onContinuation-gp5MJe8 (J)V
 	public fun onDiscontinuity ()V
 	public fun onDiscontinuity-gp5MJe8 (J)V
 }
 
 public final class io/github/yuroyami/kiteplayer/AudioTap$DefaultImpls {
 	public static fun onAudio-eGsrvZU (Lio/github/yuroyami/kiteplayer/AudioTap;JJ[FILio/github/yuroyami/kiteplayer/spi/AudioFormat;)V
+	public static fun onContinuation-gp5MJe8 (Lio/github/yuroyami/kiteplayer/AudioTap;J)V
 	public static fun onDiscontinuity (Lio/github/yuroyami/kiteplayer/AudioTap;)V
 	public static fun onDiscontinuity-gp5MJe8 (Lio/github/yuroyami/kiteplayer/AudioTap;J)V
 }

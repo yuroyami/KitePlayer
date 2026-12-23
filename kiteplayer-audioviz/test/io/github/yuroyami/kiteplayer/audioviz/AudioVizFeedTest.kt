@@ -229,7 +229,13 @@ class AudioVizFeedTest {
  * Hands [seconds] of the drum loop to the tap the way the player does: stereo blocks of 1024
  * frames in one reused array, each stamped with the time it plays at.
  */
-internal fun AudioTap.hear(fromMicros: Long, seconds: Float, sampleRate: Int = 44_100, afterBlock: () -> Unit = {}) {
+internal fun AudioTap.hear(
+    fromMicros: Long,
+    seconds: Float,
+    sampleRate: Int = 44_100,
+    generation: Generation? = null,
+    afterBlock: () -> Unit = {},
+) {
     val mono = SyntheticSong.drumLoop(seconds, sampleRate = sampleRate)
     val format = AudioFormat(sampleRate, 2, SampleFormat.F32)
     val block = FloatArray(BLOCK_FRAMES * 2)
@@ -240,7 +246,8 @@ internal fun AudioTap.hear(fromMicros: Long, seconds: Float, sampleRate: Int = 4
             block[2 * i] = mono[start + i]
             block[2 * i + 1] = mono[start + i]
         }
-        onAudio(Pts(fromMicros + start * 1_000_000L / sampleRate), block, frames, format)
+        val pts = Pts(fromMicros + start * 1_000_000L / sampleRate)
+        if (generation == null) onAudio(pts, block, frames, format) else onAudio(generation, pts, block, frames, format)
         afterBlock()
         start += frames
     }

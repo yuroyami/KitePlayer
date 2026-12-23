@@ -32,7 +32,21 @@ internal class AudioVizFeed(
     pcmQueue: AudioPcmQueue = AudioPcmQueue(),
     private val clock: MonotonicClock = MonotonicClock.System,
 ) : AudioTap, AutoCloseable, SongMapTarget {
-    private class Epoch(val generation: Generation, val revision: Long)
+    /** [before] is the epoch whose sound plays right up to this one's: its queued blocks still count (#1113). */
+    private class Epoch(val generation: Generation, val revision: Long, before: Epoch? = null) {
+        // One step back only. A song shorter than the queue is not worth a chain of them.
+        val before: Epoch? = before?.let { if (it.before == null) it else Epoch(it.generation, it.revision) }
+
+        fun sameAs(other: Epoch): Boolean = generation == other.generation && revision == other.revision
+
+        fun covers(other: Epoch): Boolean = sameAs(other) || before?.sameAs(other) == true
+
+        fun of(slot: AudioPcmQueue.Slot): Epoch? = when {
+            slot.generation == generation && slot.revision == revision -> this
+            before != null && slot.generation == before.generation && slot.revision == before.revision -> before
+            else -> null
+        }
+    }
 
     val timeline = SpectrumTimeline(TIMELINE_CAPACITY)
 
@@ -106,10 +120,7 @@ internal class AudioVizFeed(
                 while (!closed.load()) {
                     val slot = pending.peek() ?: break
                     try {
-                        val current = epoch.load()
-                        if (slot.generation == current.generation && slot.revision == current.revision) {
-                            process(slot, current)
-                        }
+                        epoch.load().of(slot)?.let { process(slot, it) }
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (_: Exception) {
@@ -182,13 +193,20 @@ internal class AudioVizFeed(
         wake.trySend(Unit)
     }
 
-    private fun resetEpoch(generation: Generation): Epoch {
+    override fun onContinuation(generation: Generation) {
+        if (closed.load()) return
+        resetEpoch(generation, stillHeard = true)
+        wake.trySend(Unit)
+    }
+
+    /** Starts [generation]. With [stillHeard], what is analysed and queued so far keeps its place in front of it. */
+    private fun resetEpoch(generation: Generation, stillHeard: Boolean = false): Epoch {
         while (true) {
             val old = epoch.load()
             if (generation < old.generation) return old
-            val next = Epoch(generation, old.revision + 1L)
+            val next = Epoch(generation, old.revision + 1L, if (stillHeard) old else null)
             if (epoch.compareAndSet(old, next)) {
-                timeline.reset(generation)
+                if (stillHeard) timeline.continueWith(generation) else timeline.reset(generation)
                 val _ = stats.resets.fetchAndAdd(1L)
                 return next
             }
@@ -200,8 +218,12 @@ internal class AudioVizFeed(
         val nextFormat = checkNotNull(slot.format)
         val jumped = slot.afterHole || (expectedMicros?.let { abs(slot.ptsMicros - it) > JUMP_MICROS } ?: false)
         var active = analyzer
-        if (active == null || handled !== current || nextFormat != format || jumped) {
-            timeline.reset(current.generation)
+        if (active == null || handled?.sameAs(current) != true || nextFormat != format || jumped) {
+            // What was analysed before a hole in the sound is still to be heard, so it stays (#1113).
+            // A new format starts clean. A new epoch opened its history as it began.
+            if (handled?.sameAs(current) == true) {
+                if (nextFormat == format) timeline.continueWith(current.generation) else timeline.reset(current.generation)
+            }
             val _ = stats.resets.fetchAndAdd(1L)
             // A map that is about to change belongs to the song before, so its fixed reference is
             // let go before the reset, which then starts the causal reference again at 0.01. The
@@ -209,12 +231,12 @@ internal class AudioVizFeed(
             if (pendingMap.load() !== appliedMap) active?.setSongReferencePower(null)
             active = if (active != null && nextFormat == format) active.apply { reset() }
                 else newAnalyzer(nextFormat.sampleRate)
-            val publication = timeline.publisher()
+            val publication = timeline.publisher(current.generation)
             active.generation = current.generation
             active.analysisRevision = publication.revision
             val owner = active
             active.onAnalysis = { frame ->
-                if (!closed.load() && epoch.load() === current) {
+                if (!closed.load() && epoch.load().covers(current)) {
                     verify(frame, owner)
                     if (publication.push(frame)) { val _ = stats.analyses.fetchAndAdd(1L) }
                 }

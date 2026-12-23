@@ -4767,14 +4767,17 @@ internal class PlaybackCore(
         }
     }
 
-    /** Tells every attached tap that what it holds is stale. Called wherever the engine flushes the ring. */
-    private fun tapsDiscontinuous(active: OpenSession? = session) {
+    /**
+     * Tells every attached tap that what it holds is stale. Called wherever the engine flushes the
+     * ring. With [stillHeard] the ring plays on, and the taps hear that only the next blocks are new.
+     */
+    private fun tapsDiscontinuous(active: OpenSession? = session, stillHeard: Boolean = false) {
         audioGeneration = audioGeneration.next()
         active?.audioGeneration?.value = audioGeneration.value
-        publishedAudioClock.value = AudioClockSnapshot.unavailable(audioGeneration, clock.nanos())
+        if (!stillHeard) publishedAudioClock.value = AudioClockSnapshot.unavailable(audioGeneration, clock.nanos())
         for (tap in audioTaps.value) {
             try {
-                tap.onDiscontinuity(audioGeneration)
+                if (stillHeard) tap.onContinuation(audioGeneration) else tap.onDiscontinuity(audioGeneration)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Throwable) {
@@ -13676,8 +13679,9 @@ internal class PlaybackCore(
         incoming.deviceRequest = active.deviceRequest
         // The taps have every block of the current item, since blocks reach them as they are
         // written. What follows comes from somewhere else, so they hear that first, and the next
-        // item's blocks arrive under a generation of their own.
-        tapsDiscontinuous(active = incoming)
+        // item's blocks arrive under a generation of their own. The ring still plays the current
+        // item, so nothing they hold is stale and the published clock stays as it is (#1113).
+        tapsDiscontinuous(active = incoming, stillHeard = true)
         launchFeeder(incoming)
         next.handedOff = true
         return true

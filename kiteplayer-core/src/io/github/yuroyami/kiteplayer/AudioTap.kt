@@ -51,4 +51,17 @@ public interface AudioTap {
     public fun onDiscontinuity(generation: Generation) {
         onDiscontinuity()
     }
+
+    /**
+     * The next [onAudio] belongs to [generation] and continues from somewhere else, as after a
+     * discontinuity, but the blocks before it are still to be heard: they are in the output's buffer,
+     * and the new ones play right after them. A gapless join, a repeat, an A-B loop and a crossfade do this.
+     *
+     * [KitePlayer.audioClock] stays on the old generation until the new sound is heard. A tap that
+     * draws what is heard keeps what it holds until then. The default treats it as any other
+     * discontinuity.
+     */
+    public fun onContinuation(generation: Generation) {
+        onDiscontinuity(generation)
+    }
 }

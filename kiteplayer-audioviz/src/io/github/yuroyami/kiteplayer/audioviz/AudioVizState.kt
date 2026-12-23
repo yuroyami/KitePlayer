@@ -296,6 +296,8 @@ public class AudioVizState internal constructor(feed: AudioVizFeed? = null, priv
         estimatedDisplayDelay = displayDelay ?: refreshNanos.nanoseconds
         val reading = clock()
         val feed = analysisFeed
+        // The analysis runs ahead of the sound. This is where the picture moves on to the next song.
+        reading.positionMicros?.let { feed?.timeline?.follow(reading.generation, it) }
         val revision = feed?.timeline?.revision
         val changed = sampledGeneration != reading.generation || sampledRate != reading.rate || sampledAnalysisRevision != revision
         sampledAnalysisRevision = revision

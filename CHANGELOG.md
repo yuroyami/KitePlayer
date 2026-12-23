@@ -113,6 +113,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   draws. Signs that the script places keep their look (#1350).
 - HLS and DASH content steering. The player reads the file with which a service names the delivery
   network its viewers use, starts there, and moves when the service changes it (#1426).
+- `AudioTap.onContinuation(generation)` tells a tap that the next blocks play right after the ones
+  it has, as at a gapless join. The default calls `onDiscontinuity` as before (#1113).
 - The public shape of passthrough to a receiver (#180): `AudioEncoding` (AC-3, E-AC-3, E-AC-3
   with Atmos, DTS, DTS-HD and TrueHD), `PassthroughConfig` with `Everything` and `Off`,
   `AudioConfig.passthrough`, which says which formats pass when `outputMode` is `Passthrough`, and
@@ -1135,6 +1137,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live DASH stream that numbers its segments by a length that is no whole number of microseconds,
   such as 94 AAC frames, no longer asks for segments that do not exist yet. The count was a hundred
   segments too high for a stream that counts from 1970, and the channel did not play (#1135).
+- The visualiser follows a song to its last sample before a gapless join, a repeat, an A-B loop or a
+  crossfade, and through a small hole in the timestamps. It went blank for at least 200 milliseconds
+  before each of them (#1113).
 - Every drawing of the visualiser starts over at a seek, a new song or another audio track. Nine of
   them kept rows, ink or a closed shape of the old sound for up to half a minute (#1119).
 - The visualiser's director keeps `calmChanges` as the application set it, and a drop or a breakdown

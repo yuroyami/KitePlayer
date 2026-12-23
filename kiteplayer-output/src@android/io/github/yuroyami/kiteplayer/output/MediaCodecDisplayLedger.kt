@@ -27,7 +27,7 @@ internal interface MediaCodecDisplayReport {
  * before it that got none was never shown: the compositor showed a newer frame in its place. Before
  * this, such a frame counted as presented and the loss was invisible (#139).
  *
- * The callbacks arrive on MediaCodec's own thread and the releases on the decode worker, so every
+ * The callbacks arrive on a thread of the decoder's own and the releases on the decode worker, so every
  * access holds the lock. The answers run outside it.
  */
 internal class MediaCodecDisplayLedger {

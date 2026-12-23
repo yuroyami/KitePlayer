@@ -1422,7 +1422,7 @@ internal class PlaybackCore(
         if (videoAdjustments.isIdentity || drawn) return
         if (adjustmentsWarned.any { it === renderer }) return
         adjustmentsWarned += renderer
-        val name = ((renderer as? AttachableRenderer)?.delegate ?: renderer)::class.simpleName ?: "renderer"
+        val name = typeName((renderer as? AttachableRenderer)?.delegate ?: renderer) ?: "renderer"
         warn(PlaybackWarning.PictureControlsUnavailable(name))
     }
 
@@ -1454,7 +1454,7 @@ internal class PlaybackCore(
         if (!ignoresSmoothMotion && (renderQuality.isNeutral || renderer.appliesRenderQuality)) return
         if (renderQualityWarned.any { it === renderer }) return
         renderQualityWarned += renderer
-        val name = ((renderer as? AttachableRenderer)?.delegate ?: renderer)::class.simpleName ?: "renderer"
+        val name = typeName((renderer as? AttachableRenderer)?.delegate ?: renderer) ?: "renderer"
         warn(PlaybackWarning.RenderQualityUnavailable(name))
     }
 
@@ -5353,7 +5353,7 @@ internal class PlaybackCore(
         if (active.videoDecoderOrigin == VideoDecoderOrigin.Renderer && active.coupledRenderer !== renderer) return null
         val shape = decoder.output ?: return null
         if (renderer.accepts(shape)) return null
-        return PlaybackError.RendererIncompatible(renderer::class.simpleName ?: "renderer", shape)
+        return PlaybackError.RendererIncompatible(typeName(renderer) ?: "renderer", shape)
     }
 
     private suspend fun tryCreateVideoDecoder(
@@ -16587,7 +16587,7 @@ internal class PlaybackCore(
         appendLine()
         appendLine("config")
         appendLine("  backend           ${config.backends.backend?.describeForDiagnostics() ?: "none"}")
-        appendLine("  output            ${config.backends.output?.let { it::class.simpleName } ?: "none"}")
+        appendLine("  output            ${config.backends.output?.let(::typeName) ?: "none"}")
         appendLine("  hardwareDecode    ${config.hardwareDecode}")
         appendLine("  frameDrop         ${config.frameDrop}")
         appendLine("  syncMode          ${config.syncMode}")

@@ -159,6 +159,10 @@ dex = b"".join(app.read(name) for name in app.namelist() if re.fullmatch(r"class
 held = b"L" + provider.replace(".", "/").encode() + b";" in dex
 service = f"META-INF/services/{interface}"
 wrong = []
+# The app logs this warning by its class name, whose rule comes with kiteplayer-core (#1127).
+warning = "io.github.yuroyami.kiteplayer.PlaybackWarning$FrameDropping"
+if renamed.get(warning, warning) != warning:
+    wrong.append(f"R8 renamed {warning} to {renamed[warning]}")
 if not network:
     if held:
         wrong.append(f"the app without the network module holds {provider}")
@@ -251,5 +255,8 @@ for probe_enabled in false true; do
         done
         cat "$probe_log"
         [[ "$probe_android_passed" == true ]] || { echo 'Android probe did not complete' >&2; exit 1; }
+        grep -q "WARNING_NAME run=$probe_run_id FrameDropping$" "$probe_log" || {
+            echo 'The minified app gives a warning another name than FrameDropping' >&2; exit 1;
+        }
     fi
 done

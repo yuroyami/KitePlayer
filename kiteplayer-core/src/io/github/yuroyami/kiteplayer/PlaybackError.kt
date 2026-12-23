@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.redactUri
 import io.github.yuroyami.kiteplayer.internal.redactUrisIn
+import io.github.yuroyami.kiteplayer.internal.typeName
 import io.github.yuroyami.kiteplayer.spi.FrameShape
 
 /**
@@ -21,7 +22,7 @@ public sealed class PlaybackError {
      * The type and the [message], with every URI cut to its file name. Final, so no subclass prints
      * its fields: a data class would print a signed URL whole, and errors are what apps log.
      */
-    final override fun toString(): String = "${this::class.simpleName}: ${redactUrisIn(message)}"
+    final override fun toString(): String = "${typeName(this)}: ${redactUrisIn(message)}"
 
     /** The bytes could not be reached at all: no such file, refused connection, permission denied. */
     public data class SourceUnavailable(
@@ -192,7 +193,7 @@ public sealed class PlaybackWarning {
     public abstract val message: String
 
     /** The type and the [message], with every URI cut to its file name, as for [PlaybackError]. */
-    final override fun toString(): String = "${this::class.simpleName}: ${redactUrisIn(message)}"
+    final override fun toString(): String = "${typeName(this)}: ${redactUrisIn(message)}"
 
     /**
      * The warning as key and value pairs, for a structured log sink.
@@ -202,7 +203,7 @@ public sealed class PlaybackWarning {
      * index, a track id, a detail. Anything that is only prose stays in [message].
      */
     public open val fields: Map<String, String>
-        get() = mapOf("warning" to (this::class.simpleName ?: "PlaybackWarning"))
+        get() = mapOf("warning" to (typeName(this) ?: "PlaybackWarning"))
 
     /**
      * The attached renderer reported an unrecoverable failure through its own event feed. The
@@ -310,7 +311,7 @@ public sealed class PlaybackWarning {
         override val message: String get() = "the item failed for the network and will be opened again: ${error.message}"
 
         override val fields: Map<String, String>
-            get() = super.fields + mapOf("error" to (error::class.simpleName ?: "PlaybackError"))
+            get() = super.fields + mapOf("error" to (typeName(error) ?: "PlaybackError"))
     }
 
     /**
@@ -826,7 +827,7 @@ public sealed class PlaybackWarning {
         override val message: String get() = "queue item $index, ${redactUri(uri)}, could not be opened and was skipped: ${error.message}"
 
         override val fields: Map<String, String>
-            get() = super.fields + mapOf("index" to index.toString(), "error" to (error::class.simpleName ?: "PlaybackError"))
+            get() = super.fields + mapOf("index" to index.toString(), "error" to (typeName(error) ?: "PlaybackError"))
     }
 
     /**
@@ -839,7 +840,7 @@ public sealed class PlaybackWarning {
             get() = "the stretch of ${redactUri(uri)} from $at could not be played and was left out: ${error.message}"
 
         override val fields: Map<String, String>
-            get() = super.fields + mapOf("at" to at.inWholeMilliseconds.toString(), "error" to (error::class.simpleName ?: "PlaybackError"))
+            get() = super.fields + mapOf("at" to at.inWholeMilliseconds.toString(), "error" to (typeName(error) ?: "PlaybackError"))
     }
 
     /**

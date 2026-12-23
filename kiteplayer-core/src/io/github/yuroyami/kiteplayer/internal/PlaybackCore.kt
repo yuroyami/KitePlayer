@@ -8160,6 +8160,7 @@ internal class PlaybackCore(
      */
     private suspend fun handleOutputChange() {
         val active = session
+        askForReadableSound(active)
         val asked = outputChangeAsked.value ?: return
         val old = active?.audio
         val lane = active?.audioLane
@@ -8273,6 +8274,17 @@ internal class PlaybackCore(
         }
         withContext(dispatchers.audioDecode) { planned.flush(requestedEpoch) }
         return planned
+    }
+
+    /** Asks for an output that decodes when the units of the sound cannot be read for a receiver (#1178). */
+    private fun askForReadableSound(active: OpenSession?) {
+        val lane = active?.audioLane ?: return
+        val passing = lane.decoder as? PassthroughDecoder ?: return
+        val playback = active.audio ?: return
+        if (!passing.passes || !passing.unreadable || lane.stream.index in active.passthroughBlocked) return
+        val why = "the ${passing.format.encoding} units of this track are in a form that does not pass through"
+        active.passthroughBlocked[lane.stream.index] = why
+        outputChangeAsked.value = OutputChange(playback, why, replace = true)
     }
 
     /**
@@ -18747,6 +18759,11 @@ internal class PlaybackCore(
                 }
                 val queue = active.queue
                 val decoder = active.decoder
+                // Its units cannot be read, and the packets wait for the decoder that takes its place (#1178).
+                if ((decoder as? PassthroughDecoder)?.unreadable == true) {
+                    worker.nap(WORKER_POLL)
+                    continue
+                }
                 heldBuffer?.let { pending ->
                     heldBuffer = null
                     if (!offerBuffer(session, worker, pending, epoch, keep)) continue

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.AudioEncoding
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.spi.AudioBuffer
@@ -8,6 +9,7 @@ import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.spi.EncodedAudioFormat
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.SampleFormat
+import kotlin.concurrent.Volatile
 
 /**
  * Stands where a decoder stands for a track that passes through to a receiver (#180). It decodes
@@ -16,7 +18,9 @@ import io.github.yuroyami.kiteplayer.spi.SampleFormat
  * its DTS core first.
  *
  * A packet whose header cannot be read is dropped and counted in [dropped], because a receiver
- * would play it as noise or not at all.
+ * would play it as noise or not at all. After [UNREADABLE_LIMIT] of them in a row [unreadable] says
+ * so, and the engine decodes the track (#1178). TrueHD starts at a unit with a major sync, because a
+ * receiver plays nothing before one.
  */
 internal class PassthroughDecoder(
     val format: EncodedAudioFormat,
@@ -53,6 +57,14 @@ internal class PassthroughDecoder(
     private var drained = false
     private var lastEndUs: Long? = null
 
+    private var unreadableInARow = 0
+    private var awaitsSync = format.encoding == AudioEncoding.DolbyTrueHd
+
+    /** True once so many packets in a row could not be read that the track gives no sound this way. */
+    @Volatile
+    var unreadable: Boolean = false
+        private set
+
     /** Packets dropped because their header could not be read. */
     var dropped: Int = 0
         private set
@@ -69,7 +81,13 @@ internal class PassthroughDecoder(
         val frames = bytes?.let { encodedFrames(format.encoding, it, 0, it.size, format.sampleRate) }
         if (bytes == null || frames == null || frames <= 0) {
             dropped++
+            if (++unreadableInARow >= UNREADABLE_LIMIT) unreadable = true
             return true
+        }
+        unreadableInARow = 0
+        if (awaitsSync) {
+            if (!hasTrueHdMajorSync(bytes, 0, bytes.size)) return true
+            awaitsSync = false
         }
         // A packet with no timestamp follows the one before it.
         val pts = packet.pts ?: lastEndUs?.let(::Pts) ?: Pts(0)
@@ -98,11 +116,17 @@ internal class PassthroughDecoder(
         draining = false
         drained = false
         lastEndUs = null
+        awaitsSync = format.encoding == AudioEncoding.DolbyTrueHd
     }
 
     override fun close() {
         instead?.close()
         pending = null
+    }
+
+    private companion object {
+        /** About a quarter of a second of AC-3. A damaged spot in a file is shorter. */
+        const val UNREADABLE_LIMIT = 8
     }
 }
 

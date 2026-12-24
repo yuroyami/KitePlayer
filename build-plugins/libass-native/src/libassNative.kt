@@ -27,8 +27,8 @@ private val log: (String) -> Unit = { println("[kiteplayer-libass] $it") }
 
 /**
  * Merges the chain of [konanTarget] into `<workDir>/libkiteass.a` and writes [defFile]: the committed
- * `native/libass.def` plus the archive folder, the header folders and the archive's SHA-256.
- * It always runs, because the chain lives outside this repository. The def file changes only when the archive does.
+ * `native/libass.def` plus the archive folder, the header folders, and the SHA-256 of the archive and of the driver's headers.
+ * It always runs, because the chain lives outside this repository. The def file changes only when the archive or a header does.
  */
 @TaskAction(ExecutionAvoidance.Disabled)
 fun mergeAssChain(
@@ -63,10 +63,17 @@ fun mergeAssChain(
                 "libraryPaths = ${defPath(archive.parentFile)}",
                 "compilerOpts = -I${defPath(chain.includeDir)} -I${defPath(driverDir.toFile())}",
                 "# ${AssChain.ARCHIVE_NAME} sha256 ${sha256(archive)}",
+                // The toolchain runs cinterop again when the def changes, not when a header does.
+                "# driver headers ${headerDigests(driverDir.toFile())}",
             ),
         ),
     )
 }
+
+/** Each header in [driverDir] with its SHA-256. */
+private fun headerDigests(driverDir: File): String =
+    driverDir.listFiles { file -> file.extension == "h" }.orEmpty()
+        .sortedBy { it.name }.joinToString(",") { "${it.name}:${sha256(it)}" }
 
 /**
  * Links the desktop JNI library of every host this machine can link for, into

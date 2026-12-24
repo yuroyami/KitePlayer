@@ -679,6 +679,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A screenshot or a new look of a paused picture leaves the sound where it was. In a slide show the sound
+  went back to the start of the slide, and playback went on from there (#1825).
 - A film whose picture starts seconds after its sound plays the sound of the place it jumps to. The
   position is that place, and the picture joins at its own time. The jump went to the first picture, the
   position ran back, and the sound before the picture was silent (#1830).

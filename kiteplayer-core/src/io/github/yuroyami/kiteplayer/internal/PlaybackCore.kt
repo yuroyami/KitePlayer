@@ -9806,10 +9806,14 @@ internal class PlaybackCore(
     /**
      * The seek that decodes the picture on screen once more. Its own time and not the position: the
      * sound of a paused player stands between two pictures, and an exact seek there shows the next
-     * one (#1132), and an ended player's position is the end, past every picture.
+     * one (#1132), and an ended player's position is the end, past every picture. A picture that comes
+     * after its sound is read again from where the sound stands (#1830).
      */
-    private fun redrawRequest(active: OpenSession): SeekRequest =
-        SeekRequest(SeekTarget.Absolute(active.video?.shownPts() ?: currentPosition()), SeekMode.Precise, redraw = true)
+    private fun redrawRequest(active: OpenSession): SeekRequest {
+        val position = currentPosition()
+        val shown = active.video?.shownPts() ?: position
+        return SeekRequest(SeekTarget.Absolute(minOf(shown, position)), SeekMode.Precise, redraw = true)
+    }
 
     private fun isRecording(active: OpenSession): Boolean =
         (active.source as? io.github.yuroyami.kiteplayer.spi.RecordingCapable)?.recordingPath != null
@@ -16164,6 +16168,10 @@ internal class PlaybackCore(
                 else -> target.micros
             }
             session.landsBeforeTarget.value = landsBefore && phaseMode != SeekMode.Keyframe
+            // The sound of a redraw goes on from the position that stands, which can be seconds after
+            // the picture that is read again (#1825).
+            val soundFromUs = if (request.redraw) maxOf(session.heldPositionUs, target.micros) else target.micros
+            if (request.redraw) session.audioSwitchDiscardBeforeUs.value = soundFromUs
             session.firstVideo.clear()
             session.firstDecodedVideo.clear()
             session.firstAudio.clear()
@@ -16172,7 +16180,7 @@ internal class PlaybackCore(
                 val stale = session.landingArrived.tryReceive()
             } while (stale.isSuccess)
             // Before the feeder writes a sample of the new position (#467).
-            startTurn(session, target.micros)
+            startTurn(session, soundFromUs)
             releaseWorkers(session, epoch)
             landed = awaitLanding(session, epoch, soundTarget)
 

@@ -1,14 +1,18 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 
 /**
  * A held picture drawn again (#438, #463). A paused or ended player decodes the picture on screen
@@ -227,5 +231,66 @@ class RedrawTest {
         assertTrue(renderer.count > framesBefore, "the new size was not drawn on the paused picture")
         assertEquals(PlaybackStatus.Paused, harness.status())
         harness.close()
+    }
+
+    /** Where the blocks of sound handed to the output start, since the last cut. */
+    private class HeardFrom : AudioTap {
+        val starts = mutableListOf<Long>()
+
+        override fun onAudio(pts: Pts, interleaved: FloatArray, frames: Int, format: AudioFormat) {
+            starts += pts.micros
+        }
+
+        override fun onDiscontinuity() = starts.clear()
+    }
+
+    /**
+     * A slide show has seconds between its pictures, so the picture on screen stands far before the
+     * position. Reading that picture again leaves the sound where it was (#1825).
+     */
+    @Test
+    fun aRedrawKeepsTheSoundOfTheHeldPosition() = runTest {
+        val slides = MediaScript(
+            durationUs = 20_000_000,
+            videoTimestampsUs = listOf(0L, 10_000_000L, 18_000_000L),
+            videoKeyframesUs = setOf(0L, 10_000_000L, 18_000_000L),
+        )
+        for (how in listOf("capture", "capture then pause", "redraw")) {
+            val harness = CoreHarness(this, script = slides)
+            val player = KitePlayer(harness.core)
+            val heard = HeardFrom()
+            player.attachAudioTap(heard)
+            harness.openWithRenderer()
+            player.seek(5.seconds)
+            var from = 5.seconds
+            when (how) {
+                "capture" -> assertEquals(Duration.ZERO, player.captureFrame().pts.micros.microseconds)
+                "redraw" -> player.redrawPicture()
+                else -> {
+                    player.play()
+                    harness.run(1.seconds)
+                    val capture = async { player.captureFrame() }
+                    harness.run(20.milliseconds)
+                    player.pause()
+                    assertEquals(Duration.ZERO, capture.await().pts.micros.microseconds)
+                    from = player.position()
+                    assertTrue(from in 5.5.seconds..6.2.seconds, "it paused at $from")
+                }
+            }
+            harness.run(500.milliseconds)
+            assertEquals(from, player.position(), "$how moved the position")
+            assertTrue((heard.starts.first().microseconds - from).absoluteValue < 1.milliseconds, "$how: the sound starts at ${heard.starts.first()} us")
+
+            player.play()
+            var last = from
+            repeat(200) {
+                harness.run(5.milliseconds)
+                val now = player.position()
+                assertTrue(now >= last && now <= from + 5.milliseconds * (it + 1) + 60.milliseconds, "$how: from $last to $now")
+                last = now
+            }
+            assertTrue(last > from + 800.milliseconds, "$how: play went on to $last")
+            harness.close()
+        }
     }
 }

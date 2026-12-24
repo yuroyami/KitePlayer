@@ -105,6 +105,7 @@ internal fun OpenedItem.toSource(): KiteFFmpegSource =
  */
 internal fun KiteFFmpegSource.attachItemFilters(media: MediaItem, readTimeout: kotlin.time.Duration? = URL_FALLBACK_READ_TIMEOUT) {
     itemUri = media.uri
+    hasKeys = media.hasKeys
     offerFilmThumbnails(media)
     this.readTimeout = fallbackReadTimeout(media.uri, media.openOptions, readTimeout)
     videoFilterDescription = media.videoFilter
@@ -234,6 +235,9 @@ public class KiteFFmpegSource internal constructor(
 
     /** The item's address, which a stalled read names (#863). */
     internal var itemUri: String = ""
+
+    /** Whether the item gave keys, so that a refused read can mean that one is missing (#1514). */
+    internal var hasKeys: Boolean = false
 
     /**
      * When the last packet arrived. FFmpeg reports a timed-out read again at once on the next read,
@@ -779,7 +783,7 @@ public class KiteFFmpegSource internal constructor(
         var refusals = 0
         while (true) {
             try {
-                return reader.read()
+                return readUnlocked(reader)
             } catch (failure: FFmpegException) {
                 if (failure.error !is FFmpegError.InvalidData || ++refusals == MAX_DAMAGED_READS) throw failure
                 if (!damageTold) {
@@ -789,6 +793,41 @@ public class KiteFFmpegSource internal constructor(
             }
         }
     }
+
+    /**
+     * One read, whose refusal for want of a key names the key (#1514). FFmpeg gives that refusal the
+     * bare code -1, which no other read of an open MP4 gives.
+     */
+    private suspend fun readUnlocked(reader: SourceReader): SourcePacket? {
+        if (!hasKeys) return reader.read()
+        val mark = MissingKeys.mark()
+        try {
+            return reader.read()
+        } catch (failure: FFmpegException) {
+            if (failure.error.code != -1) throw failure
+            throw missingKey(MissingKeys.since(mark))
+        }
+    }
+
+    /**
+     * A backward seek, which reads packets on the way and so can lack a key too (#1514). The MP4
+     * reader refuses other seeks with the same code, so only FFmpeg's own line says that it is a key.
+     */
+    private suspend fun seekUnlocked(reader: SourceReader, targetMicros: Long) {
+        val mark = MissingKeys.mark()
+        try {
+            seekBackward(targetMicros) { micros, floor ->
+                reader.seek(micros, SeekDirection.Backward, notEarlierThan = floor)
+            }
+        } catch (failure: FFmpegException) {
+            val ids = if (hasKeys) MissingKeys.since(mark) else emptySet()
+            throw if (ids.isEmpty()) failure else missingKey(ids)
+        }
+    }
+
+    private fun missingKey(ids: Set<String>) = io.github.yuroyami.kiteplayer.PlaybackException(
+        io.github.yuroyami.kiteplayer.PlaybackError.DrmKeyMissing(itemUri, ids.singleOrNull()),
+    )
 
     /** The table the engine last saw, which a keyframe search can leave behind [layout]. */
     private var announced: Layout = layout
@@ -811,9 +850,7 @@ public class KiteFFmpegSource internal constructor(
         recorder?.endForSeek()
         // [target] needs no conversion. KiteFFmpeg's seek already speaks the content-relative
         // timeline, and every timestamp this class produces is now on that same timeline.
-        seekBackward(target.micros) { micros, floor ->
-            reader.seek(micros, SeekDirection.Backward, notEarlierThan = floor)
-        }
+        seekUnlocked(reader, target.micros)
         // The container reader does not report where it landed. The engine finds out from the first decoded
         // frame, which is also how it detects an overshoot and decides whether to retry.
         return null
@@ -837,16 +874,12 @@ public class KiteFFmpegSource internal constructor(
             after == null -> target.micros
             choice == KeyframeChoice.After -> after
             else -> {
-                seekBackward(target.micros) { micros, floor ->
-                    reader.seek(micros, SeekDirection.Backward, notEarlierThan = floor)
-                }
+                seekUnlocked(reader, target.micros)
                 val before = firstKeyframe(reader, picture.index, Long.MIN_VALUE)
                 if (before != null && target.micros - before <= after - target.micros) target.micros else after
             }
         }
-        seekBackward(aim) { micros, floor ->
-            reader.seek(micros, SeekDirection.Backward, notEarlierThan = floor)
-        }
+        seekUnlocked(reader, aim)
         return null
     }
 
@@ -875,7 +908,7 @@ public class KiteFFmpegSource internal constructor(
     private suspend fun firstKeyframe(reader: SourceReader, stream: Int, notBefore: Long): Long? {
         var bytes = 0L
         while (bytes < KEYFRAME_SEARCH_BYTES) {
-            val packet = reader.read() ?: return null
+            val packet = readUnlocked(reader) ?: return null
             try {
                 // The change still reaches the engine, on the next packet it reads.
                 absorbLayout(packet)

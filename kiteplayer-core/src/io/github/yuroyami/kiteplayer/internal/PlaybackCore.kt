@@ -6344,7 +6344,7 @@ internal class PlaybackCore(
      *
      * @throws OpenPreempted when a stop or a close came first.
      * @throws PlaybackException with [PlaybackError.SourceUnavailable] when the seek did not finish
-     *         in time, or failed.
+     *         in time, or failed. A key that the item lacks stays [PlaybackError.DrmKeyMissing].
      */
     private suspend fun boundedContainerSeek(source: PlayerMediaSource, target: Pts, preemptible: Boolean) {
         val seek = boundedSourceCall(source, preemptible, supersedable = false) { source.seekToKeyframe(target) }
@@ -6354,6 +6354,7 @@ internal class PlaybackCore(
             else -> IllegalStateException("the container seek did not finish within $SEEK_NATIVE_DEADLINE")
         }
         if (failure is CancellationException && !currentCoroutineContext().isActive) throw failure
+        if (failure is PlaybackException && failure.error is PlaybackError.DrmKeyMissing) throw failure
         throw PlaybackException(
             PlaybackError.SourceUnavailable(media?.uri ?: "", failure, "the container seek did not complete: ${failure.message}"),
         )

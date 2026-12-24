@@ -1244,6 +1244,23 @@ ffmpeg -v error -y -f lavfi -i "$sphere_bands,crop=256:256:128:0" "${sphere_vide
   --projection '{"type": "equirectangular", "left": 0.25, "right": 0.25}'
 rm -f spherical/*.raw.mkv
 
+echo "MP4 under Common Encryption: protected.mp4, protected-fragmented.mp4 and their clear twin protected-clear.mp4"
+# The twin holds the same samples in the clear, so a test compares what the two decode to. ffmpeg
+# writes the cenc scheme only, one key for both tracks; Mp4Encryptor in the JVM tests of
+# kiteplayer-ffmpeg makes the other schemes from the twin. The key id and the key are made up.
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc2=size=320x180:rate=30:duration=2" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=2" \
+  -c:v libx264 -preset ultrafast -bf 2 -g 30 -pix_fmt yuv420p -c:a aac -b:a 96k -ac 2 protected-clear.mp4
+ffmpeg -v error -y -i protected-clear.mp4 -map 0 -c copy \
+  -encryption_scheme cenc-aes-ctr -encryption_kid 9eb4050de44b4802932e27d75083e266 \
+  -encryption_key 166634c675823c235a4a9446fad52e4d protected.mp4
+# The picture alone, in two fragments. The second fragment's senc box for sound would list the
+# samples of the first again (ffmpeg 9.1), so a reader takes the wrong initialization vectors.
+ffmpeg -v error -y -i protected-clear.mp4 -map 0:v -c copy -movflags +frag_keyframe+empty_moov+default_base_moof \
+  -encryption_scheme cenc-aes-ctr -encryption_kid 9eb4050de44b4802932e27d75083e266 \
+  -encryption_key 166634c675823c235a4a9446fad52e4d protected-fragmented.mp4
+
 echo "stereo 3D video in stereo/: side by side half and full packed, an untagged twin and a top and bottom 360 degree clip"
 # ffmpeg writes Matroska's StereoMode from the stream tag stereo_mode, and an MP4 st3d box when a
 # stream that has a stereo layout is copied into MP4 with -strict unofficial (#697). Each eye's

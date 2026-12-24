@@ -73,6 +73,7 @@ class ValueTypeContractTest {
         chapter,
         DemuxPolicy(),
         DownmixConfig(),
+        DrmConfig(mapOf("9eb4050de44b4802932e27d75083e266" to "166634c675823c235a4a9446fad52e4d")),
         EqualizerSettings(),
         ExternalClockPolicy(),
         FileGrowth(),
@@ -176,6 +177,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(84, samples.size)
+        assertEquals(85, samples.size)
     }
 }

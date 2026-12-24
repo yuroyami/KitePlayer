@@ -62,11 +62,13 @@ public sealed class PlaybackError {
     }
 
     /**
-     * The media is protected by digital rights management, which this player does not play, by
-     * decision (#624). [system] names the protection when the media states it, such as Widevine,
-     * FairPlay, PlayReady or `SAMPLE-AES-CTR`, and is null when it does not. Refused before any of
-     * the media is decoded, so an application can say that protected content is not supported, or
-     * hand the item to a platform player, rather than show noise.
+     * The media is a stream under digital rights management, which this player does not play (#624):
+     * an HLS, DASH or Smooth Streaming stream that names a protection system. [MediaItem.drm] does
+     * not change that, because its keys unlock a single MP4 file only. [system] names the protection
+     * when the media states it, such as Widevine, FairPlay, PlayReady or `SAMPLE-AES-CTR`, and is
+     * null when it does not. Refused before any of the media is decoded, so an application can say
+     * that protected content is not supported, or hand the item to a platform player, rather than
+     * show noise.
      */
     public data class DrmUnsupported(val uri: String, val system: String? = null) : PlaybackError() {
         override val message: String

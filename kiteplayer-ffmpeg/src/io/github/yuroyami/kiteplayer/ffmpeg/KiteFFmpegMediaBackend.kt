@@ -124,9 +124,9 @@ public class KiteFFmpegMediaBackend(
         source.attachItemFilters(media, readTimeout)
         // The option echo's honest half: a key the demuxer never consumed did nothing,
         // and the caller hears that once, typed, instead of discovering it by measurement.
-        if (source.unusedOpenOptions.isNotEmpty()) {
-            onWarning(PlaybackWarning.OptionsUnused(source.unusedOpenOptions))
-        }
+        // The keys of a file that turned out not to be protected are no mistake of the caller.
+        val unused = if (media.hasKeys) source.unusedOpenOptions - DECRYPTION_KEYS else source.unusedOpenOptions
+        if (unused.isNotEmpty()) onWarning(PlaybackWarning.OptionsUnused(unused))
         source.videoDecoderOptions = decoderOptions + tuning.options
         source.videoLowDelay = lowDelayDecode || tuning.lowDelayDecode
         return KiteFFmpegBackendSession(source)
@@ -187,8 +187,9 @@ private class KiteFFmpegBackendSession(private val kiteCodec: KiteFFmpegSource) 
  * [MediaItem.openOptions]. `headers` is the http protocol's own option, one CRLF-joined block
  * exactly as the protocol documents it. `formatHint` is KiteFFmpeg's forced input format, so the
  * open uses that demuxer without probing. [MediaItem.demux] becomes the keys that
- * [toFFmpegOptions] lists. On media an option cannot apply to (headers on a local file), the open
- * path's unused-option warning says so, typed.
+ * [toFFmpegOptions] lists. The keys of [MediaItem.drm] become the MP4 reader's own list of keys. On
+ * media an option cannot apply to (headers on a local file), the open path's unused-option warning
+ * says so, typed, except for the keys.
  *
  * A raw key that a typed field also sets is refused, naming both. Letting either side win would
  * quietly undo a setting the caller made on purpose.
@@ -221,6 +222,13 @@ internal fun preOpenOptions(media: MediaItem): Map<String, String> {
         for ((key, value) in DemuxOptions(format = hint).compile()) typed[key] = value to "formatHint"
     }
     for ((key, value) in media.demux.toFFmpegOptions()) typed[key] = value to "demux"
+    if (media.hasKeys) {
+        // FFmpeg compares the ids as text, in lower case and without dashes.
+        val keys = media.drm?.keys.orEmpty().entries.joinToString(":") { (id, key) ->
+            "${id.replace("-", "").lowercase()}=${key.lowercase()}"
+        }
+        typed[DECRYPTION_KEYS] = keys to "drm"
+    }
 
     for (key in media.openOptions.keys) {
         val field = typed[key]?.second ?: continue

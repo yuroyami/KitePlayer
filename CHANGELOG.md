@@ -12,8 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
-- `MediaItem.drm` takes a `DrmConfig` with the keys that the app has for a protected file, by key id.
-  `PlaybackError.DrmKeyMissing` names a key that the file needs and the app did not give (#1514).
+- An MP4 file under Common Encryption plays when the app has its keys and sets them in
+  `MediaItem.drm`, by key id. All four schemes work. A key that the file needs and the app did not
+  give fails the item with `PlaybackError.DrmKeyMissing`, which names it (#1514).
 - A low-latency DASH stream plays with the delay that its manifest asks for in `Latency@target`. Its
   segments are read while the server still writes them (#1406).
 - `kiteplayer-analysis`, a new module, gives an app without Compose the spectrum, the level and the

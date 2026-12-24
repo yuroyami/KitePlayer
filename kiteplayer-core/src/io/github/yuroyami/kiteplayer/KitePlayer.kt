@@ -67,8 +67,9 @@ import kotlin.native.ObjCName
  *
  * ### What is not here
  *
- * The player plays no media with digital rights management, whose open fails with a typed error. It does
- * not cast to another device, and it has no menus of an optical disc.
+ * The player asks no license server, so a stream under digital rights management fails its open with a
+ * typed error. An MP4 file under Common Encryption plays with the keys of [MediaItem.drm]. The player
+ * does not cast to another device, and it has no menus of an optical disc.
  */
 // The Swift package has a class of its own named KitePlayer, so Swift reads this one by another name (#1090).
 @OptIn(ExperimentalObjCName::class)

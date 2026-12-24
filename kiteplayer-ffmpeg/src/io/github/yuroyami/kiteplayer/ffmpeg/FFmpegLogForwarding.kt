@@ -22,6 +22,7 @@ internal object FFmpegLogForwarding {
             // Never closed: the forwarding lasts as long as the process.
             val _ = FFmpeg.addLogListener(FFmpegLogLevel.Warning) { level, component, message ->
                 val line = if (component.isEmpty()) message else "[$component] $message"
+                MissingKeys.hear(message)
                 KiteLog.log(TAG, line, mapOf("level" to level.name))
             }
         } catch (refused: Exception) {

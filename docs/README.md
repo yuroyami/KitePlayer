@@ -16,6 +16,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   text.
 - [Network streams](streaming.md): HTTP, HLS, DASH and radio, variant changes, and recovery when
   the network drops.
+- [Protected media](protected-media.md): playing an encrypted MP4 with keys that the app has, and what
+  protected media does not play.
 - [Seeking back in a live stream](live-window.md): the window of a live HLS or DASH stream, a
   seek inside it, and the return to the live edge.
 - [Timed events](timed-events.md): the ad breaks, date ranges, DASH events, SCTE-35 splices and

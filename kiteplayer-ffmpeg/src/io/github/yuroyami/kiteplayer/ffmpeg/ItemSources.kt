@@ -277,11 +277,13 @@ private suspend inline fun <T> interruptedWhenCancelled(noinline interrupt: () -
  * media, as with a file that is not media, a damaged header, or an HLS playlist that breaks its
  * specification by using a variable it never defined (#452). The same bytes fail the same way every
  * time, so a retry is pointless, and FFmpeg's reason, which names what it refused, is the detail.
+ * A key that [MediaItem.drm] lacks becomes `DrmKeyMissing`.
  * Thumbnails, waveforms and loudness keep FFmpeg's own exception, as their documentation says.
  */
 internal inline fun <T> typingOpenFailures(item: MediaItem, open: () -> T): T = try {
     mappingFFmpegRuntimeRejection(open)
 } catch (failure: FFmpegException) {
+    failure.asMissingKey(item)?.let { throw it }
     if (failure.error !is FFmpegError.InvalidData) throw failure
     throw PlaybackException(PlaybackError.NotMedia(item.uri, failure.message))
 }

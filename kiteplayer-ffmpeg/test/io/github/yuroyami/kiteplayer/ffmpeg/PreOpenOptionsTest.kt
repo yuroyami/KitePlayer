@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
 import io.github.yuroyami.kiteplayer.DemuxPolicy
+import io.github.yuroyami.kiteplayer.DrmConfig
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoFactory
 import io.github.yuroyami.kiteplayer.MediaItem
@@ -60,6 +61,24 @@ class PreOpenOptionsTest {
     }
 
     @Test
+    fun theKeysOfAnItemBecomeOneOptionWithPlainIds() {
+        val keys = DrmConfig(
+            linkedMapOf(
+                "9EB4050D-E44B-4802-932E-27D75083E266" to "166634C675823C235A4A9446FAD52E4D",
+                "00000000000000000000000000000001" to "00000000000000000000000000000002",
+            ),
+        )
+        assertEquals(
+            mapOf(
+                "decryption_keys" to "9eb4050de44b4802932e27d75083e266=166634c675823c235a4a9446fad52e4d:" +
+                    "00000000000000000000000000000001=00000000000000000000000000000002",
+            ),
+            preOpenOptions(MediaItem("film.mp4", drm = keys)),
+        )
+        assertEquals(emptyMap(), preOpenOptions(MediaItem("film.mp4", drm = DrmConfig())))
+    }
+
+    @Test
     fun aRawKeyThatATypedFieldAlsoSetsIsRefusedNamingBoth() {
         // Each item sets one option twice, and the pair is the option key and the typed field.
         val collisions = listOf(
@@ -83,6 +102,11 @@ class PreOpenOptionsTest {
                 demux = DemuxPolicy(lowLatency = true),
                 openOptions = mapOf("fflags" to "+igndts"),
             ) to ("fflags" to "demux"),
+            MediaItem(
+                "film.mp4",
+                drm = DrmConfig(mapOf("00000000000000000000000000000001" to "00000000000000000000000000000002")),
+                openOptions = mapOf("decryption_keys" to "00000000000000000000000000000003=00000000000000000000000000000004"),
+            ) to ("decryption_keys" to "drm"),
         )
         for ((item, collision) in collisions) {
             val (key, field) = collision

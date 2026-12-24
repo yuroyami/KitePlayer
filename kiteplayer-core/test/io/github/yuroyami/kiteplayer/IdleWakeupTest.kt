@@ -86,6 +86,49 @@ class IdleWakeupTest {
     }
 
     @Test
+    fun aLongPauseRestsAndACommandEndsItAtOnce() = runTest {
+        var counting: CountingDispatcher? = null
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(durationUs = 20_000_000),
+            engineDispatcher = { scheduler -> CountingDispatcher(StandardTestDispatcher(scheduler)).also { counting = it } },
+        )
+        val timers = checkNotNull(counting)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(2.seconds)
+
+        suspend fun answers(pause: kotlin.time.Duration): Pair<Long, Long> {
+            harness.core.pause()
+            harness.run(pause)
+            var from = testScheduler.currentTime
+            harness.core.seek(Pts(5_000_000), SeekMode.Precise)
+            val seek = testScheduler.currentTime - from
+            harness.run(pause)
+            from = testScheduler.currentTime
+            val at = harness.core.position()
+            harness.core.play()
+            while (harness.core.position() <= at) harness.run(1.milliseconds)
+            return seek to testScheduler.currentTime - from
+        }
+        val afterShort = answers(300.milliseconds)
+        val afterLong = answers(10.seconds)
+        assertTrue(
+            afterLong.first <= afterShort.first + 10 && afterLong.second <= afterShort.second + 10,
+            "seek and play took $afterLong ms after a long pause and $afterShort after a short one",
+        )
+
+        harness.core.pause()
+        harness.run(10.seconds)
+        timers.waits.clear()
+        harness.run(4.seconds)
+        val rested = timers.total
+        println("timers armed in four virtual seconds of a long pause: $rested ${timers.describe()}")
+        assertTrue(rested <= 4 * RESTING_MOST, "four resting seconds armed $rested timers: ${timers.describe()}")
+        harness.close()
+    }
+
+    @Test
     fun thePositionMovesBetweenTwoPassesOfTheLoop() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
         harness.openWithRenderer()
@@ -119,6 +162,9 @@ class IdleWakeupTest {
          * every 2 ms and the video handover every 5 ms (#245), and either poll alone breaks this.
          */
         const val PAUSED_MOST = 150
+
+        /** 12 a second measured, every one a 500 ms look around (#1831). */
+        const val RESTING_MOST = 15
 
         /**
          * 130 measured: the frame timer and the 50 ms polls. It was 996 with the two polls above,

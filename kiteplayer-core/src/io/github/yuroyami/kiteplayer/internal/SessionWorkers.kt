@@ -1611,7 +1611,7 @@ internal class SessionWorkers(
                 // cancelled at the wrong instant can leave a buffer neither queued nor owned by anyone.
                 // Not cancellable: a select cancelled at the wrong instant may have queued the buffer
                 // and still thrown, and the finally below then closed a buffer the feeder would
-                // read (#715). The wait ends within WORKER_POLL anyway, and a cancellation is met at
+                // read (#715). The wait ends within one poll anyway, and a cancellation is met at
                 // the next suspension.
                 // The clause takes the ownership away itself, because withContext still throws on
                 // its way out when the lane was cancelled meanwhile, and drops its result.
@@ -1624,7 +1624,7 @@ internal class SessionWorkers(
                         // The quiesce request ends the wait like a timeout does: the caller loops and
                         // reads its own flags, which is what a bare timeout made it wait to do.
                         worker.onWake { false }
-                        onTimeout(WORKER_POLL) { false }
+                        onTimeout(worker.paced(WORKER_POLL)) { false }
                     }
                 }
                 if (sent) {
@@ -1780,7 +1780,7 @@ internal class SessionWorkers(
                             select<AudioBuffer?> {
                                 session.decodedAudio.onReceive { taken -> taken.also { received = it } }
                                 worker.onWake { null }
-                                onTimeout(WORKER_POLL) { null }
+                                onTimeout(worker.paced(WORKER_POLL)) { null }
                             }
                         }
                     } catch (cancelled: CancellationException) {
@@ -2143,7 +2143,7 @@ internal class SessionWorkers(
                     select<Unit> {
                         session.schedulerNudge.onReceive { }
                         worker.onWake { }
-                        onTimeout(WORKER_POLL) { }
+                        onTimeout(worker.paced(WORKER_POLL)) { }
                     }
                 }
             }

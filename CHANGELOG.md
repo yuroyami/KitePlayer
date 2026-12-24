@@ -455,6 +455,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A paused player uses far less processor time. After two quiet seconds its main loop and its workers
+  look around twice a second instead of twenty times, and any command wakes them at once. On the JVM a
+  paused film takes about 16 ms of processor time a second instead of 75. A live stream keeps the old
+  pace, because its sender expects to hear from the player (#1831).
 - Playback moves on sooner after a seek and at the start of the next queue item, because the player no
   longer waits up to 50 ms before it starts again. After a seek to a keyframe in a local film it takes
   about 32 ms instead of 64 (#1819).

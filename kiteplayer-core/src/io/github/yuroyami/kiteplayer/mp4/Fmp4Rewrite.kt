@@ -27,6 +27,11 @@ import kotlin.native.HiddenFromObjC
  * it. A Period of another codec than the stream began with cannot be read against its
  * initialization at all, and is refused.
  *
+ * The reader also decrypts every fragment that it reads against a protected initialization, with
+ * the key of that initialization. The samples of a clear source are written for such a target with a
+ * table that says that no byte of them is encrypted (#1514). [Fmp4Decrypt] makes a protected source
+ * clear, and [Fmp4.Track.unprotected] is its track then.
+ *
  * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
 @HiddenFromObjC
@@ -137,12 +142,14 @@ public object Fmp4Rewrite {
         reached: (LongArray) -> Unit = {},
     ): ByteArray {
         val injects = plans.map { plan ->
+            // Plain samples are the codec's own whatever protects the rest of the stream.
+            val target = if (plan.source.protection == null) plan.target.unprotected() else plan.target
             val sourceCodec = codecOf(plan.source)
-            val targetCodec = codecOf(plan.target)
+            val targetCodec = codecOf(target)
             if (sourceCodec != targetCodec) {
                 throw Fmp4UnsupportedException("media in $sourceCodec cannot play in a stream that began in $targetCodec")
             }
-            inBandParameterSets(plan.source, plan.target)
+            inBandParameterSets(plan.source, target)
         }
         val unchanged = !always && plans.indices.all { i ->
             plans[i].shiftMicros == 0L && injects[i] == null && !plans[i].joined && sameLayout(plans[i].source, plans[i].target)
@@ -231,15 +238,23 @@ public object Fmp4Rewrite {
         val data = kept.map { sample -> if (inject != null && sample.isSync) inject + sample.data else sample.data }
         val count = kept.size
         val trunSize = 20 + 16 * count
-        val trafSize = 8 + 16 + 20 + trunSize
+        val clear = if (plan.source.protection == null) plan.target.protection?.takeIf { it.isProtected } else null
+        if (clear != null && clear.scheme in PATTERNED && clear.cryptBlocks == 0 && clear.skipBlocks == 0) {
+            throw Fmp4UnsupportedException("FFmpeg takes no clear samples under ${clear.scheme} with no pattern, see Fmp4.statingPatterns")
+        }
+        val tfhdSize = if (clear != null) 20 else 16
+        val sencSize = if (clear != null) 16 + data.sumOf { clear.ivSize + 2 + 6 * clearRuns(it.size) } else 0
+        val trafSize = 8 + tfhdSize + 20 + trunSize + sencSize
         val moofSize = 8 + 16 + trafSize
         out.box(moofSize, "moof")
         out.fullBox(16, "mfhd", 0, 0)
         out.u32(fragment.sequence)
         out.box(trafSize, "traf")
         // default-base-is-moof: the data offset counts from this moof, and no default is set.
-        out.fullBox(16, "tfhd", 0, 0x020000)
+        out.fullBox(tfhdSize, "tfhd", 0, if (clear != null) 0x020002 else 0x020000)
         out.u32(plan.target.id)
+        // The protected description, the first, because the table below is read only for that one.
+        if (clear != null) out.u32(1)
         out.fullBox(20, "tfdt", 1, 0)
         out.u64(decode[0])
         out.fullBox(trunSize, "trun", 1, 0x000F01)
@@ -254,10 +269,33 @@ public object Fmp4Rewrite {
             val presentation = placed(sample.decodeTime + sample.compositionOffset).coerceAtLeast(decode[i])
             out.u32(presentation - decode[i])
         }
+        if (clear != null) {
+            // Each sample as subsamples with no protected byte. Its IV is never used.
+            out.fullBox(sencSize, "senc", 0, 2)
+            out.u32(count.toLong())
+            for (sample in data) {
+                repeat(clear.ivSize) { out.u8(0) }
+                val runs = clearRuns(sample.size)
+                out.u16(runs)
+                for (run in 0 until runs) {
+                    out.u16(minOf(sample.size - run * CLEAR_RUN, CLEAR_RUN))
+                    out.u32(0)
+                }
+            }
+        }
         out.box(8 + data.sumOf { it.size }, "mdat")
         data.forEach { out.bytes(it, 0, it.size) }
         return decode[kept.size - 1]
     }
+
+    /** How many subsamples a clear sample of [size] bytes takes. An empty one takes one too, because none at all means that every byte is encrypted. */
+    private fun clearRuns(size: Int): Int = ((size + CLEAR_RUN - 1) / CLEAR_RUN).coerceAtLeast(1)
+
+    /** The most clear bytes one subsample can state. */
+    private const val CLEAR_RUN = 0xFFFF
+
+    /** The schemes whose samples have a pattern of encrypted and clear blocks. */
+    private val PATTERNED = setOf("cens", "cbcs")
 
     /**
      * How far a sample held back by a join steps past [previous], the decode time before it. The
@@ -487,6 +525,11 @@ public object Fmp4Rewrite {
         fun u8(value: Int) {
             room(1)
             buffer[size++] = value.toByte()
+        }
+
+        fun u16(value: Int) {
+            u8(value shr 8)
+            u8(value)
         }
 
         fun u32(value: Long) {

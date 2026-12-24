@@ -139,8 +139,7 @@ public object Fmp4 {
             val mdhd = children(init, mdia, "mdhd").firstOrNull() ?: return@mapNotNull null
             val timescale = u32(init, mdhd.dataStart + if (u8(init, mdhd.dataStart) == 1) 20 else 12)
             val handler = children(init, mdia, "hdlr").firstOrNull()?.let { type(init, it.dataStart + 8) }
-            val stsd = children(init, mdia, "minf").flatMap { children(init, it, "stbl") }.flatMap { children(init, it, "stsd") }.firstOrNull()
-            val entries = stsd?.let { boxes(init, it.dataStart + 8, it.end) }.orEmpty()
+            val entries = sampleDescriptions(init, trak)?.let { boxes(init, it.dataStart + 8, it.end) }.orEmpty()
             val entry = entries.firstOrNull()
             val trex = defaults[id] ?: longArrayOf(0, 0, 0, 1)
             val edits = children(init, trak, "edts").flatMap { children(init, it, "elst") }.firstOrNull()
@@ -164,6 +163,33 @@ public object Fmp4 {
         val terms = protectionTerms(init, tenc.dataStart + 4, tenc.end, patterned = u8(init, tenc.dataStart) > 0)
         return Protection(format, scheme, terms.isProtected, terms.keyId, terms.ivSize, terms.constantIv, terms.cryptBlocks, terms.skipBlocks)
     }
+
+    /**
+     * The initialization segment [init] with a pattern of one encrypted block and no clear one stated
+     * for each track under `cens` or `cbcs` that states no pattern. Both spell the same encryption.
+     *
+     * Sound is often protected that way. FFmpeg refuses a table of subsamples with no pattern stated,
+     * and [Fmp4Rewrite] needs that table to put clear samples in a protected stream (#1514). An
+     * [init] with nothing to state is answered itself.
+     */
+    public fun statingPatterns(init: ByteArray): ByteArray {
+        val moov = boxes(init, 0, init.size).firstOrNull { it.type == "moov" } ?: return init
+        var out = init
+        val entries = children(init, moov, "trak").mapNotNull { sampleDescriptions(init, it) }.flatMap { boxes(init, it.dataStart + 8, it.end) }
+        for (entry in entries) {
+            val protection = protection(init, entry) ?: continue
+            if (protection.scheme != "cens" && protection.scheme != "cbcs" || protection.cryptBlocks != 0 || protection.skipBlocks != 0) continue
+            val tenc = protectionBoxes(init, entry).firstOrNull()?.let { trackEncryption(init, it) } ?: continue
+            if (out === init) out = init.copyOf()
+            // A `tenc` states a pattern from version 1 on, in the byte that version 0 reserves.
+            if (out[tenc.dataStart].toInt() == 0) out[tenc.dataStart] = 1
+            out[tenc.dataStart + 5] = 0x10
+        }
+        return out
+    }
+
+    private fun sampleDescriptions(init: ByteArray, trak: Box): Box? =
+        children(init, trak, "mdia").flatMap { children(init, it, "minf") }.flatMap { children(init, it, "stbl") }.flatMap { children(init, it, "stsd") }.firstOrNull()
 
     private fun trackEncryption(init: ByteArray, sinf: Box): Box? =
         children(init, sinf, "schi").flatMap { children(init, it, "tenc") }.firstOrNull()

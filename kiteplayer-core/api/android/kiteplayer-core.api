@@ -4125,6 +4125,7 @@ public final class io/github/yuroyami/kiteplayer/mp4/Fmp4 {
 	public static synthetic fun fragments$default (Lio/github/yuroyami/kiteplayer/mp4/Fmp4;[BLio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;JILjava/lang/Object;)Ljava/util/List;
 	public final fun samples ([BLio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;J)Ljava/util/List;
 	public static synthetic fun samples$default (Lio/github/yuroyami/kiteplayer/mp4/Fmp4;[BLio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;JILjava/lang/Object;)Ljava/util/List;
+	public final fun statingPatterns ([B)[B
 	public final fun tracks ([B)Ljava/util/List;
 	public final fun u32 ([BI)J
 	public final fun u64 ([BI)J

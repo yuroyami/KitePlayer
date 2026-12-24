@@ -50,6 +50,7 @@ class ContainerRobustnessTest {
     fun theFmp4InitializationReaderRefusesOnlyInItsOwnWords() {
         sweep("Fmp4.tracks", listOf(subtitleInit, avcInit, protectedInit), Fmp4UnsupportedException::class) { init ->
             Fmp4.tracks(init).forEach { it.unprotected() }
+            Fmp4.statingPatterns(init)
         }
     }
 

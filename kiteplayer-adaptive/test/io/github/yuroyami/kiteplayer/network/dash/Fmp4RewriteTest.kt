@@ -285,4 +285,98 @@ class Fmp4RewriteTest {
         val otherVp9 = track(Mp4Bytes.init(1, 1000, "vide", "vp09", entry = Mp4Bytes.box("vp09", ByteArray(78) + byteArrayOf(2))))
         assertTrue(Fmp4Rewrite.joins(vp9, vp9) && !Fmp4Rewrite.joins(otherVp9, vp9), "a codec with no parameter sets needs the same configuration")
     }
+
+    private val keyId = ByteArray(16) { (0xA0 + it).toByte() }
+
+    /** What the `senc` of the one fragment of [segment] says: the bytes of each sample's IV, then its clear and protected bytes in turn. */
+    private fun sampleEncryption(segment: ByteArray, ivSize: Int): List<Pair<List<Byte>, List<Pair<Int, Long>>>> {
+        val moof = Fmp4.boxes(segment, 0, segment.size).single { it.type == "moof" }
+        val traf = Fmp4.boxes(segment, moof.dataStart, moof.end).single { it.type == "traf" }
+        val senc = Fmp4.boxes(segment, traf.dataStart, traf.end).single { it.type == "senc" }
+        assertEquals(2L, Fmp4.u32(segment, senc.dataStart), "a table of subsamples")
+        fun u16(at: Int) = (Fmp4.u32(segment, at) ushr 16).toInt()
+        var at = senc.dataStart + 8
+        val out = List(Fmp4.u32(segment, senc.dataStart + 4).toInt()) {
+            val iv = segment.copyOfRange(at, at + ivSize).toList()
+            val count = u16(at + ivSize)
+            at += ivSize + 2
+            iv to List(count) { (u16(at) to Fmp4.u32(segment, at + 2)).also { at += 6 } }
+        }
+        assertEquals(senc.end, at, "the table fills its box")
+        return out
+    }
+
+    @Test
+    fun plainSamplesInAProtectedStreamAreListedAsClear() {
+        // FFmpeg decrypts every fragment of a stream that began protected, unless the fragment says it is clear (#1514).
+        val source = track(Mp4Bytes.init(3, 1000, "vide", "avc1", entry = avcB))
+        val data = listOf(ByteArray(70_000) { it.toByte() }, byteArrayOf(8), ByteArray(0))
+        val segment = Mp4Bytes.segment(3, 0, data.mapIndexed { i, bytes -> Sample(1000, bytes, if (i == 0) sync else nonSync) })
+        for ((ivSize, constantIv) in listOf(8 to 0, 16 to 0, 0 to 16)) {
+            val entry = Mp4Bytes.protectedEntry(avcA, "cenc", keyId, ivSize, ByteArray(constantIv))
+            val target = track(Mp4Bytes.init(1, 1000, "vide", "encv", entry = entry, defaultDescription = 2))
+            val written = Fmp4Rewrite.rewrite(segment, Fmp4Rewrite.Plan(source, target, 0, null))
+            val parameterSets = byteArrayOf(0, 0, 0, 4, 0x67, 2, 2, 2, 0, 0, 0, 2, 0x68, 2)
+            assertEquals(listOf((parameterSets + data[0]).toList(), data[1].toList(), data[2].toList()), Fmp4.samples(written, target).map { it.data.toList() })
+            val zeros = List<Byte>(ivSize) { 0 }
+            assertEquals(
+                listOf(zeros to listOf(65_535 to 0L, 70_014 - 65_535 to 0L), zeros to listOf(1 to 0L), zeros to listOf(0 to 0L)),
+                sampleEncryption(written, ivSize), "IVs of $ivSize bytes",
+            )
+            // The fragment names the protected description, for which FFmpeg reads the table.
+            val traf = Fmp4.boxes(written, 0, written.size).single { it.type == "moof" }.let { moof -> Fmp4.boxes(written, moof.dataStart, moof.end).single { it.type == "traf" } }
+            val tfhd = Fmp4.boxes(written, traf.dataStart, traf.end).first()
+            assertEquals(listOf(0x020002L, 1L, 1L), List(3) { Fmp4.u32(written, tfhd.dataStart + 4 * it) })
+        }
+    }
+
+    @Test
+    fun aSegmentOfTheSameClearCodecIsWrittenForAProtectedStreamToo() {
+        // Nothing but the protection differs, and the segment must not go out as it is.
+        val source = track(Mp4Bytes.init(1, 48_000, "soun", "mp4a", entry = Mp4Bytes.mp4a()))
+        val target = track(Mp4Bytes.init(1, 48_000, "soun", "enca", entry = Mp4Bytes.protectedEntry(Mp4Bytes.mp4a(), "cenc", keyId, 8, picture = false)))
+        val segment = Mp4Bytes.segment(1, 0, listOf(Sample(1024, byteArrayOf(1, 2, 3))))
+        val written = Fmp4Rewrite.rewrite(segment, Fmp4Rewrite.Plan(source, target, 0, null))
+        assertEquals(listOf(List<Byte>(8) { 0 } to listOf(3 to 0L)), sampleEncryption(written, 8))
+    }
+
+    @Test
+    fun aTargetWhoseSamplesAreClearByDefaultNeedsNoTable() {
+        val entry = Mp4Bytes.protectedEntry(avcA, "cenc", keyId, isProtected = false)
+        val target = track(Mp4Bytes.init(1, 1000, "vide", "encv", entry = entry))
+        val source = track(Mp4Bytes.init(1, 1000, "vide", "avc1", entry = avcA))
+        val written = Fmp4Rewrite.rewrite(Mp4Bytes.segment(1, 0, listOf(Sample(1000, byteArrayOf(9), sync))), Fmp4Rewrite.Plan(source, target, 0, null))
+        val moof = Fmp4.boxes(written, 0, written.size).single { it.type == "moof" }
+        val traf = Fmp4.boxes(written, moof.dataStart, moof.end).single { it.type == "traf" }
+        assertEquals(listOf("tfhd", "tfdt", "trun"), Fmp4.boxes(written, traf.dataStart, traf.end).map { it.type })
+    }
+
+    @Test
+    fun aProtectedSegmentThatNeedsNothingIsLeftAlone() {
+        val init = track(Mp4Bytes.init(1, 1000, "vide", "encv", entry = Mp4Bytes.protectedEntry(avcA, "cenc", keyId, 8)))
+        val segment = Mp4Bytes.segment(1, 0, listOf(Sample(1000, byteArrayOf(1))))
+        assertSame(segment, Fmp4Rewrite.rewrite(segment, Fmp4Rewrite.Plan(init, init, 0, null)))
+    }
+
+    @Test
+    fun aSchemeWithAPatternMustStateOneToTakeClearSamples() {
+        val iv = ByteArray(16) { 7 }
+        val clear = track(Mp4Bytes.init(1, 48_000, "soun", "mp4a", entry = Mp4Bytes.mp4a()))
+        val segment = Mp4Bytes.segment(1, 0, listOf(Sample(1024, byteArrayOf(1, 2, 3))))
+        val init = Mp4Bytes.init(1, 48_000, "soun", "enca", entry = Mp4Bytes.protectedEntry(Mp4Bytes.mp4a(), "cbcs", keyId, constantIv = iv, picture = false))
+        assertFailsWith<Fmp4UnsupportedException> { Fmp4Rewrite.rewrite(segment, Fmp4Rewrite.Plan(clear, track(init), 0, null)) }
+        val stated = Fmp4.statingPatterns(init)
+        assertEquals(init.size, stated.size)
+        val target = track(stated)
+        assertEquals(1 to 0, target.protection?.let { it.cryptBlocks to it.skipBlocks })
+        assertEquals("a0a1a2a3a4a5a6a7a8a9aaabacadaeaf", target.protection?.keyId)
+        assertContentEquals(iv, target.protection?.constantIv)
+        assertEquals(listOf(emptyList<Byte>() to listOf(3 to 0L)), sampleEncryption(Fmp4Rewrite.rewrite(segment, Fmp4Rewrite.Plan(clear, target, 0, null)), 0))
+        // A track that states its pattern, one of a scheme without patterns, and a clear one stay as they are.
+        val patterned = Mp4Bytes.protectedEntry(avcA, "cbcs", keyId, constantIv = iv, crypt = 1, skip = 9)
+        for (entry in listOf(patterned, Mp4Bytes.protectedEntry(avcA, "cenc", keyId, 8), avcA)) {
+            val other = Mp4Bytes.init(1, 1000, "vide", "", entry = entry)
+            assertSame(other, Fmp4.statingPatterns(other))
+        }
+    }
 }

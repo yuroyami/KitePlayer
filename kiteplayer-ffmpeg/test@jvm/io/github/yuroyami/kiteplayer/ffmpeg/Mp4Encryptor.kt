@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import java.nio.ByteBuffer
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
@@ -24,6 +25,8 @@ internal enum class CencScheme(val counter: Boolean, val pattern: Boolean) {
  * track, one sound track or both. Every sample of a track uses one constant IV. The picture keeps
  * the head of each slice clear, and with [CencScheme.pattern] one block in ten is encrypted. The
  * sound is encrypted whole.
+ *
+ * It takes the initialization segment of a fragmented stream too, and [encryptFragments] its segments.
  */
 internal class Mp4Encryptor(
     private val scheme: CencScheme,
@@ -40,6 +43,62 @@ internal class Mp4Encryptor(
         return out.copyOf(moov.start) + Mp4Bytes.box("moov", body.joined()) + out.copyOfRange(moov.end, out.size)
     }
 
+    /**
+     * The media segment [segment] of the clear initialization [init] with its samples encrypted, and
+     * a `senc` in each fragment of the picture. Each `traf` counts its data offsets from its `moof`,
+     * as `ffmpeg` writes a segment.
+     */
+    fun encryptFragments(segment: ByteArray, init: ByteArray): ByteArray {
+        val handlers = Fmp4.tracks(init).associate { it.id.toInt() to it.handler }
+        val out = segment.copyOf()
+        return boxes(segment, 0, segment.size).map { box ->
+            if (box.type == "moof") protectFragment(segment, box, handlers, out) else out.copyOfRange(box.start, box.end)
+        }.joined()
+    }
+
+    /** Encrypts the samples of [moof] in [out] and returns the `moof` with its tables, whose growth moves its data. */
+    private fun protectFragment(segment: ByteArray, moof: Box, handlers: Map<Int, String?>, out: ByteArray): ByteArray {
+        val bytes = ByteBuffer.wrap(segment)
+        val tables = boxes(segment, moof.data, moof.end).filter { it.type == "traf" }.associate { traf ->
+            val tfhd = child(segment, traf, "tfhd").data
+            check(bytes.getInt(tfhd) and 0x020001 == 0x020000) { "the data offsets do not count from the moof" }
+            val handler = handlers[bytes.getInt(tfhd + 4)]
+            val key = keys[handler]
+            val split = if (key == null) emptyList() else runs(segment, moof, traf).map { (at, size) -> encryptSample(out, at, size, handler == "vide", key) }
+            traf.start to if (key != null && handler == "vide") sampleEncryption(split) else ByteArray(0)
+        }
+        val growth = tables.values.sumOf { it.size }
+        val body = boxes(segment, moof.data, moof.end).map { child ->
+            if (child.type != "traf") return@map segment.copyOfRange(child.start, child.end)
+            val moved = boxes(segment, child.data, child.end).map { box ->
+                segment.copyOfRange(box.start, box.end).also { copy ->
+                    if (box.type == "trun") ByteBuffer.wrap(copy).putInt(16, bytes.getInt(box.data + 8) + growth)
+                }
+            }
+            Mp4Bytes.box("traf", moved.joined() + tables.getValue(child.start))
+        }
+        return Mp4Bytes.box("moof", body.joined())
+    }
+
+    /** The place and the size of each sample of [traf], whose every `trun` states its data offset. */
+    private fun runs(segment: ByteArray, moof: Box, traf: Box): List<Pair<Int, Int>> {
+        val bytes = ByteBuffer.wrap(segment)
+        val tfhd = child(segment, traf, "tfhd").data
+        val stated = bytes.getInt(tfhd)
+        val defaultSize = if (stated and 0x10 != 0) bytes.getInt(tfhd + 8 + 4 * (stated and 0xA).countOneBits()) else 0
+        return boxes(segment, traf.data, traf.end).filter { it.type == "trun" }.flatMap { trun ->
+            val flags = bytes.getInt(trun.data)
+            check(flags and 1 != 0) { "a run states no data offset" }
+            var at = moof.start + bytes.getInt(trun.data + 8)
+            val fields = trun.data + 12 + if (flags and 4 != 0) 4 else 0
+            val stride = 4 * (flags and 0xF00).countOneBits()
+            List(bytes.getInt(trun.data + 4)) { i ->
+                val size = if (flags and 0x200 != 0) bytes.getInt(fields + i * stride + 4 * (flags and 0x100).countOneBits()) else defaultSize
+                (at to size).also { at += size }
+            }
+        }
+    }
+
     /** The `trak` box [trak] of [clear] with its protection written in, its samples encrypted in [out]. */
     private fun protectTrack(clear: ByteArray, trak: Box, out: ByteArray): ByteArray {
         val mdia = child(clear, trak, "mdia")
@@ -52,7 +111,7 @@ internal class Mp4Encryptor(
             if (box.type == "stsd") protectedDescription(clear, box, picture, key) else clear.copyOfRange(box.start, box.end)
         }
         // Only the picture has clear parts to list. With no `senc` a sample is encrypted whole.
-        val senc = if (picture) listOf(sampleEncryption(split)) else emptyList()
+        val senc = if (picture && split.isNotEmpty()) listOf(sampleEncryption(split)) else emptyList()
         return rebuilt(clear, trak, listOf("mdia", "minf"), Mp4Bytes.box("stbl", (table + senc).joined()))
     }
 

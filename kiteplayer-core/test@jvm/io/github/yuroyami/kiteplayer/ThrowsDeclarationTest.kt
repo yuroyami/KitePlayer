@@ -11,7 +11,8 @@ import kotlin.test.assertTrue
 class ThrowsDeclarationTest {
 
     private fun declared(type: Class<*>, name: String): List<Class<*>> {
-        val method = type.methods.firstOrNull { it.name == name || it.name.startsWith("$name-") }
+        // An internal overload has a `$` in its JVM name. No Swift or Java caller reaches it.
+        val method = type.methods.firstOrNull { (it.name == name || it.name.startsWith("$name-")) && '$' !in it.name }
             ?: error("${type.simpleName} has no method $name")
         return method.exceptionTypes.toList()
     }

@@ -74,7 +74,9 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.CropIgnored
 io.github.yuroyami.kiteplayer.PlaybackWarning.DeinterlaceUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.EditionPartLeftOut
 io.github.yuroyami.kiteplayer.PlaybackWarning.ExternalClockSilent
+io.github.yuroyami.kiteplayer.PlaybackWarning.FlashGuardUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.FrameDropping
+io.github.yuroyami.kiteplayer.PlaybackWarning.FrameNotDrawn
 io.github.yuroyami.kiteplayer.PlaybackWarning.GaplessFallback
 io.github.yuroyami.kiteplayer.PlaybackWarning.GrowthUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.HardwareDecodeUnavailable
@@ -94,6 +96,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.ResamplerUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.ResourcesNotReleased
 io.github.yuroyami.kiteplayer.PlaybackWarning.SegmentSkipped
 io.github.yuroyami.kiteplayer.PlaybackWarning.SegmentStoreFailed
+io.github.yuroyami.kiteplayer.PlaybackWarning.SourceDamaged
 io.github.yuroyami.kiteplayer.PlaybackWarning.SourceReconnecting
 io.github.yuroyami.kiteplayer.PlaybackWarning.StartPositionIgnored
 io.github.yuroyami.kiteplayer.PlaybackWarning.StartupIncomplete
@@ -107,6 +110,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.TonemappingUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.TrackDeselected
 io.github.yuroyami.kiteplayer.PlaybackWarning.TypesetterUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.VariantLowered
+io.github.yuroyami.kiteplayer.PlaybackWarning.VariantUnavailable
 io.github.yuroyami.kiteplayer.PlayerEvent.AudioFormatChanged
 io.github.yuroyami.kiteplayer.PlayerEvent.AudioOutputBecameNoisy
 io.github.yuroyami.kiteplayer.PlayerEvent.ChapterChanged
@@ -133,6 +137,8 @@ io.github.yuroyami.kiteplayer.spi.AudioSinkEvent.Failed
 io.github.yuroyami.kiteplayer.spi.AudioSinkEvent.Underrun
 io.github.yuroyami.kiteplayer.spi.RendererEvent.ColorApproximated
 io.github.yuroyami.kiteplayer.spi.RendererEvent.Failed
+io.github.yuroyami.kiteplayer.spi.RendererEvent.FlashGuardLost
+io.github.yuroyami.kiteplayer.spi.RendererEvent.FrameFailed
 io.github.yuroyami.kiteplayer.spi.RendererEvent.FramePresented
 io.github.yuroyami.kiteplayer.spi.RendererEvent.HdrShown
 io.github.yuroyami.kiteplayer.spi.RendererEvent.SurfaceLost

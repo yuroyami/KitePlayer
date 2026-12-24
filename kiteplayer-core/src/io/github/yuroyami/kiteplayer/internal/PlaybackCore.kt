@@ -16472,6 +16472,7 @@ internal class PlaybackCore(
             }
         }
         session.audioDecoder?.let { decoder ->
+            session.soundFlushes.incrementAndGet()
             withContext(dispatchers.audioDecode) { decoder.flush(epoch) }
         }
     }

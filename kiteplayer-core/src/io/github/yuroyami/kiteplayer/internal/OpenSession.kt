@@ -804,6 +804,13 @@ internal class OpenSession(
      */
     val shownSlot = atomic<ShownSlot?>(null)
     val driftUs = atomic(0L)
+
+    /**
+     * How often the sound decoder was flushed. The actor raises it while the lanes are parked, so a
+     * lane that kept a buffer through a park knows that it is void. The epoch cannot say it: a seek
+     * that lands too late flushes again under the same one (#1840).
+     */
+    val soundFlushes = atomic(0)
     val discardBeforeUs = atomic(Long.MIN_VALUE)
     /**
      * The target of an exact seek whose sound landed while the decoder was still on its way to

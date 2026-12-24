@@ -1445,6 +1445,8 @@ internal class SessionWorkers(
         var heldPacket: io.github.yuroyami.kiteplayer.spi.PlayerPacket? = null
         var heldPacketEpoch: Generation? = null
         var heldFor: AudioLane? = null
+        // The flushes of the decoder this lane has seen. What it kept is void after another one.
+        var flushes = session.soundFlushes.value
         // A decoder with a worker of its own may refuse a packet and have nothing to give yet (#1275).
         val watch = DecoderWatch(config.buffer.decoderTimeout, clock)
         suspend fun waitForDecoder() {
@@ -1466,7 +1468,9 @@ internal class SessionWorkers(
                     ending = false
                     broken = false
                     watch.worked()
-                    if (heldFor !== lane || heldBuffer?.let { it.generation != epoch } == true || (heldPacket != null && heldPacketEpoch != epoch)) {
+                    val flushed = flushes != session.soundFlushes.value
+                    flushes = session.soundFlushes.value
+                    if (flushed || heldFor !== lane || heldBuffer?.let { it.generation != epoch } == true || (heldPacket != null && heldPacketEpoch != epoch)) {
                         heldBuffer?.close()
                         heldPacket?.close()
                         heldBuffer = null

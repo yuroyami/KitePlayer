@@ -306,6 +306,14 @@ public class VideoPlayback(
      */
     internal fun shownPts(): Pts? = queue.shown?.pts
 
+    /** The timestamp of the frame that goes out next, or null while none waits. For the scheduler only. */
+    internal fun nextPts(): Pts? = queue.peek()?.takeIf { it.generation == generation }?.pts
+
+    /** Makes the next frame start the schedule, as the first one of a generation does. For the scheduler only. */
+    internal fun restartSchedule() {
+        started = false
+    }
+
     /**
      * Hands a decoded frame over, suspending while the queue is full.
      *

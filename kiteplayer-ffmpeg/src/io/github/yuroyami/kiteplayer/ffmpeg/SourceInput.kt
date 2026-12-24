@@ -72,7 +72,7 @@ internal interface SourceInput {
 /** The packet reader of a [SourceInput]. The members mean what the [PacketReader] members mean. */
 internal interface SourceReader {
     suspend fun read(): SourcePacket?
-    suspend fun seek(micros: Long, direction: SeekDirection, notEarlierThan: Long? = null)
+    suspend fun seek(micros: Long, direction: SeekDirection)
 
     /** Changes the streams the reader delivers. An input whose change suspends applies it before the next read or seek. */
     fun reselect(streams: List<StreamInfo>)
@@ -143,8 +143,8 @@ internal class BlockingInput(override val blocking: MediaSource) : SourceInput {
 private class BlockingReader(private val reader: PacketReader) : SourceReader {
     override suspend fun read(): SourcePacket? = reader.read()?.let(::BlockingPacket)
 
-    override suspend fun seek(micros: Long, direction: SeekDirection, notEarlierThan: Long?) =
-        reader.seek(micros, direction, notEarlierThan)
+    override suspend fun seek(micros: Long, direction: SeekDirection) =
+        reader.seek(micros, direction)
 
     override fun reselect(streams: List<StreamInfo>) = reader.reselect(streams)
     override fun close() = reader.close()

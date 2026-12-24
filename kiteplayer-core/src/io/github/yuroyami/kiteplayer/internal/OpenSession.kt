@@ -812,6 +812,12 @@ internal class OpenSession(
      */
     val latePictureTargetUs = atomic(Long.MIN_VALUE)
 
+    /**
+     * True while the first picture stands well after the sound that plays (#1830). The schedule shows
+     * it when the sound reaches it, then lifts this. Set by the actor, cleared by a flush too.
+     */
+    val pictureJoinsLate = atomic(false)
+
     /** Packets the source gave, so the wait for a seek's landing can see that data still comes (#1128). */
     val packetsRead = atomic(0L)
 
@@ -838,7 +844,11 @@ internal class OpenSession(
     var readFailure: PlaybackError? = null
     /** The seek the source needs before it reads again, or null (#1152). Actor only. */
     var owedSeek: OwedSeek? = null
-    /** The position a redraw of the held picture keeps, or [NO_POSITION] (#438). Actor only. */
+    /**
+     * The position that stands while the clocks read another place, or [NO_POSITION]: during a redraw
+     * of the held picture (#438), and before a picture that comes later than its sound (#1830).
+     * Actor only.
+     */
     var heldPositionUs: Long = NO_POSITION
     /** What a paused player told the sender of a real-time stream (#441). */
     val liveHold = LiveHold()

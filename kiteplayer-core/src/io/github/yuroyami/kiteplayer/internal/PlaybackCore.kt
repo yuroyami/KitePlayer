@@ -5270,7 +5270,10 @@ internal class PlaybackCore(
                         return
                     }
                 }
-                if (!recoveredAndPresented) reportFirstFrame(built, "open")
+                if (!recoveredAndPresented) {
+                    reportFirstFrame(built, "open")
+                    joinLatePicture(built, requestedEpoch, Pts(startTargetUs ?: 0L))
+                }
             } catch (failure: Throwable) {
                 if (failure is CancellationException) throw failure
                 val observed = recoverObservedVideoFailure(built, Pts(startTargetUs ?: 0L)) ?: throw failure
@@ -9392,14 +9395,14 @@ internal class PlaybackCore(
             rebuilt.firstDecodedVideo.clear()
             rebuilt.firstAudio.clear()
             if (attempt == 0) startWorkers(rebuilt) else releaseWorkers(rebuilt, epoch)
-            landed = awaitLanding(rebuilt, epoch)
+            landed = awaitLanding(rebuilt, epoch, target)
             rebuilt.firstWorkerOutcome.value?.cause?.let { throw it }
             if (preempted()) {
                 teardownSession()
                 return null
             }
             val decoded = rebuilt.firstDecodedVideo.of(epoch) ?: rebuilt.firstAudio.of(epoch)
-            val overshot = decoded != null &&
+            val overshot = decoded != null && !soundReachesTarget(rebuilt, epoch, target) &&
                 decoded.micros > target.micros + SeekTiming.PRECISE_TOLERANCE_US
             val laddered = attempt < SeekTiming.OVERSHOOT_BACKOFF_US.lastIndex && aim.micros > 0L
             if (!overshot || !laddered) break
@@ -9414,7 +9417,8 @@ internal class PlaybackCore(
         }
         val applied = landed ?: target
         publishedPositionMicros.value = applied.micros
-        reportFirstFrame(rebuilt, "decoder recovery")
+        val pictureJoins = joinLatePicture(rebuilt, epoch, target)
+        if (!playRequested || !pictureJoins) reportFirstFrame(rebuilt, "decoder recovery")
         rebuilt.firstWorkerOutcome.value?.cause?.let { throw it }
         if (preempted()) {
             teardownSession()
@@ -9643,11 +9647,23 @@ internal class PlaybackCore(
         }
         // The clocks run again, so they carry the position from here.
         session.pictureHoldsPosition = false
-        session.heldPositionUs = NO_POSITION
+        releaseHeldPosition(session)
         session.schedulerMode.value = SCHEDULER_RUNNING
         // A parked schedule polls every WORKER_POLL. Without the nudge the picture started up to
         // 50 ms after the sound, and SyncLaw kept any part of that under 40 ms (#995).
         session.schedulerNudge.trySend(Unit)
+    }
+
+    /**
+     * Gives the position back to the clocks of a player that plays again. A sound that waits in the
+     * ring has no clock until the device takes it, and the picture's would read the frame on screen,
+     * so the held position stands until then.
+     */
+    private fun releaseHeldPosition(session: OpenSession) {
+        if (session.heldPositionUs == NO_POSITION) return
+        val audio = session.audio?.takeIf { session.audioLane != null && masterClockKind(session) != MasterClock.Video }
+        if (audio != null && audio.position() == null && audio.buffered > Duration.ZERO) return
+        session.heldPositionUs = NO_POSITION
     }
 
     /**
@@ -9961,6 +9977,7 @@ internal class PlaybackCore(
         // The mask lives exactly as long as a request is queued or held. drainCommands runs before
         // this handler, so a newly accepted request re-arms the mask before this pass can clear it,
         // and the clock resumes publishing only once the machine has actually drained.
+        if (status == PlaybackStatus.Playing) releaseHeldPosition(session)
         if (pendingSeek == null && seekMasksHandled()) {
             maskedSeekTargetMicros.value = NO_SEEK_MASK
             publishedPositionMicros.value = currentPosition().micros
@@ -16007,6 +16024,8 @@ internal class PlaybackCore(
             request.keyframe == KeyframeChoice.InSeekDirection -> directionOfSeek(target.micros, origin.micros)
             else -> request.keyframe
         }
+        // A keyframe after the target or nearest to it is a picture on purpose, so no sound stands for it.
+        val soundTarget = target.takeIf { keyframe == KeyframeChoice.Before }
         // 1
         val previousEpoch = requestedEpoch
         requestedEpoch = requestedEpoch.next()
@@ -16155,7 +16174,7 @@ internal class PlaybackCore(
             // Before the feeder writes a sample of the new position (#467).
             startTurn(session, target.micros)
             releaseWorkers(session, epoch)
-            landed = awaitLanding(session, epoch)
+            landed = awaitLanding(session, epoch, soundTarget)
 
             // A keyframe seek is documented to land at or before the target, and a container without an
             // index resolves it by byte position and can land after it. The first frame the decoder
@@ -16166,6 +16185,8 @@ internal class PlaybackCore(
             // target or nearest to it lands past the target on purpose, so it has no overshoot.
             val overshot = decoded != null && keyframe == KeyframeChoice.Before && if (landsBefore) {
                 decoded.micros >= target.micros
+            } else if (soundReachesTarget(session, epoch, soundTarget)) {
+                false
             } else {
                 decoded.micros > target.micros + SeekTiming.PRECISE_TOLERANCE_US
             }
@@ -16256,6 +16277,7 @@ internal class PlaybackCore(
             // The picture is back. Nothing about the position or the status moved, so nothing is
             // published, answered or announced (#438).
             if (landed != null) presentFirstFrame(session)
+            joinLatePicture(session, epoch, soundTarget)
             // Whatever came of it, a capture that waited for this picture has its answer (#1132).
             session.video?.captureRequest?.getAndSet(null)?.completeExceptionally(
                 IllegalStateException("the picture on screen could not be read again, so there is nothing to capture"),
@@ -16263,6 +16285,7 @@ internal class PlaybackCore(
             return
         }
         publishedPositionMicros.value = (landed ?: target).micros
+        val pictureJoins = joinLatePicture(session, epoch, soundTarget)
         // A backward step lands on a frame the clocks never reached, so the picture holds the
         // position there as it does after a forward step.
         session.pictureHoldsPosition = landsBefore && landed != null
@@ -16275,7 +16298,7 @@ internal class PlaybackCore(
             landed == null -> presentFirstFrame(session)
             // The sound plays on from the target, and the picture joins it when the decoder gets there,
             // so nothing holds the player until then (#1101).
-            playRequested && session.firstVideo.of(epoch) == null -> Unit
+            playRequested && (session.firstVideo.of(epoch) == null || pictureJoins) -> Unit
             else -> reportFirstFrame(session, "seek")
         }
         emitEvent(PlayerEvent.SeekCompleted(epoch, itemTime((landed ?: target).micros).microseconds))
@@ -16465,6 +16488,7 @@ internal class PlaybackCore(
         session.audioSwitchDiscardBeforeUs.value = Long.MIN_VALUE
         session.pictureSwitchDiscardBeforeUs.value = Long.MIN_VALUE
         session.latePictureTargetUs.value = Long.MIN_VALUE
+        session.pictureJoinsLate.value = false
         // A seek owns the position, so a take-back's resume gives way to it (#467).
         session.resumeAfterTakeBackUs = NO_POSITION
         endOfStream.tailRequestedNanos = 0
@@ -16504,7 +16528,7 @@ internal class PlaybackCore(
      * libavformat does not report it, so it is discovered from the pipeline: the worker that delivers
      * the first frame or buffer of the epoch records its timestamp. Bounded, and preemptible.
      */
-    private suspend fun awaitLanding(session: OpenSession, epoch: Generation): Pts? {
+    private suspend fun awaitLanding(session: OpenSession, epoch: Generation, target: Pts?): Pts? {
         val startedAt = clock.nanos()
         // Counted from the last packet read or picture decoded: a slow link needs a long time for the
         // run-up of a far keyframe, and a seek that still receives data goes on (#1128).
@@ -16517,12 +16541,21 @@ internal class PlaybackCore(
         // A backward landing is a picture before the target, and the sound only starts at the
         // target, so the sound can never answer one, however long the decoder takes.
         val pictureOnly = session.landsBeforeTarget.value
-        fun answer(video: Pts?, audio: Pts?): Pts? = if (pictureOnly) video else video ?: audio
+        fun answer(video: Pts?, audio: Pts?): Pts? =
+            if (pictureOnly) video else soundBeforePicture(session, epoch, target) ?: video ?: audio
+        // Set once a picture has come that is late enough for sound to play before it (#1830).
+        var soundGrace: Long? = null
         while (clock.nanos() < deadline) {
             session.firstWorkerOutcome.value?.cause?.let { throw it }
             val video = session.firstVideo.of(epoch)
             val audio = session.firstAudio.of(epoch)
-            if (video != null) return video
+            if (video != null) {
+                val decodedFirst = session.firstDecodedVideo.of(epoch)
+                val late = !pictureOnly && target != null && audio == null && session.audioLane != null &&
+                    decodedFirst != null && decodedFirst.micros - target.micros > LATE_PICTURE_US
+                val until = soundGrace ?: (clock.nanos() + LANDING_GRACE.inWholeNanoseconds).also { soundGrace = it }
+                if (!late || clock.nanos() > until) return answer(video, audio)
+            }
             // Video is the better answer when there is video, because it is the only side the precise
             // discard filters, so its first frame is the position that was asked for. Waiting for ever on
             // it is not: a stream whose pictures stopped arriving still has a position, and the sound
@@ -16552,6 +16585,36 @@ internal class PlaybackCore(
             withTimeoutOrNull(WORKER_POLL) { session.landingArrived.receive() }
         }
         return answer(session.firstVideo.of(epoch), session.firstAudio.of(epoch))
+    }
+
+    /**
+     * Where the sound starts when it plays well before the first picture there is at or after
+     * [target] (#1830). A usual film's first picture stands a few milliseconds after its sound, and
+     * the picture is the landing there. Null then, for no [target], and where the picture leads.
+     */
+    private fun soundBeforePicture(session: OpenSession, epoch: Generation, target: Pts?): Pts? {
+        if (target == null || masterClockKind(session) != MasterClock.Audio) return null
+        val picture = session.firstDecodedVideo.of(epoch) ?: return null
+        val sound = session.firstAudio.of(epoch) ?: return null
+        if (picture.micros - maxOf(sound.micros, target.micros) <= LATE_PICTURE_US) return null
+        // Sound cut at the target starts on a whole sample, a few microseconds before it.
+        return if (target.micros - sound.micros in 0 until 1_000) target else sound
+    }
+
+    private fun soundReachesTarget(session: OpenSession, epoch: Generation, target: Pts?): Boolean {
+        val sound = soundBeforePicture(session, epoch, target) ?: return false
+        return target != null && sound.micros <= target.micros + LATE_PICTURE_US
+    }
+
+    /**
+     * After a landing whose sound plays before the first picture: the position is where the sound
+     * starts, and the picture waits for its own time (#1830). False for every other landing.
+     */
+    private fun joinLatePicture(session: OpenSession, epoch: Generation, target: Pts?): Boolean {
+        val sound = soundBeforePicture(session, epoch, target) ?: return false
+        session.heldPositionUs = sound.micros
+        session.pictureJoinsLate.value = true
+        return true
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -18364,6 +18427,9 @@ private const val MAX_COMMANDS_PER_PASS: Int = 64
  * (#1162). Below it a few pictures are left out, so that two songs with a picture meet with no pause.
  */
 internal const val JOIN_SILENCE_MIN_US: Long = 100_000L
+
+/** How much later than the sound the first picture comes before the two are said to start apart (#1830). */
+private const val LATE_PICTURE_US: Long = 100_000L
 
 /** How far playback must move past a renewal of the item's address before another may run (#453). */
 private const val RENEWAL_PROGRESS_NANOS: Long = 2_000_000_000L

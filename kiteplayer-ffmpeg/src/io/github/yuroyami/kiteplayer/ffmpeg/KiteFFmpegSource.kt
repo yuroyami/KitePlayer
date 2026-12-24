@@ -541,6 +541,7 @@ public class KiteFFmpegSource internal constructor(
         signalStreams = spliceStreamsFor(selected, knownStreams, knownPrograms)
         val reading = (selected + signalStreams).distinctBy { it.index }
         if (open == null) reader = source.openReader(reading) else open.reselect(reading)
+        if (selected.none { it.index == picturePlayed()?.index }) firstPictureUs = null
         readStreams = selected
         fanOut = indices.groupBy { byIndex.getValue(it).index }
             .filter { (stream, tracks) -> tracks != listOf(stream) }
@@ -727,6 +728,7 @@ public class KiteFFmpegSource internal constructor(
             hls?.failureAtEnd()?.let { throw it }
             return null
         }
+        notePicture(packet)
         followSplices(reader, packet)
         if (signalStreams.any { it.index == packet.streamIndex }) {
             // Its news of the streams go with the next packet the engine gets.
@@ -816,11 +818,69 @@ public class KiteFFmpegSource internal constructor(
     private suspend fun seekUnlocked(reader: SourceReader, targetMicros: Long) {
         val mark = MissingKeys.mark()
         try {
+            if (picturesStartAfter(targetMicros) && seekBySound(reader, targetMicros)) {
+                pictureSoughtAt = null
+                return
+            }
+            pictureSoughtAt = targetMicros
             // With no lower limit: a limit at the target makes FFmpeg seek forward (#1795).
             reader.seek(targetMicros, SeekDirection.Backward)
         } catch (failure: FFmpegException) {
             val ids = if (hasKeys) MissingKeys.since(mark) else emptySet()
             throw if (ids.isEmpty()) failure else missingKey(ids)
+        }
+    }
+
+    /** The time of the file's first picture that decodes on its own, as far as the reads have told (#1830). */
+    private var firstPictureUs: Long? = null
+
+    /**
+     * Where the last backward seek for a picture aimed, or the lowest time at the open, until the first
+     * keyframe after it is read. That keyframe is the file's first one when it shows later than this.
+     */
+    private var pictureSoughtAt: Long? = Long.MIN_VALUE
+
+    /** Learns [firstPictureUs] from a packet of the picture that plays. */
+    private fun notePicture(packet: SourcePacket) {
+        if (!packet.isKeyframe || packet.streamIndex != picturePlayed()?.index) return
+        val shows = mapper.mapTimestamp(packet.ptsMicros)?.micros ?: return
+        val sought = pictureSoughtAt
+        pictureSoughtAt = null
+        val first = firstPictureUs
+        if (first != null && shows < first || sought != null && shows > sought) firstPictureUs = shows
+    }
+
+    private fun picturePlayed(): StreamInfo? =
+        readStreams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
+
+    /**
+     * Whether the sound that plays has something at [targetMicros] or after it that comes well before
+     * the first picture (#1830). The container's own start of the picture serves until one was read.
+     */
+    private fun picturesStartAfter(targetMicros: Long): Boolean {
+        val picture = picturePlayed() ?: return false
+        val first = firstPictureUs ?: mapper.mapTimestamp(picture.startTimeMicros)?.micros ?: return false
+        return first - targetMicros > LATE_PICTURE_US && readStreams.any { sound ->
+            sound.type == MediaType.Audio && first - (mapper.mapTimestamp(sound.startTimeMicros)?.micros ?: 0L) > LATE_PICTURE_US
+        }
+    }
+
+    /**
+     * Moves the reads to the sound at [targetMicros]. A seek goes by the picture when one is read, and
+     * there the first keyframe would leave out all sound before it. False when the container refused.
+     */
+    private suspend fun seekBySound(reader: SourceReader, targetMicros: Long): Boolean {
+        reader.reselect(readStreams.filter { it.type == MediaType.Audio })
+        return try {
+            reader.seek(targetMicros, SeekDirection.Backward)
+            true
+        } catch (failure: FFmpegException) {
+            when (failure.error) {
+                is FFmpegError.Interrupted, is FFmpegError.OutOfMemory, is FFmpegError.Internal -> throw failure
+                else -> false
+            }
+        } finally {
+            reader.reselect((readStreams + signalStreams).distinctBy { it.index })
         }
     }
 
@@ -912,6 +972,7 @@ public class KiteFFmpegSource internal constructor(
                 // The change still reaches the engine, on the next packet it reads.
                 absorbLayout(packet)
                 bytes += packet.sizeBytes
+                notePicture(packet)
                 if (packet.streamIndex != stream || !packet.isKeyframe) continue
                 val shows = mapper.mapTimestamp(packet.ptsMicros)?.micros ?: continue
                 if (shows >= notBefore) return shows
@@ -1279,6 +1340,9 @@ internal fun io.github.yuroyami.kiteffmpeg.HdrMetadata.toPlayerHdr(): HdrStaticM
 private val SourceInput.isPictureFile: Boolean
     get() = formatName.endsWith("_pipe") ||
         formatName == "image2" && (durationMicros ?: 0L) <= ONE_PICTURE_MICROS
+
+/** How much later than a target the first picture stands before a seek goes by the sound (#1830). */
+private const val LATE_PICTURE_US = 100_000L
 
 /** One picture of `image2` at its 25 pictures a second, with room for a rounded time base. */
 private const val ONE_PICTURE_MICROS = 50_000L

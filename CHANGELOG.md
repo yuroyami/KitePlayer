@@ -679,6 +679,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A film whose picture starts seconds after its sound plays the sound of the place it jumps to. The
+  position is that place, and the picture joins at its own time. The jump went to the first picture, the
+  position ran back, and the sound before the picture was silent (#1830).
 - A seek in a transport stream or a program stream shows the picture of its target. Between the start
   and the second keyframe it showed that keyframe, seconds later, and in a file with one keyframe the
   hardware decoder of macOS failed (#1795).

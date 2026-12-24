@@ -392,6 +392,11 @@ internal class MediaScript(
     val movedVideoIndex: Int? = null,
     /** The projection of the picture at [movedVideoIndex], or null for a flat one (#460). */
     val movedVideoProjection: io.github.yuroyami.kiteplayer.VideoProjection? = null,
+    /**
+     * True starts the sound at the target of a seek to before the first keyframe, with the picture where
+     * it begins, as the FFmpeg source does (#1830). False starts both at that keyframe.
+     */
+    val seeksBySoundBeforeThePicture: Boolean = false,
     /** The stream runs the source lists, read at each call, or null for media one open plays whole (#706). */
     val streamRuns: (() -> io.github.yuroyami.kiteplayer.spi.SourceRuns?)? = null,
 ) {
@@ -1791,8 +1796,13 @@ internal class ScriptedSource(
         }
         videoCursorUs = maxOf(landing, script.videoAppearsAtUs?.let(script::firstVideoAtOrAfter) ?: Long.MIN_VALUE)
         movedVideoCursorUs = script.videoEndUs?.let { maxOf(landing, script.firstVideoAtOrAfter(it)) } ?: Long.MAX_VALUE
-        script.audioTracks.forEach { audioCursorsUs[it.index] = maxOf(landing, it.appearsAtUs ?: 0L) }
-        demuxFrontierUs = landing
+        val soundFrom = if (script.seeksBySoundBeforeThePicture && aimed < landing) {
+            aimed / script.audioBufferDurationUs * script.audioBufferDurationUs
+        } else {
+            landing
+        }
+        script.audioTracks.forEach { audioCursorsUs[it.index] = maxOf(soundFrom, it.appearsAtUs ?: 0L) }
+        demuxFrontierUs = soundFrom
         // Like libavformat, this cursor does not report where it landed. The engine finds out from the
         // first decoded frame, which is also how it detects an overshoot.
         return null

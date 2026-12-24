@@ -225,8 +225,8 @@ private class AsyncReader(
         }
     }
 
-    override suspend fun seek(micros: Long, direction: SeekDirection, notEarlierThan: Long?) {
-        ready().seek(micros, direction, notEarlierThan)
+    override suspend fun seek(micros: Long, direction: SeekDirection) {
+        ready().seek(micros, direction)
         input.refresh()
     }
 

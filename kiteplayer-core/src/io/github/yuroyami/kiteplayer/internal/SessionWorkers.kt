@@ -2099,8 +2099,13 @@ internal class SessionWorkers(
                     // time already spent on the frame on screen, and every frame behind it is late the
                     // instant playback resumes: measured, one frame dropped and one repeated at the start
                     // of every file, because an open ends paused on its first frame.
-                    video.resumeSchedule()
                     val master = masterReading(session)
+                    val joinsIn = latePictureWait(session, video, master)
+                    if (joinsIn > Duration.ZERO) {
+                        worker.nap(minOf(joinsIn, WORKER_POLL).atLeastOneTick())
+                        continue
+                    }
+                    video.resumeSchedule()
                     val wait = video.tick(master?.pts, master?.speed, master?.settled == true)
                     recordVideoClock(session, video)
                     // The pacing wait yields to a park request like every other idle wait: while
@@ -2135,6 +2140,27 @@ internal class SessionWorkers(
                 }
             }
         }
+    }
+
+    /**
+     * How long the next picture still has to wait for the sound to reach it, after a landing whose
+     * sound plays before the first picture (#1830). Zero lets the schedule go on, from a fresh start
+     * when it waited. A sound that is over reaches nothing, so the picture no longer waits for it.
+     */
+    private fun latePictureWait(session: OpenSession, video: VideoPlayback, master: ClockSnapshot?): Duration {
+        if (!session.pictureJoinsLate.value) return Duration.ZERO
+        val sound = session.audio
+        val follows = config.syncMode != SyncMode.VideoMaster && session.audioLane != null && sound != null &&
+            (sound.buffered > Duration.ZERO || session.audioQueue?.isEndOfStream == false)
+        if (follows) {
+            val at = master?.pts ?: return WORKER_POLL
+            val next = video.nextPts() ?: return WORKER_POLL
+            val aheadUs = next.micros - at.micros
+            if (aheadUs > 0) return (aheadUs / wakeRate()).toLong().microseconds.atLeastOneTick()
+        }
+        session.pictureJoinsLate.value = false
+        video.restartSchedule()
+        return Duration.ZERO
     }
 
     /**

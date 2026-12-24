@@ -12,10 +12,17 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import platform.CoreCrypto.CCCrypt
+import platform.CoreCrypto.CCCryptorCreateWithMode
+import platform.CoreCrypto.CCCryptorRefVar
+import platform.CoreCrypto.CCCryptorRelease
+import platform.CoreCrypto.CCCryptorUpdate
 import platform.CoreCrypto.CCOperation
+import platform.CoreCrypto.ccNoPadding
 import platform.CoreCrypto.kCCAlgorithmAES
 import platform.CoreCrypto.kCCDecrypt
 import platform.CoreCrypto.kCCEncrypt
+import platform.CoreCrypto.kCCModeCTR
+import platform.CoreCrypto.kCCModeOptionCTR_BE
 import platform.CoreCrypto.kCCSuccess
 import platform.posix.size_tVar
 
@@ -47,6 +54,33 @@ private fun commonCryptoCbc(operation: CCOperation, data: ByteArray, key: ByteAr
                 }
             }
         }
+        status == kCCSuccess && moved.value.toLong() == data.size.toLong()
+    }
+    return if (done) out else null
+}
+
+/** CommonCrypto in counter mode, whose counter is big-endian as the standard has it, or null when it refuses. */
+internal actual fun platformAesCtr(data: ByteArray, key: ByteArray, counter: ByteArray): ByteArray? {
+    if (data.isEmpty()) return ByteArray(0)
+    val out = ByteArray(data.size)
+    val done = memScoped {
+        val cryptor = alloc<CCCryptorRefVar>()
+        val created = key.usePinned { k ->
+            counter.usePinned { c ->
+                CCCryptorCreateWithMode(
+                    kCCEncrypt, kCCModeCTR, kCCAlgorithmAES, ccNoPadding, c.addressOf(0),
+                    k.addressOf(0), key.size.convert(), null, 0.convert(), 0, kCCModeOptionCTR_BE, cryptor.ptr,
+                )
+            }
+        }
+        if (created != kCCSuccess) return@memScoped false
+        val moved = alloc<size_tVar>()
+        val status = data.usePinned { input ->
+            out.usePinned { output ->
+                CCCryptorUpdate(cryptor.value, input.addressOf(0), data.size.convert(), output.addressOf(0), out.size.convert(), moved.ptr)
+            }
+        }
+        val _ = CCCryptorRelease(cryptor.value)
         status == kCCSuccess && moved.value.toLong() == data.size.toLong()
     }
     return if (done) out else null

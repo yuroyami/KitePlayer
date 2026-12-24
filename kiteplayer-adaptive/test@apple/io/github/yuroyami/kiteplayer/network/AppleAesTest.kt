@@ -13,5 +13,6 @@ class AppleAesTest {
         val data = ByteArray(64) { (it * 7).toByte() }
         assertNotNull(platformAesCbcEncrypt(data, key, iv), "CommonCrypto did not encrypt")
         assertNotNull(platformAesCbcDecrypt(data, key, iv), "CommonCrypto did not decrypt")
+        assertNotNull(platformAesCtr(data, key, iv), "CommonCrypto did not count")
     }
 }

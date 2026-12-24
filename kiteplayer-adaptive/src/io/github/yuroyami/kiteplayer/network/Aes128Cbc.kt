@@ -121,31 +121,50 @@ public object Aes128Cbc {
                 val chained = if (at == 0) iv[i] else out[at - BLOCK + i]
                 state[i] = ((data[at + i].toInt() xor chained.toInt()) and 0xFF) xor keys[i]
             }
-            for (round in 1..ROUNDS) {
-                // The substitution and the row shift in one pass: row r moves r columns left.
-                for (column in 0 until 4) {
-                    for (row in 0 until 4) moved[4 * column + row] = box[state[4 * ((column + row) and 3) + row]]
-                }
-                if (round == ROUNDS) {
-                    for (i in 0 until BLOCK) state[i] = moved[i] xor keys[round * BLOCK + i]
-                } else {
-                    for (column in 0 until 4) {
-                        val a = moved[4 * column]
-                        val b = moved[4 * column + 1]
-                        val c = moved[4 * column + 2]
-                        val d = moved[4 * column + 3]
-                        state[4 * column] = double(a) xor double(b) xor b xor c xor d
-                        state[4 * column + 1] = a xor double(b) xor double(c) xor c xor d
-                        state[4 * column + 2] = a xor b xor double(c) xor double(d) xor d
-                        state[4 * column + 3] = double(a) xor a xor b xor c xor double(d)
-                    }
-                    for (i in 0 until BLOCK) state[i] = state[i] xor keys[round * BLOCK + i]
-                }
-            }
+            encryptState(state, moved, keys)
             for (i in 0 until BLOCK) out[at + i] = state[i].toByte()
             at += BLOCK
         }
         return out
+    }
+
+    /** Runs the block in [state], which the first round key is added to already, through the rounds of [keys]. */
+    private fun encryptState(state: IntArray, moved: IntArray, keys: IntArray) {
+        for (round in 1..ROUNDS) {
+            // The substitution and the row shift in one pass: row r moves r columns left.
+            for (column in 0 until 4) {
+                for (row in 0 until 4) moved[4 * column + row] = box[state[4 * ((column + row) and 3) + row]]
+            }
+            if (round == ROUNDS) {
+                for (i in 0 until BLOCK) state[i] = moved[i] xor keys[round * BLOCK + i]
+            } else {
+                for (column in 0 until 4) {
+                    val a = moved[4 * column]
+                    val b = moved[4 * column + 1]
+                    val c = moved[4 * column + 2]
+                    val d = moved[4 * column + 3]
+                    state[4 * column] = double(a) xor double(b) xor b xor c xor d
+                    state[4 * column + 1] = a xor double(b) xor double(c) xor c xor d
+                    state[4 * column + 2] = a xor b xor double(c) xor double(d) xor d
+                    state[4 * column + 3] = double(a) xor a xor b xor c xor double(d)
+                }
+                for (i in 0 until BLOCK) state[i] = state[i] xor keys[round * BLOCK + i]
+            }
+        }
+    }
+
+    /** The cipher of single blocks under [key], which the counter mode of [Aes128Ctr] needs. */
+    internal class BlockCipher(key: ByteArray) {
+        private val keys = roundKeys(key)
+        private val state = IntArray(BLOCK)
+        private val moved = IntArray(BLOCK)
+
+        /** Writes the block [block] encrypted to [out]. */
+        fun encrypt(block: ByteArray, out: ByteArray) {
+            for (i in 0 until BLOCK) state[i] = (block[i].toInt() and 0xFF) xor keys[i]
+            encryptState(state, moved, keys)
+            for (i in 0 until BLOCK) out[i] = state[i].toByte()
+        }
     }
 
     /** [data], whole blocks, decrypted in Kotlin, with no padding taken off. Also the test's reference. */

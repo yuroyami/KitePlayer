@@ -1100,6 +1100,9 @@ internal class OpenSession(
      */
     fun framesReleased(video: VideoPlayback?): Long = video?.releasedFrames ?: 0
 
+    /** True for one picture that is the whole item, as a PNG file is, and not the cover of a song. */
+    val isPictureFile: Boolean get() = videoStream?.isSparse == true && audioStream == null
+
     val isStillImage: Boolean
         get() = videoStream.let { it != null && audioStream == null && (it.isCoverArt || it.isSparse) }
 }

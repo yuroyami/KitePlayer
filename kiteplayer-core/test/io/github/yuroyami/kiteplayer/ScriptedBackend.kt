@@ -692,6 +692,9 @@ internal class FaultPlan(
     /** True wedges the next container seek like an uncancellable native scan. */
     var seekWedges: Boolean = false
 
+    /** How many of the next container seeks the media refuses with nothing broken, as FFmpeg does for some files (#1796). */
+    var seeksRefused: Int = 0
+
     /**
      * Runs at the next seek of the source and makes that seek throw, once, as a seek whose reads a
      * server refused does (#546). Null seeks as the script says.
@@ -1428,7 +1431,9 @@ internal class ScriptedSource(
     override val duration: Pts? get() = if (script.live) null else Pts(script.declaredDurationNowUs?.invoke() ?: script.declaredDurationUs ?: script.durationUs)
     override val durationIsEstimate: Boolean get() = script.durationIsEstimate
     override val separateAudioRenditions: Boolean get() = script.separateAudioRenditions
-    override val seekable: Boolean = script.seekable
+    override val seekable: Boolean get() = script.seekable && !refusedASeek
+
+    private var refusedASeek = false
     override val subtitlesStoredOnce: Boolean get() = script.subtitlesStoredOnce
 
     override val liveWindow: LiveWindow? get() = script.liveWindow
@@ -1770,6 +1775,11 @@ internal class ScriptedSource(
         seeks++
         seekFailure?.let { throw it }
         if (faults.seekWedges && !wedgeReleased.isCompleted) wedge("seek")
+        if (faults.seeksRefused > 0) {
+            faults.seeksRefused--
+            refusedASeek = true
+            throw UnsupportedOperationException("the script refuses this seek")
+        }
         faults.seekFailsOnce?.let { before ->
             faults.seekFailsOnce = null
             before()

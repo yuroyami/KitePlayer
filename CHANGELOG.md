@@ -679,6 +679,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A seek that the file refuses no longer ends playback. The call throws, playback goes on, and `seekable`
+  is false from then on. A raw video stream with no container, such as `.h264`, says from the start that
+  it cannot seek, and a picture file takes a seek and stays on its picture (#1796).
 - A film written as one JPEG or PNG after the other in one file, as some cameras write `.mjpeg`, plays as
   a film. It shows every picture and ends after the last one. It ended after five seconds or lost its last
   pictures (#1818).

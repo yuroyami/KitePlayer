@@ -309,6 +309,9 @@ public class VideoPlayback(
     /** The timestamp of the frame that goes out next, or null while none waits. For the scheduler only. */
     internal fun nextPts(): Pts? = queue.peek()?.takeIf { it.generation == generation }?.pts
 
+    /** Moves the clock of the picture on screen to [pts]. Only while the scheduler is parked. */
+    internal fun moveClock(pts: Pts) = videoClock.setAt(pts, generation, clock.nanos())
+
     /** Makes the next frame start the schedule, as the first one of a generation does. For the scheduler only. */
     internal fun restartSchedule() {
         started = false

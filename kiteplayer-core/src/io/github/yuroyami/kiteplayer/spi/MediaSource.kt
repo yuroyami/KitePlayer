@@ -56,7 +56,7 @@ public interface PlayerMediaSource : AutoCloseable {
 
     /**
      * False when the source can only read forward, such as a live stream. The engine then refuses
-     * seeks, except inside a live stream's [liveWindow].
+     * seeks, except inside a live stream's [liveWindow]. It turns false when [seekToKeyframe] was refused.
      */
     public val seekable: Boolean
 
@@ -338,6 +338,9 @@ public interface PlayerMediaSource : AutoCloseable {
      *
      * @return where the cursor actually landed, when the source can tell. Null means unknown, and
      *         the engine then discovers it from the first decoded frame.
+     * @throws UnsupportedOperationException when the media refuses the seek and nothing broke. From then on
+     *         [seekable] is false, and the source goes on reading from where it stands. The engine asks
+     *         once more, for the place that played, and then plays on. Any other failure ends the item.
      */
     public suspend fun seekToKeyframe(target: Pts): Pts?
 

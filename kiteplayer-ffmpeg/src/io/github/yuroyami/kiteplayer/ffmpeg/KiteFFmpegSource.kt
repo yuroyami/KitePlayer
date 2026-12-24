@@ -239,7 +239,7 @@ public class KiteFFmpegSource internal constructor(
         // The async runtime of the web worker has one lane, which a second reader would hold up.
         if (source.blocking == null || listedThumbnails != null || streamRuns != null) return
         val stream = source.streams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
-        filmThumbnails = FilmThumbnails.of(media, stream, source.isSeekable && source.durationMicros != null)
+        filmThumbnails = FilmThumbnails.of(media, stream, seekable && source.durationMicros != null)
     }
 
     /** The item's address, which a stalled read names (#863). */
@@ -385,6 +385,8 @@ public class KiteFFmpegSource internal constructor(
      * event keeps every segment, so its length is what its newest playlist lists (#1453).
      */
     override val duration: Pts? get() {
+        // A photo stays for as long as the player shows it, and `image2` states 0.04 s for one (#1796).
+        if (isPicture) return null
         // A live stream run has no length, even when its playlist ended (#706).
         if (streamRuns?.live == true) return null
         val atOpen = openDuration ?: return null
@@ -410,8 +412,21 @@ public class KiteFFmpegSource internal constructor(
      * An HLS stream can seek when its playlist has a duration, which FFmpeg sets for a finished
      * playlist and an event playlist, the two it can seek in. The playlist's own bytes say nothing,
      * because a server may answer a playlist without byte ranges.
+     *
+     * A video stream with no container has no times to seek by, and FFmpeg refuses there only after it
+     * has read the file to its end. A file that refused one seek is not asked again (#1796).
      */
-    override val seekable: Boolean = if (source.formatName == "hls") duration != null else source.isSeekable && streamRuns?.live != true
+    override val seekable: Boolean get() = opensSeekable && !filmOfPictures && !seekRefused
+
+    private val opensSeekable: Boolean = when {
+        source.formatName == "hls" -> duration != null
+        source.formatName in RAW_VIDEO_FORMATS -> false
+        else -> source.isSeekable && streamRuns?.live != true
+    }
+
+    /** True once FFmpeg refused a seek (#1796). Written by the demux lane, read from any thread. */
+    @Volatile
+    private var seekRefused = false
 
     /**
      * The container's tags as they stand, which a packet that brings new ones replaces (#423): a
@@ -871,7 +886,10 @@ public class KiteFFmpegSource internal constructor(
             reader.seek(targetMicros, SeekDirection.Backward)
         } catch (failure: FFmpegException) {
             val ids = if (hasKeys) MissingKeys.since(mark) else emptySet()
-            throw if (ids.isEmpty()) failure else missingKey(ids)
+            if (ids.isNotEmpty()) throw missingKey(ids)
+            if (!failure.refusesTheSeek) throw failure
+            seekRefused = true
+            throw UnsupportedOperationException("the file refused the seek: ${failure.message}", failure)
         }
     }
 
@@ -1386,6 +1404,19 @@ internal fun io.github.yuroyami.kiteffmpeg.HdrMetadata.toPlayerHdr(): HdrStaticM
 private val SourceInput.isPictureFile: Boolean
     get() = formatName.endsWith("_pipe") ||
         formatName == "image2" && (durationMicros ?: 0L) <= ONE_PICTURE_MICROS
+
+/**
+ * Whether FFmpeg says that this file cannot seek there, with nothing broken (#1796). KiteFFmpeg 0.8.0
+ * passes on what the format's reader answers, which is a bare -1 or an invalid argument.
+ */
+private val FFmpegException.refusesTheSeek: Boolean
+    get() = error is FFmpegError.PermissionDenied && error.code == -1 || error is FFmpegError.InvalidArgument
+
+/** FFmpeg's readers of a video stream with no container, by the names of its `FF_DEF_RAWVIDEO_DEMUXER` list. */
+private val RAW_VIDEO_FORMATS = setOf(
+    "h264", "hevc", "vvc", "h261", "h263", "m4v", "mpegvideo", "mjpeg", "vc1", "dirac", "dnxhd",
+    "cavsvideo", "avs2", "avs3", "mjpeg_2000",
+)
 
 /** How much later than a target the first picture stands before a seek goes by the sound (#1830). */
 private const val LATE_PICTURE_US = 100_000L

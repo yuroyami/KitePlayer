@@ -16045,7 +16045,15 @@ internal class PlaybackCore(
         val origin = currentPosition()
         val returning = session.owedSeek?.returning == true
         val back = SeekTarget.Absolute(origin, itemUs = session.timeline?.let { origin.micros - session.originUs })
-        val (target, targetRun) = seekTargetOf(session, request, origin)
+        if (picksPlaceOfPicture(session, request)) {
+            seekInPicture(session, request, origin)
+            return
+        }
+        val runBefore = session.run
+        val (asked, targetRun) = seekTargetOf(session, request, origin)
+        // Where this seek goes: [asked], and [origin] again once the media refused that (#1796).
+        var target = asked
+        var refusal: Throwable? = null
         // A live stream reaches a moment of its window by opening again there (#677).
         if (session.timeline == null && liveWindowOf(session.source) != null) {
             reopenInLiveWindow(session, target.micros)
@@ -16057,17 +16065,17 @@ internal class PlaybackCore(
             reopenOnRun(targetRun, target.micros - timeline.runs[targetRun].originUs, request.mode, request.landing)
             return
         }
-        val landsBefore = request.landing == SeekLanding.Before
+        var landsBefore = request.landing == SeekLanding.Before
         // Only a plain keyframe seek takes the choice (#496). The precise modes decode forward from
         // the keyframe before the target, and a backward landing needs the frame before the one on
         // screen, so both keep the keyframe before.
-        val keyframe = when {
+        var keyframe = when {
             request.mode != SeekMode.Keyframe || landsBefore -> KeyframeChoice.Before
             request.keyframe == KeyframeChoice.InSeekDirection -> directionOfSeek(target.micros, origin.micros)
             else -> request.keyframe
         }
         // A keyframe after the target or nearest to it is a picture on purpose, so no sound stands for it.
-        val soundTarget = target.takeIf { keyframe == KeyframeChoice.Before }
+        var soundTarget = target.takeIf { keyframe == KeyframeChoice.Before }
         // 1
         val previousEpoch = requestedEpoch
         requestedEpoch = requestedEpoch.next()
@@ -16136,8 +16144,11 @@ internal class PlaybackCore(
         // picture a seek-bar drag wants, and the second is an ordinary precise landing on the
         // exact frame. Every other mode has exactly one phase.
         var refining = false
+        // True once the media refused the way back too, so playback goes on from where the reads stand.
+        var staysPut = false
         while (true) {
             val phaseMode = when {
+                refusal != null -> if (staysPut) SeekMode.Keyframe else SeekMode.Precise
                 request.mode != SeekMode.KeyframeThenRefine -> request.mode
                 refining -> SeekMode.Precise
                 else -> SeekMode.Keyframe
@@ -16158,7 +16169,7 @@ internal class PlaybackCore(
             // newer seek. A source that was cut is not a broken one: it reads again after its next
             // seek (#1152).
             val seek = boundedSourceCall(session.source, preemptible = true, supersedable = true) {
-                session.source.seekToKeyframe(aim, keyframe)
+                if (!staysPut) session.source.seekToKeyframe(aim, keyframe)
             }
             if (seek.end == SourceCallEnd.Stopped || seek.end == SourceCallEnd.Cut) {
                 val ahead = SeekTarget.Absolute(
@@ -16168,6 +16179,29 @@ internal class PlaybackCore(
                 if (seekGaveWay(session, seek.end, ahead, back, epoch, returning)) return
             }
             val seekOutcome = seek.outcome
+            val refused = seekOutcome.exceptionOrNull() as? UnsupportedOperationException
+            if (refused != null) {
+                if (session.isPictureFile) {
+                    // Nothing more can be read of it, and its picture is on the screen (#1796).
+                    session.video?.moveClock(target)
+                    releaseWorkers(session, epoch)
+                    keepPicture(session, request, target)
+                    return
+                }
+                if (refusal == null) {
+                    refusal = refused
+                    target = origin
+                    soundTarget = target
+                    keyframe = KeyframeChoice.Before
+                    landsBefore = false
+                    refining = false
+                    attempt = 0
+                    if (session.run != runBefore) moveToRun(session, runBefore)
+                } else {
+                    staysPut = true
+                }
+                continue
+            }
             seekOutcome.exceptionOrNull()?.let { failure ->
                 // The source is poisoned mid-seek; nothing on it can be trusted again. Fail the
                 // session typed instead of freezing the player, and answer every waiting caller.
@@ -16220,7 +16254,8 @@ internal class PlaybackCore(
             // Before the feeder writes a sample of the new position (#467).
             startTurn(session, soundFromUs)
             releaseWorkers(session, epoch)
-            landed = awaitLanding(session, epoch, soundTarget)
+            landed = awaitLanding(session, epoch, soundTarget.takeUnless { staysPut })
+            if (staysPut) break
 
             // A keyframe seek is documented to land at or before the target, and a container without an
             // index resolves it by byte position and can land after it. The first frame the decoder
@@ -16294,6 +16329,18 @@ internal class PlaybackCore(
         lastSeekTargetUs = target.micros
         lastSeekChoice = keyframe
         framesShownAtLastSeek = session.framesReleased(session.video)
+        refusal?.let { failure ->
+            if (landed == null && status != PlaybackStatus.Ended && !preempted() && !seekSuperseded()) {
+                // The refusal cost the reader the rest of the file, so nothing is left to play.
+                val reason = "the container seek did not complete: ${failure.message}"
+                teardownSession()
+                fail(PlaybackError.SourceUnavailable(media?.uri ?: "", failure, reason))
+                resolveSeekReplies(SeekResult.Rejected(reason))
+                return
+            }
+            goOnAfterRefusal(session, epoch, landed, target, soundTarget.takeUnless { staysPut }, failure)
+            return
+        }
         // No landing frame is a real answer, not a formality to paper over. It is legitimate in
         // exactly two shapes: the seek ran off the end of the stream (nothing left to decode), or
         // a later request preempted this one. Anything else means the pipeline produced nothing
@@ -16358,6 +16405,82 @@ internal class PlaybackCore(
         } else if (status == PlaybackStatus.Ended && landed != null) {
             setStatus(PlaybackStatus.Buffering)
         }
+    }
+
+    /**
+     * Ends a seek that the media refused (#1796): playback goes on from [landed], and the callers hear of
+     * the refusal. An item that had ended, with nothing left after its [origin], stays ended.
+     */
+    private suspend fun goOnAfterRefusal(
+        session: OpenSession,
+        epoch: Generation,
+        landed: Pts?,
+        origin: Pts,
+        soundTarget: Pts?,
+        failure: Throwable,
+    ) {
+        val reason = failure.message ?: "the media refused the seek"
+        warn(PlaybackWarning.CommandRefused("seek", reason))
+        publishedPositionMicros.value = (landed ?: origin).micros
+        val pictureJoins = joinLatePicture(session, epoch, soundTarget)
+        if (pendingSeek == null && seekMasksHandled()) maskedSeekTargetMicros.value = NO_SEEK_MASK
+        if (landed != null && (!playRequested || session.firstVideo.of(epoch) != null && !pictureJoins)) presentFirstFrame(session)
+        val refused = UnsupportedOperationException(reason, failure)
+        pendingSeekReplies.forEach { it.completeExceptionally(refused) }
+        pendingSeekReplies.clear()
+        if (landed == null && status == PlaybackStatus.Ended) return
+        if (!playRequested) setStatus(PlaybackStatus.Paused) else if (status == PlaybackStatus.Ended) setStatus(PlaybackStatus.Buffering)
+    }
+
+    /**
+     * Whether [request] only moves the time of a picture file whose picture is on the screen (#1796).
+     * A picture that is turned on again, or that is drawn again for a new look, is read again.
+     */
+    private fun picksPlaceOfPicture(session: OpenSession, request: SeekRequest): Boolean =
+        session.isPictureFile && !request.redraw && !session.videoParked.value && !session.videoWaitingForKeyframe.value &&
+            session.framesOut(session.video) > 0
+
+    /** A seek in a picture file: the picture and its decoder stay, and the five seconds count from the target. */
+    private suspend fun seekInPicture(session: OpenSession, request: SeekRequest, origin: Pts) {
+        val target = if (request.landing == SeekLanding.Before) origin else seekTargetOf(session, request, origin).first
+        val unparked = unparkedWorkers(session, keep = true)
+        if (unparked.isEmpty()) session.video?.moveClock(target)
+        releaseWorkers(session, requestedEpoch)
+        if (unparked.isEmpty()) {
+            keepPicture(session, request, target)
+        } else {
+            val reason = "the ${unparked.joinToString()} did not park within $QUIESCE_DEADLINE; the seek was aborted"
+            warn(PlaybackWarning.CommandRefused("seek", reason))
+            resolveSeekReplies(SeekResult.Rejected(reason))
+        }
+    }
+
+    /** Puts the item at [target] with the picture that is on the screen, for a seek that reads nothing. */
+    private fun keepPicture(session: OpenSession, request: SeekRequest, target: Pts) {
+        seekPhase = SeekPhase.Idle
+        session.owedSeek = null
+        session.discardBeforeUs.value = Long.MIN_VALUE
+        session.landsBeforeTarget.value = false
+        if (request.redraw) {
+            session.video?.captureRequest?.getAndSet(null)?.completeExceptionally(
+                IllegalStateException("the picture on screen could not be read again, so there is nothing to capture"),
+            )
+            return
+        }
+        endOfStream.reset()
+        resetStillImage()
+        stillImageShownNanos = (target.micros - session.originUs).coerceAtLeast(0L) * 1_000L
+        session.pictureHoldsPosition = false
+        session.heldPositionUs = NO_POSITION
+        session.lastVideoPtsUs.value = target.micros
+        publishedPositionMicros.value = target.micros
+        // The markers and the timed events count from the target, as after any other seek.
+        markerCursorUs = NO_POSITION
+        timedCursorUs = NO_POSITION
+        if (pendingSeek == null && seekMasksHandled()) maskedSeekTargetMicros.value = NO_SEEK_MASK
+        emitEvent(PlayerEvent.SeekCompleted(requestedEpoch, itemTime(target.micros).microseconds))
+        resolveSeekReplies(SeekResult.Applied(target))
+        if (!playRequested) setStatus(PlaybackStatus.Paused) else if (status == PlaybackStatus.Ended) setStatus(PlaybackStatus.Buffering)
     }
 
     private suspend fun quiesceWorkers(session: OpenSession): Boolean = unparkedWorkers(session).isEmpty()

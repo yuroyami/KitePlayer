@@ -260,7 +260,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *         seek changed nothing: playback continues at the old position. It is thrown too when the
      *         source moved and then gave nothing at all for ten seconds; a slow source that still
      *         delivers is waited for.
-     * @throws UnsupportedOperationException when the source is not seekable and has no live window.
+     * @throws UnsupportedOperationException when the source is not seekable and has no live window. A
+     *         file can turn out so at its first seek: playback then goes on, from the old position
+     *         where the file still allows it, and [PlayerSnapshot.seekable] is false from then on.
      */
     @Throws(Exception::class)
     public suspend fun seek(to: Duration, mode: SeekMode = SeekMode.Precise) {

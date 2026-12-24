@@ -455,6 +455,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A film whose index is at the end of the file is no longer downloaded twice after the index is read. The
+  byte cache keeps the window that a far seek leaves, inside the same budget. The first seek in a
+  Matroska film over HTTP used to download 7 MB again (#1845).
 - Playback takes less processor time, because a worker that waits no longer starts and cancels a
   coroutine for each wait. A 360p film on the JVM takes about 140 ms a second instead of 164 (#1837).
 - A subtitle line that stays on screen keeps its picture while other lines come and go. Before, every

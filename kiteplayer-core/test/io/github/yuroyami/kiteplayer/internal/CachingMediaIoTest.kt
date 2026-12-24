@@ -99,6 +99,57 @@ class CachingMediaIoTest {
         assertEquals(readsBefore, source.reads, "a replay inside the window must reach no upstream read")
     }
 
+    private fun assertContent(from: Long, bytes: ByteArray) {
+        for (i in bytes.indices) assertEquals(contentByte(from + i), bytes[i], "byte ${from + i} is wrong")
+    }
+
+    /** An index at the end of a film is read and left again, and the film stays held (#1845). */
+    @Test
+    fun aLookAtTheEndOfTheFileKeepsWhatWasHeld() = runTest {
+        val source = MemorySource(1_000_000)
+        val cache = CachingMediaIo(source, policy())
+        readFully(cache, 8_000)
+        cache.seek(999_000)
+        assertContent(999_000, readFully(cache, 1_000))
+        val reads = source.reads
+        val seeks = source.seeks
+
+        cache.seek(100)
+        assertEquals(ByteSpan(0, 8_192), cache.window.value, "the progress reports the window being read")
+        assertContent(100, readFully(cache, 8_092))
+        assertEquals(reads, source.reads, "what was held is not asked for again")
+        assertEquals(seeks, source.seeks, "and the source has not moved")
+
+        // Past what was held, the reads go on where it ended.
+        assertContent(8_192, readFully(cache, 2_000))
+        assertEquals(seeks + 1, source.seeks)
+        assertEquals(8_192L + 2 * 1024, source.position)
+        // And the index is still there for a second look.
+        val again = source.reads
+        cache.seek(999_000)
+        assertContent(999_000, readFully(cache, 1_000))
+        assertEquals(again, source.reads)
+    }
+
+    /** The window left behind gives way to the one being read, inside one budget (#1845). */
+    @Test
+    fun theWindowLeftBehindGivesWayWithinTheBudget() = runTest {
+        val source = MemorySource(1_000_000)
+        val cache = CachingMediaIo(source, policy(chunk = 1024, back = 4096, total = 16384))
+        readFully(cache, 12 * 1024)
+        cache.seek(500_000)
+        readFully(cache, 10 * 1024)
+        // Six KiB of the first window still fit beside the ten KiB of this one: its newest ones.
+        val seeks = source.seeks
+        cache.seek(6 * 1024)
+        assertContent(6 * 1024, readFully(cache, 6 * 1024))
+        assertEquals(seeks, source.seeks)
+        // What was dropped is asked for again.
+        cache.seek(5 * 1024)
+        assertContent(5 * 1024, readFully(cache, 512))
+        assertEquals(seeks + 1, source.seeks)
+    }
+
     @Test
     fun farSeekResetsTheWindowAndSeeksUpstreamOnce() = runTest {
         val source = MemorySource(1_000_000)

@@ -239,6 +239,50 @@ class BinauralStageTest {
             assertTrue(abs(made - targetRate) <= 2, "$made frames at $targetRate Hz from one second")
         }
     }
+
+    /**
+     * The stage convolves in blocks of frames and four taps at a time (#1509). What it makes is the sum
+     * of the plain loop, one frame and one tap after another, whatever the length of each buffer and
+     * for a response whose length is no multiple of four.
+     */
+    @Test
+    fun theBlocksMakeTheSoundOfThePlainConvolution() {
+        // A JVM or native Float sum rounds to 32 bits at each step, so equal order gives equal bits.
+        // Kotlin/JS carries 64 bits until a sum is stored, so there the two differ by that rounding.
+        val rounds = (0.1f + 0.2f).toDouble() == 0.30000001192092896
+        val tolerance = if (rounds) 0f else 1e-5f
+        for (rate in listOf(48_000, 44_100, 32_000)) {
+            val source = AudioFormat(rate, 6, SampleFormat.F32, channelLayoutMask = 0x3FL)
+            val stage = assertNotNull(BinauralStage.create(source, DownmixConfig()))
+            val set = BinauralStage.responsesAt(rate)
+            // The channels of 5.1 in order, and null for the low-frequency one, which is dropped.
+            val responses = listOf(30, 330, 0, null, 110, 250).map { azimuth -> azimuth?.let { set.at(it) } }
+            val random = Random(1509)
+            val lengths = listOf(1_024, 1, 7, 511, 512, 513, 1_536, 3)
+            val all = FloatArray(lengths.sum() * 6) { random.nextFloat() - 0.5f }
+            var at = 0
+            for (frames in lengths) {
+                val output = FloatArray(2 * frames)
+                stage.mix(all.copyOfRange(at * 6, (at + frames) * 6), output, frames)
+                for (frame in 0 until frames) {
+                    for (ear in 0..1) {
+                        var expected = 0f
+                        responses.forEachIndexed { channel, pair ->
+                            val response = pair?.toList()?.get(ear) ?: return@forEachIndexed
+                            var sum = 0f
+                            for (tap in response.lastIndex downTo 0) {
+                                val from = at + frame - tap
+                                sum += response[tap] * (if (from >= 0) all[from * 6 + channel] else 0f)
+                            }
+                            expected += sum
+                        }
+                        assertEquals(expected, output[2 * frame + ear], tolerance, "ear $ear of frame ${at + frame} at $rate Hz")
+                    }
+                }
+                at += frames
+            }
+        }
+    }
 }
 
 // Kotlin/JS reads a FloatArray element back as a 64-bit number, so it misses a Float literal by the float's rounding.

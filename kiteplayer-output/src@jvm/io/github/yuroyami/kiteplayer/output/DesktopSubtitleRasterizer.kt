@@ -49,6 +49,8 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
     @Volatile
     private var faces = SubtitleFaces<Font>(emptyList()) { _, _ -> null }
 
+    private val memory = CueMemory()
+
     override fun useFonts(fonts: List<SubtitleFont>) {
         faces = SubtitleFaces(fonts) { font, _ ->
             runCatching { Font.createFont(Font.TRUETYPE_FONT, font.data.inputStream()) }.getOrNull()
@@ -97,7 +99,9 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
         fontScale: Float,
         position: Float,
         picture: PictureArea?,
-    ): List<OverlayImage> = rasterizeCues(cues, viewportWidth, viewportHeight, picture) { cue, stackedBottom, budget ->
+    ): List<OverlayImage> = memory.rasterize(
+        cues, viewportWidth, viewportHeight, fontScale, position, picture, fonts = faces,
+    ) { cue, stackedBottom, budget ->
         rasterizeText(cue, viewportWidth, viewportHeight, fontScale, stackedBottom, position, budget)
     }
 

@@ -106,6 +106,35 @@ class SpectrumAnalyzerTest {
         }
     }
 
+    /** Where the caller cuts the input is not part of the music. */
+    @Test
+    fun theAnalysisDoesNotDependOnHowTheInputIsCut() {
+        val song = FloatArray(48_000 * 2) { index ->
+            val seconds = index / 2 / 48_000.0
+            (0.5 * sin(2 * PI * (220 + 40 * (index % 2)) * seconds) + if (seconds % 0.25 < 0.01) 0.4 else 0.0).toFloat()
+        }
+        fun run(lengths: List<Int>): List<List<Float>> {
+            val analyzer = SpectrumAnalyzer(sampleRate = 48_000)
+            val out = mutableListOf<List<Float>>()
+            analyzer.onAnalysis = { frame ->
+                out += frame.bands.toList() + frame.scopeLeft.toList() + frame.scopeRight.toList() + frame.chroma.toList() +
+                    listOf(frame.level, frame.width, frame.centroid, frame.flatness, frame.novelty, frame.bpm)
+            }
+            var at = 0
+            var turn = 0
+            while (at < song.size / 2) {
+                val frames = minOf(lengths[turn++ % lengths.size], song.size / 2 - at)
+                analyzer.feed(song.copyOfRange(at * 2, (at + frames) * 2), frames, 2, at * 1_000_000L / 48_000)
+                at += frames
+            }
+            return out
+        }
+        val whole = run(listOf(48_000))
+        assertEquals(100, whole.size)
+        assertEquals(whole, run(listOf(480)))
+        assertEquals(whole, run(listOf(1, 479, 481, 2_047, 2_049, 13)))
+    }
+
     @Test
     fun resettingTheAnalyzerAndTimelineKeepsFreshAnalysisPublishable() {
         val analyzer = SpectrumAnalyzer(sampleRate = rate)

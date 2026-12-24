@@ -67,16 +67,16 @@ class ProgrammePowerTest {
     @Test
     fun completeWindowAndDigitalSilenceAreDistinctFromMissingLayout() {
         val meter = ProgrammePower(format(8_000, 1))
-        repeat(3199) { meter.addChannel(0, 0f); meter.endFrame() }
+        repeat(3199) { meter.addFrame(0f) }
         assertFalse(meter.ready)
         assertNull(meter.meanSquare)
-        meter.addChannel(0, 0f); meter.endFrame()
+        meter.addFrame(0f)
         assertTrue(meter.ready)
         assertEquals(0.0, meter.meanSquare)
         assertTrue(meter.digitalSilence)
-        meter.addChannel(0, 1f); meter.endFrame()
+        meter.addFrame(1f)
         assertFalse(meter.digitalSilence)
-        repeat(3200) { meter.addChannel(0, 0f); meter.endFrame() }
+        repeat(3200) { meter.addFrame(0f) }
         assertTrue(meter.digitalSilence)
         assertTrue(checkNotNull(meter.meanSquare) >= 0.0)
         val unknown = ProgrammePower(format(8_000, 6).copy(channelLayout = ChannelLayout.Unknown))
@@ -94,6 +94,26 @@ class ProgrammePowerTest {
         assertEquals(-12.0, 10 * log10(quiet / loud), 1e-5)
     }
 
+    /** A block of any length, across the end of the ring too, reads as its frames do one at a time. */
+    @Test
+    fun aBlockReadsAsItsFramesDoOneAtATime() {
+        val surround = format(8_000, 6).copy(channelLayoutMask = 0x60fL)
+        val samples = Array(6) { channel -> FloatArray(9_000) { frame ->
+            if (frame in 2_000..5_300) 0f else sin(0.01 * (channel + 1) * frame).toFloat()
+        } }
+        val blocks = ProgrammePower(surround)
+        val frames = ProgrammePower(surround)
+        var at = 0
+        for (length in listOf(1, 511, 512, 513, 1_500, 2_200, 37, 700, 3_026)) {
+            blocks.add(samples, at, length)
+            for (frame in at until at + length) frames.addFrame(*FloatArray(6) { samples[it][frame] })
+            at += length
+            assertEquals(frames.meanSquare, blocks.meanSquare, "after $at frames")
+            assertEquals(frames.digitalSilence, blocks.digitalSilence, "after $at frames")
+        }
+        assertEquals(9_000, at)
+    }
+
     private fun format(rate: Int, channels: Int) = AudioFormat(rate, channels, SampleFormat.F32)
 
     private fun measured(format: AudioFormat, gains: FloatArray): Double {
@@ -105,8 +125,10 @@ class ProgrammePowerTest {
     private fun tone(meter: ProgrammePower, rate: Int, frequency: Int, gains: FloatArray) {
         repeat(rate * 2) { index ->
             val sample = sin(2 * PI * frequency * index / rate).toFloat()
-            for (channel in gains.indices) meter.addChannel(channel, sample * gains[channel])
-            meter.endFrame()
+            meter.addFrame(*FloatArray(gains.size) { sample * gains[it] })
         }
     }
 }
+
+/** One frame, one sample for each channel. */
+internal fun ProgrammePower.addFrame(vararg samples: Float) = add(Array(samples.size) { floatArrayOf(samples[it]) }, 0, 1)

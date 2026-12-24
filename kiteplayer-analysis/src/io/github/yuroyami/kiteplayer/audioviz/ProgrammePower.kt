@@ -19,37 +19,54 @@ internal class ProgrammePower(format: AudioFormat) {
     private var lastNonzero = Long.MIN_VALUE
     private var sum = 0.0
     private var cycleSum = 0.0
-    private var framePower = 0.0
-    private var frameNonzero = false
+    private val framePowers = DoubleArray(if (supported) BLOCK_FRAMES else 0)
     val ready: Boolean get() = supported && seen >= windowSamples
     val meanSquare: Double? get() = if (ready) (sum / windowSamples).coerceAtLeast(0.0) else null
     val digitalSilence: Boolean get() = ready && (lastNonzero == Long.MIN_VALUE || seen - lastNonzero > windowSamples)
 
-    fun addChannel(channel: Int, sample: Float) {
+    /** [count] frames of sanitised samples, one array for each channel, from [at] on in each. */
+    fun add(channels: Array<FloatArray>, at: Int, count: Int) {
         if (!supported) return
-        if (sample != 0f) frameNonzero = true
-        val weight = checkNotNull(weights)[channel]
-        if (weight == 0.0) return
-        val filtered = filters[channel].process(sample.toDouble())
-        framePower += filtered * filtered * weight
+        var from = at
+        val end = at + count
+        while (from < end) {
+            val block = minOf(BLOCK_FRAMES, end - from)
+            addBlock(channels, from, block)
+            from += block
+        }
     }
 
-    fun endFrame() {
-        if (!supported) return
-        if (frameNonzero) lastNonzero = seen
-        sum += framePower - ring[index]
-        ring[index] = framePower
-        cycleSum += framePower
-        if (++index == windowSamples) {
-            // Rebase once per rotation using work already accumulated sample by sample. This
-            // bounds subtraction drift without a periodic O(window) pause on the worker.
-            index = 0
-            sum = cycleSum
-            cycleSum = 0.0
+    private fun addBlock(channels: Array<FloatArray>, at: Int, count: Int) {
+        val powers = framePowers
+        powers.fill(0.0, 0, count)
+        var loud = -1
+        for (channel in filters.indices) {
+            val samples = channels[channel]
+            var last = count - 1
+            while (last > loud && samples[at + last] == 0f) last--
+            loud = maxOf(loud, last)
+            val weight = checkNotNull(weights)[channel]
+            if (weight != 0.0) filters[channel].addPower(samples, at, count, weight, powers)
         }
-        seen++
-        framePower = 0.0
-        frameNonzero = false
+        if (loud >= 0) lastNonzero = seen + loud
+        for (frame in 0 until count) {
+            val power = powers[frame]
+            sum += power - ring[index]
+            ring[index] = power
+            cycleSum += power
+            if (++index == windowSamples) {
+                // Rebase once per rotation using work already accumulated sample by sample. This
+                // bounds subtraction drift without a periodic O(window) pause on the worker.
+                index = 0
+                sum = cycleSum
+                cycleSum = 0.0
+            }
+        }
+        seen += count
+    }
+
+    private companion object {
+        const val BLOCK_FRAMES = 512
     }
 }
 
@@ -83,26 +100,53 @@ internal fun programmeWeights(format: AudioFormat): DoubleArray? {
 
 /** Two transposed-direct-form biquads from BS.1770's 48 kHz reference coefficients. */
 private class KWeighting(sampleRate: Int) {
-    private val shelf = Biquad(retime(
+    private val shelf = retime(
         doubleArrayOf(1.53512485958697, -2.69169618940638, 1.19839281085285),
         doubleArrayOf(1.0, -1.69065929318241, 0.73248077421585), sampleRate, false,
-    ))
-    private val highPass = Biquad(retime(
+    )
+    private val highPass = retime(
         doubleArrayOf(1.0, -2.0, 1.0),
         doubleArrayOf(1.0, -1.99004745483398, 0.99007225036621), sampleRate, true,
-    ))
+    )
 
-    fun process(sample: Double): Double = highPass.process(shelf.process(sample))
+    private var shelf1 = 0.0
+    private var shelf2 = 0.0
+    private var high1 = 0.0
+    private var high2 = 0.0
 
-    private class Biquad(private val c: DoubleArray) {
-        private var z1 = 0.0
-        private var z2 = 0.0
-        fun process(x: Double): Double {
-            val y = c[0] * x + z1
-            z1 = c[1] * x - c[3] * y + z2
-            z2 = c[2] * x - c[4] * y
-            return y
+    /**
+     * Filters [count] samples from [at] on and adds [weight] times the square of each to [powers].
+     * The state stays in locals for the whole block, so no sample waits for a field to be stored.
+     */
+    fun addPower(samples: FloatArray, at: Int, count: Int, weight: Double, powers: DoubleArray) {
+        val s0 = shelf[0]
+        val s1 = shelf[1]
+        val s2 = shelf[2]
+        val s3 = shelf[3]
+        val s4 = shelf[4]
+        val h0 = highPass[0]
+        val h1 = highPass[1]
+        val h2 = highPass[2]
+        val h3 = highPass[3]
+        val h4 = highPass[4]
+        var a1 = shelf1
+        var a2 = shelf2
+        var b1 = high1
+        var b2 = high2
+        for (frame in 0 until count) {
+            val x = samples[at + frame].toDouble()
+            val shelved = s0 * x + a1
+            a1 = s1 * x - s3 * shelved + a2
+            a2 = s2 * x - s4 * shelved
+            val y = h0 * shelved + b1
+            b1 = h1 * shelved - h3 * y + b2
+            b2 = h2 * shelved - h4 * y
+            powers[frame] += y * y * weight
         }
+        shelf1 = a1
+        shelf2 = a2
+        high1 = b1
+        high2 = b2
     }
 }
 

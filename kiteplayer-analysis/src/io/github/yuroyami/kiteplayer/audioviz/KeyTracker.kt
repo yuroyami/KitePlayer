@@ -46,7 +46,6 @@ internal class KeyTracker(private val sampleRate: Int) {
     private val lowBin = ceil(LOW_HZ / binHz).toInt().coerceAtLeast(2)
     private val highBin = floor(minOf(HIGH_HZ, 0.45 * sampleRate) / binHz).toInt().coerceAtMost(windowSize / 2 - 2)
     private val levels = DoubleArray(windowSize / 2 + 1)
-    private val neighbourhood = DoubleArray(2 * NEIGHBOUR_BINS + 1)
     private val peakHz = DoubleArray(MAX_PEAKS)
     private val peakAmplitude = DoubleArray(MAX_PEAKS)
     private val frame = DoubleArray(12)
@@ -57,13 +56,24 @@ internal class KeyTracker(private val sampleRate: Int) {
     private var tuningX = 0.0
     private var tuningY = 0.0
 
-    /** One input sample frame from the first two channels; mono passes the same value twice. */
-    fun push(left: Float, right: Float) {
-        rings[0][writeIndex] = left
-        rings[1][writeIndex] = right
-        if (++writeIndex == windowSize) writeIndex = 0
-        samplesSeen++
-        sinceAnalysis++
+    /**
+     * [count] sample frames of the first two channels, from [at] on in each array. Mono passes the
+     * same array twice.
+     */
+    fun push(left: FloatArray, right: FloatArray, at: Int, count: Int) {
+        var from = at
+        var remaining = count
+        while (remaining > 0) {
+            val run = minOf(remaining, windowSize - writeIndex)
+            left.copyInto(rings[0], writeIndex, from, from + run)
+            right.copyInto(rings[1], writeIndex, from, from + run)
+            writeIndex += run
+            if (writeIndex == windowSize) writeIndex = 0
+            from += run
+            remaining -= run
+        }
+        samplesSeen += count
+        sinceAnalysis += count
     }
 
     /**
@@ -111,7 +121,9 @@ internal class KeyTracker(private val sampleRate: Int) {
         for (bin in lowBin..highBin) {
             val level = levels[bin]
             if (!(level > levels[bin - 1] && level >= levels[bin + 1]) || level < loudest - RANGE_DB) continue
-            if (level < medianAround(bin) + PEAK_DB) continue
+            val from = maxOf(lowBin - 1, bin - NEIGHBOUR_BINS)
+            val to = minOf(highBin + 1, bin + NEIGHBOUR_BINS)
+            if (!clearsMedian(levels, from, to, level, PEAK_DB)) continue
             val before = levels[bin - 1]
             val after = levels[bin + 1]
             val curvature = before - 2 * level + after
@@ -165,15 +177,6 @@ internal class KeyTracker(private val sampleRate: Int) {
         if (largest <= 0.0) return false
         for (note in 0 until 12) frame[note] /= largest
         return true
-    }
-
-    private fun medianAround(bin: Int): Double {
-        val from = maxOf(lowBin - 1, bin - NEIGHBOUR_BINS)
-        val to = minOf(highBin + 1, bin + NEIGHBOUR_BINS)
-        val count = to - from + 1
-        for (index in 0 until count) neighbourhood[index] = levels[from + index]
-        neighbourhood.sort(0, count)
-        return neighbourhood[count / 2]
     }
 
     private fun decide(availableMicros: Long?) {
@@ -293,6 +296,17 @@ internal class KeyTracker(private val sampleRate: Int) {
             return DoubleArray(values.size) { (values[it] - mean) / norm }
         }
     }
+}
+
+/**
+ * Whether [level] is at least [margin] over the median of [levels] from index [from] to [to]. The
+ * median itself is not needed: it is low enough exactly when more than half of the levels are, which
+ * one count answers and a sort for each peak does not have to.
+ */
+internal fun clearsMedian(levels: DoubleArray, from: Int, to: Int, level: Double, margin: Double): Boolean {
+    var cleared = 0
+    for (index in from..to) if (level >= levels[index] + margin) cleared++
+    return cleared > (to - from + 1) / 2
 }
 
 /** Largest power of two no longer than 0.4 seconds, capped to the FFT's supported range. */

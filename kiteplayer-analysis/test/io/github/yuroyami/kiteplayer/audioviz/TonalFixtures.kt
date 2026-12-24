@@ -78,7 +78,7 @@ internal fun KeyTracker.run(samples: FloatArray, sampleRate: Int = 48_000, start
     val hop = sampleRate / 100
     var seen = 0L
     for (index in samples.indices) {
-        push(samples[index], samples[index])
+        push(samples, samples, index, 1)
         seen++
         if (seen % hop == 0L) {
             val available = startMicros + seen * 1_000_000L / sampleRate

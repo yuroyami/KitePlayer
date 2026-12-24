@@ -205,8 +205,8 @@ never reuse their byte arrays. Return the same `RgbaBitmap` for an image that di
 the renderers keep their upload of it.
 
 An image of one colour, such as a glyph or its outline, is best made from a `CoverageMask`: one byte
-for each pixel and the colour, which is a quarter of the bytes. The renderers for Android, Compose and
-WebGL upload the coverage as it is:
+for each pixel and the colour, which is a quarter of the bytes. The renderers for Android, Compose,
+Metal and WebGL upload the coverage as it is:
 
 ```kotlin
 RgbaBitmap(width, height, CoverageMask(bytes = coverage, color = 0xFFFFCC00.toInt()))

@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
+import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCObjectVar
@@ -734,12 +735,26 @@ fragment float4 kp_light_scale(
     return float4(rgb, 1.0);
 }
 
+/* An overlay image's premultiplied colour. A typeset image is one byte of coverage for each pixel in
+ * one colour (#1378): its texture has only a red channel, and tint is that colour, premultiplied. For
+ * an image with colours of its own, tinted is 0. */
+struct OverlayTint {
+    float4 tint;
+    float4 tinted;
+};
+
+static float4 kp_overlay_color(texture2d<float> image, float2 at, constant OverlayTint &paint) {
+    constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
+    float4 c = image.sample(s, at);
+    return paint.tinted.x > 0.5 ? paint.tint * c.r : c;
+}
+
 fragment float4 kp_overlay(
     VertexOut in [[stage_in]],
-    texture2d<float> image [[texture(0)]]
+    texture2d<float> image [[texture(0)]],
+    constant OverlayTint &paint [[buffer(1)]]
 ) {
-    constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
-    return image.sample(s, in.texcoord);
+    return kp_overlay_color(image, in.texcoord, paint);
 }
 
 /* The overlay on an extended-range target. Its bitmaps hold premultiplied sRGB and the target holds
@@ -747,10 +762,10 @@ fragment float4 kp_overlay(
  * white lands on the video's reference white. */
 fragment float4 kp_overlay_linear(
     VertexOut in [[stage_in]],
-    texture2d<float> image [[texture(0)]]
+    texture2d<float> image [[texture(0)]],
+    constant OverlayTint &paint [[buffer(1)]]
 ) {
-    constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
-    float4 c = image.sample(s, in.texcoord);
+    float4 c = kp_overlay_color(image, in.texcoord, paint);
     if (c.a <= 0.0) {
         return float4(0.0);
     }
@@ -765,10 +780,10 @@ fragment float4 kp_overlay_linear(
 fragment float4 kp_overlay_hdr(
     VertexOut in [[stage_in]],
     texture2d<float> image [[texture(0)]],
-    constant int &mode [[buffer(0)]]
+    constant int &mode [[buffer(0)]],
+    constant OverlayTint &paint [[buffer(1)]]
 ) {
-    constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
-    float4 c = image.sample(s, in.texcoord);
+    float4 c = kp_overlay_color(image, in.texcoord, paint);
     if (c.a <= 0.0) {
         return float4(0.0);
     }
@@ -1541,6 +1556,21 @@ internal fun overlayQuadUniforms(
     return floatArrayOf(ndcHalfW, ndcHalfH, 1f, 0f, 0f, 1f, centerX, centerY, 0f, 0f)
 }
 
+/**
+ * The shader's `OverlayTint` for [bitmap]: its one colour, premultiplied, and 1 for a bitmap of
+ * coverage, or zeros for one that has colours of its own (#1378).
+ */
+internal fun overlayTintUniforms(bitmap: RgbaBitmap): FloatArray {
+    val color = bitmap.coverage?.color ?: return FloatArray(8)
+    val alpha = (color ushr 24) / 255f
+    return floatArrayOf(
+        (color ushr 16 and 0xFF) / 255f * alpha,
+        (color ushr 8 and 0xFF) / 255f * alpha,
+        (color and 0xFF) / 255f * alpha,
+        alpha,
+        1f, 0f, 0f, 0f,
+    )
+}
 
 /** Bound at buffer 5 for a picture that is not an uncomposed Dolby Vision frame. */
 internal val DISABLED_DOLBY_VISION: FloatArray = FloatArray(4)

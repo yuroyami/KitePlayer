@@ -242,6 +242,7 @@ class MementoTest {
                 SubtitleSource("/films/a.ass"),
             ),
             thumbnails = ThumbnailSource("https://host.test/a-tiles.vtt"),
+            drm = DrmConfig(mapOf("9eb4050d-e44b-4802-932e-27d75083e266" to "166634c675823c235a4a9446fad52e4d")),
         )
         // A clip with no end runs to the end of the file, and must not come back with one.
         val toTheEnd = MediaItem("album.flac", clip = MediaClip(start = 61.seconds))
@@ -256,14 +257,32 @@ class MementoTest {
             uri = "https://user:secret@host.test/a.mkv?token=abc#t=10",
             headers = mapOf("Authorization" to "Bearer x"),
             externalAudio = listOf(AudioSource("https://host.test/dub.m4a?sig=1")),
+            drm = DrmConfig(mapOf("9eb4050de44b4802932e27d75083e266" to "166634c675823c235a4a9446fad52e4d")),
         )
         val text = memento().copy(queue = listOf(item)).asProperties(includeSecrets = false)
         assertEquals("https://host.test/a.mkv", text["queue.0.uri"])
         assertEquals("https://host.test/dub.m4a", text["queue.0.externalAudio.0.uri"])
         assertTrue(text.keys.none { "header" in it }, "a header was kept: ${text.keys}")
+        assertTrue(text.keys.none { "drm" in it }, "a key was kept: ${text.keys}")
+        assertTrue(text.values.none { "166634c6" in it }, "a key was kept: $text")
         assertTrue(text.values.none { "secret" in it || "token" in it || "Bearer" in it }, "a secret was kept: $text")
         assertEquals("https://user:secret@host.test/a.mkv?token=abc#t=10", memento().copy(queue = listOf(item)).asProperties()["queue.0.uri"])
         assertEquals("/music/a.flac", withoutSecrets("/music/a.flac"))
+    }
+
+    /** A header can be named like the place of a key, and an asset of an interstitial has keys of its own. */
+    @Test
+    fun theTextFormKeepsEachKeyWithItsOwnItem() {
+        val film = DrmConfig(mapOf("9eb4050de44b4802932e27d75083e266" to "166634c675823c235a4a9446fad52e4d"))
+        val advert = DrmConfig(mapOf("00000000000000000000000000000001" to "00000000000000000000000000000002"))
+        val item = MediaItem(
+            "film.mp4",
+            headers = mapOf("x.drm.key.y" to "z"),
+            interstitials = listOf(Interstitial(3.seconds, listOf(MediaItem("advert.mp4", drm = advert)))),
+            drm = film,
+        )
+        val memento = memento().copy(queue = listOf(item, MediaItem("clear.mp4")))
+        assertEquals(memento, PlayerMemento.fromProperties(memento.asProperties()))
     }
 
     @Test

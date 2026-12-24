@@ -162,6 +162,7 @@ internal fun media3ExceptionOf(error: PlaybackError): PlaybackException = Playba
         is PlaybackError.SourceStalled -> PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
         is PlaybackError.NotDownloaded -> PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
         is PlaybackError.DrmUnsupported -> PlaybackException.ERROR_CODE_DRM_SCHEME_UNSUPPORTED
+        is PlaybackError.DrmKeyMissing -> PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED
         is PlaybackError.NotMedia -> PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
         is PlaybackError.NoPlayableStream -> PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
         is PlaybackError.AudioDeviceUnavailable -> PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED

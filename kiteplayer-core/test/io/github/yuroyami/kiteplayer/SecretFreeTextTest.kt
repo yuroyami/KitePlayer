@@ -29,6 +29,17 @@ class SecretFreeTextTest {
     }
 
     @Test
+    fun aPrintedItemSaysOnlyThatItHasKeys() {
+        val id = "9eb4050de44b4802932e27d75083e266"
+        val key = "166634c675823c235a4a9446fad52e4d"
+        val drm = DrmConfig(mapOf(id to key))
+        val item = MediaItem("film.mp4", drm = drm).toString()
+        assertEquals("MediaItem(film.mp4, drm)", item)
+        assertEquals("DrmConfig(keys=1)", drm.toString())
+        assertFalse("drm" in MediaItem("film.mp4").toString())
+    }
+
+    @Test
     fun anErrorQuotesOnlyTheFileName() {
         val errors = listOf(
             PlaybackError.SourceUnavailable(signed, cause = null, detail = "HTTP 403 for $signed"),
@@ -36,6 +47,8 @@ class SecretFreeTextTest {
             PlaybackError.NotMedia(signed),
             PlaybackError.SchemeUnsupported(signed, "https", "for $signed"),
             PlaybackError.DrmUnsupported(signed, "Widevine"),
+            PlaybackError.DrmKeyMissing(signed, "9eb4050de44b4802932e27d75083e266"),
+            PlaybackError.DrmKeyMissing(signed, null),
             PlaybackError.StoreFailed(signed, null, "no space for $signed"),
             PlaybackError.NotDownloaded(signed, "https://storage.example/lessons/seg-3.ts?X-Goog-Signature=SECRET"),
         )

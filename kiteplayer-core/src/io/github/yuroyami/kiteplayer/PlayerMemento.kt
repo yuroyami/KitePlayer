@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.microseconds
  * address, title and language of each [MediaItem.externalAudio] input, but not its [AudioSource.io],
  * the address of each [MediaItem.linkedFiles] file, but not its [LinkedFile.io], each value of the
  * [MediaItem.externalSubtitles] but the [SubtitleSource.io], and the address of the
- * [MediaItem.thumbnails], but not the [ThumbnailSource.io].
+ * [MediaItem.thumbnails], but not the [ThumbnailSource.io]. The keys of [MediaItem.drm] travel too.
  *
  * These settings of the player stay behind, and the application sets them again:
  * [KitePlayer.setMarkers], [KitePlayer.setExternalClock], [KitePlayer.setKeyframeChoice],
@@ -162,6 +162,7 @@ public class PlayerMemento(
      * `queue.N.growth` (microseconds) for a file still being written,
      * `queue.N.title`, `queue.N.artist`, `queue.N.album`, `queue.N.audioContent` when it is not
      * automatic, `queue.N.replayGainDb` when the item has one, `queue.N.header.<name>`,
+     * `queue.N.drm.key.<key id>` for each key of [DrmConfig.keys],
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
      * `queue.N.externalAudio.M.uri`, `.title` and `.language`, for each external subtitle
      * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding` and `.selectImmediately`,
@@ -175,11 +176,11 @@ public class PlayerMemento(
      * that was selected its `.place`, `.title` and `.channels`, as `audioTrack.place`.
      *
      * The text carries credentials by default (#915): each address whole, its query string and any
-     * login in it included, and each request header's value, an `Authorization` header among them,
-     * because [fromProperties] needs them to play the queue again. Store it as you would store a
-     * password. With `asProperties(includeSecrets = false)` the addresses lose their query strings and
-     * logins and the headers are left out, so the text can be kept or backed up as it is, and the
-     * app supplies them again on restore.
+     * login in it included, each request header's value, an `Authorization` header among them, and
+     * each key of [DrmConfig.keys], because [fromProperties] needs them to play the queue again.
+     * Store it as you would store a password. With `asProperties(includeSecrets = false)` the
+     * addresses lose their query strings and logins, and the headers and the keys are left out, so
+     * the text can be kept or backed up as it is. The app supplies them again on restore.
      */
     public fun asProperties(): Map<String, String> = asProperties(includeSecrets = true)
 
@@ -297,26 +298,33 @@ public class PlayerMemento(
             // or the edition it plays, version 11 nothing about the view into a 360 degree
             // video, version 12 nothing about a growing item, the flash guard or the A-B loop,
             // and version 13 nothing about an item's subtitle and thumbnail files, its interstitials,
-            // the pictures made from its video or the 3D mode.
+            // the pictures made from its video, the keys of a protected item or the 3D mode.
             // Each reads back with the defaults for those, which is what a player that had never
             // been told about them would have had anyway.
             require(version != null && version in 1..FORMAT_VERSION) {
                 "unsupported memento format version $version; this build reads 1 to $FORMAT_VERSION"
             }
             fun need(key: String): String = requireNotNull(properties[key]) { "memento is missing $key" }
-            // The headers and the open options of every item, from one walk through the keys: a walk
+            // The headers, open options and DRM keys of every item, from one walk through the keys: a walk
             // for each item took seconds for a queue of thousands (#1205). Each map is kept under what
             // its keys start with, `queue.0.` or `queue.0.interstitial.0.asset.0.`.
             val headers = HashMap<String, MutableMap<String, String>>()
             val options = HashMap<String, MutableMap<String, String>>()
+            val drmKeys = HashMap<String, MutableMap<String, String>>()
             for ((key, value) in properties) {
                 if (!key.startsWith(QUEUE_PREFIX)) continue
                 val header = key.indexOf(".header.").let { if (it < 0) Int.MAX_VALUE else it }
                 val option = key.indexOf(".option.").let { if (it < 0) Int.MAX_VALUE else it }
-                val dot = minOf(header, option)
+                val drmKey = key.indexOf(".drm.key.").let { if (it < 0) Int.MAX_VALUE else it }
+                // The first marker counts, because the name of a header can hold the text of another.
+                val dot = minOf(header, option, drmKey)
                 if (dot == Int.MAX_VALUE) continue
-                val into = if (header < option) headers else options
-                into.getOrPut(key.substring(0, dot + 1)) { LinkedHashMap() }[key.substring(dot + 1 + "header.".length)] = value
+                val (into, marker) = when (dot) {
+                    header -> headers to "header."
+                    option -> options to "option."
+                    else -> drmKeys to "drm.key."
+                }
+                into.getOrPut(key.substring(0, dot + 1)) { LinkedHashMap() }[key.substring(dot + 1 + marker.length)] = value
             }
 
             fun itemAt(at: String): MediaItem = MediaItem(
@@ -386,6 +394,7 @@ public class PlayerMemento(
                     .toList(),
                 thumbnailsFromVideo = properties["${at}thumbnailsFromVideo"]?.toBooleanStrict(),
                 replayGainDb = properties["${at}replayGainDb"]?.toFloat(),
+                drm = drmKeys[at]?.let { DrmConfig(keys = it) },
             )
 
             val size = need("queue.size").toInt()
@@ -890,6 +899,7 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
     if (item.audioContent != AudioContent.Automatic) put("${at}audioContent", item.audioContent.name)
     if (item.runsIntoNext) put("${at}runsIntoNext", "true")
     if (includeSecrets) item.headers.forEach { (name, value) -> put("${at}header.$name", value) }
+    if (includeSecrets) item.drm?.keys?.forEach { (id, key) -> put("${at}drm.key.$id", key) }
     item.openOptions.forEach { (key, value) -> put("${at}option.$key", value) }
     putDemux("${at}demux.", item.demux)
     item.externalAudio.forEachIndexed { m, audio ->

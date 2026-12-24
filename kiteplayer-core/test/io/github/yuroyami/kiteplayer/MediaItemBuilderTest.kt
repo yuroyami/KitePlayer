@@ -24,6 +24,7 @@ class MediaItemBuilderTest {
         val io = MediaIo.ofBytes(byteArrayOf(1))
         val english = SubtitleSource("/sdcard/en.srt", language = "en")
         val french = SubtitleSource("/sdcard/fr.srt", title = "French", selectImmediately = true)
+        val drm = DrmConfig(mapOf("9eb4050de44b4802932e27d75083e266" to "166634c675823c235a4a9446fad52e4d"))
         val built = mediaItem("https://cdn.example/movie.mkv") {
             header("Authorization", "Bearer token")
             headers("X-Session" to "42", "User-Agent" to "kite")
@@ -41,6 +42,7 @@ class MediaItemBuilderTest {
             generateTimestamps()
             lowLatency()
             skipInitialBytes(512)
+            drm(drm)
         }
         val byHand = MediaItem(
             uri = "https://cdn.example/movie.mkv",
@@ -60,6 +62,7 @@ class MediaItemBuilderTest {
                 lowLatency = true,
                 skipInitialBytes = 512,
             ),
+            drm = drm,
         )
         assertEquals(byHand, built)
         assertTrue("audioFilter=volume=0.5" in built.toString(), "a printed item names its audio filter: $built")

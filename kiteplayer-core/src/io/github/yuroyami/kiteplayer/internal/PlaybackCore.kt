@@ -13110,7 +13110,7 @@ internal class PlaybackCore(
     /** True for an error of a stream run's own content, after which a later run may still play (#706). */
     private fun PlaybackError.leavesStreamRunOut(): Boolean =
         this is PlaybackError.NoPlayableStream || this is PlaybackError.DecoderFailed || this is PlaybackError.NotMedia ||
-            this is PlaybackError.DrmUnsupported || this is PlaybackError.SchemeUnsupported
+            this is PlaybackError.DrmUnsupported || this is PlaybackError.DrmKeyMissing || this is PlaybackError.SchemeUnsupported
 
     /**
      * Opens the next run of the ordered edition [active] plays as a pass of the item, once the run

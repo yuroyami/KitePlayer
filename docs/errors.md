@@ -55,6 +55,7 @@ with another one.
 | `NotMedia` | The bytes arrived and are not media. It is often a web page in place of the file, such as a login page. | This is not a video or a sound file. | No, unless the server sent the wrong thing. |
 | `NoPlayableStream` | The file is media and holds no track that this build can play. `streams` lists what it holds. | This format does not play here. | No. |
 | `DrmUnsupported` | The media is protected. `system` names the protection when the media says it. | Protected films do not play here, or hand the item to a platform player. | No. |
+| `DrmKeyMissing` | The media is protected, and `MediaItem.drm` holds no key for it. `keyId` names the missing key when it is known. | This film cannot be unlocked here. | Yes, after the app sets the key. |
 | `NotDownloaded` | The player is offline and a part of the item is not in the download store. | Download the film first, or go online. | Yes, after the download or with the network on. |
 | `DecoderFailed` | A decoder opened and then failed. `codec` names it. | The film could not be played further. | Sometimes. Opening again builds a new decoder. |
 | `AudioDeviceUnavailable` | The audio device that the player was bound to is gone or cannot be opened. | The chosen speaker is not available. Offer the other devices. | Yes, with another device or with none chosen. |

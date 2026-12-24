@@ -72,6 +72,7 @@ class WorkerProtocolTest {
         thumbnails = ThumbnailSource("https://example.com/thumbs.vtt"),
         runsIntoNext = true,
         replayGainDb = -7.5f,
+        drm = DrmConfig(mapOf("9eb4050d-e44b-4802-932e-27d75083e266" to "166634c675823c235a4a9446fad52e4d")),
         externalAudio = listOf(
             AudioSource("https://example.com/dub.m4a", title = "Dub", language = "fr"),
             AudioSource("https://example.com/commentary.opus"),
@@ -301,6 +302,8 @@ class WorkerProtocolTest {
         PlaybackError.NotMedia("https://example.com/x", "no stream"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8", "Widevine"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8"),
+        PlaybackError.DrmKeyMissing("https://example.com/film.mp4", "9eb4050de44b4802932e27d75083e266"),
+        PlaybackError.DrmKeyMissing("https://example.com/film.mp4", null),
         PlaybackError.StoreFailed("https://example.com/lesson.m3u8", null, "No space left on device"),
         PlaybackError.NotDownloaded("https://example.com/lesson.m3u8", "https://example.com/seg-3.ts"),
         PlaybackError.NoPlayableStream(tracks.all),
@@ -711,7 +714,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Failed(error))
             assertEquals(message, message.roundTrip(), "the error $error changed on the way")
         }
-        assertEquals(14, errors.map { it::class }.distinct().size, "every kind of error is here")
+        assertEquals(15, errors.map { it::class }.distinct().size, "every kind of error is here")
     }
 
     @Test

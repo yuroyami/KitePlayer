@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 18
+internal const val WORKER_PROTOCOL: Int = 19
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -637,6 +637,7 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     item.thumbnails?.let { put("thumbnails", it.uri) }
     if (item.runsIntoNext) put("runsIntoNext", true)
     item.replayGainDb?.let { put("replayGainDb", it) }
+    item.drm?.let { drm -> put("drm", record { put("keys", drm.keys.toJsObject()) }) }
     put("audio", item.externalAudio.encodeEach(::encodeAudio))
     put("linked", item.linkedFiles.encodeEach { file -> record { put("uri", file.uri) } })
     put("interstitials", item.interstitials.encodeEach(::encodeBreak))
@@ -1382,6 +1383,11 @@ private fun encodeError(error: PlaybackError): JsAny = record {
             put("uri", error.uri)
             put("system", error.system)
         }
+        is PlaybackError.DrmKeyMissing -> {
+            kind("DrmKeyMissing")
+            put("uri", error.uri)
+            put("keyId", error.keyId)
+        }
         is PlaybackError.StoreFailed -> {
             kind("StoreFailed")
             put("uri", error.uri)
@@ -1953,6 +1959,7 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     thumbnails = o.str("thumbnails")?.let { ThumbnailSource(it) },
     runsIntoNext = o.flag("runsIntoNext"),
     replayGainDb = o.float("replayGainDb"),
+    drm = o.child("drm")?.let { DrmConfig(keys = it.map("keys")) },
     externalAudio = o.list("audio", ::decodeAudio).orEmpty(),
     linkedFiles = o.list("linked") { LinkedFile(it.str("uri") ?: missing("uri")) }.orEmpty(),
     interstitials = o.list("interstitials", ::decodeBreak).orEmpty(),
@@ -2595,6 +2602,7 @@ private fun decodeError(o: JsAny): PlaybackError? = when (o.str("t")) {
     "SourceStalled" -> PlaybackError.SourceStalled(o.str("uri") ?: missing("uri"), o.micros("stalledFor") ?: missing("stalledFor"))
     "NotMedia" -> PlaybackError.NotMedia(o.str("uri") ?: missing("uri"), o.str("detail"))
     "DrmUnsupported" -> PlaybackError.DrmUnsupported(o.str("uri") ?: missing("uri"), o.str("system"))
+    "DrmKeyMissing" -> PlaybackError.DrmKeyMissing(o.str("uri") ?: missing("uri"), o.str("keyId"))
     "StoreFailed" -> PlaybackError.StoreFailed(o.str("uri") ?: missing("uri"), null, o.str("detail"))
     "NotDownloaded" -> PlaybackError.NotDownloaded(o.str("uri") ?: missing("uri"), o.str("resource") ?: missing("resource"))
     "NoPlayableStream" -> PlaybackError.NoPlayableStream(o.list("streams", ::decodeTrack).orEmpty())

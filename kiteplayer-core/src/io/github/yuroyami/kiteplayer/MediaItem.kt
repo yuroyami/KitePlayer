@@ -229,10 +229,15 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * gain whose peak is not known, it can turn the sound down and not up past the file's own level.
      */
     public val replayGainDb: Float? = null,
+    /**
+     * What the app knows about the protection of this item, such as the keys of a file under Common
+     * Encryption, or null, the default, for an item that needs none. See [DrmConfig].
+     */
+    public val drm: DrmConfig? = null,
 ) {
     public companion object {}
 
-    /** The constructor from before [interstitials], [thumbnailsFromVideo] and [replayGainDb], kept for compiled callers. */
+    /** The constructor from before [interstitials] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -281,6 +286,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         interstitials = emptyList(),
         thumbnailsFromVideo = null,
         replayGainDb = null,
+        drm = null,
     )
 
     init {
@@ -337,6 +343,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (interstitials.isNotEmpty()) append(", interstitials=").append(interstitials.size)
         if (thumbnailsFromVideo != null) append(", thumbnailsFromVideo=").append(thumbnailsFromVideo)
         if (replayGainDb != null) append(", replayGainDb=").append(replayGainDb)
+        if (drm != null) append(", drm")
         append(")")
     }
 
@@ -369,7 +376,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             linkedFiles == other.linkedFiles &&
             interstitials == other.interstitials &&
             thumbnailsFromVideo == other.thumbnailsFromVideo &&
-            replayGainDb == other.replayGainDb
+            replayGainDb == other.replayGainDb &&
+            drm == other.drm
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -397,6 +405,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + interstitials.hashCode()
         result = 31 * result + thumbnailsFromVideo.hashCode()
         result = 31 * result + replayGainDb.hashCode()
+        result = 31 * result + drm.hashCode()
         return result
     }
 
@@ -427,6 +436,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         interstitials: List<Interstitial> = this.interstitials,
         thumbnailsFromVideo: Boolean? = this.thumbnailsFromVideo,
         replayGainDb: Float? = this.replayGainDb,
+        drm: DrmConfig? = this.drm,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -451,9 +461,10 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         interstitials = interstitials,
         thumbnailsFromVideo = thumbnailsFromVideo,
         replayGainDb = replayGainDb,
+        drm = drm,
     )
 
-    /** The copy from before [interstitials], [thumbnailsFromVideo] and [replayGainDb], kept for compiled callers. */
+    /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -502,6 +513,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         interstitials = interstitials,
         thumbnailsFromVideo = thumbnailsFromVideo,
         replayGainDb = replayGainDb,
+        drm = drm,
     )
 }
 

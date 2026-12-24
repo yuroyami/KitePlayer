@@ -75,6 +75,16 @@ public sealed class PlaybackError {
     }
 
     /**
+     * The media is protected, and the keys of [MediaItem.drm] do not hold one that it needs. [keyId]
+     * names that key as 32 lower-case hexadecimal digits, or is null when it is not known.
+     */
+    public data class DrmKeyMissing(val uri: String, val keyId: String?) : PlaybackError() {
+        override val message: String
+            get() = "${redactUri(uri)} is protected, and no key was given for " +
+                (keyId?.let { "the key id $it" } ?: "a key id it needs")
+    }
+
+    /**
      * The player is offline ([NetworkConfig.offline]) and [resource], a playlist, a manifest, a
      * segment or a key that [uri] needs, is not in [NetworkConfig.downloadStore] (#680). No request
      * was made. Download the item with `KiteDownloads.download`, or play it with the network on.

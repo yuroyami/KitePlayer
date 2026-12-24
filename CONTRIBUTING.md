@@ -70,7 +70,7 @@ classes:
   `MediaInspection`, `InspectedRun`, `VideoProjection`, `Stereo3dLayout`, `AudioOutputDevice`, `SourceRefusal`, `ThumbnailSet`,
   `LoudnessResult`, `MediaSessionState`, `PlayerControlsSnapshot`, `PlayerControlsOption`,
   `DownloadProgress` and `LibraryRequest`.
-- What a caller passes in: `MediaItem`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
+- What a caller passes in: `MediaItem`, `DrmConfig`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
   `ThumbnailSource`, `FileGrowth`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
   `EqualizerSettings`, `AudioSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
   `NetworkConfig`, `NetworkRecovery`, `ExternalClockPolicy`, `DemuxPolicy`, `VariantFit`,

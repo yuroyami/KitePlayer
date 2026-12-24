@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.media3
 
 import android.os.Looper
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import io.github.yuroyami.kiteplayer.LoopMode
@@ -223,6 +224,12 @@ class Media3PlayerTest {
         assertTrue(player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
         door.state.value = door.state.value.copy(seekable = false)
         until("the change") { !player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) }
+    }
+
+    @Test
+    fun aMissingKeyIsAMissingLicence() {
+        val error = media3ExceptionOf(PlaybackError.DrmKeyMissing("film.mp4", "9eb4050de44b4802932e27d75083e266"))
+        assertEquals(PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED, error.errorCode)
     }
 
     @Test

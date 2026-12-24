@@ -43,6 +43,7 @@ io.github.yuroyami.kiteplayer.ProbeDepth.Custom
 io.github.yuroyami.kiteplayer.PlaybackError.AudioDeviceUnavailable
 io.github.yuroyami.kiteplayer.PlaybackError.ConfigurationInvalid
 io.github.yuroyami.kiteplayer.PlaybackError.DecoderFailed
+io.github.yuroyami.kiteplayer.PlaybackError.DrmKeyMissing
 io.github.yuroyami.kiteplayer.PlaybackError.DrmUnsupported
 io.github.yuroyami.kiteplayer.PlaybackError.Internal
 io.github.yuroyami.kiteplayer.PlaybackError.NoPlayableStream

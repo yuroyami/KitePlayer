@@ -43,6 +43,7 @@ class ThrowsDeclarationTest {
         EqualizerSettings::class.java, SubtitleConfig::class.java, MediaItem::class.java,
         MediaClip::class.java, FileGrowth::class.java, SubtitleSource::class.java,
         VideoAdjustments::class.java, RenderQuality::class.java, VideoTransform::class.java, SphericalView::class.java,
+        DrmConfig::class.java,
     )
 
     @Test

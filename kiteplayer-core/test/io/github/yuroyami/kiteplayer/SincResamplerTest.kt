@@ -352,4 +352,20 @@ class SincResamplerTest {
         val total = produced + resampler.flush(tail)
         assertTrue(abs(total - 44_100) <= 1, "$total frames came out of one second")
     }
+
+    /**
+     * Two rates with nothing in common meet in as many positions as the target rate has frames, so
+     * their weights are still interpolated between two rows (#1510). Every ordinary pair has a row of
+     * its own for each position, and no other test takes this way.
+     */
+    @Test
+    fun ratesWithNothingInCommonCarryOnlyTheFiltersOwnNoise() {
+        for ((from, to) in listOf(47_999 to 48_000, 48_000 to 47_999, 192_000 to 47_999)) {
+            val resampler = resampler(from, to)
+            val output = FloatArray(resampler.outputCapacity(2 * from))
+            val produced = resampler.process(tone(2 * from, from, hz = 10_000.0), 2 * from, output)
+            val below = noiseBelowTone(output, produced, to, 10_000.0)
+            assertTrue(below >= 85.0, "from $from to $to the noise sits only $below dB under a 10 kHz tone")
+        }
+    }
 }

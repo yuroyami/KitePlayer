@@ -455,6 +455,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Playing 44.1 kHz music on a 48 kHz device, and every other change of sample rate, takes about a third
+  of the processor time (#1510).
 - `AudioConfig.binauralDownmix` takes about a fifth of the processor time, with the same sound bit for
   bit. A 5.1 film took 8 percent of a desktop core and now takes 1.5 (#1509).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through

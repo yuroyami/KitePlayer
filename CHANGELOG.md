@@ -455,6 +455,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Playback takes less processor time, because a worker that waits no longer starts and cancels a
+  coroutine for each wait. A 360p film on the JVM takes about 140 ms a second instead of 164 (#1837).
 - A subtitle line that stays on screen keeps its picture while other lines come and go. Before, every
   line on screen was drawn again for each change. A film with 70,000 short lines takes about 530 ms of
   processor time a second on the JVM instead of 1,400, and all of its changes now reach the screen, where

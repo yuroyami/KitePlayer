@@ -65,7 +65,6 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
@@ -371,7 +370,7 @@ internal class SessionWorkers(
                         // at most a wake-up.
                         // No queue at all is a parked video-only item; the poll is the only wake-up then.
                         val drained = session.selectedQueues().firstOrNull()
-                        worker.napUntil(WORKER_POLL) { drained?.awaitDrain() ?: kotlinx.coroutines.awaitCancellation() }
+                        worker.napUntil(WORKER_POLL, drained?.drainSignal)
                         continue
                     }
                     Relief.Freed -> continue
@@ -892,7 +891,7 @@ internal class SessionWorkers(
                             session.decoderWatch.worked()
                         } else {
                             session.decoderWatch.idle(video.queuedFrames > 0 || session.videoInFlight.value > 0)
-                            worker.napUntil(handoverRetry(session)) { video.awaitDeparture() }
+                            worker.napUntil(handoverRetry(session), video.departure)
                         }
                         continue
                     }
@@ -910,14 +909,14 @@ internal class SessionWorkers(
                         session.decoderWatch.idle(video.queuedFrames > 0 || session.videoInFlight.value > 0)
                     }
                     // The last frames still leave the schedule, and each may owe its decoder a release.
-                    worker.napUntil(WORKER_POLL) { video.awaitDeparture() }
+                    worker.napUntil(WORKER_POLL, video.departure)
                     continue
                 }
                 val packet = queue.poll()
                 if (packet == null) {
                     // Nothing taken, so nothing can be lost: the wait is bounded and the poll above is what
                     // actually takes a packet.
-                    worker.napUntil(WORKER_POLL) { awaitPacketOrDeparture(queue, video) }
+                    if (!queue.hasNews) worker.napUntil(WORKER_POLL, queue.dataSignal, video.departure)
                     continue
                 }
                 if (session.videoParked.value) {
@@ -1006,7 +1005,7 @@ internal class SessionWorkers(
                     if (handOver(session, worker, video, decoder, frame, epoch, held, captions)) continue
                 } else if (!worker.quiesceRequested) {
                     session.decoderWatch.idle(video.queuedFrames > 0 || session.videoInFlight.value > 0)
-                    worker.napUntil(handoverRetry(session)) { video.awaitDeparture() }
+                    worker.napUntil(handoverRetry(session), video.departure)
                     continue
                 }
                 if (worker.keepRequested) {
@@ -1037,22 +1036,6 @@ internal class SessionWorkers(
         if (!worker.keepRequested) stash.close(session)
         return false
     }
-
-    /**
-     * Waits for the next video packet or for a frame to leave the schedule, whichever comes first.
-     * A frame that leaves may owe its decoder a release, and only a call from this worker makes it.
-     */
-    private suspend fun awaitPacketOrDeparture(queue: PacketQueue, video: VideoPlayback) =
-        kotlinx.coroutines.coroutineScope {
-            val packet = async { queue.awaitData() }
-            val departure = async { video.awaitDeparture() }
-            select<Unit> {
-                packet.onAwait { }
-                departure.onAwait { }
-            }
-            packet.cancel()
-            departure.cancel()
-        }
 
     /** The pre-decode drop rule, with this session's numbers. See [skipVideoPacketBeforeDecode]. */
     private fun skipToKeyframe(
@@ -1376,7 +1359,7 @@ internal class SessionWorkers(
             // on the next decoder call instead of at the end of a poll (#139). Every path that
             // takes a frame out signals that departure, so the bound is the ordinary poll: a
             // shorter one only woke the worker to find the queue still full (#245).
-            worker.napUntil(WORKER_POLL) { video.awaitDeparture() }
+            worker.napUntil(WORKER_POLL, video.departure)
         }
     }
 
@@ -1522,7 +1505,7 @@ internal class SessionWorkers(
                     }
                     val packet = heldPacket?.also { heldPacket = null } ?: queue.poll()
                     if (packet == null) {
-                        worker.napUntil(WORKER_POLL) { queue.awaitData() }
+                        if (!queue.hasNews) worker.napUntil(WORKER_POLL, queue.dataSignal)
                         continue
                     }
                     var kept = false

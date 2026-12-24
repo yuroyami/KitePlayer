@@ -347,4 +347,39 @@ class TempoStageTest {
         )
         assertFailsWith<IllegalArgumentException> { pipeline.speed = 5.0 }
     }
+
+    /**
+     * The fold keeps the weights of a position between two frames for the next time it comes up
+     * (#1511). Every output frame still holds the input at the position the stage names for it, through
+     * speeds that come back to the same positions, speeds that never do, and each change between them,
+     * where a position comes up again under another low-pass.
+     */
+    @Test
+    fun aFoldPlaysTheInputAtThePositionItNamesThroughEveryChangeOfSpeed() {
+        val stage = TempoStage(channels = 2, sampleRate = 48_000).also { it.preservePitch = false }
+        fun sound(channel: Int, frame: Double) = 0.5 * sin(2 * PI * (if (channel == 0) 440.0 else 1_000.0) * frame / 48_000)
+        var fed = 0
+        var checked = 0
+        for (speed in listOf(1.5, 2.0, 0.5, 1.5, 1.1, 3.0, 0.75, 1.5)) {
+            stage.speed = speed
+            repeat(4) {
+                val input = FloatArray(2 * 777) { sound(it % 2, (fed + it / 2).toDouble()).toFloat() }
+                fed += 777
+                val made = stage.process(input, 777)
+                for (piece in 0 until stage.pieceCount) {
+                    val end = if (piece + 1 < stage.pieceCount) stage.pieceStart(piece + 1) else made
+                    for (frame in stage.pieceStart(piece) until end) {
+                        val source = stage.pieceSource(piece) + (frame - stage.pieceStart(piece)) * stage.pieceSlope(piece)
+                        // The filter reaches at most 48 frames back, and there is silence before the first.
+                        if (source < 48) continue
+                        for (channel in 0..1) {
+                            assertEquals(sound(channel, source), stage.output[2 * frame + channel].toDouble(), 2e-3, "at $source, speed $speed")
+                        }
+                        checked++
+                    }
+                }
+            }
+        }
+        assertTrue(checked > 15_000, "only $checked frames were checked")
+    }
 }

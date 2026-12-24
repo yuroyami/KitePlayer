@@ -79,7 +79,7 @@ class LineBeforeTheSeekTest {
         val shown = harness.renderer!!.presentations.drop(before).map { it.pts.micros }
         assertTrue(shown.size > 800, "only ${shown.size} pictures were shown")
         shown.zipWithNext { a, b -> assertTrue(b - a in 1..80_000, "the picture went from $a to $b") }
-        val warnings = harness.core.warningHistory().map { it.warning }.filter { it !is PlaybackWarning.ChannelLayoutUnknown }
+        val warnings = harness.core.warningHistory().map { it.warning }
         assertEquals(emptyList(), warnings)
         harness.close()
     }

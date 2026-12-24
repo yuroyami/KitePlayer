@@ -371,6 +371,9 @@ internal class ChannelMixer(
         val mask = source.channelLayoutMask
         val kept = "so the first ${min(sourceChannels, targetChannels)} channels pass through"
         val detail = when {
+            // One channel is mono and two are left and right, so nothing is guessed (#1799).
+            mask == null && sourceChannels <= 2 -> return null
+
             mask == null && sourceMask == null ->
                 "the stream declared none and $sourceChannels channels has no conventional layout, $kept"
 

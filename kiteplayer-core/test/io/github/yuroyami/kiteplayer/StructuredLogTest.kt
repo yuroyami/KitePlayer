@@ -48,7 +48,8 @@ class StructuredLogTest {
         val recorder = Recorder()
         KiteLog.installStructured(recorder)
 
-        val harness = CoreHarness(this, script = MediaScript(durationUs = 2_000_000))
+        // Three channels with no layout named are the guess that warns.
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 2_000_000, channels = 3))
         harness.openWithRenderer()
         harness.run(50.milliseconds)
         // A warning with something worth querying on: the track it deselected and why.

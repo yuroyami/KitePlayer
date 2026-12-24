@@ -679,6 +679,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A mono or stereo file that names no speakers, as every plain WAV file, no longer warns about an
+  unknown channel layout. Three channels and more still do (#1799).
 - A screenshot or a new look of a paused picture leaves the sound where it was. In a slide show the sound
   went back to the start of the slide, and playback went on from there (#1825).
 - A film whose picture starts seconds after its sound plays the sound of the place it jumps to. The

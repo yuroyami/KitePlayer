@@ -330,6 +330,17 @@ class ChannelMixerTest {
         assertTrue(warning.message.contains("0x1003"), "the message must name the mask: ${warning.message}")
     }
 
+    @Test
+    fun `a stream that names no layout warns from three channels on`() {
+        val warned = listOf(1, 2, 3, 6).filter { channels ->
+            val warnings = mutableListOf<PlaybackWarning>()
+            val mixer = ChannelMixer(format(channels, mask = null), stereoDevice, onWarning = { warnings += it })
+            mixer.mix(FloatArray(channels), FloatArray(2), frames = 1)
+            warnings.isNotEmpty()
+        }
+        assertEquals(listOf(3, 6), warned, "one channel is mono and two are left and right, so only more is a guess")
+    }
+
     /**
      * 5.1.2, FL FR FC LFE BL BR TFL TFR: the height pair joins the front pair at -3 dB and the
      * centre and the back pair keep their rules, as FFmpeg's build_matrix has it, where the downmix

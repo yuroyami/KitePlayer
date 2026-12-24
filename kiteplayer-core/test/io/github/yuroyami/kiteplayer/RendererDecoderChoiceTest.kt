@@ -85,8 +85,7 @@ class RendererDecoderChoiceTest {
         val lines = harness.core.diagnosticsDump().lines()
         assertTrue("the backend's" in lines.single { it.startsWith("videoDecoder") })
         assertEquals("  passed over: the view's own: $reason", lines.single { "passed over" in it })
-        // The script's sound names no channel layout, which has nothing to do with the picture.
-        val warnings = harness.core.warningHistory().map { it.warning }.filterNot { it is PlaybackWarning.ChannelLayoutUnknown }
+        val warnings = harness.core.warningHistory().map { it.warning }
         assertEquals(emptyList(), warnings)
         harness.close()
     }

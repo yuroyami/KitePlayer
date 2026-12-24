@@ -16,7 +16,8 @@ internal object Mp4Bytes {
      * An initialization segment of one track: [trackId], [timescale], the [handler] type, a sample
      * entry of type [sampleEntry], and trex defaults of [defaultDuration] and [defaultSize]. [edits]
      * are the entries of an edit list, each a length in [movieTimescale] and a start in the media,
-     * which is -1 for an empty edit.
+     * which is -1 for an empty edit. [more] are the sample entries after the first, and
+     * [defaultDescription] the one that a fragment uses when it names none, from 1.
      */
     fun init(
         trackId: Long,
@@ -28,17 +29,45 @@ internal object Mp4Bytes {
         entry: ByteArray = box(sampleEntry, ByteArray(8)),
         edits: List<Pair<Long, Long>> = emptyList(),
         movieTimescale: Long = 0,
+        more: List<ByteArray> = emptyList(),
+        defaultDescription: Long = 1,
     ): ByteArray {
         val tkhd = fullBox("tkhd", 0, 3, u32(0) + u32(0) + u32(trackId) + ByteArray(68))
         val mdhd = fullBox("mdhd", 0, 0, u32(0) + u32(0) + u32(timescale) + u32(0) + ByteArray(4))
         val hdlr = fullBox("hdlr", 0, 0, u32(0) + handler.encodeToByteArray() + ByteArray(12) + byteArrayOf(0))
-        val stsd = fullBox("stsd", 0, 0, u32(1) + entry)
+        val stsd = fullBox("stsd", 0, 0, u32(1L + more.size) + more.fold(entry) { all, next -> all + next })
         val minf = box("minf", box("stbl", stsd))
         val elst = fullBox("elst", 0, 0, u32(edits.size.toLong()) + edits.fold(ByteArray(0)) { all, (length, start) -> all + u32(length) + u32(start) + u32(0x10000) })
         val edts = if (edits.isEmpty()) ByteArray(0) else box("edts", elst)
         val trak = box("trak", tkhd + edts + box("mdia", mdhd + hdlr + minf))
-        val trex = fullBox("trex", 0, 0, u32(trackId) + u32(1) + u32(defaultDuration) + u32(defaultSize) + u32(0))
+        val trex = fullBox("trex", 0, 0, u32(trackId) + u32(defaultDescription) + u32(defaultDuration) + u32(defaultSize) + u32(0))
         return box("ftyp", "iso6".encodeToByteArray() + u32(0)) + box("moov", fullBox("mvhd", 0, 0, ByteArray(8) + u32(movieTimescale) + ByteArray(84)) + trak + box("mvex", trex))
+    }
+
+    /**
+     * The clear sample entry [entry] of a picture or of sound as an `encv` or `enca` entry under
+     * [scheme], with the key [keyId], samples that carry [ivSize] bytes of IV or share [constantIv],
+     * and a pattern of [crypt] encrypted blocks and [skip] clear ones.
+     */
+    fun protectedEntry(
+        entry: ByteArray,
+        scheme: String,
+        keyId: ByteArray,
+        ivSize: Int = 0,
+        constantIv: ByteArray = ByteArray(0),
+        crypt: Int = 0,
+        skip: Int = 0,
+        picture: Boolean = true,
+        isProtected: Boolean = true,
+    ): ByteArray {
+        val terms = byteArrayOf(0, (crypt shl 4 or skip).toByte(), if (isProtected) 1 else 0, ivSize.toByte()) + keyId +
+            (if (isProtected && ivSize == 0) byteArrayOf(constantIv.size.toByte()) + constantIv else ByteArray(0))
+        val sinf = box(
+            "sinf",
+            box("frma", entry.copyOfRange(4, 8)) + fullBox("schm", 0, 0, scheme.encodeToByteArray() + u32(0x10000)) +
+                box("schi", fullBox("tenc", if (crypt or skip != 0) 1 else 0, 0, terms)),
+        )
+        return box(if (picture) "encv" else "enca", entry.copyOfRange(8, entry.size) + sinf)
     }
 
     /** One sample: its duration, or null to lean on the defaults, its bytes, and its flags and composition offset when stated. */

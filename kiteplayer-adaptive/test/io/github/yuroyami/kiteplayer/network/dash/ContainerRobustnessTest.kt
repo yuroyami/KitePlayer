@@ -30,6 +30,13 @@ class ContainerRobustnessTest {
         edits = listOf(-1L to 0L, 1000L to 3000L), movieTimescale = 1000,
     )
     private val avcTrack = Fmp4.tracks(avcInit).single()
+    private val keyId = ByteArray(16) { (0xA0 + it).toByte() }
+    private val protectedInit = Mp4Bytes.init(
+        trackId = 1, timescale = 90_000, handler = "vide", sampleEntry = "encv",
+        entry = Mp4Bytes.protectedEntry(
+            Mp4Bytes.avc1(sps = byteArrayOf(0x67, 1), pps = byteArrayOf(0x68, 1)), "cbcs", keyId, constantIv = ByteArray(16) { 7 }, crypt = 1, skip = 9,
+        ),
+    )
     private val segment = Mp4Bytes.segment(
         1, decodeTime = 90_000,
         listOf(Sample(2000, byteArrayOf(1, 2, 3), flags = 0x0200_0000L), Sample(3000, byteArrayOf(4, 5), compositionOffset = 1500)),
@@ -39,7 +46,9 @@ class ContainerRobustnessTest {
 
     @Test
     fun theFmp4InitializationReaderRefusesOnlyInItsOwnWords() {
-        sweep("Fmp4.tracks", listOf(subtitleInit, avcInit), Fmp4UnsupportedException::class) { Fmp4.tracks(it) }
+        sweep("Fmp4.tracks", listOf(subtitleInit, avcInit, protectedInit), Fmp4UnsupportedException::class) { init ->
+            Fmp4.tracks(init).forEach { it.unprotected() }
+        }
     }
 
     @Test

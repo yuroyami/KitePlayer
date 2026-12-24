@@ -1,12 +1,15 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
+import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
 import io.github.yuroyami.kiteplayer.mp4.Fmp4UnsupportedException
 import io.github.yuroyami.kiteplayer.network.dash.Mp4Bytes.Sample
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The fragments of an MP4 subtitle track, read from bytes written here (#402). */
@@ -173,5 +176,78 @@ class Fmp4Test {
         assertEquals(1024L, offset(0L to 1024L, 0L to 4096L), "a list of more edits still starts where its first does")
         assertEquals(10L, offset(66L to -1L, 0L to 1024L, 100L to 9_000L), "a third edit changes nothing")
         assertEquals(0L, offset(66L to -1L, 0L to 1024L, movieTimescale = 0), "nor without a movie timescale")
+    }
+
+    private val keyId = ByteArray(16) { (0xA0 + it).toByte() }
+    private val iv = ByteArray(16) { (it + 1).toByte() }
+    private val avc = Mp4Bytes.avc1(sps = byteArrayOf(0x67, 1, 1), pps = byteArrayOf(0x68, 1))
+
+    @Test
+    fun aProtectedTrackSaysHowItIsProtected() {
+        val entry = Mp4Bytes.protectedEntry(avc, "cbcs", keyId, constantIv = iv, crypt = 1, skip = 9)
+        val track = Fmp4.tracks(Mp4Bytes.init(1, 1000, "vide", "encv", entry = entry)).single()
+        assertEquals("encv", track.sampleEntry)
+        val protection = assertNotNull(track.protection)
+        assertEquals("avc1", protection.format)
+        assertEquals("cbcs", protection.scheme)
+        assertTrue(protection.isProtected)
+        assertEquals("a0a1a2a3a4a5a6a7a8a9aaabacadaeaf", protection.keyId)
+        assertEquals(0, protection.ivSize)
+        assertContentEquals(iv, protection.constantIv)
+        assertEquals(1 to 9, protection.cryptBlocks to protection.skipBlocks)
+    }
+
+    @Test
+    fun aTrackWhoseSamplesCarryTheirIvHasNoConstantOne() {
+        val entry = Mp4Bytes.protectedEntry(Mp4Bytes.mp4a(), "cenc", keyId, ivSize = 8, picture = false)
+        val protection = assertNotNull(Fmp4.tracks(Mp4Bytes.init(1, 48_000, "soun", "enca", entry = entry)).single().protection)
+        assertEquals("mp4a", protection.format)
+        assertEquals(8, protection.ivSize)
+        assertEquals(null, protection.constantIv)
+    }
+
+    @Test
+    fun aProtectedTrackWithoutItsProtectionIsTheClearTrack() {
+        val clears = listOf(
+            Triple("vide", avc, true), Triple("soun", Mp4Bytes.mp4a(), false),
+            Triple("vide", Mp4Bytes.hevcEntry("hvc1", byteArrayOf(0x40, 1), byteArrayOf(0x42, 1), byteArrayOf(0x44, 1)), true),
+        )
+        for ((handler, clear, picture) in clears) {
+            val clearTrack = Fmp4.tracks(Mp4Bytes.init(1, 1000, handler, "", entry = clear)).single()
+            val entry = Mp4Bytes.protectedEntry(clear, "cenc", keyId, ivSize = 8, picture = picture)
+            val track = Fmp4.tracks(Mp4Bytes.init(1, 1000, handler, "", entry = entry)).single()
+            assertTrue(!Fmp4Rewrite.sameCodec(track, clearTrack), "the protected entry is another one")
+            val plain = track.unprotected()
+            assertEquals(null, plain.protection)
+            assertEquals(clearTrack.sampleEntry, plain.sampleEntry)
+            assertContentEquals(clear, plain.sampleEntryBytes)
+            assertTrue(Fmp4Rewrite.sameLayout(plain, clearTrack) && Fmp4Rewrite.joins(plain, clearTrack))
+            assertContentEquals(Fmp4Rewrite.inBandParameterSets(clearTrack, clearTrack), Fmp4Rewrite.inBandParameterSets(plain, clearTrack))
+        }
+    }
+
+    @Test
+    fun aClearTrackHasNoProtectionToTakeOff() {
+        val track = Fmp4.tracks(Mp4Bytes.init(1, 1000, "vide", "avc1", entry = avc)).single()
+        assertEquals(null, track.protection)
+        assertSame(track, track.unprotected())
+    }
+
+    @Test
+    fun everySampleDescriptionSaysWhetherItIsProtected() {
+        // A stream with clear segments at its start lists the protected description, then the clear one (#1522).
+        val entry = Mp4Bytes.protectedEntry(avc, "cenc", keyId, ivSize = 8)
+        val track = Fmp4.tracks(Mp4Bytes.init(1, 1000, "vide", "encv", entry = entry, more = listOf(avc), defaultDescription = 2)).single()
+        assertEquals(listOf("avc1", null), track.protections.map { it?.format })
+        assertEquals(2L, track.defaultDescription)
+    }
+
+    @Test
+    fun aProtectionThatNamesNoKeyStillReadsAsProtected() {
+        val sinf = Mp4Bytes.box("sinf", Mp4Bytes.box("frma", "avc1".encodeToByteArray()))
+        val entry = Mp4Bytes.box("encv", avc.copyOfRange(8, avc.size) + sinf)
+        val protection = assertNotNull(Fmp4.tracks(Mp4Bytes.init(1, 1000, "vide", "encv", entry = entry)).single().protection)
+        assertTrue(protection.isProtected)
+        assertEquals(null, protection.keyId)
     }
 }

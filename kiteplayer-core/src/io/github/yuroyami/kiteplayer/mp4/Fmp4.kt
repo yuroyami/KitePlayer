@@ -51,6 +51,46 @@ public object Fmp4 {
          * applies exactly that to a fragment, and nothing for a list of more edits.
          */
         public val timeOffset: Long = 0,
+        /** How the samples of each sample description are protected, in the order of the `stsd`, with null for a clear one. */
+        public val protections: List<Protection?> = emptyList(),
+        /** The sample description of a fragment that names none, counted from 1. */
+        public val defaultDescription: Long = 1,
+    ) {
+        /** How the first sample description is protected, which is the one [sampleEntry] names, or null when it is clear. */
+        public val protection: Protection? get() = protections.firstOrNull()
+
+        /**
+         * This track as it is once its samples are plain: its sample entry has the four characters of
+         * its codec again and no `sinf`, so it compares with a clear track. A clear track is itself.
+         */
+        public fun unprotected(): Track {
+            if (protections.all { it == null }) return this
+            val format = protection?.format?.ifEmpty { null } ?: sampleEntry
+            val entry = if (protection == null) sampleEntryBytes else sampleEntryBytes?.let { clearEntry(it, format.orEmpty()) }
+            return Track(id, timescale, handler, format, defaultDuration, defaultSize, defaultFlags, entry, timeOffset, emptyList(), defaultDescription)
+        }
+    }
+
+    /**
+     * How the samples of one sample description are protected with Common Encryption (ISO/IEC
+     * 23001-7), from the `sinf` box of its `encv` or `enca` sample entry.
+     */
+    public class Protection(
+        /** The four characters the sample entry had before it was protected, such as `avc1`. */
+        public val format: String,
+        /** The scheme: `cenc`, `cens`, `cbc1` or `cbcs`, or another that this reader cannot undo, or empty when none is stated. */
+        public val scheme: String,
+        /** Whether samples are protected unless their fragment says otherwise. */
+        public val isProtected: Boolean,
+        /** The id of the key, as 32 lower case hexadecimal digits, or null when the entry states none. */
+        public val keyId: String?,
+        /** How many bytes of IV each sample has: 8 or 16, or 0 when all share [constantIv]. */
+        public val ivSize: Int,
+        /** The IV of every sample, or null when each has its own. */
+        public val constantIv: ByteArray?,
+        /** How many blocks of 16 bytes a pattern encrypts, before the [skipBlocks] that it leaves clear. Both are 0 with no pattern. */
+        public val cryptBlocks: Int,
+        public val skipBlocks: Int,
     )
 
     /** One sample of a media segment: when it decodes, how long it lasts, its flags and its bytes. */
@@ -76,13 +116,17 @@ public object Fmp4 {
 
     private val EMPTY = ByteArray(0)
 
+    /** The bytes of a sample entry's own fields, after its header and before its boxes. */
+    private const val VISUAL_ENTRY_FIELDS = 78
+    private const val SOUND_ENTRY_FIELDS = 28
+
     /** The tracks of the initialization segment [init]. */
     public fun tracks(init: ByteArray): List<Track> {
         val moov = boxes(init, 0, init.size).firstOrNull { it.type == "moov" } ?: return emptyList()
         val defaults = HashMap<Long, LongArray>()
         children(init, moov, "mvex").flatMap { children(init, it, "trex") }.forEach { trex ->
             val at = trex.dataStart + 4
-            defaults[u32(init, at)] = longArrayOf(u32(init, at + 8), u32(init, at + 12), u32(init, at + 16))
+            defaults[u32(init, at)] = longArrayOf(u32(init, at + 8), u32(init, at + 12), u32(init, at + 16), u32(init, at + 4))
         }
         val movieTimescale = children(init, moov, "mvhd").firstOrNull()?.let { mvhd ->
             u32(init, mvhd.dataStart + if (u8(init, mvhd.dataStart) == 1) 20 else 12)
@@ -96,15 +140,90 @@ public object Fmp4 {
             val timescale = u32(init, mdhd.dataStart + if (u8(init, mdhd.dataStart) == 1) 20 else 12)
             val handler = children(init, mdia, "hdlr").firstOrNull()?.let { type(init, it.dataStart + 8) }
             val stsd = children(init, mdia, "minf").flatMap { children(init, it, "stbl") }.flatMap { children(init, it, "stsd") }.firstOrNull()
-            val entry = stsd?.let { boxes(init, it.dataStart + 8, it.end).firstOrNull() }
-            val trex = defaults[id] ?: LongArray(3)
+            val entries = stsd?.let { boxes(init, it.dataStart + 8, it.end) }.orEmpty()
+            val entry = entries.firstOrNull()
+            val trex = defaults[id] ?: longArrayOf(0, 0, 0, 1)
             val edits = children(init, trak, "edts").flatMap { children(init, it, "elst") }.firstOrNull()
             Track(
                 id, timescale.coerceAtLeast(1), handler, entry?.type, trex[0], trex[1], trex[2],
                 entry?.let { init.copyOfRange(it.start, it.end) },
                 edits?.let { timeOffset(init, it, timescale.coerceAtLeast(1), movieTimescale) } ?: 0L,
+                entries.map { protection(init, it) },
+                trex[3],
             )
         }
+    }
+
+    /** What the `sinf` box of the sample entry [entry] says of its protection, or null for a clear entry. */
+    private fun protection(init: ByteArray, entry: Box): Protection? {
+        if (entry.type != "encv" && entry.type != "enca") return null
+        val sinf = protectionBoxes(init, entry).firstOrNull()
+        val format = sinf?.let { children(init, it, "frma").firstOrNull() }?.let { type(init, it.dataStart) }.orEmpty()
+        val scheme = sinf?.let { children(init, it, "schm").firstOrNull() }?.let { type(init, it.dataStart + 4) }.orEmpty()
+        val tenc = sinf?.let { trackEncryption(init, it) } ?: return Protection(format, scheme, true, null, 0, null, 0, 0)
+        val terms = protectionTerms(init, tenc.dataStart + 4, tenc.end, patterned = u8(init, tenc.dataStart) > 0)
+        return Protection(format, scheme, terms.isProtected, terms.keyId, terms.ivSize, terms.constantIv, terms.cryptBlocks, terms.skipBlocks)
+    }
+
+    private fun trackEncryption(init: ByteArray, sinf: Box): Box? =
+        children(init, sinf, "schi").flatMap { children(init, it, "tenc") }.firstOrNull()
+
+    /** What a `tenc` box and an entry of a `seig` sample group both say, in the same bytes. */
+    internal class ProtectionTerms(
+        val isProtected: Boolean,
+        val keyId: String,
+        val ivSize: Int,
+        val constantIv: ByteArray?,
+        val cryptBlocks: Int,
+        val skipBlocks: Int,
+    )
+
+    /** The terms at [at] of [bytes], which end by [end]. A `tenc` of version 0 has no pattern, so its byte is not read. */
+    internal fun protectionTerms(bytes: ByteArray, at: Int, end: Int, patterned: Boolean): ProtectionTerms {
+        refuseUnless(at + 20 <= end) { "a box ends inside its fields" }
+        val pattern = if (patterned) u8(bytes, at + 1) else 0
+        val protected = u8(bytes, at + 2) != 0
+        val ivSize = u8(bytes, at + 3)
+        var constantIv: ByteArray? = null
+        if (protected && ivSize == 0) {
+            refuseUnless(at + 21 <= end) { "a box ends inside its fields" }
+            val size = u8(bytes, at + 20)
+            refuseUnless((size == 8 || size == 16) && at + 21 + size <= end) { "a constant IV of $size bytes" }
+            constantIv = bytes.copyOfRange(at + 21, at + 21 + size)
+        }
+        refuseUnless(ivSize == 0 || ivSize == 8 || ivSize == 16) { "an IV of $ivSize bytes" }
+        return ProtectionTerms(protected, hex(bytes, at + 4, 16), ivSize, constantIv, pattern shr 4, pattern and 0x0F)
+    }
+
+    internal fun hex(bytes: ByteArray, at: Int, count: Int): String =
+        (at until at + count).joinToString("") { u8(bytes, it).toString(16).padStart(2, '0') }
+
+    /**
+     * The `sinf` boxes of the sample entry [entry]. A sound entry of version 1 or 2, as QuickTime
+     * writes it, has 16 or 36 more bytes of fields before its boxes.
+     */
+    private fun protectionBoxes(bytes: ByteArray, entry: Box): List<Box> {
+        val fields = entry.dataStart + if (entry.type == "encv") VISUAL_ENTRY_FIELDS else SOUND_ENTRY_FIELDS
+        val starts = if (entry.type == "encv") listOf(fields) else listOf(fields, fields + 16, fields + 36)
+        return starts.firstNotNullOfOrNull { from -> boxes(bytes, from, entry.end).filter { it.type == "sinf" }.ifEmpty { null } }.orEmpty()
+    }
+
+    /** The protected sample entry [entry] as the [format] it was, without its `sinf` boxes. */
+    private fun clearEntry(entry: ByteArray, format: String): ByteArray {
+        val box = boxes(entry, 0, entry.size).firstOrNull() ?: return entry
+        val removed = protectionBoxes(entry, box)
+        val out = ByteArray(entry.size - removed.sumOf { it.end - it.start })
+        var from = 0
+        var size = 0
+        for (sinf in removed) {
+            entry.copyInto(out, size, from, sinf.start)
+            size += sinf.start - from
+            from = sinf.end
+        }
+        entry.copyInto(out, size, from)
+        for (i in 0 until 4) out[i] = (out.size shr (24 - 8 * i)).toByte()
+        for (i in 0 until minOf(4, format.length)) out[4 + i] = format[i].code.toByte()
+        return out
     }
 
     /**

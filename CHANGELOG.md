@@ -455,6 +455,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- An MP4 with its index at the end of the file opens with two requests over HTTP instead of three. The
+  reader holds the first response while it reads the index, and goes on with it (#1846).
 - A film whose index is at the end of the file is no longer downloaded twice after the index is read. The
   byte cache keeps the window that a far seek leaves, inside the same budget. The first seek in a
   Matroska film over HTTP used to download 7 MB again (#1845).

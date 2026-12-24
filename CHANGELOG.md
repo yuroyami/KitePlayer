@@ -455,6 +455,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- HLS and DASH streams open faster over a slow link. The player asks for a stream's playlists together,
+  and for each header with its first segment, instead of one after another. With 100 ms before each
+  answer a DASH stream with separate sound opens in 290 ms instead of 700, and an HLS one in 420
+  instead of 700 (#1850).
 - An MP4 with its index at the end of the file opens with two requests over HTTP instead of three. The
   reader holds the first response while it reads the index, and goes on with it (#1846).
 - A film whose index is at the end of the file is no longer downloaded twice after the index is read. The

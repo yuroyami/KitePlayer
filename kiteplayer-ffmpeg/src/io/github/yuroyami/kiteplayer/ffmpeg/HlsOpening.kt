@@ -27,6 +27,7 @@ import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
+import io.github.yuroyami.kiteplayer.network.HlsMaster
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
@@ -116,6 +117,19 @@ internal const val MAX_PLAYLIST_BYTES: Int = 16 * 1024 * 1024
  * source. The caller closes [io] when this throws.
  */
 internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: String? = null, readerCuts: Boolean = false): HlsOpen {
+    val ahead = HlsOpensAhead(lifetime, joinsRanges = readerCuts) { address, offset, length ->
+        if (offset == 0L && length == null) io.openRelated(address) else io.openRelated(address, offset, length)
+    }
+    return try {
+        openHls(item, io, lifetime, ahead, read, readerCuts)
+    } catch (failure: Throwable) {
+        ahead.close()
+        throw failure
+    }
+}
+
+/** [openHls], with every address of the stream opened through [ahead]. */
+private suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, ahead: HlsOpensAhead, read: String?, readerCuts: Boolean): HlsOpen {
     val base = io.location ?: item.uri
     val whole = read ?: readPlaylist(io, item.uri).decodeToString()
     // A master that names a protected session key is refused before any variant is read (#624).
@@ -142,6 +156,11 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             lifetime = lifetime,
         ).also { it.start() }
     }
+    // An item that asks for a later stream run, or for a place behind the live edge, opens elsewhere, and
+    // a steered stream opens on the network its service names.
+    if (opensAheadSupported && steered == null && item.demux.streamRun == null && item.demux.liveStart == null) {
+        if (master == null) ahead.read(text, base) else askAhead(master, base, ahead)
+    }
     val times = HlsTimeOfDay()
     val window = HlsLiveWindow()
     // A reader with no location of its own is asked too: the item's address stands in for it (#1211).
@@ -167,7 +186,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
         val reads = HlsLowLatencyReads(
             playlists = master.addresses.mapTo(HashSet()) { Playlists.resolve(base, it) } +
                 renditions.flatMap { it.addresses.filterNotNull() } + passed,
-            upstream = { address -> if (failover.isEmpty) io.openRelated(address) else failover.open(address) { io.openRelated(it) } },
+            upstream = { address -> if (failover.isEmpty) ahead.open(address) else failover.open(address) { ahead.open(it) } },
             lifetime = lifetime,
             window = window,
         )
@@ -186,9 +205,9 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
                 if (offset == 0L && length == null) {
                     reads.open(address)
                 } else if (failover.isEmpty) {
-                    io.openRelated(address, offset, length)
+                    ahead.open(address, offset, length)
                 } else {
-                    failover.open(address) { io.openRelated(it, offset, length) }
+                    failover.open(address) { ahead.open(it, offset, length) }
                 }
             },
             // The next byte delivered clears the ledger's count, so the stream still ends clean.
@@ -202,7 +221,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     } else if (master == null && alone) {
         // The media playlist is the one variant, and FFmpeg reads it at the switch's address
         // through a master of one line. The plan takes the text read here rather than ask again.
-        val reads = HlsLowLatencyReads(setOf(base), { address -> io.openRelated(address) }, lifetime, window)
+        val reads = HlsLowLatencyReads(setOf(base), { address -> ahead.open(address) }, lifetime, window)
         lowLatency = reads
         val first = reads.accept(base, text.encodeToByteArray(), base)
         HlsVariantSwitch(
@@ -212,7 +231,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             choose = { 0 },
             openAddress = reads::open,
             openAddressAt = { address, offset, length ->
-                if (offset == 0L && length == null) reads.open(address) else io.openRelated(address, offset, length)
+                if (offset == 0L && length == null) reads.open(address) else ahead.open(address, offset, length)
             },
             leftOut = ledger::failed,
             streamRun = item.demux.streamRun,
@@ -240,7 +259,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     }
     val reads = lowLatency
     val related: (suspend (String, Long, Long?) -> MediaIo?)? = if (nested) {
-        { url, offset, length -> openRelatedIo(io, url, offset, length, ledger, failover, times, switch, reads, start, window) }
+        { url, offset, length -> openRelatedIo(io, ahead, url, offset, length, ledger, failover, times, switch, reads, start, window) }
     } else {
         // No segment open will say where FFmpeg starts, which for a playlist that has ended is its first.
         times.anchorAtStart(base)
@@ -278,12 +297,32 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     // The pictures are read through the item's own reader, as its segments are (#433).
     val thumbnails = HlsThumbnails.choose(hlsImageStreams(text))?.let { HlsThumbnails(io, base, it) }
     return HlsOpen(
-        PlaylistMediaIo(playlist.encodeToByteArray(), owner = io), base, related, ledger, variants, master?.chosen, thumbnails, times, switch,
+        PlaylistMediaIo(playlist.encodeToByteArray(), owner = io, beside = ahead), base, related, ledger, variants, master?.chosen, thumbnails, times, switch,
         start = start,
         window = window,
         liveStartIndex = liveStartIndex,
     )
 }
+
+/**
+ * Asks [ahead] for the playlists FFmpeg reads of the kept [master]: the variant's, and each sound's.
+ * The variant's media follows, and that of the sound that plays by itself.
+ */
+private fun askAhead(master: HlsMaster, base: String, ahead: HlsOpensAhead) {
+    if ("#EXT-X-START:" in master.playlist || "{$" in master.playlist) return
+    keptVariantAddress(master.playlist)?.let { ahead.expectPlaylist(Playlists.resolve(base, it), andItsStart = true) }
+    val sounds = master.playlist.lineSequence().map { it.trim() }.filter { it.startsWith("#EXT-X-MEDIA:") }
+        .map { parseHlsAttributes(it.substringAfter(':')) }
+        .filter { it["TYPE"] == "AUDIO" && it["URI"] != null }
+        .toList()
+    val playing = sounds.firstOrNull { it["DEFAULT"] == "YES" } ?: sounds.firstOrNull()
+    for (sound in sounds.take(MOST_SOUNDS_AHEAD)) {
+        ahead.expectPlaylist(Playlists.resolve(base, sound.getValue("URI")), andItsStart = sound === playing)
+    }
+}
+
+/** A stream with more languages than this reads the playlists of the others when their turn comes. */
+private const val MOST_SOUNDS_AHEAD = 3
 
 /**
  * The rendition playlists of the kept [master] that FFmpeg reads as the server sends them,
@@ -341,6 +380,7 @@ internal class HlsStart(private val variantAddress: String?, private val master:
  */
 private suspend fun openRelatedIo(
     io: MediaIo,
+    ahead: HlsOpensAhead,
     address: String,
     offset: Long,
     length: Long?,
@@ -359,7 +399,7 @@ private suspend fun openRelatedIo(
     // A byte range opens at its offset, as KiteFFmpeg then seeks there, or whole from byte 0.
     val ranged = offset != 0L || length != null
     suspend fun openAt(target: String): MediaIo? =
-        if (ranged) io.openRelated(target, offset, length) else io.openRelated(target)
+        if (ranged) ahead.open(target, offset, length) else ahead.open(target)
     val related = try {
         when {
             owner != null -> owner.open(address)
@@ -367,8 +407,8 @@ private suspend fun openRelatedIo(
             switch != null && switch.passesThrough(address) -> switch.passThrough(address) {
                 when {
                     reads != null -> reads.open(address)
-                    failover.isEmpty -> io.openRelated(address)
-                    else -> failover.open(address) { target -> io.openRelated(target) }
+                    failover.isEmpty -> ahead.open(address)
+                    else -> failover.open(address) { target -> ahead.open(target) }
                 }
             }
             reads != null && reads.owns(address) -> reads.open(address)
@@ -439,8 +479,11 @@ internal suspend fun readPlaylist(io: MediaIo, label: String): ByteArray {
     return buffer.copyOf(filled)
 }
 
-/** A playlist already read into memory, standing in for [owner], the reader that read it. Closing it closes [owner]. */
-internal class PlaylistMediaIo(private val bytes: ByteArray, private val owner: MediaIo) : MediaIo {
+/**
+ * A playlist already read into memory, standing in for [owner], the reader that read it. Closing it
+ * closes [owner], and [beside] before it.
+ */
+internal class PlaylistMediaIo(private val bytes: ByteArray, private val owner: MediaIo, private val beside: AutoCloseable? = null) : MediaIo {
     private var position = 0
     override val size: Long get() = bytes.size.toLong()
     override val seekable: Boolean get() = true
@@ -464,7 +507,10 @@ internal class PlaylistMediaIo(private val bytes: ByteArray, private val owner: 
     override suspend fun openRelated(uri: String): MediaIo? = owner.openRelated(uri)
     override suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? = owner.openRelated(uri, offset, length)
 
-    override fun close() = owner.close()
+    override fun close() {
+        beside?.close()
+        owner.close()
+    }
 }
 
 /** A related reader whose failures and deliveries [ledger] records under [address]. */

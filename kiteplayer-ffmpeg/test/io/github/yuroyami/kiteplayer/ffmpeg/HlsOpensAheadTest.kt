@@ -1,0 +1,175 @@
+package io.github.yuroyami.kiteplayer.ffmpeg
+
+import io.github.yuroyami.kiteplayer.MediaIo
+import kotlinx.atomicfu.atomic
+import kotlinx.atomicfu.update
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** What is asked for ahead of FFmpeg while an HLS stream opens, and what becomes of it (#1850). */
+class HlsOpensAheadTest {
+
+    private class Reader(private val text: String = "") : MediaIo {
+        private var position = 0
+        val closes = atomic(0)
+        override val size: Long get() = text.length.toLong()
+        override val seekable: Boolean get() = true
+        override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
+            if (position == text.length) return -1
+            // Small pieces, as a network gives them.
+            val count = minOf(length, 7, text.length - position)
+            text.encodeToByteArray().copyInto(into, offset, position, position + count)
+            position += count
+            return count
+        }
+        override suspend fun seek(position: Long) { this.position = position.toInt() }
+        override fun close() { closes.incrementAndGet() }
+    }
+
+    /** A server that writes down what it is asked, and answers each address by [answers]. */
+    private class Server(private val answers: suspend (String) -> MediaIo? = { Reader() }) {
+        private val log = atomic(emptyList<String>())
+        val asked: List<String> get() = log.value
+        suspend fun open(address: String, offset: Long, length: Long?): MediaIo? {
+            log.update { it + if (offset == 0L && length == null) address else "$address $offset+$length" }
+            return answers(address)
+        }
+    }
+
+    private fun ahead(server: Server, joinsRanges: Boolean = false) = HlsOpensAhead(Job(), joinsRanges, server::open)
+
+    private suspend fun eventually(what: String, condition: () -> Boolean) = withContext(Dispatchers.Default) {
+        try {
+            withTimeout(10.seconds) { while (!condition()) delay(2.milliseconds) }
+        } catch (late: Exception) {
+            throw AssertionError("$what: ${late.message}")
+        }
+    }
+
+    /** Long enough for a request that should not be made to be made. */
+    private suspend fun aMoment() = withContext(Dispatchers.Default) { delay(100.milliseconds) }
+
+    private suspend fun readWhole(io: MediaIo): String {
+        val out = StringBuilder()
+        val buffer = ByteArray(64)
+        while (true) {
+            val count = io.read(buffer, 0, buffer.size)
+            if (count < 0) return out.toString()
+            out.append(buffer.decodeToString(0, count))
+        }
+    }
+
+    private val finished = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MAP:URI=\"map.mp4\"\n#EXTINF:4,\none.m4s\n#EXTINF:4,\ntwo.m4s\n#EXT-X-ENDLIST\n"
+
+    @Test
+    fun aPlaylistThatIsReadStartsItsMapAndFirstSegmentTogether() = runTest {
+        val server = Server { address -> Reader(if (address.endsWith(".m3u8")) finished else "") }
+        val ahead = ahead(server)
+        ahead.expectPlaylist("https://a.test/v/list.m3u8", andItsStart = true)
+        assertEquals(finished, readWhole(ahead.open("https://a.test/v/list.m3u8")!!))
+        eventually("the map and the segment are asked for") { server.asked.size == 3 }
+        assertEquals(setOf("https://a.test/v/map.mp4", "https://a.test/v/one.m4s"), server.asked.drop(1).toSet())
+        // FFmpeg asks for them and gets what is on its way, with no request of its own.
+        ahead.open("https://a.test/v/map.mp4")
+        ahead.open("https://a.test/v/one.m4s")
+        assertEquals(3, server.asked.size)
+        // The next segment is a new request, and so is the first one asked for again.
+        ahead.open("https://a.test/v/two.m4s")
+        ahead.open("https://a.test/v/one.m4s")
+        assertEquals(5, server.asked.size)
+        ahead.close()
+    }
+
+    @Test
+    fun aSoundThatDoesNotPlayStartsNoMedia() = runTest {
+        val server = Server { Reader(finished) }
+        val ahead = ahead(server)
+        ahead.expectPlaylist("https://a.test/list.m3u8", andItsStart = false)
+        readWhole(ahead.open("https://a.test/list.m3u8")!!)
+        aMoment()
+        assertEquals(listOf("https://a.test/list.m3u8"), server.asked)
+        ahead.close()
+    }
+
+    @Test
+    fun aLivePlaylistAndOneWithAStartOfItsOwnStartNothing() = runTest {
+        val server = Server()
+        val ahead = ahead(server)
+        ahead.read(finished.replace("#EXT-X-ENDLIST\n", ""), "https://a.test/list.m3u8")
+        ahead.read(finished.replace("#EXTM3U\n", "#EXTM3U\n#EXT-X-START:TIME-OFFSET=8\n"), "https://a.test/list.m3u8")
+        aMoment()
+        assertEquals(emptyList(), server.asked)
+        ahead.close()
+    }
+
+    @Test
+    fun neighbouringRangesOfOneFileAreOneRequestWhereFfmpegJoinsThem() = runTest {
+        val ranges = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MAP:URI=\"f.mp4\",BYTERANGE=\"100@0\"\n" +
+            "#EXTINF:4,\n#EXT-X-BYTERANGE:50@100\nf.mp4\n#EXTINF:4,\n#EXT-X-BYTERANGE:60@150\nf.mp4\n" +
+            "#EXTINF:4,\n#EXT-X-BYTERANGE:60@900\nf.mp4\n#EXT-X-ENDLIST\n"
+        for ((joins, wanted) in listOf(true to "https://a.test/f.mp4 100+110", false to "https://a.test/f.mp4 100+50")) {
+            val server = Server()
+            val ahead = ahead(server, joins)
+            ahead.read(ranges, "https://a.test/list.m3u8")
+            eventually("both are asked for") { server.asked.size == 2 }
+            assertEquals(setOf("https://a.test/f.mp4 0+100", wanted), server.asked.toSet())
+            ahead.close()
+        }
+    }
+
+    @Test
+    fun aRequestThatFailsFailsForTheOneWhoTakesItAndOnlyOnce() = runTest {
+        val broken = atomic(true)
+        val reader = Reader()
+        val server = Server { if (broken.value) throw IllegalStateException("gone") else reader }
+        val ahead = ahead(server)
+        ahead.expectPlaylist("https://a.test/list.m3u8", andItsStart = false)
+        eventually("it is asked for") { server.asked.size == 1 }
+        assertEquals("gone", assertFailsWith<IllegalStateException> { ahead.open("https://a.test/list.m3u8") }.message)
+        broken.value = false
+        assertSame<MediaIo?>(reader, ahead.open("https://a.test/list.m3u8"))
+        ahead.close()
+    }
+
+    @Test
+    fun closingClosesWhatNobodyTookAndWhatIsStillOnItsWay() = runTest {
+        val here = Reader()
+        val late = Reader()
+        val gate = CompletableDeferred<Unit>()
+        val server = Server { address ->
+            if (address.endsWith("late")) {
+                // A reader that does not notice the cancellation still answers.
+                withContext(kotlinx.coroutines.NonCancellable) { gate.await() }
+                late
+            } else {
+                here
+            }
+        }
+        val ahead = ahead(server)
+        ahead.expectPlaylist("https://a.test/here", andItsStart = false)
+        ahead.expectPlaylist("https://a.test/late", andItsStart = false)
+        eventually("both are asked for") { server.asked.size == 2 }
+        aMoment()
+        ahead.close()
+        eventually("the one that answered is closed") { here.closes.value == 1 }
+        gate.complete(Unit)
+        eventually("the late one is closed") { late.closes.value == 1 }
+        // Nothing starts after the close, and an open still works.
+        ahead.expectPlaylist("https://a.test/more", andItsStart = false)
+        aMoment()
+        assertEquals(2, server.asked.size)
+        assertTrue(ahead.open("https://a.test/more") === here)
+    }
+}

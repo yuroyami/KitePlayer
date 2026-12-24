@@ -233,6 +233,20 @@ internal class Worker(val name: String) {
         // pipeline could park.
     }
 
+    private val restingNow = atomic(false)
+
+    /**
+     * Actor side. While a worker rests, in a long pause with nothing to read or show, each of its
+     * waits lasts at least [REST_POLL] (#1831). Ending the rest wakes the worker at once. The flag
+     * goes down first, so the waits after that wake are the ordinary ones.
+     */
+    fun rest(on: Boolean) {
+        if (restingNow.getAndSet(on) && !on) wake.trySend(Unit)
+    }
+
+    /** How long a wait of [duration] lasts now: longer while this worker rests. */
+    fun paced(duration: Duration): Duration = if (restingNow.value) maxOf(duration, REST_POLL) else duration
+
     /**
      * Sleeps up to [duration], returning at once when the actor asks this worker to quiesce.
      *
@@ -242,7 +256,7 @@ internal class Worker(val name: String) {
      */
     suspend fun nap(duration: Duration) {
         if (pauseRequested.value) return
-        withTimeoutOrNull(duration) { wake.receive() }
+        withTimeoutOrNull(paced(duration)) { wake.receive() }
     }
 
     /**
@@ -253,7 +267,7 @@ internal class Worker(val name: String) {
         if (pauseRequested.value) return
         coroutineScope {
             val signalled = async { signal() }
-            withTimeoutOrNull(duration) {
+            withTimeoutOrNull(paced(duration)) {
                 select<Unit> {
                     wake.onReceive { }
                     signalled.onAwait { }
@@ -287,9 +301,12 @@ internal class Worker(val name: String) {
         released.trySend(Unit)
     }
 
-    private companion object {
+    companion object {
+        /** How often a resting worker, and the session loop with it, looks around. */
+        val REST_POLL: Duration = 500.milliseconds
+
         /** How long a parked worker waits before re-reading the request flag. */
-        val PARK_POLL: Duration = 50.milliseconds
+        private val PARK_POLL: Duration = 50.milliseconds
     }
 }
 

@@ -3369,7 +3369,7 @@ internal class PlaybackCore(
 
     private suspend fun runLoop() {
         while (!terminated) {
-            wakeAtNanos = clock.nanos() + WAKE_FLOOR.inWholeNanoseconds
+            wakeAtNanos = clock.nanos() + (if (resting) Worker.REST_POLL else WAKE_FLOOR).inWholeNanoseconds
             try {
                 for (handler in handlers) {
                     onHandlerRun?.invoke(handler.name)
@@ -3435,15 +3435,58 @@ internal class PlaybackCore(
      * one clause and cancels nothing, so a message either arrives here or stays in its channel.
      */
     private suspend fun awaitWork() {
-        if (heldCommands.isNotEmpty() || heldOutcomes.isNotEmpty()) return
+        if (heldCommands.isNotEmpty() || heldOutcomes.isNotEmpty()) return endRest()
+        restWhenQuiet()
         val waitNanos = wakeAtNanos - clock.nanos()
         if (waitNanos <= 0) return
         select<Unit> {
-            commands.onReceive { heldCommands.addLast(it) }
-            outcomes.onReceive { heldOutcomes.addLast(it) }
-            passWanted.onReceive { }
+            commands.onReceive { heldCommands.addLast(it); endRest() }
+            outcomes.onReceive { heldOutcomes.addLast(it); endRest() }
+            passWanted.onReceive { endRest() }
             onTimeout(waitNanos.nanoseconds.atLeastOneTick()) { }
         }
+    }
+
+    /** True while a long pause slows this loop and the workers down (#1831). */
+    private var resting = false
+
+    /** Since when the pause has been quiet, or [NO_POSITION] while it is not. */
+    private var quietSinceNanos = NO_POSITION
+
+    /** What the workers had read and decoded when the quiet was last looked at. */
+    private var quietProgress = -1L
+
+    /**
+     * Starts the rest once a pause has been quiet for [REST_AFTER] (#1831): nothing asked, nothing
+     * read and nothing decoded. A live source never rests, because its sender expects to hear from
+     * the player.
+     */
+    private fun restWhenQuiet() {
+        val active = session
+        val source = active?.source
+        val progress = if (active == null) 0L else active.packetsRead.value + active.decodedVideoFrames.value
+        val quiet = active != null && (status == PlaybackStatus.Paused || status == PlaybackStatus.Ended) &&
+            !seekPhase.isRunning && pendingSeek == null && pendingNext == null && reconnect == null &&
+            source != null && source.seekable && source.duration != null && !active.liveHold.wanted.value
+        if (!quiet || progress != quietProgress) {
+            quietProgress = progress
+            endRest()
+            if (quiet) quietSinceNanos = clock.nanos()
+            return
+        }
+        if (resting) return
+        if (quietSinceNanos == NO_POSITION) quietSinceNanos = clock.nanos()
+        if (clock.nanos() - quietSinceNanos < REST_AFTER.inWholeNanoseconds) return
+        resting = true
+        active.workers.forEach { it.rest(true) }
+    }
+
+    /** Back to the ordinary pace, with every worker woken at once. */
+    private fun endRest() {
+        quietSinceNanos = NO_POSITION
+        if (!resting) return
+        resting = false
+        session?.workers?.forEach { it.rest(false) }
     }
 
     /**
@@ -18167,6 +18210,9 @@ internal class PlaybackCore(
          * long enough that an idle player is not a busy loop.
          */
         val WAKE_FLOOR: Duration = 50.milliseconds
+
+        /** How long a pause is quiet before the loop and the workers rest. */
+        val REST_AFTER: Duration = 2.seconds
 
         /** How long a still image or a piece of cover art stays on screen before it counts as finished. */
         val STILL_IMAGE_DURATION: Duration = 5.seconds

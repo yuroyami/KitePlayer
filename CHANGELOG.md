@@ -455,6 +455,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The player uses about 30 percent less processor time while a video plays, because its main loop no
+  longer wakes 200 times a second. `position()` now reads the clock itself, so it is also exact for
+  sound-only files, where it moved in steps of up to 50 ms (#1775).
 - Software HDR video needs about a fifth of the processor time to become standard range: a 1080p PQ
   or HLG picture takes about 30 ms instead of 140 to 190 on the JVM (#1739).
 - Software video needs about a third of the processor time to become RGBA: a 1080p picture takes

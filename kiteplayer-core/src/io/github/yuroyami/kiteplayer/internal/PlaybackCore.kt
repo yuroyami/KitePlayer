@@ -6644,15 +6644,16 @@ internal class PlaybackCore(
         session.schedulerMode.value = SCHEDULER_ONE_FRAME
         session.schedulerNudge.trySend(Unit)
         val deadline = clock.nanos() + budget.inWholeNanoseconds
+        fun released(): FirstFrame = when {
+            session.renderer.submittedFrames > submittedBefore -> FirstFrame.Submitted
+            session.renderer.headlessFrames > headlessBefore -> FirstFrame.Headless
+            video.refusedFrames > refusedBefore -> FirstFrame.Refused
+            else -> FirstFrame.None
+        }
         var outcome = FirstFrame.None
         while (clock.nanos() < deadline) {
             session.firstWorkerOutcome.value?.cause?.let { throw it }
-            outcome = when {
-                session.renderer.submittedFrames > submittedBefore -> FirstFrame.Submitted
-                session.renderer.headlessFrames > headlessBefore -> FirstFrame.Headless
-                video.refusedFrames > refusedBefore -> FirstFrame.Refused
-                else -> FirstFrame.None
-            }
+            outcome = released()
             if (outcome != FirstFrame.None) break
             if (preempted()) break
             // A pipeline that has reached the end of every selected stream, drained its decoders
@@ -6660,13 +6661,17 @@ internal class PlaybackCore(
             // nothing and costs the caller seconds of a frozen player. This is what a seek to the
             // very end looks like from here, and the whole budget used to be spent on it before
             // the session could even be told it had ended (owner report 2026-08-23).
-            if (atEndOfStream(session)) break
+            // Asked before the hand-over, and the counters after it, because the last picture can leave
+            // the queue between any two of these lines (#1798).
+            val ended = atEndOfStream(session)
             // The picture alone can be over, as a cover is after its one packet, or a film whose sound
             // goes on past its last picture (#1091).
             val nothingLeft = session.pictureIsOver() ||
                 !session.pictureComes && video.queuedFrames == 0 && session.videoInFlight.value == 0
-            if (nothingLeft && session.pictureArrived.value) {
-                outcome = FirstFrame.NoVideo
+            val noPicture = nothingLeft && session.pictureArrived.value
+            if ((ended || noPicture) && !video.isHandingOver) {
+                outcome = released()
+                if (outcome == FirstFrame.None && !ended) outcome = FirstFrame.NoVideo
                 break
             }
             // Woken by the schedule's own release ping; the poll bounds the conditions above.
@@ -6685,7 +6690,9 @@ internal class PlaybackCore(
      * of them a renderer exists and the viewer is still looking at the old surface.
      */
     private suspend fun reportFirstFrame(session: OpenSession, what: String): FirstFrame {
+        val beganNanos = clock.nanos()
         val outcome = presentFirstFrame(session)
+        val waited = ((clock.nanos() - beganNanos) / 1_000_000L).milliseconds
         reportContainerDivergences(session)
         when (outcome) {
             FirstFrame.Submitted, FirstFrame.Headless, FirstFrame.NoVideo -> Unit
@@ -6697,7 +6704,7 @@ internal class PlaybackCore(
             )
             FirstFrame.None -> warn(
                 PlaybackWarning.StartupIncomplete(
-                    "no frame left the schedule within $OPEN_FILL_DEADLINE, so the $what finished " +
+                    "no frame left the schedule in the $waited that the player waited, so the $what finished " +
                         "on no picture${damageNote(session)}",
                 ),
             )

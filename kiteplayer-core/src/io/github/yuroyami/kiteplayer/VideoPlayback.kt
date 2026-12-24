@@ -566,6 +566,22 @@ public class VideoPlayback(
      * comes the renderer's lead early.
      */
     private suspend fun present(targetNanos: Long, masterClock: Pts?, slotNanos: Long = targetNanos): Duration {
+        handingOver.value = true
+        return try {
+            handOverNext(targetNanos, masterClock, slotNanos)
+        } finally {
+            handingOver.value = false
+        }
+    }
+
+    /**
+     * True from before a frame leaves the queue until a counter tells what became of it. An empty queue
+     * says nothing about the last picture while this is true (#1798).
+     */
+    internal val isHandingOver: Boolean get() = handingOver.value
+    private val handingOver = kotlinx.atomicfu.atomic(false)
+
+    private suspend fun handOverNext(targetNanos: Long, masterClock: Pts?, slotNanos: Long): Duration {
         val frame = queue.advance() ?: return IDLE_WAIT
         val now = clock.nanos()
         val at = Pts(maxOf(frame.pts.micros, landsInsideUs.getAndSet(NO_START)))

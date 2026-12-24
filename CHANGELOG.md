@@ -679,6 +679,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A picture file whose picture is on the screen no longer warns that no picture came. The warning names
+  the time that the player really waited (#1798).
 - A mono or stereo file that names no speakers, as every plain WAV file, no longer warns about an
   unknown channel layout. Three channels and more still do (#1799).
 - A screenshot or a new look of a paused picture leaves the sound where it was. In a slide show the sound

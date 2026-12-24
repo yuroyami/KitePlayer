@@ -455,10 +455,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
-The sound analyser of the visualiser and of the song scan needs less than half the processor time,
+- Software video needs about a third of the processor time to become RGBA: a 1080p picture takes
+  about 8 ms instead of 30 on the JVM. The conversion works a row at a time in whole numbers, and it
+  keeps its tables and row arrays between pictures (#1738).
+- The sound analyser of the visualiser and of the song scan needs less than half the processor time,
   with the same readings. It no longer works out constant values again for every bin and every sample
   (#1692).
-The Fourier transform of the sound analyser takes about 40% less time at its usual size, because it
+- The Fourier transform of the sound analyser takes about 40% less time at its usual size, because it
   works on four points at a time instead of two (#1693).
 - The equalizer takes about a third of the processor time (#1512).
 - A changed pitch, and a speed that does not keep the pitch, take about a fifth of the processor time at

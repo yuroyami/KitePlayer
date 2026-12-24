@@ -7,11 +7,14 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -107,6 +110,105 @@ class KtorMediaIoTest {
             }
         } finally {
             item.close()
+        }
+    }
+
+    /** Serves [bytes] and runs [onSecond] before it answers any request that does not start at byte 0. */
+    private fun serveSlowly(bytes: ByteArray, ranges: MutableList<String>, onSecond: suspend (firstOver: CompletableDeferred<Unit>) -> Boolean): Int {
+        val firstOver = CompletableDeferred<Unit>()
+        val server = embeddedServer(CIO, port = 0) {
+            routing {
+                get("/media") {
+                    val header = checkNotNull(call.request.headers[HttpHeaders.Range])
+                    ranges += header
+                    val start = header.removePrefix("bytes=").substringBefore('-').toInt()
+                    if (start != 0 && !onSecond(firstOver)) {
+                        call.respondBytes(ByteArray(0), status = HttpStatusCode.Forbidden)
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.ContentRange, "bytes $start-${bytes.size - 1}/${bytes.size}")
+                    // In small parts, because one large write returns before the client has taken it.
+                    call.respondBytesWriter(status = HttpStatusCode.PartialContent, contentLength = bytes.size - start.toLong()) {
+                        try {
+                            for (at in start until bytes.size step 65_536) writeFully(bytes, at, minOf(at + 65_536, bytes.size))
+                        } finally {
+                            if (start == 0) firstOver.complete(Unit)
+                        }
+                    }
+                }
+            }
+        }.start(wait = false)
+        servers += server
+        return runBlocking { server.engine.resolvedConnectors().first().port }
+    }
+
+    /** Reads the start of a film, its index at the end, and then on from the start. */
+    private suspend fun readsTheIndexAndComesBack(port: Int, bytes: ByteArray) {
+        val io = KtorMediaIo.open("http://127.0.0.1:$port/media")
+        try {
+            assertTrue(readFully(io, 100_000).contentEquals(bytes.copyOfRange(0, 100_000)))
+            io.seek(bytes.size - 5_000L)
+            assertTrue(readFully(io, 5_000).contentEquals(bytes.copyOfRange(bytes.size - 5_000, bytes.size)))
+            io.seek(100_000)
+            assertTrue(readFully(io, 1_000_000).contentEquals(bytes.copyOfRange(100_000, 1_100_000)))
+        } finally {
+            io.close()
+        }
+    }
+
+    /** A look at the index at the end of a film costs one request, and the first response goes on after it (#1846). */
+    @Test
+    fun aLookAtTheIndexGoesOnWithTheFirstResponse() = runBlocking {
+        val bytes = content(30_000_000)
+        val ranges = mutableListOf<String>()
+        val port = serve(bytes, ranges = ranges)
+        readsTheIndexAndComesBack(port, bytes)
+        assertEquals(listOf("bytes=0-", "bytes=29995000-"), ranges.toList())
+    }
+
+    /** A server that refuses a second connection gets the first one back, and is asked again (#1846). */
+    @Test
+    fun aServerThatRefusesASecondConnectionStillServesTheIndex() = runBlocking {
+        val bytes = content(30_000_000)
+        val ranges = mutableListOf<String>()
+        val port = serveSlowly(bytes, ranges) { firstOver ->
+            withTimeoutOrNull(300) { firstOver.await() } != null
+        }
+        readsTheIndexAndComesBack(port, bytes)
+        assertEquals(listOf("bytes=0-", "bytes=29995000-", "bytes=29995000-", "bytes=100000-"), ranges.toList())
+    }
+
+    /** A server that makes a second connection wait for the first is not waited for in turn (#1846). */
+    @Test
+    fun aServerThatServesOneConnectionAtATimeStillServesTheIndex() = runBlocking {
+        val bytes = content(30_000_000)
+        val ranges = mutableListOf<String>()
+        val port = serveSlowly(bytes, ranges) { firstOver ->
+            firstOver.await()
+            true
+        }
+        withTimeout(8_000) { readsTheIndexAndComesBack(port, bytes) }
+        assertEquals(listOf("bytes=0-", "bytes=29995000-", "bytes=100000-"), ranges.toList())
+    }
+
+    /** A seek into the middle of a film leaves no second connection behind (#1846). */
+    @Test
+    fun aSeekIntoTheMiddleLetsTheFirstResponseGo() = runBlocking {
+        val bytes = content(30_000_000)
+        val ranges = mutableListOf<String>()
+        val gone = CompletableDeferred<CompletableDeferred<Unit>>()
+        val port = serveSlowly(bytes, ranges) { firstOver ->
+            gone.complete(firstOver)
+            true
+        }
+        val io = KtorMediaIo.open("http://127.0.0.1:$port/media")
+        try {
+            readFully(io, 100_000)
+            io.seek(5_000_000)
+            assertTrue(readFully(io, 1_000).contentEquals(bytes.copyOfRange(5_000_000, 5_001_000)))
+            withTimeout(5_000) { gone.await().await() }
+        } finally {
+            io.close()
         }
     }
 

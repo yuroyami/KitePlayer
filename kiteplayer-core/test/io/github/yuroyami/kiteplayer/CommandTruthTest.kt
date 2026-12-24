@@ -115,7 +115,7 @@ class CommandTruthTest {
         harness.attachRenderer()
         harness.open()
         harness.core.play()
-        harness.run(1.seconds)
+        harness.run(1_100.milliseconds)
 
         val stats = harness.core.stats.value
         assertTrue(stats.refusedFrames > 0, "the renderer refused every frame and nothing counted it")
@@ -141,7 +141,7 @@ class CommandTruthTest {
         val harness = CoreHarness(this)
         harness.openWithRenderer()
         harness.core.play()
-        harness.run(1.seconds)
+        harness.run(1_100.milliseconds)
         val before = harness.core.stats.value
         assertTrue(before.decodedVideoFrames > 0, "the fixture must have decoded something first")
 
@@ -171,7 +171,7 @@ class CommandTruthTest {
         val harness = CoreHarness(this)
         harness.openWithRenderer()
         harness.core.play()
-        harness.run(1.seconds)
+        harness.run(1_100.milliseconds)
         val playing = harness.core.stats.value
         assertTrue(playing.decodedVideoFrames > 0)
 

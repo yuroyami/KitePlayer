@@ -6578,13 +6578,16 @@ internal class PlaybackCore(
      * out.
      */
     private suspend fun awaitInitialFill(session: OpenSession): FillOutcome {
-        val deadline = clock.nanos() + OPEN_FILL_DEADLINE.inWholeNanoseconds
+        val began = clock.nanos()
+        val deadline = began + OPEN_FILL_DEADLINE.inWholeNanoseconds
         while (clock.nanos() < deadline) {
             if (preempted()) return FillOutcome.Preempted
             updateStreamStatuses(session)
             if (session.anyWorkerFinished()) return FillOutcome.WorkerFinished
             if (everySelectedStreamReady(session)) return FillOutcome.Ready
-            delay(WORKER_POLL)
+            // A local file is ready in a few milliseconds and a slow stream in seconds, so the wait
+            // grows with the time already spent. Every open slept a whole poll here (#1794).
+            delay(((clock.nanos() - began) / 8).nanoseconds.coerceIn(FILL_POLL_MIN, WORKER_POLL))
         }
         return FillOutcome.TimedOut
     }
@@ -18308,6 +18311,9 @@ internal class PlaybackCore(
 
         /** How long teardown may take before close reports a compromised runtime. */
         val CLOSE_DEADLINE: Duration = 10.seconds
+
+        /** The first wait of an open for enough to start with. */
+        val FILL_POLL_MIN: Duration = 1.milliseconds
 
         /** How soon to look again for the first sound of a new audio track while the picture runs. */
         val DEVICE_START_POLL: Duration = 5.milliseconds

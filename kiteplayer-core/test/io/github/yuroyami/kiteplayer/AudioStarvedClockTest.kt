@@ -28,6 +28,8 @@ class AudioStarvedClockTest {
             harness.run(5.milliseconds)
             readings += harness.core.position()
         }
+        // The stats are counted once a second.
+        harness.run(1.seconds)
         assertTrue(harness.core.stats.value.audioUnderruns > 0, "the stall never starved the device, so this proves nothing")
         val back = readings.zipWithNext().maxOf { (a, b) -> (a - b).inWholeMilliseconds }
         assertTrue(back <= 1, "the position stepped back by $back ms when the sound returned")

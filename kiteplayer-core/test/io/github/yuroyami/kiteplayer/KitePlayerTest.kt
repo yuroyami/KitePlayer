@@ -667,7 +667,7 @@ class KitePlayerTest {
         // reason the two counters are separate numbers.
         val submittedBefore = stats.submittedFrames
         player.detachRenderer()
-        harness.run(1.seconds)
+        harness.run(1_100.milliseconds)
         val after = player.stats.value
         assertTrue(after.headlessFrames > 0, "a detached player still paces frames: ${after.headlessFrames}")
         assertTrue(

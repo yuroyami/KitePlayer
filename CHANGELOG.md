@@ -455,6 +455,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+The Fourier transform of the sound analyser takes about 40% less time at its usual size, because it
+  works on four points at a time instead of two (#1693).
 - The equalizer takes about a third of the processor time (#1512).
 - A changed pitch, and a speed that does not keep the pitch, take about a fifth of the processor time at
   the usual speeds (#1511).

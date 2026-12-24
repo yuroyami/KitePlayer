@@ -123,6 +123,9 @@ internal class DashHlsMediaIo(
     /** The initialization segments read, by address and range, the least recently used first. */
     private val inits = LinkedHashMap<String, ByteArray>()
 
+    /** One read at a time of each initialization that is not kept yet. */
+    private val initTurns = HashMap<String, Mutex>()
+
     /** The bytes of every initialization in [inits] together. */
     private var initBytes = 0L
 
@@ -966,7 +969,7 @@ internal class DashHlsMediaIo(
     private suspend fun baseInit(piece: Piece.Init): ByteArray {
         val address = piece.track.address
         lock.withLock { baseInits[address] }?.let { return it }
-        val bytes = fetch(piece.url, piece.range, MAX_SUBTITLE_BYTES)
+        val bytes = cachedInit(piece.url, piece.range)
         return lock.withLock {
             baseInits.getOrPut(address) {
                 if (piece.container == DashContainer.Mp4) Fmp4.tracks(bytes).firstOrNull()?.let { baseTracks[address] = it }
@@ -1005,14 +1008,22 @@ internal class DashHlsMediaIo(
      */
     private suspend fun cachedInit(url: String, range: LongRange?): ByteArray {
         val key = initKey(url, range)
-        lock.withLock {
-            inits.remove(key)?.let { kept ->
-                inits[key] = kept
-                return kept
-            }
+        val turn = lock.withLock {
+            keptInit(key)?.let { return it }
+            initTurns.getOrPut(key) { Mutex() }
         }
+        // The stream's header and its first segment are asked for together, and both need this (#1850).
+        return turn.withLock { lock.withLock { keptInit(key) } ?: readInit(key, url, range) }
+    }
+
+    /** The initialization kept under [key], now the most recently used. Under [lock]. */
+    private fun keptInit(key: String): ByteArray? = inits.remove(key)?.also { inits[key] = it }
+
+    /** Reads the initialization at [url] and keeps it under [key]. */
+    private suspend fun readInit(key: String, url: String, range: LongRange?): ByteArray {
         val bytes = fetch(url, range, MAX_SUBTITLE_BYTES)
         lock.withLock {
+            initTurns.remove(key)
             if (closed) return bytes
             inits.remove(key)?.let { initBytes -= it.size }
             inits[key] = bytes

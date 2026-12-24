@@ -455,6 +455,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Playback moves on sooner after a seek and at the start of the next queue item, because the player no
+  longer waits up to 50 ms before it starts again. After a seek to a keyframe in a local film it takes
+  about 32 ms instead of 64 (#1819).
 - A local file opens 30 to 50 ms sooner, because the player no longer sleeps 50 ms before it looks a
   second time whether there is enough to start with. A song opens in about 15 ms instead of 65
   (#1794).

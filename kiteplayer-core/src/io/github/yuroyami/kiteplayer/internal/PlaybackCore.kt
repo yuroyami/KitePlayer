@@ -2276,8 +2276,11 @@ internal class PlaybackCore(
         Handler("handleLiveDelay") { handleLiveDelay() },
         Handler("handleSleepTimer") { handleSleepTimer() },
         Handler("handleQueueAdvance") {
+            val before = session
             handleQueueAdvance()
             settleOutputHold()
+            // The next item starts in handlePlaybackRestart, so in the next pass (#1819).
+            if (session !== before) wakeIn(Duration.ZERO)
         },
         Handler("handleQueuedSeek") { handleQueuedSeek() },
         Handler("handlePlaybackEnded") { handlePlaybackEnded() },
@@ -6585,12 +6588,22 @@ internal class PlaybackCore(
             updateStreamStatuses(session)
             if (session.anyWorkerFinished()) return FillOutcome.WorkerFinished
             if (everySelectedStreamReady(session)) return FillOutcome.Ready
-            // A local file is ready in a few milliseconds and a slow stream in seconds, so the wait
-            // grows with the time already spent. Every open slept a whole poll here (#1794).
-            delay(((clock.nanos() - began) / 8).nanoseconds.coerceIn(FILL_POLL_MIN, WORKER_POLL))
+            // Every open slept a whole poll here (#1794).
+            delay(growingWait(began))
         }
         return FillOutcome.TimedOut
     }
+
+    /**
+     * How long to wait before looking again for data that began to come at [sinceNanos]. A local
+     * file has it in a few milliseconds and a slow stream in seconds, so the wait grows with the
+     * time already spent: a look is late by an eighth of it at most, and never by more than a poll.
+     */
+    private fun growingWait(sinceNanos: Long): Duration =
+        ((clock.nanos() - sinceNanos) / 8).nanoseconds.coerceIn(FILL_POLL_MIN, WORKER_POLL)
+
+    /** Since when a play waits for enough to play on, or [NO_POSITION] while none does. */
+    private var startWaitSinceNanos = NO_POSITION
 
     /** True when no frame can arrive any more: every stream ended, every decoder drained, nothing held. */
     private fun atEndOfStream(session: OpenSession): Boolean =
@@ -9616,6 +9629,7 @@ internal class PlaybackCore(
         if (seekPhase.isRunning) return
         if (status == PlaybackStatus.Ended || status == PlaybackStatus.Failed) return
         if (!playRequested) {
+            startWaitSinceNanos = NO_POSITION
             // A paused player tells the sender of a live stream, from the end of the open on, and the
             // demux lane keeps the session alive meanwhile (#441). Level-triggered like the restart.
             // A source that refused a pause once is read on, and play has nothing to resume (#800).
@@ -9672,9 +9686,13 @@ internal class PlaybackCore(
             // paused-seek rule in runSeek and the open's own states are untouched, and
             // handleBuffering still owns the during-playback entry and its rebuffer count.
             if (status == PlaybackStatus.Paused) setStatus(PlaybackStatus.Buffering)
-            wakeIn(WORKER_POLL)
+            // After a seek the sound is a few milliseconds behind the picture, and a whole poll here
+            // held playback still for 50 ms after every one (#1819).
+            if (startWaitSinceNanos == NO_POSITION) startWaitSinceNanos = clock.nanos()
+            wakeIn(growingWait(startWaitSinceNanos))
             return
         }
+        startWaitSinceNanos = NO_POSITION
         if (status != PlaybackStatus.Playing) {
             // The device path intentionally survives audio disable/enable cycles, but a dormant
             // path is not a selected output. Restarting it here would resume callbacks against an
@@ -15839,6 +15857,9 @@ internal class PlaybackCore(
         seekHeldSinceNanos = 0
         seekPhase = SeekPhase.Idle
         pendingSeek = null
+        // handlePlaybackRestart comes earlier in the pass, so it plays on from the landing in the
+        // next one, which must not wait for the ordinary pace (#1819).
+        wakeIn(Duration.ZERO)
         val activeBeforeSeek = session
         val requestedTarget = activeBeforeSeek?.let { seekTargetOf(it, request, currentPosition()).first }
         try {
@@ -16183,6 +16204,7 @@ internal class PlaybackCore(
 
             session.owedSeek = null
             session.readsAway.value = null
+            startWaitSinceNanos = NO_POSITION
 
             // 7
             seekPhase = if (phaseMode == SeekMode.Keyframe) SeekPhase.Filling else SeekPhase.Discarding
@@ -18312,7 +18334,7 @@ internal class PlaybackCore(
         /** How long teardown may take before close reports a compromised runtime. */
         val CLOSE_DEADLINE: Duration = 10.seconds
 
-        /** The first wait of an open for enough to start with. */
+        /** The first of the waits that [growingWait] gives. */
         val FILL_POLL_MIN: Duration = 1.milliseconds
 
         /** How soon to look again for the first sound of a new audio track while the picture runs. */

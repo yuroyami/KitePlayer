@@ -455,6 +455,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A local file opens 30 to 50 ms sooner, because the player no longer sleeps 50 ms before it looks a
+  second time whether there is enough to start with. A song opens in about 15 ms instead of 65
+  (#1794).
 - The player uses about 30 percent less processor time while a video plays, because its main loop no
   longer wakes 200 times a second. `position()` now reads the clock itself, so it is also exact for
   sound-only files, where it moved in steps of up to 50 ms (#1775).

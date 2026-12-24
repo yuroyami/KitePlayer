@@ -46,7 +46,7 @@ class BackendSeekStressTest {
         ?: "testmedia"
 
     @Test
-    fun `a bounded seek still decodes when the preceding keyframe is outside the window`() = runBlocking {
+    fun `a seek decodes from a keyframe that stands seconds before its target`() = runBlocking {
         val session = KiteFFmpegMediaBackend().open(MediaItem("$mediaDir/sparse-keyframes.mp4"))
         try {
             val source = session.source

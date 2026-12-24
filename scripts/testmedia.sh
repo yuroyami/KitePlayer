@@ -161,10 +161,25 @@ ffmpeg -v error -y \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 \
   -c:a aac -b:a 128k -shortest sync1080p30.mp4
 
-echo "Sparse keyframes, five seconds apart, for bounded backward seeking"
+echo "Sparse keyframes, five seconds apart, for backward seeking"
 ffmpeg -v error -y \
   -f lavfi -i "testsrc2=size=160x90:rate=10:duration=12" \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -keyint_min 50 -sc_threshold 0 sparse-keyframes.mp4
+
+echo "Transport and program streams with B-frames and keyframes ten, two and four seconds apart, for seeking"
+# Their first picture decodes before the content starts, which a seek to the start has to survive.
+broadcast_clip() { # <out> <seconds> <video codec args...>
+    local out="$1" seconds="$2"
+    shift 2
+    ffmpeg -v error -y \
+      -f lavfi -i "testsrc2=size=320x180:rate=25:duration=$seconds" \
+      -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=$seconds" \
+      -pix_fmt yuv420p -bf 2 "$@" "$out"
+}
+broadcast_clip ts-gop10.ts 20 -c:v libx264 -preset veryfast -g 250 -keyint_min 250 -sc_threshold 0 -c:a aac -b:a 64k
+broadcast_clip ts-gop2.ts 6 -c:v libx264 -preset veryfast -g 50 -keyint_min 50 -sc_threshold 0 -c:a aac -b:a 64k
+broadcast_clip ps-gop2.mpg 6 -c:v mpeg2video -b:v 1M -g 50 -sc_threshold 1000000000 -c:a mp2 -b:a 128k
+broadcast_clip ts-one-key.ts 4 -c:v libx264 -preset veryfast -g 250 -keyint_min 250 -sc_threshold 0 -c:a aac -b:a 64k
 
 echo "720p variable frame rate h264 + aac, 8s, five frame durations in a repeating cycle"
 # Genuinely variable, not a fractional constant rate: no two neighbouring frames last the same

@@ -816,9 +816,8 @@ public class KiteFFmpegSource internal constructor(
     private suspend fun seekUnlocked(reader: SourceReader, targetMicros: Long) {
         val mark = MissingKeys.mark()
         try {
-            seekBackward(targetMicros) { micros, floor ->
-                reader.seek(micros, SeekDirection.Backward, notEarlierThan = floor)
-            }
+            // With no lower limit: a limit at the target makes FFmpeg seek forward (#1795).
+            reader.seek(targetMicros, SeekDirection.Backward)
         } catch (failure: FFmpegException) {
             val ids = if (hasKeys) MissingKeys.since(mark) else emptySet()
             throw if (ids.isEmpty()) failure else missingKey(ids)

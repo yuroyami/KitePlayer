@@ -679,6 +679,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A seek in a transport stream or a program stream shows the picture of its target. Between the start
+  and the second keyframe it showed that keyframe, seconds later, and in a file with one keyframe the
+  hardware decoder of macOS failed (#1795).
 - Fracture stays inside three flashes a second on a drop and on gated chords.
 - On Apple platforms a playlist that its server sends compressed as a range arrives whole. It
   stopped after its first 16 KiB (#1104).

@@ -9,11 +9,11 @@ import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.SelectClause1
+import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withTimeoutOrNull
@@ -256,24 +256,27 @@ internal class Worker(val name: String) {
      */
     suspend fun nap(duration: Duration) {
         if (pauseRequested.value) return
-        withTimeoutOrNull(paced(duration)) { wake.receive() }
+        // A select and not a timeout around a receive: that builds and throws an exception for each
+        // nap that runs its whole length, which is most of them.
+        select<Unit> {
+            wake.onReceive { }
+            onTimeout(paced(duration)) { }
+        }
     }
 
     /**
-     * [nap] with a second way to end: whatever [signal] waits for, or the quiesce request, or the
-     * duration. For the loops whose idle wait is already woken by their own queue.
+     * [nap] with more ways to end: the quiesce request, the duration, or whichever of [signal] and
+     * [other] comes first. For the loops whose idle wait is already woken by their own queue. A null
+     * signal never comes. One select on the channels themselves, because these waits are most of what
+     * an idle worker does, and a coroutine for each signal cost more than the work between them (#1837).
      */
-    suspend fun napUntil(duration: Duration, signal: suspend () -> Unit) {
+    suspend fun napUntil(duration: Duration, signal: ReceiveChannel<Unit>?, other: ReceiveChannel<Unit>? = null) {
         if (pauseRequested.value) return
-        coroutineScope {
-            val signalled = async { signal() }
-            withTimeoutOrNull(paced(duration)) {
-                select<Unit> {
-                    wake.onReceive { }
-                    signalled.onAwait { }
-                }
-            }
-            signalled.cancel()
+        select<Unit> {
+            wake.onReceive { }
+            signal?.onReceive { }
+            other?.onReceive { }
+            onTimeout(paced(duration)) { }
         }
     }
 

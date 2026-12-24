@@ -455,6 +455,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A subtitle line that stays on screen keeps its picture while other lines come and go. Before, every
+  line on screen was drawn again for each change. A film with 70,000 short lines takes about 530 ms of
+  processor time a second on the JVM instead of 1,400, and all of its changes now reach the screen, where
+  about one in five did (#1833).
 - A paused player uses far less processor time. After two quiet seconds its main loop and its workers
   look around twice a second instead of twenty times, and any command wakes them at once. On the JVM a
   paused film takes about 16 ms of processor time a second instead of 75. A live stream keeps the old

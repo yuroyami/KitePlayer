@@ -191,6 +191,8 @@ internal class MediaScript(
     val videoKeyframesUs: Set<Long>? = null,
     /** True makes the only video stream a still image, which must never carry the timeline. */
     val videoIsCoverArt: Boolean = false,
+    /** True makes the video stream the one picture of a picture file (#1227). */
+    val videoIsPicture: Boolean = false,
     /** The quarter turn the scripted video stream declares, as a phone recording on its side does. */
     val videoRotationDegrees: Int = 0,
     /** The video stream's colour as the container states it, or null for none stated (#499). */
@@ -1360,6 +1362,7 @@ internal class ScriptedSource(
                     videoSize = VideoSize(1920, 1080),
                     frameRate = 1_000_000.0 / script.videoFrameDurationUs,
                     isCoverArt = script.videoIsCoverArt,
+                    isSparse = script.videoIsPicture,
                     rotationDegrees = script.videoRotationDegrees,
                     colorSpace = script.videoColor,
                     projection = script.videoProjection,

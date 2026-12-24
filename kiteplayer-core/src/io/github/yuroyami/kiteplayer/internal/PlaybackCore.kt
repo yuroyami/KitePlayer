@@ -5625,7 +5625,7 @@ internal class PlaybackCore(
             // Seed the schedule with the display the renderer already knows, before first frame.
             videoPlayback?.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             videoPlayback?.sampleCaptureMoment = ::captureMomentNow
-            videoPlayback?.keepsShownStill = videoStream.isCoverArt
+            videoPlayback?.keepsShownStill = videoStream.isCoverArt || videoStream.isSparse
             if (videoPlayback != null) {
                 rollback += { videoPlayback.close() }
                 // Pre-start, so it applies immediately; the scheduler for this playback does not
@@ -7431,7 +7431,7 @@ internal class PlaybackCore(
         ).also { created ->
             created.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             created.sampleCaptureMoment = ::captureMomentNow
-            created.keepsShownStill = stream.isCoverArt
+            created.keepsShownStill = stream.isCoverArt || stream.isSparse
             created.speed = effectiveSpeed
         }
         // The lanes are parked, so the frames of the picture before can go, and the schedule starts
@@ -9860,17 +9860,15 @@ internal class PlaybackCore(
         }
         // A capture armed while playing waits for the next presented frame, which a parked schedule
         // never presents, so it moves to the paused path: the frame is presented again by a precise
-        // seek, or the capture is refused where the source cannot seek (#797).
+        // seek, or the next one is taken where the source cannot seek (#797, #1797).
         session.video?.let { video ->
             if (video.captureRequest.value == null) return@let
             if (session.source.seekable && isRecording(session)) {
                 video.captureRequest.getAndSet(null)?.completeExceptionally(captureCutsRecording())
             } else if (session.source.seekable) {
                 if (pendingSeek == null) pendingSeek = redrawRequest(session)
-            } else {
-                video.captureRequest.getAndSet(null)?.completeExceptionally(
-                    UnsupportedOperationException("the player paused before a frame was captured, and this source cannot seek to draw it again"),
-                )
+            } else if (pendingSeek == null) {
+                captureNextPicture(session, video)
             }
         }
     }
@@ -15298,13 +15296,7 @@ internal class PlaybackCore(
             else -> {
                 when (presentFirstFrame(active, STEP_DEADLINE)) {
                     FirstFrame.Submitted, FirstFrame.Headless, FirstFrame.Refused -> {
-                        // The picture IS the position while paused, so the step publishes the
-                        // timestamp of the frame it just put on screen. Not the video clock: that
-                        // reads a little past the frame, and the scheduler records it only after
-                        // this pass can already have seen the frame go out.
-                        active.pictureHoldsPosition = true
-                        active.video?.shownPts()?.let { publishedPositionMicros.value = it.micros }
-                        publishSnapshot()
+                        standOnPicture(active)
                         reply.complete(Unit)
                     }
                     FirstFrame.None -> reply.completeExceptionally(
@@ -15318,6 +15310,17 @@ internal class PlaybackCore(
                 }
             }
         }
+    }
+
+    /**
+     * The picture IS the position while paused, so a step publishes the timestamp of the frame it just
+     * put on screen. Not the video clock: that reads a little past the frame, and the scheduler records
+     * it only after this pass can already have seen the frame go out.
+     */
+    private fun standOnPicture(active: OpenSession) {
+        active.pictureHoldsPosition = true
+        active.video?.shownPts()?.let { publishedPositionMicros.value = it.micros }
+        publishSnapshot()
     }
 
     /**
@@ -15396,9 +15399,9 @@ internal class PlaybackCore(
      * Arms the schedule's one-shot capture. Playing, the very next presented frame
      * fulfils it; paused, a precise seek to the current position pushes one frame through the
      * same gate, so the copy is always taken at the presentation boundary, before ownership
-     * moves to the renderer.
+     * moves to the renderer. A source that cannot seek gives its next picture instead (#1797).
      */
-    private fun requestCapture(reply: CompletableDeferred<io.github.yuroyami.kiteplayer.CapturedFrame>) {
+    private suspend fun requestCapture(reply: CompletableDeferred<io.github.yuroyami.kiteplayer.CapturedFrame>) {
         val active = session
         val video = active?.video
         when {
@@ -15411,36 +15414,64 @@ internal class PlaybackCore(
                 reply.completeExceptionally(
                     IllegalStateException("the picture is turned off with setVideoEnabled(false), so no frame is drawn to capture"),
                 )
+            // The one picture of a cover or a picture file is kept, so it answers at any time (#1192, #1797).
+            pendingSeek == null && video.shownStill != null -> {
+                val shown = checkNotNull(video.shownStill).again()
+                shown.moment = captureMomentNow()
+                reply.complete(shown)
+            }
             // Neither branch below can present a frame here: a precise seek to the end lands past
             // the last frame, and a playing schedule has nothing left to present (#197).
             status == PlaybackStatus.Ended ->
                 reply.completeExceptionally(
                     IllegalStateException("the media has ended, so no frame is left to capture; seek first"),
                 )
-            !playRequested && !active.source.seekable ->
-                reply.completeExceptionally(
-                    UnsupportedOperationException(
-                        "a paused capture re-presents its frame by precise seek, and this source is not seekable",
-                    ),
-                )
+            !playRequested && pendingSeek == null && !active.source.seekable -> {
+                armCapture(video, reply)
+                captureNextPicture(active, video)
+            }
             // The seek below would end the recording, which nobody asked for (#1132).
             !playRequested && pendingSeek == null && isRecording(active) -> reply.completeExceptionally(captureCutsRecording())
-            // A cover is the one picture of its song, so none comes after it (#1192).
-            pendingSeek == null && video.shownStill != null -> {
-                val shown = checkNotNull(video.shownStill).again()
-                shown.moment = captureMomentNow()
-                reply.complete(shown)
-            }
             else -> {
-                captureArmedNanos = clock.nanos()
-                video.captureRequest.getAndSet(reply)?.completeExceptionally(
-                    IllegalStateException("superseded by a newer captureFrame"),
-                )
+                armCapture(video, reply)
                 // A seek the viewer asked for and that waits presents its own landing through the
                 // capture gate; a seek to where the clock stands would replace it, and the merge
                 // keeps the newer target (#794).
                 if (!playRequested && pendingSeek == null) pendingSeek = redrawRequest(active)
             }
+        }
+    }
+
+    private fun armCapture(video: VideoPlayback, reply: CompletableDeferred<io.github.yuroyami.kiteplayer.CapturedFrame>) {
+        captureArmedNanos = clock.nanos()
+        video.captureRequest.getAndSet(reply)?.completeExceptionally(
+            IllegalStateException("superseded by a newer captureFrame"),
+        )
+    }
+
+    /**
+     * Answers the armed capture of a paused player whose source cannot seek (#1797). The picture on
+     * screen cannot be read again there, so the player moves on by one picture, as a frame step does.
+     */
+    private suspend fun captureNextPicture(active: OpenSession, video: VideoPlayback) {
+        // Answered here and not by the schedule, so that the caller finds the position on the picture.
+        val taken = CompletableDeferred<io.github.yuroyami.kiteplayer.CapturedFrame>()
+        val reply = video.captureRequest.getAndSet(taken) ?: return
+        presentFirstFrame(active, STEP_DEADLINE)
+        if (video.captureRequest.compareAndSet(taken, null)) {
+            reply.completeExceptionally(
+                UnsupportedOperationException(
+                    "this source cannot seek, so a paused capture takes the next picture, and none is waiting",
+                ),
+            )
+            return
+        }
+        standOnPicture(active)
+        try {
+            reply.complete(taken.await())
+        } catch (failure: Throwable) {
+            reply.completeExceptionally(failure)
+            if (failure is CancellationException) throw failure
         }
     }
 

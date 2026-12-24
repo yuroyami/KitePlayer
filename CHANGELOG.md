@@ -679,6 +679,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `captureFrame` answers for a picture file, playing, paused or ended. A paused live stream or another
+  source that cannot seek answers too: the player moves on by one picture and gives that one (#1797).
 - A picture file whose picture is on the screen no longer warns that no picture came. The warning names
   the time that the player really waited (#1798).
 - A mono or stereo file that names no speakers, as every plain WAV file, no longer warns about an

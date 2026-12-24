@@ -2,9 +2,6 @@
 
 package io.github.yuroyami.kiteplayer
 
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.test.runTest
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +9,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 
 /**
  * Stepping a paused player advances exactly one frame period and presents it,
@@ -172,6 +172,81 @@ class StepCaptureTest {
         harness.run(200.milliseconds)
         assertTrue(runCatching { harness.core.captureFrame() }.exceptionOrNull() is IllegalStateException)
         assertEquals(listOf("start /scripted/recording.mkv"), harness.session.recordingSource!!.calls)
+        harness.close()
+    }
+
+    /** The one picture of a picture file is kept, so it answers at any time, on any source (#1797). */
+    @Test
+    fun aPictureFileAnswersACaptureAtAnyTime() = runTest {
+        for (seekable in listOf(true, false)) {
+            val script = MediaScript(
+                durationUs = 40_000,
+                videoTimestampsUs = listOf(0L),
+                videoKeyframesUs = setOf(0L),
+                hasAudio = false,
+                videoIsPicture = true,
+                seekable = seekable,
+            )
+            val harness = CoreHarness(this, script = script)
+            harness.openWithRenderer()
+            harness.run(200.milliseconds)
+            assertEquals(0L, harness.core.captureFrame().pts.micros, "paused, seekable $seekable")
+            harness.core.play()
+            harness.run(1.seconds)
+            assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+            assertEquals(0L, harness.core.captureFrame().pts.micros, "playing, seekable $seekable")
+            harness.run(6.seconds)
+            assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+            assertEquals(0L, harness.core.captureFrame().pts.micros, "ended, seekable $seekable")
+            harness.close()
+        }
+    }
+
+    /** A source that cannot seek gives its next picture, as a frame step does (#1797). */
+    @Test
+    fun aPausedCaptureOfALiveSourceMovesOnByOnePicture() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000, seekable = false, recordable = true))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1_015.milliseconds)
+        harness.core.startRecording("/scripted/recording.mkv")
+        harness.core.pause()
+        harness.run(200.milliseconds)
+        val renderer = harness.renderer!!
+        val shown = renderer.timestamps.last().micros
+        val count = renderer.count
+
+        val captured = harness.core.captureFrame().pts.micros
+        assertEquals(shown + 40_000, captured, "the next picture")
+        assertEquals(count + 1, renderer.count, "the screen moved on by one picture")
+        assertEquals(captured, renderer.timestamps.last().micros, "and shows the captured one")
+        assertEquals(captured, harness.core.position().inWholeMicroseconds, "the position stands on it")
+        assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+        assertEquals(1, harness.session.recordingSource!!.calls.size, "the recording goes on")
+
+        harness.core.play()
+        harness.run(1.seconds)
+        assertTrue(harness.core.position() > 1_500.milliseconds, "playback goes on")
+        harness.close()
+    }
+
+    /** A capture asked for while playing that meets a pause is answered in the same way. */
+    @Test
+    fun aCaptureThatMeetsAPauseOfALiveSourceIsAnswered() = runTest {
+        val slides = MediaScript(
+            durationUs = 20_000_000,
+            videoTimestampsUs = listOf(0L, 10_000_000L, 18_000_000L),
+            videoKeyframesUs = setOf(0L, 10_000_000L, 18_000_000L),
+            seekable = false,
+        )
+        val harness = CoreHarness(this, script = slides)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(500.milliseconds)
+        val capture = async { harness.core.captureFrame() }
+        harness.run(20.milliseconds)
+        harness.core.pause()
+        assertEquals(10_000_000L, capture.await().pts.micros)
         harness.close()
     }
 }

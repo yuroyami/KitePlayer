@@ -539,10 +539,10 @@ public class VideoPlayback(
     internal val captureRequest: kotlinx.atomicfu.AtomicRef<kotlinx.coroutines.CompletableDeferred<CapturedFrame>?> =
         kotlinx.atomicfu.atomic(null)
 
-    /** True for a cover, whose one picture is kept once shown, for a capture that comes later (#1192). */
+    /** True for a cover and a picture file, whose picture is kept once shown, for a capture later (#1192, #1797). */
     internal var keepsShownStill: Boolean = false
 
-    /** The cover that was shown last, or null. */
+    /** The kept picture that was shown last, or null. */
     internal val shownStill: CapturedFrame? get() = still.value
     private val still: kotlinx.atomicfu.AtomicRef<CapturedFrame?> = kotlinx.atomicfu.atomic(null)
 

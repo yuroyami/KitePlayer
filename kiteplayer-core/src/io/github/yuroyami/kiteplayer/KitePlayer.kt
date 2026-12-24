@@ -1407,7 +1407,15 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * Playing, the copy is taken from the very next frame the schedule presents; paused, the
      * picture on screen is decoded and presented again and copied at the same boundary, with the
      * position where it was. That reads the media again, which would cut a recording, so a paused
-     * capture is refused with an [IllegalStateException] while one runs. The copy is taken before the renderer ever owns the frame, so it is always coherent.
+     * capture is refused with an [IllegalStateException] while one runs. The copy is taken before the
+     * renderer ever owns the frame, so it is always coherent.
+     *
+     * Two kinds of media answer in another way:
+     * - A picture file and the cover of a song keep their one picture, which answers at any time: while
+     *   the item plays, while it is paused and after its end.
+     * - A source that cannot seek, such as a live stream or a camera, cannot read the picture on screen
+     *   again. A paused player there moves on by one picture, as [stepFrame] does, and answers with
+     *   that picture. The screen and the position move with it. A recording goes on.
      *
      * With [withSubtitles], the result also carries [CapturedFrame.overlay]: whatever text was on
      * screen, laid out for the FRAME's own size rather than for the display's. A screenshot of a
@@ -1417,10 +1425,10 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * or this build has nothing to draw it with; the pixels are unaffected either way, so a caller
      * composites when it wants them burned in.
      *
-     * @throws IllegalStateException when nothing is open, when the media has ended (seek first), and
+     * @throws IllegalStateException when nothing is open, when a film has ended (seek first), and
      *         when stop, close, a new open or a track change ends the media before a frame arrives.
      * @throws UnsupportedOperationException with no selected video track, when a paused source
-     *         cannot seek, or when the presented frame is hardware-opaque with no readable
+     *         that cannot seek has no further picture waiting, or when the presented frame is hardware-opaque with no readable
      *         planes (the direct MediaCodec tier; the software and download paths both capture).
      */
     @Throws(Exception::class)

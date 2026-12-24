@@ -388,41 +388,25 @@ private fun ByteArray.convertPlanarYuv(
     require(size >= vOffset + chromaStride * chromaHeight) {
         "short planar frame: $size bytes for ${width}x$height"
     }
-    val coefficients = PackedCoefficients.of(colorSpace)
-    val chromaShift = packedChromaSampleShift(colorSpace.chromaLocation, subsampleX)
-    if (toneMap == null) {
-        val tables = YuvTables.of(colorSpace)
-        parallelRowSlices(width, height) { startRow, endRow ->
-            tables.withRow(width, subsampleX) { pixels ->
-                for (row in startRow until endRow) {
-                    // The last row of chroma still holds for an odd row of a subsampled picture.
-                    if (row == startRow || subsampleY == 0 || row and 1 == 0) {
-                        val u = uOffset + (row shr subsampleY) * chromaStride
-                        val v = vOffset + (row shr subsampleY) * chromaStride
-                        when (layout) {
-                            PackedSampleLayout.Eight -> pixels.chroma({ this[u + it].toInt() and 0xFF }, { this[v + it].toInt() and 0xFF })
-                            else -> pixels.chroma({ readPackedComponent(u + it * step, layout) }, { readPackedComponent(v + it * step, layout) })
-                        }
+    val tables = YuvTables.of(colorSpace, forLaw = toneMap != null)
+    val cut = WordCut(layout.dropBits, tables)
+    parallelRowSlices(width, height) { startRow, endRow ->
+        tables.withRow(width, subsampleX) { pixels ->
+            for (row in startRow until endRow) {
+                // The last row of chroma still holds for an odd row of a subsampled picture.
+                if (row == startRow || subsampleY == 0 || row and 1 == 0) {
+                    val u = uOffset + (row shr subsampleY) * chromaStride
+                    val v = vOffset + (row shr subsampleY) * chromaStride
+                    if (layout == PackedSampleLayout.Eight) {
+                        pixels.chroma({ this[u + it].toInt() and 0xFF }, { this[v + it].toInt() and 0xFF })
+                    } else {
+                        pixels.chroma({ wordAt(u + it * 2, cut) }, { wordAt(v + it * 2, cut) })
                     }
-                    lumaOf(pixels, yOffset + row * yStride, layout)
-                    pixels.write(out, row * width * 4)
                 }
+                luma(pixels, yOffset + row * yStride, layout, cut)
+                pixels.write(out, row * width * 4, toneMap)
             }
         }
-        return
-    }
-    parallelRowSlices(width, height) { startRow, endRow ->
-    for (row in startRow until endRow) {
-        val chromaRow = row shr subsampleY
-        var outIndex = row * width * 4
-        for (column in 0 until width) {
-            val chromaColumn = ((column + chromaShift) shr subsampleX).coerceIn(0, chromaWidth - 1)
-            val luma = readDeepComponent(yOffset + row * yStride + column * step, layout)
-            val chromaB = readDeepComponent(uOffset + chromaRow * chromaStride + chromaColumn * step, layout)
-            val chromaR = readDeepComponent(vOffset + chromaRow * chromaStride + chromaColumn * step, layout)
-            outIndex = writeToneMapped(out, outIndex, coefficients, toneMap, luma, chromaB, chromaR)
-        }
-    }
     }
 }
 
@@ -443,52 +427,34 @@ private fun ByteArray.convertNv12(
     require(size >= uvOffset + uvStride * chromaHeight) {
         "short semiplanar frame: $size bytes for ${width}x$height"
     }
-    val coefficients = PackedCoefficients.of(colorSpace)
-    val chromaShift = packedChromaSampleShift(colorSpace.chromaLocation, subsampleX = 1)
-    if (toneMap == null) {
-        val tables = YuvTables.of(colorSpace)
-        parallelRowSlices(width, height) { startRow, endRow ->
-            tables.withRow(width, subsampleX = 1) { pixels ->
-                for (row in startRow until endRow) {
-                    if (row == startRow || row and 1 == 0) {
-                        val uv = uvOffset + (row shr 1) * uvStride
-                        when (layout) {
-                            PackedSampleLayout.Eight ->
-                                pixels.chroma({ this[uv + it * 2].toInt() and 0xFF }, { this[uv + it * 2 + 1].toInt() and 0xFF })
-                            else -> pixels.chroma(
-                                { readPackedComponent(uv + it * 2 * step, layout) },
-                                { readPackedComponent(uv + (it * 2 + 1) * step, layout) },
-                            )
-                        }
+    val tables = YuvTables.of(colorSpace, forLaw = toneMap != null)
+    val cut = WordCut(layout.dropBits, tables)
+    parallelRowSlices(width, height) { startRow, endRow ->
+        tables.withRow(width, subsampleX = 1) { pixels ->
+            for (row in startRow until endRow) {
+                if (row == startRow || row and 1 == 0) {
+                    val uv = uvOffset + (row shr 1) * uvStride
+                    if (layout == PackedSampleLayout.Eight) {
+                        pixels.chroma({ this[uv + it * 2].toInt() and 0xFF }, { this[uv + it * 2 + 1].toInt() and 0xFF })
+                    } else {
+                        pixels.chroma({ wordAt(uv + it * 4, cut) }, { wordAt(uv + it * 4 + 2, cut) })
                     }
-                    lumaOf(pixels, row * yStride, layout)
-                    pixels.write(out, row * width * 4)
                 }
+                luma(pixels, row * yStride, layout, cut)
+                pixels.write(out, row * width * 4, toneMap)
             }
         }
-        return
-    }
-    parallelRowSlices(width, height) { startRow, endRow ->
-    for (row in startRow until endRow) {
-        var outIndex = row * width * 4
-        for (column in 0 until width) {
-            val chromaColumn = ((column + chromaShift) shr 1).coerceIn(0, chromaWidth - 1)
-            val uv = uvOffset + (row shr 1) * uvStride + chromaColumn * 2 * step
-            val luma = readDeepComponent(row * yStride + column * step, layout)
-            outIndex = writeToneMapped(
-                out, outIndex, coefficients, toneMap, luma, readDeepComponent(uv, layout), readDeepComponent(uv + step, layout),
-            )
-        }
-    }
     }
 }
 
-/** One row of luma from [at] on. The eight-bit case has a loop of its own, which the compilers do better with. */
-private fun ByteArray.lumaOf(row: YuvRow, at: Int, layout: PackedSampleLayout) = when (layout) {
-    PackedSampleLayout.Eight -> row.luma { this[at + it].toInt() and 0xFF }
-    PackedSampleLayout.TenLowAligned -> row.luma { readPackedComponent(at + it * 2, PackedSampleLayout.TenLowAligned) }
-    PackedSampleLayout.TenHighAligned -> row.luma { readPackedComponent(at + it * 2, PackedSampleLayout.TenHighAligned) }
+/** One row of luma from [at] on. */
+private fun ByteArray.luma(row: YuvRow, at: Int, layout: PackedSampleLayout, cut: WordCut) {
+    if (layout == PackedSampleLayout.Eight) row.luma { this[at + it].toInt() and 0xFF }
+    else row.luma { wordAt(at + it * 2, cut) }
 }
+
+@Suppress("NOTHING_TO_INLINE")
+private inline fun ByteArray.wordAt(at: Int, cut: WordCut): Int = cut.of(this[at].toInt() and 0xFF, this[at + 1].toInt() and 0xFF)
 
 private fun ByteArray.copyPackedRgba(
     out: ByteArray,
@@ -521,60 +487,8 @@ private fun ByteArray.copyPackedRgba(
     }
 }
 
-/** The top eight bits of a sample. A low-aligned sample with stray bits above its ten reads as the largest code. */
-private fun ByteArray.readPackedComponent(offset: Int, layout: PackedSampleLayout): Int =
-    if (layout.bytesPerSample == 1) {
-        this[offset].toInt() and 0xFF
-    } else {
-        minOf(((this[offset + 1].toInt() and 0xFF) shl 8 or (this[offset].toInt() and 0xFF)) shr layout.dropBits, 255)
-    }
-
-/** A sample on the 8-bit scale with the bits [readPackedComponent] drops kept as a fraction (#731). */
-private fun ByteArray.readDeepComponent(offset: Int, layout: PackedSampleLayout): Double =
-    if (layout.bytesPerSample == 1) {
-        (this[offset].toInt() and 0xFF).toDouble()
-    } else {
-        ((this[offset + 1].toInt() and 0xFF) shl 8 or (this[offset].toInt() and 0xFF)) / (1 shl layout.dropBits).toDouble()
-    }
-
-/** One pixel of an HDR source, with no step cut to a byte before [toneMap] runs. */
-private fun writeToneMapped(
-    out: ByteArray,
-    index: Int,
-    coefficients: PackedCoefficients,
-    toneMap: DisplayLaw,
-    luma: Double,
-    chromaB: Double,
-    chromaR: Double,
-): Int {
-    val y = (luma - coefficients.lumaOffset) * coefficients.lumaScale
-    val cb = (chromaB - coefficients.chromaZero) * coefficients.chromaScale
-    val cr = (chromaR - coefficients.chromaZero) * coefficients.chromaScale
-    return toneMap.mapElectrical(
-        coefficients.rY * y + coefficients.rCb * cb + coefficients.rCr * cr,
-        coefficients.gY * y + coefficients.gCb * cb + coefficients.gCr * cr,
-        coefficients.bY * y + coefficients.bCb * cb + coefficients.bCr * cr,
-        out,
-        index,
-    )
-}
-
 private fun packedChromaSize(value: Int, subsampling: Int): Int =
     (value + (1 shl subsampling) - 1) shr subsampling
-
-/* Every siting maps to zero ON PURPOSE, mirroring the native converter's rule: nearest-neighbour
- * chroma lookup samples texel x >> subsample whatever the siting metadata says, exactly like the
- * nearest-filtered GPU texture this converter exists to be comparable with. The table names every
- * case rather than collapsing to a bare zero so a NEW siting has to be decided here, not silently
- * inherited; the full reasoning lives beside the native original in SoftwareConverter.native.kt. */
-private fun packedChromaSampleShift(location: ChromaLocation, subsampleX: Int): Int {
-    val shift = when (location) {
-        ChromaLocation.Unspecified,
-        ChromaLocation.Left, ChromaLocation.TopLeft, ChromaLocation.BottomLeft -> 0
-        ChromaLocation.Center, ChromaLocation.Top, ChromaLocation.Bottom -> 0
-    }
-    return shift * subsampleX
-}
 
 /**
  * The matrix, as the numbers a software conversion uses. The common converter and the native one

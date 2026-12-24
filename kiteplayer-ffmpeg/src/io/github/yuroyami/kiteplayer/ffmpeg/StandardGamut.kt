@@ -3,18 +3,66 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteplayer.spi.ColorPrimaries
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import kotlin.math.pow
-import kotlin.math.sqrt
 
 /** What a decoded colour goes through on its way to the sRGB every image type here is read as. */
 internal interface DisplayLaw {
-    /** Changes tightly packed [rgba] in place. Alpha bytes are untouched. */
-    fun mapInPlace(rgba: ByteArray)
-
     /**
-     * Writes one pixel, with opaque alpha, at [index] of [out] from its red, green and blue on the 0
-     * to 255 scale, not cut to whole steps. Returns the index after the pixel.
+     * Turns the first [count] codes of [row] into opaque packed pixels in [into], as [writePixels]
+     * takes them. A code runs from 0 to [STEPS], which is finer than 8 or 10 bits, so nothing is cut
+     * before the law (#731).
      */
-    fun mapElectrical(red: Double, green: Double, blue: Double, out: ByteArray, index: Int): Int
+    fun mapRow(row: LawRow, into: IntArray, count: Int)
+
+    companion object {
+        /** The bits a code has below one step of the 0 to 255 scale. */
+        const val FINE_BITS: Int = 6
+
+        /** The largest code. */
+        const val STEPS: Int = 255 shl FINE_BITS
+    }
+}
+
+/** A row a law works on, for the bytes of [mapInPlace]. */
+private const val BLOCK = 1024
+
+/** Runs the law over tightly packed [rgba]. Alpha bytes are untouched. */
+internal fun DisplayLaw.mapInPlace(rgba: ByteArray) {
+    val count = rgba.size / 4
+    parallelRowSlices(BLOCK, (count + BLOCK - 1) / BLOCK) { from, to ->
+        val row = LawRow(BLOCK)
+        val pixels = IntArray(BLOCK)
+        for (block in from until to) {
+            val start = block * BLOCK * 4
+            val size = minOf(BLOCK, count - block * BLOCK)
+            for (index in 0 until size) {
+                val at = start + index * 4
+                row.red[index] = (rgba[at].toInt() and 0xFF) shl DisplayLaw.FINE_BITS
+                row.green[index] = (rgba[at + 1].toInt() and 0xFF) shl DisplayLaw.FINE_BITS
+                row.blue[index] = (rgba[at + 2].toInt() and 0xFF) shl DisplayLaw.FINE_BITS
+            }
+            mapRow(row, pixels, size)
+            for (index in 0 until size) {
+                pixels[index] = (pixels[index] and 0xFFFFFF) or (rgba[start + index * 4 + 3].toInt() shl 24)
+            }
+            writePixels(pixels, size, rgba, start)
+        }
+    }
+}
+
+/**
+ * [curve] at every code of a [DisplayLaw], from a quarter of the points and lines between them. A
+ * curve of this kind is so nearly straight over four codes that no byte can tell.
+ */
+internal fun lightOfCodes(curve: (Double) -> Double): FloatArray {
+    val table = FloatArray(DisplayLaw.STEPS + 1)
+    var from = curve(0.0)
+    for (code in 0 until DisplayLaw.STEPS step 4) {
+        val to = curve((code + 4) / DisplayLaw.STEPS.toDouble())
+        for (part in 0 until 4) table[code + part] = (from + (to - from) * part / 4).toFloat()
+        from = to
+    }
+    table[DisplayLaw.STEPS] = from.toFloat()
+    return table
 }
 
 /** The law for [colorSpace], or null when the bytes are right as they are, which keeps them bit-exact. */
@@ -34,59 +82,14 @@ internal val ColorSpaceInfo.isWideStandardRange: Boolean
  * primaries in light, encode the same curve. A colour outside BT.709 is cut at its edge.
  */
 internal object StandardGamut : DisplayLaw {
+    private val decode = lightOfCodes(::toLight)
+    private val bytes = LightBytes(::toLight)
 
-    /** An electrical byte as light. */
-    private val decode = DoubleArray(256) { toLight(it / 255.0) }
-
-    /** The square root of light, in steps, as an electrical byte. */
-    private val encode = ByteArray(STEPS + 1) { step ->
-        val light = (step / STEPS.toDouble()).let { it * it }
-        (fromLight(light) * 255.0 + 0.5).toInt().coerceIn(0, 255).toByte()
-    }
-
-    override fun mapInPlace(rgba: ByteArray) {
-        var at = 0
-        while (at + 3 < rgba.size) {
-            val r = rgba[at]
-            val g = rgba[at + 1]
-            val b = rgba[at + 2]
-            // Grey is the same in both, and most of many pictures.
-            if (r != g || g != b) {
-                write(decode[r.toInt() and 0xFF], decode[g.toInt() and 0xFF], decode[b.toInt() and 0xFF], rgba, at)
-            }
-            at += 4
-        }
-    }
-
-    override fun mapElectrical(red: Double, green: Double, blue: Double, out: ByteArray, index: Int): Int {
-        write(lightAt(red), lightAt(green), lightAt(blue), out, index)
-        out[index + 3] = -1
-        return index + 4
-    }
-
-    /** [decode] between two steps. The curve is nearly straight over one, so a line reads it well. */
-    private fun lightAt(code: Double): Double {
-        val at = code.coerceIn(0.0, 255.0)
-        val below = at.toInt().coerceAtMost(254)
-        return decode[below] + (decode[below + 1] - decode[below]) * (at - below)
-    }
-
-    private fun write(r: Double, g: Double, b: Double, out: ByteArray, at: Int) {
-        out[at] = encoded(1.6605 * r - 0.5876 * g - 0.0728 * b)
-        out[at + 1] = encoded(-0.1246 * r + 1.1329 * g - 0.0083 * b)
-        out[at + 2] = encoded(-0.0182 * r - 0.1006 * g + 1.1187 * b)
-    }
-
-    private fun encoded(light: Double): Byte = when {
-        light <= 0.0 -> 0
-        light >= 1.0 -> -1
-        else -> encode[(sqrt(light) * STEPS + 0.5).toInt()]
+    override fun mapRow(row: LawRow, into: IntArray, count: Int) {
+        row.decode(decode, count)
+        row.toBt709(count)
+        row.encode(bytes, into, count)
     }
 
     private fun toLight(v: Double): Double = if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
-
-    private fun fromLight(light: Double): Double =
-        if (light <= 0.0031308) light * 12.92 else 1.055 * light.pow(1.0 / 2.4) - 0.055
-
-    private const val STEPS = 4096
 }

@@ -142,6 +142,24 @@ public object SoftwareConverter {
 
             // Rows are independent, so the slices write disjoint parts of out, and the lease keeps
             // the planes alive until the last slice returns (#247).
+            if (toneMap == null) {
+                val tables = YuvTables.of(colorSpace)
+                parallelRowSlices(width, height) { startRow, endRow ->
+                    tables.withRow(width, subsampleX) { pixels ->
+                        for (row in startRow until endRow) {
+                            // The last row of chroma still holds for an odd row of a subsampled picture.
+                            if (row == startRow || subsampleY == 0 || row and 1 == 0) {
+                                val uRow = (row shr subsampleY) * uStride
+                                val vRow = (row shr subsampleY) * vStride
+                                pixels.chroma({ readComponent(u, uRow + it * step, layout) }, { readComponent(v, vRow + it * step, layout) })
+                            }
+                            lumaOf(pixels, y, row * yStride, layout)
+                            pixels.write(out, row * width * 4)
+                        }
+                    }
+                }
+                return@withPlanes
+            }
             parallelRowSlices(width, height) { startRow, endRow ->
                 for (row in startRow until endRow) {
                     val chromaRow = row shr subsampleY
@@ -152,19 +170,12 @@ public object SoftwareConverter {
 
                     for (column in 0 until width) {
                         val chromaColumn = ((column + chromaShift) shr subsampleX).coerceIn(0, lastChromaColumn)
-                        if (toneMap != null) {
-                            outIndex = writeToneMapped(
-                                out, outIndex, coefficients, toneMap,
-                                readDeep(y, yRow + column * step, layout),
-                                readDeep(u, uRow + chromaColumn * step, layout),
-                                readDeep(v, vRow + chromaColumn * step, layout),
-                            )
-                            continue
-                        }
-                        val luma = readComponent(y, yRow + column * step, layout)
-                        val chromaB = readComponent(u, uRow + chromaColumn * step, layout)
-                        val chromaR = readComponent(v, vRow + chromaColumn * step, layout)
-                        outIndex = writeRgba(out, outIndex, coefficients, luma, chromaB, chromaR)
+                        outIndex = writeToneMapped(
+                            out, outIndex, coefficients, toneMap,
+                            readDeep(y, yRow + column * step, layout),
+                            readDeep(u, uRow + chromaColumn * step, layout),
+                            readDeep(v, vRow + chromaColumn * step, layout),
+                        )
                     }
                 }
             }
@@ -188,6 +199,25 @@ public object SoftwareConverter {
             val uvStride = strides[1]
             val step = layout.bytesPerSample
 
+            if (toneMap == null) {
+                val tables = YuvTables.of(colorSpace)
+                parallelRowSlices(width, height) { startRow, endRow ->
+                    tables.withRow(width, subsampleX = 1) { pixels ->
+                        for (row in startRow until endRow) {
+                            if (row == startRow || row and 1 == 0) {
+                                val uvRow = (row shr 1) * uvStride
+                                pixels.chroma(
+                                    { readComponent(uv, uvRow + it * 2 * step, layout) },
+                                    { readComponent(uv, uvRow + (it * 2 + 1) * step, layout) },
+                                )
+                            }
+                            lumaOf(pixels, y, row * yStride, layout)
+                            pixels.write(out, row * width * 4)
+                        }
+                    }
+                }
+                return@withPlanes
+            }
             parallelRowSlices(width, height) { startRow, endRow ->
                 for (row in startRow until endRow) {
                     val yRow = row * yStride
@@ -196,20 +226,12 @@ public object SoftwareConverter {
 
                     for (column in 0 until width) {
                         val chromaColumn = ((column + chromaShift) shr 1).coerceIn(0, lastChromaColumn)
-                        if (toneMap != null) {
-                            outIndex = writeToneMapped(
-                                out, outIndex, coefficients, toneMap,
-                                readDeep(y, yRow + column * step, layout),
-                                readDeep(uv, uvRow + chromaColumn * 2 * step, layout),
-                                readDeep(uv, uvRow + (chromaColumn * 2 + 1) * step, layout),
-                            )
-                            continue
-                        }
-                        val luma = readComponent(y, yRow + column * step, layout)
-                        // Chroma is interleaved in this format: U then V, per chroma sample.
-                        val chromaB = readComponent(uv, uvRow + chromaColumn * 2 * step, layout)
-                        val chromaR = readComponent(uv, uvRow + (chromaColumn * 2 + 1) * step, layout)
-                        outIndex = writeRgba(out, outIndex, coefficients, luma, chromaB, chromaR)
+                        outIndex = writeToneMapped(
+                            out, outIndex, coefficients, toneMap,
+                            readDeep(y, yRow + column * step, layout),
+                            readDeep(uv, uvRow + chromaColumn * 2 * step, layout),
+                            readDeep(uv, uvRow + (chromaColumn * 2 + 1) * step, layout),
+                        )
                     }
                 }
             }
@@ -282,7 +304,20 @@ public object SoftwareConverter {
     } else {
         val low = plane[offset].toInt()
         val high = plane[offset + 1].toInt()
-        ((high shl 8) or low) shr layout.dropBits
+        // A low-aligned sample with stray bits above its ten reads as the largest code.
+        minOf(((high shl 8) or low) shr layout.dropBits, 255)
+    }
+
+    /** One row of luma. Each layout has a loop of its own, so nothing in it asks which one it is. */
+    private fun lumaOf(
+        row: YuvRow,
+        plane: kotlinx.cinterop.CPointer<kotlinx.cinterop.UByteVar>,
+        at: Int,
+        layout: SampleLayout,
+    ) = when (layout) {
+        SampleLayout.Eight -> row.luma { plane[at + it].toInt() }
+        SampleLayout.TenLowAligned -> row.luma { readComponent(plane, at + it * 2, SampleLayout.TenLowAligned) }
+        SampleLayout.TenHighAligned -> row.luma { readComponent(plane, at + it * 2, SampleLayout.TenHighAligned) }
     }
 
     /** [readComponent] on the 8-bit scale, with the bits it drops kept as a fraction (#731). */
@@ -296,7 +331,7 @@ public object SoftwareConverter {
         ((plane[offset + 1].toInt() shl 8) or plane[offset].toInt()) / (1 shl layout.dropBits).toDouble()
     }
 
-    /** [writeRgba] for an HDR source, with no step cut to a byte before [toneMap] runs. */
+    /** One pixel of an HDR source, with no step cut to a byte before [toneMap] runs. */
     private fun writeToneMapped(
         out: ByteArray,
         index: Int,
@@ -316,43 +351,6 @@ public object SoftwareConverter {
             out,
             index,
         )
-    }
-
-    private fun writeRgba(
-        out: ByteArray,
-        index: Int,
-        c: PackedCoefficients,
-        luma: Int,
-        chromaB: Int,
-        chromaR: Int,
-    ): Int {
-        val y = (luma - c.lumaOffset) * c.lumaScale
-        // Chroma has its own scale, and forgetting it is a mistake worth naming. Studio-range luma
-        // spans 16 to 235, which is 219 levels, but studio-range chroma spans 16 to 240, which is
-        // 224. Scaling both by the luma factor leaves every colour about 14 percent undersaturated:
-        // a systematic error, not a rounding one, and invisible unless compared against a reference.
-        val cb = (chromaB - c.chromaZero) * c.chromaScale
-        val cr = (chromaR - c.chromaZero) * c.chromaScale
-
-        val red = c.rY * y + c.rCb * cb + c.rCr * cr
-        val green = c.gY * y + c.gCb * cb + c.gCr * cr
-        val blue = c.bY * y + c.bCb * cb + c.bCr * cr
-
-        var at = index
-        out[at++] = red.clampToByte()
-        out[at++] = green.clampToByte()
-        out[at++] = blue.clampToByte()
-        out[at++] = -1  // 255, opaque
-        return at
-    }
-
-    private fun Double.clampToByte(): Byte {
-        val rounded = (this + 0.5).toInt()
-        return when {
-            rounded < 0 -> 0
-            rounded > 255 -> -1
-            else -> rounded.toByte()
-        }
     }
 
     /**

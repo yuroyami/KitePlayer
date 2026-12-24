@@ -194,7 +194,13 @@ internal class TempoStage(
 
     // Fold state: the fractional input position of the next output frame.
     private var foldPosition = 0.0
-    private val foldSum = FloatArray(channels)
+
+    // The fold's weights for the positions between two input frames that came up last, one for each
+    // slice of the way. Speeds in steps of an eighth, which covers those a listener picks, come back
+    // to the same few positions for ever, so their weights are worked out once (#1511).
+    private val foldWeights = Array(FOLD_SLOTS) { FloatArray(2 * foldReachMax + 1) }
+    private val foldFractions = DoubleArray(FOLD_SLOTS) { -1.0 }
+    private val foldCutoffs = DoubleArray(FOLD_SLOTS)
 
     /**
      * Runs [frames] interleaved frames of [input] through the stage.
@@ -775,24 +781,45 @@ internal class TempoStage(
 
     /** One output frame from the input around [at], low-passed to [cutoff] of the input's Nyquist. */
     private fun interpolate(at: Double, cutoff: Double, reach: Double) {
-        foldSum.fill(0f)
-        val first = ceil(at - reach).toLong()
-        val last = floor(at + reach).toLong()
+        val whole = floor(at)
+        val fraction = at - whole
+        // The input frames under the filter, counted from the one at or before [at].
+        val low = ceil(fraction - reach).toInt()
+        val high = floor(fraction + reach).toInt()
+        val slot = (fraction * FOLD_SLOTS).toInt()
+        val weights = foldWeights[slot]
+        if (foldFractions[slot] != fraction || foldCutoffs[slot] != cutoff) {
+            foldFractions[slot] = fraction
+            foldCutoffs[slot] = cutoff
+            writeFoldWeights(weights, fraction - low, high - low + 1, cutoff)
+        }
+        // Past either end of the queue there is silence, so those taps add nothing.
+        val start = whole.toLong() + low
+        val first = max(start, queueStart)
+        val last = min(whole.toLong() + high, queueEnd - 1)
+        val count = max(0L, last - first + 1).toInt()
+        val from = ((first - queueStart) * channels).toInt()
+        val out = ensureOutput(1)
+        for (channel in 0 until channels) {
+            output[out + channel] = weightedSum(weights, (first - start).toInt(), queue, from + channel, channels, count)
+        }
+        outputFrames += 1
+    }
+
+    /** Writes the weights of [count] input frames in a row, the first of them [offset] before the output. */
+    private fun writeFoldWeights(weights: FloatArray, offset: Double, count: Int, cutoff: Double) {
         val kernel = foldKernel
         val scale = FOLD_TABLE_RESOLUTION * cutoff
-        for (frame in first..last) {
-            if (frame < queueStart || frame >= queueEnd) continue
-            val distance = abs(at - frame) * scale
+        val gain = cutoff.toFloat()
+        for (tap in 0 until count) {
+            val distance = abs(offset - tap) * scale
             val index = distance.toInt()
-            if (index >= kernel.size - 1) continue
-            val fraction = (distance - index).toFloat()
-            val weight = (kernel[index] + (kernel[index + 1] - kernel[index]) * fraction) * cutoff.toFloat()
-            val base = ((frame - queueStart) * channels).toInt()
-            for (channel in 0 until channels) foldSum[channel] += queue[base + channel] * weight
+            weights[tap] = if (index >= kernel.size - 1) {
+                0f
+            } else {
+                (kernel[index] + (kernel[index + 1] - kernel[index]) * (distance - index).toFloat()) * gain
+            }
         }
-        val start = ensureOutput(1)
-        foldSum.copyInto(output, start, 0, channels)
-        outputFrames += 1
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -928,6 +955,9 @@ internal class TempoStage(
         /** How much of each attack's measured lead the centre takes, and how fast it forgets. */
         private const val ONSET_LEAD_GAIN = 0.4
         private const val ONSET_LEAD_DECAY = 0.999
+
+        /** Positions between two input frames whose weights the fold keeps. */
+        private const val FOLD_SLOTS = 8
 
         /** The fold's kernel reaches this many zero crossings each side of the read position. */
         private const val FOLD_ZERO_CROSSINGS = 16.0

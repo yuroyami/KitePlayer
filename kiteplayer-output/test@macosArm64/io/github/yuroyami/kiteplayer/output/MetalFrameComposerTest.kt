@@ -16,6 +16,7 @@ import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
+import io.github.yuroyami.kiteplayer.subtitle.CoverageMask
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
@@ -417,6 +418,35 @@ class MetalFrameComposerTest {
             overlay[0] > 200 && overlay[1] > 200 && overlay[2] > 200,
             "the overlay pixel must be white above the red picture, got ${overlay.toList()}",
         )
+    }
+
+    /** Coverage that the shader tints draws what the same image draws as RGBA, within two steps (#1378). */
+    @Test
+    fun anOverlayOfCoverageDrawsAsItsPixelsDo() {
+        val device = MTLCreateSystemDefaultDevice() ?: error("this host has no Metal device")
+        val composer = MetalFrameComposer(device)
+        val mask = CoverageMask(ByteArray(64 * 64) { it.toByte() }, 0xC0F08020.toInt())
+        val drawn = listOf(RgbaBitmap(64, 64, mask), RgbaBitmap(64, 64, RgbaBitmap(64, 64, mask).pixels)).mapIndexed { index, bitmap ->
+            val target = device.makeTargetTexture(64, 64)
+            val overlay = SubtitleOverlay(listOf(OverlayImage(0, 0, bitmap)), 64, 64, contentHash = 50L + index)
+            composer.encodeBackground(target, overlay, 64, 64).waitUntilCompleted()
+            ByteArray(64 * 64 * 4).also { bytes ->
+                bytes.usePinned { pinned ->
+                    target.getBytes(
+                        pinned.addressOf(0),
+                        bytesPerRow = (64 * 4).toULong(),
+                        fromRegion = MTLRegionMake2D(0u, 0u, 64u, 64u),
+                        mipmapLevel = 0u,
+                    )
+                }
+            }
+        }
+        composer.close()
+        assertTrue(drawn[0].any { (it.toInt() and 0xFF) > 100 }, "the coverage drew nothing")
+        drawn[0].forEachIndexed { at, value ->
+            val difference = (value.toInt() and 0xFF) - (drawn[1][at].toInt() and 0xFF)
+            assertTrue(difference in -2..2, "byte $at differs by $difference")
+        }
     }
 
     @Test

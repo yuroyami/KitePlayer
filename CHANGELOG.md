@@ -494,7 +494,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   on a phone and on a 4K television, so large text looked bare and small text drowned (#1492).
 - Typeset subtitles use less time and memory while a line moves beside signs that stand still: only
   what changed is converted and uploaded. Their images take a quarter of the memory on the way to
-  the screen on Android, in Compose and on the web (#1378).
+  the screen on Android, in Compose, on the web and in the Metal renderer on Apple (#1378).
 - `Dash.manifest` and `Dash.open` throw `KtorMediaIoException` with the status when the server
   refuses the manifest, in place of `IllegalArgumentException` (#1329).
 - The visualiser does less work twice: a change of palette mixes only the colours that a drawing

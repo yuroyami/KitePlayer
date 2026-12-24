@@ -38,6 +38,7 @@ import platform.Metal.MTLCommandQueueProtocol
 import platform.Metal.MTLDeviceProtocol
 import platform.Metal.MTLLoadActionClear
 import platform.Metal.MTLPixelFormatBGRA8Unorm
+import platform.Metal.MTLPixelFormatR8Unorm
 import platform.Metal.MTLPixelFormatRGBA8Unorm
 import platform.Metal.MTLPrimitiveTypeTriangleStrip
 import platform.Metal.MTLRenderPassDescriptor
@@ -104,7 +105,7 @@ internal class MetalFrameComposer(
     internal val heldTextureWrappers: Int get() = heldWrappers.value
 
     /** Overlay textures keyed by the overlay's contentHash; rebuilt only when the hash moves. */
-    private var overlayTextures: List<Pair<FloatArray, MTLTextureProtocol>> = emptyList()
+    private var overlayTextures: List<OverlayQuad> = emptyList()
     private var overlayKey: Long = Long.MIN_VALUE
     private var overlayViewport: Pair<Int, Int> = 0 to 0
 
@@ -454,11 +455,14 @@ internal class MetalFrameComposer(
             extendedRangeHeadroom == null -> encoder.setRenderPipelineState(overlayPipeline)
             else -> encoder.setRenderPipelineState(pipelines.overlayLinear)
         }
-        overlayTextures.forEach { (quadUniforms, texture) ->
-            quadUniforms.usePinned { pinned ->
-                encoder.setVertexBytes(pinned.addressOf(0), (quadUniforms.size * 4).toULong(), atIndex = 0u)
+        overlayTextures.forEach { quad ->
+            quad.place.usePinned { pinned ->
+                encoder.setVertexBytes(pinned.addressOf(0), (quad.place.size * 4).toULong(), atIndex = 0u)
             }
-            encoder.setFragmentTexture(texture, atIndex = 0u)
+            quad.tint.usePinned { pinned ->
+                encoder.setFragmentBytes(pinned.addressOf(0), (quad.tint.size * 4).toULong(), atIndex = 1u)
+            }
+            encoder.setFragmentTexture(quad.texture, atIndex = 0u)
             encoder.drawPrimitives(MTLPrimitiveTypeTriangleStrip, vertexStart = 0u, vertexCount = 4u)
         }
     }
@@ -904,17 +908,24 @@ internal class MetalFrameComposer(
         }
     }
 
-    /** One texture for each overlay bitmap, kept while the overlay shows the same bitmap (#1378). */
+    /** An overlay image ready to draw: where it goes, its texture and what tints it (#1378). */
+    private class OverlayQuad(val place: FloatArray, val tint: FloatArray, val texture: MTLTextureProtocol)
+
+    /**
+     * One texture for each overlay bitmap, kept while the overlay shows the same bitmap. A typeset
+     * image goes up as its coverage, one byte for each pixel (#1378).
+     */
     private val overlayParts = OverlayParts<MTLTextureProtocol> { bitmap ->
+        val coverage = bitmap.coverage
         device.makePlaneTexture(
-            MTLPixelFormatRGBA8Unorm,
+            if (coverage != null) MTLPixelFormatR8Unorm else MTLPixelFormatRGBA8Unorm,
             bitmap.width.coerceAtLeast(1),
             bitmap.height.coerceAtLeast(1),
         ).also { texture ->
             texture.uploadPlane(
                 MetalPicture.SoftwarePlanes.Plane(
-                    bytes = bitmap.pixels,
-                    bytesPerRow = bitmap.width * 4,
+                    bytes = coverage?.bytes ?: bitmap.pixels,
+                    bytesPerRow = if (coverage != null) bitmap.width else bitmap.width * 4,
                     rows = bitmap.height,
                 ),
             )
@@ -926,7 +937,10 @@ internal class MetalFrameComposer(
         if (overlayKey == overlay.contentHash && overlayViewport == viewport) return
         val textures = overlayParts.update(overlay.images)
         overlayTextures = overlay.images.mapIndexedNotNull { index, image ->
-            textures[index]?.let { overlayQuadUniforms(image, overlay, viewportWidth, viewportHeight) to it }
+            textures[index]?.let { texture ->
+                val place = overlayQuadUniforms(image, overlay, viewportWidth, viewportHeight)
+                OverlayQuad(place, overlayTintUniforms(image.bitmap), texture)
+            }
         }
         overlayKey = overlay.contentHash
         overlayViewport = viewport

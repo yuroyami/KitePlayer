@@ -21,6 +21,8 @@ internal class Timbre(
     private val highestBin = (HIGHEST_HZ / hzPerBin).toInt().coerceAtMost(binCount - 1)
     private val lowestOctave = log2(LOWEST_HZ)
     private val octaveSpan = log2(HIGHEST_HZ) - lowestOctave
+    /** How many octaves each bin from [lowestBin] up sits above the bottom of the range. */
+    private val octaves = FloatArray((highestBin - lowestBin + 1).coerceAtLeast(0)) { log2((lowestBin + it) * hzPerBin) - lowestOctave }
 
     /** Where the weight of the spectrum sits, 0 at the bottom of hearing and 1 at the top. */
     var centroid: Float = 0f
@@ -33,18 +35,25 @@ internal class Timbre(
     fun feed(magnitudes: FloatArray) {
         var weighted = 0f
         var total = 0f
-        var logSum = 0f
-        var counted = 0
-        for (bin in lowestBin..highestBin) {
-            val magnitude = magnitudes[bin]
-            weighted += magnitude * (log2(bin * hzPerBin) - lowestOctave)
+        // One logarithm of a product stands for a logarithm of each factor. Eight factors of at
+        // least 1e-9 stay far inside what a double holds.
+        var logSum = 0.0
+        var product = 1.0
+        val counted = octaves.size
+        for (index in 0 until counted) {
+            val magnitude = magnitudes[lowestBin + index]
+            weighted += magnitude * octaves[index]
             total += magnitude
-            logSum += ln(magnitude + 1e-9f)
-            counted++
+            product *= magnitude + 1e-9f
+            if (index and 7 == 7) {
+                logSum += ln(product)
+                product = 1.0
+            }
         }
+        logSum += ln(product)
         if (total > 1e-7f && counted > 0) {
             centroid = (weighted / total / octaveSpan).coerceIn(0f, 1f)
-            val geometric = exp(logSum / counted)
+            val geometric = exp(logSum / counted).toFloat()
             val arithmetic = total / counted
             flatness = (geometric / (arithmetic + 1e-9f)).coerceIn(0f, 1f)
         } else {

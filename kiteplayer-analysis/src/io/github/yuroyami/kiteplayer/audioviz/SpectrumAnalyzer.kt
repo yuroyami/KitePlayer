@@ -168,28 +168,47 @@ public class SpectrumAnalyzer(
             startMicros = ptsMicros - samplesSeen * 1_000_000L / sampleRate
         }
 
-        for (frame in 0 until frames) {
-            var mono = 0f
-            val base = frame * channels
-            for (channel in 0 until channels) {
-                val input = interleaved[base + channel]
-                val safe = if (input.isFinite()) input.coerceIn(-16f, 16f) else 0f
-                if (safe != input) sanitisedSamples++
-                channelRings[channel][writeIndex] = safe
-                programmePower?.addChannel(channel, safe)
-                mono += safe
-            }
-            programmePower?.endFrame()
-            keyTracker.push(ringLeft[writeIndex], ringRight[writeIndex])
-            mono /= channels
-            ring[writeIndex] = mono
-            writeIndex = (writeIndex + 1) % fftSize
-            samplesSeen++
-            if (++samplesSinceAnalysis >= hop) {
+        // Each run ends at the next analysis or at the end of the ring, so every loop below it goes
+        // straight through its arrays.
+        var done = 0
+        while (done < frames) {
+            val run = minOf(frames - done, hop - samplesSinceAnalysis, fftSize - writeIndex)
+            store(interleaved, done, run, channels)
+            programmePower?.add(channelRings, writeIndex, run)
+            keyTracker.push(ringLeft, ringRight, writeIndex, run)
+            writeIndex = (writeIndex + run) and (fftSize - 1)
+            samplesSeen += run
+            samplesSinceAnalysis += run
+            done += run
+            if (samplesSinceAnalysis >= hop) {
                 samplesSinceAnalysis = 0
                 analyse(channels)
             }
         }
+    }
+
+    /** Sanitises [run] frames from [frame] on into the ring of each channel, and their mean into [ring]. */
+    private fun store(interleaved: FloatArray, frame: Int, run: Int, channels: Int) {
+        val at = writeIndex
+        val mix = ring
+        mix.fill(0f, at, at + run)
+        for (channel in 0 until channels) {
+            val into = channelRings[channel]
+            var from = frame * channels + channel
+            for (index in at until at + run) {
+                val input = interleaved[from]
+                from += channels
+                var safe = input
+                // False for a value past the headroom and for one that is not a number.
+                if (!(input >= -16f && input <= 16f)) {
+                    safe = if (input.isFinite()) input.coerceIn(-16f, 16f) else 0f
+                    sanitisedSamples++
+                }
+                into[index] = safe
+                mix[index] += safe
+            }
+        }
+        for (index in at until at + run) mix[index] /= channels
     }
 
     /**
@@ -245,24 +264,24 @@ public class SpectrumAnalyzer(
     private fun analyse(channels: Int) {
         // Unweighted time-domain energy and paired stereo statistics. Spectral measurement below
         // keeps channels separate through the transform, so opposite polarities retain power.
-        var read = writeIndex
+        // The sums cover the whole ring, so they need no order in time.
         var sumLeftRight = 0.0
         var sumLeftLeft = 0.0
         var sumRightRight = 0.0
-        for (index in 0 until fftSize) {
-            val left = ringLeft[read].toDouble()
-            val right = ringRight[read].toDouble()
-            sumLeftRight += left * right
-            sumLeftLeft += left * left
-            sumRightRight += right * right
-            read++
-            if (read == fftSize) read = 0
+        if (channels >= 2) {
+            val lefts = ringLeft
+            val rights = ringRight
+            for (index in 0 until fftSize) {
+                val left = lefts[index].toDouble()
+                val right = rights[index].toDouble()
+                sumLeftRight += left * right
+                sumLeftLeft += left * left
+                sumRightRight += right * right
+            }
         }
 
         spectralPower.measure(channelRings, writeIndex)
-        for (bin in 0 until usableBins) {
-            magnitudes[bin] = spectralPower.toneAmplitude(bin)
-        }
+        spectralPower.toneAmplitudes(magnitudes)
 
         val programme = checkNotNull(programmePower)
         val delta = hop.toDouble() / sampleRate
@@ -499,10 +518,16 @@ public class SpectrumAnalyzer(
      * way: wait for the signal to cross zero going upward, and start drawing there.
      */
     private fun readTriggeredScope(start: Int): FloatArray {
-        val out = FloatArray(scopePoints)
-        for (point in 0 until scopePoints) {
-            out[point] = ring[((start + point) % fftSize + fftSize) % fftSize]
-        }
+        return readRing(ring, start, scopePoints)
+    }
+
+    /** [points] samples of [from] in time order. [start] is unwrapped, so it can be below zero. */
+    private fun readRing(from: FloatArray, start: Int, points: Int): FloatArray {
+        val out = FloatArray(points)
+        val first = start and fftSize - 1
+        val beforeEnd = minOf(points, fftSize - first)
+        from.copyInto(out, 0, first, first + beforeEnd)
+        from.copyInto(out, beforeEnd, 0, points - beforeEnd)
         return out
     }
 
@@ -533,9 +558,9 @@ public class SpectrumAnalyzer(
         // Room to look for a crossing, and room to read a whole trace after it.
         val searchLength = (fftSize - points).coerceAtMost(fftSize / 2)
         val searchFrom = newest - points - searchLength
-        var previous = ring[((searchFrom - 1) % fftSize + fftSize) % fftSize]
+        var previous = ring[searchFrom - 1 and fftSize - 1]
         for (step in 0 until searchLength) {
-            val sample = ring[((searchFrom + step) % fftSize + fftSize) % fftSize]
+            val sample = ring[searchFrom + step and fftSize - 1]
             if (previous <= 0f && sample > 0f) return searchFrom + step
             previous = sample
         }
@@ -547,13 +572,7 @@ public class SpectrumAnalyzer(
      * scope. Music that repeats then holds its shape from one frame to the next, the way it does on a
      * real vectorscope, instead of the figure jumping every frame.
      */
-    private fun readChannel(from: FloatArray, start: Int): FloatArray {
-        val out = FloatArray(stereoLength)
-        for (point in 0 until stereoLength) {
-            out[point] = from[((start + point) % fftSize + fftSize) % fftSize]
-        }
-        return out
-    }
+    private fun readChannel(from: FloatArray, start: Int): FloatArray = readRing(from, start, stereoLength)
 
 }
 

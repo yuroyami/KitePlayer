@@ -35,9 +35,7 @@ class SongMapBuilderTest {
         val power = ProgrammePower(format)
         val out = ArrayList<Pair<Long, Double>>()
         for (index in mono.indices) {
-            power.addChannel(0, mono[index])
-            power.addChannel(1, mono[index])
-            power.endFrame()
+            power.addFrame(mono[index], mono[index])
             if ((index + 1) % 4_800 == 0 && power.ready && !power.digitalSilence) {
                 val centre = ((index + 1) - power.windowSamples / 2) * 1_000_000L / 48_000
                 out += centre to 10 * log10(power.meanSquare!!)

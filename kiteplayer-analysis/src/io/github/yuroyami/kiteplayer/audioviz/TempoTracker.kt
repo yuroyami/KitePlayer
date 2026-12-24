@@ -13,6 +13,9 @@ internal class TempoTracker(private val analysesPerSecond: Float) {
     private val historySize = (analysesPerSecond * 6f).toInt().coerceAtLeast(64)
     private val history = FloatArray(historySize)
     private val attacks = FloatArray(historySize)
+    /** The filled history in time order, and the same less its mean. [estimate] writes both. */
+    private val curve = FloatArray(historySize)
+    private val centred = FloatArray(historySize)
     private var writeIndex = 0
     private var filled = 0
     private val shortestLag = (analysesPerSecond * 60f / FASTEST_BPM).toInt().coerceAtLeast(2)
@@ -21,7 +24,6 @@ internal class TempoTracker(private val analysesPerSecond: Float) {
     private val folded = FloatArray(longestLag + 2)
     private var sinceEstimate = 0
     private var sinceAttack = Float.POSITIVE_INFINITY
-    private var curveMean = 0f
     private var curveVariance = 0f
     private var phaseSupport = 0f
     private var gridCoverage = 0f
@@ -91,16 +93,20 @@ internal class TempoTracker(private val analysesPerSecond: Float) {
 
     private fun estimate() {
         if (filled < analysesPerSecond * 2f || longestLag <= shortestLag) return
+        // Every step below reads the whole history many times, so it is put in time order once.
+        val oldest = if (filled < historySize) 0 else writeIndex
+        history.copyInto(curve, 0, oldest, filled)
+        history.copyInto(curve, filled - oldest, 0, oldest)
         var mean = 0f
-        for (index in 0 until filled) mean += at(index)
+        for (index in 0 until filled) mean += curve[index]
         mean /= filled
         var variance = 0f
         for (index in 0 until filled) {
-            val centred = at(index) - mean
-            variance += centred * centred
+            val distance = curve[index] - mean
+            centred[index] = distance
+            variance += distance * distance
         }
         variance /= filled
-        curveMean = mean
         curveVariance = variance
         if (variance <= 1e-12f) {
             confidence = 0f
@@ -143,7 +149,7 @@ internal class TempoTracker(private val analysesPerSecond: Float) {
         val coverage = alignment(period, move = true)
         val beatLag = round(period).toInt().coerceIn(shortestLag, longestLag)
         var hits = 0f
-        for (index in 0 until filled) hits += at(index, attacks)
+        for (index in 0 until filled) hits += attacks[index]
         val expectedHits = filled / period
         val eventSupport = (hits / expectedHits.coerceAtLeast(1f)).coerceIn(0f, 1f)
         tempoConfidence = (scores[beatLag - shortestLag] / 0.65f).coerceIn(0f, 1f) * eventSupport
@@ -173,7 +179,7 @@ internal class TempoTracker(private val analysesPerSecond: Float) {
             val phase = back / lag - floor(back / lag)
             val bin = phase * count
             val lower = bin.toInt().coerceAtMost(count - 1)
-            val value = at(index)
+            val value = curve[index]
             folded[lower] += value * (1f - (bin - lower))
             folded[(lower + 1) % count] += value * (bin - lower)
             total += value
@@ -297,7 +303,7 @@ internal class TempoTracker(private val analysesPerSecond: Float) {
         for (index in 0 until filled) {
             val back = (filled - 1 - index).toFloat()
             val phase = back / lag - floor(back / lag)
-            folded[(phase * count).toInt().coerceAtMost(count - 1)] += at(index)
+            folded[(phase * count).toInt().coerceAtMost(count - 1)] += curve[index]
         }
         var best = 0
         for (index in 1 until count) if (folded[index] > folded[best]) best = index
@@ -316,13 +322,11 @@ internal class TempoTracker(private val analysesPerSecond: Float) {
     }
 
     private fun correlationAt(lag: Int): Float {
+        val count = filled - lag
+        if (count <= 0) return 0f
         var sum = 0f
-        var count = 0
-        for (index in lag until filled) {
-            sum += (at(index) - curveMean) * (at(index - lag) - curveMean)
-            count++
-        }
-        return if (count == 0) 0f else sum / count / curveVariance
+        for (index in lag until filled) sum += centred[index] * centred[index - lag]
+        return sum / count / curveVariance
     }
 
     private fun refineLag(bestLag: Int): Float {
@@ -336,9 +340,6 @@ internal class TempoTracker(private val analysesPerSecond: Float) {
         return bestLag + (0.5f * (before - after) / curve).coerceIn(-0.5f, 0.5f)
     }
 
-    private fun at(index: Int, values: FloatArray = history): Float =
-        values[((writeIndex - filled + index) % historySize + historySize) % historySize]
-
     private fun tempoPreference(perMinute: Float): Float {
         val distance = ln(perMinute / 120f)
         return 0.95f + 0.05f * exp(-distance * distance / 2f)
@@ -351,7 +352,6 @@ internal class TempoTracker(private val analysesPerSecond: Float) {
         filled = 0
         sinceEstimate = 0
         sinceAttack = Float.POSITIVE_INFINITY
-        curveMean = 0f
         curveVariance = 0f
         phaseSupport = 0f
         gridCoverage = 0f

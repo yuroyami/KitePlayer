@@ -166,6 +166,38 @@ class SpectralPowerTest {
     }
 
     @Test
+    fun aRangeOfPowerCutsOnlyTheCellsAtItsEnds() {
+        val size = 256
+        val rate = 8_000
+        val power = SpectralPower(size, rate)
+        power.measure(arrayOf(FloatArray(size) { sin(0.9 * it * it).toFloat() }), 0)
+        val spacing = rate.toDouble() / size
+        val ranges = listOf(0.0 to 4_000.0, 0.0 to 250.0, 250.0 to 2_000.0, 2_000.0 to 9_000.0, 101.0 to 109.0,
+            93.0 to 97.0, 46.875 to 78.125, 300.0 to 300.0, 3_990.0 to 4_000.0)
+        for ((from, to) in ranges) {
+            var expected = 0.0
+            for (bin in power.bins.indices) {
+                val low = maxOf(0.0, (bin - 0.5) * spacing)
+                val high = minOf(rate / 2.0, (bin + 0.5) * spacing)
+                expected += power.bins[bin] * (minOf(high, to) - maxOf(low, from)).coerceAtLeast(0.0) / (high - low)
+            }
+            closeTo(expected, power.integratedPower(from, to), 1e-12)
+        }
+    }
+
+    @Test
+    fun aToneReadsItsOwnAmplitudeInItsBin() {
+        val size = 512
+        val power = SpectralPower(size, 48_000)
+        val amplitudes = FloatArray(size / 2)
+        power.measure(arrayOf(FloatArray(size) { 0.25f + 0.5f * sin(2 * PI * 40 * it / size).toFloat() }), 0)
+        power.toneAmplitudes(amplitudes)
+        closeTo(0.25, amplitudes[0].toDouble(), 1e-3)
+        closeTo(0.5, amplitudes[40].toDouble(), 1e-3)
+        closeTo(0.0, amplitudes[100].toDouble(), 1e-3)
+    }
+
+    @Test
     fun silenceClearsPreviousPowerAndLowRatesCapTheTopEdge() {
         val power = SpectralPower(512, 16_000)
         power.measure(arrayOf(tone(512, 32.0)), 0)

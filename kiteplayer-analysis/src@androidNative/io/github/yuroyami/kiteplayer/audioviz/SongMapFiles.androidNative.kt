@@ -1,9 +1,11 @@
-@file:OptIn(ExperimentalForeignApi::class)
+// mode_t and the parts of a time differ in width between the Android targets, and every use below converts them.
+@file:OptIn(ExperimentalForeignApi::class, UnsafeNumber::class)
 
 package io.github.yuroyami.kiteplayer.audioviz
 
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.UnsafeNumber
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped

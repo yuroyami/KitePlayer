@@ -710,6 +710,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A seek that lands too late and is tried again no longer plays a piece of sound from the first landing.
+  The picture used to skip ahead to that sound, and the position read wrong for a moment (#1840).
 - Fracture stays inside three flashes a second on a drop and on gated chords.
 - On Apple platforms a playlist that its server sends compressed as a range arrives whole. It
   stopped after its first 16 KiB (#1104).

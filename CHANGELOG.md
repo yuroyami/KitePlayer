@@ -455,6 +455,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- `AudioConfig.binauralDownmix` takes about a fifth of the processor time, with the same sound bit for
+  bit. A 5.1 film took 8 percent of a desktop core and now takes 1.5 (#1509).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

@@ -455,6 +455,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The equalizer takes about a third of the processor time (#1512).
 - A changed pitch, and a speed that does not keep the pitch, take about a fifth of the processor time at
   the usual speeds (#1511).
 - Playing 44.1 kHz music on a 48 kHz device, and every other change of sample rate, takes about a third

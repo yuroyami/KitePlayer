@@ -4185,6 +4185,21 @@ public final class io/github/yuroyami/kiteplayer/mp4/Fmp4$Track {
 	public final fun unprotected ()Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;
 }
 
+public final class io/github/yuroyami/kiteplayer/mp4/Fmp4Decrypt {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/mp4/Fmp4Decrypt;
+	public final fun decrypt ([BLjava/util/List;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/mp4/Fmp4Decrypt$Ciphers;)[B
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/mp4/Fmp4Decrypt$Ciphers {
+	public abstract fun cbc ([B[B[B)[B
+	public abstract fun ctr ([B[B[B)[B
+}
+
+public final class io/github/yuroyami/kiteplayer/mp4/Fmp4KeyMissingException : io/github/yuroyami/kiteplayer/mp4/Fmp4UnsupportedException {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getKeyId ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/mp4/Fmp4Rewrite {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/mp4/Fmp4Rewrite;
 	public final fun describedByKeyFrames (Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;)Z
@@ -4215,7 +4230,7 @@ public final class io/github/yuroyami/kiteplayer/mp4/Fmp4Rewrite$Plan {
 	public final fun getTarget ()Lio/github/yuroyami/kiteplayer/mp4/Fmp4$Track;
 }
 
-public final class io/github/yuroyami/kiteplayer/mp4/Fmp4UnsupportedException : java/lang/IllegalArgumentException {
+public class io/github/yuroyami/kiteplayer/mp4/Fmp4UnsupportedException : java/lang/IllegalArgumentException {
 	public fun <init> (Ljava/lang/String;)V
 }
 

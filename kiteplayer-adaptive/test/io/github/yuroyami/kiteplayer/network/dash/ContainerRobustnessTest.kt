@@ -1,8 +1,10 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
+import io.github.yuroyami.kiteplayer.mp4.Fmp4Decrypt
 import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
 import io.github.yuroyami.kiteplayer.mp4.Fmp4UnsupportedException
+import io.github.yuroyami.kiteplayer.network.CommonEncryptionCiphers
 import io.github.yuroyami.kiteplayer.network.dash.Mp4Bytes.Sample
 import io.github.yuroyami.kiteplayer.webm.Webm
 import io.github.yuroyami.kiteplayer.webm.WebmUnsupportedException
@@ -64,6 +66,29 @@ class ContainerRobustnessTest {
         sweep("Fmp4Rewrite.rewrite", listOf(segment, defaultRuns), Fmp4UnsupportedException::class) {
             Fmp4Rewrite.rewrite(it, Fmp4Rewrite.Plan(avcTrack, avcTrack, shiftMicros = 1_000_000, endMicros = 5_000_000, joined = true))
             Fmp4Rewrite.rewrite(it, Fmp4Rewrite.Plan(subtitleTrack, subtitleTrack, shiftMicros = 0, endMicros = null))
+        }
+    }
+
+    @Test
+    fun theFmp4DecryptionRefusesOnlyInItsOwnWords() {
+        val iv = ByteArray(16) { it.toByte() }
+        val sample = Mp4Bytes.ProtectedSample(ByteArray(75) { it.toByte() }, iv, listOf(5 to 20, 2 to 48))
+        val group = byteArrayOf(0, 0, 1, 16) + keyId
+        val seeds = listOf(Mp4Bytes.Table.Senc, Mp4Bytes.Table.Piff, Mp4Bytes.Table.Auxiliary, Mp4Bytes.Table.AuxiliaryPerRun).map { table ->
+            Mp4Bytes.protectedSegment(1, listOf(sample, sample), table, extra = Mp4Bytes.keyGroups(listOf(group), listOf(1L to 0x10001L)))
+        }
+        val clear = Mp4Bytes.avc1(sps = byteArrayOf(0x67, 1), pps = byteArrayOf(0x68, 1))
+        val tracks = listOf("cenc", "cens", "cbc1", "cbcs").map { scheme ->
+            val pattern = if (scheme.endsWith("s")) 1 else 0
+            Fmp4.tracks(Mp4Bytes.init(1, 1000, "vide", "encv", entry = Mp4Bytes.protectedEntry(clear, scheme, keyId, 16, crypt = pattern, skip = pattern))).single()
+        }
+        val keys = mapOf("a0a1a2a3a4a5a6a7a8a9aaabacadaeaf" to ByteArray(16))
+        sweep("Fmp4Decrypt.decrypt", seeds, Fmp4UnsupportedException::class) { segment ->
+            for (track in tracks) {
+                // Each scheme gets its own turn, whatever the one before it refused.
+                val refusal = runCatching { Fmp4Decrypt.decrypt(segment, listOf(track), keys, CommonEncryptionCiphers) }.exceptionOrNull()
+                if (refusal != null && refusal !is Fmp4UnsupportedException) throw refusal
+            }
         }
     }
 

@@ -14,7 +14,7 @@ import kotlin.native.HiddenFromObjC
  */
 @HiddenFromObjC
 @KitePlayerInternalApi
-public class Fmp4UnsupportedException(message: String) : IllegalArgumentException(message)
+public open class Fmp4UnsupportedException(message: String) : IllegalArgumentException(message)
 
 /**
  * The boxes of fragmented MP4 (ISO/IEC 14496-12) that the player reads by itself: an
@@ -171,7 +171,7 @@ public object Fmp4 {
     /** What a `tenc` box and an entry of a `seig` sample group both say, in the same bytes. */
     internal class ProtectionTerms(
         val isProtected: Boolean,
-        val keyId: String,
+        val keyId: String?,
         val ivSize: Int,
         val constantIv: ByteArray?,
         val cryptBlocks: Int,
@@ -271,10 +271,42 @@ public object Fmp4 {
      */
     public fun fragments(segment: ByteArray, track: Track, maxSamples: Long = MAX_SAMPLES_PER_SEGMENT): List<Fragment> {
         val fragments = ArrayList<Fragment>()
+        walk(segment, track, maxSamples, object : Walker() {
+            private var samples = ArrayList<Sample>()
+
+            override fun fragment(sequence: Long) {
+                samples = ArrayList()
+                fragments += Fragment(sequence, samples)
+            }
+
+            override fun sample(time: Long, duration: Long, compositionOffset: Long, flags: Long, start: Int, size: Int) {
+                val data = if (size == 0) EMPTY else segment.copyOfRange(start, start + size)
+                samples += Sample(time, duration, compositionOffset, data, flags)
+            }
+        })
+        return fragments
+    }
+
+    /** What [walk] meets in a media segment, in its order. */
+    internal abstract class Walker {
+        /** A `moof` starts. */
+        open fun fragment(sequence: Long) {}
+
+        /** A `traf` of the track starts, whose data offsets count from [base] and whose samples are of [description]. */
+        open fun trackFragment(traf: Box, base: Long, description: Long) {}
+
+        /** A `trun` starts. */
+        open fun run() {}
+
+        /** A sample of [size] bytes at [start], both inside the segment. */
+        abstract fun sample(time: Long, duration: Long, compositionOffset: Long, flags: Long, start: Int, size: Int)
+    }
+
+    /** Tells [walker] of every fragment and sample of [track] in [segment], and refuses as [fragments] says. */
+    internal fun walk(segment: ByteArray, track: Track, maxSamples: Long, walker: Walker) {
         var budget = maxSamples
         for (moof in boxes(segment, 0, segment.size).filter { it.type == "moof" }) {
-            val out = ArrayList<Sample>()
-            val sequence = children(segment, moof, "mfhd").firstOrNull()?.let { u32(segment, it.dataStart + 4) } ?: 0L
+            walker.fragment(children(segment, moof, "mfhd").firstOrNull()?.let { u32(segment, it.dataStart + 4) } ?: 0L)
             // ISO/IEC 14496-12, 8.8.7.1: with neither an explicit base nor default-base-is-moof, a
             // track fragment after the first starts where the data of the one before it ends (#753).
             var nextBase: Long? = moof.start.toLong()
@@ -289,7 +321,8 @@ public object Fmp4 {
                 var at = tfhd.dataStart + 8
                 var base = implicitBase
                 if (flags and 0x1 != 0) { base = u64(segment, at); at += 8 }
-                if (flags and 0x2 != 0) at += 4
+                var description = track.defaultDescription
+                if (flags and 0x2 != 0) { description = u32(segment, at); at += 4 }
                 var defaultDuration = track.defaultDuration
                 var defaultSize = track.defaultSize
                 var defaultFlags = track.defaultFlags
@@ -299,8 +332,10 @@ public object Fmp4 {
                 var time = children(segment, traf, "tfdt").firstOrNull()?.let { tfdt ->
                     if (u8(segment, tfdt.dataStart) == 1) u64(segment, tfdt.dataStart + 4) else u32(segment, tfdt.dataStart + 4)
                 } ?: 0L
+                walker.trackFragment(traf, base, description)
                 var dataAt = base
                 for (trun in children(segment, traf, "trun")) {
+                    walker.run()
                     val version = u8(segment, trun.dataStart)
                     val runFlags = u24(segment, trun.dataStart + 1)
                     val count = u32(segment, trun.dataStart + 4)
@@ -338,19 +373,14 @@ public object Fmp4 {
                         refuseUnless(dataAt >= 0 && dataAt <= segment.size && size <= segment.size - dataAt) {
                             "a sample lies outside its segment"
                         }
-                        val start = dataAt.toInt()
-                        val end = (dataAt + size).toInt()
-                        val data = if (end == start) EMPTY else segment.copyOfRange(start, end)
-                        out += Sample(time, duration, offset, data, sampleFlags)
+                        walker.sample(time, duration, offset, sampleFlags, dataAt.toInt(), size.toInt())
                         dataAt += size
                         time += duration
                     }
                 }
                 nextBase = dataAt
             }
-            fragments += Fragment(sequence, out)
         }
-        return fragments
     }
 
     /**
@@ -411,7 +441,7 @@ public object Fmp4 {
     private fun children(bytes: ByteArray, parent: Box, type: String): List<Box> =
         boxes(bytes, parent.dataStart, parent.end).filter { it.type == type }
 
-    private fun type(bytes: ByteArray, at: Int): String =
+    internal fun type(bytes: ByteArray, at: Int): String =
         if (at + 4 > bytes.size) "" else CharArray(4) { (bytes[at + it].toInt() and 0xFF).toChar() }.concatToString()
 
     /**
@@ -428,7 +458,9 @@ public object Fmp4 {
         return bytes[at].toInt() and 0xFF
     }
 
-    private fun u24(bytes: ByteArray, at: Int): Int =
+    internal fun u16(bytes: ByteArray, at: Int): Int = (u8(bytes, at) shl 8) or u8(bytes, at + 1)
+
+    internal fun u24(bytes: ByteArray, at: Int): Int =
         (u8(bytes, at) shl 16) or (u8(bytes, at + 1) shl 8) or u8(bytes, at + 2)
 
     public fun u32(bytes: ByteArray, at: Int): Long {

@@ -172,4 +172,79 @@ internal object Mp4Bytes {
         if (cues.isEmpty()) box("vtte", ByteArray(0)) else cues.fold(ByteArray(0)) { all, text ->
             all + box("vttc", box("sttg", "line:90%".encodeToByteArray()) + box("payl", text.encodeToByteArray()))
         }
+
+    /** One sample under Common Encryption: its encrypted bytes, its own IV if any, and its clear and protected bytes in turn. */
+    class ProtectedSample(val data: ByteArray, val iv: ByteArray, val subsamples: List<Pair<Int, Int>>) {
+        /** What a table of samples holds for this one, with the subsamples when [split]. */
+        fun entry(split: Boolean): ByteArray = iv + if (!split) ByteArray(0) else
+            subsamples.fold(u16(subsamples.size)) { all, (clear, protected) -> all + u16(clear) + u32(protected.toLong()) }
+    }
+
+    /** Where a protected fragment lists its samples: in `senc`, in the older PIFF box, or in the `mdat` through `saiz` and `saio`. */
+    enum class Table { Senc, Piff, Auxiliary, AuxiliaryOfType, AuxiliaryPerRun, None }
+
+    /**
+     * A media segment of one protected fragment of [trackId] that lists the first [listed] of its
+     * [samples] in [table], and names the sample description [description] when it is given.
+     * [Table.AuxiliaryPerRun] gives each sample a `trun` of its own. [extra] ends the `traf`.
+     */
+    fun protectedSegment(
+        trackId: Long,
+        samples: List<ProtectedSample>,
+        table: Table = Table.Senc,
+        scheme: String = "",
+        description: Long? = null,
+        extra: ByteArray = ByteArray(0),
+        listed: Int = samples.size,
+    ): ByteArray {
+        val split = samples.any { it.subsamples.isNotEmpty() }
+        val entries = samples.take(listed).map { it.entry(split) }
+        val auxiliary = table != Table.Senc && table != Table.Piff && table != Table.None
+        // The entries that `saio` points at stand in the mdat, before the samples, a gap between each two.
+        val listing = if (auxiliary) entries.fold(ByteArray(0)) { all, entry -> all + entry + gap(table) } else ByteArray(0)
+        val inline = u32(listed.toLong()) + entries.fold(ByteArray(0)) { all, entry -> all + entry }
+        fun traf(dataStart: Long): ByteArray {
+            val runs = if (table == Table.AuxiliaryPerRun) samples.map { listOf(it) } else listOf(samples)
+            var at = dataStart + listing.size
+            var truns = ByteArray(0)
+            for (run in runs) {
+                val sizes = run.fold(ByteArray(0)) { all, sample -> all + u32(sample.data.size.toLong()) }
+                truns += fullBox("trun", 0, 0x201, u32(run.size.toLong()) + u32(at) + sizes)
+                at += run.sumOf { it.data.size }
+            }
+            val type = if (table == Table.AuxiliaryOfType) scheme.encodeToByteArray() + u32(0) else ByteArray(0)
+            val typed = if (type.isEmpty()) 0 else 1
+            var entryAt = dataStart
+            val offsets = entries.map { entry -> u32(entryAt).also { entryAt += entry.size + gap(table).size } }
+            val tables = when (table) {
+                Table.Senc -> fullBox("senc", 0, if (split) 2 else 0, inline)
+                Table.Piff -> box("uuid", PIFF + byteArrayOf(0, 0, 0, if (split) 2 else 0) + inline)
+                Table.None -> ByteArray(0)
+                else -> {
+                    val sizes = byteArrayOf(0) + u32(entries.size.toLong()) + entries.map { it.size.toByte() }.toByteArray()
+                    val places = if (table == Table.AuxiliaryPerRun) offsets else offsets.take(1)
+                    fullBox("saiz", 0, typed, type + sizes) + fullBox("saio", 0, typed, type + u32(places.size.toLong()) + places.fold(ByteArray(0)) { all, next -> all + next })
+                }
+            }
+            val tfhd = fullBox("tfhd", 0, 0x020000 or (if (description != null) 2 else 0), u32(trackId) + (description?.let { u32(it) } ?: ByteArray(0)))
+            return box("traf", tfhd + fullBox("tfdt", 1, 0, u64(0)) + truns + tables + extra)
+        }
+        fun moof(dataStart: Long) = box("moof", fullBox("mfhd", 0, 0, u32(1)) + traf(dataStart))
+        return moof((moof(0).size + 8).toLong()) + box("mdat", samples.fold(listing) { all, sample -> all + sample.data })
+    }
+
+    private fun gap(table: Table) = if (table == Table.AuxiliaryPerRun) byteArrayOf(0x55, 0x55, 0x55) else ByteArray(0)
+
+    /** The `sgpd` and `sbgp` boxes that give the runs [members], each a count of samples and an index, the key terms [groups]. */
+    fun keyGroups(groups: List<ByteArray>, members: List<Pair<Long, Long>>, oneLength: Boolean = true): ByteArray {
+        val length = if (oneLength) groups.first().size.toLong() else 0L
+        val described = groups.fold(ByteArray(0)) { all, group -> all + (if (oneLength) ByteArray(0) else u32(group.size.toLong())) + group }
+        val seig = "seig".encodeToByteArray()
+        return fullBox("sbgp", 0, 0, seig + u32(members.size.toLong()) + members.fold(ByteArray(0)) { all, (samples, group) -> all + u32(samples) + u32(group) }) +
+            fullBox("sgpd", 1, 0, seig + u32(length) + u32(groups.size.toLong()) + described)
+    }
+
+    private val PIFF = intArrayOf(0xA2, 0x39, 0x4F, 0x52, 0x5A, 0x9B, 0x4F, 0x14, 0xA2, 0x44, 0x6C, 0x42, 0x7C, 0x64, 0x8D, 0xF4).map { it.toByte() }.toByteArray()
+
+    private fun u16(value: Int): ByteArray = byteArrayOf((value shr 8).toByte(), value.toByte())
 }

@@ -455,6 +455,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Software HDR video needs about a fifth of the processor time to become standard range: a 1080p PQ
+  or HLG picture takes about 30 ms instead of 140 to 190 on the JVM (#1739).
 - Software video needs about a third of the processor time to become RGBA: a 1080p picture takes
   about 8 ms instead of 30 on the JVM. The conversion works a row at a time in whole numbers, and it
   keeps its tables and row arrays between pictures (#1738).

@@ -13,12 +13,22 @@ import kotlin.math.roundToInt
  * within a millionth of the half between two bytes for about one code in 100,000, and may round it
  * the other way. `YuvExhaustiveTest` checks both. The luma entries hold the half that rounds the sum.
  *
+ * With [forLaw] a code has ten bits, and the sum is cut to the finer code of a [DisplayLaw] and not to
+ * a byte. A 10-bit PQ sample cut to 8 bits before the curve loses three steps in four, which the EETF
+ * stretches into visible bands in a slow gradient (#731).
+ *
  * Chroma has its own scale. Studio-range luma spans 16 to 235, which is 219 levels, but studio-range
  * chroma spans 16 to 240, which is 224. Scaling both by the luma factor leaves every colour about 14
  * percent undersaturated, which nothing shows but a comparison against a reference.
  */
-internal class YuvTables private constructor(private val colorSpace: ColorSpaceInfo) {
+internal class YuvTables private constructor(private val colorSpace: ColorSpaceInfo, val forLaw: Boolean) {
     private val c = PackedCoefficients.of(colorSpace)
+
+    /** The bits that a code of these tables has below one step of the 0 to 255 scale. */
+    private val codeBits = if (forLaw) 2 else 0
+
+    /** The bits that the sum drops: down to a byte, or to the code of a law. */
+    private val dropped = if (forLaw) FRACTION_BITS - DisplayLaw.FINE_BITS else FRACTION_BITS
     val lumaRed = lumaTable(c.rY)
     /** The same array as [lumaRed] for every matrix but Identity, whose luma plane is only green. */
     val lumaGreen = if (c.gY == c.rY) lumaRed else lumaTable(c.gY)
@@ -30,11 +40,16 @@ internal class YuvTables private constructor(private val colorSpace: ColorSpaceI
     val blueFromB = chromaTable(c.bCb)
     val blueFromR = chromaTable(c.bCr)
 
-    private fun lumaTable(weight: Double) = IntArray(256) { code ->
-        fixed((code - c.lumaOffset) * c.lumaScale * weight) + (1 shl FRACTION_BITS - 1)
+    private fun lumaTable(weight: Double) = IntArray(256 shl codeBits) { code ->
+        fixed((onScale(code) - c.lumaOffset) * c.lumaScale * weight) + (1 shl dropped - 1)
     }
 
-    private fun chromaTable(weight: Double) = IntArray(256) { code -> fixed((code - c.chromaZero) * c.chromaScale * weight) }
+    private fun chromaTable(weight: Double) = IntArray(256 shl codeBits) { code ->
+        fixed((onScale(code) - c.chromaZero) * c.chromaScale * weight)
+    }
+
+    /** [code] on the 0 to 255 scale. */
+    private fun onScale(code: Int): Double = code / (1 shl codeBits).toDouble()
 
     /** Rows that no slice is using, so a picture after the first allocates none. */
     private val spare = atomicArrayOfNulls<YuvRow>(SPARE_ROWS)
@@ -71,8 +86,9 @@ internal class YuvTables private constructor(private val colorSpace: ColorSpaceI
         private val last = atomic<YuvTables?>(null)
 
         /** The tables for [colorSpace], kept while it stays the same, as it does for a whole stream. */
-        fun of(colorSpace: ColorSpaceInfo): YuvTables =
-            last.value?.takeIf { it.colorSpace == colorSpace } ?: YuvTables(colorSpace).also { last.value = it }
+        fun of(colorSpace: ColorSpaceInfo, forLaw: Boolean): YuvTables =
+            last.value?.takeIf { it.colorSpace == colorSpace && it.forLaw == forLaw }
+                ?: YuvTables(colorSpace, forLaw).also { last.value = it }
     }
 }
 
@@ -82,6 +98,20 @@ internal class YuvTables private constructor(private val colorSpace: ColorSpaceI
  * Each step is a plain loop over whole arrays that all start at zero, because that is the shape that
  * the JVM's compiler and LLVM turn into vector instructions. One loop that reads the codes, sums and
  * stores four bytes for each pixel stays scalar on the JVM, and took six times as long.
+ *
+ * ### Chroma
+ *
+ * The nearest chroma sample to luma column `x` is `x / 2`, whatever siting the stream declares. With
+ * left-sited chroma, which is what MPEG-2 and H.264 use, chroma sample `j` sits on luma column `2j`.
+ * With centre-sited chroma, which JPEG uses, it sits at `2j + 0.5`. There the distances are 0.5 for
+ * both columns of the pair and 1.5 for the next sample along, and at `2j` the two candidates tie at a
+ * distance of one, so the same sample is a nearest one.
+ *
+ * Siting sets the phase of an interpolating upsampler, which is a tier 1 improvement. It cannot change
+ * which single sample a nearest neighbour picks. FFmpeg's own `format=rgba` with
+ * `-sws_flags neighbor` gives the same bytes for a left-sited and a centre-sited copy of one clip, and
+ * a nearest-filtered GPU texture, which this converter exists to be comparable with, reads chroma
+ * texel `x / 2` whatever the metadata says.
  */
 internal class YuvRow(private val tables: YuvTables, val width: Int, val subsampleX: Int) {
     init {
@@ -98,7 +128,10 @@ internal class YuvRow(private val tables: YuvTables, val width: Int, val subsamp
     private val blue = IntArray(red.size)
     private val pixels = IntArray(width)
 
-    /** The luma codes of the row, each 0..255. */
+    // The codes a law reads. Without one the sums go straight into bytes.
+    private val lawRow = if (tables.forLaw) LawRow(width) else null
+
+    /** The luma codes of the row, each 0..255, or 0..1023 for a law. */
     inline fun luma(code: (column: Int) -> Int) {
         look(tables.lumaRed, lumaRed, code)
         if (lumaGreen !== lumaRed) look(tables.lumaGreen, lumaGreen, code)
@@ -109,10 +142,10 @@ internal class YuvRow(private val tables: YuvTables, val width: Int, val subsamp
         for (column in 0 until width) into[column] = table[code(column)]
     }
 
-    /** The two chroma codes of each chroma sample, 0..255. They stay for every row until the next call. */
+    /** The two chroma codes of each chroma sample. They stay for every row until the next call. */
     inline fun chroma(codeB: (sample: Int) -> Int, codeR: (sample: Int) -> Int) {
-        // Nearest neighbour whatever the siting says, as `packedChromaSampleShift` explains. The two
-        // cases are two loops, because a shift that the compilers cannot see costs a bounds check on
+        // Nearest neighbour whatever the siting says, as the documentation of [YuvRow] explains. The
+        // two cases are two loops, because a shift that the compilers cannot see costs a bounds check on
         // every store.
         if (subsampleX == 0) {
             eachChroma(codeB, codeR) { sample, addRed, addGreen, addBlue ->
@@ -150,9 +183,16 @@ internal class YuvRow(private val tables: YuvTables, val width: Int, val subsamp
         }
     }
 
-    /** Sums the row and writes it as RGBA bytes from [at] on. */
-    fun write(out: ByteArray, at: Int) {
-        sum(lumaRed, lumaGreen, lumaBlue, red, green, blue, pixels, width)
+    /** Sums the row and writes it as RGBA bytes from [at] on, through [law] when these tables are for one. */
+    fun write(out: ByteArray, at: Int, law: DisplayLaw?) {
+        if (lawRow != null) {
+            sumForLaw(lumaRed, red, lawRow.red, width)
+            sumForLaw(lumaGreen, green, lawRow.green, width)
+            sumForLaw(lumaBlue, blue, lawRow.blue, width)
+            checkNotNull(law) { "rows made for a law need one" }.mapRow(lawRow, pixels, width)
+        } else {
+            sum(lumaRed, lumaGreen, lumaBlue, red, green, blue, pixels, width)
+        }
         writePixels(pixels, width, out, at)
     }
 
@@ -168,6 +208,13 @@ internal class YuvRow(private val tables: YuvTables, val width: Int, val subsamp
         }
     }
 
+    private fun sumForLaw(luma: IntArray, chroma: IntArray, into: IntArray, count: Int) {
+        for (column in 0 until count) {
+            val fine = (luma[column] + chroma[column]) shr (YuvTables.FRACTION_BITS - DisplayLaw.FINE_BITS)
+            into[column] = minOf(maxOf(fine, 0), DisplayLaw.STEPS)
+        }
+    }
+
     // minOf and maxOf, and not coerceIn: they are vector instructions, and its branches are not.
     @Suppress("NOTHING_TO_INLINE")
     private inline fun byteOf(fixed: Int): Int = minOf(maxOf(fixed shr YuvTables.FRACTION_BITS, 0), 255)
@@ -175,6 +222,22 @@ internal class YuvRow(private val tables: YuvTables, val width: Int, val subsamp
     private companion object {
         const val OPAQUE = 0xFF shl 24
     }
+}
+
+/**
+ * Cuts a 16-bit word to the code that [tables] take. [toByte] is how far down its top eight bits are.
+ *
+ * Scaling ten bits to eight keeps the most significant eight of the ten and drops the rest. Keeping
+ * the low eight instead throws away each sample's magnitude and produces an image that is dark and
+ * noisy, which looks like a decode failure rather than a conversion bug. A display law takes all ten.
+ */
+internal class WordCut(toByte: Int, tables: YuvTables) {
+    val drop: Int = if (tables.forLaw) toByte - 2 else toByte
+    val most: Int = if (tables.forLaw) 1023 else 255
+
+    /** Stray bits above the ten of a low-aligned sample read as the largest code. */
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun of(low: Int, high: Int): Int = minOf(((high shl 8) or low) shr drop, most)
 }
 
 /** Writes [count] pixels from [at] on, four bytes each, with the lowest byte of the number first. */

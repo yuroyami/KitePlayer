@@ -679,6 +679,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A film written as one JPEG or PNG after the other in one file, as some cameras write `.mjpeg`, plays as
+  a film. It shows every picture and ends after the last one. It ended after five seconds or lost its last
+  pictures (#1818).
 - `captureFrame` answers for a picture file, playing, paused or ended. A paused live stream or another
   source that cannot seek answers too: the player moves on by one picture and gives that one (#1797).
 - A picture file whose picture is on the screen no longer warns that no picture came. The warning names

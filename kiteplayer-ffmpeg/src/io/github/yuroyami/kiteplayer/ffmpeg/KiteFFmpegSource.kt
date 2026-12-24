@@ -95,8 +95,17 @@ import kotlin.time.TimeSource
  * The source of this opened item, with everything the open learned. A part left out here is a part
  * the player never hears of: without the variants it lists no quality to choose or step to (#543).
  */
-internal fun OpenedItem.toSource(): KiteFFmpegSource =
-    KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window)
+internal suspend fun OpenedItem.toSource(): KiteFFmpegSource {
+    val source =
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window)
+    try {
+        source.lookForAFilm()
+    } catch (failure: Throwable) {
+        source.close()
+        throw failure
+    }
+    return source
+}
 
 /**
  * Applies [media]'s filter chains to this source. An audio chain on a build without filter graphs,
@@ -303,6 +312,39 @@ public class KiteFFmpegSource internal constructor(
      */
     @Volatile
     private var layout: Layout = Layout.of(source.streams, source.programs, mapper, renditionNames = source.formatName == "hls", picture = source.isPictureFile)
+
+    /** The packets [lookForAFilm] read, which [readPacket] gives before it reads on. */
+    private val readAhead = ArrayDeque<SourcePacket>()
+
+    /** True for a file of many pictures one after the other, which FFmpeg reads as it reads one picture (#1818). */
+    private var filmOfPictures = false
+
+    /** Whether this is one picture, which stays on the screen and not for the time that the file states. */
+    private val isPicture: Boolean get() = source.isPictureFile && !filmOfPictures
+
+    /**
+     * Tells a film from a photo in a file that FFmpeg reads by the format of its pictures (#1818). A
+     * second picture makes a film. A photo costs nothing more, because its one packet is the whole file.
+     */
+    internal suspend fun lookForAFilm() {
+        if (!source.formatName.endsWith("_pipe")) return
+        val pictures = source.streams.firstOrNull { it.type == MediaType.Video } ?: return
+        val opened = source.openReader(listOf(pictures)).also { reader = it }
+        try {
+            while (readAhead.size < 2) readAhead.addLast(opened.read() ?: break)
+        } catch (failure: FFmpegException) {
+            // The read that playback makes meets the same failure and reports it.
+            if (failure.error is FFmpegError.OutOfMemory || failure.error is FFmpegError.Internal) throw failure
+        }
+        if (readAhead.size < 2) return
+        filmOfPictures = true
+        layout = Layout.of(source.streams, source.programs, mapper, renditionNames = false, picture = false)
+        announced = layout
+    }
+
+    private fun dropReadAhead() {
+        while (true) (readAhead.removeFirstOrNull() ?: return).close()
+    }
 
     /** What the container lists, as it stands after the latest read: a live stream can add to it (#509). */
     override val streams: List<PlayerStreamInfo> get() = layout.streams
@@ -801,6 +843,7 @@ public class KiteFFmpegSource internal constructor(
      * bare code -1, which no other read of an open MP4 gives.
      */
     private suspend fun readUnlocked(reader: SourceReader): SourcePacket? {
+        readAhead.removeFirstOrNull()?.let { return it }
         if (!hasKeys) return reader.read()
         val mark = MissingKeys.mark()
         try {
@@ -816,6 +859,7 @@ public class KiteFFmpegSource internal constructor(
      * reader refuses other seeks with the same code, so only FFmpeg's own line says that it is a key.
      */
     private suspend fun seekUnlocked(reader: SourceReader, targetMicros: Long) {
+        dropReadAhead()
         val mark = MissingKeys.mark()
         try {
             if (picturesStartAfter(targetMicros) && seekBySound(reader, targetMicros)) {
@@ -899,7 +943,7 @@ public class KiteFFmpegSource internal constructor(
             packet.newPrograms ?: source.programs,
             mapper,
             renditionNames = source.formatName == "hls",
-            picture = source.isPictureFile,
+            picture = isPicture,
         )
     }
 
@@ -988,6 +1032,7 @@ public class KiteFFmpegSource internal constructor(
             { recorder?.close() },
             { filmThumbnails?.close() },
             { dropCopies() },
+            { dropReadAhead() },
             { reader?.close() },
             { reader = null },
             source::close,
@@ -1333,9 +1378,10 @@ internal fun io.github.yuroyami.kiteffmpeg.HdrMetadata.toPlayerHdr(): HdrStaticM
 }
 
 /**
- * Whether the input is one picture, such as a PNG or JPEG file (#1227). FFmpeg reads one through a
- * demuxer named for its format, such as `png_pipe`, or by its file name through `image2`, which
- * also reads a numbered sequence and gives each picture 0.04 s.
+ * Whether the input is one picture by its format, such as a PNG or JPEG file (#1227). FFmpeg reads one
+ * through a demuxer named for its format, such as `png_pipe`, or by its file name through `image2`,
+ * which also reads a numbered sequence and gives each picture 0.04 s. A `_pipe` demuxer reads a film of
+ * such pictures too, which only its second packet tells (#1818).
  */
 private val SourceInput.isPictureFile: Boolean
     get() = formatName.endsWith("_pipe") ||

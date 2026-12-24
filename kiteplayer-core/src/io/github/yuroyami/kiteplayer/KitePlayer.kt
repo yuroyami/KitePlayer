@@ -172,9 +172,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     /**
      * The position now, without waiting for the next [progress] sample.
      *
-     * Read from a value the session actor publishes on every pass, so it costs one atomic read and is
-     * never more than the loop's own wake floor out of date. This is what a seek bar being dragged reads;
-     * [progress] is what a label bound to a screen collects.
+     * While playing it reads the clock of the sound, or of the picture where there is no sound, so it
+     * is exact at every call and cheap enough to ask on each display frame. This is what a seek bar
+     * being dragged reads; [progress] is what a label bound to a screen collects.
      */
     public fun position(): Duration = core.position()
 

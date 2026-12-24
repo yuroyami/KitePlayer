@@ -106,6 +106,9 @@ internal interface WorkerHost {
     /** Runs [step] on the actor, at its next pass. */
     fun onActor(step: suspend () -> Unit)
 
+    /** Starts the actor's next pass now rather than at its ordinary pace. */
+    fun wakeActor()
+
     /** Tells the actor that a worker or an output ended with a failure. */
     fun finished(outcome: WorkerOutcome)
 
@@ -2101,8 +2104,18 @@ internal class SessionWorkers(
                     // of every file, because an open ends paused on its first frame.
                     video.resumeSchedule()
                     val master = masterReading(session)
+                    val none = session.framesOut(video) == 0L
+                    val queued = video.queuedFrames
+                    val size = session.renderer.presentedSize
                     val wait = video.tick(master?.pts, master?.speed, master?.settled == true)
                     recordVideoClock(session, video)
+                    // The actor does not follow each picture (#1775). What it says about one at once,
+                    // the first, another size and the last in the queue, wakes it here.
+                    if ((none && session.framesOut(video) > 0L) || (queued > 0 && video.queuedFrames == 0) ||
+                        session.renderer.presentedSize != size
+                    ) {
+                        host.wakeActor()
+                    }
                     // The pacing wait yields to a park request like every other idle wait: while
                     // playing, this sleep IS the schedule, so a seek that did not interrupt it paid
                     // most of a frame period before the pipeline could be parked.

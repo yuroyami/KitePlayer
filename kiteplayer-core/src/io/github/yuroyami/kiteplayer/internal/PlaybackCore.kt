@@ -251,6 +251,9 @@ internal class PlaybackCore(
     private val commands = Channel<CoreCommand>(Channel.UNLIMITED)
     private val outcomes = Channel<WorkerOutcome>(Channel.UNLIMITED)
 
+    /** Asks for a pass now, from a lane that saw something the actor says at once. */
+    private val passWanted = Channel<Unit>(Channel.CONFLATED)
+
     /** What the worker loops see of the player (#1281). */
     private val workerHost = object : WorkerHost {
         override val config: PlayerConfig get() = configCell.value
@@ -263,6 +266,9 @@ internal class PlaybackCore(
         override fun emitEvent(event: PlayerEvent) = this@PlaybackCore.emitEvent(event)
         override fun onActor(step: suspend () -> Unit) {
             commands.trySend(CoreCommand.StreamsChanged(step))
+        }
+        override fun wakeActor() {
+            passWanted.trySend(Unit)
         }
         override fun finished(outcome: WorkerOutcome) {
             outcomes.trySend(outcome)
@@ -3069,8 +3075,9 @@ internal class PlaybackCore(
         awaitReply(reply)
     }
 
-    /** The position as of the last pass, which is never more than the wake floor old; while a seek
-     * request is in flight, the newest requested target, which is the timeline the caller asked for. */
+    /** The position now: while playing, the master clock's own reading, so it is exact between two
+     * passes, and otherwise the position as of the last pass. While a seek request is in flight, the
+     * newest requested target, which is the timeline the caller asked for. */
     fun position(): Duration {
         val masked = maskedSeekTargetMicros.value
         if (masked == NO_SEEK_MASK) {
@@ -3078,7 +3085,40 @@ internal class PlaybackCore(
             val held = heldPositionMicros.value
             if (held != NO_POSITION) return held.microseconds
         }
-        return itemTime(if (masked != NO_SEEK_MASK) masked else publishedPositionMicros.value).microseconds
+        return itemTime(if (masked != NO_SEEK_MASK) masked else livePositionUs()).microseconds
+    }
+
+    /** The clock behind [publishedPositionMicros], as the pass that published [publishedUs] read it. */
+    private class LivePosition(val publishedUs: Long, val audio: AudioPlayback?, val session: OpenSession)
+
+    /** Set by each pass that publishes a moving position, and null while nothing moves it. */
+    private val livePosition = atomic<LivePosition?>(null)
+
+    /**
+     * The published position, moved on to what its clock reads now. A position published by anything
+     * but the pass that set [livePosition], a landing or a join, stands as it was written, because it
+     * no longer matches. A reading behind the published one, or further ahead than a late pass
+     * explains, belongs to a clock that is being changed, and the published one stands.
+     */
+    private fun livePositionUs(): Long {
+        val published = publishedPositionMicros.value
+        val live = livePosition.value?.takeIf { it.publishedUs == published } ?: return published
+        val reading = when (live.audio) {
+            null -> live.session.lastVideoPtsUs.value
+            else -> live.audio.position()?.micros ?: return published
+        }
+        return if (reading > published && reading - published <= LIVE_POSITION_REACH_US) reading else published
+    }
+
+    /** Lets [position] read the clock of [session] until the next pass, when that clock moves the position. */
+    private fun publishLivePosition(session: OpenSession) {
+        val moves = status == PlaybackStatus.Playing && !session.pictureHoldsPosition && session.heldPositionUs == NO_POSITION
+        livePosition.value = if (!moves) {
+            null
+        } else {
+            val audio = session.audio?.takeIf { masterClockKind(session) == MasterClock.Audio }
+            LivePosition(publishedPositionMicros.value, audio, session)
+        }
     }
 
     /**
@@ -3398,6 +3438,7 @@ internal class PlaybackCore(
         select<Unit> {
             commands.onReceive { heldCommands.addLast(it) }
             outcomes.onReceive { heldOutcomes.addLast(it) }
+            passWanted.onReceive { }
             onTimeout(waitNanos.nanoseconds.atLeastOneTick()) { }
         }
     }
@@ -9146,9 +9187,6 @@ internal class PlaybackCore(
             pendingRenderer?.let { warnOfFlatProjection(it, projection) }
         }
         notePictureSize(session)
-        if (video.queuedFrames > 0 && session.schedulerMode.value == SCHEDULER_RUNNING) {
-            wakeIn(FRAME_WAKE)
-        }
     }
 
     /**
@@ -9616,7 +9654,8 @@ internal class PlaybackCore(
                 startedAudioThisPass = true
                 session.audioDeviceNeedsStart = false
             } else {
-                wakeIn(WORKER_POLL)
+                // The listener hears nothing until the device starts, so this looks again soon.
+                wakeIn(if (session.schedulerMode.value == SCHEDULER_RUNNING) DEVICE_START_POLL else WORKER_POLL)
                 return
             }
         }
@@ -9964,6 +10003,7 @@ internal class PlaybackCore(
             maskedSeekTargetMicros.value = NO_SEEK_MASK
             publishedPositionMicros.value = currentPosition().micros
         }
+        publishLivePosition(session)
         showHeardTags(session)
         renewIfRefused(session)
         // Each pass, so a video turned off or on, or a track change that brings a picture, decides
@@ -9990,6 +10030,15 @@ internal class PlaybackCore(
             if (index != lastChapterIndex) {
                 lastChapterIndex = index
                 emitEvent(PlayerEvent.ChapterChanged(current))
+            }
+            if (status == PlaybackStatus.Playing) {
+                // Wake when the next chapter starts or this one ends, as for the markers below.
+                val nextUs = chapters.minOf { chapter ->
+                    val startUs = chapter.start.inWholeMicroseconds
+                    val endUs = chapter.end?.inWholeMicroseconds ?: Long.MAX_VALUE
+                    if (startUs > positionUs) startUs else if (endUs > positionUs) endUs else Long.MAX_VALUE
+                }
+                if (nextUs != Long.MAX_VALUE) wakeIn(((nextUs - positionUs) / workers.wakeRate()).toLong().microseconds)
             }
         }
         // Markers: announced on CROSSING while playing. The cursor is the published reading of the
@@ -16941,6 +16990,7 @@ internal class PlaybackCore(
     private fun detachSession(forHandoff: Boolean = false, quietRecordingEnd: Boolean = false): OpenSession? {
         val detached = session ?: return null
         session = null
+        livePosition.value = null
         // Every path that retires a session comes through here: the next queue item, a video track
         // switch, a failure. None of them is an end the caller asked for, except a close. The
         // recording itself ends in the release: finishing its file waits for the demux worker's
@@ -17542,6 +17592,10 @@ internal class PlaybackCore(
                 lastTimeOfDayMillis = span?.last,
                 liveWindow = session?.let(::shownLiveWindow),
             )
+        }
+        // An interval shorter than the ordinary pace of the passes sets the pace while playing.
+        if (status == PlaybackStatus.Playing && config.progressInterval < WAKE_FLOOR) {
+            wakeIn(config.progressInterval - (now - lastProgressAtNanos).nanoseconds)
         }
         if (force || (now - lastStatsAtNanos).nanoseconds >= config.statsInterval) {
             val elapsed = (now - lastStatsAtNanos).nanoseconds
@@ -18255,8 +18309,11 @@ internal class PlaybackCore(
         /** How long teardown may take before close reports a compromised runtime. */
         val CLOSE_DEADLINE: Duration = 10.seconds
 
-        /** Wake soon enough that a frame due in the next period is not missed. */
-        val FRAME_WAKE: Duration = 5.milliseconds
+        /** How soon to look again for the first sound of a new audio track while the picture runs. */
+        val DEVICE_START_POLL: Duration = 5.milliseconds
+
+        /** How far past the last pass's position the clock may read before it is not believed: several late passes. */
+        const val LIVE_POSITION_REACH_US: Long = 1_000_000L
 
         val COALESCE_WINDOW: Duration = SeekTiming.COALESCE_WINDOW_US.microseconds
 

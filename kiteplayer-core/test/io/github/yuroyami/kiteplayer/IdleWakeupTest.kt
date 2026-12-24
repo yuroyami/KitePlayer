@@ -85,6 +85,34 @@ class IdleWakeupTest {
         harness.close()
     }
 
+    @Test
+    fun thePositionMovesBetweenTwoPassesOfTheLoop() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(2.seconds)
+
+        val passesBefore = harness.core.loopPasses
+        val steps = ArrayList<Long>()
+        var last = harness.core.position().inWholeMicroseconds
+        repeat(100) {
+            harness.run(10.milliseconds)
+            val now = harness.core.position().inWholeMicroseconds
+            steps += now - last
+            last = now
+        }
+        val passes = harness.core.loopPasses - passesBefore
+
+        assertTrue(passes <= 40, "a playing second took $passes passes")
+        assertTrue(steps.all { it in 1L..30_000L }, "the position moved in steps of $steps microseconds")
+        harness.core.pause()
+        harness.run(200.milliseconds)
+        val paused = harness.core.position()
+        harness.run(500.milliseconds)
+        assertTrue(harness.core.position() == paused, "a paused position moved")
+        harness.close()
+    }
+
     private companion object {
         /**
          * 120 measured, every one a 50 ms poll. It was 780 when the audio feeder polled a full ring
@@ -93,9 +121,9 @@ class IdleWakeupTest {
         const val PAUSED_MOST = 150
 
         /**
-         * 311 measured: the session's 5 ms frame wake, the frame timer and the 50 ms polls. It was
-         * 996 with the two polls above, and the 2 ms feeder poll alone adds about 500.
+         * 130 measured: the frame timer and the 50 ms polls. It was 996 with the two polls above,
+         * and 311 when the session looked again every 5 ms while a picture was queued (#1775).
          */
-        const val PLAYING_MOST = 400
+        const val PLAYING_MOST = 170
     }
 }

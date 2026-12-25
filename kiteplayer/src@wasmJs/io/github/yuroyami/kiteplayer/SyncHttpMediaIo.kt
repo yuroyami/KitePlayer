@@ -5,6 +5,8 @@ package io.github.yuroyami.kiteplayer
 import io.github.yuroyami.kiteplayer.network.HlsTtml
 import io.github.yuroyami.kiteplayer.network.dash.DashDoor
 import io.github.yuroyami.kiteplayer.network.dash.DashUrlPolicy
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.KeyedMediaIoResolver
 import kotlin.js.JsAny
 import kotlin.math.pow
 import kotlin.time.Duration
@@ -19,23 +21,25 @@ import kotlin.time.TimeSource
  * master playlist with TTML subtitles gets the reader that serves them as WebVTT, as the player's
  * other network transport gives them (#546).
  */
-internal class SyncHttpResolver(private val timeout: Duration) : MediaIoResolver {
+internal class SyncHttpResolver(private val timeout: Duration) : KeyedMediaIoResolver {
 
     override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 
-    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
+    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? = resolve(uri, headers, itemKeys = null)
+
+    override suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? {
         val scheme = uri.substringBefore(':', missingDelimiterValue = "").lowercase()
         if (scheme != "http" && scheme != "https" && scheme != "blob") return null
         val io = SyncHttpMediaIo(uri, headers, timeout).also { it.start() }
         return try {
-            playable(io)
+            playable(io, itemKeys)
         } catch (failure: Throwable) {
             io.close()
             throw failure
         }
     }
 
-    private suspend fun playable(io: SyncHttpMediaIo): MediaIo {
+    private suspend fun playable(io: SyncHttpMediaIo, itemKeys: ItemKeys?): MediaIo {
         val location = io.location ?: return io
         if (HlsTtml.declaredHls(io.contentType, location)) return HlsTtml.readerIfTtml(io, io::peek) ?: io
         val policy = DashUrlPolicy.Default
@@ -47,6 +51,7 @@ internal class SyncHttpResolver(private val timeout: Duration) : MediaIoResolver
             open = { url -> io.openRelated(url, eager = false) { asked, answered -> requireRedirect(policy, location, asked, answered) } },
             dateOf = { (it as SyncHttpMediaIo).date },
             policy = policy,
+            itemKeys = itemKeys,
         ) ?: io
     }
 

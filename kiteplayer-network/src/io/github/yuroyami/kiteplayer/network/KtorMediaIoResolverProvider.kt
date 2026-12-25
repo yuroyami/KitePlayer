@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.NetworkStatus
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.network.dash.Dash
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
 import io.github.yuroyami.kiteplayer.spi.OpenContext
 import kotlin.time.Duration
@@ -28,7 +29,7 @@ internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
     override fun createWith(context: OpenContext): MediaIoResolver? {
         val proxy = context.proxy
         if (proxy?.username != null && !clientSendsProxyLogin) return null
-        return resolver(context.segmentStore, proxy, readerPolicy(context.stallTimeout), context.downloadStore, context.offline)
+        return resolver(context.segmentStore, proxy, readerPolicy(context.stallTimeout), context.downloadStore, context.offline, context.itemKeys)
     }
 
     private fun resolver(
@@ -37,6 +38,7 @@ internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
         policy: HttpReaderPolicy = HttpReaderPolicy(),
         downloadStore: SegmentStore? = null,
         offline: Boolean = false,
+        itemKeys: ItemKeys? = null,
     ): MediaIoResolver = object : MediaIoResolver {
         override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 
@@ -47,6 +49,7 @@ internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
             // Each session owns its reader and private client, including failed-open cleanup.
             return playableReader(
                 KtorMediaIo.open(uri, null, headers, policy, redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy, downloads = downloads),
+                itemKeys,
             )
         }
     }
@@ -70,13 +73,14 @@ internal fun readerPolicy(stall: Duration): HttpReaderPolicy {
  * What the automatic transport hands the player for [io]: the reader of a DASH presentation when
  * [io] answers with a manifest (#400), the reader that serves TTML subtitles as WebVTT when it
  * answers with an HLS master that has them (#439), otherwise [io] itself. A response that says it
- * is HLS is never taken for a manifest. [io] is closed when this fails.
+ * is HLS is never taken for a manifest. [itemKeys] are the keys of the item, which decide what a
+ * protected manifest offers (#1514). [io] is closed when this fails.
  */
-internal suspend fun playableReader(io: KtorMediaIo): MediaIo = try {
+internal suspend fun playableReader(io: KtorMediaIo, itemKeys: ItemKeys? = null): MediaIo = try {
     if (HlsTtml.declaredHls(io.contentType, io.location)) {
         HlsTtml.readerIfTtml(io, io::peek) ?: io
     } else {
-        Dash.readerIfManifest(io) ?: io
+        Dash.readerIfManifest(io, itemKeys = itemKeys) ?: io
     }
 } catch (failure: Throwable) {
     io.close()

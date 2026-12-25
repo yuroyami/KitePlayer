@@ -97,6 +97,8 @@ internal class DashHlsMediaIo(
     private val elapsedMicros: () -> Long = nowMicros,
     /** A reader of a segment the server may still be writing (#1406), or null for a transport that reads only whole responses. */
     private val openArriving: (suspend (String) -> MediaIo)? = null,
+    /** The keys of a protected presentation (#1514), or null. What is written here is written plain, and FFmpeg decrypts the rest. */
+    private val keys: io.github.yuroyami.kiteplayer.network.StreamKeys? = null,
 ) : MediaIo, MediaIoRuns, io.github.yuroyami.kiteplayer.network.InbandEventSource {
 
     private var master = presentation.master.encodeToByteArray()
@@ -936,12 +938,14 @@ internal class DashHlsMediaIo(
             val init = piece.initializationUrl?.let { cachedInit(it, piece.initializationRange) }
             when (piece.container) {
                 DashContainer.Mp4 -> {
-                    val source = init?.let { Fmp4.tracks(it).firstOrNull() }
+                    val tracks = init?.let(Fmp4::tracks).orEmpty()
+                    val source = tracks.firstOrNull()?.let { if (keys == null) it else it.unprotected() }
                     if (source == null) {
                         bytes
                     } else {
                         val target = baseTrack(piece.track) ?: source
-                        dashFmp4 { Fmp4Rewrite.rewrite(bytes, Fmp4Rewrite.Plan(source, target, piece.shiftMicros, piece.endMicros)) }
+                        val plain = keys?.plain(bytes, tracks) ?: bytes
+                        dashFmp4 { Fmp4Rewrite.rewrite(plain, Fmp4Rewrite.Plan(source, target, piece.shiftMicros, piece.endMicros)) }
                     }
                 }
                 DashContainer.Webm -> {
@@ -966,7 +970,9 @@ internal class DashHlsMediaIo(
     private suspend fun baseInit(piece: Piece.Init): ByteArray {
         val address = piece.track.address
         lock.withLock { baseInits[address] }?.let { return it }
-        val bytes = fetch(piece.url, piece.range, MAX_SUBTITLE_BYTES)
+        val read = fetch(piece.url, piece.range, MAX_SUBTITLE_BYTES)
+        // The segments are written plain, each with the key of its own Period, so FFmpeg is told of no key.
+        val bytes = if (keys != null && piece.container == DashContainer.Mp4) Fmp4.withoutProtection(read) else read
         return lock.withLock {
             baseInits.getOrPut(address) {
                 if (piece.container == DashContainer.Mp4) Fmp4.tracks(bytes).firstOrNull()?.let { baseTracks[address] = it }
@@ -1104,7 +1110,8 @@ internal class DashHlsMediaIo(
             DashSubtitleFormat.Mp4 -> {
                 val initUrl = conversion.initializationUrl
                     ?: throw DashUnsupportedException("the MP4 subtitles of ${conversion.track.representation.id} have no initialization")
-                DashSubtitles.mp4Cues(cachedInit(initUrl, conversion.initializationRange), bytes)
+                val init = cachedInit(initUrl, conversion.initializationRange)
+                if (keys == null) DashSubtitles.mp4Cues(init, bytes) else DashSubtitles.mp4Cues(Fmp4.withoutProtection(init), keys.plain(bytes, Fmp4.tracks(init)))
             }
             DashSubtitleFormat.Ttml -> Ttml.cues(bytes.decodeToString())
             // WebVTT is converted only to move it, when Periods are joined.

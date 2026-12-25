@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.network.mayPass
 import io.github.yuroyami.kiteplayer.network.originOf
 import io.github.yuroyami.kiteplayer.network.retryAfter
 import io.github.yuroyami.kiteplayer.network.shownUri
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.ktor.client.HttpClient
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
@@ -241,6 +242,8 @@ public object Dash {
      * rendition is named by its set's `Label`, and its DASH roles say whether it is the main
      * sound, forced subtitles, captions or a description of the picture. A set with a
      * `ContentProtection` element is left out, and a Period with nothing else to show is refused.
+     * This door is made before the item, so it never sees the keys of [MediaItem.drm]. An address
+     * that the player opens itself plays a protected manifest with them (#1514).
      *
      * A manifest of several Periods plays as one presentation (#403), as ad insertion and chapters
      * stitch them: the tracks are the first Period's, each later Period gives each track the set
@@ -335,12 +338,14 @@ public object Dash {
      * resolved against the address the manifest came from after its redirects. Its segments and
      * its refetches open through [io], so they share its client, its network measure and the
      * item's headers on the manifest's own origin, and the returned reader closes [io] with it.
+     * [itemKeys] open protected MP4, which [mediaItemFor] leaves out (#1514).
      */
     internal suspend fun readerIfManifest(
         io: KtorMediaIo,
         policy: DashUrlPolicy = DashUrlPolicy.Default,
         maxManifestBytes: Long = MAX_MANIFEST_BYTES,
         maxSegmentBytes: Long = MAX_SEGMENT_BYTES,
+        itemKeys: ItemKeys? = null,
     ): MediaIo? {
         // Made on the first open, so an address the policy refuses is refused before it is parsed.
         val redirects by lazy { DashRedirectRule(policy, io.location) }
@@ -356,6 +361,7 @@ public object Dash {
             openSegment = if (io.keepsSegments) ({ url -> io.openRelated(url, redirects, segment = true) }) else null,
             openRange = { url, offset, length -> io.openRelatedAt(url, redirects, offset, length) },
             openArriving = { url -> io.openRelated(url, redirects, arriving = true) },
+            itemKeys = itemKeys,
         )
     }
 }

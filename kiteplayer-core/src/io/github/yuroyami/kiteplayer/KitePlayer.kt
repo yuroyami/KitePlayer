@@ -68,8 +68,8 @@ import kotlin.native.ObjCName
  * ### What is not here
  *
  * The player asks no license server, so a stream under digital rights management fails its open with a
- * typed error. An MP4 file and an HLS stream under Common Encryption play with the keys of
- * [MediaItem.drm]. The player does not cast to another device, and it has no menus of an optical disc.
+ * typed error. An MP4 file, and an HLS or DASH stream of such files, play under Common
+ * Encryption with the keys of [MediaItem.drm]. The player does not cast to another device, and it has no menus of an optical disc.
  */
 // The Swift package has a class of its own named KitePlayer, so Swift reads this one by another name (#1090).
 @OptIn(ExperimentalObjCName::class)

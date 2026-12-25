@@ -202,7 +202,7 @@ internal object DashRuns {
         DashContainer.Mp4 -> {
             val target = Fmp4.tracks(ours).firstOrNull()
             val source = Fmp4.tracks(theirs).firstOrNull()
-            target == null || source == null || Fmp4Rewrite.joins(source, target)
+            target == null || source == null || Fmp4Rewrite.joins(source.unprotected(), target.unprotected())
         }
         DashContainer.Webm -> try {
             val a = Webm.header(ours).tracks

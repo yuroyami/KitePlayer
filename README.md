@@ -737,10 +737,10 @@ case in detail.
 ## A few limitations to know about
 
 - KitePlayer asks no license server, so it does not play media that only Widevine, FairPlay or
-  PlayReady unlocks. It plays an MP4 file under Common Encryption, and an HLS stream with segments
-  in fragmented MP4, when the app gives the keys in `MediaItem.drm`, as
-  [Protected media](docs/protected-media.md) shows. It skips encrypted DASH adaptation sets. When
-  every audio and video set of a DASH manifest is encrypted, or an HLS stream without keys names a
+  PlayReady unlocks. It plays an MP4 file under Common Encryption, and an HLS or DASH stream with
+  segments in fragmented MP4, when the app gives the keys in `MediaItem.drm`, as
+  [Protected media](docs/protected-media.md) shows. Without keys, it skips encrypted DASH adaptation
+  sets. When every picture of a DASH manifest is encrypted, or an HLS stream without keys names a
   Widevine, PlayReady or FairPlay key or uses `SAMPLE-AES-CTR`, the open fails with
   `PlaybackError.DrmUnsupported`, which names the system, so an app can say so or hand the item to
   a platform player.

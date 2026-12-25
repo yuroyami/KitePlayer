@@ -25,7 +25,8 @@ internal class DashTimedSegment(
 
 /**
  * Whether the set is encrypted: it, or one of its representations, has a `ContentProtection`
- * element. Digital rights management is out of scope, so such a set is never played (#404).
+ * element. Such a set is never played (#404). One that the item's keys open does not count as
+ * protected any more, see [openedWith] (#1514).
  */
 internal val DashAdaptationSet.isProtected: Boolean get() = contentProtectionSchemes.isNotEmpty()
 

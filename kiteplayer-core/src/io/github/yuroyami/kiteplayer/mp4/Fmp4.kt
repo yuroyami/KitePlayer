@@ -188,6 +188,28 @@ public object Fmp4 {
         return out
     }
 
+    /**
+     * The initialization segment [init] with each protected sample entry written as the clear one it
+     * was, for a stream that serves only its clear segments (#1522). FFmpeg asks for the key of a
+     * protected entry even when no sample needs it. Every byte stays in its place, because the boxes
+     * that say how the entry was protected become `free` boxes. A clear [init] is answered itself.
+     */
+    public fun withoutProtection(init: ByteArray): ByteArray {
+        val moov = boxes(init, 0, init.size).firstOrNull { it.type == "moov" } ?: return init
+        var out = init
+        fun name(box: Box, type: String) {
+            if (out === init) out = init.copyOf()
+            for (i in 0 until 4) out[box.start + 4 + i] = type[i].code.toByte()
+        }
+        val entries = children(init, moov, "trak").mapNotNull { sampleDescriptions(init, it) }.flatMap { boxes(init, it.dataStart + 8, it.end) }
+        for (entry in entries) {
+            val format = protection(init, entry)?.format?.takeIf { it.length == 4 } ?: continue
+            name(entry, format)
+            protectionBoxes(init, entry).forEach { name(it, "free") }
+        }
+        return out
+    }
+
     private fun sampleDescriptions(init: ByteArray, trak: Box): Box? =
         children(init, trak, "mdia").flatMap { children(init, it, "minf") }.flatMap { children(init, it, "stbl") }.flatMap { children(init, it, "stsd") }.firstOrNull()
 

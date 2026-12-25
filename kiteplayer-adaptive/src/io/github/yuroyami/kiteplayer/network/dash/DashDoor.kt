@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.network.DownloadedMedia
 import io.github.yuroyami.kiteplayer.network.ContentSteering
+import io.github.yuroyami.kiteplayer.network.StreamKeys
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaIo
@@ -18,6 +19,7 @@ import io.github.yuroyami.kiteplayer.network.smooth.SmoothHlsMediaIo
 import io.github.yuroyami.kiteplayer.network.smooth.SmoothManifestParser
 import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
 import io.github.yuroyami.kiteplayer.network.xml.XmlMini
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.delay
@@ -235,6 +237,9 @@ public object DashDoor {
      * A Smooth Streaming client manifest plays through the same door (#700). It is recognised by
      * its content type, by a path that ends in `.ism/Manifest` or `.isml/Manifest`, or by its root
      * element, `SmoothStreamingMedia`.
+     *
+     * [itemKeys] are the keys of the item, or null for an item with none. Protected MP4 plays with
+     * them, and a set that they do not open is left out (#1514). They change nothing for Smooth Streaming.
      */
     public suspend fun readerIfManifest(
         io: MediaIo,
@@ -247,6 +252,7 @@ public object DashDoor {
         openSegment: (suspend (url: String) -> MediaIo?)? = null,
         openRange: (suspend (url: String, offset: Long, length: Long?) -> MediaIo?)? = null,
         openArriving: (suspend (url: String) -> MediaIo?)? = null,
+        itemKeys: ItemKeys? = null,
     ): MediaIo? {
         val location = io.location
         var smooth = SmoothDetection.declared(io.contentType, location)
@@ -272,8 +278,9 @@ public object DashDoor {
                 },
             )
         }
-        val manifest = manifest(readAllBounded(io, maxManifestBytes, "the manifest at $shown"), mpdUrl, policy, maxManifestBytes)
-        val route = route(mpdUrl, manifest, policy, maxSegmentBytes)
+        val keys = itemKeys?.let { StreamKeys(it, mpdUrl) }
+        val manifest = manifest(readAllBounded(io, maxManifestBytes, "the manifest at $shown"), mpdUrl, policy, maxManifestBytes).openedWith(keys)
+        val route = route(mpdUrl, manifest, policy, maxSegmentBytes, keys)
         return route.reader(
             DashTransport(
                 open = ::openChecked,
@@ -283,7 +290,7 @@ public object DashDoor {
                     // open is, so its relative addresses name the server's new place (#741).
                     openChecked(url).use { reader ->
                         val body = readAllBounded(reader, maxManifestBytes, "the manifest at ${shownUri(url)}")
-                        manifest(body, reader.location ?: url, policy, maxManifestBytes)
+                        manifest(body, reader.location ?: url, policy, maxManifestBytes).openedWith(keys)
                     }
                 },
                 date = { url -> openChecked(url).use(dateOf) },
@@ -348,34 +355,28 @@ public object DashDoor {
     }
 
     /**
-     * Digital rights management is out of scope by decision (#404). An encrypted set beside a
+     * Digital rights management is out of scope by decision (#404), and the keys of an item open
+     * what they can before this looks (#1514). An encrypted set beside a
      * clear one of its kind is left out; a Period with nothing clear to show is refused, not
      * decoded to noise. A film whose every picture is encrypted is refused too: clear sound
      * alone played over a black picture, and nothing told the viewer why (#1157).
      */
     internal fun refuseProtected(mpdUrl: String, manifest: DashManifest) {
         for ((index, each) in manifest.periods.withIndex()) {
-            val pictures = each.adaptationSets.filter { it.isVideo() }
-            val media = pictures.ifEmpty { each.adaptationSets.filter { it.isAudio() } }
-            if (media.isNotEmpty() && media.all { it.isProtected }) {
-                // The typed refusal the HLS path gives too, so an app tells protection apart (#624).
-                val schemes = media.flatMap { it.contentProtectionSchemes }.distinct()
-                val system = schemes.firstNotNullOfOrNull(::drmSystemOfScheme) ?: schemes.joinToString(", ")
-                throw PlaybackException(
-                    PlaybackError.DrmUnsupported(
-                        mpdUrl,
-                        system + (if (manifest.periods.size > 1) " in Period ${index + 1}" else ""),
-                    ),
-                )
-            }
+            val (system, keyId) = each.protection() ?: continue
+            // The item has keys, and this one would have opened a set.
+            if (keyId != null) throw PlaybackException(PlaybackError.DrmKeyMissing(mpdUrl, keyId))
+            // The typed refusal the HLS path gives too, so an app tells protection apart (#624).
+            throw PlaybackException(PlaybackError.DrmUnsupported(mpdUrl, system + (if (manifest.periods.size > 1) " in Period ${index + 1}" else "")))
         }
     }
 
     /**
      * How [manifest] plays: through the HLS path when HLS can carry its Periods, otherwise as one
-     * stream. Every refusal happens here, before any reader exists.
+     * stream. Every refusal happens here, before any reader exists. [keys] are those that opened
+     * protected sets of [manifest], or null.
      */
-    public fun route(mpdUrl: String, manifest: DashManifest, policy: DashUrlPolicy, maxSegmentBytes: Long): DashRoute {
+    public fun route(mpdUrl: String, manifest: DashManifest, policy: DashUrlPolicy, maxSegmentBytes: Long, keys: StreamKeys? = null): DashRoute {
         // A Period with no picture and no sound, an xlink-only ad slot among them, is left out
         // rather than refusing the whole presentation (#751).
         @Suppress("NAME_SHADOWING")
@@ -387,7 +388,7 @@ public object DashDoor {
             // Built here, so a manifest whose playlists cannot be written is refused before any open.
             // Every Period plays, joined onto the tracks of its stream run's widest Period (#403, #1018).
             of.periodTimings()
-            return HlsRoute(mpdUrl, of, DashHls.presentation(of.periods.first(), live = of.isDynamic), policy)
+            return HlsRoute(mpdUrl, of, DashHls.presentation(of.periods.first(), live = of.isDynamic), policy, keys)
         }
         if (DashHls.carries(manifest)) return hls(manifest)
         // One file for each representation, with no index named: each is played by the index it has (#1327).
@@ -491,6 +492,7 @@ public object DashDoor {
         private val manifest: DashManifest,
         private val presentation: DashHlsPresentation,
         private val policy: DashUrlPolicy,
+        private val keys: StreamKeys?,
     ) : DashRoute {
         /** The address of the first variant's playlist. */
         val firstPlaylist: String get() = presentation.tracks.first().address
@@ -536,6 +538,7 @@ public object DashDoor {
             openSegment = transport.openSegment,
             openRange = transport.openRange,
             openArriving = transport.openArriving,
+            keys = keys,
         )
     }
 
@@ -591,21 +594,13 @@ public object DashDoor {
         val now = Clock.System.now()
         return now.epochSeconds * 1_000_000 + now.nanosecondsOfSecond / 1_000
     }
-
-    private fun DashAdaptationSet.isVideo(): Boolean =
-        contentType == "video" || mimeType?.startsWith("video/") == true ||
-            representations.any { it.mimeType?.startsWith("video/") == true }
-
-    private fun DashAdaptationSet.isAudio(): Boolean =
-        contentType == "audio" || mimeType?.startsWith("audio/") == true ||
-            representations.any { it.mimeType?.startsWith("audio/") == true }
 }
 
 /** [uri] as a message may show it: with no credentials and no query. */
 internal fun shownUri(uri: String): String = MediaItem(uri).label
 
 /** The DRM system a `ContentProtection` scheme names, by its common name, or null for a scheme that names none. */
-private fun drmSystemOfScheme(scheme: String): String? = when (scheme.lowercase()) {
+internal fun drmSystemOfScheme(scheme: String): String? = when (scheme.lowercase()) {
     "urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed" -> "Widevine"
     "urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95", "urn:uuid:79f0049a-4098-8642-ab92-e65be0885f95" -> "PlayReady"
     "urn:uuid:94ce86fb-07ff-4f43-adb8-93d2fa968ca2" -> "FairPlay"

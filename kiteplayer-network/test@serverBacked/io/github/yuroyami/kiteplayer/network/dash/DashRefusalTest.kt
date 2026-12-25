@@ -1,8 +1,16 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.DrmConfig
+import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoException
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
+import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolverProvider
 import io.github.yuroyami.kiteplayer.network.OwnedClient
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.OpenContext
+import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.http.HttpHeaders
@@ -148,6 +156,48 @@ class DashRefusalTest {
             assertTrue(refused.system == "Widevine", "the refusal names the system: ${refused.system}")
         } finally {
             client.close()
+        }
+    }
+
+    /** The two resolvers hand the item's keys to the manifest, which then plays (#1514). */
+    @Test
+    fun anEncryptedManifestOpensWithTheKeysOfTheItem() = runBlocking {
+        val port = serveMpd(
+            """
+            <MPD type="static" mediaPresentationDuration="PT4S" xmlns:cenc="urn:mpeg:cenc:2013">
+                <Period>
+                    <AdaptationSet contentType="video" mimeType="video/mp4">
+                        <ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc" cenc:default_KID="9eb4050d-e44b-4802-932e-27d75083e266"/>
+                        <ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/>
+                        <SegmentTemplate media="v-${'$'}Number${'$'}.m4s" initialization="v.mp4" timescale="1" duration="2"/>
+                        <Representation id="v" bandwidth="2"/>
+                    </AdaptationSet>
+                </Period>
+            </MPD>
+            """.trimIndent(),
+        )
+        val uri = "http://127.0.0.1:$port/movie.mpd"
+        fun keys(id: String) = itemKeysOf(DrmConfig(mapOf(id to "166634c675823c235a4a9446fad52e4d")))
+        val right = keys("9eb4050de44b4802932e27d75083e266")
+        val other = keys("11111111111111111111111111111111")
+        val own = KtorMediaIoResolver()
+        val resolvers = listOf<suspend (ItemKeys?) -> MediaIo?>(
+            { own.resolve(uri, emptyMap(), it) },
+            { KtorMediaIoResolverProvider().createWith(OpenContext(itemKeys = it))!!.resolve(uri) },
+        )
+        try {
+            for (resolve in resolvers) {
+                assertNotNull(resolve(right)).use { reader ->
+                    val head = ByteArray(7)
+                    assertEquals(7, reader.read(head, 0, 7))
+                    assertEquals("#EXTM3U", head.decodeToString())
+                }
+                val missing = assertFailsWith<PlaybackException> { resolve(other) }
+                assertEquals(PlaybackError.DrmKeyMissing(uri, "9eb4050de44b4802932e27d75083e266"), missing.error)
+                assertEquals(PlaybackError.DrmUnsupported(uri, "Widevine"), assertFailsWith<PlaybackException> { resolve(null) }.error)
+            }
+        } finally {
+            own.close()
         }
     }
 

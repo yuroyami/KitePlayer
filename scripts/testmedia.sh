@@ -991,6 +991,25 @@ ffmpeg -v error -y \
   -f dash -seg_duration 2 -use_template 1 -use_timeline 1 -adaptation_sets "id=0,streams=v id=1,streams=a" \
   -init_seg_name 'separate-$RepresentationID$-init.m4s' \
   -media_seg_name 'separate-$RepresentationID$-$Number%05d$.m4s' dash/separate.mpd
+# A picture and its sound in fMP4, in the clear and under Common Encryption with one key, for the
+# item's keys (#1514). ffmpeg names no protection in the manifest, so awk adds what a packager writes.
+for name in protected-clear protected; do
+  dash_protection=()
+  [ "$name" = protected ] && dash_protection=(-format_options "encryption_scheme=cenc-aes-ctr:encryption_kid=9eb4050de44b4802932e27d75083e266:encryption_key=166634c675823c235a4a9446fad52e4d")
+  ffmpeg -v error -y -i hls/tiers-0.m3u8 -i hls/tiers-3.m3u8 -map 0:v -map 1:a -c copy \
+    -f dash -seg_duration 2 -use_template 1 -use_timeline 0 -adaptation_sets "id=0,streams=v id=1,streams=a" \
+    ${dash_protection[@]+"${dash_protection[@]}"} \
+    -init_seg_name "$name-\$RepresentationID\$-init.m4s" \
+    -media_seg_name "$name-\$RepresentationID\$-\$Number\$.m4s" "dash/$name.mpd"
+done
+awk '
+  { print }
+  /<AdaptationSet/ {
+    print "<ContentProtection schemeIdUri=\"urn:mpeg:dash:mp4protection:2011\" value=\"cenc\" cenc:default_KID=\"9eb4050d-e44b-4802-932e-27d75083e266\" xmlns:cenc=\"urn:mpeg:cenc:2013\"/>"
+    print "<ContentProtection schemeIdUri=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"/>"
+  }
+' dash/protected.mpd > dash/protected-named.mpd
+mv dash/protected-named.mpd dash/protected.mpd
 # One set whose segments are numbered at a fixed length, which the live test also serves as live.
 ffmpeg -v error -y \
   -f lavfi -i "testsrc2=size=320x180:rate=30:duration=70" \

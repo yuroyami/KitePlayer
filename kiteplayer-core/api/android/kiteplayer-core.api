@@ -4129,6 +4129,7 @@ public final class io/github/yuroyami/kiteplayer/mp4/Fmp4 {
 	public final fun tracks ([B)Ljava/util/List;
 	public final fun u32 ([BI)J
 	public final fun u64 ([BI)J
+	public final fun withoutProtection ([B)[B
 }
 
 public final class io/github/yuroyami/kiteplayer/mp4/Fmp4$Box {
@@ -4754,6 +4755,14 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/ItemKeys {
 
 public final class io/github/yuroyami/kiteplayer/spi/ItemKeysKt {
 	public static final synthetic fun itemKeysOf (Lio/github/yuroyami/kiteplayer/DrmConfig;)Lio/github/yuroyami/kiteplayer/spi/ItemKeys;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/spi/KeyedMediaIoResolver : io/github/yuroyami/kiteplayer/MediaIoResolver {
+	public abstract fun resolve (Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/spi/ItemKeys;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/KeyedMediaIoResolver$DefaultImpls {
+	public static fun resolve (Lio/github/yuroyami/kiteplayer/spi/KeyedMediaIoResolver;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/MediaAttachment {

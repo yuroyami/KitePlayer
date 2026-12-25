@@ -2,6 +2,8 @@
 
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.KeyedMediaIoResolver
 import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.coroutines.test.runTest
@@ -71,6 +73,24 @@ class OpenContextTest {
             assertEquals(0, harness.backend.openCalls, "the backend was asked to open $uri")
             harness.close()
         }
+    }
+
+    /** A resolver of the player's own modules needs the keys to know what a protected manifest offers (#1514). */
+    @Test
+    fun aConfiguredResolverThatTakesKeysGetsThem() = runTest {
+        val asked = mutableListOf<ItemKeys?>()
+        val resolver = object : KeyedMediaIoResolver {
+            override suspend fun resolve(uri: String): MediaIo? = error("asked without the keys")
+            override suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? = null.also { asked += itemKeys }
+        }
+        val drm = DrmConfig(mapOf("9eb4050d-e44b-4802-932e-27d75083e266" to "166634c675823c235a4a9446fad52e4d"))
+        for (given in listOf(drm, null)) {
+            val harness = CoreHarness(this, config = PlayerConfig(network = NetworkConfig(ioResolver = resolver)))
+            harness.attachRenderer()
+            harness.core.open(MediaItem("scripted://media", drm = given))
+            harness.close()
+        }
+        assertEquals(listOf(itemKeysOf(drm), null), asked)
     }
 
     @Test

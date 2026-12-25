@@ -15,8 +15,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - An MP4 file under Common Encryption plays when the app has its keys and sets them in
   `MediaItem.drm`, by key id. All four schemes work. A key that the file needs and the app did not
   give fails the item with `PlaybackError.DrmKeyMissing`, which names it (#1514).
-- An HLS stream whose segments are fragmented MP4 under Common Encryption plays with the keys of
-  `MediaItem.drm` too. Each quality and each sound can have its own key, and a quality without its key
+- An HLS or DASH stream whose segments are fragmented MP4 under Common Encryption plays with the keys
+  of `MediaItem.drm` too. Each quality and each sound can have its own key, and a quality without its key
   is not offered (#1514).
 - A low-latency DASH stream plays with the delay that its manifest asks for in `Latency@target`. Its
   segments are read while the server still writes them (#1406).

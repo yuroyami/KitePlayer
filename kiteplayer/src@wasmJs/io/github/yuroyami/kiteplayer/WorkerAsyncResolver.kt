@@ -4,6 +4,8 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.KeyedMediaIoResolver
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -13,7 +15,7 @@ import kotlin.time.Duration.Companion.seconds
  * next segment leaves the worker free. A `blob` address, which Ktor does not open, gets a reader of
  * synchronous requests. A blob is in the browser's memory, so its requests do not wait for a network.
  */
-internal class WorkerAsyncResolver(stall: Duration) : MediaIoResolver {
+internal class WorkerAsyncResolver(stall: Duration) : KeyedMediaIoResolver {
 
     // Each wait at most 10 seconds and at most the stall timeout, as the automatic transport waits (#863).
     private val network = KtorMediaIoResolver(
@@ -24,6 +26,8 @@ internal class WorkerAsyncResolver(stall: Duration) : MediaIoResolver {
 
     override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 
-    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? =
-        if (uri.startsWith("blob:", ignoreCase = true)) blobs.resolve(uri, headers) else network.resolve(uri, headers)
+    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? = resolve(uri, headers, itemKeys = null)
+
+    override suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? =
+        if (uri.startsWith("blob:", ignoreCase = true)) blobs.resolve(uri, headers, itemKeys) else network.resolve(uri, headers, itemKeys)
 }

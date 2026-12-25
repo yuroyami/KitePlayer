@@ -22,7 +22,8 @@ import kotlin.time.Duration.Companion.microseconds
  * (live) manifest parses with its clock, and the DASH door plays it when HLS can carry its
  * segments; [DashManifestParser.segmentPlan] still refuses it. Several Periods play joined when
  * HLS can carry every one of them (#403). Xlink is out of this tier, and an encrypted set is
- * parsed for its `ContentProtection` schemes only, so the door can refuse it (#404).
+ * parsed for its `ContentProtection` schemes and key ids, so the door can refuse it (#404) or open it
+ * with the keys of the item (#1514).
  */
 public class DashManifest(
     public val isDynamic: Boolean,
@@ -416,6 +417,9 @@ public class DashAdaptationSet(
     /** The `value` of every `Viewpoint` element of the set, which tells one camera from another. */
     public val viewpoints: List<String> = emptyList(),
 ) {
+    /** The key id that keeps this protected set from playing, when the item has keys and not that one (#1514). It takes no part in [equals]. */
+    internal var missingKeyId: String? = null
+
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
         contentType: String?,
@@ -589,6 +593,13 @@ public class DashRepresentation(
     /** Whether `availabilityTimeComplete` is false: the server sends such a segment as it is written (#1406). */
     internal var arrivesWhileWritten: Boolean = false
 
+    /**
+     * The key ids that the `cenc:default_KID` of the `ContentProtection` of the representation, or
+     * else of its set, states, each in 32 lower case hexadecimal digits (#1514). It takes no part in
+     * [equals].
+     */
+    internal var protectionKeyIds: List<String> = emptyList()
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DashRepresentation) return false
@@ -679,6 +690,7 @@ public class DashRepresentation(
     ).also {
         it.availableEarlyMicros = availableEarlyMicros
         it.arrivesWhileWritten = arrivesWhileWritten
+        it.protectionKeyIds = protectionKeyIds
     }
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -1247,6 +1259,12 @@ public object DashManifestParser {
         }
     }
 
+    /** The key ids that [element]'s own `ContentProtection` elements state. One element can list several. */
+    private fun keyIdsOf(element: XmlElement): List<String> =
+        element.children("ContentProtection").flatMap { it.attr("default_KID").orEmpty().split(' ', '\t', '\n', '\r') }
+            .map { it.replace("-", "").lowercase() }
+            .filter { id -> id.length == 32 && id.all { it in '0'..'9' || it in 'a'..'f' } }.distinct()
+
     private fun parseRepresentation(
         rep: XmlElement,
         setBase: UrlBase,
@@ -1326,6 +1344,7 @@ public object DashManifestParser {
         ).also {
             it.availableEarlyMicros = minOf(repBase.earlyMicros + earlyMicros(early), WHOLE_AHEAD_MICROS)
             it.arrivesWhileWritten = (complete ?: repBase.complete)?.trim() in INCOMPLETE
+            it.protectionKeyIds = keyIdsOf(rep).ifEmpty { keyIdsOf(set) }
         }
     }
 

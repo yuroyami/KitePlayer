@@ -13,6 +13,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
 
 /**
  * A segment of one key put into a stream that began with another, as a quality change does it
@@ -67,6 +68,21 @@ class RewrittenProtectedStreamTest {
                 val written = Fmp4Rewrite.rewrite(plain, plans(tracks.map { it.unprotected() }, Fmp4.tracks(firstInit)))
                 assertEquals(clear, decoded(began + written, firstPicture, firstSound), "$otherScheme in a stream of $scheme")
             }
+        }
+    }
+
+    /** Clear segments play after a protected initialization without its key, once it is written as a clear one. */
+    @Test
+    fun aProtectedInitializationWrittenClearServesClearSegments() = runBlocking {
+        val init = clip("hls/ladder-0-init.mp4")
+        val segment = clip("hls/ladder-0-0.m4s")
+        assertSame(init, Fmp4.withoutProtection(init), "a clear initialization is answered itself")
+        for (scheme in CencScheme.entries) {
+            val encrypted = Mp4Encryptor(scheme, mapOf("vide" to firstPicture, "soun" to firstSound)).encrypt(init)
+            val clear = Fmp4.withoutProtection(encrypted)
+            assertEquals(encrypted.size, clear.size)
+            assertEquals(listOf(null, null), Fmp4.tracks(clear).map { it.protection })
+            assertEquals(decoded(init + segment), decoded(clear + segment), "$scheme")
         }
     }
 

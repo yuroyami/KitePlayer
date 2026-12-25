@@ -120,11 +120,12 @@ public final class io/github/yuroyami/kiteplayer/network/KtorMediaIoException : 
 	public synthetic fun <init> (Ljava/lang/String;ZZLkotlin/time/Duration;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
-public final class io/github/yuroyami/kiteplayer/network/KtorMediaIoResolver : io/github/yuroyami/kiteplayer/MediaIoResolver, java/lang/AutoCloseable {
+public final class io/github/yuroyami/kiteplayer/network/KtorMediaIoResolver : io/github/yuroyami/kiteplayer/spi/KeyedMediaIoResolver, java/lang/AutoCloseable {
 	public fun <init> ()V
 	public fun <init> (Lio/ktor/client/HttpClient;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;Lio/github/yuroyami/kiteplayer/SegmentStore;)V
 	public synthetic fun <init> (Lio/ktor/client/HttpClient;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;Lio/github/yuroyami/kiteplayer/SegmentStore;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
+	public fun resolve (Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/spi/ItemKeys;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun resolve (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun resolve (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

@@ -11128,19 +11128,7 @@ internal class PlaybackCore(
         }
         stopTypesetting(session)
         val provider = io.github.yuroyami.kiteplayer.spi.SubtitleTypesetters.select() ?: return
-        val typesetter = try {
-            provider.create()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (failure: Throwable) {
-            refuseTypesetting(provider.id, failure.message ?: failure::class.simpleName ?: "failed to start")
-            return
-        }
-        if (typesetter == null) {
-            refuseTypesetting(provider.id, "no engine for this platform")
-            return
-        }
-        val lane = TypesetLane(key, provider.id, typesetter)
+        val lane = TypesetLane(key, provider.id, provider::create)
         // Fonts first, so the header's styles resolve against them: the application's, then the
         // container's own attachments, then the track.
         config.subtitles.fonts.forEach { font -> lane.stage(TypesetOp.Font(font.name, font.data)) }
@@ -11404,6 +11392,8 @@ internal class PlaybackCore(
             } catch (failure: Throwable) {
                 lane.failed.value = failure
                 lane.running.value = false
+                // A paused player makes no pass of its own, and the Kotlin tier takes over in the next one.
+                passWanted.trySend(Unit)
                 return
             }
             // "Unchanged" means the picture on the glass still stands, which holds only while this

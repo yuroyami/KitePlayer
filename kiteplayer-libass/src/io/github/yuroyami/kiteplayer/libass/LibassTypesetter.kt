@@ -26,8 +26,8 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
  * Asian text in typeset subtitles hands the typesetter a font that has it. Fonts embedded in the
  * script's own `[Fonts]` section are read by libass itself.
  *
- * Every member is called from the engine's raster lane and never concurrently, as the interface
- * promises; the constructor is the one call that happens elsewhere, and it does no I/O.
+ * Every member and the constructor are called from the engine's raster lane and never concurrently, as
+ * the interface promises. The first construction of a process loads the native library.
  */
 public class LibassTypesetter internal constructor(
     private val engine: LibassEngine,

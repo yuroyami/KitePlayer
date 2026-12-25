@@ -455,6 +455,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A file with ASS subtitles opens sooner the first time, and picking an ASS track while a film plays no longer holds the player: libass loads on the subtitle drawing thread. On a desktop the first open took 27 ms instead of 67 (#1870).
 - A change of the sound track in an HLS stream takes less time over a slow link. The headers of the
   sounds are asked for once, and the seek asks for the new sound's segments together with the picture's.
   With 100 ms before each answer the change takes 420 to 870 ms instead of 720 to 1,030 (#1869).

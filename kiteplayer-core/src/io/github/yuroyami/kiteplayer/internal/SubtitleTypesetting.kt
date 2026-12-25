@@ -50,8 +50,15 @@ internal class TypesetLane(
     /** Which track this lane draws, `stream:<index>` or `external:<id>`, so a refresh can tell "same". */
     val key: String,
     val providerId: String,
-    private val typesetter: SubtitleTypesetter,
+    /** Makes the engine, or answers null where this build has none. Called once, on the raster lane. */
+    private val create: () -> SubtitleTypesetter?,
 ) {
+    /**
+     * Raster lane only. Made by the first draw, because the first one of a process loads a native
+     * library, which took the actor over 100 ms on a desktop, in the open or while a film played.
+     */
+    private var typesetter: SubtitleTypesetter? = null
+
     private val lock = SynchronizedObject()
     private var staged = ArrayList<TypesetOp>()
 
@@ -137,6 +144,7 @@ internal class TypesetLane(
     }
 
     private fun draw(timeMillis: Long, frame: TypesetFrame, style: SubtitleStyleOverride?): List<OverlayImage>? {
+        val typesetter = typesetter ?: (create() ?: error("no engine for this platform")).also { typesetter = it }
         val ops = synchronized(lock) {
             val taken = staged
             staged = ArrayList()
@@ -161,7 +169,7 @@ internal class TypesetLane(
     /** Raster lane only, after the job has ended. */
     fun close() {
         closed = true
-        typesetter.close()
+        typesetter?.close()
     }
 }
 

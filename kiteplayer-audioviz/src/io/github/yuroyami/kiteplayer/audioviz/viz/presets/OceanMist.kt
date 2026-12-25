@@ -61,6 +61,10 @@ import kotlin.math.tanh
  * and as wide on each row as that row's part of the spectrum, the bass in front and the treble far
  * out. Loud treble breaks the strip apart and a pad lets it close again.
  *
+ * A low hit also leaves light on its crest, which travels out with the rows and fades in about two
+ * seconds. Faint fixed stars stand in the sky, and treble makes them glint. A tall view shows a
+ * narrower piece of the same water, so its waves keep their shape.
+ *
  * A drop puts one broad crest across the front of the sea, which cuts the moonlight for about half a
  * second; the reflection then returns from the horizon to the front. The forms are Clear, Hazy and
  * Crossed: a morph turns the chop the other way and clears or thickens the mist on the horizon, a
@@ -174,6 +178,8 @@ internal class OceanMist : Layered(
     private var moonCream = 0
     private var moonLimb = 0
     private var mistColour = 0
+    private var hitColour = 0
+    private var sheen = 0
 
     // Lines of the sea as laid out for the last view, nearest first.
     private val lineAge = DoubleArray(MAX_LINES)
@@ -185,6 +191,8 @@ internal class OceanMist : Layered(
     private val lineBand = FloatArray(MAX_LINES)
     private val ys = FloatArray(MAX_LINES * MAX_POINTS)
     private val crests = FloatArray(MAX_LINES * MAX_POINTS)
+    /** The light a low hit left on each point, 0 to 1. */
+    private val glows = FloatArray(MAX_LINES * MAX_POINTS)
     private val visible = BooleanArray(MAX_LINES * MAX_POINTS)
     /** The highest a point may stand and still show above the lines in front of it. */
     private val cover = FloatArray(MAX_LINES * MAX_POINTS)
@@ -423,8 +431,10 @@ internal class OceanMist : Layered(
         poolShareSeen = state.poolShare
         val skyLight = ls * (SKY_FLOOR + (1f - SKY_FLOOR) * nightLight(slowEnergy))
         addSky(w, horizon, skyLight)
+        addStars(w, h, horizon, unit, land, ls)
         addMoon(w, h, unit, land, ls)
         addSeaGround(w, h, horizon, skyLight)
+        addSheen(w, h, horizon, land, ls)
         layoutLines(w, h)
         addLines(w, h, unit, ls)
         addMist(w, h, horizon, unit, land, ls)
@@ -451,18 +461,62 @@ internal class OceanMist : Layered(
         mesh.quad(d, c, e, f)
     }
 
-    /** The fixed moon: a cream disc with a slightly warm, darker limb and a faint close halo. */
+    /** Faint fixed stars, fewer near the moon and the horizon. Treble makes them glint, and a pause holds them. */
+    private fun addStars(w: Float, h: Float, horizon: Float, unit: Float, land: Float, ls: Float) {
+        val moonX = moonShareX(land) * w
+        val moonY = moonShareY(land) * h
+        for (star in 0 until STARS) {
+            val x = hash01(star * 3 + 11) * w
+            val high = hash01(star * 3 + 12)
+            val y = high * horizon * 0.86f
+            val away = ((sqrt((x - moonX) * (x - moonX) + (y - moonY) * (y - moonY)) / unit - 0.10f) / 0.32f).coerceIn(0f, 1f)
+            val size = hash01(star * 3 + 13)
+            val glint = 0.5f + 0.5f * sin((heard * (0.7 + 1.6 * size)).toFloat() + star * 2.4f)
+            val light = (0.16f + 0.5f * size * size * size) * (0.55f + 0.45f * glint + 0.9f * treble * glint) * away * (1f - 0.75f * high)
+            if (light < 0.03f) continue
+            mesh.glow(x, y, (0.0013f + 0.0021f * size * size) * unit, withAlpha(scaled(silver, ls), light), sides = 8)
+        }
+    }
+
+    /** The fixed moon: a cream ball with a warmer limb, and a wide soft halo that breathes a little with the bass. */
     private fun addMoon(w: Float, h: Float, unit: Float, land: Float, ls: Float) {
         val x = moonShareX(land) * w
         val y = moonShareY(land) * h
         val radius = MOON_DIAMETER * 0.5f * unit
-        mesh.glow(x, y, radius * HALO_REACH, withAlpha(scaled(moonCream, ls), HALO_ALPHA), sides = 40)
-        disc(x, y, radius, scaled(moonLimb, ls))
-        disc(x, y, radius * 0.8f, scaled(moonCream, ls))
-        mesh.glow(x, y, radius * 0.98f, withAlpha(scaled(moonCream, ls), 0.7f), sides = 40)
+        val breath = 1f + 0.10f * bass * motion
+        mesh.glow(x, y, radius * 8f * breath, withAlpha(scaled(teal, ls), 0.13f), sides = 48)
+        mesh.glow(x, y, radius * 3.4f * breath, withAlpha(scaled(moonLimb, ls), 0.15f), sides = 48)
+        mesh.glow(x, y, radius * 1.7f, withAlpha(scaled(moonCream, ls), 0.30f), sides = 48)
+        // A ball, not a coin: the limb is warmer and the light comes from the upper left.
+        disc(x, y, radius, blend(scaled(moonLimb, ls), scaled(moonCream, ls), 0.35f))
+        for (step in 1..6) disc(x - radius * 0.018f * step, y - radius * 0.018f * step, radius * (1f - 0.035f * step), blend(scaled(moonLimb, ls), scaled(moonCream, ls), 0.35f + 0.108f * step))
         for (sea in MARIA_X.indices) {
             mesh.glow(x + MARIA_X[sea] * radius, y + MARIA_Y[sea] * radius, MARIA_R[sea] * radius,
                 withAlpha(scaled(moonLimb, ls * 0.9f), MARIA_ALPHA[sea]), sides = 18)
+        }
+    }
+
+    /** The moonlight that lies on the water under the slivers, as wide on each row as that row's part of the spectrum. */
+    private fun addSheen(w: Float, h: Float, horizon: Float, land: Float, ls: Float) {
+        val first = mesh.vertexCount
+        val moonX = moonShareX(land) * w
+        for (line in 0..SHEEN_ROWS) {
+            val n = line / SHEEN_ROWS.toFloat()
+            rows.readRow((1.0 - n) * AGE_SPAN, now, rowBuffer)
+            val band = bandAt(1f - n)
+            val reach = (0.05f + 0.13f * n) * (0.6f + 1.1f * band) * w * (1.6f - 0.6f * land)
+            val y = horizon + (BOTTOM * h - horizon) * n.pow(BASE_POWER)
+            val strength = SHEEN * (0.35f + 0.65f * band) * (1f - 0.45f * n) * dropMask(n)
+            for (column in 0..SHEEN_COLUMNS) {
+                val d = column / SHEEN_COLUMNS.toFloat() * 2f - 1f
+                val g = (1f - d * d) * (1f - d * d)
+                mesh.vertex(moonX + d * reach * 2f, y, withAlpha(scaled(sheen, ls), strength * g))
+            }
+        }
+        val wide = SHEEN_COLUMNS + 1
+        for (line in 0 until SHEEN_ROWS) for (column in 0 until SHEEN_COLUMNS) {
+            val a = first + line * wide + column
+            mesh.quad(a, a + 1, a + 1 + wide, a + wide)
         }
     }
 
@@ -518,7 +572,7 @@ internal class OceanMist : Layered(
         for (index in 0 until points) xs[index] = w * (EDGE_FROM + (1f - 2f * EDGE_FROM) * index / (points - 1))
 
         // The wanted gap between lines, wider when the surface asks for less detail.
-        val gap = max(MIN_GAP_PIXELS, unit * LINE_GAP) * if (poolShareSeen < 1f) 1.5f else 1f
+        val gap = max(MIN_GAP_PIXELS, max(unit * LINE_GAP, depth * DEPTH_GAP)) * if (poolShareSeen < 1f) 1.5f else 1f
         val rowPixels = depth * BASE_POWER / AGE_SPAN.toFloat() / ROWS_PER_SECOND
         var fine = 1
         while (fine < MAX_FINE && rowPixels / (fine * 2) >= gap) fine *= 2
@@ -529,6 +583,9 @@ internal class OceanMist : Layered(
         val stereoOn = stereo.value >= 0.5f
         val soft = SOFT_FLOOR + (1f - SOFT_FLOOR) * motion
         val waves = waveHeight.value * soft
+        // A tall view shows a narrower piece of the same water, not the whole of it squeezed into spikes.
+        val tall = min(h, w * TALL_WAVES)
+        val view = (w / h / VIEW_ASPECT).coerceIn(VIEW_LEAST, 1f)
         val front = amplitude(1f)
         var count = 0
         var j = 0L
@@ -544,8 +601,8 @@ internal class OceanMist : Layered(
             val alpha = (levelOf(id) - needed + 1f).coerceIn(0f, 1f) * smoothstep(0f, FAR_FADE, n)
             if (alpha <= 0.02f) continue
             val base = horizon + depth * n.pow(BASE_POWER)
-            val amp = amplitude(n) * h * waves
-            if (base - amp * 2.5f - LIFT_HEIGHT * h > h + 2f) continue
+            val amp = amplitude(n) * tall * waves
+            if (base - amp * 2.5f - LIFT_HEIGHT * tall > h + 2f) continue
 
             rows.readRow(age, now, rowBuffer)
             val birth = heard - age
@@ -558,16 +615,16 @@ internal class OceanMist : Layered(
             lineWidth[count] = rowBuffer[WIDTH]
             lineBand[count] = bandAt(1f - n)
 
-            val repeats = 1f + (REPEAT_FAR - 1f) * (1f - n)
+            val repeats = (1f + (REPEAT_FAR - 1f) * (1f - n)) * view
             val phase = PHASE_SWAY * sin(TAU * (birth * PHASE_RATE).toFloat())
             val shift = SHIFT * n * sin(TAU * (birth * SHIFT_RATE + 0.31).toFloat())
-            val ratio = amp / (front * h * waves).coerceAtLeast(1e-6f)
-            val lifted = LIFT_HEIGHT * h * ratio * rowBuffer[LIFT] * soft
-            val dropped = DROP_HEIGHT * h * ratio * rowBuffer[DROP] * soft
+            val ratio = amp / (front * tall * waves).coerceAtLeast(1e-6f)
+            val lifted = LIFT_HEIGHT * tall * ratio * rowBuffer[LIFT] * soft
+            val dropped = DROP_HEIGHT * tall * ratio * rowBuffer[DROP] * soft
             val lobeCentre = rowBuffer[LOBE]
             val lobeSpread = LOBE_SIGMA * (0.55f + 0.45f * n)
             val mix = if (stereoOn) (id % 3L).toFloat() * 0.5f else 0f
-            val ripple = RIPPLE * h * n * rowBuffer[TREBLE] * soft
+            val ripple = RIPPLE * tall * n * rowBuffer[TREBLE] * soft
             val second = cross * CROSS_SHARE
             val row = count * MAX_POINTS
             val birthF = (birth % 1000.0).toFloat()
@@ -588,9 +645,10 @@ internal class OceanMist : Layered(
                 val lobeShare = exp(-0.5f * d * d)
                 val raise = lifted * lobeShare + dropped
                 val crest = (swell + raise / (amp.coerceAtLeast(1e-3f) * 4f)).coerceIn(-2f, 2f)
-                val fine = ripple * smoothstep(-0.3f, 0.6f, crest) * sin(TAU * (u * RIPPLE_WAVES + birthF * 1.3f))
+                val fine = ripple * smoothstep(-0.3f, 0.6f, crest) * sin(TAU * (u * RIPPLE_WAVES * view + birthF * 1.3f))
                 ys[row + index] = base - amp * swell - raise - fine
                 crests[row + index] = crest
+                glows[row + index] = (rowBuffer[LIFT] * lobeShare.pow(0.6f) + 0.8f * rowBuffer[DROP]).coerceIn(0f, 1f) * exp(-age.toFloat() / GLOW_SECONDS)
             }
             count++
         }
@@ -634,15 +692,19 @@ internal class OceanMist : Layered(
         val scale = max(unit / REFERENCE_SIZE, MIN_SCALE)
         val land = landscapeShare(w / h)
         val moonX = moonShareX(land)
-        val most = 1f - (1f - SUSTAINED_LIGHT) * ((sustained - SUSTAINED_FROM) / (SUSTAINED_TO - SUSTAINED_FROM)).coerceIn(0f, 1f)
+        // Reduced motion flattens the sea, so a whole row of light passes a place at once: the lines hold less light.
+        val most = (1f - (1f - SUSTAINED_LIGHT) * ((sustained - SUSTAINED_FROM) / (SUSTAINED_TO - SUSTAINED_FROM)).coerceIn(0f, 1f)) *
+            (CALM_LIGHT + (1f - CALM_LIGHT) * motion)
+        hitLight = most * ls
         var light = 0f
         var possible = 0f
         var weightedX = 0f
         for (line in lineCount - 1 downTo 0) {
-            if (mesh.vertexCount + points * 4 + points * 8 + 16 > mesh.maxVertices) flush()
+            if (mesh.vertexCount + points * 8 + points * 30 + 1_200 > mesh.maxVertices) flush()
             val row = line * MAX_POINTS
             val n = (1f - (lineAge[line] / AGE_SPAN).toFloat()).coerceIn(0f, 1f)
             val alpha = lineAlpha[line]
+            val night = nightLight(lineEnergy[line]).coerceAtMost(most)
             val lit = (AMBIENT + (1f - AMBIENT) * nightLight(lineEnergy[line])).coerceAtMost(most) * ls
             val fog = (1f - n) * (1f - n) * (FOG + HAZE_FOG * haze)
             val thinnest = (THIN_PIXELS * scale).coerceAtLeast(MIN_HALF * 2f)
@@ -652,19 +714,19 @@ internal class OceanMist : Layered(
                 val shown = index < points && visible[row + index]
                 if (shown && runStart < 0) runStart = index
                 if (!shown && runStart >= 0) {
-                    addRun(row, runStart, index - 1, n, alpha, lit, fog, thinnest, thickest)
+                    addRun(row, runStart, index - 1, n, alpha, lit, night, fog, thinnest, thickest)
                     runStart = -1
                 }
             }
 
             // The moon's path on this line: short broken slivers where the light falls, on lit faces only.
-            val strip = (STRIP_FAR + (STRIP_NEAR - STRIP_FAR) * n.pow(1.3f)) * (0.35f + 1.1f * lineBand[line]) *
-                (1f + STRIP_STEREO * sqrt(lineWidth[line].coerceIn(0f, 1f)))
+            val strip = (STRIP_FAR + (STRIP_NEAR - STRIP_FAR) * n.pow(1.3f)) * (STRIP_REST + STRIP_BAND * lineBand[line]) *
+                (1f + STRIP_STEREO * lineWidth[line].coerceIn(0f, 1f))
             val sigma = min(strip, STRIP_MOST) * 0.4f
             val mask = dropMask(n)
             val keep = KEEP_CALM - KEEP_TREBLE * lineTreble[line].coerceIn(0f, 1f)
             val sliverLight = (SLIVER_FLOOR + (1f - SLIVER_FLOOR) * nightLight(lineEnergy[line])).coerceAtMost(most) * ls
-            val thick = (SLIVER_PIXELS * (0.6f + 0.8f * n)) * scale
+            val thick = (SLIVER_PIXELS * (0.45f + 1.15f * n)) * scale
             for (index in 0 until points - 1) {
                 val x0 = xs[index]
                 val x1 = xs[index + 1]
@@ -674,7 +736,7 @@ internal class OceanMist : Layered(
                 if (abs(d) > 3f) continue
                 val g = exp(-0.5f * d * d)
                 val facing = 1f - (abs(slope) * FACING).coerceIn(0f, 1f)
-                val strength = g * facing * (0.45f + 0.55f * lineBand[line]) * alpha
+                val strength = g * facing * (0.45f + 1.4f * lineBand[line]) * alpha
                 if (strength < 0.02f) continue
                 for (cell in 0 until 2) {
                     if (hash01((lineId[line] * 977L + index * 2L + cell).toInt()) > keep) continue
@@ -691,7 +753,15 @@ internal class OceanMist : Layered(
                     val to = x0 + (x1 - x0) * (start + 0.25f + 0.45f * hash01(key + 17))
                     val y0 = ys[row + index] + (ys[row + index + 1] - ys[row + index]) * (from - x0) / (x1 - x0)
                     val y1 = ys[row + index] + (ys[row + index + 1] - ys[row + index]) * (to - x0) / (x1 - x0)
-                    addSliver(from, y0 - thick * 0.4f, to, y1 - thick * 0.4f, thick, withAlpha(scaled(silver, sliverLight), (shown * 1.6f).coerceAtMost(1f)))
+                    // Many small slivers and a few long bright ones, as broken moonlight has.
+                    val size = hash01(key + 53)
+                    val big = 0.6f + 0.75f * size * size
+                    val stretch = (to - from) * 0.9f * size * size * (0.4f + 0.6f * n)
+                    addSliver(from - stretch, y0 - thick * 0.4f, to + stretch, y1 - thick * 0.4f, thick * big, withAlpha(scaled(silver, sliverLight), (shown * (0.75f + 1.2f * size)).coerceAtMost(1f)))
+                    if (size > GLINT_FROM && n > 0.12f && shown > 0.2f) {
+                        val spot = (3f + 13f * n) * scale * (0.7f + 0.6f * lineTreble[line].coerceIn(0f, 1f))
+                        mesh.glow((from + to) * 0.5f, (y0 + y1) * 0.5f, spot, withAlpha(scaled(silver, sliverLight), 0.24f * shown * night), sides = 14)
+                    }
                 }
             }
         }
@@ -704,12 +774,13 @@ internal class OceanMist : Layered(
      * One visible run of a line: a thin stroke with a soft edge, brighter and a little thicker on its
      * crests. Both ends stop where the line passes behind the water in front, not at the last point.
      */
-    private fun addRun(row: Int, from: Int, to: Int, n: Float, alpha: Float, lit: Float, fog: Float, thinnest: Float, thickest: Float) {
+    private fun addRun(row: Int, from: Int, to: Int, n: Float, alpha: Float, lit: Float, night: Float, fog: Float, thinnest: Float, thickest: Float) {
         var count = 0
         if (from > 0) runAt[count++] = crossing(row, from - 1, from)
         for (index in from..to) runAt[count++] = index.toFloat()
         if (to < pointCount - 1) runAt[count++] = crossing(row, to, to + 1)
         if (count < 2) return
+        addBody(row, count, n, alpha, lit, night, thickest)
         val first = mesh.vertexCount
         for (k in 0 until count) {
             val at = runAt[k]
@@ -720,13 +791,14 @@ internal class OceanMist : Layered(
             val length = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-3f)
             val nx = -dy / length
             val ny = dx / length
-            val crest = smoothstep(CREST_FROM, CREST_TO, sampleCrest(row, at))
+            val glow = sampleGlow(row, at)
+            val crest = max(smoothstep(CREST_FROM, CREST_TO, sampleCrest(row, at)), glow)
             val ridge = blend(deep, teal, (0.35f + 0.65f * crest) * (0.7f + 0.3f * n))
-            val colour = blend(ridge, foam, smoothstep(0.55f, 1f, crest) * n * FOAM_SHARE)
-            val bright = lit * (0.55f + 0.45f * crest)
+            val colour = blend(blend(ridge, foam, smoothstep(0.55f, 1f, crest) * n * FOAM_SHARE), hitColour, glow)
+            val bright = max(lit * (0.55f + 0.45f * crest), glow * hitLight)
             val argb = withAlpha(blend(scaled(colour, bright), scaled(mistColour, lit * MIST_TINT), fog), alpha)
             val clear = argb and 0x00FFFFFF
-            val thick = thinnest + (thickest - thinnest) * n * (0.4f + 0.6f * crest)
+            val thick = thinnest + (thickest - thinnest) * n * (0.4f + 0.6f * crest) + glow * n * thickest * 0.9f
             val half = (thick * 0.5f).coerceAtLeast(MIN_HALF)
             // A solid core of at least half a pixel, so the far hairlines still read after smoothing.
             val core = (half - 0.35f).coerceAtLeast(0.25f)
@@ -745,6 +817,39 @@ internal class OceanMist : Layered(
             mesh.quad(a + 1, b + 1, b + 2, a + 2)
             mesh.quad(a + 2, b + 2, b + 3, a + 3)
         }
+    }
+
+    /** The water under one run: a soft fall of light below the line, and a halo where a low hit passed. */
+    private fun addBody(row: Int, count: Int, n: Float, alpha: Float, lit: Float, night: Float, thickest: Float) {
+        val first = mesh.vertexCount
+        val fall = thickest * (3f + 15f * n)
+        val halo = thickest * (1.5f + 6f * n)
+        for (k in 0 until count) {
+            val at = runAt[k]
+            val x = sampleX(at)
+            val y = sampleY(row, at)
+            val glow = sampleGlow(row, at)
+            val crest = smoothstep(CREST_FROM, CREST_TO, sampleCrest(row, at))
+            val body = blend(scaled(teal, lit), scaled(hitColour, hitLight), glow)
+            val strength = alpha * (BODY * crest * (0.35f + 0.65f * n) * night + GLOW_BODY * glow)
+            mesh.vertex(x, y - halo, withAlpha(body, 0f))
+            mesh.vertex(x, y, withAlpha(body, strength))
+            mesh.vertex(x, y + fall * (0.4f + 0.6f * crest), withAlpha(body, 0f))
+            // The halo above the line belongs to the hit alone, so a calm crest keeps its clean edge.
+            mesh.vertex(x, y, withAlpha(body, alpha * GLOW_BODY * glow))
+        }
+        for (k in 0 until count - 1) {
+            val a = first + k * 4
+            val b = a + 4
+            mesh.quad(a, b, b + 3, a + 3)
+            mesh.quad(a + 1, b + 1, b + 2, a + 2)
+        }
+    }
+
+    private fun sampleGlow(row: Int, at: Float): Float {
+        val low = at.toInt().coerceIn(0, pointCount - 1)
+        val high = min(low + 1, pointCount - 1)
+        return glows[row + low] + (glows[row + high] - glows[row + low]) * (at - low)
     }
 
     /** Where between points [a] and [b] the line passes behind the water in front, as a point position. */
@@ -774,17 +879,30 @@ internal class OceanMist : Layered(
     }
 
     private fun addSliver(x0: Float, y0: Float, x1: Float, y1: Float, thick: Float, argb: Int) {
-        val half = (thick * 0.5f).coerceAtLeast(MIN_HALF)
+        // A thin lens with a soft edge: it swells in the middle and ends in two points.
         val clear = argb and 0x00FFFFFF
-        val a = mesh.vertex(x0, y0, clear)
-        val b = mesh.vertex(x0 + (x1 - x0) * 0.2f, y0 + (y1 - y0) * 0.2f - half, argb)
-        val c = mesh.vertex(x0 + (x1 - x0) * 0.8f, y0 + (y1 - y0) * 0.8f - half, argb)
-        val d = mesh.vertex(x1, y1, clear)
-        val e = mesh.vertex(x0 + (x1 - x0) * 0.8f, y0 + (y1 - y0) * 0.8f + half, argb)
-        val f = mesh.vertex(x0 + (x1 - x0) * 0.2f, y0 + (y1 - y0) * 0.2f + half, argb)
-        mesh.triangle(a, b, f)
-        mesh.quad(b, c, e, f)
-        mesh.triangle(c, d, e)
+        val from = mesh.vertex(x0, y0, clear)
+        for (station in 1..3) {
+            val t = station * 0.25f
+            val half = (thick * (if (station == 2) 0.5f else 0.38f)).coerceAtLeast(MIN_HALF)
+            // The core keeps a small picture's slivers solid enough to see.
+            val core = max(half * 0.45f, min(half, SLIVER_CORE))
+            val x = x0 + (x1 - x0) * t
+            val y = y0 + (y1 - y0) * t
+            mesh.vertex(x, y - half - 0.6f, clear)
+            mesh.vertex(x, y - core, argb)
+            mesh.vertex(x, y + core, argb)
+            mesh.vertex(x, y + half + 0.6f, clear)
+        }
+        val to = mesh.vertex(x1, y1, clear)
+        for (layer in 0 until 3) {
+            mesh.triangle(from, from + 1 + layer, from + 2 + layer)
+            for (station in 0 until 2) {
+                val a = from + 1 + station * 4 + layer
+                mesh.quad(a, a + 4, a + 5, a + 1)
+            }
+            mesh.triangle(to, from + 9 + layer, from + 10 + layer)
+        }
     }
 
     /**
@@ -794,11 +912,12 @@ internal class OceanMist : Layered(
     private fun addMist(w: Float, h: Float, horizon: Float, unit: Float, land: Float, ls: Float) {
         val strength = (MIST_CLEAR + (MIST_HAZY - MIST_CLEAR) * haze) * mistAmount.value
         if (strength <= 0.002f) return
-        if (mesh.vertexCount + (MIST_COLUMNS + 1) * 8 > mesh.maxVertices) flush()
+        if (mesh.vertexCount + (MIST_COLUMNS + 1) * 12 > mesh.maxVertices) flush()
         val light = ls * (MIST_FLOOR + (1f - MIST_FLOOR) * nightLight(slowEnergy))
         val colour = scaled(mistColour, light)
         val moon = moonShareX(land)
         val drift = (heard * MIST_DRIFT % 1.0).toFloat()
+        mistView = (w / h / VIEW_ASPECT).coerceIn(VIEW_LEAST, 1f)
         bank(w, horizon - h * 0.004f, h * (MIST_UP + MIST_UP_HAZE * haze), h * MIST_DOWN, strength, drift, 0f, false, moon, colour)
         bank(w, horizon + h * NEAR_BANK, h * NEAR_UP, h * NEAR_DOWN, strength * NEAR_SHARE, -0.6f * drift, 0.37f, true, moon, colour)
     }
@@ -810,29 +929,35 @@ internal class OceanMist : Layered(
         val start = mesh.vertexCount
         for (column in 0..MIST_COLUMNS) {
             val across = column.toFloat() / MIST_COLUMNS
+            val view = mistView
             // Two scales of the tile: the body sets the bank's light, the crown its ragged top.
-            val body = smoothstep(0.25f, 0.75f, densityAt(across * MIST_REPEAT + drift + offset))
-            val crown = densityAt(across * MIST_REPEAT * 1.4f + offset + 0.5f - drift)
+            val body = smoothstep(0.25f, 0.75f, densityAt(across * view * MIST_REPEAT + drift + offset))
+            val crown = densityAt(across * view * MIST_REPEAT * 1.4f + offset + 0.5f - drift)
             val patch = if (broken) smoothstep(0.5f, 0.9f, body) else 0.2f + 0.8f * body
             val off = (across - moon) / MOON_SPREAD
             val moonlit = 1f + MOONLIT * exp(-off * off)
             val alpha = (strength * patch * moonlit).coerceAtMost(MIST_MOST)
             val x = across * w
-            mesh.vertex(x, base - up * (0.25f + 0.75f * body + 0.35f * crown), withAlpha(colour, 0f))
-            mesh.vertex(x, base - up * (0.18f + 0.45f * body), withAlpha(colour, alpha))
+            val top = up * (0.25f + 0.75f * body + 0.35f * crown)
+            mesh.vertex(x, base - top, withAlpha(colour, 0f))
+            mesh.vertex(x, base - top * 0.66f, withAlpha(colour, alpha * 0.22f))
+            mesh.vertex(x, base - top * 0.33f, withAlpha(colour, alpha * 0.66f))
+            mesh.vertex(x, base - top * 0.06f, withAlpha(colour, alpha))
             mesh.vertex(x, base + down * (0.3f + 0.4f * body), withAlpha(colour, alpha * MIST_LOW))
             mesh.vertex(x, base + down * (1.2f + 0.5f * body), withAlpha(colour, 0f))
         }
         for (column in 0 until MIST_COLUMNS) {
-            val a = start + column * 4
-            val b = a + 4
-            mesh.quad(a, b, b + 1, a + 1)
-            mesh.quad(a + 1, b + 1, b + 2, a + 2)
-            mesh.quad(a + 2, b + 2, b + 3, a + 3)
+            val a = start + column * 6
+            val b = a + 6
+            for (layer in 0 until 5) mesh.quad(a + layer, b + layer, b + layer + 1, a + layer + 1)
         }
     }
 
     private var flushScope: DrawScope? = null
+    private var mistView = 1f
+
+    /** The light a crest takes from a low hit, under the same cap as the lines, so a loud chord cannot flash. */
+    private var hitLight = 1f
     private var poolShareSeen = 1f
 
     private fun flush() {
@@ -874,6 +999,8 @@ internal class OceanMist : Layered(
             moonCream = CREAM.toArgb()
             moonLimb = LIMB.toArgb()
             mistColour = MIST.toArgb()
+            hitColour = HIT.toArgb()
+            sheen = blend(silver, teal, SHEEN_TEAL)
             return
         }
         val ground = palette.background.toOklab().toOklch()
@@ -892,6 +1019,8 @@ internal class OceanMist : Layered(
         moonCream = safe(0.96f, min(cap.chroma, 0.035f), cap.hue)
         moonLimb = safe(0.86f, min(cap.chroma + 0.02f, 0.06f), cap.hue)
         mistColour = safe(0.66f, min(mid.chroma, 0.03f), mid.hue)
+        hitColour = safe(0.88f, min(mid.chroma, 0.11f), mid.hue)
+        sheen = blend(silver, teal, SHEEN_TEAL)
         if (own <= 0f) return
         skyTop = towards(skyTop, SKY, own)
         skyLow = towards(skyLow, SKY_LOW, own)
@@ -904,6 +1033,8 @@ internal class OceanMist : Layered(
         moonCream = towards(moonCream, CREAM, own)
         moonLimb = towards(moonLimb, LIMB, own)
         mistColour = towards(mistColour, MIST, own)
+        hitColour = towards(hitColour, HIT, own)
+        sheen = blend(silver, teal, SHEEN_TEAL)
     }
 
     private fun towards(read: Int, own: Color, share: Float): Int = lerp(Color(read), own, share).toArgb()
@@ -1018,11 +1149,30 @@ internal class OceanMist : Layered(
         const val CREST_TO = 0.85f
         const val FOG = 0.45f
         /** How much more the haze form fogs the far lines. */
-        const val HAZE_FOG = 0.45f
+        const val HAZE_FOG = 0.75f
         /** How far the nearest crests lighten from teal towards foam. */
         const val FOAM_SHARE = 0.6f
         const val MIST_TINT = 0.5f
         const val MESH_VERTICES = 32_000
+        /** The least gap between two lines as a share of the depth of the sea, so the lines of a tall view reach the horizon. */
+        const val DEPTH_GAP = 1f / 170f
+        /** The tallest view that the waves grow with, in widths. A taller one keeps their height. */
+        const val TALL_WAVES = 0.95f
+        /** A view narrower than [VIEW_ASPECT] shows a narrower piece of the same water, down to [VIEW_LEAST] of it. */
+        const val VIEW_ASPECT = 1.6f
+        const val VIEW_LEAST = 0.36f
+        /** How much light a crest and a low hit leave in the water under their line, and how long the light of a hit lasts. */
+        const val BODY = 0.1f
+        const val GLOW_BODY = 0.5f
+        const val GLOW_SECONDS = 1.7f
+        /** The moonlight that lies on the water under the slivers, how far it leans to teal, and its grid. */
+        const val SHEEN = 0.08f
+        const val SHEEN_TEAL = 0.45f
+        const val SHEEN_ROWS = 24
+        const val SHEEN_COLUMNS = 12
+        /** The slivers above this share of their sizes get a soft glint. */
+        const val GLINT_FROM = 0.93f
+        const val STARS = 150
 
         // The low hit: its lift at the front, its lobe, and how long it lasts as rows are written.
         const val LIFT_HEIGHT = 0.045f
@@ -1043,6 +1193,9 @@ internal class OceanMist : Layered(
         // The reflection: the strip's width as a share of the width, far and near, and its slivers.
         const val STRIP_FAR = 0.05f
         const val STRIP_NEAR = 0.15f
+        /** The strip's width on a row with an empty part of the spectrum, and what a full part adds. */
+        const val STRIP_REST = 0.3f
+        const val STRIP_BAND = 1.45f
         const val STRIP_STEREO = 5f
         const val STRIP_MOST = 0.8f
         const val SLOPE_SHIFT = 0.03f
@@ -1050,6 +1203,7 @@ internal class OceanMist : Layered(
         const val KEEP_CALM = 0.9f
         const val KEEP_TREBLE = 0.3f
         const val SLIVER_FLOOR = 0.85f
+        const val SLIVER_CORE = 0.5f
         const val SLIVER_PIXELS = 2.4f
         const val BAND_KNEE = 0.45f
 
@@ -1074,6 +1228,8 @@ internal class OceanMist : Layered(
         const val SUSTAINED_LIGHT = 0.5f
         const val SUSTAINED_FROM = 0.7f
         const val SUSTAINED_TO = 0.9f
+        /** The share of their light that the lines keep under reduced motion. */
+        const val CALM_LIGHT = 0.55f
         const val SUSTAINED_SECONDS = 0.7f
         const val LIVE_SECONDS = 0.07f
 
@@ -1134,6 +1290,7 @@ internal class OceanMist : Layered(
         val LIMB = Color(0xFFE9CFA3)
         val SILVER = Color(0xFFFFEFCC)
         val MIST = Color(0xFFB2C3CF)
+        val HIT = Color(0xFF7DF5E1)
         private val LOOK = ArtistLook(background = SKY, low = DEEP, mid = TEAL, high = CREAM, cap = CREAM,
             materials = mapOf("sky" to SKY, "deep" to DEEP, "teal" to TEAL, "moon" to CREAM, "mist" to MIST))
 

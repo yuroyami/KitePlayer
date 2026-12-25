@@ -480,12 +480,14 @@ the horizon.
   are written on heard time, so a pause holds the sea and a seek or a new song clears it.
 - Each row keeps what was captured with it: its waveform, its share of a low hit's lift, its part
   of the spectrum, its treble and its level. A low hit lifts the newest rows in a smooth lobe, and
-  that crest rolls out with its rows. Nothing scales the whole sea by the music of the moment.
+  that crest rolls out with its rows. The hit also leaves light on the crest, which fades in about
+  two seconds. Nothing scales the whole sea by the music of the moment.
 - The sea is inked in families of fine teal lines read from the rows at fractional ages. A nearer
   line hides what lies behind it. Far lines thin out before they would crowd closer than about
   1.3 pixels. The level sets how bright the lines, the sky and the mist are, so a quiet passage
   reads as a darker night. The moon and its reflection keep their light.
-- The moon's reflection is a broken strip of silver slivers under the moon. It is narrow at the
+- The moon's reflection is a broken strip of soft silver slivers of many sizes under the moon, with
+  a faint sheen on the water below them. It is narrow at the
   horizon and wider in front. On each row it is as wide as that row's part of the spectrum, the
   bass in front and the treble far out, and a wide stereo mix widens it. Loud treble breaks the
   strip apart, and water in front hides it.
@@ -496,7 +498,12 @@ the horizon.
   thickens the mist on the horizon. A breakdown brings the haze. A birth adds a second swell
   train from the other side. The form is published through `Visualization.forms`.
 - The moon, the horizon and the viewpoint never move. A wide view puts the horizon at 0.48 of the
-  height and a tall view at 0.35.
+  height and a tall view at 0.35. A tall view shows a narrower piece of the same water, so its
+  waves keep their shape and its lines reach the horizon.
+- Reduced motion lowers the waves. The lines then hold about half of their light, because a flat row
+  passes a place all at once and would flash.
+- A soft halo lies round the moon and grows a little with the bass. Faint fixed stars stand in the
+  sky. They glint slowly, and more with treble.
 - Under the Artist palette the sky is midnight (#061525), the lines are deep teal (#105061) and
   teal (#43B7C2), and the moon is cream (#FFF0D1). Prism shows the same colours. Another palette
   maps its background, low, middle and cap colours onto the sky, the lines and the moon, with

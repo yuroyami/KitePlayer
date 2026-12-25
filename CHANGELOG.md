@@ -467,6 +467,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The Bars drawing of the visualiser is new. Flat columns fill the screen from edge to edge on a dark
   ground, and each one leaves two darker copies that fall slower. Its controls Bar width, Peak marks
   and Dark paper are gone (#1896).
+- The Ocean Mist drawing of the visualiser shows calm waves in a tall view, where they looked like
+  jagged rock. Its moonlight is softer, a low hit lights its wave, and faint stars stand in the sky
+  (#1900).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

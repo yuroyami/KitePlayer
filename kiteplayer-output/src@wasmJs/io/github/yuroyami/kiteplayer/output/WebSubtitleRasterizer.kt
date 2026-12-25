@@ -36,6 +36,8 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
     /** The fonts that this page or worker has, so a second player with the same ones adds nothing. */
     private val added = HashSet<SubtitleFont>()
 
+    private val memory = CueMemory()
+
     override fun useFonts(fonts: List<SubtitleFont>) {
         for (font in fonts) {
             val face = readFontFace(font.data) ?: continue
@@ -60,7 +62,9 @@ internal class WebSubtitleRasterizer private constructor(private val engine: JsA
         fontScale: Float,
         position: Float,
         picture: PictureArea?,
-    ): List<OverlayImage> = rasterizeCues(cues, viewportWidth, viewportHeight, picture) { cue, stackedBottom, budget ->
+    ): List<OverlayImage> = memory.rasterize(
+        cues, viewportWidth, viewportHeight, fontScale, position, picture, fonts = webFontsLoaded(engine),
+    ) { cue, stackedBottom, budget ->
         rasterizeText(cue, viewportWidth, viewportHeight, fontScale, stackedBottom, position, budget)
     }
 
@@ -636,8 +640,13 @@ private external fun webCueDraw(
           fonts.add(loaded);
           engine.widths.clear();
           engine.fonts.clear();
+          engine.fontsLoaded = (engine.fontsLoaded ?? 0) + 1;
         }, () => {});
       } catch (e) { /* the browser's own font draws it */ }
     }""",
 )
 private external fun webAddFont(engine: JsAny, family: String, bytes: JsAny, bold: Boolean, italic: Boolean)
+
+/** How many added fonts the browser has read, so a cue drawn before one of them is drawn again (#1833). */
+@JsFun("(engine) => engine.fontsLoaded ?? 0")
+private external fun webFontsLoaded(engine: JsAny): Int

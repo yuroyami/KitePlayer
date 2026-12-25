@@ -37,6 +37,9 @@ internal class SpectralPower(val size: Int, val sampleRate: Int, val bandCount: 
     private val sums = DoubleArray(bins.size)
     private val starts = IntArray(bandCount)
     private val weights: Array<DoubleArray>
+    /** What [toneAmplitudes] multiplies a bin's power and its square root by, below Nyquist. */
+    private val toneScale = size * windowEnergy / 2.0
+    private val toneGain = 2.0 / coherentSum
 
     init {
         val lowErb = erb(30.0)
@@ -68,19 +71,16 @@ internal class SpectralPower(val size: Int, val sampleRate: Int, val bandCount: 
         val scale = 1.0 / (size * windowEnergy * channels.size)
         for (channelIndex in channels.indices step 2) {
             val first = channels[channelIndex]
-            val second = channels.getOrNull(channelIndex + 1)
-            var read = oldest
-            for (index in 0 until size) {
-                real[index] = first[read] * window[index]
-                imaginary[index] = (second?.get(read) ?: 0f) * window[index]
-                if (++read == size) read = 0
-            }
+            unroll(first, oldest, real)
+            if (channelIndex + 1 < channels.size) unroll(channels[channelIndex + 1], oldest, imaginary) else imaginary.fill(0f)
             fft.forward(real, imaginary)
-            for (bin in sums.indices) {
-                val mirror = if (bin == 0) 0 else size - bin
-                val folded = if (bin == 0 || bin == size / 2) 1 else 2
-                sums[bin] += packedChannelPower(real[bin], imaginary[bin], real[mirror], imaginary[mirror]) * scale * folded
+            val nyquist = size / 2
+            sums[0] += packedChannelPower(real[0], imaginary[0], real[0], imaginary[0]) * scale
+            for (bin in 1 until nyquist) {
+                val mirror = size - bin
+                sums[bin] += packedChannelPower(real[bin], imaginary[bin], real[mirror], imaginary[mirror]) * scale * 2
             }
+            sums[nyquist] += packedChannelPower(real[nyquist], imaginary[nyquist], real[nyquist], imaginary[nyquist]) * scale
         }
         var total = 0.0
         for (bin in bins.indices) {
@@ -96,6 +96,13 @@ internal class SpectralPower(val size: Int, val sampleRate: Int, val bandCount: 
         }
     }
 
+    /** The windowed samples of one [ring] in time order, its two runs one after the other. */
+    private fun unroll(ring: FloatArray, oldest: Int, into: FloatArray) {
+        ring.copyInto(into, 0, oldest, size)
+        ring.copyInto(into, size - oldest, 0, oldest)
+        for (index in 0 until size) into[index] *= window[index]
+    }
+
     private fun erb(hz: Double): Double = 21.4 * log10(1 + 0.00437 * hz)
 
     /** Fixed range integration using the same clipped frequency cells as the ERB bands. */
@@ -106,18 +113,28 @@ internal class SpectralPower(val size: Int, val sampleRate: Int, val bandCount: 
         val first = floor(low / spacing + 0.5).toInt().coerceIn(0, size / 2)
         val last = floor(high / spacing + 0.5).toInt().coerceIn(first, size / 2)
         var result = 0.0
-        for (bin in first..last) {
-            val left = maxOf(0.0, (bin - 0.5) * spacing)
-            val right = minOf(sampleRate / 2.0, (bin + 0.5) * spacing)
-            result += bins[bin] * (minOf(high, right) - maxOf(low, left)).coerceAtLeast(0.0) / (right - left)
-        }
+        // Only the two cells at the ends can be cut by the range. Every cell between them is whole.
+        for (bin in first + 1 until last) result += bins[bin]
+        result += bins[first] * cellShare(first, low, high, spacing)
+        if (last > first) result += bins[last] * cellShare(last, low, high, spacing)
         return result
     }
 
-    /** Coherent tone amplitude for legacy detectors, separate from broadband/bin power. */
-    fun toneAmplitude(bin: Int): Float {
-        val folded = if (bin == 0 || bin == size / 2) 1.0 else 2.0
-        return (sqrt(bins[bin] * size * windowEnergy / folded) * folded / coherentSum).toFloat()
+    /** How much of the frequency cell of [bin] lies between [low] and [high], 0..1. */
+    private fun cellShare(bin: Int, low: Double, high: Double, spacing: Double): Double {
+        val left = maxOf(0.0, (bin - 0.5) * spacing)
+        val right = minOf(sampleRate / 2.0, (bin + 0.5) * spacing)
+        return (minOf(high, right) - maxOf(low, left)).coerceAtLeast(0.0) / (right - left)
+    }
+
+    /**
+     * Coherent tone amplitudes of the bins below Nyquist, for legacy detectors. They are separate
+     * from broadband/bin power.
+     */
+    fun toneAmplitudes(into: FloatArray) {
+        require(into.size == size / 2)
+        for (bin in into.indices) into[bin] = (sqrt(bins[bin] * toneScale) * toneGain).toFloat()
+        into[0] = (sqrt(bins[0] * size * windowEnergy) / coherentSum).toFloat()
     }
 }
 

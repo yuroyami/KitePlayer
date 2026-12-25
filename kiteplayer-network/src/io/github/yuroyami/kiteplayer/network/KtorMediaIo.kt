@@ -198,6 +198,12 @@ public class KtorMediaIo private constructor(
     private var bodyJob: Job? = firstJob
     private var bodyPosition = startsAt
 
+    /** The first response, while the reads look at the index near the end of the file (#1846). */
+    private var held: HeldResponse? = null
+
+    /** Whether [body] is still the first response, the only one that is ever held. */
+    private var onFirstBody = firstBody != null
+
     /** The end of a first response that answered a closed range; reading on past it asks again (#619). */
     private var rangeEnd: Long? = firstBodyEnd
 
@@ -485,7 +491,7 @@ public class KtorMediaIo private constructor(
                 return served
             }
         }
-        val channel = body?.takeIf { bodyPosition == position } ?: openAt(position)
+        val channel = body?.takeIf { bodyPosition == position } ?: resumeHeld(position) ?: openAt(position)
         // A station's title block is taken out where it falls, before the audio after it, so the
         // song it names belongs at this read's first byte (#423).
         val titles = icy
@@ -657,6 +663,58 @@ public class KtorMediaIo private constructor(
      */
     private suspend fun openAt(target: Long): ByteReadChannel {
         if (closed) throw KtorMediaIoException("openAt after close on $shown")
+        val first = holdFirstBody(target) ?: return request(target, null)
+        return try {
+            request(target, first)
+        } catch (failure: Throwable) {
+            currentCoroutineContext().ensureActive()
+            // A server that takes one connection at a time refuses the second. It gets the first one
+            // back, and the question again. A busy one or a lost connection goes through the waits
+            // of [read], as without a held response.
+            val refused = failure is KtorMediaIoException && !failure.retryable
+            if (!first.release() || !refused) throw failure
+            val _ = related.takeRefusal()
+            request(target, null)
+        }
+    }
+
+    /**
+     * Keeps the first response aside when the reads jump from it to the end of the file, where a film
+     * can keep its index: they come back to it at once (#1846). Null when there is nothing to keep.
+     */
+    private fun holdFirstBody(target: Long): HeldResponse? {
+        val channel = body?.takeIf { onFirstBody } ?: return null
+        val known = size ?: return null
+        // A stored segment, a radio stream, a file that still grows and a closed range each read on
+        // by rules of their own.
+        if (!seekable || live || growing || stored != null || icy != null || rangeEnd != null) return null
+        if (target <= bodyPosition || known - target > INDEX_REACH_BYTES) return null
+        val aside = HeldResponse(channel, bodyJob, bodyPosition)
+        held = aside
+        body = null
+        bodyJob = null
+        onFirstBody = false
+        scope.launch {
+            delay(HOLD_FOR)
+            aside.release()
+        }
+        return aside
+    }
+
+    /** The held first response as the current one, when it stands at [target] and is still there. */
+    private fun resumeHeld(target: Long): ByteReadChannel? {
+        val aside = held?.takeIf { it.position == target } ?: return null
+        held = null
+        val (channel, job) = aside.take() ?: return null
+        dropBody()
+        body = channel
+        bodyJob = job
+        bodyPosition = target
+        return channel
+    }
+
+    /** The request of [openAt]. [beside] is the held response, let go when the server stays silent. */
+    private suspend fun request(target: Long, beside: HeldResponse?): ByteReadChannel {
         // The store stopped answering part way through a downloaded file, and an offline player
         // asks nothing (#1458).
         related.downloads?.let { if (it.offline) throw it.missing(uri) }
@@ -705,7 +763,11 @@ public class KtorMediaIo private constructor(
         body = pipe
         bodyPosition = target
         val answeredInTime = try {
-            withTimeoutOrNull(policy.connectTimeout) { answered.await() } != null
+            withTimeoutOrNull(policy.connectTimeout) {
+                // A server that serves one connection at a time may make the second one wait.
+                if (beside != null && withTimeoutOrNull(HELD_ANSWER_WAIT) { answered.await() } == null) beside.release()
+                answered.await()
+            } != null
         } catch (failure: Throwable) {
             dropBody()
             throw failure
@@ -838,10 +900,20 @@ public class KtorMediaIo private constructor(
         bodyJob?.cancel()
         body = null
         bodyJob = null
+        onFirstBody = false
     }
 
     /** Opens readers. */
     public companion object {
+        /** How near the end of a file a jump must land to be taken for a look at its index. */
+        private const val INDEX_REACH_BYTES = 16L * 1024 * 1024
+
+        /** How long the first response is held while the reads are elsewhere. */
+        private val HOLD_FOR = 10.seconds
+
+        /** How long a request beside the held response may go unanswered before that response is let go. */
+        private val HELD_ANSWER_WAIT = 1.seconds
+
         /** How often a growing file's server is asked for more. */
         private val LOOK_EVERY = 1.seconds
 

@@ -6,6 +6,7 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 
 /**
  * Compressed packets for one stream, on their way from the demux worker to a decoder.
@@ -161,16 +162,16 @@ internal class PacketQueue(
     }
 
     /**
-     * Suspends until there may be something to [poll], or until the queue ends or closes.
+     * Fires when there may be something to [poll], and when the queue ends or closes.
      *
      * The wake-up is advisory: the signal is conflated and a cancellation can consume one, so a caller
      * bounds this wait and polls again afterwards. No packet can be lost that way, because nothing is taken
      * out of the queue here.
      */
-    suspend fun awaitData() {
-        if (synchronized(lock) { items.isNotEmpty() || closed || endOfStream }) return
-        notEmpty.receive()
-    }
+    val dataSignal: ReceiveChannel<Unit> get() = notEmpty
+
+    /** True when there is no reason to wait on [dataSignal]: a packet, the end of the stream or a close. */
+    val hasNews: Boolean get() = synchronized(lock) { items.isNotEmpty() || closed || endOfStream }
 
     /**
      * Takes the next packet of the current generation, suspending until there is one.
@@ -187,11 +188,8 @@ internal class PacketQueue(
         }
     }
 
-    /** Suspends until the queue has been read from, or until it is closed. */
-    suspend fun awaitDrain() {
-        if (synchronized(lock) { closed }) return
-        drained.receive()
-    }
+    /** Fires when the queue has been read from, and when it closes. */
+    val drainSignal: ReceiveChannel<Unit> get() = drained
 
     /**
      * Discards everything and moves to [generation].

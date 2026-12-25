@@ -334,4 +334,32 @@ class LoudnessMeterTest {
         assertEquals(-21.5, toneIn(6, 12, 0x2D63FL), 0.1, "side left")
         assertEquals(Double.NEGATIVE_INFINITY, toneIn(3, 12, 0x2D63FL), "the LFE")
     }
+
+    /** The meter pairs the taps of mirrored phases, so it is held to the standard's filter as printed (#1876). */
+    @Test
+    fun theTruePeakIsThatOfTheStandardsOwnFilter() {
+        val first = doubleArrayOf(
+            0.0017089843750, 0.0109863281250, -0.0196533203125, 0.0332031250000, -0.0594482421875, 0.1373291015625,
+            0.9721679687500, -0.1022949218750, 0.0476074218750, -0.0266113281250, 0.0148925781250, -0.0083007812500,
+        )
+        val second = doubleArrayOf(
+            -0.0291748046875, 0.0292968750000, -0.0517578125000, 0.0891113281250, -0.1665039062500, 0.4650878906250,
+            0.7797851562500, -0.2003173828125, 0.1015625000000, -0.0582275390625, 0.0330810546875, -0.0189208984375,
+        )
+        val phases = listOf(first, second, second.reversedArray(), first.reversedArray())
+        for (seed in 1..40) {
+            // Short bursts, so that a different phase and place wins each time.
+            val random = kotlin.random.Random(seed)
+            val sound = FloatArray(200) { if (it in 20 until 180) random.nextFloat() * 2 - 1 else 0f }
+            var expected = 0.0
+            for (newest in 11 until sound.size) for (taps in phases) {
+                var sum = 0.0
+                for (k in 0 until 12) sum += taps[k] * sound[newest - k]
+                expected = maxOf(expected, abs(sum))
+            }
+            val meter = LoudnessMeter(48_000, 1)
+            meter.feed(sound, sound.size)
+            assertEquals(expected.toFloat(), meter.result().truePeak, 1e-6f, "seed $seed")
+        }
+    }
 }

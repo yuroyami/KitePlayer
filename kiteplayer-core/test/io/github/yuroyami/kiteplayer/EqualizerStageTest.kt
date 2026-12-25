@@ -6,6 +6,7 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -294,5 +295,24 @@ class EqualizerStageTest {
         assertTrue(largest < 0.075f, "a step of $largest")
         val end = (72_000 until heard.size).maxOf { abs(heard[it]) }
         assertEquals(0.5f, end, 0.01f, "the last value of the slider")
+    }
+
+    /** The bands take a block of frames each (#1512), and make what they make of one frame at a time. */
+    @Test
+    fun aBufferInOneCallEqualsTheSameBufferFrameByFrame() {
+        for (channels in 1..3) {
+            val settings = EqualizerSettings(List(10) { if (it % 2 == 0) 6f else -4f }, preampDb = -2f)
+            val random = Random(1512)
+            val whole = FloatArray(1_300 * channels) { random.nextFloat() - 0.5f }
+            val single = whole.copyOf()
+            EqualizerStage(channels, rate).apply { set(settings) }.apply(whole, 1_300)
+            val stage = EqualizerStage(channels, rate).apply { set(settings) }
+            for (frame in 0 until 1_300) {
+                val one = single.copyOfRange(frame * channels, (frame + 1) * channels)
+                stage.apply(one, 1)
+                one.copyInto(single, frame * channels)
+            }
+            assertContentEquals(single, whole, "$channels channels")
+        }
     }
 }

@@ -6,7 +6,7 @@ ktor = "3.6.2"
 # 3D maths for the audio visualiser's perspective camera. A sibling Kite library.
 # Pixel buffers and their hand-off to platform images: frames, subtitle overlays and visualiser textures.
 # A sibling Kite library, Kotlin only.
-kitecanvas = "0.3.0"
+kitecanvas = "0.4.0"
 
 coroutines = "1.11.0"
 atomicfu = "0.33.0"

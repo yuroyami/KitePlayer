@@ -254,6 +254,9 @@ internal class PlaybackCore(
     private val commands = Channel<CoreCommand>(Channel.UNLIMITED)
     private val outcomes = Channel<WorkerOutcome>(Channel.UNLIMITED)
 
+    /** Asks for a pass now, from a lane that saw something the actor says at once. */
+    private val passWanted = Channel<Unit>(Channel.CONFLATED)
+
     /** What the worker loops see of the player (#1281). */
     private val workerHost = object : WorkerHost {
         override val config: PlayerConfig get() = configCell.value
@@ -266,6 +269,9 @@ internal class PlaybackCore(
         override fun emitEvent(event: PlayerEvent) = this@PlaybackCore.emitEvent(event)
         override fun onActor(step: suspend () -> Unit) {
             commands.trySend(CoreCommand.StreamsChanged(step))
+        }
+        override fun wakeActor() {
+            passWanted.trySend(Unit)
         }
         override fun finished(outcome: WorkerOutcome) {
             outcomes.trySend(outcome)
@@ -1918,13 +1924,13 @@ internal class PlaybackCore(
     private var seekHeldSinceNanos: Long = 0
     private var lastSeekAtNanos: Long = 0
 
+    /** False after a seek that gave way to a newer one, so no picture of it is still to come (#1854). */
+    private var lastSeekLanded = true
+
     /** Where the last seek was asked to go, in the time of the file, and the keyframe it took (#1248). */
     private var lastSeekTargetUs = 0L
     private var lastSeekChoice = KeyframeChoice.Before
     private var framesShownAtLastSeek: Long = 0
-
-    /** Whether the last seek ended for a newer one before its picture came (#1854). */
-    private var lastSeekGaveWay = false
     /**
      * The desired track selection: at most one request per kind, each with its caller waiting.
      *
@@ -2276,8 +2282,11 @@ internal class PlaybackCore(
         Handler("handleLiveDelay") { handleLiveDelay() },
         Handler("handleSleepTimer") { handleSleepTimer() },
         Handler("handleQueueAdvance") {
+            val before = session
             handleQueueAdvance()
             settleOutputHold()
+            // The next item starts in handlePlaybackRestart, so in the next pass (#1819).
+            if (session !== before) wakeIn(Duration.ZERO)
         },
         Handler("handleQueuedSeek") { handleQueuedSeek() },
         Handler("handlePlaybackEnded") { handlePlaybackEnded() },
@@ -3075,8 +3084,9 @@ internal class PlaybackCore(
         awaitReply(reply)
     }
 
-    /** The position as of the last pass, which is never more than the wake floor old; while a seek
-     * request is in flight, the newest requested target, which is the timeline the caller asked for. */
+    /** The position now: while playing, the master clock's own reading, so it is exact between two
+     * passes, and otherwise the position as of the last pass. While a seek request is in flight, the
+     * newest requested target, which is the timeline the caller asked for. */
     fun position(): Duration {
         val masked = maskedSeekTargetMicros.value
         if (masked == NO_SEEK_MASK) {
@@ -3084,7 +3094,40 @@ internal class PlaybackCore(
             val held = heldPositionMicros.value
             if (held != NO_POSITION) return held.microseconds
         }
-        return itemTime(if (masked != NO_SEEK_MASK) masked else publishedPositionMicros.value).microseconds
+        return itemTime(if (masked != NO_SEEK_MASK) masked else livePositionUs()).microseconds
+    }
+
+    /** The clock behind [publishedPositionMicros], as the pass that published [publishedUs] read it. */
+    private class LivePosition(val publishedUs: Long, val audio: AudioPlayback?, val session: OpenSession)
+
+    /** Set by each pass that publishes a moving position, and null while nothing moves it. */
+    private val livePosition = atomic<LivePosition?>(null)
+
+    /**
+     * The published position, moved on to what its clock reads now. A position published by anything
+     * but the pass that set [livePosition], a landing or a join, stands as it was written, because it
+     * no longer matches. A reading behind the published one, or further ahead than a late pass
+     * explains, belongs to a clock that is being changed, and the published one stands.
+     */
+    private fun livePositionUs(): Long {
+        val published = publishedPositionMicros.value
+        val live = livePosition.value?.takeIf { it.publishedUs == published } ?: return published
+        val reading = when (live.audio) {
+            null -> live.session.lastVideoPtsUs.value
+            else -> live.audio.position()?.micros ?: return published
+        }
+        return if (reading > published && reading - published <= LIVE_POSITION_REACH_US) reading else published
+    }
+
+    /** Lets [position] read the clock of [session] until the next pass, when that clock moves the position. */
+    private fun publishLivePosition(session: OpenSession) {
+        val moves = status == PlaybackStatus.Playing && !session.pictureHoldsPosition && session.heldPositionUs == NO_POSITION
+        livePosition.value = if (!moves) {
+            null
+        } else {
+            val audio = session.audio?.takeIf { masterClockKind(session) == MasterClock.Audio }
+            LivePosition(publishedPositionMicros.value, audio, session)
+        }
     }
 
     /**
@@ -3332,7 +3375,7 @@ internal class PlaybackCore(
 
     private suspend fun runLoop() {
         while (!terminated) {
-            wakeAtNanos = clock.nanos() + WAKE_FLOOR.inWholeNanoseconds
+            wakeAtNanos = clock.nanos() + (if (resting) Worker.REST_POLL else WAKE_FLOOR).inWholeNanoseconds
             try {
                 for (handler in handlers) {
                     onHandlerRun?.invoke(handler.name)
@@ -3398,14 +3441,58 @@ internal class PlaybackCore(
      * one clause and cancels nothing, so a message either arrives here or stays in its channel.
      */
     private suspend fun awaitWork() {
-        if (heldCommands.isNotEmpty() || heldOutcomes.isNotEmpty()) return
+        if (heldCommands.isNotEmpty() || heldOutcomes.isNotEmpty()) return endRest()
+        restWhenQuiet()
         val waitNanos = wakeAtNanos - clock.nanos()
         if (waitNanos <= 0) return
         select<Unit> {
-            commands.onReceive { heldCommands.addLast(it) }
-            outcomes.onReceive { heldOutcomes.addLast(it) }
+            commands.onReceive { heldCommands.addLast(it); endRest() }
+            outcomes.onReceive { heldOutcomes.addLast(it); endRest() }
+            passWanted.onReceive { endRest() }
             onTimeout(waitNanos.nanoseconds.atLeastOneTick()) { }
         }
+    }
+
+    /** True while a long pause slows this loop and the workers down (#1831). */
+    private var resting = false
+
+    /** Since when the pause has been quiet, or [NO_POSITION] while it is not. */
+    private var quietSinceNanos = NO_POSITION
+
+    /** What the workers had read and decoded when the quiet was last looked at. */
+    private var quietProgress = -1L
+
+    /**
+     * Starts the rest once a pause has been quiet for [REST_AFTER] (#1831): nothing asked, nothing
+     * read and nothing decoded. A live source never rests, because its sender expects to hear from
+     * the player.
+     */
+    private fun restWhenQuiet() {
+        val active = session
+        val source = active?.source
+        val progress = if (active == null) 0L else active.packetsRead.value + active.decodedVideoFrames.value
+        val quiet = active != null && (status == PlaybackStatus.Paused || status == PlaybackStatus.Ended) &&
+            !seekPhase.isRunning && pendingSeek == null && pendingNext == null && reconnect == null &&
+            source != null && source.seekable && source.duration != null && !active.liveHold.wanted.value
+        if (!quiet || progress != quietProgress) {
+            quietProgress = progress
+            endRest()
+            if (quiet) quietSinceNanos = clock.nanos()
+            return
+        }
+        if (resting) return
+        if (quietSinceNanos == NO_POSITION) quietSinceNanos = clock.nanos()
+        if (clock.nanos() - quietSinceNanos < REST_AFTER.inWholeNanoseconds) return
+        resting = true
+        active.workers.forEach { it.rest(true) }
+    }
+
+    /** Back to the ordinary pace, with every worker woken at once. */
+    private fun endRest() {
+        quietSinceNanos = NO_POSITION
+        if (!resting) return
+        resting = false
+        session?.workers?.forEach { it.rest(false) }
     }
 
     /**
@@ -3431,50 +3518,22 @@ internal class PlaybackCore(
     private fun stopApplies(stop: CoreCommand.Stop): Boolean = stop.owner == null || stop.owner === sessionOwner
 
     /**
-     * True when a NEWER seek is waiting in the mailbox. [seekGivesWay] says when the running one ends
-     * for it. Drains like [preempted], so every command taken off the channel is held for the next
-     * [drainCommands] in order.
+     * True when a NEWER seek is waiting in the mailbox (owner report 2026-08-26).
+     *
+     * The running seek asks this from its long waits for the same reason it asks [preempted]:
+     * finishing a landing nobody wants any more is wall-clock the newest request pays for. A
+     * scrub is many requests in quick succession, and digesting each one fully made the player
+     * run seconds behind the finger on slow hardware, on both phones. mpv answers a new seek by
+     * abandoning the one in flight; this is that rule. Drains like [preempted], so every command
+     * taken off the channel is held for the next [drainCommands] in order.
      */
     private fun seekSuperseded(): Boolean {
         while (true) {
             val command = commands.tryReceive().getOrNull() ?: break
             heldCommands.addLast(command)
         }
-        val waiting = heldCommands.count { it is CoreCommand.Seek || it is CoreCommand.SeekLater }
-        if (waiting != newerSeeks) {
-            newerSeeks = waiting
-            newestSeekAtNanos = clock.nanos()
-        }
-        return waiting > 0
+        return heldCommands.any { it is CoreCommand.Seek || it is CoreCommand.SeekLater }
     }
-
-    /**
-     * Whether the seek that began at [beganNanos] ends now for a newer one that waits. A drag asks for
-     * one every few milliseconds, so a seek has [SeekTiming.COALESCE_WINDOW_US] for its picture (#1854).
-     * It ends then, because each landing that nobody wants any more is time that the newest request pays
-     * for, and slow phones ran seconds behind the finger.
-     *
-     * After a seek that ended like this the next has [SEEK_LONGEST_TURN], or a source where every seek is
-     * slower shows nothing in the whole drag. It still ends early once the finger rests.
-     */
-    private fun seekGivesWay(beganNanos: Long): Boolean {
-        if (!seekSuperseded()) return false
-        val now = clock.nanos()
-        val ran = (now - beganNanos).nanoseconds
-        if (ran < COALESCE_WINDOW) return false
-        if (!seekTurnIsLong || ran >= SEEK_LONGEST_TURN || (now - newestSeekAtNanos).nanoseconds >= FINGER_RESTS) {
-            seekTurnIsLong = true
-            return true
-        }
-        return false
-    }
-
-    /** How many newer seeks waited at the last look of [seekSuperseded], and when that number changed. */
-    private var newerSeeks = 0
-    private var newestSeekAtNanos = 0L
-
-    /** True after a seek that gave way with no picture, until one lands inside the short limit. */
-    private var seekTurnIsLong = false
 
     /**
      * Captures work that arrived while an inline actor handler was running.
@@ -5167,9 +5226,8 @@ internal class PlaybackCore(
         pendingSeek = null
         seekHeldSinceNanos = 0
         lastSeekAtNanos = 0
+        lastSeekLanded = true
         framesShownAtLastSeek = 0
-        lastSeekGaveWay = false
-        seekTurnIsLong = false
         resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
         // The epoch exists to invalidate work still in flight inside ONE session, and the session it
         // referred to has just been torn down. Carrying its number into the replacement is what broke
@@ -6335,8 +6393,9 @@ internal class PlaybackCore(
      * actor goes on looking at its mailbox (#591, #1152). It ends early
      *
      * - for a stop or a close that waits, when [preemptible], by interrupting the source,
-     * - for a newer seek, once [givesWay] says so and when the source can read again after a cut,
-     * - at [SEEK_NATIVE_DEADLINE], with a cut when there is a [givesWay] and the source can read again
+     * - for a newer seek that waits, when [supersedable] and the source can read again after a cut,
+     *   but not before [keepsUntilNanos] (#1854),
+     * - at [SEEK_NATIVE_DEADLINE], with a cut when [supersedable] and the source can read again
      *   after one, and with the interrupt otherwise.
      *
      * Either way the call has [SEEK_INTERRUPT_GRACE] to return, and a cut it ignores becomes the
@@ -6346,18 +6405,19 @@ internal class PlaybackCore(
     private suspend fun boundedSourceCall(
         source: PlayerMediaSource,
         preemptible: Boolean,
-        givesWay: (() -> Boolean)?,
+        supersedable: Boolean,
+        keepsUntilNanos: Long = 0,
         call: suspend () -> Any?,
     ): SourceCall {
         val running = scope.async(dispatchers.demux) { runCatching { call() } }
-        val cuttable = givesWay != null && source.recoversFromCancel
+        val cuttable = supersedable && source.recoversFromCancel
         var waited = Duration.ZERO
         var stopped = false
         while (true) {
-            withTimeoutOrNull(SEEK_POLL) { running.await() }?.let { return SourceCall(SourceCallEnd.Returned, it) }
+            withTimeoutOrNull(WORKER_POLL) { running.await() }?.let { return SourceCall(SourceCallEnd.Returned, it) }
             stopped = preemptible && preempted()
-            if (stopped || (cuttable && givesWay())) break
-            waited += SEEK_POLL
+            if (stopped || (cuttable && clock.nanos() >= keepsUntilNanos && seekSuperseded())) break
+            waited += WORKER_POLL
             if (waited >= SEEK_NATIVE_DEADLINE) break
         }
         if (cuttable && !stopped) {
@@ -6389,7 +6449,7 @@ internal class PlaybackCore(
      *         in time, or failed. A key that the item lacks stays [PlaybackError.DrmKeyMissing].
      */
     private suspend fun boundedContainerSeek(source: PlayerMediaSource, target: Pts, preemptible: Boolean) {
-        val seek = boundedSourceCall(source, preemptible, givesWay = null) { source.seekToKeyframe(target) }
+        val seek = boundedSourceCall(source, preemptible, supersedable = false) { source.seekToKeyframe(target) }
         if (seek.end == SourceCallEnd.Stopped) throw OpenPreempted()
         val failure = seek.outcome.exceptionOrNull() ?: when (seek.end) {
             SourceCallEnd.Returned -> return
@@ -6580,16 +6640,39 @@ internal class PlaybackCore(
      * out.
      */
     private suspend fun awaitInitialFill(session: OpenSession): FillOutcome {
-        val deadline = clock.nanos() + OPEN_FILL_DEADLINE.inWholeNanoseconds
+        val began = clock.nanos()
+        val deadline = began + OPEN_FILL_DEADLINE.inWholeNanoseconds
         while (clock.nanos() < deadline) {
             if (preempted()) return FillOutcome.Preempted
             updateStreamStatuses(session)
             if (session.anyWorkerFinished()) return FillOutcome.WorkerFinished
-            if (everySelectedStreamReady(session)) return FillOutcome.Ready
-            delay(WORKER_POLL)
+            if (everySelectedStreamReady(session) && firstSoundKnown(session)) return FillOutcome.Ready
+            // Every open slept a whole poll here (#1794).
+            delay(growingWait(began))
         }
         return FillOutcome.TimedOut
     }
+
+    /**
+     * True once the first sound of an open has come, or none will. A short file counts as ready when its
+     * last packet was read, which can be before that, and the open takes its position from the sound (#1830).
+     */
+    private fun firstSoundKnown(session: OpenSession): Boolean {
+        if (session.audioLane == null || session.brokenSound.value != null || session.firstAudio.of(requestedEpoch) != null) return true
+        val queue = session.audioQueue ?: return true
+        return queue.isEndOfStream && queue.count == 0 && session.audioDecoder?.isDrained != false && session.audioInFlight.value == 0
+    }
+
+    /**
+     * How long to wait before looking again for data that began to come at [sinceNanos]. A local
+     * file has it in a few milliseconds and a slow stream in seconds, so the wait grows with the
+     * time already spent: a look is late by an eighth of it at most, and never by more than a poll.
+     */
+    private fun growingWait(sinceNanos: Long): Duration =
+        ((clock.nanos() - sinceNanos) / 8).nanoseconds.coerceIn(FILL_POLL_MIN, WORKER_POLL)
+
+    /** Since when a play waits for enough to play on, or [NO_POSITION] while none does. */
+    private var startWaitSinceNanos = NO_POSITION
 
     /** True when no frame can arrive any more: every stream ended, every decoder drained, nothing held. */
     private fun atEndOfStream(session: OpenSession): Boolean =
@@ -9269,9 +9352,6 @@ internal class PlaybackCore(
             pendingRenderer?.let { warnOfFlatProjection(it, projection) }
         }
         notePictureSize(session)
-        if (video.queuedFrames > 0 && session.schedulerMode.value == SCHEDULER_RUNNING) {
-            wakeIn(FRAME_WAKE)
-        }
     }
 
     /**
@@ -9514,7 +9594,7 @@ internal class PlaybackCore(
             rebuilt.firstDecodedVideo.clear()
             rebuilt.firstAudio.clear()
             if (attempt == 0) startWorkers(rebuilt) else releaseWorkers(rebuilt, epoch)
-            landed = awaitLanding(rebuilt, epoch, target, givesWay = { false })
+            landed = awaitLanding(rebuilt, epoch, target)
             rebuilt.firstWorkerOutcome.value?.cause?.let { throw it }
             if (preempted()) {
                 teardownSession()
@@ -9699,6 +9779,7 @@ internal class PlaybackCore(
         if (seekPhase.isRunning) return
         if (status == PlaybackStatus.Ended || status == PlaybackStatus.Failed) return
         if (!playRequested) {
+            startWaitSinceNanos = NO_POSITION
             // A paused player tells the sender of a live stream, from the end of the open on, and the
             // demux lane keeps the session alive meanwhile (#441). Level-triggered like the restart.
             // A source that refused a pause once is read on, and play has nothing to resume (#800).
@@ -9740,7 +9821,8 @@ internal class PlaybackCore(
                 startedAudioThisPass = true
                 session.audioDeviceNeedsStart = false
             } else {
-                wakeIn(WORKER_POLL)
+                // The listener hears nothing until the device starts, so this looks again soon.
+                wakeIn(if (session.schedulerMode.value == SCHEDULER_RUNNING) DEVICE_START_POLL else WORKER_POLL)
                 return
             }
         }
@@ -9754,9 +9836,13 @@ internal class PlaybackCore(
             // paused-seek rule in runSeek and the open's own states are untouched, and
             // handleBuffering still owns the during-playback entry and its rebuffer count.
             if (status == PlaybackStatus.Paused) setStatus(PlaybackStatus.Buffering)
-            wakeIn(WORKER_POLL)
+            // After a seek the sound is a few milliseconds behind the picture, and a whole poll here
+            // held playback still for 50 ms after every one (#1819).
+            if (startWaitSinceNanos == NO_POSITION) startWaitSinceNanos = clock.nanos()
+            wakeIn(growingWait(startWaitSinceNanos))
             return
         }
+        startWaitSinceNanos = NO_POSITION
         if (status != PlaybackStatus.Playing) {
             // The device path intentionally survives audio disable/enable cycles, but a dormant
             // path is not a selected output. Restarting it here would resume callbacks against an
@@ -9826,7 +9912,7 @@ internal class PlaybackCore(
             return
         }
         // A blocking call on the source, so it runs on the demux lane and is bounded as a seek is.
-        val resume = boundedSourceCall(session.source, preemptible = true, givesWay = null) { session.source.resumeReading() }
+        val resume = boundedSourceCall(session.source, preemptible = true, supersedable = false) { session.source.resumeReading() }
         // The stop or the close that ended it runs on the next pass.
         if (resume.end == SourceCallEnd.Stopped) return
         val outcome = resume.outcome
@@ -10103,6 +10189,7 @@ internal class PlaybackCore(
             maskedSeekTargetMicros.value = NO_SEEK_MASK
             publishedPositionMicros.value = currentPosition().micros
         }
+        publishLivePosition(session)
         showHeardTags(session)
         renewIfRefused(session)
         // Each pass, so a video turned off or on, or a track change that brings a picture, decides
@@ -10129,6 +10216,15 @@ internal class PlaybackCore(
             if (index != lastChapterIndex) {
                 lastChapterIndex = index
                 emitEvent(PlayerEvent.ChapterChanged(current))
+            }
+            if (status == PlaybackStatus.Playing) {
+                // Wake when the next chapter starts or this one ends, as for the markers below.
+                val nextUs = chapters.minOf { chapter ->
+                    val startUs = chapter.start.inWholeMicroseconds
+                    val endUs = chapter.end?.inWholeMicroseconds ?: Long.MAX_VALUE
+                    if (startUs > positionUs) startUs else if (endUs > positionUs) endUs else Long.MAX_VALUE
+                }
+                if (nextUs != Long.MAX_VALUE) wakeIn(((nextUs - positionUs) / workers.wakeRate()).toLong().microseconds)
             }
         }
         // Markers: announced on CROSSING while playing. The cursor is the published reading of the
@@ -10896,6 +10992,7 @@ internal class PlaybackCore(
             cuesState.value = active
             if (lane == null) publishOverlay(session, active)
         }
+        if (!lineRehearsed && lane == null) rehearseLine(session)
         lane?.let { live ->
             // The typesetter owns the primary track's text. Bitmap cues and the secondary lane
             // are still the rasterizer's, drawn beside the typeset images by the same job.
@@ -11034,10 +11131,8 @@ internal class PlaybackCore(
         val picture = shownPicture(session)
         val generation = session.overlayGeneration.incrementAndGet()
         if (active.isEmpty()) {
-            // A clear costs no rasterisation; publish it inline so text vanishes on time. The
-            // generation already moved, so the wait covers only a raster already past its check.
-            val _ = session.rasterJob?.let { job -> job.cancel(); runCatching { job.join() } }
-            session.rasterJob = null
+            // A clear costs no rasterisation; publish it inline so text vanishes on time.
+            val _ = retireRasterJob(session)
             session.renderer.setOverlay(
                 SubtitleOverlay(emptyList(), width, height, contentHash = generation),
             )
@@ -11050,14 +11145,16 @@ internal class PlaybackCore(
         // by thousands of completed coroutines teardown then had to walk. The superseded raster
         // is cancelled outright, and teardown joins the one live slot.
         val cues = matchAssColors(overSystemLook(active.toList()), assColorTargetOf(session))
-        session.rasterJob?.cancel()
-        session.rasterJob = scope.launch(dispatchers.raster) {
+        session.rasterJob?.job?.cancel()
+        val published = atomic(false)
+        session.rasterJob = RasterJob(published, scope.launch(dispatchers.raster) {
             // A rasterizer that failed publishes the empty overlay, so the text it replaced goes.
             val images = fontedRasterizer?.rasterizeWithinLimits(
                 safeArea, applyOverride(cues, subtitleStyle), width, height, subtitleScale, subtitlePosition, picture,
                 ::warnUndrawnSubtitles,
             ).orEmpty()
-            if (session.overlayGeneration.value != generation) return@launch
+            if (session.overlayGeneration.value != generation ||
+                !published.compareAndSet(expect = false, update = true)) return@launch
             showOverlayFromRasterLane(
                 session,
                 SubtitleOverlay(
@@ -11067,6 +11164,30 @@ internal class PlaybackCore(
                     contentHash = generation,
                 ),
             )
+        })
+    }
+
+    /** True once a line of text was drawn, or its draw was asked for, in this player. */
+    private var lineRehearsed = false
+
+    /**
+     * Draws one line of the track and shows it to nobody (#1863). The first text a desktop process
+     * draws loads the fonts of the system, which takes a quarter of a second, so this does it before
+     * a line is due. A line of the track itself also finds the fonts of its script.
+     */
+    private fun rehearseLine(session: OpenSession) {
+        val line = session.subtitleCues.lastOrNull() as? io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text ?: return
+        lineRehearsed = true
+        // A line on screen is being drawn by the same lane already.
+        if (output.subtitleRasterizer == null || session.publishedCueKey?.isNotEmpty() == true) return
+        val (width, height) = subtitleCanvas(session)
+        val safeArea = effectiveSafeArea()
+        val cues = applyOverride(matchAssColors(overSystemLook(listOf(line)), assColorTargetOf(session)), subtitleStyle)
+        val scale = subtitleScale
+        val position = subtitlePosition
+        val _ = scope.launch(dispatchers.raster) {
+            // What goes wrong here is said when the line is really drawn.
+            val _ = fontedRasterizer?.rasterizeWithinLimits(safeArea, cues, width, height, scale, position, null) { _, _ -> }
         }
     }
 
@@ -11101,19 +11222,21 @@ internal class PlaybackCore(
     private val undrawnSubtitlesFailed = atomic(false)
 
     /**
-     * Orphans the Kotlin tier's raster job and waits for it, the way the typeset lane is retired, so
-     * no raster publication lands after the clear that follows (#223). The generation moves first:
-     * a job before its check drops itself, and a job past it finishes publishing before the join
-     * returns. Cancelling alone cannot stop that second job, because no renderer's publish suspends
-     * where a cancellation could reach it.
+     * Orphans the Kotlin tier's raster job, so no raster publication lands after the clear that
+     * follows (#223). The job and this take the right to publish from each other. A job that is still
+     * drawing loses it and is not waited for, because a first line can take a quarter of a second and
+     * no command runs meanwhile (#1863). A job that has it finishes publishing before the join
+     * returns: cancelling alone cannot stop it, because no renderer's publish suspends where a
+     * cancellation could reach it. With [drawn], as in a teardown, a drawing is waited for too.
      *
      * @return true when a raster job existed, so its text may be on screen.
      */
-    private suspend fun retireRasterJob(session: OpenSession): Boolean {
-        val job = session.rasterJob ?: return false
+    private suspend fun retireRasterJob(session: OpenSession, drawn: Boolean = false): Boolean {
+        val raster = session.rasterJob ?: return false
         session.overlayGeneration.incrementAndGet()
-        job.cancel()
-        val _ = runCatching { job.join() }
+        raster.job.cancel()
+        val publishing = !raster.published.compareAndSet(expect = false, update = true)
+        if (publishing || drawn) { val _ = runCatching { raster.job.join() } }
         session.rasterJob = null
         return true
     }
@@ -11154,19 +11277,7 @@ internal class PlaybackCore(
         }
         stopTypesetting(session)
         val provider = io.github.yuroyami.kiteplayer.spi.SubtitleTypesetters.select() ?: return
-        val typesetter = try {
-            provider.create()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (failure: Throwable) {
-            refuseTypesetting(provider.id, failure.message ?: failure::class.simpleName ?: "failed to start")
-            return
-        }
-        if (typesetter == null) {
-            refuseTypesetting(provider.id, "no engine for this platform")
-            return
-        }
-        val lane = TypesetLane(key, provider.id, typesetter)
+        val lane = TypesetLane(key, provider.id, provider::create)
         // Fonts first, so the header's styles resolve against them: the application's, then the
         // container's own attachments, then the track.
         config.subtitles.fonts.forEach { font -> lane.stage(TypesetOp.Font(font.name, font.data)) }
@@ -11430,6 +11541,8 @@ internal class PlaybackCore(
             } catch (failure: Throwable) {
                 lane.failed.value = failure
                 lane.running.value = false
+                // A paused player makes no pass of its own, and the Kotlin tier takes over in the next one.
+                passWanted.trySend(Unit)
                 return
             }
             // "Unchanged" means the picture on the glass still stands, which holds only while this
@@ -15981,6 +16094,9 @@ internal class PlaybackCore(
         seekHeldSinceNanos = 0
         seekPhase = SeekPhase.Idle
         pendingSeek = null
+        // handlePlaybackRestart comes earlier in the pass, so it plays on from the landing in the
+        // next one, which must not wait for the ordinary pace (#1819).
+        wakeIn(Duration.ZERO)
         val activeBeforeSeek = session
         val requestedTarget = activeBeforeSeek?.let { seekTargetOf(it, request, currentPosition()).first }
         try {
@@ -16090,9 +16206,10 @@ internal class PlaybackCore(
         val session = session ?: return false
         // Nothing plays until the source has its seek, so there is nothing to wait for (#1152).
         if (session.owedSeek != null) return false
+        // The last seek gave way, so its picture never comes and a wait for it shows nothing (#1854).
+        if (!lastSeekLanded) return false
         val sinceLastSeekUs = (nowNanos - lastSeekAtNanos) / 1_000
-        // A seek that gave way has no picture to wait for (#1854).
-        if (lastSeekAtNanos != 0L && !lastSeekGaveWay && sinceLastSeekUs < SeekTiming.COALESCE_WINDOW_US) {
+        if (lastSeekAtNanos != 0L && sinceLastSeekUs < SeekTiming.COALESCE_WINDOW_US) {
             // Released, so that a refusing renderer does not freeze scrubbing: the previous seek
             // did produce its frame, the output simply would not draw it.
             val shown = session.framesReleased(session.video)
@@ -16215,13 +16332,11 @@ internal class PlaybackCore(
         val previousEpoch = requestedEpoch
         requestedEpoch = requestedEpoch.next()
         val epoch = requestedEpoch
-        val beganNanos = clock.nanos()
-        newerSeeks = 0
-        // A refinement has its picture on the screen, and a redraw brings the one that is there already,
-        // so both end at once for a newer seek (#1854).
-        var picturesOut = request.redraw
-        val givesWay = { if (picturesOut) seekSuperseded() else seekGivesWay(beganNanos) }
         seekPhase = SeekPhase.Flushing
+        // In a drag a newer request waits almost at once. A seek that gave way to it before its first
+        // picture showed nothing, so it has this long to show one (#1854). A redraw has nothing to
+        // show the viewer, and a backward step has no picture on the way to its frame.
+        val keepsUntilNanos = if (request.redraw || landsBefore) 0L else clock.nanos() + SEEK_PICTURE_BUDGET.inWholeNanoseconds
         // Status follows intent, not machinery. Buffering means "the user asked for playback and
         // the engine cannot supply it", so a paused seek must not visit it: every state mirror
         // read the old unconditional Buffering as a momentary unpause. A seek that starts at
@@ -16309,7 +16424,7 @@ internal class PlaybackCore(
             // A blocking native call, so it is bounded, and it gives way to a stop, a close and a
             // newer seek. A source that was cut is not a broken one: it reads again after its next
             // seek (#1152).
-            val seek = boundedSourceCall(session.source, preemptible = true, givesWay) {
+            val seek = boundedSourceCall(session.source, preemptible = true, supersedable = true, keepsUntilNanos) {
                 if (!staysPut) session.source.seekToKeyframe(aim, keyframe)
             }
             if (seek.end == SourceCallEnd.Stopped || seek.end == SourceCallEnd.Cut) {
@@ -16368,6 +16483,7 @@ internal class PlaybackCore(
 
             session.owedSeek = null
             session.readsAway.value = null
+            startWaitSinceNanos = NO_POSITION
 
             // 7
             seekPhase = if (phaseMode == SeekMode.Keyframe) SeekPhase.Filling else SeekPhase.Discarding
@@ -16395,7 +16511,9 @@ internal class PlaybackCore(
             // Before the feeder writes a sample of the new position (#467).
             startTurn(session, soundFromUs)
             releaseWorkers(session, epoch)
-            landed = awaitLanding(session, epoch, soundTarget.takeUnless { staysPut }, givesWay)
+            // The refine has shown its keyframe already, so it gives way at once. The way back after a
+            // refusal (#1796) has no picture on the way to show: it would move the place it goes back to.
+            landed = awaitLanding(session, epoch, soundTarget.takeUnless { staysPut }, if (refining || refusal != null) 0L else keepsUntilNanos)
             if (staysPut) break
 
             // A keyframe seek is documented to land at or before the target, and a container without an
@@ -16430,7 +16548,6 @@ internal class PlaybackCore(
                         phaseBegin = now
                     }
                     refining = true
-                    picturesOut = true
                     attempt = 0
                     session.schedulerMode.value = SCHEDULER_IDLE
                     // The refine repeats the flush-clear-seek pass, so it needs the same
@@ -16464,12 +16581,14 @@ internal class PlaybackCore(
             KiteTrace.span("seek", phase, phaseBegin, clock.nanos(), seekTraceArgs(target, landed))
         }
         seekPhase = SeekPhase.Idle
+        // A precise seek that showed a picture on the way to its target, for a newer request.
+        val gaveWay = landed != null && request.mode == SeekMode.Precise && !landsBefore &&
+            session.discardBeforeUs.value != target.micros && landed.micros < target.micros
         liftDiscard(session, epoch)
         session.linesWanted.value = true
         session.landsBeforeTarget.value = false
         lastSeekAtNanos = clock.nanos()
-        lastSeekGaveWay = landed == null && seekSuperseded()
-        if (landed != null && (lastSeekAtNanos - beganNanos).nanoseconds < COALESCE_WINDOW) seekTurnIsLong = false
+        lastSeekLanded = landed != null && !gaveWay
         lastSeekTargetUs = target.micros
         lastSeekChoice = keyframe
         framesShownAtLastSeek = session.framesReleased(session.video)
@@ -16494,7 +16613,11 @@ internal class PlaybackCore(
         // A landing abandoned for a newer request is superseded, not rejected. The
         // newer seek runs on the next pass and its own landing is the position the caller wants.
         if (landed == null && seekSuperseded() && !preempted()) {
-            if (request.mode == SeekMode.Precise && !landsBefore && !request.redraw) showNewestPicture(session, epoch)
+            resolveSeekReplies(SeekResult.Superseded(epoch))
+            return
+        }
+        if (gaveWay && !preempted()) {
+            presentFirstFrame(session)
             resolveSeekReplies(SeekResult.Superseded(epoch))
             return
         }
@@ -16693,6 +16816,7 @@ internal class PlaybackCore(
             }
         }
         session.audioDecoder?.let { decoder ->
+            session.soundFlushes.incrementAndGet()
             withContext(dispatchers.audioDecode) { decoder.flush(epoch) }
         }
     }
@@ -16837,23 +16961,18 @@ internal class PlaybackCore(
     }
 
     /**
-     * Shows the next picture the decoder gives on its way to the target of a precise seek that gave way
-     * (#1854), so a drag through a film with far keyframes does not stand still.
-     */
-    private suspend fun showNewestPicture(session: OpenSession, epoch: Generation) {
-        if (session.firstDecodedVideo.of(epoch) == null) return
-        session.latePictureTargetUs.value = itemFloorUs(session)
-        presentFirstFrame(session, NEWEST_PICTURE_WAIT)
-    }
-
-    /**
      * Waits for the first timestamp of the new epoch, which is where the seek actually landed.
      *
      * libavformat does not report it, so it is discovered from the pipeline: the worker that delivers
      * the first frame or buffer of the epoch records its timestamp. Bounded, and preemptible.
+     *
+     * A newer request ends the wait too, but not before [keepsUntilNanos], so that a drag shows
+     * pictures (#1854). A precise seek that has not reached its target by then takes the next picture
+     * the decoder gives, wherever it is, and gives way after it.
      */
-    private suspend fun awaitLanding(session: OpenSession, epoch: Generation, target: Pts?, givesWay: () -> Boolean): Pts? {
+    private suspend fun awaitLanding(session: OpenSession, epoch: Generation, target: Pts?, keepsUntilNanos: Long = 0): Pts? {
         val startedAt = clock.nanos()
+        var lastWaitUntil = Long.MAX_VALUE
         // Counted from the last packet read or picture decoded: a slow link needs a long time for the
         // run-up of a far keyframe, and a seek that still receives data goes on (#1128).
         var deadline = startedAt + SEEK_DEADLINE.inWholeNanoseconds
@@ -16902,12 +17021,27 @@ internal class PlaybackCore(
             // No sound comes before the actor has replaced the decoder, which waits for this seek (#1139).
             if (session.videoStream == null && session.brokenSound.value != null) return answer(video, audio)
             if (preempted()) return answer(video, audio)
-            // A newer request ends this wait too. Sound without its picture is no landing then: the
-            // caller would wait on for the picture (#1854).
-            if (givesWay()) return if (video == null && session.pictureComes) null else answer(video, audio)
+            val now = clock.nanos()
+            if (now >= keepsUntilNanos && seekSuperseded()) {
+                val floorUs = itemFloorUs(session)
+                val onTheWay = keepsUntilNanos != 0L && session.pictureComes && session.discardBeforeUs.value > floorUs
+                when {
+                    // A picture is here, and only its late sound was still waited for (#1830).
+                    video != null -> return answer(video, audio)
+                    now >= lastWaitUntil -> return null
+                    onTheWay && lastWaitUntil == Long.MAX_VALUE -> {
+                        lastWaitUntil = now + SEEK_PICTURE_BUDGET.inWholeNanoseconds
+                        session.discardBeforeUs.value = floorUs
+                    }
+                    lastWaitUntil != Long.MAX_VALUE -> Unit
+                    // The sound alone is no landing for a paused player with a picture, which would
+                    // wait for the picture next.
+                    else -> return if (session.pictureComes) video else answer(video, audio)
+                }
+            }
             // Woken by the worker that records the landing; the poll stays only as the bound for
             // every condition above that has no ping of its own.
-            withTimeoutOrNull(SEEK_POLL) { session.landingArrived.receive() }
+            withTimeoutOrNull(WORKER_POLL) { session.landingArrived.receive() }
         }
         return answer(session.firstVideo.of(epoch), session.firstAudio.of(epoch))
     }
@@ -17330,6 +17464,7 @@ internal class PlaybackCore(
     private fun detachSession(forHandoff: Boolean = false, quietRecordingEnd: Boolean = false): OpenSession? {
         val detached = session ?: return null
         session = null
+        livePosition.value = null
         // Every path that retires a session comes through here: the next queue item, a video track
         // switch, a failure. None of them is an end the caller asked for, except a close. The
         // recording itself ends in the release: finishing its file waits for the demux worker's
@@ -17538,7 +17673,7 @@ internal class PlaybackCore(
             }
             // A raster job that could not be retired may have published, so it counts as published.
             var rasterPublished = true
-            release("subtitle raster") { rasterPublished = retireRasterJob(session) }
+            release("subtitle raster") { rasterPublished = retireRasterJob(session, drawn = true) }
             if (session.publishedCueKey != null || session.typeset?.published?.value == true || rasterPublished) {
                 release("subtitle overlay withdrawal") {
                     session.renderer.setOverlay(
@@ -17932,6 +18067,10 @@ internal class PlaybackCore(
                 lastTimeOfDayMillis = span?.last,
                 liveWindow = session?.let(::shownLiveWindow),
             )
+        }
+        // An interval shorter than the ordinary pace of the passes sets the pace while playing.
+        if (status == PlaybackStatus.Playing && config.progressInterval < WAKE_FLOOR) {
+            wakeIn(config.progressInterval - (now - lastProgressAtNanos).nanoseconds)
         }
         if (force || (now - lastStatsAtNanos).nanoseconds >= config.statsInterval) {
             val elapsed = (now - lastStatsAtNanos).nanoseconds
@@ -18399,18 +18538,6 @@ internal class PlaybackCore(
          */
         val SEEK_NATIVE_DEADLINE = 10.seconds
 
-        /** The longest a seek runs on while a newer one waits, after a seek that ended with no picture (#1854). */
-        val SEEK_LONGEST_TURN = 1.seconds
-
-        /** How often a running seek looks for a stop and for a newer seek. Its landing wakes it at once. */
-        val SEEK_POLL = 10.milliseconds
-
-        /** How long a precise seek that gives way waits for the next picture on its way (#1854). */
-        val NEWEST_PICTURE_WAIT = 100.milliseconds
-
-        /** With no new request for this long, the finger rests and the newest request is the last one. */
-        val FINGER_RESTS = 200.milliseconds
-
         /** How long an interrupted seek is given to actually return before the session fails. */
         val SEEK_INTERRUPT_GRACE = 2.seconds
 
@@ -18490,6 +18617,9 @@ internal class PlaybackCore(
          * long enough that an idle player is not a busy loop.
          */
         val WAKE_FLOOR: Duration = 50.milliseconds
+
+        /** How long a pause is quiet before the loop and the workers rest. */
+        val REST_AFTER: Duration = 2.seconds
 
         /** How long a still image or a piece of cover art stays on screen before it counts as finished. */
         val STILL_IMAGE_DURATION: Duration = 5.seconds
@@ -18657,8 +18787,17 @@ internal class PlaybackCore(
         /** How long teardown may take before close reports a compromised runtime. */
         val CLOSE_DEADLINE: Duration = 10.seconds
 
-        /** Wake soon enough that a frame due in the next period is not missed. */
-        val FRAME_WAKE: Duration = 5.milliseconds
+        /** The first of the waits that [growingWait] gives. */
+        val FILL_POLL_MIN: Duration = 1.milliseconds
+
+        /** How soon to look again for the first sound of a new audio track while the picture runs. */
+        val DEVICE_START_POLL: Duration = 5.milliseconds
+
+        /** How far past the last pass's position the clock may read before it is not believed: several late passes. */
+        const val LIVE_POSITION_REACH_US: Long = 1_000_000L
+
+        /** How long a seek goes on to its first picture while a newer one waits (#1854). */
+        val SEEK_PICTURE_BUDGET: Duration = 300.milliseconds
 
         val COALESCE_WINDOW: Duration = SeekTiming.COALESCE_WINDOW_US.microseconds
 

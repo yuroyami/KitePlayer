@@ -21,7 +21,8 @@ import kotlin.math.sin
  * a windowed one is the practical version of it. Every output frame is a weighted sum of [taps]
  * input frames around its position. The weights depend only on where the output falls BETWEEN two
  * input frames, so all of them are computed once at construction into a table of [phases] rows, and
- * the hot loop is a dot product with no trigonometry in it.
+ * the hot loop is a dot product with no trigonometry in it. Two ordinary rates meet in so few
+ * positions that the table has a row for each of them; see [exact].
  *
  * ### The one decision that matters
  *
@@ -38,9 +39,9 @@ import kotlin.math.sin
  * at every buffer instead is a discontinuity per buffer, which at 21 ms per buffer is a 47 Hz buzz
  * laid over the audio: the single most common way a hand-written resampler sounds broken.
  *
- * The read position is an integer frame index plus an exact fraction over the target rate, never a
+ * The read position is an integer frame index plus an exact fraction, never a
  * floating-point accumulator, so it cannot drift over a long session. The stream stays sample-locked
- * to the source for as long as it lasts. Both parts are 64-bit, because one step of a large
+ * to the source for as long as it lasts. The index is 64-bit, because one step of a large
  * downsampling ratio can be most of the range of an Int.
  *
  * A step can also pass every frame that is held. The frames it jumps over are then dropped as they
@@ -81,19 +82,37 @@ internal class SincResampler(
         if (sourceRate <= targetRate) TAPS else minOf((TAPS.toLong() * sourceRate / targetRate + 1) / 2 * 2, MAX_TAPS.toLong()).toInt()
 
     /**
-     * Rows of the table between two input frames. A kernel [taps] wide changes that much less from
-     * one input frame to the next, so fewer rows are as exact, and the table stays the same size.
+     * How many positions between two input frames an output can fall at: the target rate over the
+     * largest whole number that divides both rates. 160 from 44.1 to 48 kHz, 147 the other way, and
+     * one from 96 to 48. The read position counts in these, so its fraction names the row of an
+     * [exact] table with no division.
      */
-    private val phases: Int = maxOf(PHASES * TAPS / taps, MIN_PHASES)
+    private val positions: Int = targetRate / greatestCommonDivisor(sourceRate, targetRate)
+
+    /** Rows enough to interpolate between: fewer for a longer kernel, which changes less from one input frame to the next. */
+    private val interpolatedPhases: Int = maxOf(PHASES * TAPS / taps, MIN_PHASES)
+
+    /**
+     * True when the table has one row for each position that occurs, so no weight is interpolated and
+     * none is rounded to a neighbour. Only a pair of rates with little in common, such as 47,999 and
+     * 48,000 Hz, meets in more positions than a table is worth (#1510).
+     */
+    private val exact: Boolean = positions <= EXACT_TABLE_FACTOR * interpolatedPhases
+
+    /** Rows of the table between two input frames. */
+    private val phases: Int = if (exact) positions else interpolatedPhases
 
     private val half = taps / 2
 
     /**
-     * [phases] + 1 rows of [taps] weights, one row per position between two input frames, and a
-     * last one that is the first moved one tap later, so the row after any row exists to
-     * interpolate towards.
+     * [phases] rows of [taps] weights, one row per position between two input frames. When rows are
+     * interpolated there is a last one more, the first moved one tap later, so the row after any row
+     * exists to interpolate towards.
      */
-    private val kernel: FloatArray = buildKernel()
+    private val kernel: Array<FloatArray> = buildKernel()
+
+    /** The weights between two rows, for the frame under construction. Unused when [exact]. */
+    private val between = FloatArray(if (exact) 0 else taps)
 
     /**
      * Input frames not yet dropped: the taps a future output still needs, plus everything that has
@@ -109,18 +128,15 @@ internal class SincResampler(
      */
     private var readIndex: Long = half.toLong()
 
-    /** Fractional part of that position, over [targetRate]. Always in `0 until targetRate`. */
-    private var remainder: Long = 0
+    /** Fractional part of that position, over [positions]. Always in `0 until positions`. */
+    private var remainder: Int = 0
 
     /** Input frames still to drop as they arrive: the part of a step that went past [pending]. */
     private var skip: Long = 0
 
-    /** One output's step through the input: [step] whole frames and [stepRemainder] over [targetRate]. */
+    /** One output's step through the input: [step] whole frames and [stepRemainder] over [positions]. */
     private val step: Long = sourceRate.toLong() / targetRate
-    private val stepRemainder: Long = sourceRate.toLong() % targetRate
-
-    /** One output frame under construction, so the tap loop walks memory in interleaved order. */
-    private val accumulator = FloatArray(channels)
+    private val stepRemainder: Int = (sourceRate.toLong() % targetRate * positions / targetRate).toInt()
 
     /**
      * Converts [frames] sample frames of interleaved [input] into interleaved [output].
@@ -186,37 +202,43 @@ internal class SincResampler(
         var produced = 0
         val last = pendingFrames - 1L - half
         while (readIndex <= last) {
-            // Between the two rows around the exact position, not the one below it: snapped to a
-            // row, the timing error of up to 1/phases of a frame changed from frame to frame, which
-            // is phase noise that grows with frequency, 62 dB under a 10 kHz tone where the filter
-            // allows 94 (#661). libswresample interpolates the same way by default.
-            val scaled = remainder * phases
-            val phase = (scaled / targetRate).toInt().coerceIn(0, phases - 1)
-            val between = (scaled - phase.toLong() * targetRate).toFloat() / targetRate
-            val row = phase * taps
-            val next = row + taps
-            for (channel in 0 until channels) accumulator[channel] = 0f
-            var at = (readIndex - half + 1).toInt() * channels
-            for (tap in 0 until taps) {
-                val below = kernel[row + tap]
-                val weight = below + (kernel[next + tap] - below) * between
-                for (channel in 0 until channels) accumulator[channel] += weight * pending[at + channel]
-                at += channels
-            }
+            val weights = if (exact) kernel[remainder] else weightsBetweenRows()
+            val from = (readIndex - half + 1).toInt() * channels
             val outBase = produced * channels
-            for (channel in 0 until channels) output[outBase + channel] = accumulator[channel]
+            for (channel in 0 until channels) {
+                output[outBase + channel] = weightedSum(weights, 0, pending, from + channel, channels, taps)
+            }
             produced++
 
             // Integers only: this is the step that would drift if the position were a double. The
             // whole frames and the fraction are added separately, so neither sum can overflow.
             readIndex += step
-            remainder += stepRemainder
-            if (remainder >= targetRate) {
-                remainder -= targetRate
+            // Counted down from the top, because the sum of the two can pass the range of an Int.
+            if (remainder >= positions - stepRemainder) {
+                remainder -= positions - stepRemainder
                 readIndex++
+            } else {
+                remainder += stepRemainder
             }
         }
         return produced
+    }
+
+    /**
+     * The weights at the position [remainder] names, between the two rows around it and not those of
+     * the one below: snapped to a row, the timing error of up to 1/phases of a frame changed from
+     * frame to frame, which is phase noise that grows with frequency, 62 dB under a 10 kHz tone where
+     * the filter allows 94 (#661). libswresample interpolates the same way by default.
+     */
+    private fun weightsBetweenRows(): FloatArray {
+        val scaled = remainder.toLong() * phases
+        val phase = (scaled / positions).toInt().coerceIn(0, phases - 1)
+        val fraction = (scaled - phase.toLong() * positions).toFloat() / positions
+        val below = kernel[phase]
+        val above = kernel[phase + 1]
+        val weights = between
+        for (tap in weights.indices) weights[tap] = below[tap] + (above[tap] - below[tap]) * fraction
+        return weights
     }
 
     /**
@@ -275,28 +297,26 @@ internal class SincResampler(
      * row, which is heard as a whine at the beat frequency between the two rates: a resampler can
      * be perfectly aliasing-free and still sound wrong for exactly this reason.
      */
-    private fun buildKernel(): FloatArray {
+    private fun buildKernel(): Array<FloatArray> {
         // The lower of the two Nyquists, with a little transition room. Going down, this is what
         // removes the content that would otherwise fold back into the audible band.
         val cutoff = min(1.0, targetRate.toDouble() / sourceRate) * ROLLOFF
-        val table = FloatArray((phases + 1) * taps)
-        for (phase in 0..phases) {
+        return Array(if (exact) phases else phases + 1) { phase ->
             val fraction = phase.toDouble() / phases
-            val row = phase * taps
             var sum = 0.0
-            for (tap in 0 until taps) {
+            val row = FloatArray(taps) { tap ->
                 // Distance from this tap to the output position, in input frames.
                 val distance = (tap - half + 1).toDouble() - fraction
                 val value = cutoff * sinc(cutoff * distance) * window(distance)
-                table[row + tap] = value.toFloat()
                 sum += value
+                value.toFloat()
             }
             if (abs(sum) > 1e-9) {
                 val scale = (1.0 / sum).toFloat()
-                for (tap in 0 until taps) table[row + tap] *= scale
+                for (tap in row.indices) row[tap] *= scale
             }
+            row
         }
-        return table
     }
 
     private fun sinc(x: Double): Double {
@@ -332,7 +352,7 @@ internal class SincResampler(
         /** The most taps a large step down takes, which covers a ratio of 16. */
         const val MAX_TAPS: Int = 1024
 
-        /** The fewest rows a table has. */
+        /** The fewest rows a table has when its rows are interpolated. */
         const val MIN_PHASES: Int = 32
 
         /** The Kaiser window's shape: 7 trades transition width and stopband depth best at [TAPS]. */
@@ -355,13 +375,28 @@ internal class SincResampler(
         }
 
         /**
-         * Positions between two input frames that get their own row of weights, for a kernel of [TAPS].
+         * Positions between two input frames that get their own row of weights, for a kernel of [TAPS],
+         * when the two rates meet in too many positions for each to have one.
          *
          * An output between two rows takes the weights interpolated between them. Snapped to the
          * row below, the error of up to one part in [PHASES] of a frame was phase noise of -62 dB
          * at 10 kHz, far above what the filter itself leaves (#661).
          */
         const val PHASES: Int = 512
+
+        /** How many times the rows of an interpolated table an exact one may have. 640 rows take 11.025 to 48 kHz. */
+        const val EXACT_TABLE_FACTOR: Int = 2
+
+        private fun greatestCommonDivisor(first: Int, second: Int): Int {
+            var a = first
+            var b = second
+            while (b != 0) {
+                val rest = a % b
+                a = b
+                b = rest
+            }
+            return a
+        }
 
         /**
          * Where the passband ends, as a fraction of the Nyquist it is protecting.

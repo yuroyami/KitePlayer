@@ -53,6 +53,9 @@ class ProtectedHlsTest {
         /** Changes a file each time it is asked for, by name, with how often that was before. */
         var edit: (String, Int, ByteArray) -> ByteArray = { _, _, bytes -> bytes }
 
+        /** Waits before the file of that name is answered. */
+        var hold: suspend (String) -> Unit = {}
+
         fun text(name: String, text: String) {
             files[name] = text.encodeToByteArray()
         }
@@ -88,7 +91,7 @@ class ProtectedHlsTest {
                 this.position = position.toInt()
             }
 
-            override suspend fun openRelated(uri: String): MediaIo? = open(uri)
+            override suspend fun openRelated(uri: String): MediaIo? = open(uri).also { hold(uri.removePrefix(BASE)) }
             override fun close() = Unit
         }
 
@@ -444,6 +447,58 @@ class ProtectedHlsTest {
         }
     }
 
+    /**
+     * What a stream asks for ahead of FFmpeg, at its open and at a seek (#1850, #1862), stops at the
+     * protected part too. A seek to 9 seconds reads on past 10 in a stream that goes on.
+     */
+    @Test
+    fun nothingBehindAProtectedPartIsAskedForAhead() = runBlocking {
+        val demux = DemuxPolicy(maxVideoHeight = 180)
+        for (name in listOf("ladder-0.m3u8", "ladder.m3u8", "tiers.m3u8")) for (drm in listOf(null, keys(high))) {
+            val server = Server()
+            val lists = if (name == "tiers.m3u8") 0..3 else 0..2
+            for (n in lists) server.before("${name.substringBefore('.').substringBefore('-')}-$n.m3u8", 5, systems(low))
+            var sought = 0
+            decodeItem(server.item(name, drm, demux)) { source, at ->
+                val to = listOf(9_000_000L, 3_000_000L, 9_500_000L, 11_000_000L).getOrNull(sought)
+                if (to != null && at >= 0) {
+                    sought++
+                    try {
+                        source.seekToKeyframe(io.github.yuroyami.kiteplayer.Pts(to))
+                    } catch (refused: UnsupportedOperationException) {
+                        assertEquals(11_000_000L, to, "only the seek past the clear part is refused: $refused")
+                    }
+                    delay(50)
+                }
+            }
+            assertEquals(4, sought, name)
+            val media = server.asked.filter { it.endsWith(".m4s") }
+            assertTrue(media.any { it.endsWith("-4.m4s") }, "$name never reached the last clear segment: $media")
+            assertEquals(emptyList(), media.filter { it.substringAfterLast('-').substringBefore('.').toInt() >= 5 }, "$name with ${drm != null}")
+        }
+    }
+
+    /** Playlists, initializations and segments asked for ahead open with the keys, and each header is asked for once. */
+    @Test
+    fun whatIsAskedForAheadOpensWithTheKeys() = runBlocking {
+        val demux = DemuxPolicy(maxVideoHeight = 180)
+        suspend fun sought(server: Server, drm: DrmConfig?): DecodedItem {
+            val places = mutableListOf(8_000_000L, 2_000_000L, 9_000_000L)
+            return decodeItem(server.item("tiers.m3u8", drm, demux)) { source, _ ->
+                places.removeFirstOrNull()?.let { source.seekToKeyframe(io.github.yuroyami.kiteplayer.Pts(it)) }
+            }
+        }
+        val clear = sought(Server(), null)
+        assertTrue(clear.pictures.isNotEmpty() && clear.sound.isNotEmpty())
+        for (scheme in listOf(CencScheme.cenc, CencScheme.cbcs)) {
+            val server = Server()
+            for (n in 0..2) server.protect("tiers-$n", scheme, mapOf("vide" to low), systems(low))
+            server.protect("tiers-3", scheme, mapOf("soun" to sound), systems(sound))
+            assertEquals(clear, sought(server, keys(low, sound)), "$scheme")
+            for (header in listOf("tiers-0-init.mp4", "tiers-3-init.mp4")) assertEquals(1, server.asked.count { it == header }, "$scheme: $header")
+        }
+    }
+
     /** A clear stream is asked for nothing more than before, and for nothing twice. */
     @Test
     fun aClearStreamIsReadAsBefore() = runBlocking {
@@ -451,6 +506,15 @@ class ProtectedHlsTest {
         decodeItem(server.item("ladder.m3u8", null, lowest))
         assertEquals(1, server.asked.count { it == "ladder-0.m3u8" })
         assertEquals(emptyList(), server.asked.filter { it.startsWith("ladder-1") || it.startsWith("ladder-2") })
+    }
+
+    /** The playlists of the picture and of its sound are asked for beside each other (#1850). */
+    @Test
+    fun theSoundOfAnOpenDoesNotWaitForThePicture() = runBlocking {
+        val server = Server()
+        server.hold = { name -> if (name == "tiers-0.m3u8") withTimeout(5.seconds) { while ("tiers-3.m3u8" !in server.asked) delay(2) } }
+        openSource(server.item("tiers.m3u8", null, DemuxPolicy(maxVideoHeight = 180))).close()
+        for (list in listOf("tiers.m3u8", "tiers-0.m3u8", "tiers-3.m3u8")) assertEquals(1, server.asked.count { it == list }, list)
     }
 
     /** A live stream whose list reaches a protected segment plays up to it and ends there. */

@@ -16,6 +16,7 @@ import io.github.yuroyami.kiteplayer.spi.PlayerThumbnails
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.microseconds
 
 /**
@@ -73,12 +74,14 @@ internal class FilmThumbnails(private val item: MediaItem, stream: StreamInfo) :
     private suspend fun picture(atUs: Long): StreamThumbnail? {
         val known = made.firstOrNull { atUs >= it.startUs && atUs < it.untilUs } ?: run {
             val film = film ?: open().also { film = it }
-            val keyframe = film.pictures.keyframeAt(atUs) ?: return null
+            // A microsecond apart is the same place: the time of a packet and of its picture round apart.
+            val keyframe = film.pictures.keyframeAt(atUs) { at -> made.firstOrNull { abs(it.startUs - at) <= 1 }?.startUs }
+                ?: return null
             val startUs = keyframe.startUs ?: atUs
             made.firstOrNull { it.startUs == startUs }?.also {
-                keyframe.picture.close()
+                keyframe.picture?.close()
                 it.untilUs = maxOf(it.untilUs, atUs + 1)
-            } ?: Made(startUs, maxOf(startUs, atUs) + 1, film.writer.write(keyframe.picture, film.shown))
+            } ?: Made(startUs, maxOf(startUs, atUs) + 1, film.writer.write(checkNotNull(keyframe.picture), film.shown))
         }
         made.remove(known)
         made += known

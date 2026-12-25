@@ -19,7 +19,7 @@ class SoundSlicesTest {
         val samples = seconds * rate
         for (n in 0 until samples) {
             val level = if (n < samples / 2) 0.1f else 0.5f
-            slices.add(n * 1_000_000L / rate, if (n % 2 == 0) level else -level)
+            slices.add(0L, n.toLong(), rate, floatArrayOf(if (n % 2 == 0) level else -level), channels = 1, count = 1)
         }
         return slices.waveform(seconds * 1_000_000L)
     }
@@ -36,6 +36,26 @@ class SoundSlicesTest {
                 assertTrue(abs(waveform.peaks[bucket] - level) < 0.001f, "bucket $bucket of $buckets peaks at ${waveform.peaks[bucket]}")
                 assertTrue(abs(waveform.rms[bucket] - level) < 0.001f, "bucket $bucket of $buckets has rms ${waveform.rms[bucket]}")
             }
+        }
+    }
+
+    /** A buffer taken whole gives each sample the slice it has alone (#1875). */
+    @Test
+    fun aBufferOfAnySizeFallsIntoTheSameSlices() {
+        for (rate in listOf(8_000, 44_100, 48_000)) {
+            val sound = FloatArray(rate * 3 * 2) { ((it * 7919L) % 2_001 - 1_000) / 1_000f }
+            fun drawnIn(size: Int): Waveform {
+                val slices = SoundSlices(50)
+                var first = 0
+                while (first < sound.size / 2) {
+                    val count = minOf(size, sound.size / 2 - first)
+                    slices.add(1_234_567L, first.toLong(), rate, sound.copyOfRange(first * 2, (first + count) * 2), channels = 2, count = count)
+                    first += count
+                }
+                return slices.waveform(4_234_567L)
+            }
+            val alone = drawnIn(1)
+            for (size in listOf(3, 1_024, 7_777)) assertEquals(alone, drawnIn(size), "$size frames at $rate Hz")
         }
     }
 

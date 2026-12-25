@@ -97,6 +97,16 @@ class LatePictureTest {
         harness.close()
     }
 
+    /** The whole file is read, and its picture decoded, before the first sound comes out of the decoder. */
+    @Test
+    fun itOpensAtItsSoundThoughTheDecoderIsLate() = runTest {
+        val harness = CoreHarness(this, script = late(), faults = FaultPlan().also { it.audioDecodeHiccup = 200.milliseconds })
+        val player = KitePlayer(harness.core)
+        harness.openWithRenderer()
+        assertEquals(Duration.ZERO, player.position())
+        harness.close()
+    }
+
     /** The first picture of a usual film stands a little after its sound, and a seek there still answers it. */
     @Test
     fun aPictureAMomentAfterTheTargetIsStillTheLanding() = runTest {

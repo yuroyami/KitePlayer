@@ -6,9 +6,11 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.network.dash.DashDoor
 import io.github.yuroyami.kiteplayer.spi.ProtectedPart
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.time.Instant
@@ -220,6 +222,42 @@ class ProtectedDashTest {
             assertEquals(emptyList(), server.asked.filter { it.startsWith("b") }, "the protected Period was asked for")
         }
         assertTrue(decodeItem(film(protected = true).item(keys(low, sound))).pictures.size > clear.pictures.size)
+    }
+
+    /** Decodes [item] with a seek to each of [places] seconds in turn. */
+    private suspend fun sought(item: MediaItem, vararg places: Int): DecodedItem {
+        val left = places.toMutableList()
+        return decodeItem(item) { source, _ ->
+            left.removeFirstOrNull()?.let {
+                source.seekToKeyframe(Pts(it * 1_000_000L))
+                delay(50)
+            }
+        }
+    }
+
+    /** What a seek asks for ahead of FFmpeg (#1862) opens with the keys, and each header is asked for once (#1861). */
+    @Test
+    fun aSeekReadsAheadWithTheKeys() = runBlocking {
+        val clear = sought(film(null, null, null).item(null, DemuxPolicy(maxVideoHeight = 180)), 8, 2, 9)
+        assertTrue(clear.pictures.isNotEmpty() && clear.sound.isNotEmpty())
+        for (scheme in listOf(CencScheme.cenc, CencScheme.cbcs)) {
+            val server = film(low, high, sound, scheme)
+            assertEquals(clear, sought(server.item(keys(low, high, sound), DemuxPolicy(maxVideoHeight = 180)), 8, 2, 9), "$scheme")
+            for (header in listOf("p0-init.mp4", "s-init.mp4")) assertEquals(1, server.asked.count { it == header }, "$scheme: $header")
+        }
+    }
+
+    /** A seek to the last clear second reads on for a moment, and the protected Period after it stays unread. */
+    @Test
+    fun aSeekBeforeAProtectedPeriodAsksForNothingOfIt() = runBlocking {
+        val clear = listOf(Tier(0, "a", null), Tier(3, "as", null))
+        val rest = listOf(Tier(0, "b", low), Tier(3, "bs", sound))
+        val server = Server { mpd(20, period("a", 10, clear.take(1), clear.drop(1)) + period("b", 10, rest.take(1), rest.drop(1))) }
+            .with(*(clear + rest).toTypedArray())
+        val past = runCatching { sought(server.item(null), 9, 3, 9, 11) }.exceptionOrNull()
+        assertTrue(past == null || past is UnsupportedOperationException, "$past")
+        assertTrue("a-4.m4s" in server.asked, "the last clear segment was never read")
+        assertEquals(emptyList(), server.asked.filter { it.startsWith("b") })
     }
 
     /** A live manifest that is read again keeps the keys, and offers the same representations. */

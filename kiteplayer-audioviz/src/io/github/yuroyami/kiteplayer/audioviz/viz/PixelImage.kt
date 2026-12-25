@@ -16,10 +16,15 @@ import io.github.yuroyami.kitecanvas.pixels.compose.LiveImage
 internal class PixelImage(val width: Int, val height: Int) {
     val pixels: IntArray = IntArray(width * height)
     private val buffer = PixelBuffer.ofInts(pixels, width, height, AlphaKind.Opaque)
-    private val live = LiveImage(width, height, opaque = true)
+    private val live = LiveImage(opaque = true)
 
     /** The picture with the last upload. Read it in each draw: the read installs that upload. */
-    val image: ImageBitmap get() = live.bitmap
+    val image: ImageBitmap get() = checkNotNull(live.withFrame { image, _ -> image })
+
+    init {
+        // A live image has no picture before its first write.
+        upload()
+    }
 
     fun upload() {
         live.write(buffer)

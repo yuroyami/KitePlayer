@@ -14,6 +14,7 @@ import io.github.yuroyami.kiteplayer.PictureCrop
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
@@ -106,14 +107,20 @@ public object Thumbnails {
             val pictures = ShownPictures(source, stream)
             try {
                 var last: Thumbnail? = null
+                var lastKeyframeUs: Long? = null
                 // Rising, so one decoder decodes on from place to place (#1202).
                 for (slot in mine.sortedBy { positions[it] }) taken[slot] = run take@{
                     val position = positions[slot]
                     ensureActive()
                     if (!exact) {
-                        val keyframe = pictures.keyframeAt(position.inWholeMicroseconds - place.atUs)
+                        // Two places near each other often have one keyframe, which is taken once (#1871).
+                        val keyframe = pictures.keyframeAt(position.inWholeMicroseconds - place.atUs) { at ->
+                            lastKeyframeUs?.takeIf { abs(it - at) <= 1 }
+                        }
                             ?: throw IllegalArgumentException("the video stream has no picture to take a thumbnail from")
-                        val image = writer.write(keyframe.picture, shown)
+                        val picture = keyframe.picture ?: return@take checkNotNull(last)
+                        lastKeyframeUs = keyframe.startUs
+                        val image = writer.write(picture, shown)
                         val at = keyframe.startUs?.let { (it + place.atUs).microseconds } ?: position
                         return@take Thumbnail(at, image.width, image.height, image.bytes, format)
                     }
@@ -150,8 +157,11 @@ internal fun StreamInfo.shownAs(maxWidth: Int): ShownAs = ShownAs(
     maxWidth = maxWidth,
 )
 
-/** A keyframe, which the caller closes, and where it is shown in the film, when it says. */
-internal class Keyframe(val picture: Frame, val startUs: Long?)
+/**
+ * A keyframe, which the caller closes, and where it is shown in the film, when it says. No [picture]
+ * means one that the caller has already, at [startUs].
+ */
+internal class Keyframe(val picture: Frame?, val startUs: Long?)
 
 /**
  * The pictures of [stream] that are on screen at places of its film, through one decoder (#1202).
@@ -204,29 +214,39 @@ internal class ShownPictures(private val source: MediaSource, private val stream
     /**
      * The keyframe at or before [micros] (#1274), or the first one for a place before it. Null when
      * the stream has none.
+     *
+     * [had] answers the start of a picture the caller has already for the place a keyframe is at, or
+     * null. Such a keyframe is not decoded: a 4K one takes about 40 ms, and a finger on the seek bar
+     * asks for the same one at each step (#1871).
      */
-    suspend fun keyframeAt(micros: Long): Keyframe? {
+    suspend fun keyframeAt(micros: Long, had: (Long) -> Long? = { null }): Keyframe? {
         // A container with no index can land past the place it was asked for.
         for (back in longArrayOf(0L, 2_000_000L, 20_000_000L, Long.MAX_VALUE)) {
             val from = if (back >= micros) 0L else micros - back
             moveTo(from)
-            val frame = keyframeAhead() ?: run {
+            var known: Long? = null
+            val frame = keyframeAhead { start -> had(start)?.also { known = it } != null }
+            known?.let { if (from == 0L || it <= micros) return Keyframe(null, it) else continue }
+            val picture = frame ?: run {
                 // One packet was not a whole picture, so the decoder gets what follows too.
                 moveTo(from)
                 decode()
             }
-            if (frame != null) {
-                val at = startOf(frame)
-                if (from == 0L || at == null || at <= micros) return Keyframe(frame, at)
-                frame.close()
+            if (picture != null) {
+                val at = startOf(picture)
+                if (from == 0L || at == null || at <= micros) return Keyframe(picture, at)
+                picture.close()
             }
             if (from == 0L) break
         }
         return null
     }
 
-    /** The next keyframe, decoded alone, or null when it does not decode alone or there is none. */
-    private suspend fun keyframeAhead(): Frame? {
+    /**
+     * The next keyframe, decoded alone, or null when it does not decode alone, there is none, or
+     * [skip] says so of its place.
+     */
+    private suspend fun keyframeAhead(skip: (Long) -> Boolean): Frame? {
         // The two fields of an interlaced picture can be two packets.
         val order = stream.video?.fieldOrder
         if (order == FieldOrder.TopFirst || order == FieldOrder.BottomFirst) return null
@@ -234,7 +254,11 @@ internal class ShownPictures(private val source: MediaSource, private val stream
         while (true) {
             currentCoroutineContext().ensureActive()
             val packet = reader.read() ?: return null
-            packet.use { if (it.isKeyframe && decoder.send(it)) return drained() }
+            packet.use {
+                if (!it.isKeyframe) return@use
+                if (it.ptsMicros?.let { at -> skip(at - source.startTimeMicros) } == true) return null
+                if (decoder.send(it)) return drained()
+            }
         }
     }
 

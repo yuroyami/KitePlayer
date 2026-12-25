@@ -2,14 +2,14 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
-import io.github.yuroyami.kiteplayer.spi.ChromaLocation
-import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.toneMapPeakNits
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
 import io.github.yuroyami.kiteffmpeg.withPlanes
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.get
 
 /**
@@ -38,8 +38,8 @@ import kotlinx.cinterop.get
  * Chroma upsampling here is nearest neighbour, which is tier 0's deliberate limit. The Metal renderer
  * samples chroma bilinearly, offset by the declared siting, so a comparison of the two pictures needs
  * a tolerance at every chroma edge. Bilinear chroma is a tier 1 improvement here, and it is the point
- * at which the declared chroma location starts to change the picture; see `chromaSampleShift` for why
- * nearest neighbour does not care.
+ * at which the declared chroma location starts to change the picture; see [YuvRow] for why nearest
+ * neighbour does not care.
  */
 public object SoftwareConverter {
 
@@ -126,9 +126,8 @@ public object SoftwareConverter {
     ) {
         val width = size.width
         val height = size.height
-        val coefficients = PackedCoefficients.of(colorSpace)
-        val chromaShift = chromaSampleShift(colorSpace.chromaLocation, subsampleX)
-        val lastChromaColumn = chromaColumns(width, subsampleX) - 1
+        val tables = YuvTables.of(colorSpace, forLaw = toneMap != null)
+        val cut = WordCut(layout.dropBits, tables)
 
         readableFrame().withPlanes { planes, strides, _ ->
             require(planes.size >= 3) { "a planar YUV frame needs three planes, got ${planes.size}" }
@@ -138,33 +137,21 @@ public object SoftwareConverter {
             val yStride = strides[0]
             val uStride = strides[1]
             val vStride = strides[2]
-            val step = layout.bytesPerSample
 
             // Rows are independent, so the slices write disjoint parts of out, and the lease keeps
             // the planes alive until the last slice returns (#247).
             parallelRowSlices(width, height) { startRow, endRow ->
-                for (row in startRow until endRow) {
-                    val chromaRow = row shr subsampleY
-                    val yRow = row * yStride
-                    val uRow = chromaRow * uStride
-                    val vRow = chromaRow * vStride
-                    var outIndex = row * width * 4
-
-                    for (column in 0 until width) {
-                        val chromaColumn = ((column + chromaShift) shr subsampleX).coerceIn(0, lastChromaColumn)
-                        if (toneMap != null) {
-                            outIndex = writeToneMapped(
-                                out, outIndex, coefficients, toneMap,
-                                readDeep(y, yRow + column * step, layout),
-                                readDeep(u, uRow + chromaColumn * step, layout),
-                                readDeep(v, vRow + chromaColumn * step, layout),
-                            )
-                            continue
+                tables.withRow(width, subsampleX) { pixels ->
+                    for (row in startRow until endRow) {
+                        // The last row of chroma still holds for an odd row of a subsampled picture.
+                        if (row == startRow || subsampleY == 0 || row and 1 == 0) {
+                            val uRow = (row shr subsampleY) * uStride
+                            val vRow = (row shr subsampleY) * vStride
+                            if (layout == SampleLayout.Eight) pixels.chroma({ u[uRow + it].toInt() }, { v[vRow + it].toInt() })
+                            else pixels.chroma({ wordAt(u, uRow + it * 2, cut) }, { wordAt(v, vRow + it * 2, cut) })
                         }
-                        val luma = readComponent(y, yRow + column * step, layout)
-                        val chromaB = readComponent(u, uRow + chromaColumn * step, layout)
-                        val chromaR = readComponent(v, vRow + chromaColumn * step, layout)
-                        outIndex = writeRgba(out, outIndex, coefficients, luma, chromaB, chromaR)
+                        luma(pixels, y, row * yStride, layout, cut)
+                        pixels.write(out, row * width * 4, toneMap)
                     }
                 }
             }
@@ -174,11 +161,8 @@ public object SoftwareConverter {
     private fun KiteFFmpegVideoFrame.convertNv12(out: ByteArray, layout: SampleLayout, toneMap: DisplayLaw? = null) {
         val width = size.width
         val height = size.height
-        val coefficients = PackedCoefficients.of(colorSpace)
-        // The same rule as the planar path, from the same function. NV12 and P010 are 4:2:0, so the
-        // horizontal subsampling that rule is asked about is 1.
-        val chromaShift = chromaSampleShift(colorSpace.chromaLocation, subsampleX = 1)
-        val lastChromaColumn = chromaColumns(width, subsampleX = 1) - 1
+        val tables = YuvTables.of(colorSpace, forLaw = toneMap != null)
+        val cut = WordCut(layout.dropBits, tables)
 
         readableFrame().withPlanes { planes, strides, _ ->
             require(planes.size >= 2) { "an NV12 frame needs two planes, got ${planes.size}" }
@@ -186,30 +170,20 @@ public object SoftwareConverter {
             val uv = planes[1]
             val yStride = strides[0]
             val uvStride = strides[1]
-            val step = layout.bytesPerSample
 
             parallelRowSlices(width, height) { startRow, endRow ->
-                for (row in startRow until endRow) {
-                    val yRow = row * yStride
-                    val uvRow = (row shr 1) * uvStride
-                    var outIndex = row * width * 4
-
-                    for (column in 0 until width) {
-                        val chromaColumn = ((column + chromaShift) shr 1).coerceIn(0, lastChromaColumn)
-                        if (toneMap != null) {
-                            outIndex = writeToneMapped(
-                                out, outIndex, coefficients, toneMap,
-                                readDeep(y, yRow + column * step, layout),
-                                readDeep(uv, uvRow + chromaColumn * 2 * step, layout),
-                                readDeep(uv, uvRow + (chromaColumn * 2 + 1) * step, layout),
-                            )
-                            continue
+                tables.withRow(width, subsampleX = 1) { pixels ->
+                    for (row in startRow until endRow) {
+                        if (row == startRow || row and 1 == 0) {
+                            val uvRow = (row shr 1) * uvStride
+                            if (layout == SampleLayout.Eight) {
+                                pixels.chroma({ uv[uvRow + it * 2].toInt() }, { uv[uvRow + it * 2 + 1].toInt() })
+                            } else {
+                                pixels.chroma({ wordAt(uv, uvRow + it * 4, cut) }, { wordAt(uv, uvRow + it * 4 + 2, cut) })
+                            }
                         }
-                        val luma = readComponent(y, yRow + column * step, layout)
-                        // Chroma is interleaved in this format: U then V, per chroma sample.
-                        val chromaB = readComponent(uv, uvRow + chromaColumn * 2 * step, layout)
-                        val chromaR = readComponent(uv, uvRow + (chromaColumn * 2 + 1) * step, layout)
-                        outIndex = writeRgba(out, outIndex, coefficients, luma, chromaB, chromaR)
+                        luma(pixels, y, row * yStride, layout, cut)
+                        pixels.write(out, row * width * 4, toneMap)
                     }
                 }
             }
@@ -254,148 +228,23 @@ public object SoftwareConverter {
      * clamps to white almost everywhere; a low aligned word read as high aligned comes out sixteen
      * times too small and the picture goes black.
      */
-    private enum class SampleLayout(val bytesPerSample: Int, val dropBits: Int) {
+    private enum class SampleLayout(val dropBits: Int) {
         /** One byte per component, nothing to shift. */
-        Eight(1, 0),
+        Eight(0),
 
         /** Ten bits in the low ten of a 16-bit word: keep the top eight of the ten, drop two. */
-        TenLowAligned(2, 2),
+        TenLowAligned(2),
 
         /** Ten bits in the high ten of a 16-bit word: the high byte already is the top eight. */
-        TenHighAligned(2, 8),
+        TenHighAligned(8),
     }
 
-    /**
-     * Reads one component, scaled to the 0 to 255 range whatever the source depth.
-     *
-     * Scaling ten bits to eight keeps the most significant eight of the ten and drops the rest, which
-     * is what [SampleLayout.dropBits] says for each shape. Keeping the low eight instead throws away
-     * each sample's magnitude and produces an image that is dark and noisy, which looks like a decode
-     * failure rather than a conversion bug.
-     */
-    private fun readComponent(
-        plane: kotlinx.cinterop.CPointer<kotlinx.cinterop.UByteVar>,
-        offset: Int,
-        layout: SampleLayout,
-    ): Int = if (layout.bytesPerSample == 1) {
-        plane[offset].toInt()
-    } else {
-        val low = plane[offset].toInt()
-        val high = plane[offset + 1].toInt()
-        ((high shl 8) or low) shr layout.dropBits
+    @Suppress("NOTHING_TO_INLINE")
+    private inline fun wordAt(plane: CPointer<UByteVar>, at: Int, cut: WordCut): Int =
+        cut.of(plane[at].toInt(), plane[at + 1].toInt())
+
+    /** One row of luma from [at] on. */
+    private fun luma(row: YuvRow, plane: CPointer<UByteVar>, at: Int, layout: SampleLayout, cut: WordCut) {
+        if (layout == SampleLayout.Eight) row.luma { plane[at + it].toInt() } else row.luma { wordAt(plane, at + it * 2, cut) }
     }
-
-    /** [readComponent] on the 8-bit scale, with the bits it drops kept as a fraction (#731). */
-    private fun readDeep(
-        plane: kotlinx.cinterop.CPointer<kotlinx.cinterop.UByteVar>,
-        offset: Int,
-        layout: SampleLayout,
-    ): Double = if (layout.bytesPerSample == 1) {
-        plane[offset].toInt().toDouble()
-    } else {
-        ((plane[offset + 1].toInt() shl 8) or plane[offset].toInt()) / (1 shl layout.dropBits).toDouble()
-    }
-
-    /** [writeRgba] for an HDR source, with no step cut to a byte before [toneMap] runs. */
-    private fun writeToneMapped(
-        out: ByteArray,
-        index: Int,
-        c: PackedCoefficients,
-        toneMap: DisplayLaw,
-        luma: Double,
-        chromaB: Double,
-        chromaR: Double,
-    ): Int {
-        val y = (luma - c.lumaOffset) * c.lumaScale
-        val cb = (chromaB - c.chromaZero) * c.chromaScale
-        val cr = (chromaR - c.chromaZero) * c.chromaScale
-        return toneMap.mapElectrical(
-            c.rY * y + c.rCb * cb + c.rCr * cr,
-            c.gY * y + c.gCb * cb + c.gCr * cr,
-            c.bY * y + c.bCb * cb + c.bCr * cr,
-            out,
-            index,
-        )
-    }
-
-    private fun writeRgba(
-        out: ByteArray,
-        index: Int,
-        c: PackedCoefficients,
-        luma: Int,
-        chromaB: Int,
-        chromaR: Int,
-    ): Int {
-        val y = (luma - c.lumaOffset) * c.lumaScale
-        // Chroma has its own scale, and forgetting it is a mistake worth naming. Studio-range luma
-        // spans 16 to 235, which is 219 levels, but studio-range chroma spans 16 to 240, which is
-        // 224. Scaling both by the luma factor leaves every colour about 14 percent undersaturated:
-        // a systematic error, not a rounding one, and invisible unless compared against a reference.
-        val cb = (chromaB - c.chromaZero) * c.chromaScale
-        val cr = (chromaR - c.chromaZero) * c.chromaScale
-
-        val red = c.rY * y + c.rCb * cb + c.rCr * cr
-        val green = c.gY * y + c.gCb * cb + c.gCr * cr
-        val blue = c.bY * y + c.bCb * cb + c.bCr * cr
-
-        var at = index
-        out[at++] = red.clampToByte()
-        out[at++] = green.clampToByte()
-        out[at++] = blue.clampToByte()
-        out[at++] = -1  // 255, opaque
-        return at
-    }
-
-    private fun Double.clampToByte(): Byte {
-        val rounded = (this + 0.5).toInt()
-        return when {
-            rounded < 0 -> 0
-            rounded > 255 -> -1
-            else -> rounded.toByte()
-        }
-    }
-
-    /**
-     * Chroma sampling offset for the declared chroma location, in luma columns.
-     *
-     * With left-sited chroma, which is what MPEG-2 and H.264 use, chroma sample `j` sits on luma
-     * column `2j`. With centre-sited chroma, which JPEG uses, it sits at `2j + 0.5`, between two luma
-     * columns. Either way the nearest chroma sample to luma column `x` is `x / 2`: at `2j + 0.5` the
-     * distances are 0.5 for both columns of the pair and 1.5 for the next sample along, and at `2j`
-     * the two candidates tie at a distance of one, so the same sample is a nearest one. The offset is
-     * therefore zero for every horizontal siting, and this function exists so both conversion paths
-     * read the rule from one place rather than each inventing it.
-     *
-     * Siting is not irrelevant in general. It sets the phase of an INTERPOLATING upsampler, which is
-     * a tier 1 improvement; it cannot change which single sample a nearest neighbour picks. Two
-     * independent checks agree. FFmpeg's own `format=rgba` with `-sws_flags neighbor` produces
-     * bit-identical output for a left-sited and a centre-sited copy of the same clip, measured. And a
-     * nearest-filtered GPU texture, which this converter exists to be comparable with, samples chroma
-     * texel `x / 2` whatever the metadata says.
-     */
-    private fun chromaSampleShift(location: ChromaLocation, subsampleX: Int): Int {
-        // A table over the sitings that exist rather than a bare zero, so the one place this rule
-        // lives names every case it answers for, and so a new siting has to be decided here.
-        val shift = when (location) {
-            // Co-sited horizontally: chroma sample j sits on luma column 2j.
-            ChromaLocation.Unspecified,
-            ChromaLocation.Left,
-            ChromaLocation.TopLeft,
-            ChromaLocation.BottomLeft,
-            -> 0
-            // Half a luma column to the right of that: chroma sample j sits at 2j + 0.5.
-            ChromaLocation.Center, ChromaLocation.Top, ChromaLocation.Bottom -> 0
-        }
-        return shift * subsampleX
-    }
-
-    /**
-     * Chroma samples per row for a luma width of [width].
-     *
-     * Rounded up, because an odd width still needs the chroma sample that covers its last column.
-     * Used to keep the sampled column inside the plane: a converter reading native memory must not be
-     * one shift away from reading past the end of a row.
-     */
-    private fun chromaColumns(width: Int, subsampleX: Int): Int =
-        (width + (1 shl subsampleX) - 1) shr subsampleX
 }

@@ -65,7 +65,6 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
@@ -105,6 +104,9 @@ internal interface WorkerHost {
 
     /** Runs [step] on the actor, at its next pass. */
     fun onActor(step: suspend () -> Unit)
+
+    /** Starts the actor's next pass now rather than at its ordinary pace. */
+    fun wakeActor()
 
     /** Tells the actor that a worker or an output ended with a failure. */
     fun finished(outcome: WorkerOutcome)
@@ -368,7 +370,7 @@ internal class SessionWorkers(
                         // at most a wake-up.
                         // No queue at all is a parked video-only item; the poll is the only wake-up then.
                         val drained = session.selectedQueues().firstOrNull()
-                        worker.napUntil(WORKER_POLL) { drained?.awaitDrain() ?: kotlinx.coroutines.awaitCancellation() }
+                        worker.napUntil(WORKER_POLL, drained?.drainSignal)
                         continue
                     }
                     Relief.Freed -> continue
@@ -889,7 +891,7 @@ internal class SessionWorkers(
                             session.decoderWatch.worked()
                         } else {
                             session.decoderWatch.idle(video.queuedFrames > 0 || session.videoInFlight.value > 0)
-                            worker.napUntil(handoverRetry(session)) { video.awaitDeparture() }
+                            worker.napUntil(handoverRetry(session), video.departure)
                         }
                         continue
                     }
@@ -907,14 +909,14 @@ internal class SessionWorkers(
                         session.decoderWatch.idle(video.queuedFrames > 0 || session.videoInFlight.value > 0)
                     }
                     // The last frames still leave the schedule, and each may owe its decoder a release.
-                    worker.napUntil(WORKER_POLL) { video.awaitDeparture() }
+                    worker.napUntil(WORKER_POLL, video.departure)
                     continue
                 }
                 val packet = queue.poll()
                 if (packet == null) {
                     // Nothing taken, so nothing can be lost: the wait is bounded and the poll above is what
                     // actually takes a packet.
-                    worker.napUntil(WORKER_POLL) { awaitPacketOrDeparture(queue, video) }
+                    if (!queue.hasNews) worker.napUntil(WORKER_POLL, queue.dataSignal, video.departure)
                     continue
                 }
                 if (session.videoParked.value) {
@@ -1003,7 +1005,7 @@ internal class SessionWorkers(
                     if (handOver(session, worker, video, decoder, frame, epoch, held, captions)) continue
                 } else if (!worker.quiesceRequested) {
                     session.decoderWatch.idle(video.queuedFrames > 0 || session.videoInFlight.value > 0)
-                    worker.napUntil(handoverRetry(session)) { video.awaitDeparture() }
+                    worker.napUntil(handoverRetry(session), video.departure)
                     continue
                 }
                 if (worker.keepRequested) {
@@ -1034,22 +1036,6 @@ internal class SessionWorkers(
         if (!worker.keepRequested) stash.close(session)
         return false
     }
-
-    /**
-     * Waits for the next video packet or for a frame to leave the schedule, whichever comes first.
-     * A frame that leaves may owe its decoder a release, and only a call from this worker makes it.
-     */
-    private suspend fun awaitPacketOrDeparture(queue: PacketQueue, video: VideoPlayback) =
-        kotlinx.coroutines.coroutineScope {
-            val packet = async { queue.awaitData() }
-            val departure = async { video.awaitDeparture() }
-            select<Unit> {
-                packet.onAwait { }
-                departure.onAwait { }
-            }
-            packet.cancel()
-            departure.cancel()
-        }
 
     /** The pre-decode drop rule, with this session's numbers. See [skipVideoPacketBeforeDecode]. */
     private fun skipToKeyframe(
@@ -1373,7 +1359,7 @@ internal class SessionWorkers(
             // on the next decoder call instead of at the end of a poll (#139). Every path that
             // takes a frame out signals that departure, so the bound is the ordinary poll: a
             // shorter one only woke the worker to find the queue still full (#245).
-            worker.napUntil(WORKER_POLL) { video.awaitDeparture() }
+            worker.napUntil(WORKER_POLL, video.departure)
         }
     }
 
@@ -1442,6 +1428,8 @@ internal class SessionWorkers(
         var heldPacket: io.github.yuroyami.kiteplayer.spi.PlayerPacket? = null
         var heldPacketEpoch: Generation? = null
         var heldFor: AudioLane? = null
+        // The flushes of the decoder this lane has seen. What it kept is void after another one.
+        var flushes = session.soundFlushes.value
         // A decoder with a worker of its own may refuse a packet and have nothing to give yet (#1275).
         val watch = DecoderWatch(config.buffer.decoderTimeout, clock)
         suspend fun waitForDecoder() {
@@ -1463,7 +1451,9 @@ internal class SessionWorkers(
                     ending = false
                     broken = false
                     watch.worked()
-                    if (heldFor !== lane || heldBuffer?.let { it.generation != epoch } == true || (heldPacket != null && heldPacketEpoch != epoch)) {
+                    val flushed = flushes != session.soundFlushes.value
+                    flushes = session.soundFlushes.value
+                    if (flushed || heldFor !== lane || heldBuffer?.let { it.generation != epoch } == true || (heldPacket != null && heldPacketEpoch != epoch)) {
                         heldBuffer?.close()
                         heldPacket?.close()
                         heldBuffer = null
@@ -1515,7 +1505,7 @@ internal class SessionWorkers(
                     }
                     val packet = heldPacket?.also { heldPacket = null } ?: queue.poll()
                     if (packet == null) {
-                        worker.napUntil(WORKER_POLL) { queue.awaitData() }
+                        if (!queue.hasNews) worker.napUntil(WORKER_POLL, queue.dataSignal)
                         continue
                     }
                     var kept = false
@@ -1608,7 +1598,7 @@ internal class SessionWorkers(
                 // cancelled at the wrong instant can leave a buffer neither queued nor owned by anyone.
                 // Not cancellable: a select cancelled at the wrong instant may have queued the buffer
                 // and still thrown, and the finally below then closed a buffer the feeder would
-                // read (#715). The wait ends within WORKER_POLL anyway, and a cancellation is met at
+                // read (#715). The wait ends within one poll anyway, and a cancellation is met at
                 // the next suspension.
                 // The clause takes the ownership away itself, because withContext still throws on
                 // its way out when the lane was cancelled meanwhile, and drops its result.
@@ -1621,7 +1611,7 @@ internal class SessionWorkers(
                         // The quiesce request ends the wait like a timeout does: the caller loops and
                         // reads its own flags, which is what a bare timeout made it wait to do.
                         worker.onWake { false }
-                        onTimeout(WORKER_POLL) { false }
+                        onTimeout(worker.paced(WORKER_POLL)) { false }
                     }
                 }
                 if (sent) {
@@ -1777,7 +1767,7 @@ internal class SessionWorkers(
                             select<AudioBuffer?> {
                                 session.decodedAudio.onReceive { taken -> taken.also { received = it } }
                                 worker.onWake { null }
-                                onTimeout(WORKER_POLL) { null }
+                                onTimeout(worker.paced(WORKER_POLL)) { null }
                             }
                         }
                     } catch (cancelled: CancellationException) {
@@ -2106,8 +2096,18 @@ internal class SessionWorkers(
                         continue
                     }
                     video.resumeSchedule()
+                    val none = session.framesOut(video) == 0L
+                    val queued = video.queuedFrames
+                    val size = session.renderer.presentedSize
                     val wait = video.tick(master?.pts, master?.speed, master?.settled == true)
                     recordVideoClock(session, video)
+                    // The actor does not follow each picture (#1775). What it says about one at once,
+                    // the first, another size and the last in the queue, wakes it here.
+                    if ((none && session.framesOut(video) > 0L) || (queued > 0 && video.queuedFrames == 0) ||
+                        session.renderer.presentedSize != size
+                    ) {
+                        host.wakeActor()
+                    }
                     // The pacing wait yields to a park request like every other idle wait: while
                     // playing, this sleep IS the schedule, so a seek that did not interrupt it paid
                     // most of a frame period before the pipeline could be parked.
@@ -2135,7 +2135,7 @@ internal class SessionWorkers(
                     select<Unit> {
                         session.schedulerNudge.onReceive { }
                         worker.onWake { }
-                        onTimeout(WORKER_POLL) { }
+                        onTimeout(worker.paced(WORKER_POLL)) { }
                     }
                 }
             }

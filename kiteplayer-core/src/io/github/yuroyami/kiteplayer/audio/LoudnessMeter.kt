@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.audio
 import io.github.yuroyami.kiteplayer.internal.MixLayout
 import kotlin.jvm.JvmSynthetic
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.tan
@@ -120,7 +121,7 @@ public class LoudnessMeter(
     private val preFilter = BiquadCoefficients.preFilter(sampleRate)
     private val rlbFilter = BiquadCoefficients.rlb(sampleRate)
 
-    /** Per channel: x1, x2, y1, y2 for each of the two filters. */
+    /** Per channel: x1, x2, y1, y2 for each of the two filters. The second one's x is the first one's y. */
     private val preState = DoubleArray(channels * 4)
     private val rlbState = DoubleArray(channels * 4)
 
@@ -159,21 +160,61 @@ public class LoudnessMeter(
             "$frames frames of $channels channels need ${frames * channels} samples, got ${samples.size}"
         }
         measureTruePeak(samples, frames)
-        var base = 0
-        for (frame in 0 until frames) {
-            for (channel in 0 until channels) {
-                // A sample that is not a number counts as silence: the filters would keep it (#1243).
-                val given = samples[base + channel]
-                val raw = if (given.isFinite()) given else 0f
-                val magnitude = if (raw < 0f) -raw else raw
-                if (magnitude > peak) peak = magnitude
-                val filtered = rlbFilter.step(preFilter.step(raw.toDouble(), preState, channel), rlbState, channel)
-                blockSums[channel] += filtered * filtered
-            }
-            base += channels
-            framesInStep++
+        var from = 0
+        while (from < frames) {
+            val count = minOf(stepFrames - framesInStep, frames - from)
+            for (channel in 0 until channels) weigh(samples, from, count, channel)
+            from += count
+            framesInStep += count
             if (framesInStep == stepFrames) closeStep()
         }
+    }
+
+    /**
+     * Puts [count] frames of one [channel] from frame [from] through both filters, and adds their squares
+     * to the step's sum. The filters' memory stays in local variables: kept in arrays, each sample waited
+     * for the store of the one before it (#1876).
+     */
+    private fun weigh(samples: FloatArray, from: Int, count: Int, channel: Int) {
+        val pre = preFilter
+        val rlb = rlbFilter
+        val at = channel * 4
+        var preX1 = preState[at]
+        var preX2 = preState[at + 1]
+        // The first filter's output is the second one's input, so its last two outputs serve both.
+        var midX1 = preState[at + 2]
+        var midX2 = preState[at + 3]
+        var outY1 = rlbState[at + 2]
+        var outY2 = rlbState[at + 3]
+        var sum = blockSums[channel]
+        var highest = peak
+        var index = from * channels + channel
+        for (frame in 0 until count) {
+            // A sample that is not a number counts as silence: the filters would keep it (#1243).
+            val given = samples[index]
+            index += channels
+            val raw = if (given.isFinite()) given else 0f
+            val magnitude = if (raw < 0f) -raw else raw
+            if (magnitude > highest) highest = magnitude
+            val x = raw.toDouble()
+            val mid = pre.b0 * x + pre.b1 * preX1 + pre.b2 * preX2 - pre.a1 * midX1 - pre.a2 * midX2
+            val out = rlb.b0 * mid + rlb.b1 * midX1 + rlb.b2 * midX2 - rlb.a1 * outY1 - rlb.a2 * outY2
+            preX2 = preX1
+            preX1 = x
+            midX2 = midX1
+            midX1 = mid
+            outY2 = outY1
+            outY1 = out
+            sum += out * out
+        }
+        preState[at] = preX1
+        preState[at + 1] = preX2
+        preState[at + 2] = midX1
+        preState[at + 3] = midX2
+        rlbState[at + 2] = outY1
+        rlbState[at + 3] = outY2
+        blockSums[channel] = sum
+        peak = highest
     }
 
     /**
@@ -209,18 +250,75 @@ public class LoudnessMeter(
         }
     }
 
-    /** Filters the [count] newest samples of [line], each after the samples before it. */
+    /**
+     * Filters the [count] newest samples of [line], each after the samples before it.
+     *
+     * Each phase has a mirror phase with its taps in reverse. So the samples are taken in pairs from both
+     * ends: with A the pairs' sums times the taps' even half and B their differences times the odd half,
+     * one phase gives A + B and its mirror A - B, and the larger magnitude of the two is |A| + |B|. That is
+     * half the work of four phases, which counts because loud music needs nearly every block (#1876).
+     */
     private fun oversample(line: DoubleArray, count: Int) {
         oversampledFrames += count
+        val taps = TRUE_PEAK_HALVES
+        val pe0 = taps[0]
+        val pe1 = taps[1]
+        val pe2 = taps[2]
+        val pe3 = taps[3]
+        val pe4 = taps[4]
+        val pe5 = taps[5]
+        val po0 = taps[6]
+        val po1 = taps[7]
+        val po2 = taps[8]
+        val po3 = taps[9]
+        val po4 = taps[10]
+        val po5 = taps[11]
+        val qe0 = taps[12]
+        val qe1 = taps[13]
+        val qe2 = taps[14]
+        val qe3 = taps[15]
+        val qe4 = taps[16]
+        val qe5 = taps[17]
+        val qo0 = taps[18]
+        val qo1 = taps[19]
+        val qo2 = taps[20]
+        val qo3 = taps[21]
+        val qo4 = taps[22]
+        val qo5 = taps[23]
+        var found = truePeak
         for (newest in TRUE_PEAK_TAPS - 1 until TRUE_PEAK_TAPS - 1 + count) {
-            for (phase in 0 until TRUE_PEAK_PHASES) {
-                val taps = TRUE_PEAK_FILTER[phase]
-                var sum = 0.0
-                for (k in 0 until TRUE_PEAK_TAPS) sum += taps[k] * line[newest - k]
-                val magnitude = if (sum < 0) -sum else sum
-                if (magnitude > truePeak) truePeak = magnitude
-            }
+            val new0 = line[newest]
+            val old0 = line[newest - 11]
+            val new1 = line[newest - 1]
+            val old1 = line[newest - 10]
+            val new2 = line[newest - 2]
+            val old2 = line[newest - 9]
+            val new3 = line[newest - 3]
+            val old3 = line[newest - 8]
+            val new4 = line[newest - 4]
+            val old4 = line[newest - 7]
+            val new5 = line[newest - 5]
+            val old5 = line[newest - 6]
+            val sum0 = new0 + old0
+            val gap0 = new0 - old0
+            val sum1 = new1 + old1
+            val gap1 = new1 - old1
+            val sum2 = new2 + old2
+            val gap2 = new2 - old2
+            val sum3 = new3 + old3
+            val gap3 = new3 - old3
+            val sum4 = new4 + old4
+            val gap4 = new4 - old4
+            val sum5 = new5 + old5
+            val gap5 = new5 - old5
+            val outer = abs(pe0 * sum0 + pe1 * sum1 + pe2 * sum2 + pe3 * sum3 + pe4 * sum4 + pe5 * sum5) +
+                abs(po0 * gap0 + po1 * gap1 + po2 * gap2 + po3 * gap3 + po4 * gap4 + po5 * gap5)
+            val inner = abs(qe0 * sum0 + qe1 * sum1 + qe2 * sum2 + qe3 * sum3 + qe4 * sum4 + qe5 * sum5) +
+                abs(qo0 * gap0 + qo1 * gap1 + qo2 * gap2 + qo3 * gap3 + qo4 * gap4 + qo5 * gap5)
+            if (outer > found) found = outer
+            if (inner > found) found = inner
         }
+        truePeak = found
     }
 
     /** The measurement. Reading it ends the meter; feeding it afterwards throws. */
@@ -315,8 +413,7 @@ public class LoudnessMeter(
         /** The standard's -0.691 offset, carried through the power/decibel conversions. */
         const val LOUDNESS_OFFSET = 0.691
 
-        /** The true peak's oversampling, and the taps of each of its phases: BS.1770-4 Annex 2. */
-        const val TRUE_PEAK_PHASES = 4
+        /** The true peak's oversampling, as four phases with this many taps: BS.1770-4 Annex 2. */
         const val TRUE_PEAK_TAPS = 12
 
         /** Frames of one channel whose largest sample decides whether they are filtered. */
@@ -345,6 +442,18 @@ public class LoudnessMeter(
             ),
         )
 
+        /**
+         * The first two phases of [TRUE_PEAK_FILTER], each as the even halves of its first six taps and
+         * then the odd ones: the half sum and the half difference of a tap and the one as far from the
+         * other end. The last two phases are these two in reverse.
+         */
+        val TRUE_PEAK_HALVES: DoubleArray = DoubleArray(24) { at ->
+            val taps = TRUE_PEAK_FILTER[at / 12]
+            val tap = taps[at % 6]
+            val mirror = taps[TRUE_PEAK_TAPS - 1 - at % 6]
+            if (at % 12 < 6) (tap + mirror) / 2 else (tap - mirror) / 2
+        }
+
         /** The most the filter raises its largest input: the largest sum of one phase's taps without their signs. */
         val TRUE_PEAK_GAIN: Double = TRUE_PEAK_FILTER.maxOf { taps -> taps.sumOf { if (it < 0) -it else it } }
     }
@@ -355,11 +464,11 @@ public class LoudnessMeter(
  * at low sample rates and a `Float` accumulates enough error there to move the answer.
  */
 internal class BiquadCoefficients(
-    private val b0: Double,
-    private val b1: Double,
-    private val b2: Double,
-    private val a1: Double,
-    private val a2: Double,
+    val b0: Double,
+    val b1: Double,
+    val b2: Double,
+    val a1: Double,
+    val a2: Double,
 ) {
     /** Direct form 1 over [state], four doubles per channel at `channel * 4`. */
     fun step(x: Double, state: DoubleArray, channel: Int): Double {

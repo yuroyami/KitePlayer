@@ -14,6 +14,7 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.time.Duration
@@ -218,10 +219,8 @@ public class VideoPlayback(
      */
     private val departures = Channel<Unit>(capacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    /** Suspends until a frame leaves the schedule: handed to the renderer, dropped or discarded. */
-    internal suspend fun awaitDeparture() {
-        departures.receive()
-    }
+    /** Fires when a frame leaves the schedule: handed to the renderer, dropped or discarded. */
+    internal val departure: ReceiveChannel<Unit> get() = departures
 
     /**
      * Frames a renderer accepted.

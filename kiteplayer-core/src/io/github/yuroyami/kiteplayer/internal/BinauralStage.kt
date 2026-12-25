@@ -24,7 +24,7 @@ import kotlin.math.sin
  * plain downmix does. [DownmixConfig.normalize] does not apply: the responses carry the level of
  * the measured head.
  *
- * Direct convolution, frame by frame, with the last responses' length of input kept across
+ * Direct convolution with the last responses' length of input kept across
  * buffers, so it adds no latency and the frame count is unchanged. [reset] drops that history, as
  * a seek must. Owned by the audio feeder, like the rest of the pipeline.
  */
@@ -85,17 +85,15 @@ internal class BinauralStage private constructor(
             val buffer = extended[channel]
             val filter = filters[channel]
             if (filter != null) {
-                for (frame in 0 until frames) {
-                    var left = 0f
-                    var right = 0f
-                    // buffer[frame + k] meets the response's tap (taps - 1 - k), stored reversed.
-                    for (k in 0 until taps) {
-                        val sample = buffer[frame + k]
-                        left += filter[k] * sample
-                        right += filter[taps + k] * sample
+                var from = 0
+                while (from < frames) {
+                    val count = min(BLOCK_FRAMES, frames - from)
+                    convolve(buffer, from, filter, count)
+                    for (frame in 0 until count) {
+                        output[2 * (from + frame)] += left[frame]
+                        output[2 * (from + frame) + 1] += right[frame]
                     }
-                    output[2 * frame] += left
-                    output[2 * frame + 1] += right
+                    from += count
                 }
             }
             val gain = direct[channel]
@@ -109,6 +107,68 @@ internal class BinauralStage private constructor(
             // The newest frames become the history of the next buffer.
             buffer.copyInto(buffer, 0, frames, length)
         }
+    }
+
+    // One block of each ear while it adds up, and the input as each of four taps in a row reads it.
+    private val left = FloatArray(BLOCK_FRAMES)
+    private val right = FloatArray(BLOCK_FRAMES)
+    private val window0 = FloatArray(BLOCK_FRAMES)
+    private val window1 = FloatArray(BLOCK_FRAMES)
+    private val window2 = FloatArray(BLOCK_FRAMES)
+    private val window3 = FloatArray(BLOCK_FRAMES)
+
+    /**
+     * Passes [frames] frames of [buffer] from [from] through both responses of [filter], into [left]
+     * and [right].
+     *
+     * The taps are the outer loop and the frames the inner one. Each frame still adds the same
+     * products in the same order, so the sum is that of the plain loop bit for bit, and the inner
+     * loop has no chain of additions, so the compilers use vectors for it. The JVM does that only
+     * when it reads every array at the same index, which is why each tap's input is copied to index 0
+     * first. Four taps at a time read and write the sums a quarter as often (#1509).
+     */
+    private fun convolve(buffer: FloatArray, from: Int, filter: FloatArray, frames: Int) {
+        left.fill(0f, 0, frames)
+        right.fill(0f, 0, frames)
+        // buffer[frame + k] meets the response's tap (taps - 1 - k), stored reversed.
+        var k = 0
+        while (k + 4 <= taps) {
+            val at = from + k
+            buffer.copyInto(window0, 0, at, at + frames)
+            buffer.copyInto(window1, 0, at + 1, at + 1 + frames)
+            buffer.copyInto(window2, 0, at + 2, at + 2 + frames)
+            buffer.copyInto(window3, 0, at + 3, at + 3 + frames)
+            addFourTaps(left, filter, k, frames)
+            addFourTaps(right, filter, taps + k, frames)
+            k += 4
+        }
+        while (k < taps) {
+            buffer.copyInto(window0, 0, from + k, from + k + frames)
+            addTap(left, filter[k], frames)
+            addTap(right, filter[taps + k], frames)
+            k++
+        }
+    }
+
+    /** Adds the four windows, each times its weight of [filter] from [at] on, to [sum]. */
+    private fun addFourTaps(sum: FloatArray, filter: FloatArray, at: Int, frames: Int) {
+        val a = window0
+        val b = window1
+        val c = window2
+        val d = window3
+        val weightA = filter[at]
+        val weightB = filter[at + 1]
+        val weightC = filter[at + 2]
+        val weightD = filter[at + 3]
+        for (frame in 0 until frames) {
+            // From left to right, which is the order of the plain loop.
+            sum[frame] = sum[frame] + weightA * a[frame] + weightB * b[frame] + weightC * c[frame] + weightD * d[frame]
+        }
+    }
+
+    private fun addTap(sum: FloatArray, weight: Float, frames: Int) {
+        val a = window0
+        for (frame in 0 until frames) sum[frame] += weight * a[frame]
     }
 
     private fun scaleCenter(buffer: FloatArray, history: Int, frames: Int) {
@@ -160,6 +220,9 @@ internal class BinauralStage private constructor(
         private const val TOP_SIDE_RIGHT = 37
 
         /** -3 dB, the level into each ear of a channel that has no direction. */
+        /** Frames [convolve] sums at once, so that its arrays stay in the first cache of a processor. */
+        private const val BLOCK_FRAMES = 512
+
         private const val DIRECT_GAIN = 0.70710677f
 
         /**

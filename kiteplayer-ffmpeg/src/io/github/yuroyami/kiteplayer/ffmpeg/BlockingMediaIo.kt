@@ -58,3 +58,9 @@ internal expect fun <T> blockingIn(lifetime: Job, block: suspend () -> T): T
  * address must open without suspending, which [blockingIn] refuses otherwise.
  */
 internal expect val nestedOpensSupported: Boolean
+
+/**
+ * Whether the HLS opener may ask for addresses before FFmpeg does (#1850). False on the web, where
+ * the one thread that reads would also have to run the early requests.
+ */
+internal expect val opensAheadSupported: Boolean

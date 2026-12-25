@@ -804,6 +804,13 @@ internal class OpenSession(
      */
     val shownSlot = atomic<ShownSlot?>(null)
     val driftUs = atomic(0L)
+
+    /**
+     * How often the sound decoder was flushed. The actor raises it while the lanes are parked, so a
+     * lane that kept a buffer through a park knows that it is void. The epoch cannot say it: a seek
+     * that lands too late flushes again under the same one (#1840).
+     */
+    val soundFlushes = atomic(0)
     val discardBeforeUs = atomic(Long.MIN_VALUE)
     /**
      * The target of an exact seek whose sound landed while the decoder was still on its way to
@@ -917,7 +924,7 @@ internal class OpenSession(
     var lastSwitchCachePrunePositionUs: Long = Long.MIN_VALUE
 
     /** The one in-flight subtitle rasterisation; a newer cue edge cancels and replaces it. */
-    var rasterJob: Job? = null
+    var rasterJob: RasterJob? = null
 
     /** Said once: the condition lasts as long as the file does. */
     var warnedAboutInterleaving: Boolean = false
@@ -1106,3 +1113,6 @@ internal class OpenSession(
     val isStillImage: Boolean
         get() = videoStream.let { it != null && audioStream == null && (it.isCoverArt || it.isSparse) }
 }
+
+/** One draw of the subtitle overlay. Whoever sets [published] first, the draw or its retirer, decides whether it shows. */
+internal class RasterJob(val published: kotlinx.atomicfu.AtomicBoolean, val job: kotlinx.coroutines.Job)

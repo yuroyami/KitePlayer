@@ -13,6 +13,9 @@ import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
 import io.github.yuroyami.kiteplayer.webm.Webm
 import io.github.yuroyami.kiteplayer.webm.WebmUnsupportedException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -116,7 +119,10 @@ internal class DashHlsMediaIo(
     private val named = HashSet<String>()
 
     /** The segments of each file read by its index, on the file's own media time, by the file and its index's place. */
-    private val indexed = HashMap<String, DashTimedPlan>()
+    private val indexed = HashMap<String, IndexedFile>()
+
+    /** One read at a time of each file's index that is not in [indexed] yet (#1853). */
+    private val indexTurns = HashMap<String, Mutex>()
     private val sequences = HashMap<String, LiveSequence>()
 
     /** The subtitle segments served as WebVTT, by the address their playlist names them under. */
@@ -124,6 +130,15 @@ internal class DashHlsMediaIo(
 
     /** The initialization segments read, by address and range, the least recently used first. */
     private val inits = LinkedHashMap<String, ByteArray>()
+
+    /**
+     * The initializations the playlists of a presentation that has ended name at the server, by address
+     * and range. FFmpeg asks for them again after every seek, so they are kept in [inits] (#1861).
+     */
+    private val servedInits = HashSet<String>()
+
+    /** One read at a time of each initialization that is not kept yet. */
+    private val initTurns = HashMap<String, Mutex>()
 
     /** The bytes of every initialization in [inits] together. */
     private var initBytes = 0L
@@ -462,7 +477,15 @@ internal class DashHlsMediaIo(
         // The first playlist FFmpeg asks for is written for the stream run this reader serves.
         if (!planned) choose(null)
         if (uri == presentation.masterAddress) return MemoryMediaIo(master, uri).at(offset)
-        presentation.track(uri)?.let { track -> return MemoryMediaIo(playlist(track).encodeToByteArray(), uri).at(offset) }
+        presentation.track(uri)?.let { track ->
+            readIndexAhead(track)
+            return MemoryMediaIo(playlist(track).encodeToByteArray(), uri).at(offset)
+        }
+        if (length != null) lock.withLock { indexed.values.firstNotNullOfOrNull { it.headerAt(uri, offset, length) } }?.let { return MemoryMediaIo(it, uri, null) }
+        val range = if (length == null) null else offset until offset + length
+        if ((offset == 0L || length != null) && lock.withLock { initKey(uri, range) in servedInits && pieces[uri] == null }) {
+            return MemoryMediaIo(cachedInit(uri, range), uri, null)
+        }
         var early: EarlySegment? = null
         lock.withLock {
             segmentStarts[uri]?.let { listed ->
@@ -607,6 +630,8 @@ internal class DashHlsMediaIo(
             return@withLock written.getOrPut(track.address) {
                 val plan = servedPlan(track, manifest, null)
                 noteInband(plan)
+                plan.initializationUrl?.let { servedInits += initKey(it, plan.initializationRange) }
+                for (segment in plan.segments) segment.initializationUrl?.let { servedInits += initKey(it, segment.initializationRange) }
                 if (openSegment != null) {
                     plan.initializationUrl?.let(named::add)
                     for (segment in plan.segments) {
@@ -976,7 +1001,7 @@ internal class DashHlsMediaIo(
     private suspend fun baseInit(piece: Piece.Init): ByteArray {
         val address = piece.track.address
         lock.withLock { baseInits[address] }?.let { return it }
-        val read = fetch(piece.url, piece.range, MAX_SUBTITLE_BYTES)
+        val read = cachedInit(piece.url, piece.range)
         // The segments are written plain, each with the key of its own Period, so FFmpeg is told of no key.
         val bytes = if (keys != null && piece.container == DashContainer.Mp4) Fmp4.withoutProtection(read) else read
         return lock.withLock {
@@ -1017,14 +1042,22 @@ internal class DashHlsMediaIo(
      */
     private suspend fun cachedInit(url: String, range: LongRange?): ByteArray {
         val key = initKey(url, range)
-        lock.withLock {
-            inits.remove(key)?.let { kept ->
-                inits[key] = kept
-                return kept
-            }
+        val turn = lock.withLock {
+            keptInit(key)?.let { return it }
+            initTurns.getOrPut(key) { Mutex() }
         }
+        // The stream's header and its first segment are asked for together, and both need this (#1850).
+        return turn.withLock { lock.withLock { keptInit(key) } ?: readInit(key, url, range) }
+    }
+
+    /** The initialization kept under [key], now the most recently used. Under [lock]. */
+    private fun keptInit(key: String): ByteArray? = inits.remove(key)?.also { inits[key] = it }
+
+    /** Reads the initialization at [url] and keeps it under [key]. */
+    private suspend fun readInit(key: String, url: String, range: LongRange?): ByteArray {
         val bytes = fetch(url, range, MAX_SUBTITLE_BYTES)
         lock.withLock {
+            initTurns.remove(key)
             if (closed) return bytes
             inits.remove(key)?.let { initBytes -= it.size }
             inits[key] = bytes
@@ -1185,9 +1218,7 @@ internal class DashHlsMediaIo(
     private suspend fun filePlan(set: DashAdaptationSet, representation: DashRepresentation, totalMicros: Long?): DashTimedPlan {
         val base = checkNotNull(representation.segmentBase) { "a representation without segments" }
         val offset = representation.offsetMicros()
-        val file = indexed.getOrPut("${representation.baseUrl}#${base.indexRange}") {
-            if (DashHls.isWebm(set, representation)) webmPlan(representation, base) else indexedPlan(representation, base)
-        }
+        val file = indexed.getOrPut(indexKey(representation, base)) { readIndex(set, representation, base) }.plan
         fun from(start: Long): List<DashTimedSegment> {
             val end = totalMicros?.takeIf { it > 0 }?.let { start + it }
             return file.segments.mapNotNull { segment ->
@@ -1289,6 +1320,38 @@ internal class DashHlsMediaIo(
         }
     }
 
+    /** What [indexed] is keyed by. */
+    private fun indexKey(representation: DashRepresentation, base: DashSegmentBase): String = "${representation.baseUrl}#${base.indexRange}"
+
+    private suspend fun readIndex(set: DashAdaptationSet, representation: DashRepresentation, base: DashSegmentBase): IndexedFile =
+        if (DashHls.isWebm(set, representation)) webmPlan(representation, base) else IndexedFile(indexedPlan(representation, base))
+
+    /**
+     * Reads the index of [track]'s file before its playlist is written, which happens under [lock], so
+     * the tracks of a presentation do not wait for each other's (#1853). Only for a finished
+     * presentation of one Period: any other plan reads what it needs under the lock.
+     */
+    private suspend fun readIndexAhead(track: DashHlsTrack) {
+        val period = manifest.takeIf { !it.isDynamic }?.periods?.singleOrNull() ?: return
+        val (setIndex, representationIndex) = DashPeriods.bind(track, period) ?: return
+        val set = period.adaptationSets[setIndex]
+        val representation = set.representations[representationIndex]
+        val base = representation.segmentBase ?: return
+        val key = indexKey(representation, base)
+        val turn = lock.withLock {
+            if (key in indexed) return
+            indexTurns.getOrPut(key) { Mutex() }
+        }
+        turn.withLock {
+            if (lock.withLock { key in indexed }) return
+            val file = readIndex(set, representation, base)
+            lock.withLock {
+                indexed[key] = file
+                indexTurns.remove(key)
+            }
+        }
+    }
+
     /** The segments that [base]'s segment index names, read from its file, on the file's own media time. */
     private suspend fun indexedPlan(representation: DashRepresentation, base: DashSegmentBase): DashTimedPlan {
         val file = representation.baseUrl
@@ -1316,24 +1379,28 @@ internal class DashHlsMediaIo(
      * as long as the file says it does, or [UNKNOWN_LENGTH] when the file does not say. The times are
      * the file's own media time.
      */
-    private suspend fun webmPlan(representation: DashRepresentation, base: DashSegmentBase): DashTimedPlan {
+    private suspend fun webmPlan(representation: DashRepresentation, base: DashSegmentBase): IndexedFile = coroutineScope {
         val file = representation.baseUrl
         val headEnd = base.initializationRange?.let { it.last + 1 } ?: WEBM_HEAD_BYTES
         // The range comes from the manifest, and a head of 1 GiB was allocated before a byte came (#626).
         if (headEnd > MAX_INDEX_BYTES) {
             throw DashUnsupportedException("the initialization of ${representation.id} is larger than $MAX_INDEX_BYTES bytes")
         }
-        val layout = WebmIndex.layout(readRange(file, 0L until headEnd, allowShort = true))
-        val cuesRange = base.indexRange ?: run {
+        val statedCues = base.indexRange?.also(::requireShortCues)
+        // Both ranges stand in the manifest, so neither waits for the other. A store keeps whole
+        // responses, and answers the second range from the first one's. Undispatched, because the
+        // reader in a Web Worker answers without suspending.
+        val cuesAhead = statedCues?.takeIf { readsRanges }?.let { async(start = CoroutineStart.UNDISPATCHED) { readRange(file, it) } }
+        val head = readRange(file, 0L until headEnd, allowShort = true)
+        val layout = WebmIndex.layout(head)
+        val cuesRange = statedCues ?: run {
             val start = layout.cuesStart ?: throw DashUnsupportedException("$file names no Cues, so its clusters cannot be found")
             val size = WebmIndex.elementSize(readRange(file, start until start + EBML_HEADER_BYTES, allowShort = true))
                 ?: throw DashUnsupportedException("the Cues of $file have no size")
             start until start + size
         }
-        require(cuesRange.last - cuesRange.first < MAX_INDEX_BYTES) {
-            "the Cues of ${representation.id} are larger than $MAX_INDEX_BYTES bytes"
-        }
-        val points = WebmIndex.cuePoints(readRange(file, cuesRange))
+        requireShortCues(cuesRange)
+        val points = WebmIndex.cuePoints(cuesAhead?.await() ?: readRange(file, cuesRange))
         if (points.isEmpty()) throw DashUnsupportedException("the Cues of ${representation.id} name no clusters")
         val starts = points.map { layout.segmentDataStart + it.clusterPosition }.toMutableList()
         val ticks = points.map { it.time }.toMutableList()
@@ -1358,11 +1425,24 @@ internal class DashHlsMediaIo(
             val until = if (i + 1 < starts.size) starts[i + 1] else end
             segments += DashTimedSegment(file, starts[i] until until, i + 1L, startMicros, durationMicros)
         }
-        return DashTimedPlan(
+        val plan = DashTimedPlan(
             initializationUrl = base.initializationUrl ?: file,
             initializationRange = base.initializationRange ?: (0L until starts.first()),
             segments = segments,
         )
+        // The head is the header FFmpeg asks for next, when the manifest says where that one ends.
+        IndexedFile(plan, head.takeIf { base.initializationRange?.first == 0L && plan.initializationUrl == file && it.size.toLong() == headEnd && it.size <= MAX_KEPT_HEADER_BYTES })
+    }
+
+    private fun requireShortCues(range: LongRange) = require(range.last - range.first < MAX_INDEX_BYTES) {
+        "the Cues are larger than $MAX_INDEX_BYTES bytes"
+    }
+
+    /** A file read by its index: its segments, and the [header] when reading the index read it too (#1853). */
+    private class IndexedFile(val plan: DashTimedPlan, private val header: ByteArray? = null) {
+        /** The header when [length] bytes from [offset] of [url] are exactly it, or null. */
+        fun headerAt(url: String, offset: Long, length: Long): ByteArray? =
+            header?.takeIf { offset == 0L && length == it.size.toLong() && url == plan.initializationUrl }
     }
 
     /** The size of [file], which its first response states. */
@@ -1387,6 +1467,9 @@ internal class DashHlsMediaIo(
         throw DashUnsupportedException("$file has no segment index among its first $MAX_BOXES_BEFORE_INDEX boxes")
     }
 
+    /** Whether a range is asked for by itself, and not cut from a whole response that a store keeps. */
+    private val readsRanges: Boolean get() = openRange != null && (openSegment == null || manifest.isDynamic)
+
     /**
      * The bytes of [range] of [file]; fewer only at the end of the file, when [allowShort]. A range
      * of more than [limit] is refused before anything is allocated, whoever asks; the limit is an
@@ -1400,7 +1483,7 @@ internal class DashHlsMediaIo(
         val wanted = length.coerceAtLeast(0L).toInt()
         val allowed = DashManifestParser.requireAllowed(manifestUrl, file, policy)
         // A store keeps whole responses, so a presentation that reads through one opens whole (#547).
-        val ranged = openRange?.takeIf { openSegment == null || manifest.isDynamic }
+        val ranged = openRange?.takeIf { readsRanges }
         val io = ranged?.invoke(allowed, range.first, wanted.toLong()) ?: openOriginal(allowed).also { opened ->
             try {
                 if (range.first > 0) opened.seek(range.first)
@@ -1498,6 +1581,9 @@ internal class DashHlsMediaIo(
 
         /** The largest segment index read. A day of one second fragments needs about 1 MB. */
         const val MAX_INDEX_BYTES: Long = 16L shl 20
+
+        /** A header longer than this is asked for again rather than kept. */
+        private const val MAX_KEPT_HEADER_BYTES = 256 * 1024
 
         /** The most segments whose start is kept for the events in them, and the most events kept untaken (#702). */
         const val MAX_INBAND_SEGMENTS: Int = 100_000

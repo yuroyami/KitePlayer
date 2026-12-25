@@ -110,7 +110,8 @@ class LiveDelayTest {
     @Test
     fun aStallIsCaughtUpToTheGivenLiveDelay() = runTest {
         val targetUs = 500_000L
-        val readings = settledDelays(500.milliseconds, 4_000_000L until 5_000_000L)
+        // Long enough to pass the half second over the target that starts the catching up.
+        val readings = settledDelays(500.milliseconds, 4_000_000L until 5_200_000L)
         assertTrue(
             readings.takeLast(8).all { it <= targetUs + 100_000 + 40_000 },
             "the delay after the stall read ${readings.map { it / 1000 }} ms",

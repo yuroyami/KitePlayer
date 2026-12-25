@@ -272,7 +272,17 @@ internal class HlsProtectedReader(
      * and the only one stops the variant.
      */
     private suspend fun look(master: HlsMaster, base: String, leaveOut: (Set<Map<String, String>>) -> Unit): Stop? {
-        val picture = take(Playlists.resolve(base, master.addresses[master.chosen]))
+        val address = Playlists.resolve(base, master.addresses[master.chosen])
+        val beside = if (opensAheadSupported && currentCoroutineContext()[ContinuationInterceptor] != null) {
+            renditions(master.playlist, "AUDIO").mapNotNull { it["URI"] }.map { Playlists.resolve(base, it) }.distinct().filter { it != address }.take(READS_AT_ONCE - 1)
+        } else {
+            emptyList()
+        }
+        // FFmpeg asks for the sounds next, so they do not wait for the picture's answer (#1850).
+        val picture = coroutineScope {
+            beside.forEach { launch { take(it) } }
+            take(address)
+        }
         // The sounds of a clear stream are read when FFmpeg asks for them.
         if (picture?.atMicros == 0L || keys == null && !declared) return picture
         val sounds = renditions(master.playlist, "AUDIO").associateWith { sound -> sound["URI"]?.let { take(Playlists.resolve(base, it)) } }

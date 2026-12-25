@@ -35,8 +35,8 @@ import kotlin.test.assertTrue
 /**
  * What this reaches, and what it deliberately does not.
  *
- * The attach state machine is KiteCanvas's `SurfaceBinding`, and KiteCanvas's tests already drive
- * every ordering rule through it with scripted fakes. Testing those same rules again through a
+ * The attach state machine is `SurfaceBinding`, and its own tests already drive every ordering rule
+ * through it with scripted fakes. Testing those same rules again through a
  * component would add no evidence.
  *
  * What is genuinely the DESKTOP view's own logic is the bookkeeping across renderer generations,

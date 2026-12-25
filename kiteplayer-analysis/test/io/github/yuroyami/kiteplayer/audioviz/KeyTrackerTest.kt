@@ -12,6 +12,21 @@ class KeyTrackerTest {
     private fun keyAfter(samples: FloatArray, sampleRate: Int = 48_000): KeyTracker =
         KeyTracker(sampleRate).also { it.run(samples, sampleRate) }
 
+    /** The count that decides whether a peak stands out answers what the sorted median does. */
+    @Test
+    fun aPeakStandsOutExactlyWhenItClearsTheMedian() {
+        val levels = DoubleArray(400) { index -> (index * 7_919 % 211) / 7.0 - (index * 31 % 5) }
+        for (from in 0 until 340 step 3) {
+            for (count in listOf(1, 2, 3, 26, 27, 50, 51)) {
+                val to = from + count - 1
+                val median = levels.copyOfRange(from, to + 1).sorted()[count / 2]
+                for (level in listOf(median + 9.999, median + 10.0, median + 10.001, levels[from], levels[to] + 10.0)) {
+                    assertEquals(level >= median + 10.0, clearsMedian(levels, from, to, level, 10.0), "$from..$to at $level")
+                }
+            }
+        }
+    }
+
     @Test
     fun aMajorProgressionReadsAsItsKey() {
         val tracker = keyAfter(TonalFixtures.progression(0, minor = false, seconds = 12f))

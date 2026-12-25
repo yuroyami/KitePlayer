@@ -13,7 +13,6 @@ import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kitecanvas.surface.KiteSurfaceUIView
 import io.github.yuroyami.kitecanvas.surface.LayerKind
-import io.github.yuroyami.kitecanvas.surface.SurfaceBinding
 import platform.UIKit.setAccessibilityElementsHidden
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope

@@ -464,6 +464,71 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The first subtitle line of a desktop app shows about as fast as later ones, because the player loads the fonts before a line is due. Turning subtitles off no longer waits for a line that is still being drawn (#1863).
+- A drag on the seek bar shows many more pictures. A paused player showed about 3 a second with `Precise` or `KeyframeThenRefine`, and now shows 30 or more at 1080p. A seek goes on to its first picture for up to 300 ms before it gives way to a newer one (#1854).
+- The loudness meter takes 30 to 40 percent less time, with the same results (#1876).
+- A waveform of half an hour of sound takes 1.5 s instead of 2.4 on a desktop, because the place of each sample is no longer divided out (#1875).
+- Moving along the seek bar of a film no longer decodes the same keyframe again at each step. On a 4K film a step takes 1 to 3 ms instead of 36 to 50, and a grid from `Thumbnails.at` with `exact = false` takes each keyframe once (#1871).
+- A file with ASS subtitles opens sooner the first time, and picking an ASS track while a film plays no longer holds the player: libass loads on the subtitle drawing thread. On a desktop the first open took 27 ms instead of 67 (#1870).
+- A change of the sound track in an HLS stream takes less time over a slow link. The headers of the
+  sounds are asked for once, and the seek asks for the new sound's segments together with the picture's.
+  With 100 ms before each answer the change takes 420 to 870 ms instead of 720 to 1,030 (#1869).
+- A seek in an HLS or DASH stream with separate sound shows its picture sooner over a slow link. The
+  player asks for the segments of the picture and the sound at the new place together. With 100 ms
+  before each answer a seek takes about 220 ms instead of 460 in HLS and 350 in DASH (#1862).
+- A seek in a DASH stream no longer asks for the header of every track again. With 100 ms before each
+  answer a seek takes 350 ms instead of 590 (#1861).
+- An HLS stream asks for each fMP4 header once. The player read it to learn its tracks, dropped it and
+  asked for it again. With 100 ms before each answer a stream with an advertisement near its start
+  opens in 595 ms instead of 1,040 (#1858).
+- An on-demand DASH stream, one file per track, opens faster over a slow link. The headers and the
+  indexes of its tracks are read together, and each header once. With 100 ms before each answer it
+  opens in 410 ms instead of 890 (#1853).
+- HLS and DASH streams open faster over a slow link. The player asks for a stream's playlists together,
+  and for each header with its first segment, instead of one after another. With 100 ms before each
+  answer a DASH stream with separate sound opens in 290 ms instead of 700, and an HLS one in 420
+  instead of 700 (#1850).
+- An MP4 with its index at the end of the file opens with two requests over HTTP instead of three. The
+  reader holds the first response while it reads the index, and goes on with it (#1846).
+- A film whose index is at the end of the file is no longer downloaded twice after the index is read. The
+  byte cache keeps the window that a far seek leaves, inside the same budget. The first seek in a
+  Matroska film over HTTP used to download 7 MB again (#1845).
+- Playback takes less processor time, because a worker that waits no longer starts and cancels a
+  coroutine for each wait. A 360p film on the JVM takes about 140 ms a second instead of 164 (#1837).
+- A subtitle line that stays on screen keeps its picture while other lines come and go. Before, every
+  line on screen was drawn again for each change. A film with 70,000 short lines takes about 530 ms of
+  processor time a second on the JVM instead of 1,400, and all of its changes now reach the screen, where
+  about one in five did (#1833).
+- A paused player uses far less processor time. After two quiet seconds its main loop and its workers
+  look around twice a second instead of twenty times, and any command wakes them at once. On the JVM a
+  paused film takes about 16 ms of processor time a second instead of 75. A live stream keeps the old
+  pace, because its sender expects to hear from the player (#1831).
+- Playback moves on sooner after a seek and at the start of the next queue item, because the player no
+  longer waits up to 50 ms before it starts again. After a seek to a keyframe in a local film it takes
+  about 32 ms instead of 64 (#1819).
+- A local file opens 30 to 50 ms sooner, because the player no longer sleeps 50 ms before it looks a
+  second time whether there is enough to start with. A song opens in about 15 ms instead of 65
+  (#1794).
+- The player uses about 30 percent less processor time while a video plays, because its main loop no
+  longer wakes 200 times a second. `position()` now reads the clock itself, so it is also exact for
+  sound-only files, where it moved in steps of up to 50 ms (#1775).
+- Software HDR video needs about a fifth of the processor time to become standard range: a 1080p PQ
+  or HLG picture takes about 30 ms instead of 140 to 190 on the JVM (#1739).
+- Software video needs about a third of the processor time to become RGBA: a 1080p picture takes
+  about 8 ms instead of 30 on the JVM. The conversion works a row at a time in whole numbers, and it
+  keeps its tables and row arrays between pictures (#1738).
+- The sound analyser of the visualiser and of the song scan needs less than half the processor time,
+  with the same readings. It no longer works out constant values again for every bin and every sample
+  (#1692).
+- The Fourier transform of the sound analyser takes about 40% less time at its usual size, because it
+  works on four points at a time instead of two (#1693).
+- The equalizer takes about a third of the processor time (#1512).
+- A changed pitch, and a speed that does not keep the pitch, take about a fifth of the processor time at
+  the usual speeds (#1511).
+- Playing 44.1 kHz music on a 48 kHz device, and every other change of sample rate, takes about a third
+  of the processor time (#1510).
+- `AudioConfig.binauralDownmix` takes about a fifth of the processor time, with the same sound bit for
+  bit. A 5.1 film took 8 percent of a desktop core and now takes 1.5 (#1509).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works
@@ -533,8 +598,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   directly gets no newer version, so move it to the `-wasm-js` name.
 - Subtitle overlays and the software frames of the Compose video path go through the pixel
   hand-off of KiteCanvas, a sibling library. `kiteplayer-output` (on the JVM, Android, iOS and
-  macOS) and `kiteplayer-view` (on Android) depend on `kitecanvas-pixels` 0.2.2.
-  `kiteplayer-compose-video` and `kiteplayer-audioviz` depend on `kitecanvas-pixels-compose` 0.2.2.
+  macOS) and `kiteplayer-view` (on Android) depend on `kitecanvas-pixels` 0.4.0.
+  `kiteplayer-compose-video` and `kiteplayer-audioviz` depend on `kitecanvas-pixels-compose` 0.4.0.
+- Breaking on the JVM: `KitePlayerAwtView` extends the `SurfaceCanvas` of KiteCanvas 0.4.0, where it
+  extended `KiteSurfaceCanvas`. It has no `client` any more, which would have replaced the view's own.
+  Code that uses the view as a `java.awt.Canvas` does not change.
 - On Android, a surround source on headphones or the phone's speaker opens with its surround
   layout only when Android's spatialiser (API 32 and later) says it places that layout around the
   listener, and `PlayerSnapshot.audioOutput.spatialized` then reads true (#699). Otherwise the
@@ -689,8 +757,6 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   mono when the item started with a mono track. The output stays open where the format is the same. With
   passthrough, a change between a compressed and a decoded track ended playback. A chosen track no longer
   sends `AudioSourceFormatChanged` (#1857).
-- A drag of the seek bar shows pictures in every seek mode, about as many as the decoder can make. It
-  showed a few a second, and none with `SeekMode.Precise`. Less sound is heard in a drag while playing (#1854).
 - A seek that the file refuses no longer ends playback. The call throws, playback goes on, and `seekable`
   is false from then on. A raw video stream with no container, such as `.h264`, says from the start that
   it cannot seek, and a picture file takes a seek and stays on its picture (#1796).
@@ -711,6 +777,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A seek in a transport stream or a program stream shows the picture of its target. Between the start
   and the second keyframe it showed that keyframe, seconds later, and in a file with one keyframe the
   hardware decoder of macOS failed (#1795).
+- A seek that lands too late and is tried again no longer plays a piece of sound from the first landing.
+  The picture used to skip ahead to that sound, and the position read wrong for a moment (#1840).
 - Fracture stays inside three flashes a second on a drop and on gated chords.
 - On Apple platforms a playlist that its server sends compressed as a range arrives whole. It
   stopped after its first 16 KiB (#1104).

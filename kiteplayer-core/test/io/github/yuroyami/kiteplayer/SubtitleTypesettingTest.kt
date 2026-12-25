@@ -17,7 +17,6 @@ import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -318,20 +317,6 @@ class SubtitleTypesettingTest {
         second.close()
     }
 
-    /** A dispatcher whose work waits while [held], as a raster lane another user holds does. */
-    private class GatedDispatcher(private val inner: kotlinx.coroutines.CoroutineDispatcher) : kotlinx.coroutines.CoroutineDispatcher() {
-        var held = false
-            set(value) {
-                field = value
-                if (!value) waiting.toList().also { waiting.clear() }.forEach { (context, block) -> inner.dispatch(context, block) }
-            }
-        private val waiting = ArrayList<Pair<kotlin.coroutines.CoroutineContext, Runnable>>()
-
-        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
-            if (held) waiting += context to block else inner.dispatch(context, block)
-        }
-    }
-
     /**
      * Reaching an item's clip end withdraws the overlay and cancels the render job, and keeps the
      * lane. A job cancelled before it ran, here because the raster lane was held, left the lane
@@ -415,6 +400,45 @@ class SubtitleTypesettingTest {
         assertNull(harness.core.snapshots.value.subtitleTypesetter)
         val after = harness.renderer!!.overlays.filterNotNull().last()
         assertTrue(after.images.isEmpty(), "the typeset image stayed on the glass after the track was deselected")
+        harness.close()
+    }
+
+    /** The first typesetter of a process loads a native library, which belongs off the actor (#1870). */
+    @Test
+    fun theTypesetterIsMadeOnTheRasterLane() = runTest {
+        val raster = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler, "raster")
+        val lane = object : kotlinx.coroutines.CoroutineDispatcher() {
+            val running = kotlinx.atomicfu.atomic(false)
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: kotlinx.coroutines.Runnable) {
+                raster.dispatch(context, kotlinx.coroutines.Runnable {
+                    running.value = true
+                    try {
+                        block.run()
+                    } finally {
+                        running.value = false
+                    }
+                })
+            }
+        }
+        val madeOnTheLane = mutableListOf<Boolean>()
+        SubtitleTypesetters.register(FakeProvider { madeOnTheLane += lane.running.value; FakeTypesetter() })
+        val harness = CoreHarness(this, script = assScript(), config = config(), rasterDispatcher = lane)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1500.milliseconds)
+        assertEquals(listOf(true), madeOnTheLane)
+        assertTrue(harness.renderer!!.overlays.filterNotNull().any { it.images.isNotEmpty() })
+        harness.close()
+    }
+
+    /** A paused player makes no pass of its own, so the failure has to ask for one. */
+    @Test
+    fun aProviderThatCannotStartIsReportedToAPausedPlayer() = runTest {
+        SubtitleTypesetters.register(FakeProvider { null })
+        val harness = CoreHarness(this, script = assScript(), config = config())
+        harness.openWithRenderer()
+        harness.run(300.milliseconds)
+        assertNull(harness.core.snapshots.value.subtitleTypesetter)
         harness.close()
     }
 

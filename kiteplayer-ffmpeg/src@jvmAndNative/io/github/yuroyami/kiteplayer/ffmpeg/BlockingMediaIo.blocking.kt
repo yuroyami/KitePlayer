@@ -88,6 +88,8 @@ internal actual fun <T> blockingIn(lifetime: Job, block: suspend () -> T): T = r
 
 internal actual val nestedOpensSupported: Boolean = true
 
+internal actual val opensAheadSupported: Boolean = true
+
 /** The wait after a read's first empty answer, in milliseconds. */
 internal const val FIRST_EMPTY_READ_WAIT_MS: Long = 1
 

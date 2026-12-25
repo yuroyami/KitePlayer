@@ -123,6 +123,8 @@ internal actual fun <T> blockingIn(lifetime: Job, block: suspend () -> T): T {
 
 internal actual val nestedOpensSupported: Boolean = true
 
+internal actual val opensAheadSupported: Boolean = false
+
 /**
  * Runs [block] and returns its value, or null if it SUSPENDED.
  *

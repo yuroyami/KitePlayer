@@ -89,6 +89,18 @@ class SimulationCampaignTest {
     }
 
     /**
+     * Seed 231 lands a seek too late, so the engine seeks again under the same epoch. The sound lane
+     * kept a buffer of the first landing and played it at the second one, and the picture skipped
+     * ahead to it (#1840).
+     */
+    @Test
+    fun seed231KeepsSoundAndPictureTogether() = runTest(timeout = 2.minutes) {
+        val report = runSeed(this, 231)
+        assertEquals(emptyList(), report.violations)
+        assertTrue(report.worstDriftUs <= SyncLaw.SYNC_THRESHOLD_MAX_US, "sound and picture were ${report.worstDriftUs} us apart")
+    }
+
+    /**
      * Seed 60 refuses the last sound packet while the queue has already ended. The drain signal went
      * in before the kept packet, and the item never came to its end (#1275).
      */

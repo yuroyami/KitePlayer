@@ -234,13 +234,119 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
             }
         }
         if (now.flat) return
-        for (frame in from until frames) {
-            for (channel in 0 until channels) {
-                val at = frame * channels + channel
-                samples[at] = step(now, channel, samples[at].toDouble()).toFloat()
-            }
+        while (from < frames) {
+            val count = minOf(BLOCK_FRAMES, frames - from)
+            filterBlock(now, samples, from * channels, count)
+            from += count
         }
         settle(now)
+    }
+
+    /** One block of samples between two bands, interleaved. The bands need more than a Float holds. */
+    private val block = DoubleArray(BLOCK_FRAMES * channels)
+
+    /**
+     * Runs [frames] frames of [samples], from the value at [start] on, through [filters], and makes
+     * what [step] makes of them one by one.
+     *
+     * The bands are the outer loop, so what a band remembers stays in registers for the whole block,
+     * and two channels pass a band side by side. Sample by sample, each of the ten bands waited for
+     * the one before it, and wrote its memory back every time (#1512).
+     */
+    private fun filterBlock(filters: Filters, samples: FloatArray, start: Int, frames: Int) {
+        val block = block
+        val values = frames * channels
+        val preamp = filters.preamp
+        for (index in 0 until values) block[index] = samples[start + index] * preamp
+        for (band in 0 until bandCount) {
+            if (!bandActive[band]) continue
+            var channel = 0
+            while (channel + 1 < channels) {
+                filterPair(filters, band, channel, values)
+                channel += 2
+            }
+            if (channel < channels) filterOne(filters, band, channel, values)
+        }
+        for (index in 0 until values) samples[start + index] = block[index].toFloat()
+    }
+
+    /** Runs [channel] and the one after it in [block] through one [band]. */
+    private fun filterPair(filters: Filters, band: Int, channel: Int, values: Int) {
+        val block = block
+        val history = filters.history
+        val c = band * 5
+        val b0 = filters.coefficients[c]
+        val b1 = filters.coefficients[c + 1]
+        val b2 = filters.coefficients[c + 2]
+        val a1 = filters.coefficients[c + 3]
+        val a2 = filters.coefficients[c + 4]
+        val h = (band * channels + channel) * 4
+        var leftX1 = history[h]
+        var leftX2 = history[h + 1]
+        var leftY1 = history[h + 2]
+        var leftY2 = history[h + 3]
+        var rightX1 = history[h + 4]
+        var rightX2 = history[h + 5]
+        var rightY1 = history[h + 6]
+        var rightY2 = history[h + 7]
+        var at = channel
+        while (at < values) {
+            val left = block[at]
+            val right = block[at + 1]
+            val leftOut = b0 * left + b1 * leftX1 + b2 * leftX2 - a2 * leftY2 - a1 * leftY1
+            val rightOut = b0 * right + b1 * rightX1 + b2 * rightX2 - a2 * rightY2 - a1 * rightY1
+            leftX2 = leftX1
+            leftX1 = left
+            leftY2 = leftY1
+            leftY1 = leftOut
+            rightX2 = rightX1
+            rightX1 = right
+            rightY2 = rightY1
+            rightY1 = rightOut
+            block[at] = leftOut
+            block[at + 1] = rightOut
+            at += channels
+        }
+        history[h] = leftX1
+        history[h + 1] = leftX2
+        history[h + 2] = leftY1
+        history[h + 3] = leftY2
+        history[h + 4] = rightX1
+        history[h + 5] = rightX2
+        history[h + 6] = rightY1
+        history[h + 7] = rightY2
+    }
+
+    /** Runs [channel] in [block] through one [band]: mono, and the last of an odd count. */
+    private fun filterOne(filters: Filters, band: Int, channel: Int, values: Int) {
+        val block = block
+        val history = filters.history
+        val c = band * 5
+        val b0 = filters.coefficients[c]
+        val b1 = filters.coefficients[c + 1]
+        val b2 = filters.coefficients[c + 2]
+        val a1 = filters.coefficients[c + 3]
+        val a2 = filters.coefficients[c + 4]
+        val h = (band * channels + channel) * 4
+        var x1 = history[h]
+        var x2 = history[h + 1]
+        var y1 = history[h + 2]
+        var y2 = history[h + 3]
+        var at = channel
+        while (at < values) {
+            val value = block[at]
+            val out = b0 * value + b1 * x1 + b2 * x2 - a2 * y2 - a1 * y1
+            x2 = x1
+            x1 = value
+            y2 = y1
+            y1 = out
+            block[at] = out
+            at += channels
+        }
+        history[h] = x1
+        history[h + 1] = x2
+        history[h + 2] = y1
+        history[h + 3] = y2
     }
 
     private fun crossfade(samples: FloatArray, from: Int, until: Int) {
@@ -257,7 +363,7 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
         }
     }
 
-    /** Runs one sample of [channel] through [filters]. */
+    /** Runs one sample of [channel] through [filters], for the crossfade, which mixes two settings. */
     private fun step(filters: Filters, channel: Int, sample: Double): Double {
         val coefficients = filters.coefficients
         val history = filters.history
@@ -270,11 +376,13 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
             val x2 = history[h + 1]
             val y1 = history[h + 2]
             val y2 = history[h + 3]
+            // y1 last: it is the newest value, so the next sample waits for one product and one
+            // subtraction and not two. [filterPair] and [filterOne] add in the same order.
             val out = coefficients[c] * value +
                 coefficients[c + 1] * x1 +
                 coefficients[c + 2] * x2 -
-                coefficients[c + 3] * y1 -
-                coefficients[c + 4] * y2
+                coefficients[c + 4] * y2 -
+                coefficients[c + 3] * y1
             history[h + 1] = x1
             history[h] = value
             history[h + 3] = y1
@@ -297,6 +405,9 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
     }
 
     private companion object {
+        /** Frames that pass the bands together, few enough that a block of stereo stays in the first cache. */
+        const val BLOCK_FRAMES = 512
+
         /** Below this a filter's history is silence; well above the subnormal floats, near 1.2e-38. */
         const val DENORMAL_FLOOR = 1e-15
 

@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -463,6 +465,84 @@ class DashHlsTest {
             )
             assertEquals(listOf("#EXTINF:2.000000,", "#EXTINF:2.000000,", "#EXTINF:1.000000,"), playlist.lines().filter { it.startsWith("#EXTINF") })
         }
+    }
+
+    /** FFmpeg asks for a track's initialization at the open and after every seek, and the server once (#1861). */
+    @Test
+    fun anInitializationIsReadFromTheServerOnce() = runTest {
+        for (stated in listOf("initialization=\"v-init.mp4\"", "")) {
+            val manifest = parse(
+                """
+                <MPD type="static" mediaPresentationDuration="PT8S">
+                    <Period>
+                        <AdaptationSet contentType="video" mimeType="video/mp4">
+                            <SegmentTemplate media="v-${'$'}Number${'$'}.m4s" $stated timescale="1" duration="4"/>
+                            <Representation id="v" bandwidth="500000"/>
+                        </AdaptationSet>
+                    </Period>
+                </MPD>
+                """.trimIndent(),
+            )
+            val presentation = DashHls.presentation(manifest.periods.single())
+            val asked = ArrayList<String>()
+            val io = DashHlsMediaIo(presentation, manifest, "https://cdn.test/vod/movie.mpd", DashUrlPolicy.Default, { url ->
+                asked += url.substringAfterLast('/')
+                BytesMediaIo(url.substringAfterLast('/').encodeToByteArray())
+            }, null, { 0L })
+            val _ = io.openRelated(presentation.tracks.single().address)!!.readAll()
+            repeat(3) {
+                assertEquals("v-init.mp4", io.openRelated("https://cdn.test/vod/v-init.mp4", 0L, null)!!.readAll().decodeToString())
+                val _ = io.openRelated("https://cdn.test/vod/v-1.m4s", 0L, null)
+            }
+            val times = if (stated.isEmpty()) 3 else 1
+            assertEquals(times, asked.count { it == "v-init.mp4" }, "an address no playlist names as one is not kept: $asked")
+            assertEquals(3, asked.count { it == "v-1.m4s" }, "$asked")
+        }
+    }
+
+    /**
+     * The header and the index of every track are asked for together, and the header that was read for
+     * the index is the one FFmpeg gets (#1853).
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun theTracksOfAnOnDemandPresentationAreIndexedInOneRoundTrip() = runTest {
+        val file = WebmBytes.file(listOf(0, 2000, 4000), blockBytes = 500, durationMillis = 5000.0)
+        val init = file.firstCluster
+        fun set(type: String, codec: String) =
+            """
+            <AdaptationSet contentType="$type" mimeType="$type/webm" codecs="$codec">
+                <Representation id="$type" bandwidth="500000"><BaseURL>$type.webm</BaseURL>
+                    <SegmentBase indexRange="${file.cues.first}-${file.cues.last}"><Initialization range="0-${init - 1}"/></SegmentBase>
+                </Representation>
+            </AdaptationSet>
+            """
+        val manifest = parse("<MPD type=\"static\" mediaPresentationDuration=\"PT5S\"><Period>${set("video", "vp9")}${set("audio", "opus")}</Period></MPD>")
+        val presentation = DashHls.presentation(manifest.periods.single())
+        val asked = ArrayList<String>()
+        val io = DashHlsMediaIo(
+            presentation, manifest, "https://cdn.test/vod/movie.mpd", DashUrlPolicy.Default,
+            { url -> error("$url was opened whole") }, null, { 0L },
+            openRange = { url, offset, length ->
+                asked += "${url.substringAfterLast('/')} $offset+$length"
+                kotlinx.coroutines.delay(100)
+                BytesMediaIo(file.bytes).also { it.seek(offset) }
+            },
+        )
+        val playlists = presentation.tracks.map { track -> async { io.openRelated(track.address)!!.readAll().decodeToString() } }.awaitAll()
+        assertEquals(100L, testScheduler.currentTime, "one round trip for all four")
+        assertEquals(4, asked.size, "$asked")
+        for (name in listOf("video", "audio")) {
+            val url = "https://cdn.test/vod/$name.webm"
+            assertTrue(playlists.any { "#EXT-X-MAP:URI=\"$url\",BYTERANGE=\"$init@0\"" in it }, "$playlists")
+            assertEquals(file.bytes.copyOf(init.toInt()).toList(), io.openRelated(url, 0L, init.toLong())!!.readAll().toList())
+        }
+        assertEquals(4, asked.size, "the header is not asked for again: $asked")
+        // The media is, and a second read of the playlist is not.
+        val first = file.clusters.first()
+        val _ = io.openRelated("https://cdn.test/vod/video.webm", first.first, first.last - first.first + 1)
+        val _ = io.openRelated(presentation.tracks.first().address)
+        assertEquals(5, asked.size, "$asked")
     }
 
     /**

@@ -173,9 +173,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     /**
      * The position now, without waiting for the next [progress] sample.
      *
-     * Read from a value the session actor publishes on every pass, so it costs one atomic read and is
-     * never more than the loop's own wake floor out of date. This is what a seek bar being dragged reads;
-     * [progress] is what a label bound to a screen collects.
+     * While playing it reads the clock of the sound, or of the picture where there is no sound, so it
+     * is exact at every call and cheap enough to ask on each display frame. This is what a seek bar
+     * being dragged reads; [progress] is what a label bound to a screen collects.
      */
     public fun position(): Duration = core.position()
 
@@ -290,10 +290,10 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * This is what a seek bar being dragged calls sixty times a second. Requests merge by the rules the
      * engine documents, and one that is superseded is dropped rather than queued. A seek that runs gets
-     * up to 300 ms to show its picture before it ends for a newer request, and up to one second where
-     * the one before showed none. So a drag shows pictures, and the player stays close to the finger.
-     * Nothing is thrown when the source cannot seek: a call that does not
-     * wait has nobody to throw to, so it is ignored. Use [seek] when the answer matters.
+     * up to 300 ms to show its first picture before it ends for a newer request, so a drag shows
+     * pictures and the player stays close to the finger. Nothing is thrown when the source cannot seek:
+     * a call that does not wait has nobody to throw to, so it is ignored. Use [seek] when the answer
+     * matters.
      *
      * @param to a finite position at or after zero.
      * @throws IllegalArgumentException when [to] is infinite or negative.

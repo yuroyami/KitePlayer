@@ -46,6 +46,31 @@ class FilmThumbnailsTest {
         assertNull(source.thumbnails?.at(Pts(1_000_000)), "a closed film gives no picture")
     }
 
+    /** Each step of a finger on the seek bar asks, and most land in the same second (#1871). */
+    @Test
+    fun aKeyframeThatWasShownAlreadyIsNotDecodedAgain() = runBlocking {
+        if (!hasClip()) return@runBlocking
+        val opened = openItem(MediaItem(path))
+        try {
+            val pictures = ShownPictures(opened.source, assertNotNull(opened.source.primaryVideo))
+            val first = assertNotNull(pictures.keyframeAt(5_200_000))
+            assertNotNull(first.picture).close()
+            val start = assertNotNull(first.startUs)
+            val places = mutableListOf<Long>()
+            val again = assertNotNull(pictures.keyframeAt(5_600_000) { at -> places += at; start })
+            assertNull(again.picture, "the same keyframe was decoded again")
+            assertEquals(start, again.startUs)
+            assertEquals(listOf(start), places, "the packet names the place of its picture")
+            // Another keyframe is decoded after one that was passed over.
+            val next = assertNotNull(pictures.keyframeAt(6_600_000) { null })
+            assertNotNull(next.picture).close()
+            assertEquals(6_000_000, next.startUs)
+            pictures.close()
+        } finally {
+            opened.input.close()
+        }
+    }
+
     @Test
     fun aFilmFromTheNetworkIsOpenedOnceUnlessTheItemAsks() = runBlocking {
         if (!hasClip()) return@runBlocking
@@ -87,5 +112,8 @@ class FilmThumbnailsTest {
         val near = Thumbnails.at(MediaItem(path), places, exact = false)
         assertEquals(listOf(4.seconds, 1.seconds), near.map { it.position })
         assertEquals(places, Thumbnails.at(MediaItem(path), places).map { it.position })
+        val same = Thumbnails.at(MediaItem(path), listOf(4_200, 6_100, 4_700, 6_900).map { it.milliseconds }, exact = false)
+        assertEquals(listOf(4.seconds, 6.seconds, 4.seconds, 6.seconds), same.map { it.position })
+        assertTrue(same[0].bytes === same[2].bytes && same[1].bytes === same[3].bytes, "one keyframe is taken once")
     }
 }

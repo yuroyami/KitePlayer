@@ -455,6 +455,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The loudness meter takes 30 to 40 percent less time, with the same results (#1876).
 - A waveform of half an hour of sound takes 1.5 s instead of 2.4 on a desktop, because the place of each sample is no longer divided out (#1875).
 - Moving along the seek bar of a film no longer decodes the same keyframe again at each step. On a 4K film a step takes 1 to 3 ms instead of 36 to 50, and a grid from `Thumbnails.at` with `exact = false` takes each keyframe once (#1871).
 - A file with ASS subtitles opens sooner the first time, and picking an ASS track while a film plays no longer holds the player: libass loads on the subtitle drawing thread. On a desktop the first open took 27 ms instead of 67 (#1870).

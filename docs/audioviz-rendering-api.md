@@ -445,31 +445,30 @@ lower left to the upper right and lights with the music.
   slows too.
 - The camera does not move. In silence the hive is an unlit relief and stands still.
 
-## Bars, a print
+## Bars, edge to edge
 
-`Bars` draws the spectrum as flat ink columns on paper. Each column has a small ivory mark that
-holds its peak.
+`Bars` draws the spectrum as flat columns that fill the screen from edge to edge. Behind each column
+stand two darker copies of it, its memories, which fall slower and show the hit that just passed.
 
-- A wide view has 32 columns and a tall view 22. A tiny view has as many as fit three pixels each.
-  The analyser bands keep the fixed height map: the sensitivity in dB, the frequency balance and
-  the height curve. The bands are then grouped onto the columns.
-- A column rises at once and falls with a time constant of 0.18 s. Its mark holds for 0.115 s
-  after a new high, then falls at 0.62 of the full height a second, never below the column.
-- One baseline runs under all columns. Nothing moves the composition: there is no camera move,
-  trail or glow, and the paper follows only the light the flash guard allows.
-- The forms are Tight and Open. A morph moves the gutter between 0.28 and 0.39 of the column pitch
-  over several cycles. A birth brings a group of marks into focus. The form is published through
-  `Visualization.forms`.
-- Under the Artist palette each section of a song is printed as its own plate: a paper tint, three
-  coloured inks and a mark colour. Five plates alternate warm and cool papers, and a warm paper
-  takes cool inks. The first plate's paper is a red (#D45E59) that stays clear of the saturated red
-  rule. A turn of the music moves to the next plate with a 2.2 s ease.
-- The bass, mid and high columns take the three inks by position, and a taller column prints
-  deeper. The slow loudness sets the chroma of the ink and of the paper, so a quiet passage reads
-  faded. A low hit presses the bass ink deeper for about a quarter of a second. No plate colour,
-  blend or fade holds more than 0.76 of its light in red.
-- Another palette prints its middle colour as the paper, a contrasting neutral as the ink and its
-  cap colour as the marks. The "Dark paper" control swaps paper and ink.
+- A wide view has 24 columns, a square one 18 and a tall one 12. The analyser bands keep the fixed
+  height map: the sensitivity in dB, the frequency balance and the height curve. The bands are then
+  grouped onto the columns.
+- A column is up within a tenth of a second and falls with a time constant of 0.15 s. The two
+  memories fall with a constant acceleration, 1.9 and 0.55 of the height a second squared, and never
+  sink below the column.
+- A column rises at most three times in any second. After three rises it waits near its top, so a sound
+  that pulses fast does not make it flash.
+- A hit widens its column and pushes the neighbours aside for a moment. A flat light strip marks the
+  top of a column that rises. Reduced motion turns both off as it goes to zero.
+- Two neighbours share one whole pixel edge, so no line shows between them. There is no camera move,
+  trail or glow.
+- The forms are Even, with columns of one width, and Deep, with wide bass columns. A morph moves
+  between them over several cycles. A birth sends one wave of width through the row. The form is
+  published through `Visualization.forms`.
+- Under the Artist palette the row runs from amber through orange, pink and violet to blue, on a
+  near-black ground. A warm column leaves a plum memory, because a dark orange is a brown.
+- Another palette colours the row with its own ramp. A dark part of the ramp is lifted, so a column
+  is always lighter than its memories. No colour holds more than 0.76 of its light in red.
 
 ## Ocean Mist, a sea that remembers
 
@@ -481,12 +480,14 @@ the horizon.
   are written on heard time, so a pause holds the sea and a seek or a new song clears it.
 - Each row keeps what was captured with it: its waveform, its share of a low hit's lift, its part
   of the spectrum, its treble and its level. A low hit lifts the newest rows in a smooth lobe, and
-  that crest rolls out with its rows. Nothing scales the whole sea by the music of the moment.
+  that crest rolls out with its rows. The hit also leaves light on the crest, which fades in about
+  two seconds. Nothing scales the whole sea by the music of the moment.
 - The sea is inked in families of fine teal lines read from the rows at fractional ages. A nearer
   line hides what lies behind it. Far lines thin out before they would crowd closer than about
   1.3 pixels. The level sets how bright the lines, the sky and the mist are, so a quiet passage
   reads as a darker night. The moon and its reflection keep their light.
-- The moon's reflection is a broken strip of silver slivers under the moon. It is narrow at the
+- The moon's reflection is a broken strip of soft silver slivers of many sizes under the moon, with
+  a faint sheen on the water below them. It is narrow at the
   horizon and wider in front. On each row it is as wide as that row's part of the spectrum, the
   bass in front and the treble far out, and a wide stereo mix widens it. Loud treble breaks the
   strip apart, and water in front hides it.
@@ -497,7 +498,12 @@ the horizon.
   thickens the mist on the horizon. A breakdown brings the haze. A birth adds a second swell
   train from the other side. The form is published through `Visualization.forms`.
 - The moon, the horizon and the viewpoint never move. A wide view puts the horizon at 0.48 of the
-  height and a tall view at 0.35.
+  height and a tall view at 0.35. A tall view shows a narrower piece of the same water, so its
+  waves keep their shape and its lines reach the horizon.
+- Reduced motion lowers the waves. The lines then hold about half of their light, because a flat row
+  passes a place all at once and would flash.
+- A soft halo lies round the moon and grows a little with the bass. Faint fixed stars stand in the
+  sky. They glint slowly, and more with treble.
 - Under the Artist palette the sky is midnight (#061525), the lines are deep teal (#105061) and
   teal (#43B7C2), and the moon is cream (#FFF0D1). Prism shows the same colours. Another palette
   maps its background, low, middle and cap colours onto the sky, the lines and the moon, with

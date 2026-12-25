@@ -148,9 +148,6 @@ class WorldsCatalogueTest {
                 "palette" to "ivory ridges on black (#1060): a palette tints the thin lines and keeps the ground dark, so most of the frame stays near black whatever the palette",
                 "range" to "ivory ridges on black (#1060): louder music raises the ridges rather than the light; LinesTest.reducedMotionLowersTheRidgesAndKeepsTheHistory and the loud check of MappingQualificationTest read the height",
             ),
-            "Bars" to mapOf(
-                "range" to "light paper: more music is more ink and a darker frame, so the mean luma falls the wrong way; BarsTest.quieterMusicPutsDownLessInkAndDrumsDoNotSaturate and the print check of MappingQualificationTest measure the ink instead",
-            ),
             "Silk" to mapOf(
                 "range" to "light paper: more music is more ink and a darker frame, so the mean luma falls the wrong way; SilkTest.aQuieterPassageIsThinnerAndPaler and the print check of MappingQualificationTest measure the ink instead",
             ),

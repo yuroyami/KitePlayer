@@ -7,12 +7,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.yuroyami.kiteplayer.audioviz.viz.Oklch
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
+import io.github.yuroyami.kiteplayer.audioviz.viz.chromaThatFits
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.lit
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOrStops
+import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
 import kotlin.math.abs
 import kotlin.math.cbrt
@@ -479,8 +481,11 @@ internal class PaperInk {
          */
         const val PAPER_RED_SHARE = 0.72f
 
+        /** The dark that a shadow mixes into a paper. */
+        private val SHADE = Color(0xFF151210)
+
         /** The reference vermilion #F45131, with its chroma lowered until it passes the red rule. */
-        val VERMILION: Color = Bars.printSafe(Color(0xFFF45131), PAPER_RED_SHARE)
+        val VERMILION: Color = paperSafe(Color(0xFFF45131))
 
         private val ARTIST_STOPS = arrayOf(DEEP, NAVY, UP_LOW, MARINE, UP_HIGH, LO_LOW, LO_HIGH, CREAM, VERMILION)
 
@@ -516,15 +521,28 @@ internal class PaperInk {
                 at(5, low, 0.08f),
                 at(6, mid, 0.10f),
                 at(7, cap, 0.035f),
-                Bars.printSafe(colourOf(0.66f, min(0.17f, mostChroma(0.66f, accentHue) - 0.01f), accentHue), PAPER_RED_SHARE),
+                paperSafe(colourOf(0.66f, min(0.17f, mostChroma(0.66f, accentHue) - 0.01f), accentHue)),
             )
         }
 
         private fun at(stop: Int, from: Oklch, most: Float): Color {
             val lightness = LIGHTNESS[stop]
             val chroma = min(min(from.chroma, most), max(0f, mostChroma(lightness, from.hue) - 0.005f))
-            return Bars.printSafe(colourOf(lightness, chroma, from.hue), PAPER_RED_SHARE)
+            return paperSafe(colourOf(lightness, chroma, from.hue))
         }
+
+        /** [colour] with its chroma lowered until neither it nor a mix of it with [SHADE] passes [PAPER_RED_SHARE]. */
+        private fun paperSafe(colour: Color): Color {
+            if (safeInShade(colour)) return colour
+            val lab = colour.toOklab().toOklch()
+            return colourOf(lab.lightness, chromaThatFits(lab.chroma) { safeInShade(colourOf(lab.lightness, it, lab.hue)) }, lab.hue)
+        }
+
+        private fun safeInShade(colour: Color): Boolean =
+            redShare(colour) <= PAPER_RED_SHARE && redShare(halfway(colour, SHADE)) <= PAPER_RED_SHARE
+
+        private fun halfway(a: Color, b: Color): Color =
+            Color(a.red + (b.red - a.red) * 0.5f, a.green + (b.green - a.green) * 0.5f, a.blue + (b.blue - a.blue) * 0.5f)
 
         private fun hueGap(a: Float, b: Float): Float {
             val gap = abs(a - b) % 360f

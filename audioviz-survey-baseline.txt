@@ -54,14 +54,14 @@ floor density pad-edge 0.8 Alchemy 2
 floor density pad-ink 0.79 Alchemy 2
 floor density pad-spread 0.62 Alchemy 2
 floor density spread 0.62 Alchemy 2
-floor density alive 0.22 Bars
-floor density edge 0.63 Bars
-floor density ink 1.0 Bars
-floor density pad-alive 0.0 Bars
-floor density pad-edge 0.62 Bars
-floor density pad-ink 1.0 Bars
-floor density pad-spread 0.57 Bars
-floor density spread 0.57 Bars
+floor density alive 0.44 Bars
+floor density edge 0.81 Bars
+floor density ink 0.42 Bars
+floor density pad-alive 0.01 Bars
+floor density pad-edge 0.97 Bars
+floor density pad-ink 0.06 Bars
+floor density pad-spread 0.41 Bars
+floor density spread 0.59 Bars
 floor density alive 0.39 Contour
 floor density edge 0.64 Contour
 floor density ink 0.99 Contour
@@ -119,13 +119,13 @@ floor density pad-ink 0.8 Night Drive
 floor density pad-spread 0.45 Night Drive
 floor density spread 0.52 Night Drive
 floor density alive 0.52 Ocean Mist
-floor density edge 0.55 Ocean Mist
-floor density ink 0.87 Ocean Mist
+floor density edge 0.58 Ocean Mist
+floor density ink 0.97 Ocean Mist
 floor density pad-alive 0.46 Ocean Mist
-floor density pad-edge 0.63 Ocean Mist
-floor density pad-ink 0.4 Ocean Mist
+floor density pad-edge 0.66 Ocean Mist
+floor density pad-ink 0.54 Ocean Mist
 floor density pad-spread 0.48 Ocean Mist
-floor density spread 0.55 Ocean Mist
+floor density spread 0.54 Ocean Mist
 floor density alive 0.65 Odyssey
 floor density edge 0.42 Odyssey
 floor density ink 0.65 Odyssey
@@ -170,8 +170,8 @@ floor change difference 0.14 Alchemy 1
 floor change overlap 0.84 Alchemy 1
 floor change difference 0.07 Alchemy 2
 floor change overlap 0.42 Alchemy 2
-floor change difference 0.0 Bars
-floor change overlap 0.56 Bars
+floor change difference 0.01 Bars
+floor change overlap 0.91 Bars
 floor change difference 0.0 Contour
 floor change overlap 0.95 Contour
 floor change difference 0.02 Fracture
@@ -186,8 +186,8 @@ floor change difference 0.0 Lines
 floor change overlap 0.83 Lines
 floor change difference 0.02 Night Drive
 floor change overlap 0.84 Night Drive
-floor change difference 0.02 Ocean Mist
-floor change overlap 0.53 Ocean Mist
+floor change difference 0.03 Ocean Mist
+floor change overlap 0.58 Ocean Mist
 floor change difference 0.02 Odyssey
 floor change overlap 0.97 Odyssey
 floor change difference 0.05 Pipe
@@ -208,15 +208,15 @@ floor motion flow 0.2 Alchemy 2
 floor motion flow-p90 0.66 Alchemy 2
 floor motion pad-busy 0.09 Alchemy 2
 floor motion pad-flow 0.05 Alchemy 2
-floor motion busy 0.04 Bars
+floor motion busy 0.08 Bars
 floor motion crossing 0.0 Bars
-floor motion flow 0.34 Bars
-floor motion flow-p90 1.0 Bars
+floor motion flow 0.51 Bars
+floor motion flow-p90 1.25 Bars
 floor motion pad-busy 0.0 Bars
 floor motion pad-crossing 0.0 Bars
 floor motion pad-flow 0.0 Bars
 floor motion pad-travel 0.0 Bars
-floor motion travel 0.69 Bars
+floor motion travel 0.64 Bars
 floor motion busy 0.09 Contour
 floor motion crossing 0.0 Contour
 floor motion flow 0.0 Contour
@@ -268,13 +268,13 @@ floor motion pad-crossing 0.0 Night Drive
 floor motion pad-flow 0.01 Night Drive
 floor motion pad-travel 0.39 Night Drive
 floor motion travel 1.35 Night Drive
-floor motion busy 0.29 Ocean Mist
+floor motion busy 0.3 Ocean Mist
 floor motion crossing 0.0 Ocean Mist
-floor motion flow 0.21 Ocean Mist
-floor motion flow-p90 0.55 Ocean Mist
+floor motion flow 0.17 Ocean Mist
+floor motion flow-p90 0.35 Ocean Mist
 floor motion pad-busy 0.26 Ocean Mist
 floor motion pad-crossing 0.0 Ocean Mist
-floor motion pad-flow 0.07 Ocean Mist
+floor motion pad-flow 0.05 Ocean Mist
 floor motion pad-travel 0.48 Ocean Mist
 floor motion travel 0.5 Ocean Mist
 floor motion busy 0.18 Odyssey

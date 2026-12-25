@@ -464,6 +464,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The Bars drawing of the visualiser is new. Flat columns fill the screen from edge to edge on a dark
+  ground, and each one leaves two darker copies that fall slower. Its controls Bar width, Peak marks
+  and Dark paper are gone (#1896).
+- The Ocean Mist drawing of the visualiser shows calm waves in a tall view, where they looked like
+  jagged rock. Its moonlight is softer, a low hit lights its wave, and faint stars stand in the sky
+  (#1900).
 - The first subtitle line of a desktop app shows about as fast as later ones, because the player loads the fonts before a line is due. Turning subtitles off no longer waits for a line that is still being drawn (#1863).
 - A drag on the seek bar shows many more pictures. A paused player showed about 3 a second with `Precise` or `KeyframeThenRefine`, and now shows 30 or more at 1080p. A seek goes on to its first picture for up to 300 ms before it gives way to a newer one (#1854).
 - The loudness meter takes 30 to 40 percent less time, with the same results (#1876).

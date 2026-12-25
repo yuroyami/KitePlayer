@@ -140,6 +140,26 @@ class OceanMistTest {
         assertTrue(visible >= 60, "most rows should show, $visible did")
     }
 
+    /** The waves of a tall view once grew with its height, and an empty band lay under the horizon (#1900). */
+    @Test
+    fun aTallViewHasLinesDirectlyUnderTheHorizon() {
+        val wide = 360
+        val tall = 780
+        val pixels = IntArray(wide * tall)
+        RenderHarness.forEachFrame(OceanMist(), wide, tall, 200, VizPalette.Artist, RenderHarness.Song.Lively) { bitmap, step ->
+            if (step == 199) bitmap.readPixels(pixels)
+        }
+        // Right of the moonlight, so only the lines of the sea count.
+        val from = wide * 7 / 10
+        var steps = 0
+        for (y in (0.37f * tall).toInt() until (0.45f * tall).toInt()) for (x in from until wide) {
+            if (abs(luma(pixels[y * wide + x]) - luma(pixels[(y + 1) * wide + x])) > 0.02f) steps++
+        }
+        val share = steps.toFloat() / ((wide - from) * (0.08f * tall))
+        println("line edges under the horizon of a tall view: ${percent(share)}")
+        assertTrue(share > 0.1f, "the sea should reach the horizon, ${percent(share)} of the band has line edges")
+    }
+
     @Test
     fun aLowHitIsRowThirtyASecondLaterAndRowNinetyThreeSecondsLater() {
         val sea = OceanMist()

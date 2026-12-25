@@ -287,9 +287,10 @@ class MappingQualificationTest {
 
         /**
          * The drawings that print dark ink on light paper. The loud check reads their ink against
-         * their own paper (#1052). Silk prints its dyed cloth on ivory (#1058).
+         * their own paper (#1052). Silk prints its dyed cloth on ivory (#1058). Bars printed too, until
+         * it became light columns on a dark ground (#1896).
          */
-        val PRINTS: Set<String> = setOf("Bars", "Silk")
+        val PRINTS: Set<String> = setOf("Silk")
 
         /** Spikes allowed after the attack of a held tone: the attack itself and one settling frame. */
         const val MOST_SPIKES = 2

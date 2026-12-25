@@ -470,6 +470,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The Ocean Mist drawing of the visualiser shows calm waves in a tall view, where they looked like
   jagged rock. Its moonlight is softer, a low hit lights its wave, and faint stars stand in the sky
   (#1900).
+- The blooms of Twin Bloom spread out into a garden, where they piled up in the middle. Each has its own
+  height, slant and number of petals, and a heart of seeds that lights up on a kick. Torn petals fall and lie
+  on the ground (#1903).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

@@ -539,29 +539,32 @@ of the frame, in a wide frame and on a phone.
 
 ## Twin Bloom, a garden
 
-`Twin Bloom` keeps its radial blooms whose petals are bands, the spring that answers a kick with
-lookahead, the petals that break off on a snare, the sparkles on a hat, the throw on a drop and
-the buds of a breakdown. It is a garden now.
+`Twin Bloom` is a garden of radial blooms whose petals are bands. It has the spring that answers a
+kick with lookahead, the sparkles on a hat, the throw on a drop and the buds of a breakdown.
 
-- The garden starts as one bud on a short stem. Each birth plants a new bloom where the mix puts
-  it: across from the stereo balance, and further back the brighter the sound. The sixth birth
-  replaces the oldest bloom. A stem's height is the energy heard since its birth, and the live
-  waveform runs along it.
-- Every petal is one band, from the bass in the inner ring to the treble in the outer ring. Its
-  length runs the full range, from 0.2 of its full length in silence to all of it at full level.
-- Fallen petals settle on the ground into a carpet. The carpet is a memory field with a four
-  second half life that drifts slowly sideways, drawn as lit ink in four flat steps. On a device
-  without runtime shaders the carpet is not drawn.
+- The garden starts as one bud on a short stem. Each birth plants a new bloom in the free place
+  nearest to where the mix puts it: across from the stereo balance, and further back the brighter
+  the sound. The sixth birth replaces the oldest bloom.
+- The birth order picks each bloom's height, slant and number of petals, so five neighbours are five
+  different flowers. A stem grows with the energy heard since the birth. It has two leaves, and the
+  live waveform runs along it.
+- The elements of a bloom go from the bass in the inner ring to the treble in the outer ring. The
+  length of an element runs from 0.2 of its full length for a silent band to all of it at full
+  level. In silence the petals fold in a little more.
+- The heart is a seed head. A kick lights the seeds from the middle outward, then reaches each ring
+  a moment after the one inside it.
+- A petal is folded along its middle and lit from the upper left. A disc hangs on a thread from the
+  heart.
+- A petal that a snare tears off sinks, rocks from side to side and lies on the ground for four
+  seconds while it fades. A small new petal is already in its place, so a bloom does not blink.
 - The forms are Bud, Bloom, Field and Storm, named by what the garden shows and published
   through `Visualization.forms`. At each change of form the blooms open or wilt with the slow
   level over two cycles.
-- The view is fixed, with no orbit. One sway on the cycle moves three layers at three speeds: the
-  ground at half, the blooms at one, and a faint foreground petal at twice. The foreground petal
-  comes in with the music.
+- The view is fixed, with no orbit. One sway on the cycle moves the roots half as far as the blooms.
 - Each bloom takes its own place on the palette by birth order, walked by the genes and leaned
   toward the key, so a garden holds several flowers. The rings of one bloom sit a step apart on
-  the palette. A faint ground in the palette's low colour lies under the garden. Light follows
-  the level, with a floor in silence.
+  the palette. The ground takes the palette's low colour, and each bloom lights it at its root. Light
+  follows the level, with a floor in silence.
 - Under Artist, Twin Bloom shows its own look: the colours of Prism, and each bloom walks Prism's
   whole hue circle. Another palette colours the garden as before.
 

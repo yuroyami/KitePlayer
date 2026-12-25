@@ -4,7 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame
+import androidx.compose.ui.graphics.lerp
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.BandProjector
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
@@ -12,9 +12,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
 import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
 import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
-import io.github.yuroyami.kiteplayer.audioviz.viz.Oklch
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
-import io.github.yuroyami.kiteplayer.audioviz.viz.RED_SHARE_LIMIT
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizEnergy
@@ -24,47 +22,38 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizParam
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
-import io.github.yuroyami.kiteplayer.audioviz.viz.chromaThatFits
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
 import io.github.yuroyami.kiteplayer.audioviz.viz.linearScale
 import io.github.yuroyami.kiteplayer.audioviz.viz.lit
+import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
-import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
+import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
-import kotlin.math.atan2
-import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
+import kotlin.math.round
 
 /**
- * The spectrum as a print: flat, matte ink columns on paper, each with a small pale mark that
- * holds its peak.
+ * The spectrum as flat columns that fill the screen from edge to edge, each with two darker,
+ * slower copies of itself behind it.
  *
- * The analyser bands go through the fixed height map of [BarBank] and are grouped onto 32 columns
- * in a wide view and 22 in a tall one by [BandProjector]. A column rises at once and falls with a
- * time constant of 0.18 s. Its mark holds for 0.115 s after a new high, then falls at 0.62 of the
- * full height a second, never below the column. There is no perspective, trail, glow or camera
- * move: the composition stays fixed and the music moves only the ink.
+ * The analyser bands go through the fixed height map of [BarBank] and are grouped onto 24 columns
+ * in a wide view, 18 in a square one and 12 in a tall one by [BandProjector]. A column rises on a
+ * stiff spring and falls with a time constant of 0.15 s. Its two memories fall with a constant
+ * acceleration, 1.9 and 0.55 of the height a second squared, and never sink below the column.
+ * A column that has risen three times in a second waits near its top, so no sound makes it flash.
  *
- * The two forms are Tight and Open. A morph moves the gutter between 0.28 and 0.39 of the column
- * pitch over several cycles, and a birth brings a group of marks into focus.
+ * A rising column widens and pushes its neighbours aside, and a flat light strip marks its top.
+ * There is no perspective, glow, trail or camera move.
  *
- * Under the Artist palette each section of a song is printed as its own plate: a paper tint, three
- * coloured inks and a mark colour. Warm papers take cool inks and cool papers take warm ones. The
- * first plate is a red that stays clear of the saturated red the flash policy forbids. A turn of
- * the music moves to the next plate over several seconds. The bass, the mids and the highs take
- * the three inks by column position, and a taller column prints deeper and richer than a short
- * one. The slow loudness moves the ink's chroma and the paper's chroma and lightness together, so
- * a quiet passage reads faded. A low hit presses the ink of the bass columns deeper for a quarter
- * of a second. No colour on a plate, in a blend or in a fade holds saturated red.
+ * The two forms are Even, with columns of one width, and Deep, with wide bass columns. A morph
+ * moves between them over several cycles, and a birth sends one wave of width through the row.
  *
- * A manual palette prints its middle colour as the paper, a contrasting neutral as the ink and its
- * cap colour as the marks. The paper follows the light the flash guard allows in every palette.
+ * Under the Artist palette the row runs from amber through pink and violet to blue on a near-black
+ * ground. Another palette colours the row with its own ramp. A warm column leaves a plum memory,
+ * because a dark orange is a brown. No colour holds saturated red.
  */
 internal class Bars : Layered(
     name = "Bars",
@@ -81,113 +70,80 @@ internal class Bars : Layered(
     override val post: PostSpec get() = PostSpec.Off
     override val paintsWholeScreen: Boolean get() = true
 
-    // The print is fixed: the kit's camera stays still and the front is not moved.
+    // The row is fixed: the kit's camera stays still and the front is not moved.
     override val cameraOnEcho: Boolean get() = false
     override val frontParallax: Float get() = 0f
 
-    /** The gutter's offset from the form's own, as a share of the pitch. */
-    private val spacing = genes.choice("Spacing", 3, start = 1)
+    /** How far a hit widens its column. */
+    private val elbow = genes.choice("Elbow", 3, start = 1)
 
-    /** How much of a column's width its peak mark spans. */
-    private val markLength = genes.choice("Mark length", 3, start = 1)
+    /** How thick the light strip on a rising column is. */
+    private val edge = genes.choice("Edge", 3, start = 1)
 
-    private val width = VizParam("Bar width", 0.4f, 1f, 0.66f)
-    private val sensitivity = VizParam("Sensitivity (dB)", -12f, 12f, 3f).apply { step = 0.5f }
-    private val balance = VizParam("Frequency balance", 0f, 1f, 0.7f)
-    private val curve = VizParam("Height curve", 0.5f, 1.5f, 0.8f)
-    private val marks = VizParam("Peak marks", 0f, 1f, 1f).apply { step = 1f; toggle = true }
-    private val inverted = VizParam("Dark paper", 0f, 1f, 0f).apply { step = 1f; toggle = true }
-    override val params: List<VizParam> = listOf(width, sensitivity, balance, curve, marks, inverted)
+    private val sensitivity = VizParam("Sensitivity (dB)", -12f, 12f, 0f).apply { step = 0.5f }
+    private val balance = VizParam("Frequency balance", 0f, 1f, 1f)
+    private val curve = VizParam("Height curve", 0.5f, 1.5f, 0.9f)
+    override val params: List<VizParam> = listOf(sensitivity, balance, curve)
 
     private val bank = BarBank()
     private val projector = BandProjector()
 
-    /** Each column's projected target, body, mark, and the seconds its mark still holds. */
+    /** Each column's projected target, its level, and the level's speed while it rises. */
     private var target = FloatArray(0)
-    private var body = FloatArray(0)
-    private var mark = FloatArray(0)
-    private var hold = FloatArray(0)
-    /** The analyser's peaks on the same columns, a lower bound for the marks. */
-    private var peakTarget = FloatArray(0)
+    private var level = FloatArray(0)
+    private var speed = FloatArray(0)
 
-    /** The view as last drawn, which sets the column count of the next step. */
-    private var viewWidth = 0f
-    private var viewHeight = 0f
+    /** The two memories of each column and how fast each one falls. */
+    private var recent = FloatArray(0)
+    private var recentFall = FloatArray(0)
+    private var older = FloatArray(0)
+    private var olderFall = FloatArray(0)
 
-    /** The light the paper and the marks are drawn at: the guard's allowance. */
-    private var light = Float.NaN
+    /** How hard each column was hit, and the smoothed hit that widens it. */
+    private var punch = FloatArray(0)
+    private var swell = FloatArray(0)
 
-    private var formFrom = TIGHT
-    private var formTo = TIGHT
+    /** Heard seconds, when each column last rose [RISES] times, the turn it stands at and whether that turn is a top. */
+    private var heard = 0f
+    private var risenAt = FloatArray(0)
+    private var rises = IntArray(0)
+    private var turn = FloatArray(0)
+    private var rising = BooleanArray(0)
+
+    /** Each column's share of the row before it is divided by the sum. */
+    private var share = FloatArray(0)
+
+    private var formFrom = EVEN
+    private var formTo = EVEN
     private var morph = 1f
     private var morphSeconds = 1f
 
-    /** The first column of the group of marks a birth brings into focus, and how far it is in. */
-    private var focusStart = -1
-    private var focus = 0f
+    /** How far the wave of the last birth has travelled, 1 when it is gone, and whether it runs to the bass. */
+    private var wave = 1f
+    private var waveSeconds = 1f
+    private var waveBack = false
 
-    /** The plate the colours move towards, and the colours as shown: five Oklab triples, eased. */
-    private var plate = 0
-    private val shown = FloatArray(PLATE_FLOATS)
-    private var shownSet = false
-
-    /** The slow loudness the colours follow, 0 faded to 1 rich, and the press a low hit left. */
-    private var richness = Float.NaN
-    private var press = 0f
-
-    // The colours worked out for the last palette and light, so a steady run converts nothing.
+    /** Four colours a column for the last palette, so a steady run converts nothing. */
+    private var colours: Array<Color> = emptyArray()
     private var coloursFor: VizPalette? = null
-    private var coloursLight = Float.NaN
-    private var coloursInverted = false
-    private var plainPaper = Color.Black
-    private var plainInk = Color.Black
-    private var plainMark = Color.White
-
-    /** The paper colour of the last frame drawn, after the light. */
-    internal var paper: Color = Color.Black
-        private set
 
     override val forms: FormReadout
         get() = FormReadout(FORMS[if (morph < 0.5f) formFrom else formTo], evolution.morphs, evolution.births)
 
     /** How many columns the last step held. */
-    internal val columns: Int get() = body.size
+    internal val columns: Int get() = level.size
 
-    /** The body of column [index] after the last step, 0 to 1. */
-    internal fun bodyOf(index: Int): Float = body[index]
+    /** The level of column [index] after the last step, 0 to 1. */
+    internal fun levelOf(index: Int): Float = level[index]
 
-    /** The peak mark of column [index] after the last step, 0 to 1. */
-    internal fun markOf(index: Int): Float = mark[index]
+    /** The nearer memory of column [index], never below its level. */
+    internal fun recentOf(index: Int): Float = recent[index]
 
-    /** The gutter as a share of the pitch, as drawn now. */
-    internal val gutter: Float
-        get() {
-            val shown = 1f - (1f - morph) * (1f - morph)
-            val from = GUTTER[formFrom]
-            return from + (GUTTER[formTo] - from) * shown + SPACING[spacing.value]
-        }
+    /** The farther memory of column [index], never below the nearer one. */
+    internal fun olderOf(index: Int): Float = older[index]
 
-    /** The plate the colours are moving towards. */
-    internal val plateIndex: Int get() = plate
-
-    /** How rich the colours are now, 0 faded to 1 full. */
-    internal val richnessNow: Float get() = if (richness.isNaN()) 0f else richness
-
-    /** The ink of column [index] under the Artist look, as the next draw prints it. */
-    internal fun inkOf(index: Int): Color = livingInk(index, body.size.coerceAtLeast(1))
-
-    /** The peak mark colour under the Artist look before the light, as the next draw prints it. */
-    internal val markInk: Color get() = labColour(shown, MARK)
-
-    /** Moves the colours towards the next plate, as a turn of the music does. */
-    internal fun nextPlate() {
-        plate = (plate + 1) % PLATES.size
-    }
-
-    /** Presses the bass ink deeper, as a low hit of [strength] does. */
-    internal fun lowHit(strength: Float) {
-        press = max(press, strength.coerceIn(0f, 1f))
-    }
+    /** The share of the row's width that column [index] takes now. */
+    internal fun widthOf(index: Int): Float = share[index] / share.sum()
 
     /** Starts a morph to [form], as the music's own morph does. */
     internal fun morphTo(form: Int) {
@@ -197,101 +153,134 @@ internal class Bars : Layered(
         morphSeconds = gestures.cycleSeconds * (2f + 2f * random.next())
     }
 
-    /** Brings a group of marks into focus, as the music's own birth does. */
+    /** Sends one wave of width through the row, as the music's own birth does. */
     internal fun birth() {
-        val count = body.size
-        if (count == 0) return
-        focusStart = (random.next() * count).toInt().coerceIn(0, count - 1)
-        focus = 0f
+        wave = 0f
+        waveSeconds = gestures.cycleSeconds
+        waveBack = random.next() < 0.5f
     }
 
     override fun advance(state: VizRenderState) {
-        val frame = state.frame
-        // A pause holds every column, mark and timer. A silence lets them fall.
-        val dt = if (frame.held) 0f else state.deltaSeconds
-        bank.update(frame, sensitivity.value, balance.value, curve.value)
-        val count = columnCount(viewWidth, viewHeight, kit.aspect)
-        if (count != body.size) resize(count)
-        projector.project(bank.heights, target)
-        projector.project(bank.peaks, peakTarget)
-
-        // Reduced motion keeps the reading, with a slower fall and a slower glide of the marks.
-        val calm = 1f - state.motionScale.coerceIn(0f, 1f)
-        val decay = exp(-dt / (FALL_SECONDS * (1f + 2f * calm)))
-        val markFall = MARK_FALL * (1f - 0.55f * calm) * dt
-        for (index in 0 until count) {
-            val wanted = target[index]
-            val next = max(wanted, body[index] * decay)
-            body[index] = next
-            // The mark is held on the body alone, so no second hold law is stacked on the analyser's.
-            if (next >= mark[index]) {
-                mark[index] = next
-                hold[index] = HOLD_SECONDS
-            } else if (hold[index] > 0f) {
-                hold[index] = max(0f, hold[index] - dt)
-            } else {
-                mark[index] = max(next, mark[index] - markFall)
+        val count = columnCount(kit.aspect)
+        if (count != level.size) resize(count)
+        // A pause holds every column, memory and width. A silence lets them fall.
+        if (!state.frame.held) {
+            bank.update(state.frame, sensitivity.value, balance.value, curve.value)
+            projector.project(bank.heights, target)
+            // Reduced motion keeps the reading, with a slower fall.
+            val calm = 1f - state.motionScale.coerceIn(0f, 1f)
+            // Short steps, so the spring is the same at 30 and at 144 frames a second.
+            var left = state.deltaSeconds
+            while (left > 1e-6f) {
+                val dt = min(left, SPRING_STEP)
+                left -= dt
+                heard += dt
+                for (index in 0 until count) step(index, dt, calm)
             }
-            // The analyser's own peak is only a floor, so its hold never stacks on this one.
-            mark[index] = max(mark[index], min(peakTarget[index], 1f))
         }
 
-        if (evolution.morph && !evolution.bloom && !evolution.collapse) morphTo(if (formTo == TIGHT) OPEN else TIGHT)
+        if (evolution.morph && !evolution.bloom && !evolution.collapse) morphTo(if (formTo == EVEN) DEEP else EVEN)
         if (evolution.birth) birth()
         morph = (morph + state.stepSeconds / morphSeconds).coerceAtMost(1f)
-        if (focusStart >= 0) focus = (focus + state.stepSeconds / (gestures.cycleSeconds * 2f)).coerceAtMost(1f)
+        wave = (wave + state.stepSeconds / waveSeconds).coerceAtMost(1f)
+        spread(state.motionScale.coerceIn(0f, 1f))
 
-        light = state.linearScale
-        advanceColours(frame, dt)
+        for (slot in ANCHOR_SHARES.indices) {
+            val index = (ANCHOR_SHARES[slot] * count).toInt().coerceIn(0, count - 1)
+            kit.place(slot, ANCHOR_SHARES[slot], 1f - heightOf(level[index]))
+        }
+    }
 
-        if (count > 0 && viewWidth > 0f && viewHeight > 0f) {
-            for ((slot, share) in ANCHOR_SHARES.withIndex()) {
-                val index = (share * count).toInt().coerceIn(0, count - 1)
-                val x = (left(index, count, viewWidth) + right(index, count, viewWidth)) / 2f / viewWidth
-                kit.place(slot, x, topOf(body[index], viewHeight) / viewHeight)
+    private fun step(index: Int, dt: Float, calm: Float) {
+        val before = level[index]
+        val wanted = target[index]
+        if (wanted > before) {
+            speed[index] += ((wanted - before) * STIFFNESS - speed[index] * DAMPING) * dt
+            level[index] = (before + speed[index] * dt).coerceIn(0f, 1f)
+        } else {
+            speed[index] = 0f
+            val fallen = wanted + (before - wanted) * exp(-dt / (FALL_SECONDS * (1f + 2f * calm)))
+            level[index] = if (mayFall(index)) fallen else max(fallen, min(before, turn[index] - SAG))
+        }
+        val now = level[index]
+        follow(index, now)
+        punch[index] = (punch[index] * exp(-dt / PUNCH_SECONDS) + max(0f, now - before) * PUNCH_GAIN).coerceAtMost(1f)
+        swell[index] += (punch[index] - swell[index]) * (1f - exp(-dt / SWELL_SECONDS))
+
+        // A memory that rests on what is in front of it has no speed, so it starts its fall from rest.
+        recentFall[index] += RECENT_PULL * dt
+        recent[index] -= recentFall[index] * dt
+        if (recent[index] <= now) {
+            recent[index] = now
+            recentFall[index] = 0f
+        }
+        olderFall[index] += OLDER_PULL * dt
+        older[index] -= olderFall[index] * dt
+        if (older[index] <= recent[index]) {
+            older[index] = recent[index]
+            olderFall[index] = 0f
+        }
+    }
+
+    /**
+     * Whether column [index] may drop far enough to jump again. A column that rose [RISES] times in the
+     * last second waits near its top, so no sound makes it flash more often than that.
+     */
+    private fun mayFall(index: Int): Boolean =
+        !rising[index] || rises[index] < RISES || heard - risenAt[index * RISES + rises[index] % RISES] >= RISE_SPAN
+
+    /** Counts a rise when the column has climbed [TURN] from its last low, and a fall when it has dropped as far. */
+    private fun follow(index: Int, now: Float) {
+        if (rising[index]) {
+            turn[index] = max(turn[index], now)
+            if (now < turn[index] - TURN) {
+                rising[index] = false
+                turn[index] = now
+            }
+        } else {
+            turn[index] = min(turn[index], now)
+            if (now > turn[index] + TURN) {
+                rising[index] = true
+                turn[index] = now
+                risenAt[index * RISES + rises[index] % RISES] = heard
+                rises[index]++
             }
         }
     }
 
-    /** Eases the shown plate, the richness and the press. A pause holds all three. */
-    private fun advanceColours(frame: SpectrumFrame, dt: Float) {
-        if (gestures.turn) nextPlate()
-        if (gestures.kicks > 0) lowHit(gestures.kickAccent)
-        val target = PLATES[plate]
-        if (!shownSet) {
-            target.copyInto(shown)
-            shownSet = true
-        } else if (dt > 0f) {
-            val k = 1f - exp(-dt / PLATE_SECONDS)
-            for (index in shown.indices) shown[index] += (target[index] - shown[index]) * k
+    /** Works out each column's share of the row from the form, the hits and the wave of a birth. */
+    private fun spread(motion: Float) {
+        val count = share.size
+        val eased = morph * morph * (3f - 2f * morph)
+        val deep = (if (formFrom == DEEP) 1f - eased else 0f) + (if (formTo == DEEP) eased else 0f)
+        val push = ELBOW[elbow.value] * motion
+        val front = -WAVE_REACH + (1f + 2f * WAVE_REACH) * (if (waveBack) 1f - wave else wave)
+        for (index in 0 until count) {
+            val at = (index + 0.5f) / count
+            val near = if (wave < 1f) max(0f, 1f - abs(at - front) / WAVE_REACH) else 0f
+            share[index] = 1f + deep * DEPTH * (1f - 2f * at) + push * swell[index] + WAVE_WIDTH * motion * near * near
         }
-        val heard = ((frame.loudLong - LOUD_FROM) / (LOUD_TO - LOUD_FROM)).coerceIn(0f, 1f) * frame.audible
-        richness = when {
-            richness.isNaN() -> heard
-            dt <= 0f -> richness
-            else -> richness + (heard - richness) * (1f - exp(-dt / (if (heard > richness) RICH_RISE_SECONDS else RICH_FALL_SECONDS)))
-        }
-        if (dt > 0f) press *= exp(-dt / PRESS_SECONDS)
     }
-
-    /** The ink of column [index] of [count], at the column's own height. */
-    private fun livingInk(index: Int, count: Int): Color =
-        printInk(shown, (index + 0.5f) / count, if (index < body.size) body[index] else 0f, richnessNow, press)
-
-    /** The paper of the shown plate, faded by the loudness. */
-    private fun livingPaper(): Color = printPaper(shown, richnessNow)
 
     private fun resize(count: Int) {
-        val old = body.size
         target = FloatArray(count)
-        body = resampled(body, count)
-        mark = resampled(mark, count)
-        hold = resampled(hold, count)
-        peakTarget = FloatArray(count)
-        if (old == 0) focusStart = -1 else if (focusStart >= count) focusStart = count - 1
+        level = resampled(level, count)
+        speed = FloatArray(count)
+        recent = resampled(recent, count)
+        recentFall = resampled(recentFall, count)
+        older = resampled(older, count)
+        olderFall = resampled(olderFall, count)
+        punch = resampled(punch, count)
+        swell = resampled(swell, count)
+        risenAt = FloatArray(count * RISES)
+        rises = IntArray(count)
+        turn = level.copyOf()
+        rising = BooleanArray(count)
+        share = FloatArray(count) { 1f }
+        coloursFor = null
     }
 
-    /** [from] stretched onto [count] columns by nearest column, so a rotation keeps the decay in flight. */
+    /** [from] stretched onto [count] columns by nearest column, so a rotation keeps the fall in flight. */
     private fun resampled(from: FloatArray, count: Int): FloatArray {
         val out = FloatArray(count)
         if (from.isEmpty()) return out
@@ -299,289 +288,170 @@ internal class Bars : Layered(
         return out
     }
 
-    // The column edges, from the float origin each time, each rounded on its own.
-    private fun pitch(count: Int, wide: Float): Float = SPAN * wide / count
-
-    private fun left(index: Int, count: Int, wide: Float): Float {
-        val p = pitch(count, wide)
-        val fill = fillShare()
-        return (MARGIN * wide + index * p + (1f - fill) * p / 2f).roundToInt().toFloat()
-    }
-
-    private fun right(index: Int, count: Int, wide: Float): Float {
-        val p = pitch(count, wide)
-        val fill = fillShare()
-        return (MARGIN * wide + index * p + (1f + fill) * p / 2f).roundToInt().toFloat()
-    }
-
-    private fun fillShare(): Float = (width.value - (gutter - BASE_GUTTER)).coerceIn(0.2f, 1f)
-
-    private fun baseline(tall: Float): Float = (BASELINE * tall).roundToInt().toFloat()
-
-    private fun topOf(level: Float, tall: Float): Float =
-        max(GUARD * tall, baseline(tall) - level.coerceIn(0f, 1f) * TRAVEL * tall)
-
-    // The whole print is drawn in one pass, on a full sheet of paper.
     override fun DrawScope.drawEcho(state: VizRenderState) {
-        val wide = size.width
-        val tall = size.height
-        viewWidth = wide
-        viewHeight = tall
-        prepareColours(state.palette)
-        // The living plates, by the share of the own look: a change of palette fades them (#1463).
-        val own = state.palette.ownShare
-        val dark = inverted.value >= 0.5f
-        val living = own > 0f && !dark
-        val bright = if (light.isNaN()) 1f else light
-        val paperColour = if (dark) plainPaper else ownOr(own, { lit(livingPaper(), bright) }, { plainPaper })
-        val inkColour = if (dark) ownOr(own, { lit(livingPaper(), bright) }, { plainInk }) else plainInk
-        val markColour = ownOr(own, { lit(labColour(shown, MARK), bright) }, { plainMark })
-        paper = paperColour
-        drawRect(paperColour)
-        val count = body.size
-        if (count == 0 || wide <= 0f || tall <= 0f) return
-        val bottom = baseline(tall)
-        val shortest = size.minDimension
-        // One clean baseline under all the columns.
-        val line = max(1f, (BASELINE_THICKNESS * shortest).roundToInt().toFloat())
-        val first = left(0, count, wide)
-        val last = right(count - 1, count, wide)
-        if (bottom < tall) drawRect(inkColour, Offset(first, bottom), Size(max(1f, last - first), min(line, tall - bottom)))
-
-        var previousRight = Float.NEGATIVE_INFINITY
-        val markThick = (shortest / MARK_THICKNESS_DIVISOR).roundToInt().coerceIn(1, 3).toFloat()
-        val showMarks = marks.value >= 0.5f && tall > 1f
+        val light = state.linearScale
+        drawRect(lit(state.palette.background, light))
+        val count = level.size
+        if (count == 0) return
+        if (state.palette !== coloursFor) prepareColours(state.palette, count)
+        val motion = state.motionScale.coerceIn(0f, 1f)
+        var total = 0f
+        for (index in 0 until count) total += share[index]
+        var sum = 0f
+        var left = 0f
         for (index in 0 until count) {
-            var l = max(left(index, count, wide), previousRight)
-            var r = right(index, count, wide)
-            if (r <= l) r = l + 1f
-            if (l >= wide) break
-            r = min(r, wide)
-            previousRight = r
-            val top = topOf(body[index], tall)
-            if (bottom - top > 0.001f) drawRect(if (living) ownOr(own, { livingInk(index, count) }, { inkColour }) else inkColour, Offset(l, top), Size(r - l, bottom - top))
-            if (!showMarks) continue
-            // At low quality only the marks of small columns go.
-            if (state.poolShare < 1f && r - l < SMALL_COLUMN) continue
-            val level = mark[index]
-            if (level < MARK_FLOOR) continue
-            val markBottom = topOf(level, tall)
-            val gap = top - markBottom
-            if (gap < MARK_CLEARANCE) continue
-            val shown = ((gap - MARK_CLEARANCE) / MARK_CLEARANCE).coerceIn(0f, 1f) * focusOf(index, count)
-            if (shown <= 0.01f) continue
-            val length = (r - l) * MARK_LENGTH[markLength.value]
-            val centre = (l + r) / 2f
-            drawRect(markColour, Offset(centre - length / 2f, markBottom - markThick), Size(length, markThick), alpha = shown)
+            sum += share[index]
+            // Every edge is a whole pixel that two columns share, so no line shows between them.
+            val right = if (index == count - 1) size.width else round(size.width * sum / total)
+            val wide = right - left
+            val at = index * COLOURS_EACH
+            column(colours[at], light, left, wide, older[index])
+            column(colours[at + 1], light, left, wide, recent[index])
+            val top = column(colours[at + 2], light, left, wide, level[index])
+            val thick = min(round(size.height * EDGE[edge.value] * swell[index] * motion), size.height - top)
+            if (thick >= 1f) drawRect(lit(colours[at + 3], light), Offset(left, top), Size(wide, thick))
+            left = right
         }
     }
 
-    /** How sharp a mark is drawn: the group a birth focused comes up to full, the rest sit a little back. */
-    private fun focusOf(index: Int, count: Int): Float {
-        if (focusStart < 0) return 1f
-        val inGroup = (index - focusStart + count) % count < max(1, count / 4)
-        return if (inGroup) 1f else 1f - 0.2f * focus
+    /** Draws one flat column of [value] from the bottom edge and returns its top. */
+    private fun DrawScope.column(colour: Color, light: Float, left: Float, wide: Float, value: Float): Float {
+        val top = round(size.height * (1f - heightOf(value)))
+        drawRect(lit(colour, light), Offset(left, top), Size(wide, size.height - top))
+        return top
     }
 
-    private fun prepareColours(palette: VizPalette) {
-        val dark = inverted.value >= 0.5f
-        if (palette === coloursFor && light == coloursLight && dark == coloursInverted) return
+    private fun prepareColours(palette: VizPalette, count: Int) {
         coloursFor = palette
-        coloursLight = light
-        coloursInverted = dark
-        val strong = printSafe(palette.mid)
-        val neutral = neutralFor(palette.low, strong)
-        val bright = if (light.isNaN()) 1f else light
-        val paper = if (dark) neutral else strong
-        val ink = if (dark) strong else neutral
-        plainPaper = lit(paper, bright)
-        plainInk = if (dark) lit(ink, bright) else ink
-        plainMark = lit(palette.cap, bright)
+        colours = Array(count * COLOURS_EACH) { slot ->
+            val colour = columnColour(palette, slot / COLOURS_EACH / (count - 1f))
+            when (slot % COLOURS_EACH) {
+                0 -> olderColour(colour)
+                1 -> recentColour(colour)
+                2 -> colour
+                else -> edgeOf(colour)
+            }
+        }
     }
-
-    override fun DrawScope.drawTop(state: VizRenderState) {}
 
     override fun onReset() {
         bank.clear()
-        target.fill(0f)
-        body.fill(0f)
-        mark.fill(0f)
-        hold.fill(0f)
-        light = Float.NaN
-        formFrom = TIGHT
-        formTo = TIGHT
+        resize(0)
+        heard = 0f
+        formFrom = EVEN
+        formTo = EVEN
         morph = 1f
         morphSeconds = 1f
-        focusStart = -1
-        focus = 0f
-        coloursFor = null
-        plate = 0
-        shownSet = false
-        richness = Float.NaN
-        press = 0f
+        wave = 1f
+        waveSeconds = 1f
+        waveBack = false
     }
 
     internal companion object {
-        val FORMS = listOf("Tight", "Open")
-        const val TIGHT = 0
-        const val OPEN = 1
-        private val GUTTER = floatArrayOf(0.30f, 0.37f)
-        private val SPACING = floatArrayOf(-0.02f, 0f, 0.02f)
-        private const val BASE_GUTTER = 0.34f
-        private val MARK_LENGTH = floatArrayOf(0.70f, 0.85f, 1f)
+        val FORMS = listOf("Even", "Deep")
+        const val EVEN = 0
+        const val DEEP = 1
 
-        /** The print's own colours. The paper is the nearest red to the reference vermilion that passes the red rule. */
-        val PAPER = Color(0xFFD45E59)
-        val INK = Color(0xFF151210)
-        val IVORY = Color(0xFFFFF2D2)
-        private val LOOK = ArtistLook(background = PAPER, low = INK, mid = PAPER, high = IVORY, cap = IVORY,
-            materials = mapOf("paper" to PAPER, "ink" to INK, "mark" to IVORY))
+        /** How much wider the first column and narrower the last one is in the Deep form. */
+        private const val DEPTH = 0.45f
 
-        /** Where the shown colours sit in [shown]: paper, then the bass, mid and high inks, then the mark. */
-        private const val PAPER_AT = 0
-        private const val BASS = 3
-        private const val MID = 6
-        private const val HIGH = 9
-        private const val MARK = 12
-        private const val PLATE_FLOATS = 15
+        private val ELBOW = floatArrayOf(0.6f, 0.75f, 0.9f)
+        private val EDGE = floatArrayOf(0.045f, 0.055f, 0.065f)
 
-        /**
-         * The plates in the order the turns of a song print them; warm and cool papers alternate.
-         * No two neighbouring inks are amber and plum, whose blend would pass through a red.
-         */
-        internal val PLATES: List<FloatArray> = run {
-            val paper = PAPER.toOklab().toOklch()
-            val cobalt = Oklch(0.44f, 0.13f, 262f)
-            val violet = Oklch(0.46f, 0.13f, 300f)
-            val teal = Oklch(0.47f, 0.075f, 192f)
-            val green = Oklch(0.50f, 0.11f, 152f)
-            val amber = Oklch(0.58f, 0.10f, 82f)
-            val gold = Oklch(0.60f, 0.11f, 100f)
-            val plum = Oklch(0.46f, 0.11f, 322f)
-            listOf(
-                // Warm papers take cool inks and cool papers take warm ones.
-                plateOf(paper, cobalt, teal, violet, Oklch(0.95f, 0.06f, 95f)),
-                plateOf(Oklch(0.80f, 0.07f, 200f), amber, gold, plum, Oklch(0.96f, 0.05f, 60f)),
-                plateOf(Oklch(0.84f, 0.11f, 88f), cobalt, green, violet, Oklch(0.96f, 0.03f, 250f)),
-                plateOf(Oklch(0.82f, 0.08f, 255f), plum, gold, amber, Oklch(0.96f, 0.06f, 95f)),
-                plateOf(Oklch(0.82f, 0.08f, 355f), green, Oklch(0.45f, 0.12f, 255f), Oklch(0.54f, 0.08f, 195f), Oklch(0.96f, 0.03f, 95f)),
-            )
-        }
+        /** How far to each side the wave of a birth reaches, as a share of the row, and how much it widens a column. */
+        private const val WAVE_REACH = 0.14f
+        private const val WAVE_WIDTH = 0.5f
 
-        /**
-         * Column positions where the bass ink gives way to the mid ink, and the mid ink to the high.
-         * The families change at a column edge: a blend between two far hues would print grey.
-         */
-        private const val MID_FROM = 0.34f
-        private const val HIGH_FROM = 0.67f
+        private const val SPRING_STEP = 1f / 120f
+        private const val STIFFNESS = 2600f
+        private const val DAMPING = 62f
+        const val FALL_SECONDS = 0.15f
 
-        /** Seconds the colours take to move most of the way to a new plate. */
-        const val PLATE_SECONDS = 2.2f
-        private const val RICH_RISE_SECONDS = 1.2f
-        private const val RICH_FALL_SECONDS = 2.4f
-        const val PRESS_SECONDS = 0.25f
+        /** The most rises a column makes in [RISE_SPAN] seconds, the travel that counts as one, and how far a waiting column sinks. */
+        const val RISES = 3
+        const val RISE_SPAN = 1.1f
+        const val TURN = 0.08f
+        private const val SAG = 0.01f
+        private const val PUNCH_SECONDS = 0.14f
+        private const val PUNCH_GAIN = 2.6f
+        private const val SWELL_SECONDS = 0.035f
 
-        /** How much deeper a low hit at full strength presses the bass ink. */
-        private const val PRESS_DEPTH = 0.06f
+        /** The fall of the two memories, in heights a second squared. */
+        private const val RECENT_PULL = 1.9f
+        private const val OLDER_PULL = 0.55f
 
-        /** The slow loudness that reads fully faded and fully rich. */
-        private const val LOUD_FROM = 0.10f
-        private const val LOUD_TO = 0.55f
+        /** The height a silent column keeps, and the travel of a full one above it. */
+        const val REST = 0.018f
+        const val TRAVEL = 0.94f
 
-        /** How much lighter and how much less chroma a quiet paper takes, and the ink's least chroma. */
-        private const val PAPER_LIFT = 0.09f
-        private const val PAPER_FADE = 0.5f
-        private const val INK_FADE = 0.55f
-
-        /** How much deeper a full column prints than a half one, in lightness, and its extra chroma. */
-        private const val LEVEL_DEPTH = 0.10f
-        private const val LEVEL_CHROMA = 0.4f
-        private const val RADIANS = 0.017453292f
-
-        const val FALL_SECONDS = 0.18f
-        const val HOLD_SECONDS = 0.115f
-        const val MARK_FALL = 0.62f
-
-        const val MARGIN = 0.035f
-        const val SPAN = 0.93f
-        const val BASELINE = 0.86f
-        const val TRAVEL = 0.68f
-        const val GUARD = 0.09f
-        private const val BASELINE_THICKNESS = 0.0015f
-        private const val MARK_FLOOR = 0.04f
-        private const val MARK_CLEARANCE = 2f
-        private const val MARK_THICKNESS_DIVISOR = 360f
-        private const val SMALL_COLUMN = 4f
+        private const val COLOURS_EACH = 4
         private val ANCHOR_SHARES = floatArrayOf(0.25f, 0.7f)
 
-        /** 32 columns wide, 22 tall, and no more than fit three pixels each across 0.93 of a tiny view. */
-        fun columnCount(wide: Float, tall: Float, aspect: Float): Int {
-            val base = if (if (wide > 0f && tall > 0f) wide >= tall else aspect >= 1f) 32 else 22
-            if (wide <= 0f) return base
-            return min(base, floor(SPAN * wide / 3f).toInt()).coerceAtLeast(1)
+        /**
+         * The share of a column's lightness and chroma each memory keeps, the least lightness that still
+         * shows on the ground, and how far a warm one turns to plum.
+         */
+        private const val OLDER_LIGHT = 0.34f
+        private const val OLDER_LEAST = 0.27f
+        private const val OLDER_TURN = 1f
+        private const val OLDER_CHROMA = 0.62f
+        private const val RECENT_LIGHT = 0.56f
+        private const val RECENT_LEAST = 0.40f
+        private const val RECENT_TURN = 0.82f
+        private const val RECENT_CHROMA = 0.86f
+        private const val PLUM = 315f
+
+        /** The most red a colour of the row holds, a little below the limit so rounding cannot pass it. */
+        private const val RED_HELD = 0.755f
+
+        /** Below this chroma a palette counts as grey and stays grey. */
+        private const val GREY = 0.04f
+
+        /** The row under the Artist palette, from the lowest column to the highest. */
+        private val ROW = listOf(Color(0xFFFFB238), Color(0xFFFF9540), Color(0xFFFF4596), Color(0xFF9A46E8), Color(0xFF3F7BFF))
+        private val LOOK = ArtistLook(background = Color(0xFF120E22), low = ROW.first(), mid = ROW[2], high = ROW.last(), cap = Color(0xFFFFF3E0))
+
+        fun columnCount(aspect: Float): Int = if (aspect > 1.45f) 24 else if (aspect > 0.8f) 18 else 12
+
+        fun heightOf(level: Float): Float = REST + TRAVEL * level.coerceIn(0f, 1f)
+
+        /** The colour of the column at [position] of the row: the own row under Artist, else the ramp of [palette]. */
+        fun columnColour(palette: VizPalette, position: Float): Color {
+            val along = position.coerceIn(0f, 1f) * (ROW.size - 1)
+            val stop = along.toInt().coerceAtMost(ROW.size - 2)
+            return redSafe(ownOr(palette.ownShare, { lerp(ROW[stop], ROW[stop + 1], along - stop) }, { brightened(palette, position) }), RED_HELD)
         }
 
-        /**
-         * [colour] with its chroma lowered until neither it nor any mix of it with a dark ink holds
-         * saturated red, so ink covering and uncovering it cannot flash red.
-         */
-        fun printSafe(colour: Color, most: Float = RED_SHARE_LIMIT): Color {
-            if (safeUnderInk(colour, most)) return colour
+        /** The ramp of [palette], lifted where it is dark, so a column is always lighter than its memories. */
+        private fun brightened(palette: VizPalette, position: Float): Color {
+            val grey = palette.mid.toOklab().toOklch().chroma < GREY
+            val lab = (if (grey) palette.ramp(position) else palette.vividRamp(position)).toOklab().toOklch()
+            val lightness = max(lab.lightness, 0.58f + 0.12f * lab.lightness)
+            val chroma = if (lab.chroma < GREY) lab.chroma else lab.chroma + 0.05f
+            return colourOf(lightness, min(chroma, mostChroma(lightness, lab.hue) - 0.01f).coerceAtLeast(0f), lab.hue)
+        }
+
+        /** The nearer memory of a column of [colour]. */
+        fun recentColour(colour: Color): Color = memoryOf(colour, RECENT_LIGHT, RECENT_LEAST, RECENT_TURN, RECENT_CHROMA)
+
+        /** The farther memory of a column of [colour]. */
+        fun olderColour(colour: Color): Color = memoryOf(colour, OLDER_LIGHT, OLDER_LEAST, OLDER_TURN, OLDER_CHROMA)
+
+        /** What a column leaves behind. Only a warm hue turns to plum: a dark blue or green stays itself. */
+        private fun memoryOf(colour: Color, light: Float, least: Float, turn: Float, rich: Float): Color {
             val lab = colour.toOklab().toOklch()
-            return colourOf(lab.lightness, chromaThatFits(lab.chroma) { safeUnderInk(colourOf(lab.lightness, it, lab.hue), most) }, lab.hue)
+            val lightness = max(lab.lightness * light, least)
+            val warm = lab.hue <= 115f || lab.hue > PLUM
+            val way = if (lab.hue > PLUM) PLUM - lab.hue else PLUM - 360f - lab.hue
+            val hue = if (warm) lab.hue + way * turn else lab.hue
+            return redSafe(lightness, min(lab.chroma, mostChroma(lightness, hue)) * rich, hue, RED_HELD)
         }
 
-        private fun safeUnderInk(colour: Color, most: Float): Boolean =
-            redShare(colour) <= most && redShare(mixed(colour, INK, 0.5f)) <= most
-
-        /** A neutral that contrasts with [paper], tinted faintly by [low]. */
-        fun neutralFor(low: Color, paper: Color): Color {
-            val lab = low.toOklab().toOklch()
-            val chroma = min(lab.chroma, 0.012f)
-            return if (paper.toOklab().toOklch().lightness >= 0.45f) colourOf(min(lab.lightness, 0.19f), chroma, lab.hue)
-                else colourOf(0.93f, chroma, lab.hue)
+        /** The light strip on a rising column of [colour]. */
+        private fun edgeOf(colour: Color): Color {
+            val lab = colour.toOklab().toOklch()
+            val lightness = lab.lightness + (0.97f - lab.lightness) * 0.6f
+            return redSafe(lightness, min(lab.chroma * 0.6f, mostChroma(lightness, lab.hue)), lab.hue, RED_HELD)
         }
-
-        /**
-         * The ink of [plate] at [position] across the spectrum, for a column at [level] of its
-         * travel: its family by position, deeper and richer as the column stands taller, pressed
-         * deeper on the bass by [press], and faded by [richness].
-         */
-        fun printInk(plate: FloatArray, position: Float, level: Float, richness: Float, press: Float): Color {
-            val at = if (position >= HIGH_FROM) HIGH else if (position >= MID_FROM) MID else BASS
-            val height = level.coerceIn(0f, 1f)
-            val pressed = if (at == BASS) press.coerceIn(0f, 1f) * PRESS_DEPTH else 0f
-            val chroma = (INK_FADE + (1f - INK_FADE) * richness.coerceIn(0f, 1f)) * (1f - LEVEL_CHROMA / 2f + LEVEL_CHROMA * height)
-            return labColour(plate[at] + (0.5f - height) * LEVEL_DEPTH - pressed, plate[at + 1] * chroma, plate[at + 2] * chroma)
-        }
-
-        /** The paper of [plate] at [richness]: lighter and with less chroma when quiet. */
-        fun printPaper(plate: FloatArray, richness: Float): Color {
-            val rich = richness.coerceIn(0f, 1f)
-            val fade = PAPER_FADE + (1f - PAPER_FADE) * rich
-            return labColour(plate[PAPER_AT] + (1f - rich) * PAPER_LIFT, plate[PAPER_AT + 1] * fade, plate[PAPER_AT + 2] * fade)
-        }
-
-        private fun plateOf(vararg colours: Oklch): FloatArray {
-            val out = FloatArray(PLATE_FLOATS)
-            for ((at, colour) in colours.withIndex()) {
-                out[at * 3] = colour.lightness
-                out[at * 3 + 1] = colour.chroma * cos(colour.hue * RADIANS)
-                out[at * 3 + 2] = colour.chroma * sin(colour.hue * RADIANS)
-            }
-            return out
-        }
-
-        /** An Oklab colour as a screen colour, with nothing allocated. */
-        fun labColour(lightness: Float, a: Float, b: Float): Color {
-            val chroma = sqrt(a * a + b * b)
-            val hue = if (chroma > 0f) atan2(b, a) / RADIANS else 0f
-            return colourOf(lightness.coerceIn(0f, 1f), chroma, hue)
-        }
-
-        private fun labColour(from: FloatArray, at: Int): Color = labColour(from[at], from[at + 1], from[at + 2])
-
-        private fun mixed(a: Color, b: Color, t: Float): Color =
-            Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t)
     }
 }

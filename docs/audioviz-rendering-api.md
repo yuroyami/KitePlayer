@@ -445,31 +445,30 @@ lower left to the upper right and lights with the music.
   slows too.
 - The camera does not move. In silence the hive is an unlit relief and stands still.
 
-## Bars, a print
+## Bars, edge to edge
 
-`Bars` draws the spectrum as flat ink columns on paper. Each column has a small ivory mark that
-holds its peak.
+`Bars` draws the spectrum as flat columns that fill the screen from edge to edge. Behind each column
+stand two darker copies of it, its memories, which fall slower and show the hit that just passed.
 
-- A wide view has 32 columns and a tall view 22. A tiny view has as many as fit three pixels each.
-  The analyser bands keep the fixed height map: the sensitivity in dB, the frequency balance and
-  the height curve. The bands are then grouped onto the columns.
-- A column rises at once and falls with a time constant of 0.18 s. Its mark holds for 0.115 s
-  after a new high, then falls at 0.62 of the full height a second, never below the column.
-- One baseline runs under all columns. Nothing moves the composition: there is no camera move,
-  trail or glow, and the paper follows only the light the flash guard allows.
-- The forms are Tight and Open. A morph moves the gutter between 0.28 and 0.39 of the column pitch
-  over several cycles. A birth brings a group of marks into focus. The form is published through
-  `Visualization.forms`.
-- Under the Artist palette each section of a song is printed as its own plate: a paper tint, three
-  coloured inks and a mark colour. Five plates alternate warm and cool papers, and a warm paper
-  takes cool inks. The first plate's paper is a red (#D45E59) that stays clear of the saturated red
-  rule. A turn of the music moves to the next plate with a 2.2 s ease.
-- The bass, mid and high columns take the three inks by position, and a taller column prints
-  deeper. The slow loudness sets the chroma of the ink and of the paper, so a quiet passage reads
-  faded. A low hit presses the bass ink deeper for about a quarter of a second. No plate colour,
-  blend or fade holds more than 0.76 of its light in red.
-- Another palette prints its middle colour as the paper, a contrasting neutral as the ink and its
-  cap colour as the marks. The "Dark paper" control swaps paper and ink.
+- A wide view has 24 columns, a square one 18 and a tall one 12. The analyser bands keep the fixed
+  height map: the sensitivity in dB, the frequency balance and the height curve. The bands are then
+  grouped onto the columns.
+- A column is up within a tenth of a second and falls with a time constant of 0.15 s. The two
+  memories fall with a constant acceleration, 1.9 and 0.55 of the height a second squared, and never
+  sink below the column.
+- A column rises at most three times in any second. After three rises it waits near its top, so a sound
+  that pulses fast does not make it flash.
+- A hit widens its column and pushes the neighbours aside for a moment. A flat light strip marks the
+  top of a column that rises. Reduced motion turns both off as it goes to zero.
+- Two neighbours share one whole pixel edge, so no line shows between them. There is no camera move,
+  trail or glow.
+- The forms are Even, with columns of one width, and Deep, with wide bass columns. A morph moves
+  between them over several cycles. A birth sends one wave of width through the row. The form is
+  published through `Visualization.forms`.
+- Under the Artist palette the row runs from amber through orange, pink and violet to blue, on a
+  near-black ground. A warm column leaves a plum memory, because a dark orange is a brown.
+- Another palette colours the row with its own ramp. A dark part of the ramp is lifted, so a column
+  is always lighter than its memories. No colour holds more than 0.76 of its light in red.
 
 ## Ocean Mist, a sea that remembers
 

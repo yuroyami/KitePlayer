@@ -188,7 +188,7 @@ class FlashCaptureTest {
     }
 
     /**
-     * The red rule across the change between the two red prints, Bars and Silk, in both
+     * The red rule across the change between a dark drawing, Bars, and a light print, Silk, in both
      * directions, in Artist, Sunset and Prism (#1058).
      */
     @Test

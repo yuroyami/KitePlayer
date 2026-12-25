@@ -455,6 +455,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A seek in a DASH stream no longer asks for the header of every track again. With 100 ms before each
+  answer a seek takes 350 ms instead of 590 (#1861).
 - An HLS stream asks for each fMP4 header once. The player read it to learn its tracks, dropped it and
   asked for it again. With 100 ms before each answer a stream with an advertisement near its start
   opens in 595 ms instead of 1,040 (#1858).

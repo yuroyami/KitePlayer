@@ -455,6 +455,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Moving along the seek bar of a film no longer decodes the same keyframe again at each step. On a 4K film a step takes 1 to 3 ms instead of 36 to 50, and a grid from `Thumbnails.at` with `exact = false` takes each keyframe once (#1871).
 - A file with ASS subtitles opens sooner the first time, and picking an ASS track while a film plays no longer holds the player: libass loads on the subtitle drawing thread. On a desktop the first open took 27 ms instead of 67 (#1870).
 - A change of the sound track in an HLS stream takes less time over a slow link. The headers of the
   sounds are asked for once, and the seek asks for the new sound's segments together with the picture's.

@@ -546,6 +546,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   of the processor time (#1510).
 - `AudioConfig.binauralDownmix` takes about a fifth of the processor time, with the same sound bit for
   bit. A 5.1 film took 8 percent of a desktop core and now takes 1.5 (#1509).
+- The blooms of Twin Bloom spread out into a garden, where they piled up in the middle. Each has its own
+  height, slant and number of petals, and a heart of seeds that lights up on a kick. Torn petals fall and lie
+  on the ground (#1903).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

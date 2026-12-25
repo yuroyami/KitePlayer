@@ -227,34 +227,31 @@ class TwinBloomTest {
     }
 
     @Test
-    fun theCarpetRemembersFallenPetals() {
-        fun run(driver: VizDriver?): Triple<Float, Float, Float> {
+    fun tornPetalsFallAndLieOnTheGround() {
+        fun run(driver: VizDriver?): Triple<Int, Int, Int> {
             val drawing = TwinBloom()
-            var at60 = -1f
-            var at160 = -1f
-            var at299 = -1f
+            var at60 = -1
+            var most = 0
+            var last = -1
             RenderHarness.forEachFrameOf(drawing, 96, 54, 300, VizPalette.Prism,
                 source = { step -> InjectedFrames.frame(driver, step) }) { _, step ->
-                if (step == 60) at60 = drawing.carpetInkShare()
-                if (step == 160) at160 = drawing.carpetInkShare()
-                if (step == 299) at299 = drawing.carpetInkShare()
+                if (step == 60) at60 = drawing.restingPetals
+                most = max(most, drawing.restingPetals)
+                last = drawing.restingPetals
             }
-            return Triple(at60, at160, at299)
+            return Triple(at60, most, last)
         }
-        val (before, landed, later) = run(VizDriver.BodyHit)
-        val (_, _, still) = run(null)
-        println("twin bloom: the carpet holds $before before the snares, $landed after them and $later two seconds on; $still with no snare")
-        assertEquals(0f, before)
-        assertTrue(landed > 0.002f, "broken petals ink the carpet, $landed")
-        assertTrue(later > 0.001f, "the carpet remembers for seconds, $later")
-        assertEquals(0f, still)
+        val (before, most, later) = run(VizDriver.BodyHit)
+        val (_, still, _) = run(null)
+        println("twin bloom: $before petals on the ground before the snares, $most at most and $later at the end; $still with no snare")
+        assertEquals(0, before)
+        assertTrue(most > 3, "torn petals reach the ground, $most")
+        assertEquals(0, still)
     }
 
     @Test
-    fun theCarpetDriftsAndNeverMovesInAPause() {
+    fun aPauseHoldsTheFallingPetals() {
         val drawing = TwinBloom()
-        var at200 = 0f
-        var at299 = 0f
         var last: SpectrumFrame? = null
         var heldFirst = 0f
         var heldLast = 0f
@@ -263,14 +260,25 @@ class TwinBloomTest {
                 if (step < 300) InjectedFrames.frame(VizDriver.BodyHit, step).also { last = it }
                 else checkNotNull(last).withPulseHeld().withEvents(held = true)
             }) { _, step ->
-            if (step == 200) at200 = drawing.carpetCentroidX()
-            if (step == 299) at299 = drawing.carpetCentroidX()
-            if (step == 300) heldFirst = drawing.carpetCentroidX()
-            if (step == 419) heldLast = drawing.carpetCentroidX()
+            if (step == 300) heldFirst = drawing.restingX()
+            if (step == 419) heldLast = drawing.restingX()
         }
-        println("twin bloom: the carpet's centre moved from $at200 to $at299, and from $heldFirst to $heldLast in a pause")
-        assertTrue(abs(at299 - at200) > 0.01f, "the carpet drifts")
-        assertEquals(heldFirst, heldLast, "a pause holds the carpet")
+        assertEquals(heldFirst, heldLast, "a pause holds the petals on the ground")
+    }
+
+    @Test
+    fun aGardenOfFiveSpreadsOut() {
+        for ((width, height) in listOf(96 to 54, 54 to 96)) {
+            val drawing = TwinBloom()
+            RenderHarness.forEachFrameOf(drawing, width, height, 72, VizPalette.Prism,
+                source = { step -> InjectedFrames.frame(null, step) }) { _, step ->
+                if (step in listOf(10, 20, 30, 40)) drawing.birth()
+            }
+            val across = (0 until 5).map { drawing.bloomX(it) }.sorted()
+            val closest = across.zipWithNext { a, b -> b - a }.min()
+            println("twin bloom: five blooms stand at $across in ${width}x$height")
+            assertTrue(closest > 0.08f, "two of five blooms stand $closest of the width apart")
+        }
     }
 
     @Test
@@ -297,19 +305,18 @@ class TwinBloomTest {
     }
 
     @Test
-    fun theGroundTheBloomsAndTheForegroundPetalMoveAtThreeSpeeds() {
+    fun theGroundMovesHalfAsFarAsTheBlooms() {
         val drawing = TwinBloom()
-        val reach = FloatArray(3)
+        val reach = FloatArray(2)
         RenderHarness.forEachFrame(drawing, 96, 54, 600, VizPalette.Prism, RenderHarness.Song.Lively) { _, _ ->
-            for (layer in 0..2) reach[layer] = max(reach[layer], abs(drawing.parallaxOf(layer)))
+            for (layer in 0..1) reach[layer] = max(reach[layer], abs(drawing.parallaxOf(layer)))
         }
         val quiet = TwinBloom()
         RenderHarness.forEachFrame(quiet, 96, 54, 120, VizPalette.Prism, RenderHarness.Song.Silence) { _, _ -> }
-        println("twin bloom: the sway reaches ${reach.toList()} for the ground, the blooms and the foreground")
+        println("twin bloom: the sway reaches ${reach.toList()} for the ground and the blooms")
         assertTrue(reach[1] > 0f, "the blooms sway")
         assertEquals(0.5f, reach[0] / reach[1], 0.05f)
-        assertEquals(2f, reach[2] / reach[1], 0.2f)
-        for (layer in 0..2) assertEquals(0f, quiet.parallaxOf(layer), 1e-6f)
+        for (layer in 0..1) assertEquals(0f, quiet.parallaxOf(layer), 1e-6f)
     }
 
     @Test

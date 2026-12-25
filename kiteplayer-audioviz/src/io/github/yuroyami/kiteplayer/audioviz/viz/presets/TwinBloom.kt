@@ -32,9 +32,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
 import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import io.github.yuroyami.kiteplayer.audioviz.viz.colourOf
-import io.github.yuroyami.kiteplayer.audioviz.viz.field.FieldShader
-import io.github.yuroyami.kiteplayer.audioviz.viz.field.Flows
-import io.github.yuroyami.kiteplayer.audioviz.viz.field.MemoryField
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.glow
@@ -43,8 +40,6 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.streak
 import io.github.yuroyami.kiteplayer.audioviz.viz.mostChroma
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Envelope
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Spring
-import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderProgram
-import io.github.yuroyami.kiteplayer.audioviz.viz.shader.canDrawRuntimeShaders
 import io.github.yuroyami.kiteplayer.audioviz.viz.vividLightness
 import kotlin.math.PI
 import kotlin.math.abs
@@ -63,31 +58,28 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.cuspLightness
 import io.github.yuroyami.kiteplayer.audioviz.viz.thereAndBack
 
 /**
- * A garden of flowers made of the spectrum. Each bloom is three rings of elements round a white core,
- * and every element is one band, from the bass in the inner ring to the treble in the outer one,
- * drawn as one outline that can be a spoke, a petal or a disc. A petal's length runs from a fifth of
- * its full length in silence to all of it at full level. The mood picks the shape and a section
- * steps it on, and each change runs ring by ring on the beat, so for a few beats a bloom wears two
- * shapes. A kick shoots, opens or swells the elements, a snare breaks a few off, a hat makes tips
- * sparkle, and a drop throws every element as a disc to the frame edges.
+ * A garden of flowers made of the spectrum. Each bloom is three rings of elements round a seed head,
+ * from the bass in the inner ring to the treble in the outer one, drawn as one outline that can be a
+ * spoke, a petal or a disc. An element's length runs from a fifth of its full length for a silent
+ * band to all of it at full level. The mood picks the shape and a section steps it on, and each
+ * change runs ring by ring on the beat, so for a few beats a bloom wears two shapes. A kick lights
+ * the seeds from the middle outward, then shoots, opens or swells each ring in turn. A hat makes
+ * tips sparkle, and a drop throws every element as a disc to the frame edges.
  *
- * The garden starts as one bud on a short stem over a faint ground in the palette's low colour.
- * Each birth plants a new bloom where the mix puts it: across from the stereo balance, and further
- * back the brighter the sound. A sixth birth replaces the oldest bloom. Each bloom grows up on its
- * stem as it hears energy, and the live waveform runs along the stem. Each bloom takes its own
- * place on the palette by birth order, walked by the genes and leaned toward the key, and its bass,
- * middle and treble rings sit a step apart there.
+ * The garden starts as one bud. Each birth plants a new bloom in the free place nearest to where the
+ * stereo balance puts it, and further back the brighter the sound. A sixth birth replaces the oldest
+ * bloom. The birth order also picks the bloom's height, slant, number of petals and place on the
+ * palette, so five neighbours are five different flowers. A stem grows with the energy heard, and
+ * the live waveform runs along it.
  *
- * Petals that a snare breaks off settle on the ground into a carpet: a memory field that fades with
- * a four second half life and drifts slowly sideways, drawn as lit ink in four flat steps. Where
- * runtime shaders cannot run, the carpet is not drawn.
+ * A petal that a snare tears off sinks, rocks from side to side and lies on the ground until it
+ * fades. A small new petal is already in its place, so the bloom never blinks.
  *
  * The forms are named by what the garden shows: Storm while a drop's discs fly, Bud in a breakdown
  * or a silence, Field when three or more blooms stand, and Bloom otherwise. At each change of form
  * the music asks for, the blooms open or wilt with the slow level over two cycles.
  *
- * The view is fixed. One sway on the cycle moves three layers by their depth: the carpet half as
- * far as the blooms, and a large faint petal in the foreground twice as far.
+ * The view is fixed. One sway on the cycle moves the roots half as far as the blooms.
  *
  * Under the Artist palette the garden shows its own look: the colours of Prism, with each bloom
  * walking Prism's whole hue circle as it did before the look existed.
@@ -127,7 +119,7 @@ internal class TwinBloom : Layered(
         get() = FormReadout(formName, evolution.morphs, evolution.births)
 
     private val stagger = genes.number("Ring stagger", 0.25f, 0.5f, 0.33f)
-    private val coreSize = genes.number("Core size", 0.1f, 0.15f, 0.12f)
+    private val coreSize = genes.number("Core size", 0.11f, 0.15f, 0.13f)
 
     private val punch = Spring(stiffness = 260f, damping = 0.42f)
     private val impulse = AnticipatedImpulse(punch)
@@ -136,6 +128,8 @@ internal class TwinBloom : Layered(
     private var screenWide = 16f / 9f
     private var screenTall = 1f
     private var perRing = 8
+    // How many elements each ring of a bloom holds: a garden of different flowers, not of copies.
+    private val petals = IntArray(BLOOMS) { 8 }
 
     private var breath = 0f
     private var lastBeat = -1
@@ -166,6 +160,14 @@ internal class TwinBloom : Layered(
     private val plantedDepth = FloatArray(BLOOMS)
     private val age = FloatArray(BLOOMS)
     private val stem = FloatArray(BLOOMS)
+    // How a bloom faces: the direction it leans to, and how much of its circle still shows that way.
+    private val leanX = FloatArray(BLOOMS)
+    private val leanY = FloatArray(BLOOMS)
+    private val facing = FloatArray(BLOOMS) { 1f }
+    private val rootAtX = FloatArray(BLOOMS)
+    private val rootAtY = FloatArray(BLOOMS)
+    // The kick as each ring feels it: it starts in the heart and runs outward.
+    private val ripple = FloatArray(RINGS + 1)
     private val order = IntArray(BLOOMS)
     private var births = 0
     /** The stereo balance, -1 all left to 1 all right, eased over half a second of heard time. */
@@ -184,11 +186,6 @@ internal class TwinBloom : Layered(
     private val unfoldTarget = FloatArray(BLOOMS) { 1f }
     private var slowLevel = 0f
     private var silent = true
-
-    // The carpet of fallen petals.
-    private val carpet = MemoryField(rows = CARPET_ROWS).also { it.halfLife = CARPET_HALF_LIFE }
-    private val drift = Flows.Drift(CARPET_DRIFT_X, 0f)
-    private val carpetProgram: ShaderProgram by lazy { ShaderProgram(CARPET) }
 
     // Every element as it stands this frame, in shorter sides of the screen, and its colours.
     private val regrow = FloatArray(SLOTS) { 1f }
@@ -209,6 +206,11 @@ internal class TwinBloom : Layered(
     private val centreY = FloatArray(BLOOMS)
     private val coreRadius = FloatArray(BLOOMS)
     private val coreColour = IntArray(BLOOMS)
+    private val seedColour = IntArray(BLOOMS)
+    private val seedHot = IntArray(BLOOMS)
+    private val poolColour = IntArray(BLOOMS)
+    private val leafRoot = IntArray(BLOOMS)
+    private val leafTip = IntArray(BLOOMS)
     private val coreGlow = IntArray(BLOOMS)
     private val sparkColour = IntArray(BLOOMS)
     // Lightness, chroma and hue of each ring's root and tip, fill and rim, at full light.
@@ -234,6 +236,9 @@ internal class TwinBloom : Layered(
     private val pieceRimTip = IntArray(PIECES)
     private val pieceCoin = BooleanArray(PIECES)
     private val pieceAlive = BooleanArray(PIECES)
+    // Where a torn petal comes to rest, and how long it has lain there; under zero while it still falls.
+    private val pieceFloor = FloatArray(PIECES)
+    private val pieceRest = FloatArray(PIECES)
     private var nextPiece = 0
 
     // Sparkles, each held to the tip of one element.
@@ -296,45 +301,45 @@ internal class TwinBloom : Layered(
             else -> FORMS[BLOOM]
         }
 
-    /** How far [layer] is moved by the sway, as a share of the screen's width: 0 the ground, 1 the blooms, 2 the foreground. */
+    /** How far [layer] is moved by the sway, as a share of the screen's width: 0 the ground, 1 the blooms. */
     internal fun parallaxOf(layer: Int): Float = PARALLAX * sway * when (layer) {
         GROUND_LAYER -> 0.5f
-        BLOOM_LAYER -> 1f
-        else -> 2f
+        else -> 1f
     }
 
-    /** The share of the carpet's sample points that hold ink. */
-    internal fun carpetInkShare(): Float {
-        var lit = 0
+    /** How many torn petals lie on the ground. */
+    internal val restingPetals: Int get() = (0 until PIECES).count { pieceAlive[it] && !pieceCoin[it] && pieceRest[it] >= 0f }
+
+    /** The mean x of the petals on the ground, in shorter sides of the screen, or 0 with none. */
+    internal fun restingX(): Float {
+        var sum = 0f
         var count = 0
-        forEachCarpetPoint { _, ink ->
-            count++
-            if (ink > 0.1f) lit++
-        }
-        return if (count == 0) 0f else lit.toFloat() / count
+        for (at in 0 until PIECES) if (pieceAlive[at] && !pieceCoin[at] && pieceRest[at] >= 0f) { sum += pieceX[at]; count++ }
+        return if (count == 0) 0f else sum / count
     }
 
-    /** The ink-weighted mean x of the carpet, in field units, or 0 when it is empty. */
-    internal fun carpetCentroidX(): Float {
-        var weighted = 0f
-        var total = 0f
-        forEachCarpetPoint { x, ink ->
-            weighted += x * ink
-            total += ink
-        }
-        return if (total <= 0f) 0f else weighted / total
-    }
-
-    private inline fun forEachCarpetPoint(visit: (Float, Float) -> Unit) {
-        var y = -0.99f
-        while (y < 1f) {
-            var x = -carpet.aspect + 0.01f
-            while (x < carpet.aspect) {
-                visit(x, carpet.inkAt(x, y))
-                x += CARPET_SAMPLE
+    /**
+     * The free place nearest to [wanted] across the screen: every living bloom but [slot] asks for
+     * some room round it, so the garden spreads out in place of piling up in the middle.
+     */
+    private fun roomNear(wanted: Float, slot: Int): Float {
+        val room = if (screenWide > screenTall) ROOM_WIDE else ROOM_TALL
+        var best = wanted
+        var least = Float.MAX_VALUE
+        for (i in 0..PLACES) {
+            val x = EDGE + (1f - 2f * EDGE) * i / PLACES
+            var cost = abs(x - wanted)
+            for (other in 0 until BLOOMS) {
+                if (alive[other] && other != slot) cost += 4f * (room - abs(x - plantedX[other])).coerceAtLeast(0f)
             }
-            y += CARPET_SAMPLE
+            // Two places as good as each other: the garden takes the left and the right by turns.
+            if (births % 2 == 0) cost += x * 1e-3f else cost -= x * 1e-3f
+            if (cost < least) {
+                least = cost
+                best = x
+            }
         }
+        return best
     }
 
     /**
@@ -350,7 +355,7 @@ internal class TwinBloom : Layered(
             throwCoins(slot)
         }
         alive[slot] = true
-        plantedX[slot] = 0.5f + BALANCE_REACH * balance
+        plantedX[slot] = roomNear(0.5f + BALANCE_REACH * balance, slot)
         plantedDepth[slot] = centroid.coerceIn(0f, 1f)
         age[slot] = 0f
         stem[slot] = 0f
@@ -390,8 +395,9 @@ internal class TwinBloom : Layered(
         screenWide = max(kit.aspect, 1f)
         screenTall = max(1f / kit.aspect, 1f)
         val bands = frame.bands
-        // Every element is one band: each bloom reads the whole spectrum across its three rings.
+        // Every element reads its place in the spectrum: each bloom holds the whole of it across its three rings.
         perRing = if (bands.size < 2) FEWEST else (bands.size.toFloat() / RINGS).roundToInt().coerceIn(FEWEST, MOST)
+        for (i in 0 until BLOOMS) petals[i] = (perRing * SPECIES[order[i] % BLOOMS]).roundToInt().coerceIn(FEWEST, MOST)
 
         // A beat counts only while something is heard, so a pause or a silence holds every change.
         val beatIndex = gestures.cycles * 4 + (gestures.cyclePhase * 4f).toInt().coerceIn(0, 3)
@@ -407,6 +413,9 @@ internal class TwinBloom : Layered(
         if (!frame.held) breath += dt * TAU / BREATH_SECONDS
         punch.advance(dt)
         impulse.apply(frame, state.future?.nextEvent(AudioEventKind.LowTransient), KICK * (0.25f + 0.75f * state.motionScale))
+        // The kick starts in the heart and reaches each ring a moment after the one inside it.
+        ripple[0] = punch.value
+        for (ring in 1..RINGS) ripple[ring] += (ripple[ring - 1] - ripple[ring]) * (1f - exp(-dt / RIPPLE_SECONDS))
         val left = energyOf(frame.scopeLeft)
         val right = energyOf(frame.scopeRight)
         val leaning = if (left + right > 1e-9f) (right - left) / (right + left) else 0f
@@ -424,8 +433,6 @@ internal class TwinBloom : Layered(
         silent = frame.audible < 0.5f
         slowLevel += (frame.level.coerceIn(0f, 1f) - slowLevel) * (1f - exp(-step / SLOW_LEVEL_SECONDS))
         for (i in 0 until BLOOMS) unfold[i] += (unfoldTarget[i] - unfold[i]) * (1f - exp(-step / (2f * bar)))
-        carpet.size(kit.aspect)
-        carpet.advance(drift, step)
         sway = sin(gestures.cyclePhase * TAU) * presence.value * state.motionScale.coerceIn(0f, 1f)
         light = state.lightScale.coerceIn(0f, 1f) * max(IDLE_LIGHT * (1f - frame.audible), lightFor(state.energy))
         val upcoming = state.future?.nextEvent(AudioEventKind.Drop)
@@ -437,7 +444,7 @@ internal class TwinBloom : Layered(
         val throwing = throwAge < 1f
         if (throwing) throwAge = (throwAge + step / bar).coerceAtMost(1f)
         // After a throw every element grows back from the core over the bar; after a snare, in a beat and a half.
-        val rate = if (throwing) 1f / bar else 1f / (REGROW_BEATS * beat)
+        val rate = if (throwing) 1f / bar else 1f / max(REGROW_BEATS * beat, REGROW_LEAST)
         for (slot in regrow.indices) if (regrow[slot] < 1f) regrow[slot] = (regrow[slot] + step * rate).coerceAtMost(1f)
         flare = (flare - step / FLARE_SECONDS).coerceAtLeast(0f)
         colourSurge = (colourSurge - step / bar).coerceAtLeast(0f)
@@ -525,7 +532,7 @@ internal class TwinBloom : Layered(
         var most = -1f
         for (ring in 0 until RINGS) {
             for (element in 0 until perRing) {
-                val level = response(bands, ring, element)
+                val level = response(bands, ring, element, perRing)
                 if (level > most) {
                     most = level
                     best = ring
@@ -548,9 +555,9 @@ internal class TwinBloom : Layered(
      * The low sixths carry far more energy than the high ones, so each sixth has its own top: about
      * the level its loudest tenth reaches across six songs of different kinds. *Judgement.*
      */
-    private fun response(bands: FloatArray, ring: Int, element: Int): Float {
+    private fun response(bands: FloatArray, ring: Int, element: Int, count: Int): Float {
         if (bands.isEmpty()) return 0f
-        val along = (ring * perRing + element + 0.5f) / (RINGS * perRing)
+        val along = (ring * count + element + 0.5f) / (RINGS * count)
         val at = along * bands.size - 0.5f
         val lower = floor(at).toInt().coerceIn(0, bands.size - 1)
         val upper = (lower + 1).coerceAtMost(bands.size - 1)
@@ -583,57 +590,86 @@ internal class TwinBloom : Layered(
             // A drop on the way gathers the garden a little toward the middle.
             val planted = plantedX[bloom] + (0.5f - plantedX[bloom]) * GATHER * buildUp
             val x = (planted + parallaxOf(BLOOM_LAYER)) * screenWide
-            val y = (GROUND_Y - BUD_HEIGHT - stem[bloom] * STEM_REACH) * screenTall
+            // Every bloom has a height of its own, and a nearer one is planted lower on the ground.
+            val groundAt = GROUND_Y + NEAR_GROUND * (1f - plantedDepth[bloom])
+            val y = (GROUND_Y - BUD_HEIGHT - stem[bloom] * (if (screenTall > screenWide) TALL_REACH else STEM_REACH) * HEIGHTS[order[bloom] % BLOOMS]) * screenTall
+            rootAtX[bloom] = (planted + (planted - 0.5f) * -ROOT_LEAN + parallaxOf(GROUND_LAYER)) * screenWide
+            rootAtY[bloom] = groundAt * screenTall
+            // It looks up and away from the middle, and nods a little on the cycle and the kick.
+            val toward = -PI.toFloat() * 0.5f + LEAN_SPREAD * (planted - 0.5f) + LEAN_OWN * LEANS[order[bloom] % BLOOMS] + 0.25f * sway
+            leanX[bloom] = cos(toward)
+            leanY[bloom] = sin(toward)
+            facing[bloom] = (FACINGS[order[bloom] % BLOOMS] + 0.04f * kick.coerceIn(0f, 1f)).coerceAtMost(1f)
             centreX[bloom] = x
             centreY[bloom] = y
             // A bloom further back is smaller.
             val scale = RADIUS * (0.6f + 0.4f * (1f - plantedDepth[bloom]))
             coreRadius[bloom] = coreSize.value * scale * (1f + 0.06f * sin(breath)) *
-                (1f + 0.3f * kick.coerceAtLeast(0f)) * (1f + 0.3f * flare) * (1f - 0.3f * budding)
+                (1f + 0.2f * kick.coerceAtLeast(0f)) * (1f + 0.3f * flare) * (1f - 0.3f * budding)
             val coreLight = (light * (1f + 0.12f * sin(breath)) + 0.7f * flare * state.lightScale).coerceIn(0f, 1f)
-            coreColour[bloom] = colourOf(cbrt(coreLight), 0f, 0f).toArgb()
             // The core's glow takes the bloom's own tip colour, so each bloom lights its own flower.
             val middle = bloom * RINGS + 1
             val tipHue = family[(middle * 4 + TIP_FILL) * 3 + 2]
             val glowAlpha = ((0.3f + 0.3f * loud) * light + 0.5f * flare * state.lightScale).coerceIn(0f, 1f)
-            val glowChroma = min(0.5f * family[(middle * 4 + TIP_FILL) * 3 + 1], mostChroma(0.85f, tipHue))
-            coreGlow[bloom] = colourOf(0.85f, glowChroma, tipHue, glowAlpha).toArgb()
+            // The heart: a dark ground of the bloom's own colour, and seeds that go pale as they are struck.
+            val coreK = cbrt(coreLight)
+            coreColour[bloom] = shade(bloom * RINGS, ROOT_FILL, coreK * 0.62f, 0f)
+            seedColour[bloom] = shade(bloom * RINGS + 2, TIP_RIM, coreK, 0.25f)
+            seedHot[bloom] = shade(bloom * RINGS + 2, TIP_RIM, coreK, 0.85f)
+            coreGlow[bloom] = shade(middle, TIP_FILL, 1f, 0.1f).let { withAlpha(it, 0.6f * glowAlpha) }
+            poolColour[bloom] = withAlpha(shade(middle, TIP_FILL, 1f, 0f), POOL_ALPHA * light)
+            leafRoot[bloom] = shade(bloom * RINGS, ROOT_FILL, cbrt(light) * 0.7f, 0f)
+            leafTip[bloom] = shade(bloom * RINGS, TIP_FILL, cbrt(light) * 0.62f, 0f)
             sparkColour[bloom] = colourOf(0.97f * cbrt(light), 0.05f * cbrt(light), tipHue).toArgb()
-            stemColour[bloom] = withAlpha(shade(bloom * RINGS, ROOT_RIM, cbrt(light.coerceIn(0f, 1f)), 0f), STEM_ALPHA)
+            stemColour[bloom] = withAlpha(shade(bloom * RINGS, ROOT_RIM, cbrt(light.coerceIn(0f, 1f)) * 0.9f, 0f), STEM_ALPHA)
             for (ring in 0 until RINGS) {
                 val at = bloom * RINGS + ring
                 val spoke = weight(at, SPOKE)
                 val petal = weight(at, PETAL)
                 val disc = weight(at, DISC)
                 // A disc is kept a little over its share of the ring, so a ring of many stays a ring of discs.
-                val discBase = min(BASE[DISC][ring], DISC_FILL * TAU * PLACE[DISC][ring] / perRing)
+                val count = petals[bloom]
+                val discBase = min(BASE[DISC][ring], DISC_FILL * TAU * PLACE[DISC][ring] / count)
+                val feel = ripple[ring + 1].coerceIn(-0.3f, 1.4f)
+                // Fewer petals are wider ones, so the flower stays closed.
+                val full = (perRing.toFloat() / count).pow(0.85f)
+                val turned = order[bloom] * GOLDEN
+                val lift = CUP * (RINGS - ring) * (1f - facing[bloom]) * scale
                 val base = spoke * BASE[SPOKE][ring] + petal * BASE[PETAL][ring] + disc * discBase
                 val place = spoke * PLACE[SPOKE][ring] + petal * PLACE[PETAL][ring] + disc * PLACE[DISC][ring]
                 val anchor = disc * 0.5f
-                val aspect = spoke * ASPECT[SPOKE] + petal * ASPECT[PETAL] * open + disc * ASPECT[DISC]
+                val aspect = spoke * ASPECT[SPOKE] + petal * ASPECT[PETAL] * open * full + disc * ASPECT[DISC]
                 val middle = spoke * WIDEST[SPOKE] + petal * WIDEST[PETAL] + disc * WIDEST[DISC]
                 // A kick shoots the spokes out, opens the petals wider, and swells the discs so they shove apart.
-                val shoot = 1f + KICK_SPOKE * kick * spoke
-                val opening = 1f + KICK_PETAL * kick * petal
-                val swell = 1f + KICK_DISC * kick * disc
-                val push = 1f + KICK_SHOVE * kick * disc
-                for (element in 0 until perRing) {
+                val shoot = 1f + KICK_SPOKE * feel * spoke
+                val opening = 1f + KICK_PETAL * feel * petal
+                val swell = 1f + KICK_DISC * feel * disc
+                val push = 1f + KICK_SHOVE * feel * disc
+                for (element in count until MOST) length[at * MOST + element] = 0f
+                for (element in 0 until count) {
                     val slot = at * MOST + element
-                    val level = response(bands, ring, element)
+                    val level = response(bands, ring, element, count)
                     val grow = regrow[slot]
-                    val body = base * petalLengthFor(level) * unfold[bloom] * grow * swell
+                    val body = base * petalLengthFor(level) * unfold[bloom] * grow * swell * (BUD_FOLD + (1f - BUD_FOLD) * presence.value)
                     val long = body * shoot * (1f - 0.55f * budding)
                     val wide = body * aspect * opening * (1f - 0.3f * budding)
                     val zig = if (element % 2 == 0) 1f else -1f
-                    val out = (place * push + 0.05f * kick * disc * zig) * (1f - 0.5f * budding) * (0.15f + 0.85f * grow)
-                    val direction = -PI.toFloat() * 0.5f + (element + stagger.value * ring) * TAU / perRing
+                    val out = (place * push + 0.05f * feel * disc * zig) * (1f - 0.5f * budding) * (0.15f + 0.85f * grow)
+                    val direction = -PI.toFloat() * 0.5f + turned + (element + stagger.value * ring) * TAU / count
                     val reach = (out - anchor * long) * scale
-                    rootX[slot] = x + cos(direction) * reach
-                    rootY[slot] = y + sin(direction) * reach
-                    angle[slot] = direction
+                    // The circle is seen at a slant: it is squeezed along the lean, and the inner rings stand out of it.
+                    val dirX = cos(direction)
+                    val dirY = sin(direction)
+                    val squeeze = (dirX * leanX[bloom] + dirY * leanY[bloom]) * (1f - facing[bloom])
+                    val seenX = dirX - squeeze * leanX[bloom]
+                    val seenY = dirY - squeeze * leanY[bloom]
+                    val shown = sqrt(seenX * seenX + seenY * seenY).coerceAtLeast(0.2f)
+                    rootX[slot] = x + seenX * reach + lift * leanX[bloom]
+                    rootY[slot] = y + seenY * reach + lift * leanY[bloom]
+                    angle[slot] = atan2(seenY, seenX)
                     // An element still regrowing from nothing is not drawn until it has some size.
-                    length[slot] = if (long * scale < 0.002f) 0f else long * scale
-                    breadth[slot] = wide * scale
+                    length[slot] = if (long * scale < 0.002f) 0f else long * scale * shown
+                    breadth[slot] = wide * scale * facing[bloom] / shown
                     widest[slot] = middle
                     heat[slot] = level
                     if (length[slot] <= 0f) continue
@@ -790,7 +826,7 @@ internal class TwinBloom : Layered(
         }
         run {
             for (ring in 0 until RINGS) {
-                for (element in 0 until perRing) {
+                for (element in 0 until petals[bloom]) {
                     val slot = (bloom * RINGS + ring) * MOST + element
                     val long = length[slot]
                     if (long <= 0f) continue
@@ -831,7 +867,6 @@ internal class TwinBloom : Layered(
 
     /** A snare breaks a few outer elements off. They spin away and are gone within a beat; the gap grows back. */
     private fun breakOff(state: VizRenderState, count: Int) {
-        val beat = gestures.beatSeconds.coerceAtLeast(0.1f)
         val motion = 0.3f + 0.7f * state.motionScale
         val living = gather()
         if (living == 0) return
@@ -840,7 +875,7 @@ internal class TwinBloom : Layered(
         while (made < count && tries < count * 4) {
             tries++
             val bloom = chosen[(snareTurn + made) % living]
-            val element = (random.next() * perRing).toInt().coerceIn(0, perRing - 1)
+            val element = (random.next() * petals[bloom]).toInt().coerceIn(0, petals[bloom] - 1)
             val slot = (bloom * RINGS + RINGS - 1) * MOST + element
             if (length[slot] <= 0f || regrow[slot] < 0.7f) continue
             val a = angle[slot]
@@ -851,10 +886,13 @@ internal class TwinBloom : Layered(
             launch(
                 rootX[slot] + cos(a) * long * 0.5f, rootY[slot] + sin(a) * long * 0.5f,
                 (cos(a) - sin(a) * side) * speed, (sin(a) + cos(a) * side) * speed,
-                a, spin, 0f, long, breadth[slot], widest[slot], slot, beat, coin = false,
+                a, spin, 2.5f + 2f * random.next(), long, breadth[slot], widest[slot], slot, REST_SECONDS, coin = false, flip = random.next() * TAU,
+                floor = GROUND_Y + FALL_DEEP * random.next(),
             )
-            regrow[slot] = 0f
-            length[slot] = 0f
+            // A small new petal is there already, so a torn one never leaves a dark hole.
+            regrow[slot] = REGROW_FROM
+            length[slot] *= REGROW_FROM
+            breadth[slot] *= REGROW_FROM
             made++
         }
         snareTurn++
@@ -863,6 +901,7 @@ internal class TwinBloom : Layered(
     private fun launch(
         x: Float, y: Float, speedX: Float, speedY: Float, turn: Float, spin: Float, flipRate: Float,
         long: Float, wide: Float, middle: Float, slot: Int, life: Float, coin: Boolean, flip: Float = 0f,
+        floor: Float = GROUND_Y,
     ) {
         var at = -1
         for (offset in 0 until PIECES) {
@@ -892,37 +931,51 @@ internal class TwinBloom : Layered(
         pieceRimRoot[at] = rimRoot[slot]
         pieceRimTip[at] = rimTip[slot]
         pieceCoin[at] = coin
+        pieceFloor[at] = floor
+        pieceRest[at] = -1f
         pieceAlive[at] = true
     }
 
     private fun fly(step: Float) {
         for (at in 0 until PIECES) {
             if (!pieceAlive[at]) continue
+            if (!pieceCoin[at]) {
+                fall(at, step)
+                continue
+            }
             pieceAge[at] += step
             pieceX[at] += pieceSpeedX[at] * step
             pieceY[at] += pieceSpeedY[at] * step
             pieceTurn[at] += pieceSpin[at] * step
             pieceFlip[at] += pieceFlipRate[at] * step
             val margin = pieceLength[at]
-            val ground = GROUND_Y * screenTall
-            // A broken-off petal settles on the carpet when it reaches the ground, or below the
-            // place it fades if it fades first.
-            if (!pieceCoin[at] && (pieceY[at] >= ground || pieceAge[at] >= pieceLife[at])) {
-                settle(pieceX[at])
-                pieceAlive[at] = false
-                continue
-            }
             val gone = pieceX[at] < -margin || pieceX[at] > screenWide + margin ||
                 pieceY[at] < -margin || pieceY[at] > screenTall + margin
             if (pieceAge[at] >= pieceLife[at] || gone) pieceAlive[at] = false
         }
     }
 
-    /** Inks the carpet where a petal at [x] meets the ground. */
-    private fun settle(x: Float) {
-        if (x < 0f || x > screenWide) return
-        val fieldX = (x / screenWide * 2f - 1f) * carpet.aspect
-        carpet.disc(fieldX, GROUND_Y * 2f - 1f + PETAL_INK_RADIUS, PETAL_INK_RADIUS, PETAL_INK)
+    /** A torn petal slows in the air, sinks, rocks from side to side, and then lies on the ground until it fades. */
+    private fun fall(at: Int, step: Float) {
+        if (pieceRest[at] >= 0f) {
+            pieceRest[at] += step
+            pieceX[at] += REST_DRIFT * step
+            if (pieceRest[at] >= pieceLife[at]) pieceAlive[at] = false
+            return
+        }
+        pieceAge[at] += step
+        val drag = exp(-step / AIR_SECONDS)
+        pieceSpeedX[at] *= drag
+        pieceSpeedY[at] = SINK * screenTall + (pieceSpeedY[at] - SINK * screenTall) * drag
+        pieceSpin[at] *= exp(-step / (2f * AIR_SECONDS))
+        pieceFlip[at] += pieceFlipRate[at] * step
+        pieceX[at] += (pieceSpeedX[at] + ROCK * sin(pieceFlip[at])) * step
+        pieceY[at] += pieceSpeedY[at] * step
+        pieceTurn[at] += (pieceSpin[at] + 0.8f * cos(pieceFlip[at])) * step
+        if (pieceY[at] >= pieceFloor[at] * screenTall) {
+            pieceY[at] = pieceFloor[at] * screenTall
+            pieceRest[at] = 0f
+        }
     }
 
     /** A hat makes a few tips sparkle, the outer ones most often: they flash pale and a small star shines on each. */
@@ -932,7 +985,7 @@ internal class TwinBloom : Layered(
         for (made in 0 until count) {
             val bloom = chosen[(random.next() * living).toInt().coerceIn(0, living - 1)]
             val ring = if (random.next() < 0.7f) RINGS - 1 else RINGS - 2
-            val element = (random.next() * perRing).toInt().coerceIn(0, perRing - 1)
+            val element = (random.next() * petals[bloom]).toInt().coerceIn(0, petals[bloom] - 1)
             val slot = (bloom * RINGS + ring) * MOST + element
             if (length[slot] <= 0f) continue
             sparkSlot[nextSpark] = slot
@@ -966,18 +1019,19 @@ internal class TwinBloom : Layered(
 
     override fun DrawScope.drawEcho(state: VizRenderState) {
         val unit = size.minDimension
+        val loud = loudOf(state)
         drawGround(state)
-        drawCarpet(state)
         glows.clear()
         for (bloom in 0 until BLOOMS) {
             if (!alive[bloom]) continue
-            val radius = coreRadius[bloom] * unit * (CORE_GLOW + 2f * flare)
+            val radius = coreRadius[bloom] * unit * (CORE_GLOW_REST + (CORE_GLOW - CORE_GLOW_REST) * loud + 2f * flare)
+            pool(rootAtX[bloom] * unit, rootAtY[bloom] * unit, POOL_WIDE * unit, poolColour[bloom])
             glows.glow(centreX[bloom] * unit, centreY[bloom] * unit, radius, coreGlow[bloom], 24)
         }
         // Only the tips past four fifths of their reach glow: the hottest tenth of the picture.
         for (slot in 0 until SLOTS) {
             val hot = (heat[slot] - HOT) / (1f - HOT)
-            if (hot <= 0f || length[slot] <= 0f || slot % MOST >= perRing) continue
+            if (hot <= 0f || length[slot] <= 0f || slot % MOST >= petals[slot / (RINGS * MOST)]) continue
             val a = angle[slot]
             val tipX = (rootX[slot] + cos(a) * length[slot]) * unit
             val tipY = (rootY[slot] + sin(a) * length[slot]) * unit
@@ -996,29 +1050,34 @@ internal class TwinBloom : Layered(
         drawMesh(glows, BlendMode.Plus)
     }
 
-    /** The ground below the line the stems rise from: the palette's low colour, faint at the line and stronger below. */
+    /** The ground: the palette's low colour, from nothing at the line the stems rise from to its full strength below. */
     private fun DrawScope.drawGround(state: VizRenderState) {
         val groundPx = GROUND_Y * size.height
         val low = state.palette.low
         val near = low.copy(alpha = GROUND_ALPHA * light)
         drawRect(
-            Brush.verticalGradient(0f to near.copy(alpha = 0.4f * near.alpha), 1f to near, startY = groundPx, endY = size.height),
+            Brush.verticalGradient(0f to near.copy(alpha = 0f), 0.25f to near.copy(alpha = 0.6f * near.alpha), 1f to near, startY = groundPx, endY = size.height),
             topLeft = Offset(0f, groundPx), size = Size(size.width, size.height - groundPx),
         )
     }
 
-    /** The carpet below the ground line, lit ink in four flat steps, moved half as far as the blooms by the sway. */
-    private fun DrawScope.drawCarpet(state: VizRenderState) {
-        if (!carpetProgram.available || !canDrawRuntimeShaders()) return
-        val groundPx = GROUND_Y * size.height
-        val ink = state.palette.low
-        carpet.bindTo(carpetProgram)
-        carpetProgram.uniform("uResolution", size.width, size.height)
-        carpetProgram.uniform("uLight", light)
-        carpetProgram.uniform("uInk", ink.red, ink.green, ink.blue)
-        carpetProgram.uniform("uShift", parallaxOf(GROUND_LAYER) * size.width)
-        val brush = carpetProgram.brush() ?: return
-        drawRect(brush, topLeft = Offset(0f, groundPx), size = Size(size.width, size.height - groundPx))
+    /** The light a bloom throws on the ground at its root: a glow pressed flat. */
+    private fun pool(x: Float, y: Float, radius: Float, argb: Int) {
+        val middle = glows.vertex(x, y, argb)
+        val clear = argb and 0x00FFFFFF
+        val half = ((argb ushr 24) * 0.4f).toInt() shl 24 or clear
+        var before = -1
+        var first = -1
+        for (i in 0 until POOL_SIDES) {
+            val a = i * TAU / POOL_SIDES
+            val near = glows.vertex(x + cos(a) * radius * 0.45f, y + sin(a) * radius * 0.45f * POOL_FLAT, half)
+            glows.vertex(x + cos(a) * radius, y + sin(a) * radius * POOL_FLAT, clear)
+            if (near < 0) return
+            if (before >= 0) { glows.triangle(middle, before, near); glows.quad(before, before + 1, near + 1, near) } else first = near
+            before = near
+        }
+        glows.triangle(middle, before, first)
+        glows.quad(before, before + 1, first + 1, first)
     }
 
     override fun DrawScope.drawTop(state: VizRenderState) {
@@ -1029,6 +1088,7 @@ internal class TwinBloom : Layered(
         // A broken-off element leaves from the back ring, so it flies out from under the figures; a
         // thrown disc flies towards the viewer, over them.
         addPieces(unit, rim, coins = false)
+        flush(0)
         // Far blooms first, so the nearer ones lie over them; each stem just before its bloom.
         val living = gather()
         for (i in 0 until living) drawOrder[i] = chosen[i]
@@ -1042,10 +1102,12 @@ internal class TwinBloom : Layered(
             drawOrder[j + 1] = bloom
         }
         for (i in 0 until living) {
-            addStem(drawOrder[i], unit)
+            flush(FIGURE_VERTICES)
+            addStem(drawOrder[i], unit, rim)
             addFigure(drawOrder[i], unit, rim)
         }
         addPieces(unit, rim, coins = true)
+        flush(0)
         for (at in 0 until SPARKS) {
             if (!sparkAlive[at]) continue
             val slot = sparkSlot[at]
@@ -1058,41 +1120,39 @@ internal class TwinBloom : Layered(
             val bloom = slot / (RINGS * MOST)
             front.spark(x, y, arm, max(1f, arm * 0.14f), withAlpha(sparkColour[bloom], left))
         }
-        addForegroundPetal(unit, rim)
         drawMesh(front)
     }
 
-    /**
-     * One large, faint petal at the lower left, nearest the viewer, moved twice as far as the blooms
-     * by the sway. It comes in with the music and leaves in a silence.
-     */
-    private fun addForegroundPetal(unit: Float, rim: Float) {
-        val bloom = alive.indexOfFirst { it }
-        val alpha = FOREGROUND_ALPHA * presence.value
-        if (bloom < 0 || alpha < 0.01f) return
-        val k = cbrt(light.coerceIn(0f, 1f))
-        val root = shade(bloom * RINGS + 1, ROOT_FILL, k, 0f)
-        val tip = shade(bloom * RINGS + 1, TIP_FILL, k, 0f)
-        val x = (FOREGROUND_X + parallaxOf(FOREGROUND_LAYER)) * screenWide
-        val y = FOREGROUND_Y * screenTall
-        addElement(
-            unit, x, y, FOREGROUND_TURN, FOREGROUND_LENGTH, FOREGROUND_LENGTH * ASPECT[PETAL], WIDEST[PETAL],
-            root, tip, root, tip, rim, alpha,
-        )
+    /** Draws what the mesh holds when it has no room for [needed] more vertices, or always for 0. */
+    private fun DrawScope.flush(needed: Int) {
+        if (needed > 0 && front.vertexCount + needed <= front.maxVertices) return
+        drawMesh(front)
+        front.clear()
     }
 
-    private fun addPieces(unit: Float, rim: Float, coins: Boolean) {
+    private fun DrawScope.addPieces(unit: Float, rim: Float, coins: Boolean) {
         for (at in 0 until PIECES) {
             if (!pieceAlive[at] || pieceCoin[at] != coins) continue
-            val t = pieceAge[at] / pieceLife[at]
-            val fade = if (pieceCoin[at]) coinFade(at) else 1f - t * t
-            // A thrown coin turns over as it flies, so its width comes and goes.
-            val wide = if (pieceCoin[at]) pieceBreadth[at] * max(0.3f, abs(cos(pieceFlip[at]))) else pieceBreadth[at]
+            flush(3 * TwinBloomOutline.POINTS + 6)
+            val resting = pieceRest[at] >= 0f
+            val fade = when {
+                pieceCoin[at] -> coinFade(at)
+                resting -> (1f - pieceRest[at] / pieceLife[at]) * REST_LIGHT
+                else -> AIR_LIGHT + (1f - AIR_LIGHT) * exp(-pieceAge[at] / DIM_SECONDS)
+            }
+            // A piece turns over as it flies, so its width comes and goes. On the ground it lies flat.
+            val wide = pieceBreadth[at] * if (resting) REST_FLAT else max(if (pieceCoin[at]) 0.3f else 0.5f, abs(cos(pieceFlip[at])))
             val turn = pieceTurn[at]
-            val half = pieceLength[at] * 0.5f
+            // A torn petal shrinks as it falls away from the viewer, and lies small and dim on the ground.
+            val size = if (pieceCoin[at]) 1f else REST_SIZE + (1f - REST_SIZE) * exp(-(pieceAge[at] + pieceRest[at].coerceAtLeast(0f)) / SHRINK_SECONDS)
+            // Lying down, a petal that points away from the viewer looks short.
+            val lie = if (resting) sqrt(cos(turn) * cos(turn) + REST_FLAT * REST_FLAT * sin(turn) * sin(turn)) else 1f
+            val long = pieceLength[at] * size
+            val half = long * 0.5f
             addElement(
-                unit, pieceX[at] - cos(turn) * half, pieceY[at] - sin(turn) * half, turn,
-                pieceLength[at], wide, pieceWidest[at],
+                unit, pieceX[at] - cos(turn) * half, pieceY[at] - sin(turn) * half * (if (resting) REST_FLAT else 1f),
+                if (resting) atan2(sin(turn) * REST_FLAT, cos(turn)) else turn,
+                long * lie, wide * size / (if (resting) lie.coerceAtLeast(0.6f) else 1f), pieceWidest[at],
                 pieceFillRoot[at], pieceFillTip[at], pieceRimRoot[at], pieceRimTip[at], rim, fade,
             )
         }
@@ -1100,22 +1160,47 @@ internal class TwinBloom : Layered(
 
     private fun coinFade(at: Int): Float = 1f - ((pieceAge[at] / pieceLife[at] - 0.75f) / 0.25f).coerceIn(0f, 1f)
 
-    /** A stem from the ground up to [bloom], with the live waveform running along it. */
-    private fun addStem(bloom: Int, unit: Float) {
-        val groundY = GROUND_Y * screenTall * unit
+    /** Where the stem of [bloom] is at [t], 0 on the ground and 1 under the bloom: a curve that ends along the lean. */
+    private fun stemX(bloom: Int, t: Float): Float {
+        val bend = centreX[bloom] - leanX[bloom] * STEM_BEND
+        return (1f - t) * (1f - t) * rootAtX[bloom] + 2f * t * (1f - t) * bend + t * t * centreX[bloom]
+    }
+
+    /** A tapered stem from the ground up to [bloom], with two leaves and the live waveform running along it. */
+    private fun addStem(bloom: Int, unit: Float, rim: Float) {
+        val groundY = rootAtY[bloom] * unit
         val topY = centreY[bloom] * unit
-        if (groundY - topY < 1f || front.vertexCount + 2 * STEM_POINTS > front.maxVertices) return
-        val half = max(STEM_WIDTH_PIXELS, STEM_WIDTH * screenTall * unit) * 0.5f
-        val x = centreX[bloom] * unit
+        if (groundY - topY < 1f || front.vertexCount + 4 * STEM_POINTS > front.maxVertices) return
+        val near = 0.6f + 0.4f * (1f - plantedDepth[bloom])
         val colour = stemColour[bloom]
+        for (leaf in 0 until LEAVES) {
+            val t = LEAF_FROM + LEAF_STEP * leaf
+            val grown = ((stem[bloom] * HEIGHTS[order[bloom] % BLOOMS] + 0.15f) / 0.5f - 0.5f * leaf).coerceIn(0f, 1f)
+            val side = if ((leaf + order[bloom]) % 2 == 0) 1f else -1f
+            val turn = -PI.toFloat() * 0.5f + side * (0.85f + 0.08f * sway) + 0.05f * ripple[RINGS]
+            val long = LEAF_LONG * near * grown
+            addElement(
+                unit, stemX(bloom, t), (groundY + (topY - groundY) * t) / unit, turn, long, long * 0.34f, 0.42f,
+                leafRoot[bloom], leafTip[bloom], leafTip[bloom], leafTip[bloom], rim, 1f,
+            )
+        }
         var before = -1
         for (i in 0 until STEM_POINTS) {
             val t = i / (STEM_POINTS - 1f)
             val y = groundY + (topY - groundY) * t
-            val wave = stemWave[i] * STEM_WAVE * unit
-            val a = front.vertex(x + wave - half, y, colour)
-            front.vertex(x + wave + half, y, colour)
-            if (before >= 0 && a >= 0) front.quad(before, before + 1, a + 1, a)
+            // The wave is held at both ends, like a string.
+            val wave = stemWave[i] * STEM_WAVE * unit * sin(PI.toFloat() * t)
+            val half = max(STEM_WIDTH_PIXELS, STEM_WIDTH * near * (1.5f - 0.9f * t) * unit) * 0.5f
+            val x = stemX(bloom, t) * unit + wave
+            val a = front.vertex(x - half, y, colour)
+            front.vertex(x + half, y, colour)
+            front.vertex(x - half - FRINGE, y, colour and 0x00FFFFFF)
+            front.vertex(x + half + FRINGE, y, colour and 0x00FFFFFF)
+            if (before >= 0 && a >= 0) {
+                front.quad(before, before + 1, a + 1, a)
+                front.quad(before + 2, before, a, a + 2)
+                front.quad(before + 1, before + 3, a + 3, a + 1)
+            }
             before = a
         }
     }
@@ -1123,7 +1208,13 @@ internal class TwinBloom : Layered(
     /** A bloom, far ring first, so the inner rings lie over the outer ones, and its core last. */
     private fun addFigure(figure: Int, unit: Float, rim: Float) {
         for (ring in RINGS - 1 downTo 0) {
-            for (element in 0 until perRing) {
+            // A disc hangs on a thread from the heart, so a bloom of discs is still one flower.
+            val thread = THREAD_ALPHA * weight(figure * RINGS + ring, DISC)
+            if (thread > 0.01f) for (element in 0 until petals[figure]) {
+                val slot = (figure * RINGS + ring) * MOST + element
+                if (length[slot] > 0f) addThread(figure, slot, unit, thread)
+            }
+            for (element in 0 until petals[figure]) {
                 val slot = (figure * RINGS + ring) * MOST + element
                 if (length[slot] <= 0f) continue
                 addElement(
@@ -1132,10 +1223,100 @@ internal class TwinBloom : Layered(
                 )
             }
         }
-        val radius = coreRadius[figure]
-        val core = coreColour[figure]
-        addElement(unit, centreX[figure] - radius, centreY[figure], 0f, 2f * radius, 2f * radius, 0.5f, core, core, core, core, rim, 1f)
+        addHeart(figure, unit)
     }
+
+    private fun addThread(figure: Int, slot: Int, unit: Float, alpha: Float) {
+        val fromX = heartX(figure) * unit
+        val fromY = heartY(figure) * unit
+        val toX = rootX[slot] * unit
+        val toY = rootY[slot] * unit
+        val dx = toX - fromX
+        val dy = toY - fromY
+        val norm = sqrt(dx * dx + dy * dy)
+        if (norm < 1f) return
+        val half = max(1f, THREAD_WIDE * unit) * 0.5f
+        val nx = -dy / norm * half
+        val ny = dx / norm * half
+        val near = withAlpha(rimRoot[slot], alpha * 0.3f)
+        val far = withAlpha(rimRoot[slot], alpha)
+        val a = front.vertex(fromX + nx, fromY + ny, near)
+        front.vertex(fromX - nx, fromY - ny, near)
+        front.vertex(toX - nx, toY - ny, far)
+        val d = front.vertex(toX + nx, toY + ny, far)
+        if (a >= 0 && d >= 0) front.quad(a, a + 1, a + 2, d)
+    }
+
+    /** The middle of a bloom's heart, which stands furthest out of the slanted circle. */
+    private fun heartX(bloom: Int): Float = centreX[bloom] + leanX[bloom] * heartLift(bloom)
+    private fun heartY(bloom: Int): Float = centreY[bloom] + leanY[bloom] * heartLift(bloom)
+    private fun heartLift(bloom: Int): Float = CUP * (RINGS + 0.6f) * (1f - facing[bloom]) * RADIUS * (0.6f + 0.4f * (1f - plantedDepth[bloom]))
+
+    /**
+     * The heart: a dark dome with its seeds on the spiral a real flower head grows them in. A seed
+     * swells and goes pale as the kick passes under it, from the middle outward, and the waveform
+     * runs round the spiral.
+     */
+    private fun addHeart(bloom: Int, unit: Float) {
+        val radius = coreRadius[bloom] * unit
+        if (radius < 1f || front.vertexCount + 40 + SEEDS * 7 > front.maxVertices) return
+        val x = heartX(bloom) * unit
+        val y = heartY(bloom) * unit
+        val lx = leanX[bloom]
+        val ly = leanY[bloom]
+        val press = 1f - facing[bloom]
+        val ground = coreColour[bloom]
+        disc(x, y, radius + 1f, lx, ly, press, 28, ground)
+        val count = (radius * radius / 14f).toInt().coerceIn(12, SEEDS)
+        val size = radius * 0.86f / sqrt(count.toFloat())
+        for (i in 0 until count) {
+            val out = sqrt((i + 0.5f) / count)
+            val a = i * GOLDEN_ANGLE
+            val dx = cos(a) * out * (radius - size)
+            val dy = sin(a) * out * (radius - size)
+            val squeeze = (dx * lx + dy * ly) * press
+            // The kick crosses the heart from the middle outward.
+            val felt = ripple[0] + (ripple[1] - ripple[0]) * out
+            val wave = abs(stemWave[(i * STEM_POINTS / count).coerceIn(0, STEM_POINTS - 1)])
+            val hot = (0.75f * felt.coerceIn(0f, 1f) + 0.9f * wave + 0.5f * flare).coerceIn(0f, 1f)
+            // A dome: the seeds at its edge are smaller and darker.
+            val edge = 1f - 0.45f * out * out
+            val colour = mix(ground, mix(seedColour[bloom], seedHot[bloom], hot), 0.45f + 0.55f * edge)
+            seed(x + dx - squeeze * lx, y + dy - squeeze * ly, size * edge * (0.85f + 0.4f * hot), colour)
+        }
+    }
+
+    private fun seed(x: Float, y: Float, radius: Float, argb: Int) {
+        val middle = front.vertex(x, y, argb)
+        if (middle < 0) return
+        for (i in 0 until 6) front.vertex(x + HEX_X[i] * radius, y + HEX_Y[i] * radius, argb)
+        for (i in 0 until 6) front.triangle(middle, middle + 1 + i, middle + 1 + (i + 1) % 6)
+    }
+
+    /** A disc pressed by [press] along ([lx], [ly]), with an edge one pixel soft. */
+    private fun disc(x: Float, y: Float, radius: Float, lx: Float, ly: Float, press: Float, sides: Int, argb: Int) {
+        val middle = front.vertex(x, y, argb)
+        if (middle < 0) return
+        for (i in 0 until sides) {
+            val a = i * TAU / sides
+            for (edge in 0..1) {
+                val r = radius + edge
+                val dx = cos(a) * r
+                val dy = sin(a) * r
+                val squeeze = (dx * lx + dy * ly) * press
+                front.vertex(x + dx - squeeze * lx, y + dy - squeeze * ly, if (edge == 0) argb else argb and 0x00FFFFFF)
+            }
+        }
+        for (i in 0 until sides) {
+            val a = middle + 1 + 2 * i
+            val b = middle + 1 + 2 * ((i + 1) % sides)
+            front.triangle(middle, a, b)
+            front.quad(a, a + 1, b + 1, b)
+        }
+    }
+
+    private fun mix(from: Int, to: Int, share: Float): Int =
+        (0xFF shl 24) or (channel(from shr 16, to shr 16, share) shl 16) or (channel(from shr 8, to shr 8, share) shl 8) or channel(from, to, share)
 
     /**
      * Adds one element to the front: a silhouette in the lighter rim colour, a one pixel edge that fades
@@ -1147,7 +1328,7 @@ internal class TwinBloom : Layered(
     ) {
         val points = TwinBloomOutline.POINTS
         val span = long * unit
-        if (span < 1f || front.vertexCount + 3 * points + 2 > front.maxVertices) return
+        if (span < 1f || front.vertexCount + 3 * points + 6 > front.maxVertices) return
         val across = (wide * unit).coerceAtLeast(0.6f)
         TwinBloomOutline.trace(span, across, middle, outlineX, outlineY)
         for (index in 0 until points) {
@@ -1185,17 +1366,38 @@ internal class TwinBloom : Layered(
         }
         // Too small for a body inside its rim: it is all rim, which is what a thin line should be.
         if (span < 3f * rim || across < 2.5f * rim) return
-        val body = front.vertex(originX + hubAt * c, originY + hubAt * s, tone(bodyRoot, bodyTip, middle, alpha))
-        val bodyFirst = front.vertexCount
-        for (index in 0 until points) {
-            var x = outlineX[index] - rim * normalX[index]
-            var y = outlineY[index] - rim * normalY[index]
-            if (index in 1 until TwinBloomOutline.STEPS) y = y.coerceAtLeast(0f)
-            if (index > TwinBloomOutline.STEPS) y = y.coerceAtMost(0f)
-            x = x.coerceIn(rim, span - rim)
-            front.vertex(originX + x * c - y * s, originY + x * s + y * c, tone(bodyRoot, bodyTip, along[index], alpha))
+        // The body is folded along its middle and lit from the upper left, so one half is in the
+        // light and the other in the shade. A round element has no fold and is shaded as a dome.
+        val crease = (abs(middle - 0.5f) / CREASE_FULL).coerceIn(0f, 1f)
+        val towards = -s * LIGHT_X + c * LIGHT_Y
+        var bodyFirst = -1
+        for (half in 0..1) {
+            val side = if (half == 0) towards else -towards
+            val hubLit = litBy(side * crease)
+            val body = front.vertex(originX + hubAt * c, originY + hubAt * s, dim(tone(bodyRoot, bodyTip, middle, alpha), hubLit))
+            bodyFirst = front.vertexCount
+            for (step in 0..TwinBloomOutline.STEPS) {
+                val index = if (half == 0) step else (points - step) % points
+                var x = outlineX[index] - rim * normalX[index]
+                var y = outlineY[index] - rim * normalY[index]
+                y = if (step == 0 || step == TwinBloomOutline.STEPS) 0f else if (half == 0) y.coerceAtLeast(0f) else y.coerceAtMost(0f)
+                x = x.coerceIn(rim, span - rim)
+                val turned = (normalX[index] * c - normalY[index] * s) * LIGHT_X + (normalX[index] * s + normalY[index] * c) * LIGHT_Y
+                val lit = litBy(side * crease + turned * (1f - crease))
+                front.vertex(originX + x * c - y * s, originY + x * s + y * c, dim(tone(bodyRoot, bodyTip, along[index], alpha), lit))
+            }
+            for (step in 0 until TwinBloomOutline.STEPS) front.triangle(body, bodyFirst + step, bodyFirst + step + 1)
         }
-        for (index in 0 until points) front.triangle(body, bodyFirst + index, bodyFirst + (index + 1) % points)
+    }
+
+    /** The share of its light a face keeps when it is turned by [toward] to the light, 1 straight at it and -1 away. */
+    private fun litBy(toward: Float): Float = 1f - SHADE * (0.5f - 0.5f * toward.coerceIn(-1f, 1f))
+
+    private fun dim(argb: Int, share: Float): Int {
+        val red = ((argb shr 16 and 0xFF) * share).toInt()
+        val green = ((argb shr 8 and 0xFF) * share).toInt()
+        val blue = ((argb and 0xFF) * share).toInt()
+        return (argb and (0xFF shl 24)) or (red shl 16) or (green shl 8) or blue
     }
 
     /** The colour at [t] of the length, [alpha] opaque: the root colour near the core, the tip colour from halfway out. */
@@ -1262,7 +1464,8 @@ internal class TwinBloom : Layered(
         unfoldTarget.fill(1f)
         slowLevel = 0f
         silent = true
-        carpet.clear()
+        ripple.fill(0f)
+        pieceRest.fill(-1f)
     }
 
     internal companion object {
@@ -1281,14 +1484,19 @@ internal class TwinBloom : Layered(
         const val MOST = 24
         const val FEWEST = 4
         const val SLOTS = BLOOMS * RINGS * MOST
-        const val PIECES = 176
+        const val PIECES = 260
         const val SPARKS = 32
+        /** The most vertices one bloom takes with its stem, leaves, threads and heart. */
+        const val FIGURE_VERTICES = 7_000
 
         /** A near bloom's radius at full length, in shorter sides of the screen. */
-        const val RADIUS = 0.42f
+        const val RADIUS = 0.5f
 
         /** How long an element is in silence, as a share of its full length; the band adds the rest. */
         const val PETAL_FLOOR = 0.2f
+
+        /** What a silence leaves of a petal's length, so the garden folds up into buds. */
+        const val BUD_FOLD = 0.8f
 
         /** An element's length for a band at [level], as a share of its full length. */
         fun petalLengthFor(level: Float): Float = PETAL_FLOOR + (1f - PETAL_FLOOR) * level.coerceIn(0f, 1f)
@@ -1342,18 +1550,10 @@ internal class TwinBloom : Layered(
         const val BALANCE_SECONDS = 0.5f
         /** How far a coming drop gathers the blooms toward the middle. */
         const val GATHER = 0.35f
-        /** How far the sway moves the blooms, as a share of the screen's width; the ground half, the foreground twice. */
+        /** How far the sway moves the blooms, as a share of the screen's width; the ground half as far. */
         const val PARALLAX = 0.01f
         const val GROUND_LAYER = 0
         const val BLOOM_LAYER = 1
-        const val FOREGROUND_LAYER = 2
-
-        // The foreground petal: where its root stands, its turn, length in shorter sides, and opacity.
-        const val FOREGROUND_X = 0.04f
-        const val FOREGROUND_Y = 1.02f
-        const val FOREGROUND_TURN = -1.1f
-        const val FOREGROUND_LENGTH = 0.45f
-        const val FOREGROUND_ALPHA = 0.15f
 
         // The forms, and how far a change of form can close a bloom, with the slow level behind it.
         val FORMS = listOf("Bud", "Bloom", "Field", "Storm")
@@ -1364,31 +1564,56 @@ internal class TwinBloom : Layered(
         const val OPEN_LEAST = 0.4f
         const val SLOW_LEVEL_SECONDS = 4f
 
-        // The carpet: its grid rows, half life in heard seconds, drift in field units a second, a
-        // fallen petal's ink and radius, and the spacing of the points its tests read.
-        const val CARPET_ROWS = 54
-        const val CARPET_HALF_LIFE = 4f
-        const val CARPET_DRIFT_X = 0.03f
-        const val PETAL_INK = 0.8f
-        const val PETAL_INK_RADIUS = 0.03f
-        const val CARPET_SAMPLE = 0.02f
+        // The garden's room: how much of the width a bloom asks for, wide and tall screen, the edge kept
+        // free, and the places tried. Then each flower's height, share of the full petal count, slant
+        // and lean, picked by its birth order so five neighbours are five different flowers.
+        const val ROOM_WIDE = 0.2f
+        const val ROOM_TALL = 0.24f
+        const val EDGE = 0.14f
+        const val PLACES = 36
+        val HEIGHTS = floatArrayOf(0.72f, 0.3f, 1f, 0.12f, 0.55f)
+        val SPECIES = floatArrayOf(1f, 0.62f, 0.8f, 0.5f, 0.9f)
+        val FACINGS = floatArrayOf(0.88f, 0.74f, 0.84f, 0.7f, 0.8f)
+        val LEANS = floatArrayOf(0.3f, -0.5f, 0.2f, 0.6f, -0.3f)
+        const val LEAN_SPREAD = 2.2f
+        const val LEAN_OWN = 0.8f
+        const val CUP = 0.16f
+        const val GOLDEN = 2.4f
+        const val RIPPLE_SECONDS = 0.03f
 
-        /** The carpet: the field's ink held to four flat steps, lit from the upper left, in the palette's low colour. */
-        val CARPET: String = """
-uniform float2 uResolution;
-uniform float uLight;
-uniform float3 uInk;
-uniform float uShift;
-""" + FieldShader.SOURCE + """
-half4 main(float2 position) {
-    float2 at = position - float2(uShift, 0.0);
-    float ink = bands(fieldAt(at).x, 4.0);
-    float shine = lit(fieldSlope(at));
-    float alpha = clamp(ink * uLight, 0.0, 1.0);
-    float3 colour = clamp(uInk * (0.6 + 0.8 * shine), 0.0, 1.0);
-    return half4(half3(colour * alpha), half(alpha));
-}
-"""
+        // The heart's seeds, on the golden angle.
+        const val SEEDS = 72
+        const val GOLDEN_ANGLE = 2.3999632f
+        val HEX_X = FloatArray(6) { cos(it * TAU / 6f) }
+        val HEX_Y = FloatArray(6) { sin(it * TAU / 6f) }
+
+        // A torn petal: how soon the air slows it, how fast it sinks and rocks, how deep into the
+        // ground it lands, and how long and how flat it lies there.
+        const val AIR_SECONDS = 0.35f
+        const val SINK = 0.2f
+        const val ROCK = 0.12f
+        const val FALL_DEEP = 0.15f
+        const val REST_SECONDS = 4f
+        const val REST_SIZE = 0.42f
+        const val REST_LIGHT = 0.6f
+        // A torn petal dims at once, so the flowers stay the brightest thing in the garden.
+        const val AIR_LIGHT = 0.7f
+        const val DIM_SECONDS = 0.15f
+        const val SHRINK_SECONDS = 0.7f
+        const val REST_DRIFT = 0.012f
+        const val REST_FLAT = 0.4f
+
+        // The light: from the upper left, what a face turned away from it loses, and the fold.
+        const val LIGHT_X = -0.6f
+        const val LIGHT_Y = -0.8f
+        const val SHADE = 0.36f
+        const val CREASE_FULL = 0.1f
+        const val THREAD_ALPHA = 0.7f
+        const val THREAD_WIDE = 0.0025f
+        const val POOL_ALPHA = 0.3f
+        const val POOL_WIDE = 0.55f
+        const val POOL_FLAT = 0.2f
+        const val POOL_SIDES = 24
 
         // The stems: the ground line, a new bud's height over it and the reach a full stem adds, as
         // shares of the height, the heard
@@ -1396,14 +1621,22 @@ half4 main(float2 position) {
         const val GROUND_Y = 0.82f
         const val BUD_HEIGHT = 0.25f
         const val STEM_REACH = 0.35f
+        const val TALL_REACH = 0.44f
         const val STEM_SECONDS = 20f
         const val STEM_POINTS = 32
-        const val STEM_WAVE = 0.02f
-        const val STEM_WIDTH = 0.003f
+        const val STEM_WAVE = 0.012f
+        const val STEM_WIDTH = 0.008f
+        const val STEM_BEND = 0.16f
+        const val ROOT_LEAN = 0.25f
+        const val NEAR_GROUND = 0.08f
+        const val LEAVES = 2
+        const val LEAF_FROM = 0.2f
+        const val LEAF_STEP = 0.2f
+        const val LEAF_LONG = 0.17f
         const val STEM_WIDTH_PIXELS = 1.5f
-        const val STEM_ALPHA = 0.5f
+        const val STEM_ALPHA = 1f
         /** The ground's opacity at the bottom of the frame, at full light. */
-        const val GROUND_ALPHA = 0.4f
+        const val GROUND_ALPHA = 0.55f
 
         // Each bloom's colour: the step on the palette per birth, the root's place before the tip,
         // and the lean toward the key.
@@ -1417,7 +1650,9 @@ half4 main(float2 position) {
 
         const val LOCK_BEATS = 16
         const val MORPH_BEATS = 0.8f
-        const val REGROW_BEATS = 1.5f
+        const val REGROW_BEATS = 2f
+        const val REGROW_FROM = 0.35f
+        const val REGROW_LEAST = 0.9f
         const val BUD_BEATS = 8
         const val BUD_BARS = 0.35f
         const val BREATH_SECONDS = 4f
@@ -1429,7 +1664,9 @@ half4 main(float2 position) {
         const val FLARE_SECONDS = 0.35f
         const val SPARKLE_SECONDS = 0.5f
         const val SPARK_ARM = 0.26f
-        const val CORE_GLOW = 3f
+        // How far a heart's halo reaches, in heart radii, in silence and at full loudness.
+        const val CORE_GLOW_REST = 2f
+        const val CORE_GLOW = 5f
 
         const val RIM = 1.5f
         const val FRINGE = 1f
@@ -1473,7 +1710,7 @@ internal enum class TwinBloomShape(val width: Float, val widest: Float) {
  */
 internal object TwinBloomOutline {
     /** Steps from root to tip along each side. */
-    const val STEPS: Int = 8
+    const val STEPS: Int = 12
 
     /** Points round the whole outline. */
     const val POINTS: Int = 2 * STEPS

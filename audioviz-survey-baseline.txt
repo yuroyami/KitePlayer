@@ -159,13 +159,13 @@ floor density pad-ink 0.13 Thin Ice
 floor density pad-spread 0.48 Thin Ice
 floor density spread 0.52 Thin Ice
 floor density alive 0.56 Twin Bloom
-floor density edge 0.41 Twin Bloom
-floor density ink 0.28 Twin Bloom
-floor density pad-alive 0.06 Twin Bloom
-floor density pad-edge 0.48 Twin Bloom
-floor density pad-ink 0.15 Twin Bloom
-floor density pad-spread 0.42 Twin Bloom
-floor density spread 0.4 Twin Bloom
+floor density edge 0.37 Twin Bloom
+floor density ink 0.32 Twin Bloom
+floor density pad-alive 0.03 Twin Bloom
+floor density pad-edge 0.57 Twin Bloom
+floor density pad-ink 0.18 Twin Bloom
+floor density pad-spread 0.38 Twin Bloom
+floor density spread 0.36 Twin Bloom
 floor change difference 0.14 Alchemy 1
 floor change overlap 0.84 Alchemy 1
 floor change difference 0.07 Alchemy 2
@@ -196,8 +196,8 @@ floor change difference 0.1 Silk
 floor change overlap 0.0 Silk
 floor change difference 0.05 Thin Ice
 floor change overlap 0.31 Thin Ice
-floor change difference 0.04 Twin Bloom
-floor change overlap 0.38 Twin Bloom
+floor change difference 0.05 Twin Bloom
+floor change overlap 0.45 Twin Bloom
 floor motion busy 0.42 Alchemy 1
 floor motion flow 0.4 Alchemy 1
 floor motion flow-p90 1.05 Alchemy 1
@@ -309,10 +309,10 @@ floor motion pad-crossing 0.0 Thin Ice
 floor motion pad-flow 0.17 Thin Ice
 floor motion pad-travel 0.24 Thin Ice
 floor motion travel 0.11 Thin Ice
-floor motion busy 0.09 Twin Bloom
+floor motion busy 0.12 Twin Bloom
 floor motion crossing 0.0 Twin Bloom
-floor motion flow 0.52 Twin Bloom
-floor motion flow-p90 1.34 Twin Bloom
+floor motion flow 0.35 Twin Bloom
+floor motion flow-p90 1.25 Twin Bloom
 floor motion pad-busy 0.0 Twin Bloom
 floor motion pad-crossing 0.0 Twin Bloom
 floor motion pad-flow 0.0 Twin Bloom

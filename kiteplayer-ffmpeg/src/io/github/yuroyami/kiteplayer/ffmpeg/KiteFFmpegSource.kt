@@ -812,7 +812,14 @@ public class KiteFFmpegSource internal constructor(
         // [target] needs no conversion. KiteFFmpeg's seek already speaks the content-relative
         // timeline, and every timestamp this class produces is now on that same timeline.
         // The segments at the target, together. A stream in runs counts its time in the run that plays.
-        if (streamRuns == null) hls?.ahead?.seek(target.micros)
+        if (streamRuns == null) {
+            hls?.ahead?.let { ahead ->
+                val sounds = source.streams.filter { it.type == MediaType.Audio }
+                // During a change of sound both are selected, and the new one was added last.
+                val sound = readStreams.lastOrNull { it.type == MediaType.Audio }
+                ahead.seek(target.micros, sounds.indexOfFirst { it.index == sound?.index }, sounds.size)
+            }
+        }
         seekBackward(target.micros) { micros, floor ->
             reader.seek(micros, SeekDirection.Backward, notEarlierThan = floor)
         }

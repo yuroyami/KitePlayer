@@ -743,7 +743,7 @@ case in detail.
   sets. When every picture of a DASH manifest is encrypted, or an HLS stream without keys names a
   Widevine, PlayReady or FairPlay key or uses `SAMPLE-AES-CTR`, the open fails with
   `PlaybackError.DrmUnsupported`, which names the system, so an app can say so or hand the item to
-  a platform player.
+  a platform player. A stream that starts clear plays its clear part first and fails after it.
 - The web build plays a much smaller set of formats than the other platforms, because its codec
   module is a much smaller FFmpeg. It opens MP4 and MOV, Matroska and WebM, MPEG-TS, AVI, MP3, raw
   AAC, FLAC, Ogg, WAV, HLS and WebVTT. It decodes H.264, HEVC, VP8, VP9, AV1 (on one thread), MPEG-4

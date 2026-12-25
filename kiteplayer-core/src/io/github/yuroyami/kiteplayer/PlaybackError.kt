@@ -66,9 +66,10 @@ public sealed class PlaybackError {
      * HLS, DASH or Smooth Streaming stream that names a protection system. The keys of
      * [MediaItem.drm] unlock HLS and DASH with segments in fragmented MP4, and nothing else (#1514).
      * [system] names the protection when the media states it, such as Widevine, FairPlay, PlayReady
-     * or `SAMPLE-AES-CTR`, and is null when it does not. Refused before any of the media is decoded,
-     * so an application can say that protected content is not supported, or hand the item to a
-     * platform player, rather than show noise.
+     * or `SAMPLE-AES-CTR`, and is null when it does not. Refused before any of the protected media
+     * is decoded, so an application can say that protected content is not supported, or hand the item
+     * to a platform player, rather than show noise. A stream that starts clear fails with it after its
+     * clear part, at [PlayerSnapshot.protectedFrom] (#1522).
      */
     public data class DrmUnsupported(val uri: String, val system: String? = null) : PlaybackError() {
         override val message: String

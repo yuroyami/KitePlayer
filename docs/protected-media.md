@@ -10,6 +10,9 @@ What the player can do with media that is encrypted, and how an app gives it the
 | A DASH stream with fragmented MP4 segments under Common Encryption | `PlaybackError.DrmUnsupported` | Plays. |
 | A DASH stream with WebM segments, or a Smooth Streaming stream, that names a protection system | `PlaybackError.DrmUnsupported` | `PlaybackError.DrmUnsupported` |
 
+A stream whose first part is clear plays that part before it fails, as
+[A stream that starts clear](#a-stream-that-starts-clear) says.
+
 The player asks no license server. Widevine, FairPlay and PlayReady give their keys to the system's
 own decoder and never to an app, so media that only they can unlock does not play here.
 

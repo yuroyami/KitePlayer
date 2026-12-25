@@ -87,6 +87,7 @@ import io.github.yuroyami.kiteplayer.spi.OutputBackend
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.ProtectedPart
 import io.github.yuroyami.kiteplayer.spi.ReadState
 import io.github.yuroyami.kiteplayer.spi.RecordingCapable
 import io.github.yuroyami.kiteplayer.KeyframeChoice
@@ -11625,6 +11626,11 @@ internal class PlaybackCore(
             settleFailedRead(session, error)
             return
         }
+        // The clear part has played, and the protected one does not (#1522).
+        protectedEnd(session)?.let { part ->
+            settleFailedRead(session, part.error)
+            return
+        }
 
         // The picture stays. The renderer holds its own last image, so nothing here has to keep a frame
         // alive to make that true.
@@ -12250,7 +12256,7 @@ internal class PlaybackCore(
         val active = session ?: return
         if (pendingNext != null) return
         // After a failed read nothing follows, except an item whose sound is in the queue already (#1144).
-        if (active.readFailure != null && active.joinState.value != JOIN_COMMITTED) return
+        if ((active.readFailure != null || protectedEnd(active) != null) && active.joinState.value != JOIN_COMMITTED) return
         if (stepJoin(active)) return
         settleTurn(active)
         // A next item that joins on these reads needs no preload.
@@ -13690,6 +13696,21 @@ internal class PlaybackCore(
         return (lengthEndUs - active.clipStartUs).coerceAtLeast(0L).microseconds
     }
 
+    /** The protected part that ends [active], or null when the item ends before it or another run follows (#1522). */
+    private fun protectedEnd(active: OpenSession): ProtectedPart? {
+        val part = active.source.protectedPart ?: return null
+        if (active.timeline?.let { active.run != it.runs.lastIndex } == true) return null
+        val startUs = part.start?.inWholeMicroseconds
+        return part.takeUnless { startUs != null && media?.clip.endUs <= startUs }
+    }
+
+    /** Where [protectedEnd] of [active] starts, in the item's time, or null. */
+    private fun publishedProtectedFrom(active: OpenSession): Duration? {
+        val startUs = protectedEnd(active)?.start?.inWholeMicroseconds ?: return null
+        val runUs = active.timeline?.let { it.runs[active.run].atUs } ?: 0L
+        return (runUs + startUs - active.clipStartUs).coerceAtLeast(0L).microseconds
+    }
+
     /** Whether [publishedDuration] is still FFmpeg's guess rather than the length really played. */
     private fun durationStillEstimated(active: OpenSession): Boolean {
         if (!active.itemEndIsEstimate || active.timeline != null) return false
@@ -14214,6 +14235,7 @@ internal class PlaybackCore(
         /** The same place in the main content's file. */
         val heldFileUs: Long,
         val mainDuration: Duration?,
+        val mainProtectedFrom: Duration?,
         val mainSeekable: Boolean,
         /** True for a live stream that seeks inside its window by opening again there (#677). */
         val mainHasWindow: Boolean,
@@ -14653,6 +14675,7 @@ internal class PlaybackCore(
             heldItemUs = heldItemUs,
             heldFileUs = main.originUs + heldItemUs,
             mainDuration = publishedDuration(main),
+            mainProtectedFrom = publishedProtectedFrom(main),
             mainSeekable = main.source.seekable,
             mainHasWindow = liveWindowOf(main.source) != null,
             video = main.videoStream?.let { StreamChoice.At(it.index) } ?: StreamChoice.None,
@@ -17793,6 +17816,7 @@ internal class PlaybackCore(
             videoEnabled = videoEnabled,
             equalizer = equalizer,
             audioSettings = audioSettings,
+            protectedFrom = if (playing != null) playing.mainProtectedFrom else session?.let { publishedProtectedFrom(it) },
             sleepTimer = sleepTimer,
             /* Reported as APPLIED, in dB, so a gain the peak clamp reduced shows the reduced
              * figure. Null when nothing is applied at all, which a plain 1.0 could not say: a file

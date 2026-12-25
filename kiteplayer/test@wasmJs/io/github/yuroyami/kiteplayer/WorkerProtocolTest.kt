@@ -206,6 +206,7 @@ class WorkerProtocolTest {
         reconnecting = true,
         lyrics = "A line\nAnother line",
         shownAspect = 0.5625f,
+        protectedFrom = 10.seconds,
         audioOutput = AudioOutputState(AudioOutputMode.Passthrough, 6, 48_000, codec = "eac3", spatialized = true),
         stereo3dMode = Stereo3dMode.Anaglyph,
         audioSettings = AudioSettings(

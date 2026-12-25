@@ -387,6 +387,14 @@ public interface PlayerMediaSource : AutoCloseable {
     public val suggestedStart: kotlin.time.Duration? get() = null
 
     /**
+     * The protected part that follows what this source plays, or null, the default, for none (#1522).
+     * The engine plays the packets to their end, seeks among them as in any media, and then fails
+     * the item with [ProtectedPart.error]. It publishes the start as
+     * [io.github.yuroyami.kiteplayer.PlayerSnapshot.protectedFrom].
+     */
+    public val protectedPart: ProtectedPart? get() = null
+
+    /**
      * Moves this source to the variant at [index], or to the one it would open by itself for null,
      * while it plays (#464). True means that the packets change to that variant at the next point
      * where the media allows it, on the same streams and the same timestamps, and that a decoder

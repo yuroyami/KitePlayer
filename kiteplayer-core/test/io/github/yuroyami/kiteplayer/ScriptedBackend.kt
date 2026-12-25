@@ -270,6 +270,8 @@ internal class MediaScript(
     val undecodableVariants: Set<Int> = emptySet(),
     /** Where the media asks to start, as a finished HLS playlist's EXT-X-START does (#627), or null. */
     val suggestedStartUs: Long? = null,
+    /** The protected part that follows the clip (#1522), or null. */
+    val protectedPart: io.github.yuroyami.kiteplayer.spi.ProtectedPart? = null,
     /** The seek bar pictures the scripted stream carries, or null (#433). */
     val thumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? = null,
     /**
@@ -1240,6 +1242,8 @@ internal class ScriptedSource(
     override val editions: List<io.github.yuroyami.kiteplayer.spi.SourceEdition> get() = script.editions
 
     override fun decodesVariant(index: Int): Boolean = index !in script.undecodableVariants
+
+    override val protectedPart: io.github.yuroyami.kiteplayer.spi.ProtectedPart? get() = script.protectedPart
 
     override val suggestedStart: kotlin.time.Duration?
         get() = script.suggestedStartUs?.let { with(kotlin.time.Duration) { it.microseconds } }

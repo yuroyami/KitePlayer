@@ -236,6 +236,15 @@ public class PlayerSnapshot(
     public val stereo3dMode: Stereo3dMode = Stereo3dMode.PrimaryEye,
     /** The sound settings that can change during playback, as the app last asked for them (#1267). */
     public val audioSettings: AudioSettings = AudioSettings(),
+    /**
+     * Where the protected part of the item starts, when a clear part before it plays and the player
+     * cannot play the rest, or null (#1522). It is known from the open on, so an app can offer its
+     * subscription in time. Playback fails there with [PlaybackError.DrmUnsupported] or
+     * [PlaybackError.DrmKeyMissing], and [duration] is the length of the clear part.
+     *
+     * Null for a live stream, whose protected part is met only when it is listed.
+     */
+    public val protectedFrom: Duration? = null,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -330,6 +339,9 @@ public class PlayerSnapshot(
     /** [abLoopB] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
     public val abLoopBMillis: Long? get() = abLoopB?.inWholeMilliseconds
 
+    /** [protectedFrom] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
+    public val protectedFromMillis: Long? get() = protectedFrom?.inWholeMilliseconds
+
     /** [audioDelay] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
     public val audioDelayMillis: Long get() = audioDelay.inWholeMilliseconds
 
@@ -398,7 +410,8 @@ public class PlayerSnapshot(
             shownAspect == other.shownAspect &&
             audioOutput == other.audioOutput &&
             stereo3dMode == other.stereo3dMode &&
-            audioSettings == other.audioSettings
+            audioSettings == other.audioSettings &&
+            protectedFrom == other.protectedFrom
     }
 
     override fun hashCode(): Int {
@@ -462,6 +475,7 @@ public class PlayerSnapshot(
         result = 31 * result + audioOutput.hashCode()
         result = 31 * result + stereo3dMode.hashCode()
         result = 31 * result + audioSettings.hashCode()
+        result = 31 * result + protectedFrom.hashCode()
         return result
     }
 
@@ -487,7 +501,7 @@ public class PlayerSnapshot(
             "skipSilence=$skipSilence, reconnecting=$reconnecting, flashGuard=$flashGuard, " +
             "editions=$editions, edition=$edition, sphericalView=$sphericalView, " +
             "shownAspect=$shownAspect, audioOutput=$audioOutput, stereo3dMode=$stereo3dMode, " +
-            "audioSettings=$audioSettings)"
+            "audioSettings=$audioSettings, protectedFrom=$protectedFrom)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -551,6 +565,7 @@ public class PlayerSnapshot(
         audioOutput: AudioOutputState? = this.audioOutput,
         stereo3dMode: Stereo3dMode = this.stereo3dMode,
         audioSettings: AudioSettings = this.audioSettings,
+        protectedFrom: Duration? = this.protectedFrom,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -612,6 +627,7 @@ public class PlayerSnapshot(
         audioOutput = audioOutput,
         stereo3dMode = stereo3dMode,
         audioSettings = audioSettings,
+        protectedFrom = protectedFrom,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

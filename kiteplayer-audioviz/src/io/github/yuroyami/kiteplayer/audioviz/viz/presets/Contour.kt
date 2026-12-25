@@ -33,19 +33,23 @@ import kotlin.math.pow
  * A coastline cut from layered blue paper, with one red shoreline.
  *
  * Contour began as Marble, an ink marbling tray, and later became a living map of islands. It is
- * now one fixed coastline: a navy channel winds from the upper left to the lower right and opens
+ * now one coastline: a navy channel winds from the upper left to the lower right and opens
  * into black-blue water at the bottom edge. Terraces of cobalt and marine paper rise from both
  * banks, a thin vermilion line traces the waterline of the upper bank, and cream lips mark every
  * second or third sheet. Each sheet casts one thin soft shadow on the sheet below. The height map
  * is [PaperRelief]; the shader draws it in [ContourShader] and the canvas path in [PaperMarch].
  *
- * The music shapes the land, never a camera. The bands are grouped onto 24 hills, the lower half
+ * The music shapes the land, never a camera. The bass moves the coast and the big hills, the middle
+ * the terraces and the treble the fine wrinkles, faster the louder the music is, and a kick pushes
+ * the big shapes on. So islands grow, join and part, and silence holds the map still. The bands are grouped onto 24 hills, the lower half
  * of the spectrum along the upper bank and the upper half along the lower bank. A sustained group
  * raises its hill, so new contours close round a summit, and two sustained neighbours join their
  * terraces over a saddle. The slow level sets how tall the hills stand and how lit the paper is. A
- * low hit pushes the red bank into the water for a moment. A breakdown separates the terraces, a
+ * low hit pushes the red bank into the water for a moment, swells the red line, lifts the terraces
+ * and sends a thin ring over the water. Each stretch of coast lights for its own bands, and that
+ * light climbs inland. A breakdown separates the terraces, a
  * morph reshapes the bay, and a birth grows one low fold near the shore from the strongest group.
- * Reduced motion freezes the shoreline, and a hit then widens the red line and the shadows instead.
+ * Reduced motion freezes the land, and a hit then widens the red line and the shadows instead.
  */
 internal class Contour : ShaderPreset(
     source = ContourShader.SOURCE,
@@ -99,6 +103,24 @@ internal class Contour : ShaderPreset(
 
     /** How far each pair of neighbouring hills is joined, 0 to 1, rising in 0.45 s and falling in 0.9 s. */
     private val joined = FloatArray(PaperRelief.GROUPS)
+
+    // What is new in each group's sound, over its own recent mean: the light that climbs the land.
+    private val usual = FloatArray(PaperRelief.GROUPS)
+    private val fresh = FloatArray(PaperRelief.GROUPS)
+    private val lights = FloatArray(PaperRelief.GROUPS)
+    private var swell = 0f
+    private var kickLight = 0f
+    private var kickShown = 0f
+    private var sinceKick = KICK_APART
+
+    // The rings on the water: how long ago each left the shores, and how hard its kick was.
+    private val ringAge = FloatArray(RINGS) { RING_SECONDS }
+    private val ringForce = FloatArray(RINGS)
+    private var nextRing = 0
+
+    // The land's own motion: the shove of the kicks still to come, and the slow bass that deepens the bends.
+    private var shove = 0f
+    private var deep = 0f
 
     private var slowLevel = 0f
     private var apartSeconds = 0f
@@ -211,6 +233,51 @@ internal class Contour : ShaderPreset(
             beat = max(beat, gestures.kick.coerceIn(0f, 1f))
         }
         relief.push = push * motion
+
+        // The music moves the land: the bass its coast and its big hills, the middle its terraces, the
+        // treble the fine wrinkles. A kick shoves the big shapes on. In silence the land stands still.
+        val heardNow = slowLevel * motion
+        shove += SHOVE * gestures.kick.coerceIn(0f, 1f) * heardNow
+        val shoved = shove * ease(step, SHOVE_SECONDS)
+        shove -= shoved
+        deep += (responseOf(frame.bass, LEVEL_FULL) - deep) * ease(step, DEEP_SECONDS)
+        relief.flow[0] += step * heardNow * (FLOW_LOW + FLOW_LOW_HEARD * deep) + shoved
+        relief.flow[1] += step * heardNow * (FLOW_MID + FLOW_MID_HEARD * responseOf(frame.mid, LEVEL_FULL)) + 0.6f * shoved
+        relief.flow[2] += step * heardNow * (FLOW_HIGH + FLOW_HIGH_HEARD * responseOf(frame.treble, LEVEL_FULL))
+        relief.snake += (step * heardNow * SNAKE_PACE + 0.8f * shoved).toDouble()
+        relief.bendDepth = 1f + BEND_HEARD * deep * motion
+
+        // The sound lands on the shores and climbs: each stretch of coast lights for its own notes.
+        for (group in 0 until PaperRelief.GROUPS) {
+            val heard = responseOf(groups[group], BAND_FULL)
+            usual[group] += (heard - usual[group]) * ease(step, USUAL_SECONDS)
+            val new = ((heard - usual[group]) * FRESH_GAIN + heard * HELD_SHARE).coerceIn(0f, 1f)
+            fresh[group] += (new - fresh[group]) * ease(step, if (new > fresh[group]) FRESH_RISE else FRESH_FALL)
+        }
+        // A kick lights the red bank with it, and not again before the land it lit has gone dim.
+        sinceKick += step
+        if (gestures.kick > 0.25f && sinceKick >= KICK_APART) {
+            sinceKick = 0f
+            kickLight = gestures.kick.coerceIn(0f, 1f)
+        }
+        kickLight *= exp(-step / PUSH_SECONDS)
+        kickShown += (kickLight - kickShown) * ease(step, SWELL_SECONDS)
+        for (group in 0 until PaperRelief.GROUPS) lights[group] =
+            if (group < PaperRelief.HILLS_PER_BANK) max(fresh[group], KICK_SHARE * kickShown) else fresh[group]
+        swell += (beat - swell) * ease(step, SWELL_SECONDS)
+        relief.remember(lights, swell, step)
+        relief.swell = SWELL_HEIGHT * motion
+        for (ring in 0 until RINGS) ringAge[ring] = min(ringAge[ring] + step, RING_SECONDS)
+        if (gestures.kick > 0.25f && ringAge[(nextRing + RINGS - 1) % RINGS] > RING_APART) {
+            ringAge[nextRing] = 0f
+            ringForce[nextRing] = gestures.kick.coerceIn(0f, 1f)
+            nextRing = (nextRing + 1) % RINGS
+        }
+        for (ring in 0 until RINGS) {
+            val t = ringAge[ring] / RING_SECONDS
+            paper.ringAt[ring] = 0.15f + 1.5f * (1f - (1f - t) * (1f - t))
+            paper.ringLight[ring] = RING_LIGHT * motion * ringForce[ring] * (1f - t) * min(1f, 8f * t)
+        }
         relief.pushArc = pushArc
 
         if (evolution.morph) morphTo((formTo + 1) % FORMS.size)
@@ -237,13 +304,14 @@ internal class Contour : ShaderPreset(
         val lift = lightFor(frame.loudLong).pow(GLOW_POWER)
         glow = if (glow.isNaN()) lift else glow + (lift - glow) * ease(step, LIGHT_SECONDS)
 
-        // Reduced motion keeps the shore still and shows the beat in the width of ink and shadow.
+        // Reduced motion keeps the land still and shows the beat in the width of ink and shadow.
         val calmBeat = beat * (1f - motion)
         paper.shadow = (SHADOW_DARK * min(1f, depthParam.value) * (1f + 0.4f * calmBeat)).coerceAtMost(0.9f)
         paper.lit = LIT_LIFT * min(1f, depthParam.value)
         paper.creamUpper = 2
         paper.creamLower = 1
         inkScale = 1f + CALM_INK * calmBeat
+        shoreScale = 1f + SHORE_SWELL * swell * motion
         shadowScale = depthParam.value * (1f + CALM_SHADOW * calmBeat)
 
         // Anchors on real points: the red shore where the last hit landed, and the strongest summit.
@@ -259,6 +327,7 @@ internal class Contour : ShaderPreset(
     }
 
     private var inkScale = 1f
+    private var shoreScale = 1f
     private var shadowScale = 1f
 
     private fun shownLight(): Float {
@@ -271,7 +340,7 @@ internal class Contour : ShaderPreset(
     private fun sizePaper(width: Float, height: Float) {
         val unit = min(width, height)
         paper.shadowPx = max(0.6f, SHADOW_REACH * unit * shadowScale)
-        paper.redPx = max(1.2f, RED_WIDTH * unit * inkScale)
+        paper.redPx = max(1.2f, RED_WIDTH * unit * inkScale * shoreScale)
         paper.lipPx = max(0.7f, LIP_WIDTH * unit)
         paper.litPx = max(0.8f, LIT_WIDTH * unit * shadowScale)
         paper.creamPx = max(0.9f, CREAM_WIDTH * unit * inkScale)
@@ -311,15 +380,19 @@ internal class Contour : ShaderPreset(
         program.uniform("uPaper", paper.shadow, PaperInk.LIP_LIFT, grain, min(viewWidth, viewHeight))
         program.uniform("uCreamEvery", paper.creamUpper.toFloat(), paper.creamLower.toFloat())
         program.uniform("uRelief", paper.litPx, paper.lit)
+        program.uniform("uSound", PaperLook.LIP_REST, PaperLook.SOUND_LIFT)
+        program.uniform("uRingAt", paper.ringAt[0], paper.ringAt[1], paper.ringAt[2])
+        program.uniform("uRingLight", paper.ringLight[0], paper.ringLight[1], paper.ringLight[2])
     }
 
-    /** The relief as a picture: sixteen bits of height over red and green, the bank in blue. */
+    /** The relief as a picture: sixteen bits of height over red and green, the bank and the sound's light in blue. */
     private fun pack(picture: PixelImage) {
         val height = relief.height
         val bank = relief.bank
         for (k in 0 until relief.columns * relief.rows) {
             val code = (((height[k] - CODE_FROM) / CODE_SPAN).coerceIn(0f, 1f) * 65535f + 0.5f).toInt()
-            val side = if (bank[k] >= 0.5f) 0xFF else 0
+            val sound = (relief.glow[k] * SOUND_CODES + 0.5f).toInt()
+            val side = if (bank[k] >= 0.5f) 0xFF - SOUND_CODES + sound else SOUND_CODES - sound
             picture.pixels[k] = OPAQUE or ((code shr 8) shl 16) or ((code and 0xFF) shl 8) or side
         }
     }
@@ -335,6 +408,8 @@ internal class Contour : ShaderPreset(
         strength.fill(0f)
         joined.fill(0f)
         slowLevel = 0f
+        shove = 0f
+        deep = 0f
         apartSeconds = 0f
         gathered = 1f
         push = 0f
@@ -354,7 +429,17 @@ internal class Contour : ShaderPreset(
         uploaded = -1L
         uploadedTo = null
         inkScale = 1f
+        shoreScale = 1f
         shadowScale = 1f
+        usual.fill(0f)
+        fresh.fill(0f)
+        swell = 0f
+        kickLight = 0f
+        kickShown = 0f
+        sinceKick = KICK_APART
+        ringAge.fill(RING_SECONDS)
+        ringForce.fill(0f)
+        nextRing = 0
         ink.reset()
     }
 
@@ -385,7 +470,7 @@ internal class Contour : ShaderPreset(
         const val RELEASE_SECONDS = 0.55f
 
         /** The tallest a hill stands, in D, at full strength, relief and slow level. */
-        const val HILL_MOST = 0.14f
+        const val HILL_MOST = 0.2f
         const val SIZE_FLOOR = 0.6f
         const val LEVEL_FULL = 0.6f
         const val LEVEL_SECONDS = 0.5f
@@ -404,6 +489,46 @@ internal class Contour : ShaderPreset(
         const val AMBIENT = 0.1f
         const val GLOW_POWER = 2.6f
         const val LIGHT_SECONDS = 0.5f
+
+        /** How fast the land moves at full level, in radians a second: always, and more with its own part of the sound. */
+        const val FLOW_LOW = 0.25f
+        const val FLOW_LOW_HEARD = 0.45f
+        const val FLOW_MID = 0.3f
+        const val FLOW_MID_HEARD = 0.7f
+        const val FLOW_HIGH = 0.4f
+        const val FLOW_HIGH_HEARD = 1.6f
+        const val SNAKE_PACE = 0.5f
+
+        /** How far a kick shoves the big shapes, in radians, how fast they take it, and how bass deepens the bends. */
+        const val SHOVE = 0.34f
+        const val SHOVE_SECONDS = 0.09f
+        const val DEEP_SECONDS = 0.25f
+        const val BEND_HEARD = 0.2f
+
+        /** What counts as new in a group's sound: its rise over a mean of this long, and a share of what is held. */
+        const val USUAL_SECONDS = 0.9f
+        const val FRESH_GAIN = 2.6f
+        const val HELD_SHARE = 0.22f
+        const val FRESH_RISE = 0.03f
+        const val FRESH_FALL = 0.14f
+
+        /** How much of a kick lights the red bank, and the least time between two such lights, in seconds. */
+        const val KICK_SHARE = 1.2f
+        const val KICK_APART = 0.36f
+
+        /** How high a kick lifts the terraces it passes under, in D, and how it swells the shore's line. */
+        const val SWELL_HEIGHT = 0.025f
+        const val SWELL_SECONDS = 0.05f
+        const val SHORE_SWELL = 0.55f
+
+        /** The rings a kick sends over the water: how many at once, how long each lasts, and the least time between two. */
+        const val RINGS = 3
+        const val RING_SECONDS = 1.3f
+        const val RING_APART = 0.3f
+        const val RING_LIGHT = 0.5f
+
+        /** The codes of blue that hold the sound's light on each bank. */
+        private const val SOUND_CODES = 94
 
         /** Widths in D: the red shore, a plain lip, a cream lip, and the shadow's reach. */
         const val RED_WIDTH = 0.015f

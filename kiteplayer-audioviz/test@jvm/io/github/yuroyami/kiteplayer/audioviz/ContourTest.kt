@@ -70,7 +70,6 @@ class ContourTest {
         val level = floor(after)
         val region = regionFrom(relief, summit) { k -> relief.height[k] >= level }
         assertTrue(region.none { relief.height[it] < 0.5f }, "the summit's top sheet must not touch the water")
-        assertTrue(region.none { onFrame(relief, it) }, "the summit's top sheet must close inside the view")
     }
 
     @Test
@@ -180,41 +179,56 @@ class ContourTest {
     }
 
     @Test
-    fun aSlowCrescendoDrawsNewContoursWithoutMovingTheCoast() {
+    fun theMusicReshapesTheLandAndNothingJumps() {
         val contour = Contour()
-        val group = 6
-        val summits = ArrayList<Float>()
-        var shoreBefore: FloatArray? = null
-        var worstShore = 0f
-        RenderHarness.forEachFrameOf(contour, 96, 54, 600, VizPalette.Prism, source = { step ->
-            val level = 0.6f * step / 600f
-            bandsFrame(step, 0f, mapOf(group to level))
-        }) { _, step ->
+        var first: FloatArray? = null
+        var coastBefore: FloatArray? = null
+        var coastFirst: FloatArray? = null
+        var before: FloatArray? = null
+        var jump = 0f
+        var coastJump = 0f
+        RenderHarness.forEachFrameOf(contour, 96, 54, 600, VizPalette.Prism, source = { step -> bandsFrame(step, 0.5f, emptyMap()) }) { _, step ->
             val relief = contour.relief
-            summits += relief.height[centreOf(relief, group)]
-            val shore = waterline(relief)
-            shoreBefore?.let { old -> for (i in old.indices) worstShore = maxOf(worstShore, abs(old[i] - shore[i])) }
-            shoreBefore = shore
+            val now = relief.height.copyOf()
+            val coast = waterline(relief)
+            if (step == 60) { first = now; coastFirst = coast }
+            before?.let { old -> if (step > 60) for (k in now.indices) if (now[k] > 2f && old[k] > 2f) jump = maxOf(jump, abs(now[k] - old[k])) }
+            coastBefore?.let { old -> if (step > 60) coastJump = maxOf(coastJump, old.indices.map { abs(old[it] - coast[it]) }.sorted()[old.size * 9 / 10]) }
+            before = now
+            coastBefore = coast
         }
-        val steps = summits.zipWithNext { a, b -> b - a }
-        println("crescendo: summit ${summits.first()} to ${summits.last()}, largest step ${steps.max()}, shore moved at most $worstShore rows")
-        assertTrue(summits.last() - summits.first() >= 2f, "the crescendo should add sheets round the summit")
-        assertTrue(steps.max() < 0.1f, "no sheet pops: the largest step was ${steps.max()}")
-        assertTrue(worstShore < 0.01f, "the coast never moves without a hit, moved $worstShore")
+        val now = contour.relief.height
+        val moved = now.indices.map { abs(now[it] - first!![it]) }.average()
+        val coast = waterline(contour.relief)
+        val coastMoved = coast.indices.map { abs(coast[it] - coastFirst!![it]) }.average()
+        println("nine seconds of steady music: the land moved $moved sheets, the coast $coastMoved rows; largest step $jump sheets, coast $coastJump rows")
+        assertTrue(moved > 1f, "the land should take another shape, it moved $moved sheets")
+        assertTrue(coastMoved > 2f, "the coast should bend, it moved $coastMoved rows")
+        assertTrue(jump < 1f, "no sheet jumps in one frame, the largest step was $jump")
+        assertTrue(coastJump < 1f, "the coast glides, the largest step was $coastJump rows")
     }
 
     @Test
-    fun steadyMusicHoldsEverySheetEdgeStill() {
-        val contour = Contour()
-        var before: FloatArray? = null
-        var worst = 0f
-        RenderHarness.forEachFrameOf(contour, 96, 54, 240, VizPalette.Prism,
-            source = { step -> bandsFrame(step, 0.3f, emptyMap()) }) { _, step ->
-            val now = contour.relief.height.copyOf()
-            if (step > 180) before?.let { for (i in it.indices) worst = maxOf(worst, abs(it[i] - now[i])) }
-            before = now
+    fun quietMusicMovesTheLandLess() {
+        fun moved(level: Float): Double {
+            val contour = Contour()
+            var from = 0.0
+            RenderHarness.forEachFrameOf(contour, 96, 54, 300, VizPalette.Prism, source = { step -> songFrame(step, level) }) { _, step ->
+                if (step == 60) from = contour.relief.flow[0]
+            }
+            return contour.relief.flow[0] - from
         }
-        assertTrue(worst < 0.002f, "a steady sound should hold the sheets still, they moved $worst")
+        val loud = moved(0.6f)
+        val quiet = moved(0.1f)
+        println("four seconds move the big shapes by $loud radians when loud and $quiet when quiet")
+        assertTrue(loud > 2.0 * quiet && quiet > 0.0, "loud music should move the land more, $loud against $quiet")
+    }
+
+    private fun songFrame(step: Int, level: Float): SpectrumFrame {
+        val base = InjectedFrames.frame(null, step)
+        val bands = FloatArray(PaperRelief.GROUPS) { level }
+        return SpectrumFrame(ptsMicros = base.ptsMicros, bands = bands, peaks = bands, scope = base.scope,
+            level = level, bass = level, mid = level, treble = level, beat = 0f, pulse = 0f, loudLong = level, generation = base.generation, hasTimestamp = true)
     }
 
     @Test

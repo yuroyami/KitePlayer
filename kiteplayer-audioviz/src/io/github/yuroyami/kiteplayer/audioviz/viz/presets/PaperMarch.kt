@@ -48,13 +48,17 @@ internal class PaperMarch {
     private var across = 0
     private var down = 0
 
-    private val creamPath = Path()
+    // The cream lips by how much sound lights them, dimmest first, and the rings on the water.
+    private val creamPaths = Array(CREAMS) { Path() }
+    private val ringPaths = Array(Contour.RINGS) { Path() }
+    private val sounds = FloatArray(PaperRelief.CELLS)
     private val redPath = Path()
     private val lipPaths = Array(2 * LEVELS) { Path() }
 
     // One clipped polygon, at most four corners.
     private val polyX = FloatArray(4)
     private val polyY = FloatArray(4)
+    private val polySound = FloatArray(4)
 
     private var stroke = Stroke(1f)
     private var creamStroke = Stroke(1f)
@@ -118,6 +122,7 @@ internal class PaperMarch {
                 val k = j * across + i
                 values[k] = (above + 4f * wideRows[row * columns + column] + below) / 6f
                 banks[k] = relief.bank[row * columns + column]
+                sounds[k] = relief.glow[row * columns + column]
                 px[k] = column / (columns - 1f) * width
                 py[k] = row / (rows - 1f) * height
             }
@@ -130,6 +135,8 @@ internal class PaperMarch {
         lit: Boolean = false,
     ) {
         val l = level.toFloat()
+        // How much passing sound lightens this copy. A shadow, a lit edge and the water keep their own light.
+        val heard = if (shadowOnly || lit || level < 0) 0f else PaperLook.SOUND_LIFT
         val upperColour = ink?.let { if (lit) it.litArgb(level, true) else it.sheetArgb(level, true) } ?: shadow
         val lowerColour = ink?.let { if (lit) it.litArgb(level, false) else it.sheetArgb(level, false) } ?: shadow
         for (j in 0 until down - 1) {
@@ -154,18 +161,20 @@ internal class PaperMarch {
                 val upper = banks[a] + banks[b] + banks[c] + banks[d] >= 2f
                 val colour = if (upper) upperColour else lowerColour
                 if (acrossAc) {
-                    clip(scope, a, b, c, fa, fb, fc, colour, dx, dy)
-                    clip(scope, a, c, d, fa, fc, fd, colour, dx, dy)
+                    clip(scope, a, b, c, fa, fb, fc, colour, dx, dy, heard)
+                    clip(scope, a, c, d, fa, fc, fd, colour, dx, dy, heard)
                 } else {
-                    clip(scope, a, b, d, fa, fb, fd, colour, dx, dy)
-                    clip(scope, b, c, d, fb, fc, fd, colour, dx, dy)
+                    clip(scope, a, b, d, fa, fb, fd, colour, dx, dy, heard)
+                    clip(scope, b, c, d, fb, fc, fd, colour, dx, dy, heard)
                 }
             }
         }
     }
 
+    private fun soundOf(a: Int, b: Int, c: Int, d: Int): Float = (sounds[a] + sounds[b] + sounds[c] + sounds[d]) * 0.25f
+
     /** The part of triangle [p], [q], [r] where its value is at least 0, as one or two triangles. */
-    private fun clip(scope: DrawScope, p: Int, q: Int, r: Int, fp: Float, fq: Float, fr: Float, colour: Int, dx: Float, dy: Float) {
+    private fun clip(scope: DrawScope, p: Int, q: Int, r: Int, fp: Float, fq: Float, fr: Float, colour: Int, dx: Float, dy: Float, heard: Float) {
         if (fp < 0f && fq < 0f && fr < 0f) return
         var n = 0
         n = corner(p, q, fp, fq, n)
@@ -176,12 +185,12 @@ internal class PaperMarch {
             scope.drawMesh(mesh)
             mesh.clear()
         }
-        val first = mesh.vertex(polyX[0] + dx, polyY[0] + dy, colour)
-        val second = mesh.vertex(polyX[1] + dx, polyY[1] + dy, colour)
-        val third = mesh.vertex(polyX[2] + dx, polyY[2] + dy, colour)
+        val first = mesh.vertex(polyX[0] + dx, polyY[0] + dy, brighter(colour, 1f + heard * polySound[0]))
+        val second = mesh.vertex(polyX[1] + dx, polyY[1] + dy, brighter(colour, 1f + heard * polySound[1]))
+        val third = mesh.vertex(polyX[2] + dx, polyY[2] + dy, brighter(colour, 1f + heard * polySound[2]))
         mesh.triangle(first, second, third)
         if (n == 4) {
-            val fourth = mesh.vertex(polyX[3] + dx, polyY[3] + dy, colour)
+            val fourth = mesh.vertex(polyX[3] + dx, polyY[3] + dy, brighter(colour, 1f + heard * polySound[3]))
             mesh.triangle(first, third, fourth)
         }
     }
@@ -192,12 +201,14 @@ internal class PaperMarch {
         if (fFrom >= 0f && at < 4) {
             polyX[at] = px[from]
             polyY[at] = py[from]
+            polySound[at] = sounds[from]
             at++
         }
         if ((fFrom >= 0f) != (fTo >= 0f) && at < 4) {
             val t = fFrom / (fFrom - fTo)
             polyX[at] = px[from] + (px[to] - px[from]) * t
             polyY[at] = py[from] + (py[to] - py[from]) * t
+            polySound[at] = sounds[from] + (sounds[to] - sounds[from]) * t
             at++
         }
         return at
@@ -205,7 +216,8 @@ internal class PaperMarch {
 
     /** The antialiased lips of every sheet edge, the cream ones, and the red waterline. */
     private fun lines(scope: DrawScope, ink: PaperInk, look: PaperLook) {
-        creamPath.reset()
+        for (path in creamPaths) path.reset()
+        for (path in ringPaths) path.reset()
         redPath.reset()
         for (path in lipPaths) path.reset()
         for (j in 0 until down - 1) {
@@ -216,6 +228,9 @@ internal class PaperMarch {
                 val c = d + 1
                 val low = min(min(values[a], values[b]), min(values[c], values[d]))
                 val high = max(max(values[a], values[b]), max(values[c], values[d]))
+                if (low < 0f) for (ring in ringPaths.indices) {
+                    if (look.ringLight[ring] > 0.02f) cross(ringPaths[ring], -look.ringAt[ring], a, b, c, d)
+                }
                 val first = max(0, floor(low).toInt() + 1)
                 val last = min(LEVELS - 1, floor(high).toInt())
                 if (first > last) continue
@@ -223,7 +238,8 @@ internal class PaperMarch {
                 for (level in first..last) {
                     val path = when {
                         level == 0 && upper -> redPath
-                        level >= 1 && level % (if (upper) look.creamUpper else look.creamLower) == 0 -> creamPath
+                        level >= 1 && level % (if (upper) look.creamUpper else look.creamLower) == 0 ->
+                            creamPaths[(soundOf(a, b, c, d) * CREAMS).toInt().coerceIn(0, CREAMS - 1)]
                         else -> lipPaths[level * 2 + if (upper) 1 else 0]
                     }
                     cross(path, level.toFloat(), a, b, c, d)
@@ -239,7 +255,13 @@ internal class PaperMarch {
                 if (!path.isEmpty) scope.drawPath(path, Color(ink.lipArgb(level, side == 1)), style = stroke)
             }
         }
-        scope.drawPath(creamPath, Color(ink.creamArgb), style = creamStroke)
+        for (i in 0 until CREAMS) {
+            val share = PaperLook.LIP_REST + (1f - PaperLook.LIP_REST) * i / (CREAMS - 1f)
+            if (!creamPaths[i].isEmpty) scope.drawPath(creamPaths[i], Color(brighter(ink.creamArgb, share)), style = creamStroke)
+        }
+        for (ring in ringPaths.indices) if (!ringPaths[ring].isEmpty) {
+            scope.drawPath(ringPaths[ring], Color(ink.sheetArgb(LEVELS - 1, true)), alpha = look.ringLight[ring].coerceIn(0f, 1f), style = stroke)
+        }
         scope.drawPath(redPath, Color(ink.redArgb), style = redStroke)
     }
 
@@ -301,6 +323,18 @@ internal class PaperMarch {
         /** Sheet values under this much above a level carry its shadow. */
         private const val SHADOW_BAND = 0.9f
         private const val SHADOW_COPIES = 3
+
+        /** How many steps of light the cream lips are drawn in. */
+        private const val CREAMS = 4
+
+        /** The packed colour [argb] with its light scaled by [by]. */
+        private fun brighter(argb: Int, by: Float): Int {
+            if (by == 1f) return argb
+            val red = min(255, ((argb shr 16 and 0xFF) * by).toInt())
+            val green = min(255, ((argb shr 8 and 0xFF) * by).toInt())
+            val blue = min(255, ((argb and 0xFF) * by).toInt())
+            return (argb and -0x1000000) or (red shl 16) or (green shl 8) or blue
+        }
     }
 }
 
@@ -320,6 +354,18 @@ internal class PaperLook {
     var redPx: Float = 2f
     var creamUpper: Int = 2
     var creamLower: Int = 1
+
+    /** The rings on the water: how deep each one is, in sheets under the shore, and its light. */
+    val ringAt: FloatArray = FloatArray(Contour.RINGS)
+    val ringLight: FloatArray = FloatArray(Contour.RINGS)
+
+    companion object {
+        /** The share of its light a cream lip keeps where no sound passes. */
+        const val LIP_REST = 0.42f
+
+        /** How much passing sound lightens a sheet. */
+        const val SOUND_LIFT = 0.45f
+    }
 }
 
 /**
@@ -456,7 +502,7 @@ internal class PaperInk {
 
     internal companion object {
         /** The sheet at which each bank's ramp reaches its highest colour. */
-        const val TOP_SHEET = 16f
+        const val TOP_SHEET = 14f
 
         /** How much a plain lip lightens the sheet it sits on. */
         const val LIP_LIFT = 0.28f
@@ -470,7 +516,7 @@ internal class PaperInk {
         val MARINE = Color(0xFF1A456C)
 
         /** The top of the upper bank, a lighter cobalt. Its lit bands reach the palest blues of the reference. */
-        val UP_HIGH = Color(0xFF3473A6)
+        val UP_HIGH = Color(0xFF4285B8)
         val LO_LOW = Color(0xFF0C2747)
         val LO_HIGH = Color(0xFF1E4A70)
         val CREAM = Color(0xFFEFDFC0)

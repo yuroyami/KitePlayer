@@ -549,6 +549,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The blooms of Twin Bloom spread out into a garden, where they piled up in the middle. Each has its own
   height, slant and number of petals, and a heart of seeds that lights up on a kick. Torn petals fall and lie
   on the ground (#1903).
+- The land and the coast of Contour move with the music, where the map stood still. Islands grow, join
+  and part, faster in a loud passage. Each stretch of coast lights for its own bands, and that light
+  climbs inland (#1904).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

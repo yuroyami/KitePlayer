@@ -5,7 +5,8 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.presets
  * paper at the screen's own resolution.
  *
  * The grid arrives as a small picture, one texel per vertex. Its height in sheets is split over the
- * red and green channels, so it keeps sixteen bits; blue holds the bank. Four hardware-blended reads
+ * red and green channels, so it keeps sixteen bits. Blue holds the bank and the light of the sound:
+ * from the middle up for the upper bank, from the middle down for the lower. Four hardware-blended reads
  * give a cubic B-spline of the grid, smooth enough that a sheet edge can slide by a fraction of a
  * pixel. Eight more reads give that surface's slope, which turns the gap between a height and a
  * sheet edge into a distance in pixels, so every edge, lip and line keeps its width however steep
@@ -13,7 +14,7 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.presets
  * on the sheet below and which catch a band of light.
  *
  * Every colour arrives already lit, so the shader does no exposure of its own. The paper grain is
- * fixed to the map and never moves.
+ * fixed to the view and never moves.
  */
 internal object ContourShader {
 
@@ -43,6 +44,11 @@ uniform float4 uPaper;
 uniform float2 uCreamEvery;
 // The lit band along each sheet's own edge: its width in pixels and how much it lightens.
 uniform float2 uRelief;
+// The light of the sound: what a lip keeps without it, and how much it lightens a sheet.
+uniform float2 uSound;
+// Rings on the water that leave the shores after a kick: how deep each is, in sheets, and its light.
+uniform float3 uRingAt;
+uniform float3 uRingLight;
 
 float heightOf(half4 texel) {
     return uCode.x + (float(texel.r) * 65280.0 + float(texel.g) * 255.0) / 65535.0 * uCode.y;
@@ -92,7 +98,8 @@ half4 main(float2 position) {
         highPair.y * (lowPair.x * heightOf(t01) + highPair.x * heightOf(t11));
     float upper = lowPair.y * (lowPair.x * float(t00.b) + highPair.x * float(t10.b)) +
         highPair.y * (lowPair.x * float(t01.b) + highPair.x * float(t11.b));
-    upper = smoothstep(0.35, 0.65, upper);
+    float sound = clamp((abs(upper - 0.5) - 0.13) / 0.37, 0.0, 1.0);
+    upper = smoothstep(0.42, 0.58, upper);
     float across = slopePair.x * (
         lowPair.y * (heightAt(float2(slopeHighAt.x, lowAt.y)) - heightAt(float2(slopeLowAt.x, lowAt.y))) +
         highPair.y * (heightAt(float2(slopeHighAt.x, highAt.y)) - heightAt(float2(slopeLowAt.x, highAt.y))));
@@ -102,18 +109,22 @@ half4 main(float2 position) {
     // Sheets per pixel.
     float steep = max(length(float2(across * toGrid.x, down * toGrid.y)), 0.00001);
 
+    // Almost flat ground has no edge to draw: a line there would be a blot.
+    float drawn = smoothstep(1.3, 3.4, steep * uPaper.w);
+
     // The nearest sheet edge and how far this pixel is from it, positive on the higher sheet.
     float edge = floor(height + 0.5);
     float away = (height - edge) / steep;
     float3 colour = mix(sheet(edge - 1.0, upper), sheet(edge, upper), clamp(0.5 + away, 0.0, 1.0));
+    colour *= 1.0 + uSound.y * sound * step(-0.5, floor(height));
 
     // A fine lip just inside the higher sheet of a land edge, cream every second or third sheet.
     if (edge > 0.5 || (edge > -0.5 && upper < 0.5)) {
         float every = mix(uCreamEvery.y, uCreamEvery.x, step(0.5, upper));
         float cream = step(0.5, edge) * step(mod(edge + 0.5, every), 1.0);
-        float halfWidth = mix(uInk.y, uInk.z, cream);
-        float lip = clamp(halfWidth + 0.5 - abs(away - halfWidth), 0.0, 1.0);
-        float3 lit = mix(sheet(edge, upper) * (1.0 + uPaper.y), uCream, cream);
+        float halfWidth = mix(uInk.y, uInk.z, cream) * (1.0 + 0.7 * sound);
+        float lip = clamp(halfWidth + 0.5 - abs(away - halfWidth), 0.0, 1.0) * drawn;
+        float3 lit = mix(sheet(edge, upper) * (1.0 + uPaper.y), uCream * mix(uSound.x, 1.0, sound), cream);
         colour = mix(colour, lit, lip);
     }
 
@@ -124,20 +135,29 @@ half4 main(float2 position) {
     float dUp = (base + 1.0 - height) / steep;
     float dLow = (height - base) / steep;
     float facing = dot(float2(across * toGrid.x, down * toGrid.y) / steep, uLightDir);
-    float shade = uPaper.x * smoothstep(-0.35, 0.65, facing);
+    float shade = uPaper.x * smoothstep(-0.35, 0.65, facing) * mix(0.4, 1.0, drawn);
     float catches = uRelief.y * smoothstep(-0.35, 0.65, -facing) * step(-0.5, base);
     float here = (1.0 - shade * exp(-dUp / uInk.w)) * (1.0 + catches * exp(-dLow / uRelief.x));
     // Within a pixel of an edge, blend with the value just across it.
     float factor = here;
     if (dLow < 0.5) factor = mix(1.0 - shade, here, dLow + 0.5);
     if (dUp < 0.5) factor = mix(1.0 + uRelief.y * smoothstep(-0.35, 0.65, -facing) * step(-1.5, base), here, dUp + 0.5);
+    // The sound's own light reaches into the shade of the bank.
+    factor = mix(factor, max(factor, 1.1), 0.85 * sound * step(0.0, height));
     colour *= factor;
+
+    // The rings a kick sends out over the water, thin and even.
+    if (height < 0.0) {
+        float3 off = abs(float3(height) + uRingAt) / steep;
+        float3 ring = clamp(uInk.y + 1.0 - off, 0.0, 1.0) * uRingLight * drawn;
+        colour = mix(colour, uUpHigh, clamp(ring.x + ring.y + ring.z, 0.0, 1.0));
+    }
 
     // The one red edge: the waterline of the upper bank.
     float red = clamp(uInk.x + 0.5 - abs(height / steep), 0.0, 1.0) * upper * step(abs(edge), 0.5);
     colour = mix(colour, uRed, red);
 
-    // Matte fibrous grain, fixed to the map.
+    // Matte fibrous grain, fixed to the view.
     float2 m = position / uPaper.w;
     float grain = 0.6 * noise2(m * 150.0) + 0.4 * noise2(float2(m.x * 45.0 + m.y * 20.0, m.y * 260.0 - m.x * 60.0));
     colour *= 1.0 + uPaper.z * (grain - 0.5);

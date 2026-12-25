@@ -218,22 +218,29 @@ performance.
 `Contour` is a coastline seen straight down, built from layers of cut paper. One shader draws it,
 and a Canvas stand-in draws the same sheets where runtime shaders cannot run.
 
-- The coast: a fixed curve crosses the view from the upper left to the lower right, with bends
-  measured from the reference picture. A navy channel runs along it, and one red line marks the
-  upper shore. The coast moves only on a low hit, which
-  pushes the red shore toward the water by at most 3.5 percent of the short side for about a sixth
-  of a second.
+- The coast: a curve crosses the view from the upper left to the lower right, with bends measured
+  from the reference picture. A navy channel runs along it, and one red line marks the upper shore.
+  As the music plays, new bends run along the coast in place of part of the first ones, and a strong
+  bass deepens them. A low hit pushes the red shore toward the water by at most 3.5 percent of the
+  short side for about a sixth of a second, and the red line swells with it.
+- The motion: the bass moves the coast and the big hills, the middle moves the terraces, and the
+  treble moves the fine wrinkles. Loud music moves them faster, and a kick pushes the big shapes on.
+  Islands grow, join and part, so the map does not repeat. In silence and under a pause it stands
+  still.
 - The land: each bank rises in sheets away from the water, and inland knolls keep the high ground
   stepping up into nested islands. A sheet edge carries a fine lip, cream on every second sheet of
   the upper bank and on every sheet of the lower bank. An edge that faces the light catches a lit
   band, and an edge that faces away casts a soft shadow on the sheet below, so steep banks read
   as thick stacked paper.
+- The light of the sound: each stretch of coast lights the lips for its own bands, and that light
+  climbs inland. Lips with no sound on them rest in a dimmer cream. A kick lifts the terraces a
+  little as it passes and sends a thin ring over the water.
 - The bands: 24 groups of bands stand as hills, 12 on each bank. A held group closes new contours
   round its summit. Two neighbours held together for a while join over one saddle, and a breakdown
   separates them again.
 - The forms are Bay, Cove and Strait. A morph of the evolution pacer glides the inlet of the lower
   shore to the next form; a birth grows a low fold on one bank.
-- Reduced motion holds the coast still, and a beat widens the ink and the shadow instead.
+- Reduced motion holds the coast and the land still, and a beat widens the ink and the shadow instead.
 - The drawing has an Artist look of its own: navy water, cobalt terraces, cream lips and a
   vermilion shore whose red share stays at or under the print limit.
 

@@ -2,10 +2,12 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
 import io.github.yuroyami.kiteplayer.audioviz.viz.hashBits
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
@@ -15,8 +17,9 @@ import kotlin.math.tanh
  * A fixed curve crosses the view from the upper left to the lower right: it is the red shore, and
  * the channel's spine, the guide, runs one upper half-width below it. Every grid vertex
  * knows its arc position s along the guide and its signed distance d across it, positive toward the
- * upper right, both in units of D, the shorter side of the view. A fixed two-octave noise displaces
- * d, so the shores wind; its phase never moves.
+ * upper right, both in units of D, the shorter side of the view. Noise of three octaves displaces
+ * d, so the shores wind. The music moves that noise and the noise of the land through [flow], and
+ * bends run along the coast through [snake]. At zero for both, this is the authored map.
  *
  * The upper shore sits at d = w(s) and the lower one at d = -l(s). Inside a bank the height starts
  * as the distance from its shore over a saturating range of [RANGE], and the music adds long hills
@@ -51,6 +54,45 @@ internal class PaperRelief {
     private val ripple = FloatArray(CELLS)
     private val knoll = FloatArray(CELLS)
     private val share = FloatArray(CELLS)
+
+    // The guide's own distance, how much of a bend each vertex follows, and the wobble of the shores now.
+    private val acrossGuide = FloatArray(CELLS)
+    private val bendShare = FloatArray(CELLS)
+    private val wobble = FloatArray(CELLS)
+    private val bendNow = FloatArray(BENDS + 1)
+
+    /**
+     * How far the land has moved, in radians, for its big shapes, its middle ones and its fine ones. Every
+     * lattice point of the noise swings on its own, so shapes grow, join and part and never repeat.
+     * A Double, because a Float this long after the start would move in visible steps.
+     */
+    val flow: DoubleArray = DoubleArray(3)
+
+    /** How far the bends have run along the coast, in radians, and how deep they are against the authored ones. */
+    var snake: Double = 0.0
+    var bendDepth: Float = 1f
+
+    /** One octave of the noise: which of [flow] moves it, and where each vertex sits in its lattice. */
+    private class Octave(
+        val field: Int, val amount: Float, val pace: Int,
+        val scale: Float, val dx: Float, val dy: Float, val seed: Int,
+    ) {
+        val cell = IntArray(CELLS)
+        val fx = FloatArray(CELLS)
+        val fy = FloatArray(CELLS)
+        var wide = 0
+        var start = FloatArray(0)
+        var speed = FloatArray(0)
+        var value = FloatArray(0)
+    }
+
+    private val octaves = arrayOf(
+        Octave(0, WOBBLE_LOW, 0, 2.3f, 0f, 0f, 11), Octave(0, WOBBLE_MID, 0, 4.6f, 0f, 0f, 17),
+        Octave(0, WOBBLE_HIGH, 2, 9.2f, 0f, 0f, 23), Octave(1, 1f, 1, 3.2f, 5f, -2f, 37),
+        Octave(2, 1f, 1, 6.5f, -3f, 1f, 41), Octave(2, 0.45f, 2, 13f, 0f, 0f, 43),
+        Octave(3, 1f, 0, 2.1f, 9f, -4f, 53), Octave(3, 0.5f, 1, 4.3f, -7f, 2f, 59),
+    )
+    private val fields = arrayOf(wobble, terrain, ripple, knoll)
 
     // Sparse hill weights: at most two hills and one saddle reach a vertex.
     private val hillA = IntArray(CELLS)
@@ -94,12 +136,71 @@ internal class PaperRelief {
     var push: Float = 0f
     var pushArc: Float = 0f
 
-    /** The fixed lean of the terraces, a share of [TERRAIN]. */
+    /** The lean of the terraces, a share of [TERRAIN]. */
     var lean: Float = 1f
 
     /** Each hill's height in D, and each saddle's between hill k and k + 1 of the same bank. */
     val hills: FloatArray = FloatArray(GROUPS)
     val saddles: FloatArray = FloatArray(GROUPS)
+
+    /** The light of the sound on each vertex, 0 to 1: it lands on the shores and climbs inland. */
+    val glow: FloatArray = FloatArray(CELLS)
+
+    // The sound of the last seconds, one row of groups and one kick a tick, newest at [newest].
+    private val soundPast = FloatArray(PAST * GROUPS)
+    private val kickPast = FloatArray(PAST)
+    private var newest = 0
+    private var sinceTick = 0f
+    private val soundHeld = FloatArray(GROUPS)
+    private var kickHeld = 0f
+    private val blurred = FloatArray(CELLS)
+
+    /** Remembers the sound of this step: each group's fresh sound in [fresh], and the kick, both 0 to 1. */
+    fun remember(fresh: FloatArray, kick: Float, step: Float) {
+        for (group in 0 until GROUPS) soundHeld[group] = max(soundHeld[group], fresh[group])
+        kickHeld = max(kickHeld, kick)
+        sinceTick += step
+        while (sinceTick >= TICK) {
+            sinceTick -= TICK
+            newest = (newest + 1) % PAST
+            for (group in 0 until GROUPS) soundPast[newest * GROUPS + group] = soundHeld[group]
+            kickPast[newest] = kickHeld
+            if (sinceTick < TICK) {
+                fresh.copyInto(soundHeld)
+                kickHeld = kick
+            }
+        }
+    }
+
+    /** The kick that reaches [inside] D from a shore now. */
+    private fun kickAt(inside: Float): Float {
+        val age = inside / CLIMB / TICK
+        val i = age.toInt()
+        if (i >= PAST - 2) return 0f
+        val f = age - i
+        return kickPast[(newest - i + PAST) % PAST] * (1f - f) + kickPast[(newest - i - 1 + PAST) % PAST] * f
+    }
+
+    /** The light at vertex [k], [inside] D from its shore: the sound of its stretch of coast, a moment ago. */
+    private fun glowAt(k: Int, inside: Float, upper: Boolean): Float {
+        val age = inside / CLIMB / TICK
+        val i = age.toInt()
+        if (i >= PAST - 2) return 0f
+        val f = age - i
+        val place = ((arc[k] - firstArc) / spacing - 0.5f).coerceIn(0f, HILLS_PER_BANK - 1.001f)
+        val left = place.toInt()
+        val t = place - left
+        val group = left + if (upper) 0 else HILLS_PER_BANK
+        val now = (newest - i + PAST) % PAST * GROUPS + group
+        val then = (newest - i - 1 + PAST) % PAST * GROUPS + group
+        val sound = (soundPast[now] * (1f - t) + soundPast[now + 1] * t) * (1f - f) +
+            (soundPast[then] * (1f - t) + soundPast[then + 1] * t) * f
+        // It spreads and tires on the way up.
+        return (sound * exp(-inside / TIRES)).coerceIn(0f, 1f)
+    }
+
+    /** How high a kick lifts the terraces as it passes under them, in D. */
+    var swell: Float = 0f
 
     // Low folds a birth grows: bank (1 upper, 0 lower), arc, and height in D.
     val foldBank: IntArray = IntArray(FOLDS) { -1 }
@@ -122,19 +223,16 @@ internal class PaperRelief {
             val k = row * columns + column
             val (mapX, mapY) = mapPoint(column, row)
             nearest(mapX, mapY, k)
-            // The authored bends of the coast, strongest at the shores and fading inland, so the
-            // terraces follow them without creasing where two parts of the guide are equally near.
-            val bend = meander(share[k]) * (1f - smoothStep(MEANDER_HOLD, MEANDER_FADE, abs(across[k])) * (1f - MEANDER_INLAND))
-            // The fixed wobble of the shores, three octaves, and the fixed lean of the terraces.
-            val wobble = WOBBLE_LOW * noise(mapX * 2.3f, mapY * 2.3f, 11) +
-                WOBBLE_MID * noise(mapX * 4.6f, mapY * 4.6f, 17) + WOBBLE_HIGH * noise(mapX * 9.2f, mapY * 9.2f, 23)
-            across[k] += wobble - bend
-            terrain[k] = noise(mapX * 3.2f + 5f, mapY * 3.2f - 2f, 37)
-            // The finer ripple that makes the contours meander into fingers, as cut paper does.
-            ripple[k] = noise(mapX * 6.5f - 3f, mapY * 6.5f + 1f, 41) + 0.45f * noise(mapX * 13f, mapY * 13f, 43)
-            // Broad knolls inland, so the high ground keeps stepping up into nested islands.
-            knoll[k] = noise(mapX * 2.1f + 9f, mapY * 2.1f - 4f, 53) + 0.5f * noise(mapX * 4.3f - 7f, mapY * 4.3f + 2f, 59)
-            bank[k] = if (across[k] >= 0f) 1f else 0f
+            // The bends of the coast, strongest at the shores and fading inland, so the terraces follow
+            // them without creasing where two parts of the guide are equally near.
+            acrossGuide[k] = across[k]
+            bendShare[k] = 1f - smoothStep(MEANDER_HOLD, MEANDER_FADE, abs(across[k])) * (1f - MEANDER_INLAND)
+        }
+        for (octave in octaves) place(octave)
+        move()
+        for (row in 0 until rows) for (column in 0 until columns) {
+            val k = row * columns + column
+            val (mapX, mapY) = mapPoint(column, row)
             if (abs(across[k]) < 0.3f && mapX in 0f..longOverShort && mapY in 0f..1f) {
                 low = min(low, arc[k])
                 high = max(high, arc[k])
@@ -143,6 +241,69 @@ internal class PaperRelief {
         firstArc = if (low < high) low else 0f
         lastArc = if (low < high) high else 1f
         weighHills()
+    }
+
+    /** Finds every vertex's place in the lattice of [octave], once per layout. */
+    private fun place(octave: Octave) {
+        val firstX = floor(min(0f, longOverShort) * octave.scale + octave.dx).toInt()
+        val firstY = floor(octave.dy).toInt()
+        octave.wide = floor(longOverShort * octave.scale + octave.dx).toInt() - firstX + 2
+        val tall = floor(octave.scale + octave.dy).toInt() - firstY + 2
+        val size = octave.wide * tall
+        octave.value = FloatArray(size)
+        octave.start = FloatArray(size) {
+            asin((2f * hash(firstX + it % octave.wide, firstY + it / octave.wide, octave.seed) - 1f).coerceIn(-1f, 1f))
+        }
+        octave.speed = FloatArray(size) {
+            val h = 2f * hash(firstX + it % octave.wide, firstY + it / octave.wide, octave.seed + 101) - 1f
+            if (h < 0f) h * 0.7f - 0.6f else h * 0.7f + 0.6f
+        }
+        for (row in 0 until rows) for (column in 0 until columns) {
+            val k = row * columns + column
+            val (mapX, mapY) = mapPoint(column, row)
+            val x = mapX * octave.scale + octave.dx
+            val y = mapY * octave.scale + octave.dy
+            val ix = floor(x).toInt()
+            val iy = floor(y).toInt()
+            octave.cell[k] = (iy - firstY) * octave.wide + ix - firstX
+            octave.fx[k] = smooth(x - ix)
+            octave.fy[k] = smooth(y - iy)
+        }
+    }
+
+    /** Works out the land's shape for [flow], [snake] and [bendDepth]. At zero flow it is the authored map. */
+    private fun move() {
+        val count = columns * rows
+        for (field in fields) field.fill(0f, 0, count)
+        for (octave in octaves) {
+            val at = flow[octave.pace]
+            val value = octave.value
+            for (i in value.indices) value[i] = octave.amount * sin(octave.start[i] + octave.speed[i] * at).toFloat()
+            val into = fields[octave.field]
+            val wide = octave.wide
+            val cell = octave.cell
+            val fx = octave.fx
+            val fy = octave.fy
+            for (k in 0 until count) {
+                val i = cell[k]
+                val top = value[i] + (value[i + 1] - value[i]) * fx[k]
+                val low = value[i + wide] + (value[i + wide + 1] - value[i + wide]) * fx[k]
+                into[k] += top + (low - top) * fy[k]
+            }
+        }
+        val lent = smoothStep(0f, 2f, snake.toFloat())
+        for (i in 0..BENDS) {
+            val s = i / BENDS.toFloat()
+            // The authored coast lends part of its bends to ones that run along it.
+            val running = 0.65 * sin(9f * s - snake) + 0.35 * sin(17f * s - 1.7 * snake + 2.0)
+            bendNow[i] = bendDepth * (meander(s) * (1f - LENT * lent) + SNAKE * lent * running.toFloat())
+        }
+        for (k in 0 until count) {
+            val s = share[k].coerceIn(0f, 0.9999f) * BENDS
+            val i = s.toInt()
+            across[k] = acrossGuide[k] + wobble[k] - (bendNow[i] + (bendNow[i + 1] - bendNow[i]) * (s - i)) * bendShare[k]
+            bank[k] = if (across[k] >= 0f) 1f else 0f
+        }
     }
 
     /** The vertex at [column], [row] in the landscape map's D units, transposed for a tall view. */
@@ -231,30 +392,25 @@ internal class PaperRelief {
             weightA[k] = 0f
             weightB[k] = 0f
             saddleWeight[k] = 0f
-            val upper = across[k] >= 0f
-            val inside = if (upper) across[k] - BASE_UPPER else -across[k] - BASE_LOWER
-            val acrossWeight = bump((inside - HILL_INSIDE) / HILL_ACROSS)
-            if (acrossWeight <= 0f) continue
-            val offset = if (upper) 0 else HILLS_PER_BANK
             val place = (arc[k] - firstArc) / gap - 0.5f
             val left = floor(place).toInt()
             for (hill in left..left + 1) {
                 if (hill < 0 || hill >= HILLS_PER_BANK) continue
-                val weight = bump((arc[k] - hillArc(hill)) / reach) * acrossWeight
+                val weight = bump((arc[k] - hillArc(hill)) / reach)
                 if (weight <= 0f) continue
                 if (hillA[k] < 0) {
-                    hillA[k] = offset + hill
+                    hillA[k] = hill
                     weightA[k] = weight
                 } else {
-                    hillB[k] = offset + hill
+                    hillB[k] = hill
                     weightB[k] = weight
                 }
             }
             if (left in 0 until HILLS_PER_BANK - 1) {
                 val middle = (hillArc(left) + hillArc(left + 1)) / 2f
-                val weight = bump((arc[k] - middle) / saddleReach) * acrossWeight
+                val weight = bump((arc[k] - middle) / saddleReach)
                 if (weight > 0f) {
-                    saddleOf[k] = offset + left
+                    saddleOf[k] = left
                     saddleWeight[k] = weight
                 }
             }
@@ -281,6 +437,7 @@ internal class PaperRelief {
 
     /** Works out every vertex's height in sheets from the shape set above. */
     fun build() {
+        move()
         val count = columns * rows
         var lastArcSeen = Float.NaN
         var upper = 0f
@@ -301,10 +458,48 @@ internal class PaperRelief {
             height[k] = if (fromUpper < 0f && fromLower < 0f) {
                 // The water: deeper with the distance to the nearer shore, so its depth has no seam
                 // along the guide. One navy sheet along each shore, the black-blue deep beyond it.
+                glow[k] = 0f
                 max(max(fromUpper, fromLower) / WATER_SHEET, WATER_FLOOR)
             } else {
                 val upperSide = fromUpper >= fromLower
-                softTop(landHeight(k, if (upperSide) fromUpper else fromLower, upperSide) / SHEET)
+                val inside = if (upperSide) fromUpper else fromLower
+                glow[k] = glowAt(k, inside, upperSide)
+                val lifted = swell * kickAt(inside) * smoothStep(0f, 0.08f, inside) * exp(-inside / TIRES)
+                softTop((landHeight(k, inside, upperSide) + lifted) / SHEET)
+            }
+        }
+        soften()
+    }
+
+    /**
+     * Rounds the ground inland, where two parts of the coast are equally near and the heights meet in
+     * a crease. A shore keeps its own shape.
+     */
+    private fun soften() {
+        val count = columns * rows
+        height.copyInto(blurred, 0, 0, count)
+        for (pass in 0 until 2) {
+            box(blurred, rows, columns, 1, columns)
+            box(blurred, columns, rows, columns, 1)
+        }
+        for (k in 0 until count) {
+            val h = height[k]
+            if (h > 0f) height[k] = h + (blurred[k] - h) * SOFT_SHARE * smoothStep(SOFT_FROM, SOFT_FULL, h)
+        }
+    }
+
+    private val line = FloatArray(LONG)
+
+    /** A running mean of [values] over [SOFT] vertices each way, along [lines] lines of [length] vertices. */
+    private fun box(values: FloatArray, lines: Int, length: Int, step: Int, stride: Int) {
+        for (row in 0 until lines) {
+            val base = row * stride
+            for (i in 0 until length) line[i] = values[base + i * step]
+            var sum = 0f
+            for (i in -SOFT..SOFT) sum += line[i.coerceIn(0, length - 1)]
+            for (i in 0 until length) {
+                values[base + i * step] = sum / (2 * SOFT + 1)
+                sum += line[min(i + SOFT + 1, length - 1)] - line[max(i - SOFT, 0)]
             }
         }
     }
@@ -326,12 +521,16 @@ internal class PaperRelief {
         h += RIPPLE * ripple[k] * smoothStep(0.01f, 0.12f, inside)
         h += KNOLL * knoll[k] * smoothStep(KNOLL_FROM, KNOLL_FULL, inside)
         var lift = 0f
-        val a = hillA[k]
-        if (a >= 0) lift += hills[a] * weightA[k]
-        val b = hillB[k]
-        if (b >= 0) lift += hills[b] * weightB[k]
-        val saddle = saddleOf[k]
-        if (saddle >= 0) lift += saddles[saddle] * saddleWeight[k]
+        val reached = bump((inside - HILL_INSIDE) / HILL_ACROSS)
+        if (reached > 0f) {
+            val bankFirst = if (upper) 0 else HILLS_PER_BANK
+            val a = hillA[k]
+            if (a >= 0) lift += hills[bankFirst + a] * weightA[k] * reached
+            val b = hillB[k]
+            if (b >= 0) lift += hills[bankFirst + b] * weightB[k] * reached
+            val saddle = saddleOf[k]
+            if (saddle >= 0) lift += saddles[bankFirst + saddle] * saddleWeight[k] * reached
+        }
         for (fold in 0 until FOLDS) {
             val onBank = foldBank[fold]
             if (onBank < 0 || foldHeight[fold] <= 0f) continue
@@ -381,6 +580,16 @@ internal class PaperRelief {
         hills.fill(0f)
         saddles.fill(0f)
         push = 0f
+        flow.fill(0.0)
+        snake = 0.0
+        bendDepth = 1f
+        soundPast.fill(0f)
+        kickPast.fill(0f)
+        soundHeld.fill(0f)
+        kickHeld = 0f
+        sinceTick = 0f
+        newest = 0
+        swell = 0f
         foldBank.fill(-1)
         foldHeight.fill(0f)
     }
@@ -390,11 +599,30 @@ internal class PaperRelief {
         const val SHORT = 108
         const val CELLS = LONG * SHORT
 
+        /** The bends of the coast are worked out at this many places, and a running bend is this deep, in D. */
+        private const val BENDS = 128
+        const val SNAKE = 0.09f
+        private const val LENT = 0.6f
+
+        /** The memory of the sound: its length in ticks, and a tick in seconds. */
+        const val PAST = 180
+        const val TICK = 1f / 60f
+
+        /** How fast sound climbs the land, in D a second, and the distance over which it tires. */
+        const val CLIMB = 0.62f
+        const val TIRES = 0.8f
+
+        /** The ground is rounded over this many vertices each way, from the first height in sheets to the second. */
+        const val SOFT = 3
+        const val SOFT_SHARE = 0.85f
+        const val SOFT_FROM = 1.5f
+        const val SOFT_FULL = 6f
+
         /** The guide's control points in shares of a wide view, from the upper left to the lower right. */
         private val GUIDE = floatArrayOf(-0.08f, 0.08f, 0.18f, 0.25f, 0.38f, 0.46f, 0.49f, 0.69f, 0.71f, 0.80f, 0.86f, 0.73f, 1.09f, 0.88f)
         private const val GUIDE_SAMPLES = 240
 
-        /** The fixed displacement of the shores, two octaves, in D. */
+        /** How far the noise displaces the shores, three octaves, in D. */
         const val WOBBLE_LOW = 0.02f
         const val WOBBLE_MID = 0.035f
         const val WOBBLE_HIGH = 0.012f
@@ -424,7 +652,7 @@ internal class PaperRelief {
         const val WATER_SHEET = 0.05f
         const val WATER_FLOOR = -2f
 
-        /** The fixed lean of the terraces, in D, and the shore band over which the hills taper in. */
+        /** The most the terraces lean, in D, and the shore band over which the hills taper in. */
         const val TERRAIN = 0.09f
 
         /** The height of the fine ripple, in D. Inland, where the slope is gentle, it bends contours most. */

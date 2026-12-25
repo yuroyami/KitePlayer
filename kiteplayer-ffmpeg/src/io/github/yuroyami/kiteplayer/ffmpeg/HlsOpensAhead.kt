@@ -3,7 +3,9 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.network.HlsSegment
+import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -59,6 +61,13 @@ internal class HlsOpensAhead(
     /** The finished playlists read, by address, the newest last, and the last addresses opened. */
     private val tracks = LinkedHashMap<String, Track>()
     private val recent = ArrayDeque<String>()
+
+    /**
+     * The headers the finished playlists name, and the short ones read so far. FFmpeg asks for the header
+     * of every track again at each seek, those that do not play included (#1869).
+     */
+    private val maps = HashSet<Request>()
+    private val keptMaps = LinkedHashMap<Request, HeldBytes>()
     private var closed = false
 
     /** What a playlist carries: a variant, which holds the picture, or a sound of its own. */
@@ -70,7 +79,7 @@ internal class HlsOpensAhead(
         val addresses: Set<String> by lazy { segments.mapTo(HashSet()) { it.address } }
     }
 
-    /** Says what the playlists of the stream are, so that [seek] knows its tracks. */
+    /** Says what the playlists of the stream are, in the master's order, so that [seek] knows its tracks. */
     fun playlists(kinds: Map<String, Kind>) = synchronized(lock) { this.kinds = kinds }
 
     /**
@@ -78,19 +87,28 @@ internal class HlsOpensAhead(
      * target and to the sound's segment that holds the start of that one, and reads on from there. All
      * of them are asked for now, up to a moment after the target. What an earlier seek asked for and
      * nobody took is closed.
+     *
+     * [sound] is the place of the selected sound among the [sounds] of the stream. When each of them is a
+     * playlist of its own, that says which one plays now, even right after a change (#1869). Otherwise it
+     * is the sound that was read last.
      */
-    fun seek(targetMicros: Long) {
+    fun seek(targetMicros: Long, sound: Int = -1, sounds: Int = 0) {
         val (stale, playing) = synchronized(lock) {
             val stale = started.values.toList().also { started.clear() }
+            val named = kinds.filterValues { it == Kind.Sound }.keys.toList().takeIf { it.size == sounds }?.getOrNull(sound)
             stale to Kind.entries.map { kind ->
-                recent.asReversed().firstNotNullOfOrNull { address -> tracks.values.firstOrNull { it.kind == kind && address in it.addresses } }
+                if (kind == Kind.Sound && named != null) {
+                    tracks[named]
+                } else {
+                    recent.asReversed().firstNotNullOfOrNull { address -> tracks.values.firstOrNull { it.kind == kind && address in it.addresses } }
+                }
             }
         }
         stale.forEach(::discard)
-        val (picture, sound) = playing
+        val (picture, heard) = playing
         val start = picture?.segments?.holding(targetMicros) ?: return
         startFrom(picture.segments, start, targetMicros)
-        sound?.segments?.let { segments -> segments.holding(picture.segments[start].startMicros)?.let { startFrom(segments, it, targetMicros) } }
+        heard?.segments?.let { segments -> segments.holding(picture.segments[start].startMicros)?.let { startFrom(segments, it, targetMicros) } }
     }
 
     private fun List<HlsSegment>.holding(micros: Long): Int? =
@@ -143,7 +161,28 @@ internal class HlsOpensAhead(
             tracks.remove(address)
             tracks[address] = Track(kind, text, base)
             while (tracks.size > KEPT_TRACKS) tracks.remove(tracks.keys.first())
+            for (map in mapsOf(text, base)) if (maps.size < KEPT_MAPS) maps += map
         }
+    }
+
+    /** The headers that the playlist [text] names, each once. */
+    private fun mapsOf(text: String, base: String): Set<Request> = text.lineSequence()
+        .filter { it.startsWith("#EXT-X-MAP:") }.distinct()
+        .mapNotNullTo(HashSet()) { line ->
+            val attributes = parseHlsAttributes(line.substringAfter(':'))
+            val address = attributes["URI"]?.let { Playlists.resolve(base, it) } ?: return@mapNotNullTo null
+            val range = attributes["BYTERANGE"] ?: return@mapNotNullTo Request(address, 0L, null)
+            val length = range.substringBefore('@').trim().toLongOrNull() ?: return@mapNotNullTo null
+            Request(address, range.substringAfter('@', "0").trim().toLongOrNull() ?: return@mapNotNullTo null, length)
+        }
+
+    /** The header [request] from [reader], read whole and kept when it is short, or [reader] as it is. */
+    private suspend fun keepMap(request: Request, reader: MediaIo): MediaIo {
+        val length = request.length ?: reader.size
+        if (length == null || length > LONGEST_KEPT_MAP) return reader
+        val held = heldWhole(reader, request.copy(length = length))
+        if (held.length.toLong() == length) synchronized(lock) { if (!closed) keptMaps[request] = held }
+        return held.again()
     }
 
     /** How many bytes of the first segment's file the first segments name without a gap, or null for all of it. */
@@ -160,7 +199,10 @@ internal class HlsOpensAhead(
     /** The reader for these bytes: the one asked for ahead, or a new one. */
     suspend fun open(address: String, offset: Long = 0L, length: Long? = null): MediaIo? {
         val request = Request(address, offset, length)
-        val ahead = synchronized(lock) { started.remove(request) }
+        val (ahead, map) = synchronized(lock) {
+            keptMaps[request]?.let { return it.again() }
+            started.remove(request) to (request in maps)
+        }
         val reader = if (ahead == null) {
             upstream(address, offset, length)
         } else {
@@ -171,6 +213,7 @@ internal class HlsOpensAhead(
                 throw failure
             }
         }
+        if (map && reader != null) return keepMap(request, reader)
         val whole = offset == 0L && length == null
         val (starts, kind) = synchronized(lock) {
             val kind = if (whole) kinds[address] else null
@@ -210,7 +253,7 @@ internal class HlsOpensAhead(
     }
 
     /** Reads [request]'s bytes from [reader] and closes it, for a reader of the same bytes in memory. */
-    private suspend fun heldWhole(reader: MediaIo, request: Request): MediaIo = try {
+    private suspend fun heldWhole(reader: MediaIo, request: Request): HeldBytes = try {
         val bytes = ByteArray(checkNotNull(request.length).toInt())
         var filled = 0
         while (filled < bytes.size) {
@@ -232,6 +275,10 @@ internal class HlsOpensAhead(
         override val contentType: String?,
     ) : MediaIo {
         private var position = start
+        val length: Int get() = bytes.size
+
+        /** A new reader of the same bytes. */
+        fun again() = HeldBytes(bytes, start, size, location, contentType)
         override val seekable: Boolean get() = true
 
         override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
@@ -261,6 +308,7 @@ internal class HlsOpensAhead(
     override fun close() {
         val left = synchronized(lock) {
             closed = true
+            keptMaps.clear()
             started.values.toList().also { started.clear() }
         }
         left.forEach(::discard)
@@ -318,6 +366,10 @@ internal class HlsOpensAhead(
 
         /** Several sounds and variants are kept for a seek, and it takes the ones read last. */
         const val KEPT_TRACKS = 8
+
+        /** How many headers are kept, and the longest of them. Most are a kilobyte. */
+        const val KEPT_MAPS = 32
+        const val LONGEST_KEPT_MAP = 64L * 1024
 
         /** Enough of the last addresses for a sound in short segments to leave the picture's among them. */
         const val RECENT = 12

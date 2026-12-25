@@ -272,4 +272,54 @@ class HlsOpensAheadTest {
             ahead.close()
         }
     }
+
+    /** Right after a change of sound the new one's segments are what the seek needs (#1869). */
+    @Test
+    fun aSeekTakesTheSelectedSoundAndNotTheOneThatPlayedLast() = runTest {
+        val names = mapOf("v" to HlsOpensAhead.Kind.Variant, "s" to HlsOpensAhead.Kind.Sound, "t" to HlsOpensAhead.Kind.Sound)
+        val server = Server { address -> Reader(if (address.endsWith("m3u8")) track(address.substringAfterLast('/').take(1), 4.0) else "") }
+        for ((sounds, wanted) in listOf(2 to "t-2.ts", 1 to "s-2.ts")) {
+            val ahead = ahead(server)
+            ahead.playlists(names.mapKeys { "https://a.test/${it.key}.m3u8" })
+            for (name in names.keys) readWhole(ahead.open("https://a.test/$name.m3u8")!!)
+            ahead.open("https://a.test/v-0.ts")
+            ahead.open("https://a.test/s-0.ts")
+            val before = server.asked.size
+            ahead.seek(9_000_000, sound = sounds - 1, sounds = sounds)
+            eventually("the segments are asked for") { server.asked.size == before + 2 }
+            // A number of sounds that is not the playlists' says nothing about which is which.
+            assertEquals(listOf(wanted, "v-2.ts"), names(server.asked.drop(before)))
+            ahead.close()
+        }
+    }
+
+    /** FFmpeg asks for the header of every track again at each seek, and the server is asked once (#1869). */
+    @Test
+    fun aHeaderAFinishedPlaylistNamesIsReadOnce() = runTest {
+        for ((map, offset, length) in listOf(Triple("URI=\"m.mp4\"", 0L, null), Triple("URI=\"m.mp4\",BYTERANGE=\"6@10\"", 10L, 6L))) {
+            for (end in listOf("#EXT-X-ENDLIST\n", "")) {
+                val server = Server { address ->
+                    when {
+                        address.endsWith("m3u8") -> Reader("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MAP:$map\n#EXTINF:4,\ns-0.m4s\n$end")
+                        length == null -> Reader("header")
+                        else -> Reader("0123456789header and more").also { it.seek(offset) }
+                    }
+                }
+                val ahead = ahead(server)
+                ahead.playlists(kinds)
+                readWhole(ahead.open("https://a.test/s.m3u8")!!)
+                repeat(3) {
+                    val header = ByteArray(6)
+                    val reader = ahead.open("https://a.test/m.mp4", offset, length)!!
+                    var filled = 0
+                    while (filled < 6) filled += reader.read(header, filled, 6 - filled)
+                    assertEquals("header", header.decodeToString())
+                    ahead.open("https://a.test/s-0.m4s")
+                }
+                assertEquals(if (end.isEmpty()) 3 else 1, server.asked.count { "m.mp4" in it }, "${server.asked}")
+                assertEquals(3, server.asked.count { "s-0" in it }, "a segment is never kept")
+                ahead.close()
+            }
+        }
+    }
 }

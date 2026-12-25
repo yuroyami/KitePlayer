@@ -3,8 +3,8 @@ package io.github.yuroyami.kiteplayer
 /**
  * What the app knows about the protection of a [MediaItem], set as [MediaItem.drm].
  *
- * An MP4 file protected with Common Encryption (ISO/IEC 23001-7) holds the id of each key that it
- * needs, and never the key itself. An app that has the keys gives them here:
+ * An MP4 file protected with Common Encryption (ISO/IEC 23001-7), or a stream of such files, holds
+ * the id of each key that it needs, and never the key itself. An app that has the keys gives them here:
  *
  * ```kotlin
  * MediaItem(uri, drm = DrmConfig(keys = mapOf("9eb4050d-e44b-4802-932e-27d75083e266" to key)))

@@ -740,7 +740,7 @@ ffmpeg -v error -y \
   -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:range=limited:hdr10=1:master-display=G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)L(40000000,50):max-cll=4000,400" \
   hdr10-meta.mp4
 
-echo "HLS streams in hls/: two variants, a separate audio rendition, AES-128, fMP4 byte ranges, and an fMP4 ladder"
+echo "HLS streams in hls/: two variants, a separate audio rendition, AES-128, fMP4 byte ranges, an fMP4 ladder, and one under Common Encryption"
 # Read by the HLS tests through a reader that maps addresses to these files, so every playlist
 # names its segments relatively, as a server's would. Two second segments with a keyframe at each.
 mkdir -p hls
@@ -825,6 +825,34 @@ awk '
   { sub(/NAME="audio_[0-9]+"/, "NAME=\"English\""); print }
 ' hls/tiers-all.m3u8 > hls/tiers.m3u8
 rm -f hls/tiers-all.m3u8
+# The two smaller pictures of the tiers and their lower sound again, each under Common Encryption
+# with a key of its own (#1514). ffmpeg encrypts the segments and writes no key line, so awk adds the
+# lines that a packager writes for Widevine and PlayReady. The tiers are the clear twins.
+protected_hls() {
+  ffmpeg -v error -y -i "hls/$1.m3u8" -map 0 -c copy -copyts "${hls_vod[@]}" \
+    -hls_segment_type fmp4 -hls_fmp4_init_filename "$2-init.mp4" -hls_segment_filename "hls/$2-%d.m4s" \
+    -hls_segment_options "encryption_scheme=cenc-aes-ctr:encryption_kid=${3}:encryption_key=${4}" "hls/$2-raw.m3u8"
+  awk -v kid="$3" '
+    /^#EXT-X-MAP/ {
+      print "#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,URI=\"data:text/plain;base64,AAAA\",KEYID=0x" kid ",KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\""
+      print "#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,URI=\"data:text/plain;base64,BBBB\",KEYFORMAT=\"com.microsoft.playready\""
+    }
+    { print }
+  ' "hls/$2-raw.m3u8" > "hls/$2.m3u8"
+  rm -f "hls/$2-raw.m3u8"
+}
+protected_hls tiers-0 protected-0 9eb4050de44b4802932e27d75083e266 166634c675823c235a4a9446fad52e4d
+protected_hls tiers-1 protected-1 11111111111111111111111111111111 00112233445566778899aabbccddeeff
+protected_hls tiers-3 protected-2 0c0a0fe1d2c3b4a5968778695a4b3c2d f0e1d2c3b4a5968778695a4b3c2d1e0f
+cat > hls/protected.m3u8 <<'EOF'
+#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",DEFAULT=YES,LANGUAGE="en",CHANNELS="1",URI="protected-2.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=350000,RESOLUTION=320x180,CODECS="avc1.42c00d,mp4a.40.2",AUDIO="sound"
+protected-0.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1040000,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",AUDIO="sound"
+protected-1.m3u8
+EOF
 # An advertisement's sound alone: 4 seconds at 44.1 kHz in stereo, another rate and channel count
 # than the tiers' sound (#621). A test splices it into the tiers' audio rendition, where it starts a
 # stream run of its own.

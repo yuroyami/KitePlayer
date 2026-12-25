@@ -14,7 +14,9 @@ import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.spi.AudioDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.BackendSession
 import io.github.yuroyami.kiteplayer.spi.MediaBackend
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.OpenContext
+import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.SubtitleDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
@@ -104,13 +106,13 @@ public class KiteFFmpegMediaBackend(
      */
     override suspend fun open(media: MediaItem, context: OpenContext): BackendSession {
         val item = context.proxy?.let { throughProxy(media, it) } ?: media
-        return open(item, stallReadTimeout(item.uri, context.stallTimeout), context.decoderTuning)
+        return open(item, stallReadTimeout(item.uri, context.stallTimeout), context.decoderTuning, context.itemKeys ?: itemKeysOf(item.drm))
     }
 
-    override suspend fun open(media: MediaItem): BackendSession = open(media, URL_FALLBACK_READ_TIMEOUT, DecoderTuning())
+    override suspend fun open(media: MediaItem): BackendSession = open(media, URL_FALLBACK_READ_TIMEOUT, DecoderTuning(), itemKeysOf(media.drm))
 
     @OptIn(KitePlayerLowLevelApi::class)
-    private suspend fun open(media: MediaItem, readTimeout: Duration?, tuning: DecoderTuning): BackendSession {
+    private suspend fun open(media: MediaItem, readTimeout: Duration?, tuning: DecoderTuning, itemKeys: ItemKeys?): BackendSession {
         // MediaSource.open is where KiteFFmpeg's FFmpeg identity gate runs, before its first allocation.
         // A rejection there is not about this file and never will be: it means the linked FFmpeg does not
         // match the headers KiteFFmpeg was compiled against, so every open fails and retrying is pointless.
@@ -118,7 +120,7 @@ public class KiteFFmpegMediaBackend(
         // say the bytes could not be reached. See FFmpegRuntimeCheck.kt. Media FFmpeg cannot read
         // becomes NotMedia there too, with FFmpeg's reason.
         val source = typingOpenFailures(media) {
-            stallingOpen(media, readTimeout) { openItem(media, readTimeout = readTimeout, readerOpener = readerOpener).toSource() }
+            stallingOpen(media, readTimeout) { openItem(media, readTimeout, readerOpener, itemKeys).toSource() }
         }
         source.onWarning = onWarning
         source.attachItemFilters(media, readTimeout)
@@ -235,6 +237,14 @@ internal fun preOpenOptions(media: MediaItem): Map<String, String> {
         throw PlaybackException(
             PlaybackError.ConfigurationInvalid(
                 "MediaItem.openOptions sets \"$key\", and MediaItem.$field sets it too. Set it in one place only.",
+            ),
+        )
+    }
+    // The keys of a stream go to the readers of its segments, in the same option of that list.
+    if (media.hasKeys && media.openOptions[SEGMENT_OPTIONS]?.contains(DECRYPTION_KEYS) == true) {
+        throw PlaybackException(
+            PlaybackError.ConfigurationInvalid(
+                "MediaItem.openOptions sets \"$DECRYPTION_KEYS\" in \"$SEGMENT_OPTIONS\", and MediaItem.drm sets it too. Set it in one place only.",
             ),
         )
     }

@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.network.HlsMediaPlaylist
 import io.github.yuroyami.kiteplayer.network.HlsSegment
 import io.github.yuroyami.kiteplayer.network.HlsVariant
 import io.github.yuroyami.kiteplayer.network.StandInLatency
+import io.github.yuroyami.kiteplayer.network.StreamKeys
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
 import io.github.yuroyami.kiteplayer.spi.SourceRun
@@ -105,10 +106,16 @@ internal class HlsAudioRendition(val written: String, val addresses: List<String
  * The audio renditions of [master] that a move between its [variants] changes (#859). Each
  * rendition with an address in the `AUDIO` group of the variant at [chosen] stands for one in each
  * other variant's group: the one of the same name and language, as a backup's does (#440). A
- * rendition that every variant shares is left out, because it never moves. Addresses resolve
- * against [base].
+ * rendition that every variant shares is left out, because it never moves, unless [shared] asks for
+ * it. Addresses resolve against [base].
  */
-internal fun hlsAudioRenditions(master: String, variants: List<HlsVariant>, chosen: Int, base: String): List<HlsAudioRendition> {
+internal fun hlsAudioRenditions(
+    master: String,
+    variants: List<HlsVariant>,
+    chosen: Int,
+    base: String,
+    shared: Boolean = false,
+): List<HlsAudioRendition> {
     val group = variants.getOrNull(chosen)?.attributes?.get("AUDIO") ?: return emptyList()
     val renditions = master.removePrefix("\uFEFF").split('\n').map { it.trim() }
         .filter { it.startsWith("#EXT-X-MEDIA:") }
@@ -121,7 +128,7 @@ internal fun hlsAudioRenditions(master: String, variants: List<HlsVariant>, chos
             renditions.firstOrNull { it["GROUP-ID"] == theirs && it["NAME"] == own["NAME"] && it["LANGUAGE"] == own["LANGUAGE"] }
                 ?.get("URI")?.let { Playlists.resolve(base, it) }
         }
-        HlsAudioRendition(written, addresses).takeIf { addresses.distinct().size > 1 }
+        HlsAudioRendition(written, addresses).takeIf { shared || addresses.distinct().size > 1 }
     }
 }
 
@@ -184,6 +191,10 @@ internal class HlsVariantSwitch(
     private val mayStepDownAtOpen: Boolean = false,
     /** Playlists already read whole, by address, with the address each came from, which the plan reads in place of a request. */
     read: Map<String, Pair<ByteArray, String>> = emptyMap(),
+    /** The variants that no key opens, which the stream never moves to (#1514). */
+    private val refused: Set<Int> = emptySet(),
+    /** The keys of a protected stream (#1514), or null. */
+    private val keys: StreamKeys? = null,
 ) {
     private val lock = Mutex()
     private val target = atomic(initial)
@@ -200,7 +211,7 @@ internal class HlsVariantSwitch(
         val first = rendition.addresses[initial] ?: rendition.addresses.firstNotNullOf { it }
         HlsVariantSwitch(
             rendition.addresses.map { it ?: first }, traits, initial, choose, openAddress, openAddressAt, leftOut,
-            root = "${root}audio/$index/", leader = this,
+            root = "${root}audio/$index/", leader = this, keys = keys,
         )
     }
 
@@ -306,7 +317,7 @@ internal class HlsVariantSwitch(
     private var written: Pair<Long, String>? = null
 
     /** The keys read so far, by address, under a lock of their own: a move reads one with [lock] released. */
-    private val keys = HashMap<String, ByteArray>()
+    private val fileKeys = HashMap<String, ByteArray>()
     private val keyLock = Mutex()
 
     private class Loaded(val variant: Int, val playlist: HlsMediaPlaylist)
@@ -459,7 +470,7 @@ internal class HlsVariantSwitch(
         if (!mayStepDownAtOpen || traits.isEmpty()) return
         val chosen = target.value
         val order = listOf(chosen) + traits.indices
-            .filter { it != chosen && traits[it].bandwidth < traits[chosen].bandwidth && sameKind(traits[chosen], traits[it]) }
+            .filter { it != chosen && it !in refused && traits[it].bandwidth < traits[chosen].bandwidth && sameKind(traits[chosen], traits[it]) }
             .filter { index -> renditions.none { it.addresses[index] == null } }
             .sortedByDescending { traits[it].bandwidth }
         for (index in order) {
@@ -680,7 +691,7 @@ internal class HlsVariantSwitch(
         val (from, wanted) = lock.withLock {
             if (listed == null || passedThrough || frozen) return false
             val wanted = index ?: choose()
-            if (wanted !in addresses.indices) return false
+            if (wanted !in addresses.indices || wanted in refused) return false
             if (wanted == target.value) return true
             if (!sameKind(traits[target.value], traits[wanted])) return false
             // The new variant's group names no rendition for one that FFmpeg reads.
@@ -879,7 +890,7 @@ internal class HlsVariantSwitch(
 
     /** The sixteen bytes of the key at [address], read once. */
     private suspend fun keyAt(address: String): ByteArray? {
-        keyLock.withLock { keys[address] }?.let { return it }
+        keyLock.withLock { fileKeys[address] }?.let { return it }
         val reader = openAddress(address) ?: return null
         val key = try {
             readWhole(reader, MAX_KEY_BYTES, address)
@@ -887,7 +898,7 @@ internal class HlsVariantSwitch(
             reader.close()
         }
         check(key.size == 16) { "the key at $address has ${key.size} bytes, and an AES-128 key has 16" }
-        keyLock.withLock { keys[address] = key }
+        keyLock.withLock { fileKeys[address] = key }
         return key
     }
 
@@ -1082,7 +1093,8 @@ internal class HlsVariantSwitch(
                 (written != (sequence - 1 to addresses[variant]) || segment.discontinuity).also { written = sequence to addresses[variant] }
             }
             val arriving = Fmp4Rewrite.Arriving(fit.plans.map { Fmp4Rewrite.Plan(it.source, it.target, 0L, it.endMicros, joined) })
-            return ArrivingFragments(reader, arriving::rewrite)
+            val own = protectedTracks(asked.map, read)
+            return ArrivingFragments(reader, if (own == null || keys == null) arriving::rewrite else { bytes -> arriving.rewrite(keys.plainNow(bytes, own)) })
         }
         // Bytes FFmpeg can decrypt as they are pass through untouched, unless they are written again (#866).
         val asTheyCame = fit !is Fit.Plans && renumbered == null && sameCipher(asked.source, asked.target)
@@ -1111,7 +1123,8 @@ internal class HlsVariantSwitch(
         }
         val served = when {
             asTheyCame -> return BytesMediaIo(bytes, segment.address)
-            fit is Fit.Plans -> Fmp4Rewrite.rewrite(plain, fit.plans.map { Fmp4Rewrite.Plan(it.source, it.target, shift, it.endMicros, joined) })
+            // FFmpeg holds the key of the first map alone, so the samples of another one go to it plain (#1514).
+            fit is Fit.Plans -> Fmp4Rewrite.rewrite(protectedTracks(asked.map, read)?.let { keys?.plain(plain, it) } ?: plain, fit.plans.map { Fmp4Rewrite.Plan(it.source, it.target, shift, it.endMicros, joined) })
             renumbered != null -> Webm.retrack(plain, renumbered)
             else -> plain
         }
@@ -1149,6 +1162,10 @@ internal class HlsVariantSwitch(
         }
         return end - start
     }
+
+    /** The tracks of [map] when any of them is protected, or null. */
+    private suspend fun protectedTracks(map: HlsInit?, helds: MutableMap<MapKey, Held>): List<Fmp4.Track>? =
+        map?.takeIf { keys != null }?.let { heldOf(it, helds) as? Held.Tracks }?.tracks?.takeIf { tracks -> tracks.any { track -> track.protections.any { it != null } } }
 
     /** The track that places [segment] in time: the picture track of its map, else its first track. */
     private suspend fun trackOf(segment: HlsSegment, first: HlsInit, helds: MutableMap<MapKey, Held>): Fmp4.Track? {
@@ -1223,7 +1240,8 @@ internal class HlsVariantSwitch(
          * How segments with the tracks [own] are written for a reader that holds [base]: each
          * picture and sound track for the one of its kind at the same place. Null when the two
          * hold other kinds of track, or a different number of one kind, or a pair that a decoder
-         * cannot take in band.
+         * cannot take in band. Protection counts for nothing here, because the samples are plain
+         * before they are written.
          */
         fun plansFor(own: List<Fmp4.Track>, base: List<Fmp4.Track>): List<Fmp4Rewrite.Plan>? {
             if (base.isEmpty() || own.size != base.size) return null
@@ -1234,13 +1252,15 @@ internal class HlsVariantSwitch(
                 val to = base.filter { it.handler == kind }
                 if (from.size != to.size) return null
                 for (i in from.indices) {
-                    if (!Fmp4Rewrite.joins(from[i], to[i])) return null
+                    val source = from[i].unprotected()
+                    val target = to[i].unprotected()
+                    if (!Fmp4Rewrite.joins(source, target)) return null
                     // A decoder takes another picture size from parameter sets written in band, which
                     // H.264 and HEVC have, or from a key frame that states it, as in AV1 and VP9.
-                    if (kind == "vide" && Fmp4Rewrite.inBandParameterSets(from[i], to[i]) == null &&
-                        !Fmp4Rewrite.describedByKeyFrames(from[i], to[i])
+                    if (kind == "vide" && Fmp4Rewrite.inBandParameterSets(source, target) == null &&
+                        !Fmp4Rewrite.describedByKeyFrames(source, target)
                     ) return null
-                    out += Fmp4Rewrite.Plan(from[i], to[i], shiftMicros = 0, endMicros = null)
+                    out += Fmp4Rewrite.Plan(source, to[i], shiftMicros = 0, endMicros = null)
                 }
             }
             // The order of the first initialization's tracks, which is the order its fragments had.

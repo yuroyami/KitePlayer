@@ -269,6 +269,7 @@ internal fun hlsVariants(lines: List<String>): List<HlsVariant> {
  * variants, every `EXT-X-I-FRAME-STREAM-INF` tag, and the renditions of other groups. Relative
  * addresses stay as they are, so the playlist must be read against its own address. The chosen
  * variant's backups are kept apart, in [HlsMaster.backups], for the opener to fail over to (#440).
+ * A variant whose index is in [refused] is never kept, because no key opens it (#1514).
  */
 @HiddenFromObjC
 @JvmSynthetic
@@ -280,11 +281,13 @@ public fun keepOneHlsVariant(
     wanted: Int? = null,
     fit: VariantFit? = null,
     decodable: (String) -> Boolean = { true },
+    refused: Set<Int> = emptySet(),
 ): HlsMaster? {
     val lines = hlsLines(text)
     val variants = hlsVariants(lines)
     if (variants.isEmpty()) return null
-    val chosen = wanted?.let(variants::getOrNull) ?: chooseHlsVariant(variants, maxBitrate, maxVideoHeight, fit, decodable)
+    val offered = variants.filterIndexed { at, _ -> at !in refused }.ifEmpty { variants }
+    val chosen = wanted?.let(variants::getOrNull)?.takeIf { it in offered } ?: chooseHlsVariant(offered, maxBitrate, maxVideoHeight, fit, decodable)
     // The rendition group of each type that the chosen variant names, if any.
     val groups = listOf("AUDIO", "VIDEO", "SUBTITLES", "CLOSED-CAPTIONS").associateWith { chosen.attributes[it] }
     val dropped = HashSet<Int>()
@@ -806,20 +809,25 @@ public fun hlsDrmRefusal(text: String, label: String): PlaybackException? {
         val line = raw.trim()
         if (!line.startsWith("#EXT-X-KEY:") && !line.startsWith("#EXT-X-SESSION-KEY:")) continue
         val attributes = parseHlsAttributes(line.substringAfter(':'))
-        val method = attributes["METHOD"]?.uppercase() ?: continue
-        if (method == "NONE") continue
-        val format = attributes["KEYFORMAT"]?.trim()?.takeIf { it.isNotEmpty() } ?: "identity"
-        val uri = attributes["URI"].orEmpty()
-        val scheme = uri.substringBefore(':', "").lowercase().takeIf { ':' in uri && it.all { c -> c.isLetterOrDigit() || c in "+-." } }
-        val system = when {
-            !format.equals("identity", ignoreCase = true) -> drmSystemOf(format)
-            scheme != null && scheme !in setOf("http", "https", "data") -> if (scheme == "skd") "FairPlay" else "a key at a $scheme: address"
-            method == "SAMPLE-AES-CTR" -> "SAMPLE-AES-CTR"
-            else -> null
-        } ?: continue
+        val system = hlsKeySystem(attributes) ?: continue
         return PlaybackException(PlaybackError.DrmUnsupported(label, system))
     }
     return null
+}
+
+/** The digital rights management that a key line with [attributes] is of, or null for one FFmpeg reads as it is written. */
+internal fun hlsKeySystem(attributes: Map<String, String>): String? {
+    val method = attributes["METHOD"]?.uppercase() ?: return null
+    if (method == "NONE") return null
+    val format = attributes["KEYFORMAT"]?.trim()?.takeIf { it.isNotEmpty() } ?: "identity"
+    val uri = attributes["URI"].orEmpty()
+    val scheme = uri.substringBefore(':', "").lowercase().takeIf { ':' in uri && it.all { c -> c.isLetterOrDigit() || c in "+-." } }
+    return when {
+        !format.equals("identity", ignoreCase = true) -> drmSystemOf(format)
+        scheme != null && scheme !in setOf("http", "https", "data") -> if (scheme == "skd") "FairPlay" else "a key at a $scheme: address"
+        method == "SAMPLE-AES-CTR" -> "SAMPLE-AES-CTR"
+        else -> null
+    }
 }
 
 /** The protection a `KEYFORMAT` names, by its common name where it has one. */

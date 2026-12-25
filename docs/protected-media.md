@@ -5,7 +5,9 @@ What the player can do with media that is encrypted, and how an app gives it the
 | Media | Without keys | With keys in `MediaItem.drm` |
 | --- | --- | --- |
 | An MP4 file under Common Encryption | Opens, and plays noise or fails in a decoder. | Plays. |
-| An HLS, DASH or Smooth Streaming stream that names a protection system | `PlaybackError.DrmUnsupported` | `PlaybackError.DrmUnsupported` |
+| An HLS stream with fragmented MP4 segments under Common Encryption | `PlaybackError.DrmUnsupported` | Plays. |
+| An HLS stream with MPEG-TS or WebM segments that names a protection system | `PlaybackError.DrmUnsupported` | `PlaybackError.DrmUnsupported` |
+| A DASH or Smooth Streaming stream that names a protection system | `PlaybackError.DrmUnsupported` | `PlaybackError.DrmUnsupported` |
 
 The player asks no license server. Widevine, FairPlay and PlayReady give their keys to the system's
 own decoder and never to an app, so media that only they can unlock does not play here.
@@ -42,6 +44,34 @@ From Java, and in the builder, the call is `drm`:
 new MediaItemBuilder(uri).drm(new DrmConfig(Map.of(keyId, key))).build();
 ```
 
+## Play an HLS stream with its keys
+
+The item takes the keys in the same way:
+
+```kotlin
+player.open(
+    MediaItem(
+        uri = "https://example.com/film/master.m3u8",
+        drm = DrmConfig(keys = mapOf(sdKeyId to sdKey, hdKeyId to hdKey, soundKeyId to soundKey)),
+    ),
+)
+```
+
+- The segments must be fragmented MP4, with an `EXT-X-MAP` in the playlist. The four schemes work.
+- Each quality and each sound can have a key of its own. The quality then still changes in place, with
+  no new open.
+- A quality whose key is not among the keys is not offered, so `state.variants` leaves it out. The
+  same goes for a sound. When nothing is left that can play, the item fails with `DrmKeyMissing`.
+- A playlist may name several protection systems for the same segments, such as Widevine, PlayReady
+  and FairPlay. The player needs none of them, because the app gives the keys.
+- Clear parts between protected ones play, such as an ad inside a film, and so do protected parts
+  inside a clear stream.
+- A live stream plays too. The app gives every key that the stream will need at the open.
+
+The player finds the key ids in `KEYID` of the `EXT-X-KEY` lines, or else in the initialization of
+each quality. To know which qualities it can offer, it reads the playlist of every quality at the
+open when the stream names a protection system.
+
 ## When a key is missing
 
 When `MediaItem.drm` has keys and the file needs another one, the item fails with
@@ -68,5 +98,9 @@ The keys are secrets, and the player treats them so:
 
 - A key that changes inside a track (key rotation) does not work: each track plays with the first
   key that it names.
-- Keys do not unlock HLS, DASH or Smooth Streaming. Such a stream is refused before anything plays.
+- Keys do not unlock DASH or Smooth Streaming, nor HLS with MPEG-TS or WebM segments. Such a stream
+  is refused before anything plays.
+- A stream that names its protection only in the initialization of a quality offers that quality, and
+  a change to it does not happen when its key is missing.
+- A protected stream cannot be downloaded, with keys or without.
 - The player asks no license server for a key.

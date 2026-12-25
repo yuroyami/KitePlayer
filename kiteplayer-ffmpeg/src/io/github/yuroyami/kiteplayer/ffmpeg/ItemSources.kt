@@ -10,7 +10,9 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.StreamListFound
+import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
@@ -98,11 +100,13 @@ internal fun interface ReaderOpener {
  *
  * [readTimeout] is how long one network read of the URL fallback waits for bytes, unless the
  * item's `openOptions` set it. Null sets no timeout, so FFmpeg's own default applies.
+ * [itemKeys] are the keys that open a protected stream.
  */
 internal suspend fun openItem(
     item: MediaItem,
     readTimeout: Duration? = URL_FALLBACK_READ_TIMEOUT,
     readerOpener: ReaderOpener? = null,
+    itemKeys: ItemKeys? = itemKeysOf(item.drm),
 ): OpenedItem {
     // Before anything native: a refused item never loads the codec library (#637).
     val options = preOpenOptions(item)
@@ -175,7 +179,7 @@ internal suspend fun openItem(
                 (io is SniffedMediaIo && startsLikeHls(io.head))
             val hls = if (playlist) {
                 try {
-                    openHls(item, io, lifetime, playlistText, readerCuts = runs != null)
+                    openHls(item, io, lifetime, playlistText, readerCuts = runs != null, itemKeys = itemKeys)
                 } catch (failure: Throwable) {
                     io.close()
                     throw failure

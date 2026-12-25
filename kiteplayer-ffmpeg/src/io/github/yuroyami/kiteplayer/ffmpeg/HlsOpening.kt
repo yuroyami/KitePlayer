@@ -15,14 +15,18 @@ import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.StreamVariant
 import kotlin.time.TimeSource
 import io.github.yuroyami.kiteplayer.network.hlsSteering
+import io.github.yuroyami.kiteplayer.network.refusesProtection
 import io.github.yuroyami.kiteplayer.network.DownloadedMedia
 import io.github.yuroyami.kiteplayer.network.ContentSteering
 import io.github.yuroyami.kiteplayer.network.HlsLowLatencyPlaylist
+import io.github.yuroyami.kiteplayer.network.StreamKeys
 import io.github.yuroyami.kiteplayer.network.chooseHlsVariant
 import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
 import io.github.yuroyami.kiteplayer.network.hlsSuggestedStartUs
 import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -71,6 +75,8 @@ internal class HlsOpen(
      * edge (#677), or null for the stream's own start.
      */
     val liveStartIndex: Int? = null,
+    /** The keys of a protected stream, which FFmpeg's reader of its fMP4 segments takes (#1514), or null. */
+    val keys: StreamKeys? = null,
 ) {
     /** Where a finished media playlist asks to start, in microseconds (#627), or null. */
     val suggestedStartUs: Long? get() = start.startUs
@@ -105,8 +111,17 @@ internal class HlsOpen(
         } else if ("prefer_x_start" !in item.openOptions) {
             put("prefer_x_start", "1")
         }
+        val held = this@HlsOpen.keys?.listed.orEmpty()
+        if (held.isNotEmpty()) {
+            // The option is a list of options, whose own value here is a list of keys.
+            val list = held.entries.joinToString("\\:") { (id, key) -> "$id\\=$key" }
+            put(SEGMENT_OPTIONS, listOfNotNull(item.openOptions[SEGMENT_OPTIONS]?.takeIf { it.isNotEmpty() }, "$DECRYPTION_KEYS=$list").joinToString(":"))
+        }
     }
 }
+
+/** The option of FFmpeg's HLS reader that hands options to the readers of its segments. */
+internal const val SEGMENT_OPTIONS: String = "seg_format_options"
 
 /** The most bytes a playlist may have. A day of two second segments is about 3 MB. */
 internal const val MAX_PLAYLIST_BYTES: Int = 16 * 1024 * 1024
@@ -115,21 +130,33 @@ internal const val MAX_PLAYLIST_BYTES: Int = 16 * 1024 * 1024
  * Reads [io]'s playlist and prepares the open. [lifetime] is the lifetime of every bridge of the
  * source. The caller closes [io] when this throws.
  */
-internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: String? = null, readerCuts: Boolean = false): HlsOpen {
+internal suspend fun openHls(
+    item: MediaItem,
+    reader: MediaIo,
+    lifetime: Job,
+    read: String? = null,
+    readerCuts: Boolean = false,
+    itemKeys: ItemKeys? = itemKeysOf(item.drm),
+): HlsOpen {
+    // Every address of the stream opens through it, which takes the protection the keys open off its playlists.
+    val io = HlsProtectedReader(reader, item.uri, itemKeys?.let { StreamKeys(it, item.uri) })
     val base = io.location ?: item.uri
     val whole = read ?: readPlaylist(io, item.uri).decodeToString()
-    // A master that names a protected session key is refused before any variant is read (#624).
-    hlsDrmRefusal(whole, item.uri)?.let { throw it }
+    // Without an opener FFmpeg reads the stream's playlists itself, so a protected one stops here (#624).
+    if (!nestedOpensSupported) hlsDrmRefusal(whole, item.uri)?.let { throw it }
     // A steered stream offers the qualities of one network, and the others stand in for it (#1426).
     val steered = hlsSteering(whole)
-    val text = steered?.master ?: whole
-    val master = keepOneHlsVariant(text, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.variant, item.demux.fit, ::hlsCodecDecodable)
+    val offer = io.offer(steered?.master ?: whole, base) { text, refused ->
+        keepOneHlsVariant(text, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.variant, item.demux.fit, ::hlsCodecDecodable, refused)
+    }
+    val master = offer.master
+    val text = if (master == null) io.accept(offer.text, base) else offer.text
     val ledger = HlsLedger(item.uri)
     // The kept variant's backups stand in for it when an address fails (#440).
     var steering: ContentSteering? = null
     val failover = HlsFailover(steered?.backups ?: master?.backups.orEmpty(), base) { steering?.touch() }
     // What was downloaded came from one network, so nothing is asked for it.
-    if (steered != null && io.location != null && (io as? DownloadedMedia)?.isDownloaded != true) {
+    if (steered != null && io.location != null && (reader as? DownloadedMedia)?.isDownloaded != true) {
         val opened = TimeSource.Monotonic.markNow()
         steering = ContentSteering(
             address = Playlists.resolve(base, steered.server),
@@ -161,7 +188,8 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
     // stream into stream runs where its codec changes, and serves the run the item asks for (#621).
     var lowLatency: HlsLowLatencyReads? = null
     val switch = if (master != null && nested && (master.variants.size > 1 || alone)) {
-        val renditions = hlsAudioRenditions(text, master.variants, master.chosen, base)
+        // FFmpeg reads a protected sound with the key of its first map, so a later map is written for that one.
+        val renditions = hlsAudioRenditions(text, master.variants, master.chosen, base, shared = io.keys != null)
         val passed = passedRenditions(master.playlist, base, renditions)
         // A low-latency playlist is given to FFmpeg one segment per part (#458).
         val reads = HlsLowLatencyReads(
@@ -178,7 +206,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             initial = master.chosen,
             choose = {
                 master.variants.indexOf(
-                    chooseHlsVariant(master.variants, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.fit, ::hlsCodecDecodable),
+                    chooseHlsVariant(master.variants.filterIndexed { at, _ -> at !in offer.refused }, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.fit, ::hlsCodecDecodable),
                 )
             },
             openAddress = reads::open,
@@ -198,6 +226,8 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             passThrough = passed,
             apart = ledger::apart,
             mayStepDownAtOpen = item.demux.variant == null,
+            refused = offer.refused,
+            keys = io.keys,
         )
     } else if (master == null && alone) {
         // The media playlist is the one variant, and FFmpeg reads it at the switch's address
@@ -218,6 +248,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
             streamRun = item.demux.streamRun,
             apart = ledger::apart,
             read = mapOf(base to (first to base)),
+            keys = io.keys,
         )
     } else {
         null
@@ -246,7 +277,9 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
         times.anchorAtStart(base)
         null
     }
-    val variants = master?.variants.orEmpty().mapIndexed { index, variant ->
+    val variants = master?.variants.orEmpty().mapIndexedNotNull { index, variant ->
+        // A variant that no key opens is not offered (#1514).
+        if (index in offer.refused) return@mapIndexedNotNull null
         StreamVariant(
             index = index,
             bitrate = variant.bandwidth,
@@ -282,6 +315,7 @@ internal suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, read: 
         start = start,
         window = window,
         liveStartIndex = liveStartIndex,
+        keys = io.keys,
     )
 }
 
@@ -377,8 +411,7 @@ private suspend fun openRelatedIo(
         }
     } catch (failure: Throwable) {
         if (failure is CancellationException) throw failure
-        ledger.failed(named(), failure.message ?: failure.toString())
-        throw failure
+        throw ledger.failed(named(), failure)
     }
     if (related == null) {
         val detail = "the reader's openRelated refused the address"
@@ -401,9 +434,6 @@ private suspend fun openRelatedIo(
     val whole = if (!ranged && related !is ArrivingFragments && window.arriving && !address.endsWith(".m3u8")) ArrivingFragments(ledgered) else ledgered
     val tagged = readId3Boxes(whole, offset) { at, tag -> times.foundTag(address, offset, at, tag) }
     val dated = PlaylistDates(tagged, address, related.location ?: address, times) { text ->
-        // A media playlist whose keys are protected by digital rights management fails its
-        // read, so FFmpeg decrypts nothing with the wrong key, and the open says why (#624).
-        hlsDrmRefusal(text, shown)?.let { throw ledger.refuse(it) }
         start.read(address, text)
         window.read(address, text, related.location ?: address)
     }
@@ -482,8 +512,8 @@ private class LedgeredMediaIo(
         val count = try {
             upstream.read(into, offset, length)
         } catch (failure: Throwable) {
-            if (failure !is CancellationException) ledger.failed(address, failure.message ?: failure.toString())
-            throw failure
+            if (failure is CancellationException) throw failure
+            throw ledger.failed(address, failure)
         }
         if (count > 0) ledger.delivered()
         return count
@@ -505,7 +535,7 @@ internal class PlaylistDates(
     private val address: String,
     private val base: String,
     private val times: HlsTimeOfDay,
-    /** Reads the whole text of a playlist as it ends, and may refuse it by throwing. */
+    /** Reads the whole text of a playlist as it ends. */
     private val check: (String) -> Unit = {},
 ) : MediaIo {
     /** The text so far while it may be a playlist, and null once it is not or once it was read. */
@@ -632,6 +662,16 @@ internal class HlsLedger(private val label: String) {
     /** Warnings from before a sink was attached, which happens after the open. */
     private val early = ArrayList<PlaybackWarning>()
     private var sink: ((PlaybackWarning) -> Unit)? = null
+
+    /**
+     * Records [failure] of [address], and answers what the read throws. A stream whose protection the
+     * keys do not take off fails as a whole, so that is its refusal and no lost segment (#1514).
+     */
+    fun failed(address: String, failure: Throwable): Throwable {
+        if (failure.refusesProtection) return refuse(failure as PlaybackException)
+        failed(address, failure.message ?: failure.toString())
+        return failure
+    }
 
     fun failed(address: String, detail: String) {
         failuresInARow.incrementAndGet()

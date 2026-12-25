@@ -1,0 +1,403 @@
+package io.github.yuroyami.kiteplayer.ffmpeg
+
+import io.github.yuroyami.kiteffmpeg.FFmpeg
+import io.github.yuroyami.kiteffmpeg.FFmpegLogLevel
+import io.github.yuroyami.kiteplayer.Backends
+import io.github.yuroyami.kiteplayer.DemuxPolicy
+import io.github.yuroyami.kiteplayer.DrmConfig
+import io.github.yuroyami.kiteplayer.KiteLog
+import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.PlayerConfig
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.util.Collections
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * HLS streams under Common Encryption with the keys of their item (#1514). [Mp4Encryptor] protects the
+ * clear ladders of `testmedia/hls`, so each stream here must decode to exactly what its clear one does.
+ */
+class ProtectedHlsTest {
+
+    private val low = ContentKey("9eb4050de44b4802932e27d75083e266", "166634c675823c235a4a9446fad52e4d")
+    private val high = ContentKey("11111111111111111111111111111111", "00112233445566778899aabbccddeeff")
+    private val sound = ContentKey("0c0a0fe1d2c3b4a5968778695a4b3c2d", "f0e1d2c3b4a5968778695a4b3c2d1e0f")
+    private val otherSound = ContentKey("22222222222222222222222222222222", "ffeeddccbbaa99887766554433221100")
+
+    private fun keys(vararg keys: ContentKey) = DrmConfig(keys.associate { it.id to it.key })
+
+    private fun clip(name: String): ByteArray {
+        val dir = formatMatrixMediaDir() ?: error("no testmedia directory")
+        return File(dir, "hls/$name").also { requireTestMedia(it.isFile, "testmedia is missing hls/$name; run scripts/testmedia.sh") }.readBytes()
+    }
+
+    /** A server in memory: the clips of `testmedia/hls`, with [files] in place of those of the same name. */
+    private inner class Server {
+        val files = HashMap<String, ByteArray>()
+        val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+        /** Changes a file each time it is asked for, by name, with how often that was before. */
+        var edit: (String, Int, ByteArray) -> ByteArray = { _, _, bytes -> bytes }
+
+        fun text(name: String, text: String) {
+            files[name] = text.encodeToByteArray()
+        }
+
+        fun read(name: String): String = (files[name] ?: clip(name)).decodeToString()
+
+        fun item(name: String, drm: DrmConfig?, demux: DemuxPolicy = DemuxPolicy()) =
+            MediaItem("$BASE$name", io = { checkNotNull(open("$BASE$name")) }, demux = demux, drm = drm)
+
+        private fun open(address: String): MediaIo? {
+            val name = address.removePrefix(BASE)
+            if (!address.startsWith(BASE)) return null
+            val before = synchronized(asked) { asked.count { it == name }.also { asked += name } }
+            val bytes = edit(name, before, files[name] ?: runCatching { clip(name) }.getOrNull() ?: return null)
+            return Answer(address, bytes)
+        }
+
+        private inner class Answer(override val location: String, private val bytes: ByteArray) : MediaIo {
+            private var position = 0
+            override val size: Long get() = bytes.size.toLong()
+            override val seekable: Boolean get() = true
+            override val contentType: String? get() = if (location.endsWith(".m3u8")) "application/vnd.apple.mpegurl" else null
+
+            override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
+                if (position >= bytes.size) return -1
+                val count = minOf(length, bytes.size - position)
+                bytes.copyInto(into, offset, position, position + count)
+                position += count
+                return count
+            }
+
+            override suspend fun seek(position: Long) {
+                this.position = position.toInt()
+            }
+
+            override suspend fun openRelated(uri: String): MediaIo? = open(uri)
+            override fun close() = Unit
+        }
+
+        /** Protects the variant or rendition [name] under [scheme], and names its keys as [lines] say. */
+        fun protect(name: String, scheme: CencScheme, keys: Map<String, ContentKey>, lines: List<String>) {
+            val encryptor = Mp4Encryptor(scheme, keys)
+            val init = clip("$name-init.mp4")
+            files["$name-init.mp4"] = encryptor.encrypt(init)
+            for (n in 0 until SEGMENTS + 1) {
+                val segment = runCatching { clip("$name-$n.m4s") }.getOrNull() ?: continue
+                files["$name-$n.m4s"] = encryptor.encryptFragments(segment, init)
+            }
+            text("$name.m3u8", read("$name.m3u8").replace("#EXT-X-MAP", (lines + "#EXT-X-MAP").joinToString("\n")))
+        }
+    }
+
+    /** The keys of a file with picture and sound. FFmpeg reads the last bytes of `cens` sound as the standard does not, so that one stays clear. */
+    private fun both(scheme: CencScheme, picture: ContentKey, sound: ContentKey) =
+        mapOf("vide" to picture) + if (scheme == CencScheme.cens) emptyMap() else mapOf("soun" to sound)
+
+    private fun widevine(key: ContentKey?) = "#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,URI=\"data:text/plain;base64,AAAA\"," +
+        (key?.let { "KEYID=0x${it.id.uppercase()}," } ?: "") + "KEYFORMATVERSIONS=\"1\",KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\""
+    private val playReady = "#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,URI=\"data:text/plain;charset=UTF-16;base64,BBBB\",KEYFORMAT=\"com.microsoft.playready\""
+    private val fairPlay = "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://film\",KEYFORMAT=\"com.apple.streamingkeydelivery\""
+
+    /** The three systems of one group, as a packager writes them. FFmpeg would keep the last. */
+    private fun systems(key: ContentKey) = listOf(widevine(key), playReady, fairPlay)
+
+    /** Decodes [item], whose variant changes to the second in the second segment and back in the fourth. */
+    private suspend fun upAndDown(item: MediaItem): DecodedItem {
+        var moves = 0
+        val decoded = decodeItem(item) { source, at ->
+            if (moves == 0 && at >= 3_000_000) assertTrue(source.switchVariant(1), "the quality did not go up in place").also { moves++ }
+            if (moves == 1 && at >= 7_000_000) assertTrue(source.switchVariant(0), "the quality did not go down in place").also { moves++ }
+        }
+        assertEquals(2, moves)
+        return decoded
+    }
+
+    private val lowest = DemuxPolicy(maxVideoHeight = 360)
+
+    @Test
+    fun everySchemeChangesItsQualityInPlaceWithAKeyForEach() = runBlocking {
+        val plain = Server()
+        val clear = upAndDown(plain.item("ladder.m3u8", null, lowest))
+        assertEquals(2, clear.pictures.map { it.split(' ')[1] }.distinct().size, "the clear stream does not change its picture size")
+        for (scheme in CencScheme.entries) {
+            val server = Server()
+            server.protect("ladder-0", scheme, both(scheme, low, sound), systems(low))
+            server.protect("ladder-1", scheme, both(scheme, high, otherSound), systems(high))
+            assertEquals(clear, upAndDown(server.item("ladder.m3u8", keys(low, high, sound, otherSound), lowest)), "$scheme")
+            assertEquals(1, server.asked.count { it == "ladder.m3u8" }, "the stream opened again")
+            // Every quality's playlist is read once more, for its key ids, and nothing else is.
+            for (file in server.asked.distinct()) {
+                val more = if (file.startsWith("ladder-") && file.endsWith(".m3u8")) 1 else 0
+                assertTrue(server.asked.count { it == file } <= more + plain.asked.count { it == file }, "$scheme read $file too often")
+            }
+        }
+    }
+
+    @Test
+    fun aSoundOfItsOwnHasAKeyOfItsOwn() = runBlocking {
+        val demux = DemuxPolicy(maxVideoHeight = 180)
+        val clear = upAndDown(Server().item("tiers.m3u8", null, demux))
+        assertTrue(clear.sound.isNotEmpty())
+        val server = Server()
+        server.protect("tiers-0", CencScheme.cbcs, mapOf("vide" to low), systems(low))
+        server.protect("tiers-1", CencScheme.cbcs, mapOf("vide" to high), systems(high))
+        server.protect("tiers-3", CencScheme.cbcs, mapOf("soun" to sound), systems(sound))
+        server.protect("tiers-4", CencScheme.cbcs, mapOf("soun" to otherSound), systems(otherSound))
+        assertEquals(clear, upAndDown(server.item("tiers.m3u8", keys(low, high, sound, otherSound), demux)))
+        // Without the key of the only sound of a quality, that quality is no choice, and here none is left.
+        val failure = assertFailsWith<PlaybackException> { decodeItem(server.item("tiers.m3u8", keys(low, high), demux)) }
+        assertEquals(PlaybackError.DrmKeyMissing("${BASE}tiers.m3u8", sound.id), failure.error)
+    }
+
+    /** The same tiers as FFmpeg's own muxer protects them, one key for each picture and one for the sound. */
+    @Test
+    fun aLadderThatFfmpegProtectedPlaysAsItsClearTwin() = runBlocking {
+        val clear = Server()
+        clear.text("tiers.m3u8", clear.read("protected.m3u8").replace("protected-2", "tiers-3").replace("protected-", "tiers-"))
+        assertEquals(upAndDown(clear.item("tiers.m3u8", null, DemuxPolicy(maxVideoHeight = 180))),
+            upAndDown(Server().item("protected.m3u8", keys(low, high, sound), DemuxPolicy(maxVideoHeight = 180))))
+    }
+
+    @Test
+    fun aStreamThatNamesNoKeyLineAtAllPlaysToo() = runBlocking {
+        val clear = upAndDown(Server().item("ladder.m3u8", null, lowest))
+        val server = Server()
+        server.protect("ladder-0", CencScheme.cenc, mapOf("vide" to low, "soun" to low), emptyList())
+        server.protect("ladder-1", CencScheme.cenc, mapOf("vide" to high, "soun" to high), emptyList())
+        assertEquals(clear, upAndDown(server.item("ladder.m3u8", keys(low, high), lowest)))
+        val failure = assertFailsWith<PlaybackException> { decodeItem(server.item("ladder-0.m3u8", keys(high))) }
+        assertEquals(PlaybackError.DrmKeyMissing("${BASE}ladder-0.m3u8", low.id), failure.error)
+        // Nothing but a try can tell that the third quality has no key, so the choice falls back.
+        val source = openSource(server.item("ladder.m3u8", keys(high), lowest))
+        assertEquals(1, source.selectedVariant)
+        source.close()
+        // The stream offers the second quality, and stays where it is when that one turns out to need a key.
+        var asked = false
+        val stayed = decodeItem(server.item("ladder.m3u8", keys(low), lowest)) { playing, at ->
+            if (!asked && at >= 3_000_000) {
+                asked = true
+                val refused = assertFailsWith<PlaybackException> { playing.switchVariant(1) }
+                assertEquals(PlaybackError.DrmKeyMissing("${BASE}ladder.m3u8", high.id), refused.error)
+            }
+        }
+        assertTrue(asked)
+        assertEquals(decodeItem(Server().item("ladder-0.m3u8", null)), stayed)
+    }
+
+    @Test
+    fun aQualityWithoutItsKeyIsNotOffered() = runBlocking {
+        val server = Server()
+        for ((name, key) in listOf("ladder-0" to low, "ladder-1" to high, "ladder-2" to otherSound)) {
+            server.protect(name, CencScheme.cenc, mapOf("vide" to key, "soun" to key), systems(key))
+        }
+        val session = widevine(low).replace("EXT-X-KEY", "EXT-X-SESSION-KEY")
+        server.text("ladder.m3u8", server.read("ladder.m3u8").replace("#EXT-X-VERSION:7", "#EXT-X-VERSION:7\n$session"))
+        // The player would choose the third one.
+        val source = openSource(server.item("ladder.m3u8", keys(low, high)))
+        try {
+            assertEquals(listOf(0, 1), source.variants.map { it.index })
+            assertEquals(1, source.selectedVariant)
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.readPacket()?.close()
+            assertEquals(false, source.switchVariant(2))
+            assertTrue(source.switchVariant(0))
+        } finally {
+            source.close()
+        }
+        val pinned = openSource(server.item("ladder.m3u8", keys(low, high), DemuxPolicy(variant = 2)))
+        assertEquals(1, pinned.selectedVariant)
+        pinned.close()
+        val failure = assertFailsWith<PlaybackException> { openSource(server.item("ladder.m3u8", keys(sound))) }
+        assertEquals(PlaybackError.DrmKeyMissing("${BASE}ladder.m3u8", otherSound.id), failure.error)
+    }
+
+    @Test
+    fun clearAndProtectedPartsFollowEachOther() = runBlocking {
+        val clear = upAndDown(Server().item("ad-break.m3u8", null, lowest))
+        val clearLine = "#EXT-X-KEY:METHOD=NONE"
+        fun lines(server: Server, name: String, film: List<String>, ad: List<String>) = server.text(
+            name,
+            server.read(name).replace(Regex("#EXT-X-MAP:URI=\"(ladder|ad)")) { map ->
+                (if (map.groupValues[1] == "ad") ad else film).joinToString("") { "$it\n" } + map.value
+            },
+        )
+        for (scheme in CencScheme.entries) {
+            val film = Server()
+            film.protect("ladder-0", scheme, both(scheme, low, sound), emptyList())
+            film.protect("ladder-1", scheme, both(scheme, high, otherSound), emptyList())
+            lines(film, "ad-break-0.m3u8", systems(low), listOf(clearLine))
+            lines(film, "ad-break-1.m3u8", systems(high), listOf(clearLine))
+            assertEquals(clear, upAndDown(film.item("ad-break.m3u8", keys(low, high, sound, otherSound), lowest)), "a clear part in a $scheme film")
+            val ad = Server()
+            ad.protect("ad-0", scheme, both(scheme, low, sound), emptyList())
+            ad.protect("ad-1", scheme, both(scheme, high, otherSound), emptyList())
+            lines(ad, "ad-break-0.m3u8", listOf(clearLine), systems(low))
+            lines(ad, "ad-break-1.m3u8", listOf(clearLine), systems(high))
+            assertEquals(clear, upAndDown(ad.item("ad-break.m3u8", keys(low, high, sound, otherSound), lowest)), "a $scheme part in a clear film")
+        }
+    }
+
+    @Test
+    fun aStreamInOneFilePlays() = runBlocking {
+        fun server(protect: Boolean) = Server().also { server ->
+            if (protect) server.protect("ladder-0", CencScheme.cbcs, mapOf("vide" to low, "soun" to sound), emptyList())
+            val init = server.files["ladder-0-init.mp4"] ?: clip("ladder-0-init.mp4")
+            var file = init
+            val text = StringBuilder("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-PLAYLIST-TYPE:VOD\n")
+            if (protect) text.append(systems(low).joinToString("\n")).append('\n')
+            text.append("#EXT-X-MAP:URI=\"one.mp4\",BYTERANGE=\"${init.size}@0\"\n")
+            for (n in 0 until SEGMENTS) {
+                val segment = server.files["ladder-0-$n.m4s"] ?: clip("ladder-0-$n.m4s")
+                text.append("#EXTINF:2.0,\n#EXT-X-BYTERANGE:${segment.size}@${file.size}\none.mp4\n")
+                file += segment
+            }
+            server.files["one.mp4"] = file
+            server.text("one.m3u8", "$text#EXT-X-ENDLIST\n")
+        }
+        val clear = decodeItem(server(protect = false).item("one.m3u8", null))
+        assertEquals(clear, decodeItem(server(protect = true).item("one.m3u8", keys(low, sound))))
+    }
+
+    @Test
+    fun aLiveStreamKeepsPlayingAcrossItsReloads() = runBlocking {
+        fun server(protect: Boolean) = Server().also { server ->
+            if (protect) {
+                server.protect("ladder-0", CencScheme.cenc, mapOf("vide" to low, "soun" to sound), systems(low))
+                server.protect("ladder-1", CencScheme.cenc, mapOf("vide" to high, "soun" to otherSound), systems(high))
+            }
+            // Three segments at first, and one more at each reload.
+            server.edit = { name, before, bytes ->
+                if (!name.endsWith("-0.m3u8") && !name.endsWith("-1.m3u8")) {
+                    bytes
+                } else {
+                    val lines = bytes.decodeToString().lines().filterNot { it.startsWith("#EXT-X-PLAYLIST-TYPE") || it == "#EXT-X-ENDLIST" || it.isBlank() }
+                        .map { if (it.startsWith("#EXT-X-TARGETDURATION")) "#EXT-X-TARGETDURATION:1" else it }
+                    val listed = if (name.endsWith("-1.m3u8")) SEGMENTS else 3 + before
+                    val first = lines.indexOfFirst { it.startsWith("#EXTINF") }
+                    val kept = lines.take(first + 2 * listed) + if (listed >= SEGMENTS) listOf("#EXT-X-ENDLIST") else emptyList()
+                    (kept.joinToString("\n") + "\n").encodeToByteArray()
+                }
+            }
+        }
+        val clear = decodeItem(server(protect = false).item("ladder.m3u8", null, lowest))
+        assertTrue(clear.pictures.size > 300, "only ${clear.pictures.size} pictures, so the stream was not reloaded")
+        val live = server(protect = true)
+        assertEquals(clear, decodeItem(live.item("ladder.m3u8", keys(low, high, sound, otherSound), lowest)))
+        assertTrue(live.asked.count { it == "ladder-0.m3u8" } > 1, "the playlist was never read again")
+    }
+
+    /** A segment that the server is still writing is decrypted fragment by fragment, before the rest of it is there. */
+    @Test
+    fun aSegmentThatIsStillWrittenPlaysAfterAQualityChange() = runBlocking {
+        fun server(protect: Boolean) = Server().also { server ->
+            if (protect) {
+                server.protect("ladder-0", CencScheme.cbcs, mapOf("vide" to low, "soun" to sound), systems(low))
+                server.protect("ladder-1", CencScheme.cbcs, mapOf("vide" to high, "soun" to otherSound), systems(high))
+            }
+            for (name in listOf("ladder-0.m3u8", "ladder-1.m3u8")) {
+                server.text(name, server.read(name).replaceFirst("#EXTINF", "#EXT-X-KITEPLAYER-LATENCY:AHEAD=0,ARRIVING=YES\n#EXTINF"))
+            }
+        }
+        val clear = upAndDown(server(protect = false).item("ladder.m3u8", null, lowest))
+        assertEquals(clear, upAndDown(server(protect = true).item("ladder.m3u8", keys(low, high, sound, otherSound), lowest)))
+    }
+
+    @Test
+    fun theSegmentOptionsOfTheCallerStayBesideTheKeys() = runBlocking {
+        val server = Server()
+        server.protect("ladder-0", CencScheme.cenc, mapOf("vide" to low, "soun" to sound), systems(low))
+        val item = server.item("ladder-0.m3u8", keys(low, sound))
+        assertEquals(decodeItem(Server().item("ladder-0.m3u8", null)), decodeItem(item.copy(openOptions = mapOf("seg_format_options" to "use_editlist=1"))))
+        val failure = assertFailsWith<PlaybackException> {
+            decodeItem(item.copy(openOptions = mapOf("seg_format_options" to "decryption_keys=${low.id}\\=${low.key}")))
+        }
+        assertTrue(failure.error is PlaybackError.ConfigurationInvalid, "failed with ${failure.error}")
+        assertTrue(low.key !in failure.toString() + failure.error, "the key was said")
+    }
+
+    @Test
+    fun mpegTsAndWebmStayRefusedWithKeys() = runBlocking {
+        val server = Server()
+        server.text("ts-0.m3u8", server.read("ts-0.m3u8").replaceFirst("#EXTINF", widevine(low) + "\n#EXTINF"))
+        server.files["film.webm"] = File(formatMatrixMediaDir()!!, "dash/ondemand-video.webm").readBytes().copyOf(4096)
+        server.text("webm.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:2\n${widevine(low)}\n#EXT-X-MAP:URI=\"film.webm\"\n#EXTINF:2,\n0.webm\n#EXT-X-ENDLIST\n")
+        for (name in listOf("ts-0.m3u8", "webm.m3u8")) {
+            val failure = assertFailsWith<PlaybackException>(name) { openSource(server.item(name, keys(low))) }
+            assertEquals(PlaybackError.DrmUnsupported("$BASE$name", "Widevine"), failure.error)
+        }
+    }
+
+    @Test
+    fun aSeekInAProtectedStreamLandsOnTheSamePicture() = runBlocking {
+        suspend fun after(item: MediaItem): List<String> {
+            var sought = false
+            return decodeItem(item) { source, at ->
+                if (!sought && at >= 1_000_000) {
+                    sought = true
+                    source.seekToKeyframe(io.github.yuroyami.kiteplayer.Pts(8_000_000))
+                }
+            }.pictures.filter { it.substringBefore(' ').toLong() >= 8_000_000 }
+        }
+        val clear = after(Server().item("ladder.m3u8", null, lowest))
+        assertTrue(clear.isNotEmpty())
+        val server = Server()
+        server.protect("ladder-0", CencScheme.cbcs, mapOf("vide" to low, "soun" to sound), systems(low))
+        assertEquals(clear, after(server.item("ladder.m3u8", keys(low, sound), lowest)))
+    }
+
+    /** The keys of a stream reach FFmpeg in an option string, and none of it may be said anywhere. */
+    @Test
+    fun noKeyOfAStreamIsSaid() = runBlocking {
+        val said = Collections.synchronizedList(mutableListOf<String>())
+        KiteLog.install { tag, message -> said += "$tag $message" }
+        FFmpeg.setLogSink(FFmpegLogLevel.Trace) { _, component, message -> said += "$component $message" }
+        val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput())))
+        try {
+            val server = Server()
+            server.protect("ladder-0", CencScheme.cenc, mapOf("vide" to low, "soun" to sound), systems(low))
+            server.protect("ladder-1", CencScheme.cenc, mapOf("vide" to high, "soun" to otherSound), systems(high))
+            server.text("ladder.m3u8", server.read("ladder.m3u8").replaceAfter("ladder-1.m3u8\n", ""))
+            val film = server.item("ladder.m3u8", keys(low, high, sound, otherSound), lowest)
+            withTimeout(30.seconds) { player.open(film) }
+            said += player.supportBundle()
+            said += player.state.value.toString()
+            player.play()
+            withTimeout(30.seconds) { while (player.state.value.status != PlaybackStatus.Ended) delay(20) }
+            val refused = assertFailsWith<PlaybackException> { withTimeout(30.seconds) { player.open(film.copy(drm = keys(low, high))) } }
+            said += "$refused ${refused.error}"
+            said += player.state.value.toString()
+            said += player.supportBundle()
+            said += player.warningHistory().toString()
+            said += player.diagnosticsDump()
+        } finally {
+            FFmpeg.setLogSink(sink = null)
+            KiteLog.install(null)
+            player.closeAndAwait()
+        }
+        assertTrue(said.size > 100, "only ${said.size} lines were heard, so the test proves nothing")
+        assertTrue(said.any { sound.id in it }, "the missing key was named nowhere")
+        for (key in listOf(low, high, sound, otherSound)) {
+            assertNotEquals("", key.key)
+            assertEquals(emptyList(), said.filter { it.contains(key.key, ignoreCase = true) }, "a key was said")
+        }
+    }
+
+    private companion object {
+        const val BASE = "https://cdn.test/hls/"
+        const val SEGMENTS = 6
+    }
+}

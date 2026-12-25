@@ -418,6 +418,45 @@ class SubtitleTypesettingTest {
         harness.close()
     }
 
+    /** The first typesetter of a process loads a native library, which belongs off the actor (#1870). */
+    @Test
+    fun theTypesetterIsMadeOnTheRasterLane() = runTest {
+        val raster = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler, "raster")
+        val lane = object : kotlinx.coroutines.CoroutineDispatcher() {
+            val running = kotlinx.atomicfu.atomic(false)
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: kotlinx.coroutines.Runnable) {
+                raster.dispatch(context, kotlinx.coroutines.Runnable {
+                    running.value = true
+                    try {
+                        block.run()
+                    } finally {
+                        running.value = false
+                    }
+                })
+            }
+        }
+        val madeOnTheLane = mutableListOf<Boolean>()
+        SubtitleTypesetters.register(FakeProvider { madeOnTheLane += lane.running.value; FakeTypesetter() })
+        val harness = CoreHarness(this, script = assScript(), config = config(), rasterDispatcher = lane)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1500.milliseconds)
+        assertEquals(listOf(true), madeOnTheLane)
+        assertTrue(harness.renderer!!.overlays.filterNotNull().any { it.images.isNotEmpty() })
+        harness.close()
+    }
+
+    /** A paused player makes no pass of its own, so the failure has to ask for one. */
+    @Test
+    fun aProviderThatCannotStartIsReportedToAPausedPlayer() = runTest {
+        SubtitleTypesetters.register(FakeProvider { null })
+        val harness = CoreHarness(this, script = assScript(), config = config())
+        harness.openWithRenderer()
+        harness.run(300.milliseconds)
+        assertNull(harness.core.snapshots.value.subtitleTypesetter)
+        harness.close()
+    }
+
     @Test
     fun aProviderThatCannotStartWarnsOnceAndTheKotlinTierDraws() = runTest {
         val provider = FakeProvider { null }

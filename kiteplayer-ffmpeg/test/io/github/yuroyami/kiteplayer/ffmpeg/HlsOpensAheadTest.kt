@@ -114,17 +114,42 @@ class HlsOpensAheadTest {
         ahead.close()
     }
 
+    /**
+     * A map and a segment of one file are asked for one after the other, because a segment store answers
+     * the second from what the first one brought. Neighbouring ranges are one request where FFmpeg joins them.
+     */
     @Test
-    fun neighbouringRangesOfOneFileAreOneRequestWhereFfmpegJoinsThem() = runTest {
-        val ranges = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MAP:URI=\"f.mp4\",BYTERANGE=\"100@0\"\n" +
+    fun theMapAndTheSegmentOfOneFileGoOneAfterTheOther() = runTest {
+        val ranges = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MAP:URI=\"f.mp4\",BYTERANGE=\"6@10\"\n" +
             "#EXTINF:4,\n#EXT-X-BYTERANGE:50@100\nf.mp4\n#EXTINF:4,\n#EXT-X-BYTERANGE:60@150\nf.mp4\n" +
             "#EXTINF:4,\n#EXT-X-BYTERANGE:60@900\nf.mp4\n#EXT-X-ENDLIST\n"
-        for ((joins, wanted) in listOf(true to "https://a.test/f.mp4 100+110", false to "https://a.test/f.mp4 100+50")) {
-            val server = Server()
+        for ((joins, wanted) in listOf(true to 110L, false to 50L)) {
+            val file = Reader("0123456789header and more")
+            val gate = CompletableDeferred<Unit>()
+            var mapWasClosed = false
+            lateinit var server: Server
+            server = Server {
+                if (server.asked.size == 1) {
+                    gate.await()
+                    file.also { it.seek(10) }
+                } else {
+                    mapWasClosed = file.closes.value == 1
+                    Reader()
+                }
+            }
             val ahead = ahead(server, joins)
             ahead.read(ranges, "https://a.test/list.m3u8")
-            eventually("both are asked for") { server.asked.size == 2 }
-            assertEquals(setOf("https://a.test/f.mp4 0+100", wanted), server.asked.toSet())
+            aMoment()
+            assertEquals(listOf("https://a.test/f.mp4 10+6"), server.asked, "the segment waits for the map")
+            gate.complete(Unit)
+            eventually("the segment follows") { server.asked.size == 2 }
+            assertEquals("https://a.test/f.mp4 100+$wanted", server.asked.last())
+            assertTrue(mapWasClosed, "the map was read to its end first")
+            val map = ahead.open("https://a.test/f.mp4", 10, 6)!!
+            map.seek(10)
+            assertEquals("header", readWhole(map))
+            ahead.open("https://a.test/f.mp4", 100, wanted)
+            assertEquals(2, server.asked.size)
             ahead.close()
         }
     }

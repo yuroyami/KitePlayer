@@ -120,7 +120,7 @@ public class KiteFFmpegMediaBackend(
         // say the bytes could not be reached. See FFmpegRuntimeCheck.kt. Media FFmpeg cannot read
         // becomes NotMedia there too, with FFmpeg's reason.
         val source = typingOpenFailures(media) {
-            stallingOpen(media, readTimeout) { openItem(media, readTimeout, readerOpener, itemKeys).toSource() }
+            stallingOpen(media, readTimeout) { openItem(media, readTimeout, readerOpener, itemKeys, typesLostSegments = true).toSource() }
         }
         source.onWarning = onWarning
         source.attachItemFilters(media, readTimeout)

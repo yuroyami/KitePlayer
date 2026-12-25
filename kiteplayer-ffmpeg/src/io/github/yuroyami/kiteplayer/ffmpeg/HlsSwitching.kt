@@ -139,9 +139,9 @@ internal fun hlsAudioRenditions(
  * A playlist may name another `EXT-X-MAP` after a discontinuity, as an inserted advertisement or an
  * encoder restart writes it (#621). FFmpeg's MP4 reader keeps the first `moov` it reads and skips
  * every later one, so each segment after such a map is written for the first map, as a variant
- * change writes it. Such a part usually starts its own times again, and FFmpeg's HLS reader does
- * nothing at a discontinuity. So once a playlist has a second map, each part after the first one
- * served moves its times to where the part before it ends.
+ * change writes it. Such a part usually starts its own times again. So once a playlist has a second
+ * map, each part after the first one served moves its times to where the part before it ends.
+ * FFmpeg places a part by the playlist too, but leaves one alone whose times run on.
  *
  * A live playlist is read again at every reload. A reload that gains what the switch does not
  * serve, such as a map in another codec, is served up to that map, and the stream holds its

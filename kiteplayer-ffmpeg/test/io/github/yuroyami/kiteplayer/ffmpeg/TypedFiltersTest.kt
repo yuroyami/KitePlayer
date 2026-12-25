@@ -6,8 +6,6 @@ import io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi
 import io.github.yuroyami.kiteplayer.MediaItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 
 /** The typed routes onto `MediaItem.videoFilter` and `audioFilter`: the DSL compiles, the item carries the string. */
 @OptIn(KitePlayerLowLevelApi::class)
@@ -50,12 +48,8 @@ class TypedFiltersTest {
     }
 
     @Test
-    fun aChainOfTheOtherKindIsRefusedByName() {
+    fun aRawStepGoesIntoEitherChain() {
         val item = MediaItem("clip.mp4")
-        val sound = assertFailsWith<IllegalArgumentException> { item.withVideoFilter(audioFilters { volume(0.5) }) }
-        assertTrue("withAudioFilter" in sound.message.orEmpty(), "${sound.message}")
-        val picture = assertFailsWith<IllegalArgumentException> { item.withAudioFilter(videoFilters { scale(1280, 720) }) }
-        assertTrue("withVideoFilter" in picture.message.orEmpty(), "${picture.message}")
         assertEquals("hflip", item.withVideoFilter(videoFilters { raw("hflip") }).videoFilter)
         assertEquals("anull", item.withAudioFilter(audioFilters { raw("anull") }).audioFilter)
     }

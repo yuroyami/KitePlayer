@@ -102,13 +102,15 @@ internal fun interface ReaderOpener {
  *
  * [readTimeout] is how long one network read of the URL fallback waits for bytes, unless the
  * item's `openOptions` set it. Null sets no timeout, so FFmpeg's own default applies.
- * [itemKeys] are the keys that open a protected stream.
+ * [itemKeys] are the keys that open a protected stream. With [typesLostSegments], an HLS or DASH stream
+ * whose segments could not be reached fails as `SourceUnavailable`, in place of FFmpeg's "invalid data".
  */
 internal suspend fun openItem(
     item: MediaItem,
     readTimeout: Duration? = URL_FALLBACK_READ_TIMEOUT,
     readerOpener: ReaderOpener? = null,
     itemKeys: ItemKeys? = itemKeysOf(item.drm),
+    typesLostSegments: Boolean = false,
 ): OpenedItem {
     // Before anything native: a refused item never loads the codec library (#637).
     val options = preOpenOptions(item)
@@ -216,6 +218,9 @@ internal suspend fun openItem(
             } catch (failure: Throwable) {
                 // A protected playlist the open met says so, in place of what FFmpeg made of it (#624).
                 if (failure !is CancellationException) hls?.ledger?.refusal?.let { throw it }
+                if (typesLostSegments && failure is FFmpegException && failure.error is FFmpegError.InvalidData && failure.asMissingKey(item) == null) {
+                    hls?.ledger?.failureAtOpen(item.uri, failure)?.let { throw it }
+                }
                 throw failure
             }
             hls?.ledger?.refusal?.let { refusal ->

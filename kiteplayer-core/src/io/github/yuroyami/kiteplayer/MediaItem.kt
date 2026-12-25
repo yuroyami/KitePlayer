@@ -154,9 +154,9 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * `loudnorm`. Every decoded audio buffer runs through it before the engine's own stages, so
      * it works on untagged files, keeps pitch and speed apart, and can change the level or the
      * key. Keep the chain's timing consistent with the audio it takes in; the buffers it gives
-     * back carry the timestamps FFmpeg puts on them. The web build has no filter graphs, so there
-     * an item with one fails to open with [PlaybackError.ConfigurationInvalid] rather than playing
-     * without it.
+     * back carry the timestamps FFmpeg puts on them. The async codec modules of the web
+     * run no filters, so an item with one that they read fails to open with
+     * [PlaybackError.ConfigurationInvalid] rather than playing without it.
      *
      * `kiteplayer-ffmpeg` has `MediaItem.withAudioFilter`, which takes a typed chain and needs no
      * opt-in.

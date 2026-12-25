@@ -114,6 +114,8 @@ as [Interstitials](interstitials.md) describes (#1010).
   advertisement does. Each part plays in place, and its pictures follow the part before it with no
   gap, even when the part counts its own time from zero. Its segments are written for the first
   map.
+- In MPEG-TS each part after a discontinuity plays in place too, whatever its own clock says. The
+  position goes on over it, and a seek lands in the part that holds the target (#1143).
 - A part whose map cannot be written for the first one, such as a part in another codec, starts a
   new stream run. A stream run plays in an open of its own, as the stream
   runs of a DASH manifest do (see "DASH" below). The key of a stream run is `d` and the

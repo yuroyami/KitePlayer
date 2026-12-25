@@ -51,10 +51,13 @@ internal class FFmpegImageWriter(private val format: SnapshotFormat, private val
         // The picture is ours until the graph takes it, so a geometry or a build that throws in
         // between closes it: a 4K 10-bit picture is 25 MB (#717).
         val current = try {
-            val filter = shownGeometry(
+            val shape = shownGeometry(
                 info.width, info.height, info.sampleAspectRatio.num, info.sampleAspectRatio.den,
                 shown.crop, shown.rotationDegrees, shown.mirrored, shown.maxWidth,
             ).filter
+            // A PNG would keep the alpha plane of a transparent WebM, which no renderer shows.
+            val opaque = info.pixelFormat.name.takeIf { it.startsWith("yuva") }?.let(::convertedLayoutFor)?.let { "format=$it" }
+            val filter = listOfNotNull(opaque, shape).joinToString(",").ifEmpty { null }
             if (filter == null) null else graphFor(picture, filter)
         } catch (failure: Throwable) {
             picture.close()

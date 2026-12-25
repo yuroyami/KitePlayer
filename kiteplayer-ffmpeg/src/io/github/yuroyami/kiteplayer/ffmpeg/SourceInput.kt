@@ -46,6 +46,9 @@ internal interface SourceInput {
     val readState: ReadState
     val recoversFromCancel: Boolean
 
+    /** How many damaged stretches of the container the reads passed. */
+    val corruptDataSkipped: Long
+
     /** The blocking source, which a recording reads. Null when the input has none. */
     val blocking: MediaSource?
 
@@ -92,6 +95,12 @@ internal interface SourcePacket {
     val newStreams: List<StreamInfo>?
     val newPrograms: List<Program>?
 
+    /** Whether FFmpeg says that part of this packet is missing. */
+    val isDamaged: Boolean
+
+    /** Whether [isDamaged] tells only that one segment ended and another began, which is no damage. */
+    var isAtJoint: Boolean
+
     /** The packet's payload. */
     suspend fun payload(): ByteArray
 
@@ -128,6 +137,7 @@ internal class BlockingInput(override val blocking: MediaSource) : SourceInput {
     override val streamDivergences: List<StreamDivergence> get() = blocking.streamDivergences
     override val readState: ReadState get() = blocking.readState
     override val recoversFromCancel: Boolean get() = blocking.recoversFromCancel
+    override val corruptDataSkipped: Long get() = blocking.corruptDataSkipped
 
     override fun interrupt() = blocking.interrupt()
     override fun cancelRead() = blocking.cancelRead()
@@ -161,9 +171,11 @@ internal class BlockingPacket(val native: Packet) : SourcePacket {
     override val newStreamTags: Map<String, String>? get() = native.newStreamTags
     override val newStreams: List<StreamInfo>? get() = native.newStreams
     override val newPrograms: List<Program>? get() = native.newPrograms
+    override val isDamaged: Boolean get() = native.isDamaged
+    override var isAtJoint: Boolean = false
 
     override suspend fun payload(): ByteArray = native.copyBytes()
-    override suspend fun duplicate(): SourcePacket = BlockingPacket(native.copy())
+    override suspend fun duplicate(): SourcePacket = BlockingPacket(native.copy()).also { it.isAtJoint = isAtJoint }
 
     override fun toPlayer(
         mapper: TimestampMapper,
@@ -172,7 +184,8 @@ internal class BlockingPacket(val native: Packet) : SourcePacket {
         newPrograms: List<MediaProgram>?,
         newContainerTags: Map<String, String>?,
         newTimedEvents: List<TimedEvent>?,
-    ): PlayerPacket = KiteFFmpegPacket(native, mapper, newStreams, newPrograms, index, newContainerTags, newTimedEvents)
+    ): PlayerPacket =
+        KiteFFmpegPacket(native, mapper, newStreams, newPrograms, index, newContainerTags, newTimedEvents, isAtJoint)
 
     override fun close() = native.close()
 }

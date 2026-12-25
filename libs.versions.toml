@@ -1,7 +1,7 @@
 [versions] #######################################################################################
 # The Kotlin and Compose versions are module settings (`settings.kotlin.version` and
 # `settings.compose.version` in kiteplayer.module-template.yaml), not catalog entries.
-kiteffmpeg = "0.8.0"
+kiteffmpeg = "0.9.0"
 ktor = "3.6.2"
 # 3D maths for the audio visualiser's perspective camera. A sibling Kite library.
 # Pixel buffers and their hand-off to platform images: frames, subtitle overlays and visualiser textures.

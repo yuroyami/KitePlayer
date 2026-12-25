@@ -141,6 +141,14 @@
 # budget of 1,101,004. The async codec modules come from KiteFFmpeg and are not counted here. With
 # KiteFFmpeg 0.8.0 the codec module measured 1,977,030 bytes.
 #
+# The codec budget is now 2.09 MiB. KiteFFmpeg 0.9.0 brings FFmpeg 9.1, filters and AES-128 HLS by
+# plain address to the web, and grew the module from 1,977,030 bytes to 2,184,904, 207,874 more and
+# 203,096 over the budget of 1,981,808. It leaves 17,105 bytes to the ceiling below.
+#
+# The worker budget is now 1.24 MiB. The worker measured 1,286,032 bytes with KiteFFmpeg 0.8.0, already
+# 132,598 over the budget of 1,153,434 from the features that landed since the last raise, and
+# 1,299,576 with 0.9.0, 13,544 more. It leaves 10,486 bytes to its ceiling.
+#
 # The budgets record growth, and nothing in them says stop, so each module also has a ceiling
 # (#1236). A budget above its ceiling fails. Raising a ceiling is a decision of its own, with its
 # own issue and its own commit: it answers what a web page may cost, not what a feature happened to
@@ -158,10 +166,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# 1.89 MiB.
-BUDGET_BYTES=1981808
-# 1.10 MiB.
-WORKER_BUDGET_BYTES=1153434
+# 2.09 MiB.
+BUDGET_BYTES=2191523
+# 1.24 MiB.
+WORKER_BUDGET_BYTES=1300234
 # 2.10 MiB and 1.25 MiB, a little over a tenth above the budgets of the day they were set.
 CEILING_BYTES=2202009
 WORKER_CEILING_BYTES=1310720

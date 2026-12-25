@@ -61,7 +61,7 @@ public object SoftwareConverter {
             width = frame.size.width,
             height = frame.size.height,
             pixelFormat = info.pixelFormat.toPlayerFormat(),
-            colorSpace = info.color.toPlayerColorSpace(info.pixelFormat),
+            colorSpace = info.color.withKnownNames(info.width, info.height).toPlayerColorSpace(info.pixelFormat),
             into = into,
             hdrPeakNits = frame.toneMapPeakNits,
         )

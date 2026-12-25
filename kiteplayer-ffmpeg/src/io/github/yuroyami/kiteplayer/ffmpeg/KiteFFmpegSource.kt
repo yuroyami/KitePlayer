@@ -108,9 +108,9 @@ internal suspend fun OpenedItem.toSource(): KiteFFmpegSource {
 }
 
 /**
- * Applies [media]'s filter chains to this source. An audio chain on a build without filter graphs,
- * which is the web build, closes the source and refuses the open, typed, rather than playing the
- * item without the effect it asked for. [readTimeout] is the one the source was opened with.
+ * Applies [media]'s filter chains to this source. An audio chain where no filter graph runs, as in
+ * the async codec modules of the web, closes the source and refuses the open, typed, rather than
+ * playing the item without the effect it asked for. [readTimeout] is the one the source was opened with.
  */
 internal fun KiteFFmpegSource.attachItemFilters(media: MediaItem, readTimeout: kotlin.time.Duration? = URL_FALLBACK_READ_TIMEOUT) {
     itemUri = media.uri
@@ -119,11 +119,11 @@ internal fun KiteFFmpegSource.attachItemFilters(media: MediaItem, readTimeout: k
     this.readTimeout = fallbackReadTimeout(media.uri, media.openOptions, readTimeout)
     videoFilterDescription = media.videoFilter
     val audioChain = media.audioFilter ?: return
-    if (!io.github.yuroyami.kiteffmpeg.FFmpeg.hasFilter("abuffer")) {
+    if (!runsFilterGraphs || !io.github.yuroyami.kiteffmpeg.FFmpeg.hasFilter("abuffer")) {
         close()
         throw io.github.yuroyami.kiteplayer.PlaybackException(
             io.github.yuroyami.kiteplayer.PlaybackError.ConfigurationInvalid(
-                "MediaItem.audioFilter needs FFmpeg filter graphs, and this build has none",
+                "MediaItem.audioFilter needs FFmpeg filter graphs, and this item is read without them",
             ),
         )
     }
@@ -549,7 +549,8 @@ public class KiteFFmpegSource internal constructor(
      * MPEG-TS and friends declare that their timestamps may jump. The engine uses this to pick a
      * 10 second rather than a 3600 second ceiling on a frame's duration, and to decide how large a
      * jump is a discontinuity rather than drift. HLS joins segments that may each start a new
-     * timeline, and FFmpeg passes those jumps on.
+     * timeline. FFmpeg moves a part after `EXT-X-DISCONTINUITY` to its place, and passes on a jump
+     * that has no such tag.
      */
     override val timestampsMayJump: Boolean =
         source.formatName.let { it.contains("mpegts") || it.contains("rtsp") || it.contains("rtp") || it == "hls" }
@@ -766,7 +767,7 @@ public class KiteFFmpegSource internal constructor(
         // Only a packet read waits at the end of a file still being written (#430).
         growing?.waitAtEnd = true
         val read = try {
-            readPastDamage(reader)
+            readNext(reader)
         } catch (failure: FFmpegException) {
             // A protocol's own read timeout fired, so the sender went quiet. That is a stall, the
             // same error a MediaIo reader's stall timeout gives, not a generic demuxer failure (#863).
@@ -784,7 +785,6 @@ public class KiteFFmpegSource internal constructor(
         }
         if (read != null) {
             lastPacketAt = TimeSource.Monotonic.markNow()
-            (read.dtsMicros ?: read.ptsMicros)?.let { lastReadUs = it }
         }
         val packet = read ?: run {
             // FFmpeg skips what it cannot read, so a stream whose server stopped answering ends here too.
@@ -835,28 +835,25 @@ public class KiteFFmpegSource internal constructor(
         )
     }
 
-    /** Where the reads are, in microseconds of the source's timeline. */
-    private var lastReadUs = 0L
+    /** Where the reads are, on the engine's timeline. */
+    private var lastRead = kotlin.time.Duration.ZERO
     private var damageTold = false
 
-    /**
-     * The next packet, past any damage (#1137). FFmpeg answers a hole in a file with invalid data and
-     * reads on at the next call, so one such answer is no reason to stop. As many in a row as mpv
-     * takes, with no packet between them, are.
-     */
-    private suspend fun readPastDamage(reader: SourceReader): SourcePacket? {
-        var refusals = 0
-        while (true) {
-            try {
-                return readUnlocked(reader)
-            } catch (failure: FFmpegException) {
-                if (failure.error !is FFmpegError.InvalidData || ++refusals == MAX_DAMAGED_READS) throw failure
-                if (!damageTold) {
-                    damageTold = true
-                    onWarning(PlaybackWarning.SourceDamaged(lastReadUs.microseconds))
-                }
-            }
+    /** The joints of an HLS stream, whose packets FFmpeg marks as damaged. No other source has them. */
+    private val joints = if (source.formatName == "hls") SegmentJoints { hls?.segments } else null
+
+    /** The next packet. FFmpeg reads on past a damaged stretch of a file, and this tells the first one (#1137). */
+    private suspend fun readNext(reader: SourceReader): SourcePacket? {
+        val skipped = source.corruptDataSkipped
+        val packet = readUnlocked(reader)
+        if (!damageTold && source.corruptDataSkipped > skipped) {
+            damageTold = true
+            onWarning(PlaybackWarning.SourceDamaged(lastRead))
         }
+        if (packet == null) return null
+        joints?.let { packet.isAtJoint = it.excuses(packet.streamIndex, packet.isDamaged) }
+        mapper.mapTimestamp(packet.dtsMicros ?: packet.ptsMicros, packet.streamIndex)?.let { lastRead = it.micros.microseconds }
+        return packet
     }
 
     /**
@@ -1025,9 +1022,9 @@ public class KiteFFmpegSource internal constructor(
             reader.seek(micros, SeekDirection.Forward)
         } catch (failure: FFmpegException) {
             // FFmpeg refuses a forward seek with nothing after the target, and how depends on the
-            // demuxer: the MP4 reader answers a bare -1, which reads as EPERM. Any refusal means
-            // "take the one before", and the backward seek that follows reports a real failure
-            // itself. An interrupt is the engine abandoning the seek, so it is never swallowed.
+            // demuxer. Any refusal means "take the one before", and the backward seek that follows
+            // reports a real failure itself. An interrupt is the engine abandoning the seek, so it is
+            // never swallowed.
             when (failure.error) {
                 is FFmpegError.Interrupted, is FFmpegError.OutOfMemory, is FFmpegError.Internal -> throw failure
                 else -> return null
@@ -1044,7 +1041,7 @@ public class KiteFFmpegSource internal constructor(
     private suspend fun firstKeyframe(reader: SourceReader, stream: Int, notBefore: Long): Long? {
         var bytes = 0L
         while (bytes < KEYFRAME_SEARCH_BYTES) {
-            val packet = readUnlocked(reader) ?: return null
+            val packet = readNext(reader) ?: return null
             try {
                 // The change still reaches the engine, on the next packet it reads.
                 absorbLayout(packet)
@@ -1091,6 +1088,9 @@ public class KiteFFmpegSource internal constructor(
 
     /** The media item's compiled video filter chain, or null for none. */
     internal var videoFilterDescription: String? = null
+
+    /** The async runtime of the web decodes with no filter graph. */
+    internal val runsFilterGraphs: Boolean get() = source.blocking != null
 
     /** The media item's audio filter chain, or null for none. */
     internal var audioFilterDescription: String? = null
@@ -1310,9 +1310,6 @@ internal class ResumeShift(
  */
 private const val KEYFRAME_SEARCH_BYTES: Long = 32L * 1024 * 1024
 
-/** How many reads in a row may answer invalid data before the file counts as broken, as in mpv. */
-private const val MAX_DAMAGED_READS: Int = 10
-
 /**
  * The last resort step between two synthesised video timestamps: 40 milliseconds, or 25 frames a
  * second. It is the same guess the engine's own frame duration estimator falls back to, and it only
@@ -1421,11 +1418,11 @@ private val SourceInput.isPictureFile: Boolean
         formatName == "image2" && (durationMicros ?: 0L) <= ONE_PICTURE_MICROS
 
 /**
- * Whether FFmpeg says that this file cannot seek there, with nothing broken (#1796). KiteFFmpeg 0.8.0
- * passes on what the format's reader answers, which is a bare -1 or an invalid argument.
+ * Whether FFmpeg says that this file cannot seek there, with nothing broken (#1796). Some of its
+ * readers answer an invalid argument in place of a refusal.
  */
 private val FFmpegException.refusesTheSeek: Boolean
-    get() = error is FFmpegError.PermissionDenied && error.code == -1 || error is FFmpegError.InvalidArgument
+    get() = error is FFmpegError.SeekRefused || error is FFmpegError.InvalidArgument
 
 /** FFmpeg's readers of a video stream with no container, by the names of its `FF_DEF_RAWVIDEO_DEMUXER` list. */
 private val RAW_VIDEO_FORMATS = setOf(
@@ -1492,7 +1489,7 @@ internal fun StreamInfo.toPlayerStream(
         // The rest of the same matrix: a mirror that the renderer applies before the turn.
         mirrored = mirrored,
         frameRate = video?.frameRate?.let { if (it.den == 0) null else it.num.toDouble() / it.den },
-        colorSpace = video?.let { it.color.toPlayerColorSpace(it.pixelFormat) },
+        colorSpace = video?.let { it.color.withKnownNames(it.width, it.height).toPlayerColorSpace(it.pixelFormat) },
         // A stream with exactly one frame of cover art must never carry the timeline or drive
         // synchronisation. Treating it as normal video makes the player hang at the end of every
         // audio file that has album art.
@@ -1587,6 +1584,7 @@ private fun SphericalMapping.toProjection(): VideoProjection? {
         SphericalProjection.Rectilinear -> return null
         SphericalProjection.Fisheye -> ProjectionKind.Other("fisheye")
         SphericalProjection.ParametricImmersive -> ProjectionKind.Other("parametric immersive")
+        is SphericalProjection.Other -> ProjectionKind.Other("unknown")
     }
     return VideoProjection(kind, yaw = yaw, pitch = pitch, roll = roll)
 }
@@ -1641,6 +1639,8 @@ internal class KiteFFmpegPacket(
     private val index: Int? = null,
     override val newContainerTags: Map<String, String>? = null,
     override val newTimedEvents: List<io.github.yuroyami.kiteplayer.TimedEvent>? = null,
+    /** See [SourcePacket.isAtJoint]. */
+    val isAtJoint: Boolean = false,
 ) : PlayerPacket, SideDataPacket {
     override val streamIndex: Int get() = index ?: native.streamIndex
     override val pts: Pts? get() = mapper.mapTimestamp(native.ptsMicros, native.streamIndex)
@@ -1764,8 +1764,8 @@ public class KiteFFmpegVideoDecoderFactory internal constructor(
 
     /**
      * The media item's filter chain, with a deinterlacer in front when [policy] and the stream's
-     * field order ask for one. A build without the deinterlacer, which is the web build, warns and
-     * plays the stream as it is rather than failing at the first frame.
+     * field order ask for one. A build without the deinterlacer warns and plays the stream as it is
+     * rather than failing at the first frame.
      */
     private fun videoFilterChain(stream: PlayerStreamInfo, policy: DeinterlacePolicy): String? {
         val itemFilter = source.videoFilterDescription
@@ -1857,8 +1857,12 @@ private class KiteFFmpegVideoDecoder(
     private val filteredPending = ArrayDeque<DecodedPicture>()
     private var filterFlushed = false
 
-    override suspend fun send(packet: PlayerPacket?): Boolean =
-        decoder.send((packet as KiteFFmpegPacket?)?.native)
+    override suspend fun send(packet: PlayerPacket?): Boolean {
+        val own = packet as KiteFFmpegPacket?
+        val taken = decoder.send(own?.native)
+        damage.update(decoder.corruptDataSkipped, atJoint = taken && own?.isAtJoint == true)
+        return taken
+    }
 
     /**
      * FFmpeg's `skip_frame` at its non-reference level, raised and lowered between packets (#468).
@@ -1883,7 +1887,9 @@ private class KiteFFmpegVideoDecoder(
         // A graph can also exist with no chain, to convert a layout the engine does not model (#740).
         get() = decoder.isDrained && filteredPending.isEmpty() && (filterGraph == null || filterFlushed)
 
-    override val damagedInputs: Long get() = decoder.corruptDataSkipped
+    private val damage = DecoderDamage()
+
+    override val damagedInputs: Long get() = damage.count
 
     override suspend fun receive(): VideoFrame? {
         val decoded = nextDecodedFrame() ?: return null
@@ -1915,6 +1921,8 @@ private class KiteFFmpegVideoDecoder(
         return wrapped
     }
 
+    private fun receiveDecoded(): KiteFrame? = decoder.receive().also { damage.update(decoder.corruptDataSkipped) }
+
     /**
      * The decoder's next frame, run through the attached graph when one is attached.
      *
@@ -1934,7 +1942,7 @@ private class KiteFFmpegVideoDecoder(
      */
     private fun nextDecodedFrame(): DecodedPicture? {
         while (filteredPending.isEmpty()) {
-            val decoded = decoder.receive()
+            val decoded = receiveDecoded()
             if (decoded == null) {
                 if (decoder.isDrained && filterGraph != null && !filterFlushed) {
                     filterFlushed = true
@@ -1981,7 +1989,7 @@ private class KiteFFmpegVideoDecoder(
                     frameRate = frameRateRational(),
                     sampleAspectRatio = info.sampleAspectRatio,
                     // What the frames carry, so a YUV to YUV step keeps the matrix and the range (#740).
-                    inputColor = info.color,
+                    inputColor = info.color.withKnownNames(info.width, info.height),
                 )
             } catch (failure: Throwable) {
                 // Only feedInput takes the frame, so a graph that cannot be built leaves it here (#263).
@@ -2187,6 +2195,7 @@ private class KiteFFmpegVideoDecoder(
         // Flush first: nothing buffered survives it, so the new epoch cannot reach an old frame. The
         // wrapper only claims the epoch once the decoder is actually in it.
         decoder.flush()
+        damage.reset()
         // The graph's internal state is the old timeline's too; it rebuilds from the next frame.
         dropFilterState()
         generation = newGeneration
@@ -2304,8 +2313,12 @@ private class KiteFFmpegAudioDecoder(
     )
         private set
 
-    override suspend fun send(packet: PlayerPacket?): Boolean =
-        decoder.send((packet as KiteFFmpegPacket?)?.native)
+    override suspend fun send(packet: PlayerPacket?): Boolean {
+        val own = packet as KiteFFmpegPacket?
+        val taken = decoder.send(own?.native)
+        damage.update(decoder.corruptDataSkipped, atJoint = taken && own?.isAtJoint == true)
+        return taken
+    }
 
     /**
      * KiteFFmpeg's own flag, set when its `receive` saw the end of the stream and cleared by flush,
@@ -2315,7 +2328,9 @@ private class KiteFFmpegAudioDecoder(
         get() = decoder.isDrained &&
             (filterDescription == null || filterGraph == null || (filterFlushed && filteredPending.isEmpty()))
 
-    override val damagedInputs: Long get() = decoder.corruptDataSkipped
+    private val damage = DecoderDamage()
+
+    override val damagedInputs: Long get() = damage.count
 
     override suspend fun receive(): AudioBuffer? {
         val frame = nextFrame() ?: return null
@@ -2356,6 +2371,7 @@ private class KiteFFmpegAudioDecoder(
 
     override suspend fun flush(newGeneration: Generation) {
         decoder.flush()
+        damage.reset()
         dropFilterState()
         generation = newGeneration
         // The sample counter measured a run that the seek ended. Nothing about it survives, so the
@@ -2370,11 +2386,13 @@ private class KiteFFmpegAudioDecoder(
         decoder.close()
     }
 
+    private fun receiveDecoded(): KiteFrame? = decoder.receive().also { damage.update(decoder.corruptDataSkipped) }
+
     /** The next frame for the engine: the decoder's own, or the filter graph's when there is a chain. */
     private fun nextFrame(): KiteFrame? {
-        val description = filterDescription ?: return decoder.receive()
+        val description = filterDescription ?: return receiveDecoded()
         while (filteredPending.isEmpty()) {
-            val raw = decoder.receive()
+            val raw = receiveDecoded()
             if (raw == null) {
                 if (decoder.isDrained && filterGraph != null && !filterFlushed) {
                     filterFlushed = true
@@ -2503,7 +2521,7 @@ public class KiteFFmpegVideoFrame internal constructor(
             fullRange = true,
         )
     } else {
-        info.color.toPlayerColorSpace(info.pixelFormat)
+        info.color.withKnownNames(info.width, info.height).toPlayerColorSpace(info.pixelFormat)
     }
 
     override val hardwareSurface: HwSurfaceKind? =

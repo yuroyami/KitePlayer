@@ -1139,11 +1139,11 @@ public class PlaybackStats(
      */
     public val lostFrames: Long? = null,
     /**
-     * Damaged video packets the decoders skipped, so a film with holes in it does not read as a
+     * Damaged video packets the decoders skipped or repaired, so a film with holes in it does not read as a
      * slow device (#1335). Zero from a decoder that does not count them, such as a platform codec.
      */
     public val damagedVideoInputs: Long = 0,
-    /** Damaged sound packets the decoders skipped. As [damagedVideoInputs]. */
+    /** Damaged sound packets the decoders skipped or repaired. As [damagedVideoInputs]. */
     public val damagedAudioInputs: Long = 0,
     /**
      * How good the link is, for a stream whose reader counts its packets, such as SRT (#1372). Null

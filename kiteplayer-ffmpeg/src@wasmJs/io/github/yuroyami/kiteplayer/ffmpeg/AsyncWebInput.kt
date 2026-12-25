@@ -153,6 +153,7 @@ internal class AsyncInput(private val source: AsyncMediaSource, private val runt
     override val streamDivergences: List<StreamDivergence> get() = source.streamDivergences
     override val readState: ReadState get() = source.readState
     override val recoversFromCancel: Boolean get() = source.recoversFromCancel
+    override val corruptDataSkipped: Long get() = source.corruptDataSkipped
     override val blocking: MediaSource? get() = null
 
     override fun interrupt() = source.interrupt()
@@ -268,12 +269,15 @@ internal class AsyncSourcePacket private constructor(
     override val newStreamTags: Map<String, String>? = native.newStreamTags
     override val newStreams: List<StreamInfo>? = native.newStreams
     override val newPrograms: List<Program>? = native.newPrograms
+    override val isDamaged: Boolean = native.isDamaged
+    override var isAtJoint: Boolean = false
 
     override suspend fun payload(): ByteArray = bytes.copyOf()
 
     fun bytesCopy(): ByteArray = bytes.copyOf()
 
-    override suspend fun duplicate(): SourcePacket = AsyncSourcePacket(native.copy(), bytes, sideData, scope)
+    override suspend fun duplicate(): SourcePacket =
+        AsyncSourcePacket(native.copy(), bytes, sideData, scope).also { it.isAtJoint = isAtJoint }
 
     fun sideData(type: PacketSideDataType): ByteArray? = sideData[type]
 

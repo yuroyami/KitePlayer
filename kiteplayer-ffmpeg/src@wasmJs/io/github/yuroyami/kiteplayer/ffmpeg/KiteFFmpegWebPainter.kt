@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.FrameInfo
 import io.github.yuroyami.kiteffmpeg.WebRgbaConverter
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import kotlin.js.JsAny
@@ -29,6 +30,7 @@ public class KiteFFmpegWebPainter : AutoCloseable {
         val painted = when (frame) {
             is AsyncWebVideoFrame -> frame.paintInto(destination)
             is KiteFFmpegVideoFrame -> (converter ?: WebRgbaConverter().also { converter = it }).copyInto(frame.frame, destination)
+                .also { if (it) dropAlpha(frame.frame.info, destination) }
             else -> false
         }
         // The module's converter changes the primaries of HDR alone (#1404).
@@ -45,6 +47,17 @@ public class KiteFFmpegWebPainter : AutoCloseable {
         converter = null
     }
 }
+
+/**
+ * Makes the RGBA of a picture with an alpha plane opaque, as every other target draws it. A
+ * transparent WebM would show the page through the picture otherwise.
+ */
+internal fun dropAlpha(info: FrameInfo, rgba: JsAny) {
+    if (info.pixelFormat.name.startsWith("yuva")) fillAlpha(rgba, info.width * info.height * 4)
+}
+
+@JsFun("(rgba, length) => { for (let at = 3; at < length; at += 4) rgba[at] = 255; }")
+private external fun fillAlpha(rgba: JsAny, length: Int)
 
 /** The two curves of [StandardGamut]: a byte to light, and the square root of light to a byte. */
 @JsFun(

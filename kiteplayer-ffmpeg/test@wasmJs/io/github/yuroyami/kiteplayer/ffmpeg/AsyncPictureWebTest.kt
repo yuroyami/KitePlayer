@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.js.JsAny
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
@@ -49,6 +50,24 @@ class AsyncPictureWebTest {
                 val difference = meanDifference(async, blocking)
                 println("async picture: $length bytes, mean difference from the blocking one $difference")
                 assertTrue(difference < 1.0, "the async picture differs from the blocking one by $difference on average")
+            } finally {
+                runtime.close()
+            }
+        }
+    }
+
+    /** The alpha layer of a clip does not make its picture transparent. */
+    @Test
+    fun aClipWithAlphaIsDrawnWhole() = runTest(timeout = 3.minutes) {
+        val module = karmaMatrixConfig()?.split("\n")?.first() ?: return@runTest println("skipped: runs only in the browser half")
+        withContext(Dispatchers.Default) {
+            KiteFFmpegWeb.load(module)
+            val folder = module.substringBeforeLast('/')
+            val runtime = KiteFFmpegWeb.loadAsyncRuntime(WebAsyncCodecArtifacts("$folder/kite-jspi.mjs", "$folder/kite-asyncify.mjs"))
+            try {
+                for (backend in listOf(KiteFFmpegAsyncMediaBackend(runtime), KiteFFmpegMediaBackend())) {
+                    assertEquals(255, leastAlpha(firstPicture(backend, transparentClip())), "the least alpha from $backend")
+                }
             } finally {
                 runtime.close()
             }
@@ -156,3 +175,6 @@ private fun distinctValues(array: JsAny): Int = js("new Set(array).size")
 
 private fun meanDifference(a: JsAny, b: JsAny): Double =
     js("{ let sum = 0; for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]); return sum / a.length; }")
+
+@JsFun("(rgba) => { let least = 255; for (let at = 3; at < rgba.length; at += 4) least = Math.min(least, rgba[at]); return least; }")
+private external fun leastAlpha(rgba: JsAny): Int

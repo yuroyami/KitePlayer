@@ -43,7 +43,7 @@ import kotlin.js.JsAny
 
 /**
  * FFmpeg's video decoders over the async runtime (#568). There is no hardware route on the web, and
- * no filter graph, so a stream decodes in software as it came.
+ * the runtime has no filter graph, so a stream decodes in software as it came.
  */
 internal class AsyncVideoDecoderFactory(
     private val owner: KiteFFmpegSource,
@@ -61,7 +61,7 @@ internal class AsyncVideoDecoderFactory(
         if (platformDecoderSelection(stream.codec, hwdec).requiresHardware) return null
         if (owner.videoFilterDescription != null) {
             throw PlaybackException(
-                PlaybackError.ConfigurationInvalid("MediaItem.videoFilter needs FFmpeg filter graphs, and this build has none"),
+                PlaybackError.ConfigurationInvalid("MediaItem.videoFilter needs FFmpeg filter graphs, and this item is read without them"),
             )
         }
         if (deinterlaceFilter(deinterlace, stream.fieldOrder) != null) {
@@ -120,7 +120,9 @@ private class AsyncVideoDecoder(
 
     override val isDrained: Boolean get() = decoder.isDrained
 
-    override val damagedInputs: Long get() = decoder.corruptDataSkipped
+    private val damage = DecoderDamage()
+
+    override val damagedInputs: Long get() = damage.count
 
     override fun skipNonReferenceFrames(skip: Boolean) {
         skipping = skip
@@ -133,14 +135,16 @@ private class AsyncVideoDecoder(
             decoder.setSkipFrame(skip)
             skipApplied = skip
         }
-        val taken = decoder.send((packet as AsyncPlayerPacket?)?.packet?.native)
+        val own = (packet as AsyncPlayerPacket?)?.packet
+        val taken = decoder.send(own?.native)
+        damage.update(decoder.corruptDataSkipped, atJoint = taken && own?.isAtJoint == true)
         val at = packet?.pts
         if (taken && skipping && at != null) unseenUntil = maxOf(at, unseenUntil ?: at)
         return taken
     }
 
     override suspend fun receive(): VideoFrame? {
-        val frame = decoder.receive() ?: return null
+        val frame = decoder.receive().also { damage.update(decoder.corruptDataSkipped) } ?: return null
         try {
             return stage(frame)
         } finally {
@@ -176,7 +180,7 @@ private class AsyncVideoDecoder(
         val seen = unseenUntil.let { it == null || pts > it }
         val rgba = if (seen && info.width > 0 && info.height > 0 && bytes <= Int.MAX_VALUE) pool.take(bytes.toInt()) else null
         val painted = rgba != null && try {
-            converter.copyInto(frame, rgba)
+            converter.copyInto(frame, rgba).also { if (it) dropAlpha(info, rgba) }
         } catch (failure: FFmpegException) {
             false
         }
@@ -194,7 +198,7 @@ private class AsyncVideoDecoder(
             generation = generation,
             size = stream.frameSize(stored),
             pixelFormat = info.pixelFormat.toPlayerFormat(),
-            colorSpace = info.color.toPlayerColorSpace(info.pixelFormat),
+            colorSpace = info.color.withKnownNames(info.width, info.height).toPlayerColorSpace(info.pixelFormat),
             hdr = info.hdr?.toPlayerHdr() ?: stream.hdr,
             rotationDegrees = stream.rotationDegrees,
             mirrored = stream.mirrored,
@@ -205,6 +209,7 @@ private class AsyncVideoDecoder(
 
     override suspend fun flush(newGeneration: Generation) {
         decoder.flush()
+        damage.reset()
         generation = newGeneration
         unseenUntil = null
         continuity.resetEpoch()
@@ -342,12 +347,19 @@ private class AsyncAudioDecoder(
 
     override val isDrained: Boolean get() = decoder.isDrained
 
-    override val damagedInputs: Long get() = decoder.corruptDataSkipped
+    private val damage = DecoderDamage()
 
-    override suspend fun send(packet: PlayerPacket?): Boolean = decoder.send((packet as AsyncPlayerPacket?)?.packet?.native)
+    override val damagedInputs: Long get() = damage.count
+
+    override suspend fun send(packet: PlayerPacket?): Boolean {
+        val own = (packet as AsyncPlayerPacket?)?.packet
+        val taken = decoder.send(own?.native)
+        damage.update(decoder.corruptDataSkipped, atJoint = taken && own?.isAtJoint == true)
+        return taken
+    }
 
     override suspend fun receive(): AudioBuffer? {
-        val frame = decoder.receive() ?: return null
+        val frame = decoder.receive().also { damage.update(decoder.corruptDataSkipped) } ?: return null
         try {
             val info = frame.info
             if (info.sampleRate > 0 && info.channelCount > 0) {
@@ -382,6 +394,7 @@ private class AsyncAudioDecoder(
 
     override suspend fun flush(newGeneration: Generation) {
         decoder.flush()
+        damage.reset()
         generation = newGeneration
         anchorMicros = 0
         samplesSinceAnchor = 0

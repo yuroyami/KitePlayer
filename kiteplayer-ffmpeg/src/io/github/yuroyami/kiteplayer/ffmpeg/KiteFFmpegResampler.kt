@@ -11,8 +11,8 @@ import io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory
  * Converts sample rates with FFmpeg's libswresample, through the `aresample` filter of the
  * KiteFFmpeg filter graph. Set it in `AudioConfig.resampler`.
  *
- * Android, the JVM and Kotlin/Native only. The web build of KiteFFmpeg has no filter graph, so
- * there [create] throws. The engine then keeps its own resampler and reports
+ * On the web it needs the codec module that `KiteFFmpegWeb.load` loads. Kotlin/JS has none, so there
+ * [create] throws. The engine then keeps its own resampler and reports
  * `PlaybackWarning.ResamplerUnavailable`.
  */
 public class KiteFFmpegResampler : AudioResamplerFactory {

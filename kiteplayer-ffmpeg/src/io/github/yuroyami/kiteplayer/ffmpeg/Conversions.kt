@@ -76,8 +76,8 @@ internal fun convertedLayoutFor(pixelFormatName: String): String? {
 }
 
 /**
- * [convertedLayoutFor] where FFmpeg builds a filter graph, and null on the web, which builds none
- * and whose painter converts every layout itself (#740).
+ * [convertedLayoutFor] where the renderer draws only some layouts, and null on the web, whose painter
+ * converts every layout itself (#740).
  */
 internal expect fun platformConvertedLayoutFor(pixelFormatName: String): String?
 
@@ -157,52 +157,87 @@ internal fun ColorInfo.toPlayerColorSpace(pixelFormat: PixelFormat): ColorSpaceI
     )
 }
 
+/** The player's name for a matrix, or null for a number it has none for. */
+private fun KiteColorMatrix.toPlayer(): ColorMatrix? = when (this) {
+    KiteColorMatrix.Unspecified -> ColorMatrix.Unspecified
+    KiteColorMatrix.Bt709 -> ColorMatrix.Bt709
+    KiteColorMatrix.Fcc -> ColorMatrix.Fcc
+    KiteColorMatrix.Bt470bg -> ColorMatrix.Bt470bg
+    KiteColorMatrix.Smpte170m -> ColorMatrix.Smpte170m
+    KiteColorMatrix.Smpte240m -> ColorMatrix.Smpte240m
+    KiteColorMatrix.YCgCo -> ColorMatrix.YCgCo
+    KiteColorMatrix.Bt2020Ncl -> ColorMatrix.Bt2020Ncl
+    KiteColorMatrix.Bt2020Cl -> ColorMatrix.Bt2020Cl
+    KiteColorMatrix.ICtCp -> ColorMatrix.ICtCp
+    KiteColorMatrix.Rgb -> ColorMatrix.Identity
+    else -> null
+}
+
+/** The player's name for primaries, or null for a number it has none for. */
+private fun KiteColorPrimaries.toPlayer(): ColorPrimaries? = when (this) {
+    KiteColorPrimaries.Unspecified -> ColorPrimaries.Unspecified
+    KiteColorPrimaries.Bt709 -> ColorPrimaries.Bt709
+    KiteColorPrimaries.Bt470m -> ColorPrimaries.Bt470m
+    KiteColorPrimaries.Bt470bg -> ColorPrimaries.Bt470bg
+    KiteColorPrimaries.Smpte170m -> ColorPrimaries.Smpte170m
+    KiteColorPrimaries.Smpte240m -> ColorPrimaries.Smpte240m
+    KiteColorPrimaries.Film -> ColorPrimaries.Film
+    KiteColorPrimaries.Bt2020 -> ColorPrimaries.Bt2020
+    KiteColorPrimaries.SmpteSt428 -> ColorPrimaries.SmpteSt428
+    KiteColorPrimaries.SmpteSt431 -> ColorPrimaries.DciP3
+    KiteColorPrimaries.SmpteSt432 -> ColorPrimaries.DisplayP3
+    else -> null
+}
+
+/** The player's name for a transfer function, or null for a number it has none for. */
+private fun KiteColorTransfer.toPlayer(): ColorTransfer? = when (this) {
+    KiteColorTransfer.Unspecified -> ColorTransfer.Unspecified
+    KiteColorTransfer.Bt709 -> ColorTransfer.Bt709
+    KiteColorTransfer.Smpte170m -> ColorTransfer.Bt601
+    KiteColorTransfer.Iec6196621 -> ColorTransfer.Srgb
+    KiteColorTransfer.Linear -> ColorTransfer.Linear
+    KiteColorTransfer.Gamma22 -> ColorTransfer.Gamma22
+    KiteColorTransfer.Gamma28 -> ColorTransfer.Gamma28
+    KiteColorTransfer.Smpte240m -> ColorTransfer.Smpte240m
+    KiteColorTransfer.Log -> ColorTransfer.Log
+    KiteColorTransfer.LogSqrt -> ColorTransfer.LogSqrt
+    KiteColorTransfer.Iec6196624 -> ColorTransfer.Iec6196624
+    KiteColorTransfer.Bt1361Ecg -> ColorTransfer.Bt1361Ecg
+    KiteColorTransfer.Bt2020Ten -> ColorTransfer.Bt2020Ten
+    KiteColorTransfer.Bt2020Twelve -> ColorTransfer.Bt2020Twelve
+    KiteColorTransfer.SmpteSt2084 -> ColorTransfer.Pq
+    KiteColorTransfer.SmpteSt428 -> ColorTransfer.SmpteSt428
+    KiteColorTransfer.AribStdB67 -> ColorTransfer.Hlg
+    else -> null
+}
+
+/**
+ * This colour for a picture of [width] by [height] without the numbers that the player has no name
+ * for, which KiteFFmpeg keeps. Each becomes what the size suggests, as when the file names none.
+ */
+internal fun ColorInfo.withKnownNames(width: Int, height: Int): ColorInfo {
+    val knownMatrix = matrix.toPlayer() != null
+    val knownPrimaries = primaries.toPlayer() != null
+    val knownTransfer = transfer.toPlayer() != null
+    if (knownMatrix && knownPrimaries && knownTransfer) return this
+    val guess = when {
+        isHdr -> ColorInfo(KiteColorMatrix.Bt2020Ncl, KiteColorPrimaries.Bt2020, transfer)
+        else -> ColorInfo.guessFor(width, height)
+    }
+    return copy(
+        matrix = if (knownMatrix) matrix else guess.matrix,
+        primaries = if (knownPrimaries) primaries else guess.primaries,
+        transfer = if (knownTransfer) transfer else guess.transfer,
+        matrixSpecified = knownMatrix && matrixSpecified,
+        primariesSpecified = knownPrimaries && primariesSpecified,
+        transferSpecified = knownTransfer && transferSpecified,
+    )
+}
+
 internal fun ColorInfo.toPlayerColorSpace(): ColorSpaceInfo = ColorSpaceInfo(
-    matrix = when (matrix) {
-        KiteColorMatrix.Unspecified -> ColorMatrix.Unspecified
-        KiteColorMatrix.Bt709 -> ColorMatrix.Bt709
-        KiteColorMatrix.Fcc -> ColorMatrix.Fcc
-        KiteColorMatrix.Bt470bg -> ColorMatrix.Bt470bg
-        KiteColorMatrix.Smpte170m -> ColorMatrix.Smpte170m
-        KiteColorMatrix.Smpte240m -> ColorMatrix.Smpte240m
-        KiteColorMatrix.YCgCo -> ColorMatrix.YCgCo
-        KiteColorMatrix.Bt2020Ncl -> ColorMatrix.Bt2020Ncl
-        KiteColorMatrix.Bt2020Cl -> ColorMatrix.Bt2020Cl
-        KiteColorMatrix.ICtCp -> ColorMatrix.ICtCp
-        KiteColorMatrix.Rgb -> ColorMatrix.Identity
-    },
-    primaries = when (primaries) {
-        KiteColorPrimaries.Unspecified -> ColorPrimaries.Unspecified
-        KiteColorPrimaries.Bt709 -> ColorPrimaries.Bt709
-        KiteColorPrimaries.Bt470m -> ColorPrimaries.Bt470m
-        KiteColorPrimaries.Bt470bg -> ColorPrimaries.Bt470bg
-        KiteColorPrimaries.Smpte170m -> ColorPrimaries.Smpte170m
-        KiteColorPrimaries.Smpte240m -> ColorPrimaries.Smpte240m
-        KiteColorPrimaries.Film -> ColorPrimaries.Film
-        KiteColorPrimaries.Bt2020 -> ColorPrimaries.Bt2020
-        KiteColorPrimaries.SmpteSt428 -> ColorPrimaries.SmpteSt428
-        KiteColorPrimaries.SmpteSt431 -> ColorPrimaries.DciP3
-        KiteColorPrimaries.SmpteSt432 -> ColorPrimaries.DisplayP3
-    },
-    transfer = when (transfer) {
-        KiteColorTransfer.Unspecified -> ColorTransfer.Unspecified
-        KiteColorTransfer.Bt709 -> ColorTransfer.Bt709
-        KiteColorTransfer.Smpte170m -> ColorTransfer.Bt601
-        KiteColorTransfer.Iec6196621 -> ColorTransfer.Srgb
-        KiteColorTransfer.Linear -> ColorTransfer.Linear
-        KiteColorTransfer.Gamma22 -> ColorTransfer.Gamma22
-        KiteColorTransfer.Gamma28 -> ColorTransfer.Gamma28
-        KiteColorTransfer.Smpte240m -> ColorTransfer.Smpte240m
-        KiteColorTransfer.Log -> ColorTransfer.Log
-        KiteColorTransfer.LogSqrt -> ColorTransfer.LogSqrt
-        KiteColorTransfer.Iec6196624 -> ColorTransfer.Iec6196624
-        KiteColorTransfer.Bt1361Ecg -> ColorTransfer.Bt1361Ecg
-        KiteColorTransfer.Bt2020Ten -> ColorTransfer.Bt2020Ten
-        KiteColorTransfer.Bt2020Twelve -> ColorTransfer.Bt2020Twelve
-        KiteColorTransfer.SmpteSt2084 -> ColorTransfer.Pq
-        KiteColorTransfer.SmpteSt428 -> ColorTransfer.SmpteSt428
-        KiteColorTransfer.AribStdB67 -> ColorTransfer.Hlg
-    },
+    matrix = matrix.toPlayer() ?: ColorMatrix.Unspecified,
+    primaries = primaries.toPlayer() ?: ColorPrimaries.Unspecified,
+    transfer = transfer.toPlayer() ?: ColorTransfer.Unspecified,
     fullRange = fullRange,
     chromaLocation = when (chromaLocation) {
         KiteChromaLocation.Center -> ChromaLocation.Center

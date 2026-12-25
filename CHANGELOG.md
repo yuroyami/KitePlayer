@@ -103,8 +103,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `supportBundle()` names the version of KitePlayer, of FFmpeg and of the system, and
   `MediaBackend.version` lets a backend tell its own (#1131).
 - `MediaItem.withAudioFilter(audioFilters { ... })` in `kiteplayer-ffmpeg` sets an audio filter with
-  no opt-in, as `withVideoFilter` does for the picture (#1273). Each refuses a chain of the other
-  kind with a message that names the right call.
+  no opt-in, as `withVideoFilter` does for the picture (#1273). A chain of the other kind does not
+  compile.
 - `KitePlayer.install(context)` on Android gives the player the application context in one line, in
   place of the content providers in the manifest. One provider is enough too:
   `KiteIoContextProvider` and `KiteNetworkContextProvider` now share what they keep (#1224).
@@ -464,6 +464,17 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Ogg damaged from some point to its end plays up to the damage and ends. It failed with an error
+  there (#1897).
+- `PlaybackWarning.SourceDamaged` also comes for pictures and sounds that FFmpeg could repair, and for
+  packets that are missing from an MPEG-TS file or stream. `damagedVideoInputs` and `damagedAudioInputs`
+  count them. The joint of two HLS segments, as at an advertisement or a change of quality, does not
+  count (#1897).
+- On the web, `KiteFFmpegResampler`, `audioFilter`, `videoFilter` and deinterlacing work for an item that
+  the codec module of `KiteFFmpegWeb.load` reads. An item that the async codec modules read still
+  fails to open with a filter (#1897).
+- `MediaItem.withVideoFilter` and `withAudioFilter` take a `FilterChain<VideoStep>` and a
+  `FilterChain<AudioStep>`, the types that `videoFilters` and `audioFilters` give now (#1897).
 - The Bars drawing of the visualiser is new. Flat columns fill the screen from edge to edge on a dark
   ground, and each one leaves two darker copies that fall slower. Its controls Bar width, Peak marks
   and Dark paper are gone (#1896).
@@ -674,10 +685,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   no opt-in (#848). A renderer outside this repository can use the 360 degree view law that the
   built-in renderers use. Breaking: the shared array `SphericalLens.rotation` is gone. Call
   `copyRotationInto(destination, destinationOffset)` to copy the turn into an array of your own.
-- KitePlayer builds on KiteFFmpeg 0.8.0 (#1015). Its web module adds AV1 decoding through dav1d,
-  VP8 and MPEG-4 Part 2 decoding and more small demuxers, which made `kite.wasm` and `kite.mjs`
-  1.98 MB after gzip against 1,616,146 for 0.6.0, so the web size check's budget for them
-  rose from 1.55 MiB to 1.89 MiB.
+- KitePlayer builds on KiteFFmpeg 0.9.0, with FFmpeg 9.1 (#1015, #1897). Its web module adds AV1
+  decoding through dav1d, VP8 and MPEG-4 Part 2 decoding, filters and more small demuxers, which made
+  `kite.wasm` and `kite.mjs` 2.18 MB after gzip against 1,616,146 bytes for 0.6.0, so the web size
+  check's budget for them rose from 1.55 MiB to 2.09 MiB.
 - Breaking: KitePlayer is now built with Kotlin 2.5.0 (#1003). Its klibs have ABI version 2.5.0, so
   a project that uses KitePlayer on iOS, macOS, tvOS, watchOS, Linux, Windows, Android Native, JS or
   Wasm needs Kotlin 2.5.0 too. The JVM and Android artifacts still work with Kotlin 2.4.
@@ -759,6 +770,18 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An AES-128 HLS playlist opens by its path too, not only through a reader. A key file with a name
+  such as `film.key` needs the open option `allowed_extensions` there (#1897).
+- The open of an HLS stream whose segments the server does not give fails with `SourceUnavailable` and
+  the server's answer, as with a file that is not there. It failed with `NotMedia` in MPEG-TS (#1897).
+- An HLS stream in MPEG-TS with advertisements plays and seeks as one film. The position jumped at each
+  advertisement, a seek behind one landed late, and playback could end there (#1143).
+- A film whose container alone states the shape of its pixels, as an anamorphic DVD rip in MP4 or
+  Matroska does, is shown in that shape. It was drawn too narrow (#1146).
+- A keyframe seek in HLS lands on the keyframe it chose, also inside a segment. A skip forward could go
+  back to the start of the segment (#1154).
+- An MP4 that stores seconds of picture and then seconds of sound needs only a few requests over HTTP.
+  The player jumped between the two, with a request for each jump (#1161).
 - After `selectTrack`, the audio output has the format of the chosen track. A stereo or 5.1 track played in
   mono when the item started with a mono track. The output stays open where the format is the same. With
   passthrough, a change between a compressed and a decoded track ended playback. A chosen track no longer

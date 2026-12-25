@@ -80,9 +80,10 @@ private class CanvasImageWriter(private val format: SnapshotFormat) : ImageWrite
             require(info.width > 0 && info.height > 0) { "the picture has no size" }
             newPixels(info.width * info.height * 4).also { into ->
                 check(converter.copyInto(picture, into)) { "the codec module cannot convert a ${info.pixelFormat.name} picture" }
+                dropAlpha(info, into)
             }
         }
-        if (info.color.toPlayerColorSpace(info.pixelFormat).isWideStandardRange) {
+        if (info.color.withKnownNames(info.width, info.height).toPlayerColorSpace(info.pixelFormat).isWideStandardRange) {
             wideToStandard(makeGamutTables(), pixels, info.width * info.height * 4)
         }
         return CanvasImages.draw(

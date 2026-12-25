@@ -443,10 +443,12 @@ Each line is something that bit someone. Delete a line when it stops being true.
   punch by about a quarter at 60 Hz, so do not swap it in as a simplification (#361).
 - The spectrum histories take 60 rows for each heard second, not one row for each display step. A
   row per step shortens the span on a fast screen and keeps writing under a pause (#355).
-- FFmpeg's HLS demuxer seeks backward to the start of the segment that holds the target, so a
-  keyframe seek lands up to one segment early and a precise seek decodes forward from there. It
-  reads a run of byte-range fragments of one file through one reader, so playing from the start
-  asks for that file from byte 0 only, and a range request appears only after a seek (#209).
+- KiteFFmpeg changes what FFmpeg's HLS demuxer does alone. A seek reads from the start of the segment that
+  holds the target and lands on the last keyframe at or before it, where stock FFmpeg gives the first
+  one of the segment. The times go on over `EXT-X-DISCONTINUITY`: each part moves to its place in the
+  playlist, except one whose clock already runs on within 50 ms (#1897). The demuxer reads a run of
+  byte-range fragments of one file through one reader, so playing from the start asks for that file
+  from byte 0 only, and a range request appears only after a seek (#209).
 - FFmpeg reads the playlist of an HLS stream that has ended once and never again, so a line
   written into it later is never seen. A variant change in place therefore serves each segment at
   an address of the player's own, and decides which variant's bytes it gives when FFmpeg asks for

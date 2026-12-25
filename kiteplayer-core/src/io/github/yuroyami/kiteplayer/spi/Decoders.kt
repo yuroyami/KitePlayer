@@ -82,7 +82,7 @@ public interface VideoDecoder : AutoCloseable {
     public val isDrained: Boolean
 
     /**
-     * How many damaged inputs this decoder skipped since it was made (#1335), for
+     * How many damaged inputs this decoder met since it was made, skipped or repaired (#1335), for
      * [io.github.yuroyami.kiteplayer.PlaybackStats.damagedVideoInputs]. The engine reads it from its
      * actor, as it does [isDrained], so it is a pure read. The default is for a decoder that cannot tell.
      */
@@ -165,7 +165,7 @@ public interface AudioDecoder : AutoCloseable {
     public val isDrained: Boolean
 
     /**
-     * How many damaged inputs this decoder skipped since it was made (#1335), for
+     * How many damaged inputs this decoder met since it was made, skipped or repaired (#1335), for
      * [io.github.yuroyami.kiteplayer.PlaybackStats.damagedAudioInputs]. The engine reads it from its
      * actor, as it does [isDrained], so it is a pure read. The default is for a decoder that cannot tell.
      */

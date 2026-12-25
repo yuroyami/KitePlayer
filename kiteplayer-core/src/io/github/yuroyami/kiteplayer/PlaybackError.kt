@@ -167,7 +167,7 @@ public sealed class PlaybackError {
      *   [MediaItem.demux], and through [MediaItem.openOptions] as well. The FFmpeg backend refuses it
      *   at open, and the detail names the option and the field.
      * - An item whose [MediaItem.headers] holds a line break in a name or a value.
-     * - A [MediaItem.audioFilter] on an FFmpeg build that has no filter graphs.
+     * - A [MediaItem.audioFilter] where FFmpeg runs no filters, as in the async codec modules of the web.
      * - A probe depth smaller than FFmpeg reads at least.
      * - A clip that starts past the end of the media.
      */
@@ -837,7 +837,9 @@ public sealed class PlaybackWarning {
 
     /**
      * The media is damaged a little after [at], a time of the media, and playback goes on past the
-     * damage: a read past a broken place of the file (#1137), or a packet that a decoder skipped (#1335). Said once for each open item, however many damaged places it has.
+     * damage: a read past a broken place of the file (#1137), or a packet that a decoder skipped or
+     * repaired (#1335). Said once for each open item, however many damaged places it has. The joint
+     * of two segments, as at an advertisement or a change of quality, is no damage.
      */
     public data class SourceDamaged(val at: kotlin.time.Duration) : PlaybackWarning() {
         override val message: String get() = "the file is damaged at about $at; playback goes on past it"

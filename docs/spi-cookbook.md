@@ -243,8 +243,8 @@ rates: the tempo stage after the resampler applies it.
   it makes a new one, and when the session closes.
 
 When `create` throws, the engine keeps its own sinc for that stream and reports
-`PlaybackWarning.ResamplerUnavailable` once per player. `KiteFFmpegResampler` throws on the web,
-because the web build of the library has no filter graph. An exception from any other member stops
+`PlaybackWarning.ResamplerUnavailable` once per player. `KiteFFmpegResampler` throws on the web
+while no codec module is loaded. An exception from any other member stops
 the session with an error, the same as any other failure in the audio feeder.
 
 ## East Asian subtitle text

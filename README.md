@@ -209,7 +209,7 @@ Central. KitePlayer's web zips are assets of the KitePlayer release on GitHub:
 
 1. Download `kiteffmpeg-web-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web`) from Maven Central
    and unpack it next to `index.html`. A jar is a zip file. Use the KiteFFmpeg version that
-   KitePlayer depends on: 0.6.0 for KitePlayer 0.4.0, and 0.8.0 for `main`.
+   KitePlayer depends on: 0.6.0 for KitePlayer 0.4.0, and 0.9.0 for `main`.
 2. Download `kiteffmpeg-web-async-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web-async`) of the
    same version and unpack `kite-jspi.*` and `kite-asyncify.*` next to it. These two async codec
    modules let a player read network media without blocking. KitePlayer 0.4.0 does not use them.
@@ -692,12 +692,12 @@ capabilities, built from the code, are in [docs/capabilities.md](docs/capabiliti
 
 KitePlayer puts FFmpeg and libass into your app as native code:
 
-- On Android, they add about 21 MB per ABI before compression (18.8 MB for FFmpeg and 2.6 MB for
+- On Android, they add about 21 MB per ABI before compression (18.6 MB for FFmpeg and 2.6 MB for
   libass, measured on `arm64-v8a`).
-- On the desktop JVM, KiteFFmpeg 0.8.0 has one jar of 9 to 12 MB for each of five platforms, and
-  the default dependency brings all of them, 52.5 MB together. The libass jar adds about 6 MB. An
+- On the desktop JVM, KiteFFmpeg 0.9.0 has one jar of 9 to 12 MB for each of five platforms, and
+  the default dependency brings all of them, 54 MB together. The libass jar adds about 6 MB. An
   installer for one platform needs only one of the five jars (see below).
-- On the web, the page downloads about 1.98 MB for the codec module and 1.14 MB for the worker
+- On the web, the page downloads about 2.18 MB for the codec module and 1.30 MB for the worker
   player, with gzip.
 
 To ship one desktop platform, leave out the module that brings all five and add the one you need. In
@@ -708,7 +708,7 @@ dependencies {
     implementation("io.github.yuroyami:kiteplayer:<version>") {
         exclude(group = "io.github.yuroyami", module = "kiteffmpeg-desktop-natives")
     }
-    implementation("io.github.yuroyami:kiteffmpeg-natives-macos-arm64:0.8.0")
+    implementation("io.github.yuroyami:kiteffmpeg-natives-macos-arm64:0.9.0")
 }
 ```
 

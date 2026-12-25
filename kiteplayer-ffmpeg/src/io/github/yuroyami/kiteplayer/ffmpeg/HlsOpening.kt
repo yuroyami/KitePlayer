@@ -583,6 +583,8 @@ private class LedgeredMediaIo(
     private val address: String,
     private val ledger: HlsLedger,
 ) : MediaIo {
+    private var started = false
+
     override val size: Long? get() = upstream.size
     override val seekable: Boolean get() = upstream.seekable
     override val location: String? get() = upstream.location
@@ -595,7 +597,11 @@ private class LedgeredMediaIo(
             if (failure is CancellationException) throw failure
             throw ledger.failed(address, failure)
         }
-        if (count > 0) ledger.delivered()
+        if (count > 0) {
+            ledger.delivered()
+            if (!started && !startsLikeHls(into.copyOfRange(offset, offset + minOf(count, HLS_SNIFF_BYTES)))) ledger.segmentStarted()
+            started = true
+        }
         return count
     }
 
@@ -732,6 +738,14 @@ internal class HlsLedger(private val label: String) {
             anyOpened.value = value
         }
 
+    /** The files of the stream whose bytes started to arrive, playlists left out. [SegmentJoints] counts by it. */
+    private val startedSegments = atomic(0)
+    val segments: Int get() = startedSegments.value
+
+    fun segmentStarted() {
+        startedSegments.incrementAndGet()
+    }
+
     private val lastFailure = atomic<String?>(null)
     private val lock = SynchronizedObject()
 
@@ -782,6 +796,13 @@ internal class HlsLedger(private val label: String) {
         }
         pending.forEach(target)
     }
+
+    /**
+     * The error for an open of [uri] that FFmpeg gave up as [cause] while the last addresses failed, or
+     * null when bytes arrived after them. FFmpeg says "invalid data" in both cases.
+     */
+    fun failureAtOpen(uri: String, cause: Throwable): PlaybackException? =
+        if (failuresInARow.value == 0) null else PlaybackException(PlaybackError.SourceUnavailable(uri, cause, lastFailure.value))
 
     /** The error for a stream that ended while its last addresses failed, or null when it ended whole. */
     fun failureAtEnd(): PlaybackException? {

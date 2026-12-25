@@ -1921,6 +1921,9 @@ internal class PlaybackCore(
     private var seekHeldSinceNanos: Long = 0
     private var lastSeekAtNanos: Long = 0
 
+    /** False after a seek that gave way to a newer one, so no picture of it is still to come (#1854). */
+    private var lastSeekLanded = true
+
     /** Where the last seek was asked to go, in the time of the file, and the keyframe it took (#1248). */
     private var lastSeekTargetUs = 0L
     private var lastSeekChoice = KeyframeChoice.Before
@@ -5217,6 +5220,7 @@ internal class PlaybackCore(
         pendingSeek = null
         seekHeldSinceNanos = 0
         lastSeekAtNanos = 0
+        lastSeekLanded = true
         framesShownAtLastSeek = 0
         resolveSeekReplies(SeekResult.Superseded(requestedEpoch))
         // The epoch exists to invalidate work still in flight inside ONE session, and the session it
@@ -6381,6 +6385,7 @@ internal class PlaybackCore(
      *
      * - for a stop or a close that waits, when [preemptible], by interrupting the source,
      * - for a newer seek that waits, when [supersedable] and the source can read again after a cut,
+     *   but not before [keepsUntilNanos] (#1854),
      * - at [SEEK_NATIVE_DEADLINE], with a cut when [supersedable] and the source can read again
      *   after one, and with the interrupt otherwise.
      *
@@ -6392,6 +6397,7 @@ internal class PlaybackCore(
         source: PlayerMediaSource,
         preemptible: Boolean,
         supersedable: Boolean,
+        keepsUntilNanos: Long = 0,
         call: suspend () -> Any?,
     ): SourceCall {
         val running = scope.async(dispatchers.demux) { runCatching { call() } }
@@ -6401,7 +6407,7 @@ internal class PlaybackCore(
         while (true) {
             withTimeoutOrNull(WORKER_POLL) { running.await() }?.let { return SourceCall(SourceCallEnd.Returned, it) }
             stopped = preemptible && preempted()
-            if (stopped || (cuttable && seekSuperseded())) break
+            if (stopped || (cuttable && clock.nanos() >= keepsUntilNanos && seekSuperseded())) break
             waited += WORKER_POLL
             if (waited >= SEEK_NATIVE_DEADLINE) break
         }
@@ -16002,6 +16008,8 @@ internal class PlaybackCore(
         val session = session ?: return false
         // Nothing plays until the source has its seek, so there is nothing to wait for (#1152).
         if (session.owedSeek != null) return false
+        // The last seek gave way, so its picture never comes and a wait for it shows nothing (#1854).
+        if (!lastSeekLanded) return false
         val sinceLastSeekUs = (nowNanos - lastSeekAtNanos) / 1_000
         if (lastSeekAtNanos != 0L && sinceLastSeekUs < SeekTiming.COALESCE_WINDOW_US) {
             // Released, so that a refusing renderer does not freeze scrubbing: the previous seek
@@ -16117,6 +16125,10 @@ internal class PlaybackCore(
         requestedEpoch = requestedEpoch.next()
         val epoch = requestedEpoch
         seekPhase = SeekPhase.Flushing
+        // In a drag a newer request waits almost at once. A seek that gave way to it before its first
+        // picture showed nothing, so it has this long to show one (#1854). A redraw has nothing to
+        // show the viewer, and a backward step has no picture on the way to its frame.
+        val keepsUntilNanos = if (request.redraw || landsBefore) 0L else clock.nanos() + SEEK_PICTURE_BUDGET.inWholeNanoseconds
         // Status follows intent, not machinery. Buffering means "the user asked for playback and
         // the engine cannot supply it", so a paused seek must not visit it: every state mirror
         // read the old unconditional Buffering as a momentary unpause. A seek that starts at
@@ -16201,7 +16213,7 @@ internal class PlaybackCore(
             // A blocking native call, so it is bounded, and it gives way to a stop, a close and a
             // newer seek. A source that was cut is not a broken one: it reads again after its next
             // seek (#1152).
-            val seek = boundedSourceCall(session.source, preemptible = true, supersedable = true) {
+            val seek = boundedSourceCall(session.source, preemptible = true, supersedable = true, keepsUntilNanos) {
                 session.source.seekToKeyframe(aim, keyframe)
             }
             if (seek.end == SourceCallEnd.Stopped || seek.end == SourceCallEnd.Cut) {
@@ -16261,7 +16273,8 @@ internal class PlaybackCore(
             // Before the feeder writes a sample of the new position (#467).
             startTurn(session, target.micros)
             releaseWorkers(session, epoch)
-            landed = awaitLanding(session, epoch)
+            // The refine has shown its keyframe already, so it gives way at once.
+            landed = awaitLanding(session, epoch, if (refining) 0L else keepsUntilNanos)
 
             // A keyframe seek is documented to land at or before the target, and a container without an
             // index resolves it by byte position and can land after it. The first frame the decoder
@@ -16326,10 +16339,14 @@ internal class PlaybackCore(
             KiteTrace.span("seek", phase, phaseBegin, clock.nanos(), seekTraceArgs(target, landed))
         }
         seekPhase = SeekPhase.Idle
+        // A precise seek that showed a picture on the way to its target, for a newer request.
+        val gaveWay = landed != null && request.mode == SeekMode.Precise && !landsBefore &&
+            session.discardBeforeUs.value != target.micros && landed.micros < target.micros
         liftDiscard(session, epoch)
         session.linesWanted.value = true
         session.landsBeforeTarget.value = false
         lastSeekAtNanos = clock.nanos()
+        lastSeekLanded = landed != null && !gaveWay
         lastSeekTargetUs = target.micros
         lastSeekChoice = keyframe
         framesShownAtLastSeek = session.framesReleased(session.video)
@@ -16342,6 +16359,11 @@ internal class PlaybackCore(
         // A landing abandoned for a newer request is superseded, not rejected. The
         // newer seek runs on the next pass and its own landing is the position the caller wants.
         if (landed == null && seekSuperseded() && !preempted()) {
+            resolveSeekReplies(SeekResult.Superseded(epoch))
+            return
+        }
+        if (gaveWay && !preempted()) {
+            presentFirstFrame(session)
             resolveSeekReplies(SeekResult.Superseded(epoch))
             return
         }
@@ -16610,9 +16632,14 @@ internal class PlaybackCore(
      *
      * libavformat does not report it, so it is discovered from the pipeline: the worker that delivers
      * the first frame or buffer of the epoch records its timestamp. Bounded, and preemptible.
+     *
+     * A newer request ends the wait too, but not before [keepsUntilNanos], so that a drag shows
+     * pictures (#1854). A precise seek that has not reached its target by then takes the next picture
+     * the decoder gives, wherever it is, and gives way after it.
      */
-    private suspend fun awaitLanding(session: OpenSession, epoch: Generation): Pts? {
+    private suspend fun awaitLanding(session: OpenSession, epoch: Generation, keepsUntilNanos: Long = 0): Pts? {
         val startedAt = clock.nanos()
+        var lastWaitUntil = Long.MAX_VALUE
         // Counted from the last packet read or picture decoded: a slow link needs a long time for the
         // run-up of a far keyframe, and a seek that still receives data goes on (#1128).
         var deadline = startedAt + SEEK_DEADLINE.inWholeNanoseconds
@@ -16652,8 +16679,22 @@ internal class PlaybackCore(
             // No sound comes before the actor has replaced the decoder, which waits for this seek (#1139).
             if (session.videoStream == null && session.brokenSound.value != null) return answer(video, audio)
             if (preempted()) return answer(video, audio)
-            // A newer request ends this wait too; whatever landed is the answer.
-            if (seekSuperseded()) return answer(video, audio)
+            val now = clock.nanos()
+            if (now >= keepsUntilNanos && seekSuperseded()) {
+                val floorUs = itemFloorUs(session)
+                val onTheWay = keepsUntilNanos != 0L && session.pictureComes && session.discardBeforeUs.value > floorUs
+                when {
+                    now >= lastWaitUntil -> return null
+                    onTheWay && lastWaitUntil == Long.MAX_VALUE -> {
+                        lastWaitUntil = now + SEEK_PICTURE_BUDGET.inWholeNanoseconds
+                        session.discardBeforeUs.value = floorUs
+                    }
+                    lastWaitUntil != Long.MAX_VALUE -> Unit
+                    // The sound alone is no landing for a paused player with a picture, which would
+                    // wait for the picture next.
+                    else -> return if (session.pictureComes) video else answer(video, audio)
+                }
+            }
             // Woken by the worker that records the landing; the poll stays only as the bound for
             // every condition above that has no ping of its own.
             withTimeoutOrNull(WORKER_POLL) { session.landingArrived.receive() }
@@ -18379,6 +18420,9 @@ internal class PlaybackCore(
 
         /** How far past the last pass's position the clock may read before it is not believed: several late passes. */
         const val LIVE_POSITION_REACH_US: Long = 1_000_000L
+
+        /** How long a seek goes on to its first picture while a newer one waits (#1854). */
+        val SEEK_PICTURE_BUDGET: Duration = 300.milliseconds
 
         val COALESCE_WINDOW: Duration = SeekTiming.COALESCE_WINDOW_US.microseconds
 

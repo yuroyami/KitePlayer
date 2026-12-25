@@ -48,3 +48,22 @@ internal fun DashAdaptationSet.isVideo(): Boolean =
 internal fun DashAdaptationSet.isAudio(): Boolean =
     contentType == "audio" || mimeType?.startsWith("audio/") == true ||
         representations.any { it.mimeType?.startsWith("audio/") == true }
+
+/** Where the part of a presentation that nobody can play starts, and its protection: its [system], or the id of the key that is missing. */
+internal class DashProtectedEnd(val startMicros: Long, val system: String, val keyId: String?)
+
+/**
+ * This manifest up to its first Period whose every picture, or every sound of a Period with no
+ * picture, is protected, with [DashManifest.protectedEnd] saying what follows (#1522). A manifest that
+ * begins with such a Period, or has none, is answered itself.
+ */
+internal fun DashManifest.untilProtected(): DashManifest {
+    val at = periods.indexOfFirst { it.protection() != null }
+    if (at <= 0) return this
+    val timings = periodTimings()
+    val (system, keyId) = checkNotNull(periods[at].protection())
+    // Each Period keeps the length that the one after it gave it.
+    val kept = timings.take(at).map { it.period.copy(startMicros = it.startMicros, durationMicros = it.durationMicros ?: it.period.durationMicros) }
+    val end = timings[at].startMicros
+    return copy(periods = kept, durationMicros = end).also { it.protectedEnd = DashProtectedEnd(end, system, keyId) }
+}

@@ -380,7 +380,10 @@ public object DashDoor {
         // A Period with no picture and no sound, an xlink-only ad slot among them, is left out
         // rather than refusing the whole presentation (#751).
         @Suppress("NAME_SHADOWING")
-        val manifest = manifest.withoutEmptyPeriods()
+        val whole = manifest.withoutEmptyPeriods()
+        // What plays before a protected Period plays, and only the HLS path can say what follows it (#1522).
+        @Suppress("NAME_SHADOWING")
+        val manifest = whole.untilProtected()
         val period = manifest.periods.firstOrNull()
             ?: throw IllegalArgumentException("${shownUri(mpdUrl)} has no Period")
         refuseProtected(mpdUrl, manifest)
@@ -396,6 +399,7 @@ public object DashDoor {
         // The kinds of media and the qualities that a single file of the first Period cannot give.
         val sets = DashHls.offered(period).map { it.value }.filter { it.isVideo() || it.isAudio() }
         if (indexed != null && (manifest.periods.size > 1 || sets.any { it.isVideo() } && sets.any { it.isAudio() && !it.isVideo() })) return hls(indexed)
+        refuseProtected(mpdUrl, whole)
         // Refused, not truncated: the one-stream reader byte-concatenates ONE Period's segments,
         // and silently playing period one of an ad-stitched presentation looked like a player that
         // stops after the pre-roll.

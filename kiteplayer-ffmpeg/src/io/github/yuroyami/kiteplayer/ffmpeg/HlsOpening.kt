@@ -26,6 +26,7 @@ import io.github.yuroyami.kiteplayer.network.hlsSuggestedStartUs
 import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.ProtectedPart
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -77,6 +78,8 @@ internal class HlsOpen(
     val liveStartIndex: Int? = null,
     /** The keys of a protected stream, which FFmpeg's reader of its fMP4 segments takes (#1514), or null. */
     val keys: StreamKeys? = null,
+    /** The protected part that follows what plays, once a playlist said so (#1522). */
+    val protectedPart: () -> ProtectedPart? = { null },
 ) {
     /** Where a finished media playlist asks to start, in microseconds (#627), or null. */
     val suggestedStartUs: Long? get() = start.startUs
@@ -146,7 +149,9 @@ internal suspend fun openHls(
     if (!nestedOpensSupported) hlsDrmRefusal(whole, item.uri)?.let { throw it }
     // A steered stream offers the qualities of one network, and the others stand in for it (#1426).
     val steered = hlsSteering(whole)
-    val offer = io.offer(steered?.master ?: whole, base) { text, refused ->
+    // The variables of a stream and its networks decide its addresses, so those are read when FFmpeg asks.
+    val readsAhead = steered == null && "#EXT-X-DEFINE:" !in whole
+    val offer = io.offer(steered?.master ?: whole, base, readsAhead) { text, refused ->
         keepOneHlsVariant(text, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.variant, item.demux.fit, ::hlsCodecDecodable, refused)
     }
     val master = offer.master
@@ -316,6 +321,7 @@ internal suspend fun openHls(
         window = window,
         liveStartIndex = liveStartIndex,
         keys = io.keys,
+        protectedPart = { io.protectedPart },
     )
 }
 

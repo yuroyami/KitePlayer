@@ -76,6 +76,29 @@ The player finds the key ids in `KEYID` of the `EXT-X-KEY` lines in HLS and in `
 DASH, or else in the initialization of each quality. To know which qualities an HLS stream can
 offer, it reads the playlist of every quality at the open when the stream names a protection system.
 
+## A stream that starts clear
+
+Some services leave the first minute of a protected film clear, so that it starts at once. The
+player plays that part, with keys or without, for HLS and for DASH:
+
+- `PlayerSnapshot.protectedFrom` says from the open on where the protected part starts, so an app can
+  offer its subscription in time. `duration` is the length of the clear part.
+- The picture and the sound of the clear part play to their end. The item then fails, with
+  `DrmUnsupported` when it has no keys and with `DrmKeyMissing` when they do not fit.
+- A seek inside the clear part works as in any stream.
+- A main playlist with clear and protected qualities offers the clear ones. When no quality is clear
+  to its end, it offers those that start clear.
+
+```kotlin
+player.state.map { it.protectedFrom }.distinctUntilChanged().collect { from ->
+    if (from != null) showSubscriptionOffer(before = from)
+}
+```
+
+The clear part must have a list of its own: HLS segments before the first protected `EXT-X-KEY`, or a
+DASH Period before the protected one. A live stream ends where its protected part starts, and
+`protectedFrom` stays null there, because the player meets that part only when it is listed.
+
 ## When a key is missing
 
 When `MediaItem.drm` has keys and the file needs another one, the item fails with
@@ -106,5 +129,9 @@ The keys are secrets, and the player treats them so:
   anything plays.
 - A stream that names its protection only in the initialization of a quality offers that quality, and
   a change to it does not happen when its key is missing.
+- A DASH Period whose first segments alone are clear is refused, because the manifest does not say
+  where the clear part ends.
+- A stream with content steering or with `EXT-X-DEFINE`, and without keys, is refused when its main
+  playlist names a protection system, even with a clear quality in it.
 - A protected stream cannot be downloaded, with keys or without.
 - The player asks no license server for a key.

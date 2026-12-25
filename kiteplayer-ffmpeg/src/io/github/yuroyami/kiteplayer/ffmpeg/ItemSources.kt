@@ -57,6 +57,8 @@ internal data class OpenedItem(
     val switch: HlsVariantSwitch? = null,
     /** Where a finished HLS playlist asks to start, in microseconds (#627), or null. */
     val suggestedStartUs: Long? = null,
+    /** The protected part that follows what plays (#1522). */
+    val protectedPart: () -> io.github.yuroyami.kiteplayer.spi.ProtectedPart? = { null },
     /** The stream runs the item's reader cuts its stream into (#706), or null. */
     val runs: io.github.yuroyami.kiteplayer.MediaIoRuns? = null,
     /** The window of a sliding live HLS playlist, or of live DASH through its stand-in (#677). */
@@ -223,7 +225,7 @@ internal suspend fun openItem(
             OpenedItem(
                 input, lifetime, if (readerOpener != null) null else cancel, hls?.ledger, hls?.variants.orEmpty(), hls?.selectedVariant,
                 growing = growing, thumbnails = hls?.thumbnails, times = hls?.times, switch = hls?.switch,
-                suggestedStartUs = hls?.suggestedStartUs, runs = runs, window = hls?.window,
+                suggestedStartUs = hls?.suggestedStartUs, protectedPart = hls?.protectedPart ?: { null }, runs = runs, window = hls?.window,
                 realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
             )
         }

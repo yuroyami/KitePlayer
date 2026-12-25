@@ -12,8 +12,8 @@ import io.github.yuroyami.kiteplayer.network.StreamKeys
 import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.network.readHlsProtection
-import io.github.yuroyami.kiteplayer.network.refusesProtection
 import io.github.yuroyami.kiteplayer.network.withoutProtectedSessionKeys
+import io.github.yuroyami.kiteplayer.spi.ProtectedPart
 import io.github.yuroyami.kiteplayer.webm.Webm
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.ContinuationInterceptor
+import kotlin.time.Duration.Companion.microseconds
 
 /**
  * [reader], the reader of the HLS item at [uri], with every playlist and initialization as FFmpeg can
@@ -32,6 +33,11 @@ import kotlin.coroutines.ContinuationInterceptor
  *   that [keys] cannot open is refused with a typed error.
  * - An initialization that a playlist names is read once, before that playlist is given out, because
  *   only it may name the key. It is then served from memory, as [Fmp4.statingPatterns] writes it.
+ *
+ * A stream that starts with something it can play plays that much: its playlists end where the
+ * part begins that nobody can play, and [protectedPart] says so (#1522). The clear segments of an
+ * initialization whose key is missing go with that initialization in the clear, because FFmpeg asks
+ * for the key even when no sample needs it.
  *
  * Every other byte passes through as it came. [keys] is null for an item without keys, whose clear
  * streams this leaves as they are.
@@ -64,17 +70,55 @@ internal class HlsProtectedReader(
     @Volatile
     private var declared = false
 
+    /** Why a playlist cannot play from [atMicros] on, which is zero for one that cannot play at all. */
+    private class Stop(val atMicros: Long, val refusal: PlaybackException)
+
+    /** The first stop of the playlists that play. */
+    @Volatile
+    private var stop: Stop? = null
+
+    /** Whether a playlist that the server has not finished stopped, so every other one ends too. */
+    @Volatile
+    private var liveStopped = false
+
+    /** The part that follows what plays, and that nobody can play, or null (#1522). */
+    val protectedPart: ProtectedPart?
+        get() = stop?.let { ProtectedPart(if (liveStopped) null else it.atMicros.microseconds, it.refusal.error) }
+
+    private fun stopsAt(found: Stop) {
+        if (found.atMicros < (stop?.atMicros ?: Long.MAX_VALUE)) stop = found
+    }
+
     /**
-     * The media playlist [text] at [location] as FFmpeg reads it.
+     * The media playlist [text] at [location] as FFmpeg reads it, up to where nobody can play it.
      *
-     * @throws PlaybackException when it is protected and the keys do not open it
+     * @throws PlaybackException when its first segment is protected and the keys do not open it
      */
     suspend fun accept(text: String, location: String): String {
         val read = readHlsProtection(text, location) ?: return text
         if (read.declared) declared = true
-        if (keys == null && !read.declared) return text
-        for (part in read.parts) refusalOf(part, read.declared)?.let { throw it }
-        return if (read.declared) read.playlist() else text
+        val found = stopOf(read)
+        if (found != null) {
+            if (found.atMicros == 0L) throw found.refusal
+            if (!read.ended) liveStopped = true
+            stopsAt(found)
+        }
+        // Sound and picture end together. The times of two live playlists do not compare.
+        val until = if (read.ended) stop?.atMicros else found?.atMicros
+        val ends = !read.ended && liveStopped
+        if (until == null && !ends) return if (read.declared) read.playlist() else text
+        for (part in read.parts) if (until == null || part.startMicros < until) part.map?.let { map -> if (part.system == null) clearInitialization(map) }
+        return read.playlist(until, ends)
+    }
+
+    /** Where nobody can play [read] on, or null when it plays to its end. */
+    private suspend fun stopOf(read: HlsProtection): Stop? {
+        if (keys != null || read.declared) {
+            for (part in read.parts) refusalOf(part, read.declared)?.let { return Stop(part.startMicros, it) }
+        }
+        val next = read.next ?: return null
+        val id = next.keyId
+        return Stop(read.lengthMicros, if (keys != null && id != null) keys.keyMissing(id) else unsupported(next.system))
     }
 
     /** Why [part] cannot play as far as its playlist says, or null. */
@@ -104,6 +148,22 @@ internal class HlsProtectedReader(
 
     private fun unsupported(system: String) = PlaybackException(PlaybackError.DrmUnsupported(uri, system))
 
+    /** Serves the initialization that [map] names in the clear when nobody has its key. Its segments that play are clear. */
+    private suspend fun clearInitialization(map: HlsProtection.InitMap) {
+        val init = initialization(map) ?: return
+        val ids = init.tracks.flatMap { it.protections }.filterNotNull().mapNotNull { it.keyId }
+        if (ids.isEmpty() || keys != null && keys.missing(ids) == null) return
+        val clear = Fmp4.withoutProtection(init.bytes)
+        initLock.withLock { keep(map, Init(clear, init.location, Fmp4.tracks(clear), webm = false)) }
+    }
+
+    /** Keeps [init] as what [map] names. Under [initLock]. */
+    private fun keep(map: HlsProtection.InitMap, init: Init) {
+        inits[map] = init
+        while (inits.size > MAX_INITS) inits.remove(inits.keys.first())
+        served = inits.entries.groupBy({ it.key.address }, { it.key to it.value })
+    }
+
     /** What [map] names, read once, or null when it cannot be read here and is left to FFmpeg. */
     private suspend fun initialization(map: HlsProtection.InitMap): Init? {
         // One that is encrypted as a file is read where its key is.
@@ -127,17 +187,13 @@ internal class HlsProtectedReader(
             } catch (failure: Fmp4UnsupportedException) {
                 throw unsupported("Common Encryption that this player cannot read: ${failure.message}")
             }
-            Init(stated, location, tracks, webm).also { read ->
-                inits[map] = read
-                while (inits.size > MAX_INITS) inits.remove(inits.keys.first())
-                served = inits.entries.groupBy({ it.key.address }, { it.key to it.value })
-            }
+            Init(stated, location, tracks, webm).also { keep(map, it) }
         }
     }
 
     override suspend fun openRelated(uri: String): MediaIo? {
         readyLock.withLock { ready.remove(uri) }?.let { read ->
-            return read.getOrThrow().let { TextMediaIo(it.bytes, it.location, it.contentType) }
+            return read.getOrThrow().let { TextMediaIo(checked(it.bytes, it.location ?: uri), it.location, it.contentType) }
         }
         fromMemory(uri, 0L, null)?.let { return it }
         return reader.openRelated(uri)?.let { overlaid(uri, 0L, Checked(it, uri)) }
@@ -170,47 +226,66 @@ internal class HlsProtectedReader(
 
     /**
      * What the master playlist [text], read against [base], offers with the keys. [keep] chooses a
-     * variant among those that are not refused, or answers null for a media playlist.
+     * variant among those that are not refused, or answers null for a media playlist. A variant that
+     * plays whole goes before one that only starts with something that plays (#1522).
      *
      * The playlists of the variant chosen are read here and kept for their first open. The other
-     * variants' playlists are read only for a stream that names a system of rights management.
+     * variants' playlists are read only for a stream that names a system of rights management. With
+     * [readsAhead] off, as for a stream whose addresses only FFmpeg knows, an item without keys has
+     * nothing read here.
      *
      * @throws PlaybackException when nothing in it can play
      */
-    suspend fun offer(text: String, base: String, keep: (String, Set<Int>) -> HlsMaster?): Offer {
-        var plain = withoutProtectedSessionKeys(text)
+    suspend fun offer(text: String, base: String, readsAhead: Boolean, keep: (String, Set<Int>) -> HlsMaster?): Offer {
         val named = hlsDrmRefusal(text, uri)
-        if (named != null) {
-            if (keys == null) throw named
-            declared = true
+        if (keys == null && !readsAhead) {
+            if (named != null) throw named
+            return Offer(text, keep(text, emptySet()), emptySet())
         }
-        // A clear stream asks for its playlists when FFmpeg does, and for no other.
-        if (keys == null) return Offer(text, keep(text, emptySet()), emptySet())
+        if (named != null) declared = true
+        var plain = if (named == null) text else withoutProtectedSessionKeys(text)
         val refused = LinkedHashMap<Int, PlaybackException>()
+        // The variants that play up to a protected part, which count as refused until nothing else is left.
+        val partly = LinkedHashMap<Int, PlaybackException>()
         while (true) {
-            val master = keep(plain, refused.keys) ?: return Offer(text, null, emptySet())
-            if (master.chosen in refused) throw refused.values.first()
-            val refusal = take(Playlists.resolve(base, master.addresses[master.chosen])) ?: run {
-                // One sound of several that no key opens is left out, and the only one stops the variant.
-                val sounds = renditions(master.playlist, "AUDIO")
-                val silent = sounds.associateWith { sound -> sound["URI"]?.let { take(Playlists.resolve(base, it)) } }.filterValues { it != null }
-                if (silent.size < sounds.size) plain = without(plain, silent.keys)
-                silent.values.firstOrNull().takeIf { silent.size == sounds.size }
+            val out = refused.keys + partly.keys
+            val master = keep(plain, out) ?: return Offer(text, null, emptySet())
+            if (master.chosen in out) {
+                if (partly.isEmpty()) throw refused.values.first()
+                val last = checkNotNull(keep(plain, refused.keys))
+                look(last, base) { plain = without(plain, it) }?.let { stopsAt(it) }
+                return Offer(plain, checkNotNull(keep(plain, refused.keys)), refused.keys)
             }
-            if (refusal != null) {
-                refused[master.chosen] = refusal
-                continue
+            val found = look(master, base) { plain = without(plain, it) }
+            if (found != null) {
+                (if (found.atMicros == 0L) refused else partly)[master.chosen] = found.refusal
             }
-            if (declared) others(master, base, refused)
+            if (declared) others(master, base, refused, partly)
             // Kept again, because a sound may have left the text.
-            return Offer(plain, checkNotNull(keep(plain, refused.keys)), refused.keys)
+            if (found == null) return Offer(plain, checkNotNull(keep(plain, refused.keys + partly.keys)), refused.keys + partly.keys)
         }
     }
 
-    /** Adds to [refused] each other variant of [master] whose playlist says that no key opens it. */
-    private suspend fun others(master: HlsMaster, base: String, refused: MutableMap<Int, PlaybackException>) {
-        val left = master.addresses.indices.filter { it != master.chosen && it !in refused }
-        val found = arrayOfNulls<PlaybackException>(master.addresses.size)
+    /**
+     * Reads the playlists of the variant that [master] keeps, and answers where nobody can play it
+     * on, or null. One sound of several that no key opens leaves the text, which [leaveOut] then gets,
+     * and the only one stops the variant.
+     */
+    private suspend fun look(master: HlsMaster, base: String, leaveOut: (Set<Map<String, String>>) -> Unit): Stop? {
+        val picture = take(Playlists.resolve(base, master.addresses[master.chosen]))
+        // The sounds of a clear stream are read when FFmpeg asks for them.
+        if (picture?.atMicros == 0L || keys == null && !declared) return picture
+        val sounds = renditions(master.playlist, "AUDIO").associateWith { sound -> sound["URI"]?.let { take(Playlists.resolve(base, it)) } }
+        val silent = sounds.filterValues { it?.atMicros == 0L }
+        if (silent.isNotEmpty() && silent.size == sounds.size) return silent.values.first()
+        if (silent.isNotEmpty()) leaveOut(silent.keys)
+        return (sounds.values + picture).filterNotNull().filter { it.atMicros > 0 }.minByOrNull { it.atMicros }
+    }
+
+    /** Adds each other variant of [master] that its playlist refuses to [refused], and one it refuses later on to [partly]. */
+    private suspend fun others(master: HlsMaster, base: String, refused: MutableMap<Int, PlaybackException>, partly: MutableMap<Int, PlaybackException>) {
+        val left = master.addresses.indices.filter { it != master.chosen && it !in refused && it !in partly && looked.add(it) }
+        val found = arrayOfNulls<Stop>(master.addresses.size)
         suspend fun look(index: Int) {
             found[index] = stated(Playlists.resolve(base, master.addresses[index]))
         }
@@ -220,39 +295,40 @@ internal class HlsProtectedReader(
         } else {
             for (some in left.chunked(READS_AT_ONCE)) coroutineScope { some.forEach { launch { look(it) } } }
         }
-        for (index in left) found[index]?.let { refused[index] = it }
+        for (index in left) found[index]?.let { (if (it.atMicros == 0L) refused else partly)[index] = it.refusal }
     }
 
-    /** What the playlist at [address] says against playing it, without its initializations. One that cannot be read says nothing. */
-    private suspend fun stated(address: String): PlaybackException? = try {
+    /** The variants that [others] has read. */
+    private val looked = HashSet<Int>()
+
+    /** Where the playlist at [address] says that nobody can play it on, without its initializations. One that cannot be read says nothing. */
+    private suspend fun stated(address: String): Stop? = try {
         reader.openRelated(address)?.use { opened ->
             val text = readPlaylist(opened, address).decodeToString()
-            readHlsProtection(text, opened.location ?: address)?.parts?.firstNotNullOfOrNull { statedRefusal(it) }
+            readHlsProtection(text, opened.location ?: address)?.parts?.firstNotNullOfOrNull { part -> statedRefusal(part)?.let { Stop(part.startMicros, it) } }
         }
     } catch (failure: Exception) {
         if (failure is CancellationException) throw failure
         null
     }
 
-    /** Reads the playlist at [address] now, keeps it for its first open, and answers why it cannot play, or null. */
-    private suspend fun take(address: String): PlaybackException? {
+    /** Reads the playlist at [address] now, keeps it for its first open, and answers where nobody can play it on, or null. */
+    private suspend fun take(address: String): Stop? {
         // Only FFmpeg puts a variable of the master in, and it meets the refusal then.
         if ("{$" in address) return null
-        readyLock.withLock { ready[address] }?.let { return it.exceptionOrNull() as? PlaybackException }
-        val read = try {
+        val read = readyLock.withLock { ready[address] } ?: try {
             val opened = reader.openRelated(address) ?: return null
             opened.use {
-                val bytes = readPlaylist(it, address)
-                val location = it.location ?: address
-                Result.success(Text(checked(bytes, location), location, it.contentType))
+                Result.success(Text(readPlaylist(it, address), it.location ?: address, it.contentType))
             }
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
-            if (failure.refusesProtection) return failure as PlaybackException
             Result.failure(failure)
-        }
-        readyLock.withLock { ready[address] = read }
-        return null
+        }.also { made -> readyLock.withLock { ready[address] = made } }
+        val text = read.getOrNull() ?: return null
+        val protection = readHlsProtection(text.bytes.decodeToString(), text.location ?: address) ?: return null
+        if (protection.declared) declared = true
+        return stopOf(protection)
     }
 
     /** [bytes], a playlist read from [location], as FFmpeg reads it, or the same array for one with nothing to change. */

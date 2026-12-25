@@ -32,6 +32,9 @@ internal const val STAND_IN_PLAN_TIME_TAG: String = "#EXT-X-KITEPLAYER-PLAN-TIME
 /** The tag the DASH stand-in writes what a low-latency manifest asks for in, before the first segment (#1406). */
 internal const val STAND_IN_LATENCY_TAG: String = "#EXT-X-KITEPLAYER-LATENCY:"
 
+/** The tag the DASH stand-in ends a playlist with when a protected Period follows that nobody can play (#1522). */
+internal const val STAND_IN_PROTECTED_TAG: String = "#EXT-X-KITEPLAYER-PROTECTED:"
+
 /**
  * What the DASH stand-in says of a live stream whose manifest states a delay, or lists its segments
  * before they are complete (#1406). [holdMicros] is the delay behind the time of day to hold, or

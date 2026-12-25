@@ -621,6 +621,7 @@ internal class DashHlsMediaIo(
                     dateOriginMicros = dateOrigin(manifest),
                     events = timedEventsOf(manifest),
                     planTimes = inbandSchemes(manifest).isNotEmpty(),
+                    protectedEnd = protectedEndOf(manifest),
                 )
             }
         }
@@ -661,8 +662,13 @@ internal class DashHlsMediaIo(
             events = timedEventsOf(manifest),
             planTimes = inbandSchemes(manifest).isNotEmpty(),
             delay = delayOf(track, listing, plan, now),
+            protectedEnd = protectedEndOf(manifest).takeIf { ended },
         )
     }
+
+    /** The protected end of [from], when the stream run served is the one before it. */
+    private fun protectedEndOf(from: DashManifest): DashProtectedEnd? =
+        from.protectedEnd?.takeIf { runKeys?.let { keys -> from.periodTimings().last().key in keys } != false }
 
     /**
      * How a live track's segments are listed before their end (#1406): [early] microseconds before
@@ -1247,7 +1253,7 @@ internal class DashHlsMediaIo(
         fetchedAtMicros = elapsed
         val fresh = try {
             // As the open left them out, so a refresh's Periods line up with the ones playing (#751).
-            fetch(manifestAddress).withoutEmptyPeriods()
+            fetch(manifestAddress).withoutEmptyPeriods().untilProtected()
         } catch (failure: Throwable) {
             if (failure is CancellationException) throw failure
             // The old manifest still describes the segments it named, and the window it writes
@@ -1259,7 +1265,9 @@ internal class DashHlsMediaIo(
         }
         failedRefreshes = 0
         // A static update is the end of the event (ISO/IEC 23009-1, 5.4), and it is taken as well.
-        if (fresh.periods.isNotEmpty()) {
+        // Once the clear part has left the window, the old manifest still says how it ended (#1522).
+        val past = manifest.protectedEnd != null && fresh.periods.firstOrNull()?.protection() != null
+        if (fresh.periods.isNotEmpty() && !past) {
             manifest = fresh
             allowedLocation(fresh)?.let { manifestAddress = it }
             // The refreshed manifest may name other clocks, or mend a broken one (#966).

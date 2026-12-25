@@ -48,6 +48,20 @@ class ProtectedPartTest {
         assertEquals(0, harness.ledger.liveCount, "nothing leaked")
     }
 
+    /** A live stream learns of the protected part only when it is listed. */
+    @Test
+    fun aPartWithNoKnownStartFailsTheItemToo() = runTest {
+        val unknown = MediaScript(durationUs = script.durationUs, hasVideo = false, protectedPart = ProtectedPart(null, error))
+        val harness = CoreHarness(this, script = unknown)
+        harness.core.open(MediaItem("scripted://media"))
+        assertEquals(null, harness.now.protectedFrom)
+        harness.core.play()
+        assertTrue(harness.runUntil(6.seconds) { harness.now.status == PlaybackStatus.Failed }, "${harness.now.status}")
+        assertEquals(error, harness.now.error)
+        assertEquals(framesInAll, harness.sink.framesPlayed)
+        harness.close()
+    }
+
     @Test
     fun aSeekBackInsideTheClearPartPlaysOn() = runTest {
         val harness = CoreHarness(this, script = script)

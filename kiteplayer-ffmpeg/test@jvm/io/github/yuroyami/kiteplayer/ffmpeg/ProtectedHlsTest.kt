@@ -13,6 +13,7 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerConfig
+import io.github.yuroyami.kiteplayer.spi.ProtectedPart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -23,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -338,6 +340,163 @@ class ProtectedHlsTest {
         for (name in listOf("ts-0.m3u8", "webm.m3u8")) {
             val failure = assertFailsWith<PlaybackException>(name) { openSource(server.item(name, keys(low))) }
             assertEquals(PlaybackError.DrmUnsupported("$BASE$name", "Widevine"), failure.error)
+        }
+    }
+
+    /** What [item] decodes to, and the protected part that it says follows. */
+    private suspend fun start(item: MediaItem): Pair<DecodedItem, ProtectedPart?> {
+        var opened: KiteFFmpegSource? = null
+        val decoded = decodeItem(item) { source, _ -> opened = source }
+        return decoded to opened?.protectedPart
+    }
+
+    /** The first five segments of the ladder alone, ten seconds, as [name]. */
+    private fun Server.cutAt(name: String, segments: Int = 5) {
+        val lines = read(name).trim().lines().filterNot { it == "#EXT-X-ENDLIST" }
+        val first = lines.indexOfFirst { it.startsWith("#EXTINF") }
+        text(name, lines.take(first + 2 * segments).joinToString("\n", postfix = "\n#EXT-X-ENDLIST\n"))
+    }
+
+    /** Puts [lines] before segment number [at] of [name]. */
+    private fun Server.before(name: String, at: Int, lines: List<String>) {
+        val all = read(name).lines()
+        val first = all.indexOfFirst { it.startsWith("#EXTINF") } + 2 * at
+        text(name, (all.take(first) + lines + all.drop(first)).joinToString("\n"))
+    }
+
+    /** Ten clear seconds and then a protected part: the clear part plays whole, and the source says what follows and where (#1522). */
+    @Test
+    fun aClearStartPlaysWithoutKeys() = runBlocking {
+        for (name in listOf("ts-0.m3u8", "ladder-0.m3u8", "fmp4.m3u8")) {
+            val clear = Server().also { if (name == "fmp4.m3u8") it.text(name, it.read(name).cutRanges(5)) else it.cutAt(name) }
+            val server = Server()
+            if (name == "fmp4.m3u8") server.text(name, server.read(name).beforeRange(5, systems(low))) else server.before(name, 5, systems(low))
+            val (decoded, part) = start(server.item(name, null))
+            assertEquals(decodeItem(clear.item(name, null)), decoded, name)
+            assertEquals(ProtectedPart(10.seconds, PlaybackError.DrmUnsupported("$BASE$name", "Widevine")), part, name)
+        }
+        assertEquals(null, start(Server().item("ladder-0.m3u8", null)).second)
+        // Nothing plays when the first segment is protected.
+        val whole = Server().also { it.before("ladder-0.m3u8", 0, systems(low)) }
+        val failure = assertFailsWith<PlaybackException> { openSource(whole.item("ladder-0.m3u8", null)) }
+        assertEquals(PlaybackError.DrmUnsupported("${BASE}ladder-0.m3u8", "Widevine"), failure.error)
+    }
+
+    private fun String.rangeAt(n: Int): Int = lines().let { lines -> lines.indices.filter { lines[it].startsWith("#EXTINF") }[n] }
+    private fun String.cutRanges(n: Int) = (lines().take(rangeAt(n)) + "#EXT-X-ENDLIST").joinToString("\n")
+    private fun String.beforeRange(n: Int, added: List<String>) = lines().let { it.take(rangeAt(n)) + added + it.drop(rangeAt(n)) }.joinToString("\n")
+
+    /** The clear segments and the protected ones share one initialization, which FFmpeg wants a key for even in the clear. */
+    @Test
+    fun aClearStartUnderAProtectedInitializationPlays() = runBlocking {
+        val clear = decodeItem(Server().also { it.cutAt("ladder-0.m3u8") }.item("ladder-0.m3u8", null))
+        for (scheme in listOf(CencScheme.cenc, CencScheme.cbcs)) {
+            val server = Server()
+            server.protect("ladder-0", scheme, mapOf("vide" to low, "soun" to sound), emptyList())
+            for (n in 0 until 5) server.files.remove("ladder-0-$n.m4s")
+            server.before("ladder-0.m3u8", 5, systems(low))
+            assertEquals(clear, start(server.item("ladder-0.m3u8", null)).first, "$scheme with no keys")
+            val (decoded, part) = start(server.item("ladder-0.m3u8", keys(high)))
+            assertEquals(clear, decoded, "$scheme with another key")
+            assertEquals(ProtectedPart(10.seconds, PlaybackError.DrmKeyMissing("${BASE}ladder-0.m3u8", low.id)), part)
+        }
+    }
+
+    /** The sound of its own ends with the picture, also when the sound itself stays clear. */
+    @Test
+    fun soundAndPictureOfAClearStartEndTogether() = runBlocking {
+        val demux = DemuxPolicy(maxVideoHeight = 180)
+        val clear = decodeItem(Server().also { it.cutAt("tiers-0.m3u8"); it.cutAt("tiers-3.m3u8") }.item("tiers.m3u8", null, demux))
+        for (drm in listOf(null, keys(otherSound))) for (protected in listOf(0..4, 0..2)) {
+            val server = Server()
+            for (n in protected) server.before("tiers-$n.m3u8", 5, systems(low))
+            val (decoded, part) = start(server.item("tiers.m3u8", drm, demux))
+            assertEquals(clear.pictures, decoded.pictures, "$protected")
+            assertEquals(clear.sound.size, decoded.sound.size, "$protected")
+            assertEquals(10.seconds, part?.start)
+        }
+    }
+
+    /** One clear variant and two protected ones, with nothing in the master that tells them apart (#1522). */
+    @Test
+    fun aMasterPlaysItsClearVariant() = runBlocking {
+        val clear = decodeItem(Server().item("ladder-0.m3u8", null))
+        for (session in listOf(false, true)) {
+            val server = Server()
+            for (name in listOf("ladder-1", "ladder-2")) server.before("$name.m3u8", 0, systems(high))
+            if (session) server.text("ladder.m3u8", server.read("ladder.m3u8").replace("#EXT-X-VERSION:7", "#EXT-X-VERSION:7\n" + widevine(high).replace("EXT-X-KEY", "EXT-X-SESSION-KEY")))
+            // The player would choose the largest.
+            val source = openSource(server.item("ladder.m3u8", null))
+            assertEquals(listOf(0), source.variants.map { it.index })
+            assertEquals(0, source.selectedVariant)
+            source.close()
+            assertEquals(clear to null, start(server.item("ladder.m3u8", null)))
+            // One that plays whole goes before one that only starts clear, and that one before none.
+            server.files.remove("ladder-2.m3u8")
+            server.before("ladder-2.m3u8", 5, systems(high))
+            assertEquals(clear to null, start(server.item("ladder.m3u8", null)))
+            server.before("ladder-0.m3u8", 0, systems(high))
+            assertEquals(10.seconds, start(server.item("ladder.m3u8", null)).second?.start)
+            server.files.remove("ladder-2.m3u8")
+            server.before("ladder-2.m3u8", 0, systems(high))
+            val failure = assertFailsWith<PlaybackException> { openSource(server.item("ladder.m3u8", null)) }
+            assertEquals(PlaybackError.DrmUnsupported("${BASE}ladder.m3u8", "Widevine"), failure.error)
+        }
+    }
+
+    /** A clear stream is asked for nothing more than before, and for nothing twice. */
+    @Test
+    fun aClearStreamIsReadAsBefore() = runBlocking {
+        val server = Server()
+        decodeItem(server.item("ladder.m3u8", null, lowest))
+        assertEquals(1, server.asked.count { it == "ladder-0.m3u8" })
+        assertEquals(emptyList(), server.asked.filter { it.startsWith("ladder-1") || it.startsWith("ladder-2") })
+    }
+
+    /** A live stream whose list reaches a protected segment plays up to it and ends there. */
+    @Test
+    fun aLiveStreamEndsWhereItsProtectedPartStarts() = runBlocking {
+        // One segment more in each reload. A clear one ends when all are listed.
+        fun Server.grow(ends: Boolean) = apply { edit = { name, before, bytes ->
+            if (name != "ladder-0.m3u8") bytes else {
+                val lines = bytes.decodeToString().lines().filterNot { it.startsWith("#EXT-X-PLAYLIST-TYPE") || it == "#EXT-X-ENDLIST" || it.isBlank() }
+                    .map { if (it.startsWith("#EXT-X-TARGETDURATION")) "#EXT-X-TARGETDURATION:1" else it }
+                val names = lines.indices.filter { lines[it].endsWith(".m4s") }
+                val last = minOf(2 + before, names.lastIndex)
+                val end = if (ends && last == names.lastIndex) "\n#EXT-X-ENDLIST\n" else "\n"
+                (lines.take(names[last] + 1).joinToString("\n") + end).encodeToByteArray()
+            }
+        } }
+        val clear = decodeItem(Server().also { it.cutAt("ladder-0.m3u8") }.grow(ends = true).item("ladder-0.m3u8", null))
+        val server = Server().also { it.before("ladder-0.m3u8", 5, systems(low)) }.grow(ends = false)
+        val (decoded, part) = start(server.item("ladder-0.m3u8", null))
+        assertEquals(clear, decoded)
+        assertTrue(server.asked.count { it == "ladder-0.m3u8" } > 1, "the playlist was never read again")
+        assertEquals(null, part?.start)
+        assertTrue(part?.error is PlaybackError.DrmUnsupported, "$part")
+    }
+
+    /** The player says early where the clear part ends, plays it to its end, and then fails. */
+    @Test
+    fun thePlayerPlaysTheClearStartAndThenFails() = runBlocking {
+        val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput())))
+        try {
+            val server = Server()
+            server.before("ladder-0.m3u8", 2, systems(low))
+            withTimeout(30.seconds) { player.open(server.item("ladder-0.m3u8", null)) }
+            assertEquals(4.seconds, player.state.value.protectedFrom)
+            player.play()
+            var last = player.position()
+            withTimeout(30.seconds) {
+                while (player.state.value.status != PlaybackStatus.Failed) {
+                    if (player.state.value.status == PlaybackStatus.Playing) last = player.position()
+                    delay(10)
+                }
+            }
+            assertTrue(last > 3500.milliseconds, "the clear part stopped at $last")
+            assertEquals(PlaybackError.DrmUnsupported("${BASE}ladder-0.m3u8", "Widevine"), player.state.value.error)
+        } finally {
+            player.closeAndAwait()
         }
     }
 

@@ -346,6 +346,8 @@ internal object DashHls {
          * them (#1406). The start then counts from the time of day, not from the end of the list.
          */
         delay: DashDelay? = null,
+        /** The protected Period that follows and that nobody can play (#1522), for the reader of the playlist to say so. */
+        protectedEnd: DashProtectedEnd? = null,
     ): String =
         buildString {
             val longest = plan.segments.maxOfOrNull { it.durationMicros } ?: 1_000_000L
@@ -414,6 +416,10 @@ internal object DashHls {
                 append("#EXTINF:").append(seconds(segment.durationMicros)).append(",\n")
                 segment.range?.let { append("#EXT-X-BYTERANGE:").append(byteRange(it)).append('\n') }
                 append(segment.url).append('\n')
+            }
+            if (protectedEnd != null) {
+                append(io.github.yuroyami.kiteplayer.network.STAND_IN_PROTECTED_TAG)
+                append(protectedEnd.keyId?.let { "KEYID=0x$it" } ?: "SYSTEM=\"${protectedEnd.system.replace('"', ' ')}\"").append('\n')
             }
             if (!live || ended) append("#EXT-X-ENDLIST\n")
         }

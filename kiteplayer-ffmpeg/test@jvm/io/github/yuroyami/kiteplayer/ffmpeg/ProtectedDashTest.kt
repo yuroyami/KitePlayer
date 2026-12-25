@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.network.dash.DashDoor
+import io.github.yuroyami.kiteplayer.spi.ProtectedPart
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -17,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * DASH presentations under Common Encryption with the keys of their item (#1514). [Mp4Encryptor]
@@ -191,6 +193,33 @@ class ProtectedDashTest {
             assertEquals(clear, upAndDown(joined(scheme, film = false, ad = true).item(all, lowest)), "a $scheme part in a clear film")
             assertEquals(clear, upAndDown(joined(scheme, film = true, ad = true).item(all, lowest)), "all in $scheme")
         }
+    }
+
+    /** A clear Period of ten seconds before a protected one plays, and the source says what follows (#1522). */
+    @Test
+    fun aClearPeriodPlaysBeforeAProtectedOne() = runBlocking {
+        fun film(protected: Boolean): Server {
+            val a = Tier(0, "a", null)
+            val aSound = Tier(3, "as", null)
+            val b = Tier(0, "b", low)
+            val bSound = Tier(3, "bs", sound)
+            val rest = if (protected) period("b", 10, listOf(b), listOf(bSound)) else ""
+            return Server { mpd(if (protected) 20 else 10, period("a", 10, listOf(a), listOf(aSound)) + rest) }.with(a, aSound, b, bSound)
+        }
+        val clear = decodeItem(film(protected = false).item(null))
+        for ((drm, error) in listOf(
+            null to PlaybackError.DrmUnsupported("${BASE}film.mpd", "Widevine"),
+            keys(high, sound) to PlaybackError.DrmKeyMissing("${BASE}film.mpd", low.id),
+            // A film never plays on with no sound because the key of its sound is not there.
+            keys(low) to PlaybackError.DrmKeyMissing("${BASE}film.mpd", sound.id),
+        )) {
+            var part: ProtectedPart? = null
+            val server = film(protected = true)
+            assertEquals(clear, decodeItem(server.item(drm)) { source, _ -> part = source.protectedPart })
+            assertEquals(ProtectedPart(10.seconds, error), part)
+            assertEquals(emptyList(), server.asked.filter { it.startsWith("b") }, "the protected Period was asked for")
+        }
+        assertTrue(decodeItem(film(protected = true).item(keys(low, sound))).pictures.size > clear.pictures.size)
     }
 
     /** A live manifest that is read again keeps the keys, and offers the same representations. */

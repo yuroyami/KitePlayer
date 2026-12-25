@@ -81,6 +81,9 @@ public class DashManifest(
      */
     internal var latencyTargetMicros: Long? = null
 
+    /** What [untilProtected] left out behind the last Period (#1522), or null. It takes no part in [equals]. */
+    internal var protectedEnd: DashProtectedEnd? = null
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DashManifest) return false
@@ -150,7 +153,10 @@ public class DashManifest(
         utcTimings = utcTimings,
         alternativeBaseUrls = alternativeBaseUrls,
         contentSteering = contentSteering,
-    ).also { it.latencyTargetMicros = latencyTargetMicros }
+    ).also {
+        it.latencyTargetMicros = latencyTargetMicros
+        it.protectedEnd = protectedEnd
+    }
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public fun copy(

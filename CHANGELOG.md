@@ -18,6 +18,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - An HLS or DASH stream whose segments are fragmented MP4 under Common Encryption plays with the keys
   of `MediaItem.drm` too. Each quality and each sound can have its own key, and a quality without its key
   is not offered (#1514).
+- An HLS or DASH stream that starts clear and goes on protected plays its clear part, where it failed at
+  the open. `PlayerSnapshot.protectedFrom` says early where that part ends, and playback fails there.
+  A main playlist with clear and protected qualities plays a clear one (#1522).
 - A low-latency DASH stream plays with the delay that its manifest asks for in `Latency@target`. Its
   segments are read while the server still writes them (#1406).
 - `kiteplayer-analysis`, a new module, gives an app without Compose the spectrum, the level and the

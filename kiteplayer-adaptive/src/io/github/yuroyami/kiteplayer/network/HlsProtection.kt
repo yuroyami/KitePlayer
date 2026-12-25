@@ -26,7 +26,16 @@ public class HlsProtection internal constructor(
     public val ended: Boolean,
     /** What stands in for each line of a key group that FFmpeg cannot use, by its index. Null for none. */
     private val replaced: Map<Int, String?>,
+    /** The first line of each segment, and where the segment starts. */
+    private val starts: List<Pair<Int, Long>> = emptyList(),
+    /** The length of all segments together. */
+    public val lengthMicros: Long = 0L,
+    /** The protection of what follows the last segment, which only the DASH stand-in says (#1522), or null. */
+    public val next: Next? = null,
 ) {
+    /** The protected part after a list of segments: its [system], or the id of its key. */
+    public class Next internal constructor(public val system: String, public val keyId: String?)
+
     /** The initialization that an `EXT-X-MAP` names, and whether a key line encrypts it as a file. */
     public class InitMap(public val address: String, public val offset: Long, public val length: Long?, public val encrypted: Boolean) {
         override fun equals(other: Any?): Boolean =
@@ -38,7 +47,6 @@ public class HlsProtection internal constructor(
 
     /** Segments one after the other under the same protection and map. */
     public class Part internal constructor(
-        internal val firstLine: Int,
         /** Where the part starts, from the start of the playlist. */
         public val startMicros: Long,
         /** The system that protects the part, or null for a part that no key line of one covers. */
@@ -53,10 +61,19 @@ public class HlsProtection internal constructor(
     /** Whether any segment is under a key line of digital rights management. */
     public val declared: Boolean = parts.any { it.system != null }
 
-    /** The playlist as FFmpeg may read it. With [before], it ends where that part starts. */
-    public fun playlist(before: Part? = null): String {
-        val out = lines.take(before?.firstLine ?: lines.size).mapIndexedNotNull { at, line -> if (at in replaced) replaced[at] else line }
-        return (if (before == null) out else out + "#EXT-X-ENDLIST").joinToString("\n", postfix = "\n")
+    /**
+     * The playlist as FFmpeg may read it. With [untilMicros], it ends with the last segment that
+     * starts before that time, and with [end] it ends whether the server finished it or not.
+     */
+    public fun playlist(untilMicros: Long? = null, end: Boolean = false): String {
+        // The segments of sound and picture differ by a few samples.
+        val cut = untilMicros?.let { until -> starts.firstOrNull { it.second >= until - SAME_TIME_MICROS }?.first }
+        val out = lines.take(cut ?: lines.size).mapIndexedNotNull { at, line -> if (at in replaced) replaced[at] else line }
+        return (if (cut != null || end && !ended) out + "#EXT-X-ENDLIST" else out).joinToString("\n", postfix = "\n")
+    }
+
+    private companion object {
+        const val SAME_TIME_MICROS = 1_000L
     }
 }
 
@@ -72,6 +89,8 @@ public fun readHlsProtection(text: String, base: String): HlsProtection? {
     if (lines.none { it.startsWith("#EXT-X-TARGETDURATION") || it.startsWith("#EXTINF") }) return null
     val parts = ArrayList<HlsProtection.Part>()
     val replaced = HashMap<Int, String?>()
+    val starts = ArrayList<Pair<Int, Long>>()
+    var next: HlsProtection.Next? = null
     // The key lines that apply together, by their index.
     val group = ArrayList<Pair<Int, String>>()
     var groupOpen = false
@@ -106,8 +125,9 @@ public fun readHlsProtection(text: String, base: String): HlsProtection? {
         closeGroup()
         val last = parts.lastOrNull()
         if (last == null || last.system != system || last.keyIds != keyIds || last.map != map || last.readable != encrypted) {
-            parts += HlsProtection.Part(firstLine, micros, system, keyIds, map, encrypted)
+            parts += HlsProtection.Part(micros, system, keyIds, map, encrypted)
         }
+        starts += firstLine to micros
         micros += length
         firstLine = at + 1
     }
@@ -129,6 +149,8 @@ public fun readHlsProtection(text: String, base: String): HlsProtection? {
                 // An address with a variable in it is known to FFmpeg alone.
                 map = attributes["URI"]?.takeUnless { "{$" in it }?.let { HlsProtection.InitMap(Playlists.resolve(base, it), offset, range?.first, encrypted) }
             }
+            line.startsWith(STAND_IN_PROTECTED_TAG) ->
+                next = parseHlsAttributes(line.substringAfter(':')).let { HlsProtection.Next(it["SYSTEM"].orEmpty(), keyIdOf(it["KEYID"])) }
             line.startsWith("#EXTINF:") ->
                 duration = ((line.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0) * 1_000_000).toLong()
             // The parts of a segment come before it, and count no time of their own.
@@ -142,7 +164,7 @@ public fun readHlsProtection(text: String, base: String): HlsProtection? {
     }
     // Key lines after the last segment cover the next reload's.
     closeGroup()
-    return HlsProtection(lines, parts, lines.any { it.trim() == "#EXT-X-ENDLIST" }, replaced)
+    return HlsProtection(lines, parts, lines.any { it.trim() == "#EXT-X-ENDLIST" }, replaced, starts, micros, next)
 }
 
 /** The master playlist [text] without the `EXT-X-SESSION-KEY` lines of digital rights management. */

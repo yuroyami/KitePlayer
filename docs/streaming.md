@@ -363,7 +363,8 @@ the server sends it as text, XML or bytes, by its root element.
 - An encrypted set beside a clear one of the same kind is left out. A film whose every picture is
   encrypted is refused with `PlaybackError.DrmUnsupported`, also when its sound is clear (#1157).
   With the keys in `MediaItem.drm`, encrypted sets in fragmented MP4 play as clear ones do (#1514).
-  [Protected media](protected-media.md) has the rules.
+  [Protected media](protected-media.md) has the rules. Clear Periods before the first protected one
+  play, and playback then fails (#1522).
 - The player does not resolve `xlink:href`, so a remote Period, as an ad slot often is, arrives
   with no adaptation sets. Such a Period, and any other with no picture and no sound, is left out:
   the Periods around it keep their place in time, and the presentation shows nothing for its length.

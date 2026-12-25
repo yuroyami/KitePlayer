@@ -57,7 +57,7 @@ class HlsProtectionTest {
         assertTrue(read.ended)
         assertEquals(
             media("#EXT-X-MAP:URI=\"all.mp4\",BYTERANGE=\"800\"", "#EXTINF:4,", "#EXT-X-BYTERANGE:100@800", "all.mp4", "#EXTINF:4.5,", "1.m4s", "#EXT-X-ENDLIST"),
-            read.playlist(before = read.parts[1]),
+            read.playlist(untilMicros = read.parts[1].startMicros),
         )
     }
 

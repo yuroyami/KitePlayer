@@ -47,6 +47,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun getMetadata ()Ljava/util/Map;
 	public final fun getOnWarning ()Lkotlin/jvm/functions/Function1;
 	public fun getPrograms ()Ljava/util/List;
+	public fun getProtectedPart ()Lio/github/yuroyami/kiteplayer/spi/ProtectedPart;
 	public fun getReadState ()Lio/github/yuroyami/kiteplayer/spi/ReadState;
 	public fun getRealTime ()Z
 	public fun getRecordingPath ()Ljava/lang/String;

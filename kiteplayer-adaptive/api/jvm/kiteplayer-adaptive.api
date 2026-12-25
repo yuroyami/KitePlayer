@@ -124,9 +124,11 @@ public final class io/github/yuroyami/kiteplayer/network/HlsPlaylistsKt {
 public final class io/github/yuroyami/kiteplayer/network/HlsProtection {
 	public final fun getDeclared ()Z
 	public final fun getEnded ()Z
+	public final fun getLengthMicros ()J
+	public final fun getNext ()Lio/github/yuroyami/kiteplayer/network/HlsProtection$Next;
 	public final fun getParts ()Ljava/util/List;
-	public final fun playlist (Lio/github/yuroyami/kiteplayer/network/HlsProtection$Part;)Ljava/lang/String;
-	public static synthetic fun playlist$default (Lio/github/yuroyami/kiteplayer/network/HlsProtection;Lio/github/yuroyami/kiteplayer/network/HlsProtection$Part;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun playlist (Ljava/lang/Long;Z)Ljava/lang/String;
+	public static synthetic fun playlist$default (Lio/github/yuroyami/kiteplayer/network/HlsProtection;Ljava/lang/Long;ZILjava/lang/Object;)Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsProtection$InitMap {
@@ -138,6 +140,11 @@ public final class io/github/yuroyami/kiteplayer/network/HlsProtection$InitMap {
 	public final fun getOffset ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsProtection$Next {
+	public final fun getKeyId ()Ljava/lang/String;
+	public final fun getSystem ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsProtection$Part {

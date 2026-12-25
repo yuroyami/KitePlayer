@@ -97,7 +97,7 @@ import kotlin.time.TimeSource
  */
 internal suspend fun OpenedItem.toSource(): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -157,6 +157,8 @@ public class KiteFFmpegSource internal constructor(
     private val runs: io.github.yuroyami.kiteplayer.MediaIoRuns? = null,
     /** The window of a sliding live HLS playlist, or of live DASH through its stand-in (#677). */
     private val window: HlsLiveWindow? = null,
+    /** The protected part that follows what plays (#1522). */
+    private val followedBy: () -> io.github.yuroyami.kiteplayer.spi.ProtectedPart? = { null },
 ) : PlayerMediaSource, RecordingCapable {
 
     /**
@@ -215,6 +217,10 @@ public class KiteFFmpegSource internal constructor(
 
     override val suggestedStart: kotlin.time.Duration?
         get() = suggestedStartUs?.let { with(kotlin.time.Duration) { it.microseconds } }
+
+    override val protectedPart: io.github.yuroyami.kiteplayer.spi.ProtectedPart?
+        // The playlist counts from its own start, and the times of a stream in runs from the run's.
+        get() = followedBy()?.let { part -> if (streamRuns == null) part else io.github.yuroyami.kiteplayer.spi.ProtectedPart(null, part.error) }
 
     // A media playlist with no master is served by a switch too (#1017), and it has no variant to name or move to.
     override val selectedVariant: Int? get() = switch?.takeIf { variants.isNotEmpty() }?.selected ?: openedVariant

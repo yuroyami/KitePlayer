@@ -172,6 +172,9 @@ public class AudioPlayback(
     private val wantedVolume = atomic(1f)
     private val wantedMute = atomic(false)
 
+    /** True from [expectNewSource] until the next buffer. */
+    private val newSourceExpected = atomic(false)
+
     /**
      * The linear ReplayGain for the track being fed, applied by the pipeline's trim stage.
      *
@@ -453,6 +456,11 @@ public class AudioPlayback(
         }
     }
 
+    /** The next buffer comes from another track, so a format of its own is no news (#1857). */
+    internal fun expectNewSource() {
+        newSourceExpected.value = true
+    }
+
     /** The feeder's bookkeeping for an empty ring. */
     private fun restartEpoch() {
         sourceTimeline.clear(pipeline?.sourceFormat?.sampleRate ?: 1)
@@ -577,6 +585,7 @@ public class AudioPlayback(
         val speedNow = synchronized(lock) { wantedSpeed }
         val pitchNow = synchronized(lock) { wantedPreservePitch }
         val joinStarts = pts != null && synchronized(lock) { join == Join.Armed }
+        val chosen = newSourceExpected.getAndSet(false)
         val existing = pipeline
         val stage = when {
             existing == null -> AudioPipeline(
@@ -595,8 +604,8 @@ public class AudioPlayback(
             }
         }
         // Only a FORMAT change is worth saying out loud. A join is not news: the next item is
-        // allowed a sample format of its own.
-        if (existing != null && stage !== existing && !joinStarts) {
+        // allowed a sample format of its own. Neither is a track that the caller chose (#1857).
+        if (existing != null && stage !== existing && !joinStarts && !chosen) {
             onWarning(
                 PlaybackWarning.AudioSourceFormatChanged(
                     fromSampleRate = existing.sourceFormat.sampleRate,

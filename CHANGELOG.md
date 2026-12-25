@@ -679,6 +679,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- After `selectTrack`, the audio output has the format of the chosen track. A stereo or 5.1 track played in
+  mono when the item started with a mono track. The output stays open where the format is the same. With
+  passthrough, a change between a compressed and a decoded track ended playback. A chosen track no longer
+  sends `AudioSourceFormatChanged` (#1857).
 - A drag of the seek bar shows pictures in every seek mode, about as many as the decoder can make. It
   showed a few a second, and none with `SeekMode.Precise`. Less sound is heard in a drag while playing (#1854).
 - A seek that the file refuses no longer ends playback. The call throws, playback goes on, and `seekable`

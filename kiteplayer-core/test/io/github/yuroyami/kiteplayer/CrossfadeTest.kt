@@ -492,8 +492,9 @@ class CrossfadeTest {
 
     @Test
     fun anItemSwitchedToATrackOfAnotherRateJoinsWithoutAFade() = runTest {
-        // The switch keeps the device, which was opened for the first track's 48 kHz, so the next
-        // item at 48 kHz fits the handoff; the mix comes before the rate conversion and cannot.
+        // No output opens at the second track's rate, so the switch keeps the device, which was opened
+        // for the first track's 48 kHz (#1857). The next item at 48 kHz then fits the handoff; the mix
+        // comes before the rate conversion and cannot.
         val switched = MediaScript(
             durationUs = 20_000_000, hasVideo = false, audioMarker = 0.5f,
             additionalAudioTracks = listOf(ScriptedAudioTrack(index = 1, marker = 0.25f, sampleRate = 44_100)),
@@ -504,6 +505,7 @@ class CrossfadeTest {
         harness.core.openQueue(items, 0)
         harness.core.play()
         assertTrue(harness.runUntil(10.seconds) { harness.core.position() >= 2.seconds })
+        harness.output.laterSinks += ScriptedSink(faults = FaultPlan().also { it.sinkOpenFails = true })
         assertEquals(TrackChange.Applied(TrackKind.Audio, TrackId(1)), KitePlayer(harness.core).selectTrack(TrackKind.Audio, TrackId(1)))
         assertTrue(harness.runUntil(60.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Ended }, "the queue did not end")
         val heard = harness.sink.recorded.toFloatArray()

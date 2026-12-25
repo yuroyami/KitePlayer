@@ -96,8 +96,9 @@ class MissionAAudioFastPathRiskTest {
         assertEquals(0, harness.ledger.doubleCloseCount)
     }
 
+    /** The output of its own that the track asks for does not open here (#1857). */
     @Test
-    fun `different decoder format reuses the one already-open sink path`() = runTest {
+    fun `a track of another format plays through the open sink when no other opens`() = runTest {
         val harness = CoreHarness(
             this,
             script = fixture(alternateSampleRate = 44_100, alternateChannels = 1),
@@ -109,6 +110,7 @@ class MissionAAudioFastPathRiskTest {
             harness.core.play()
             harness.run(400.milliseconds)
 
+            harness.output.laterSinks += ScriptedSink(faults = FaultPlan().also { it.sinkOpenFails = true })
             harness.selectAudio(TrackId(ALTERNATE_AUDIO_INDEX))
             harness.sink.audibleValues.clear()
             harness.run(350.milliseconds)

@@ -245,4 +245,39 @@ class PassthroughPlaybackTest {
         assertTrue("do not pass through" in harness.modeRefusals().single() || "does not pass through" in harness.modeRefusals().single())
         harness.close()
     }
+
+    /** The compressed track and a plain one take turns, and each change opens the output that the track needs (#1857). */
+    @Test
+    fun aTrackChangeOpensOrLeavesTheReceiver() = runTest {
+        val two = MediaScript(
+            hasVideo = false, channels = 6, audioBufferFrames = 1536, audioCodec = "ac3", audioPacketBytes = ::ac3Unit,
+            durationUs = 20_000_000,
+            additionalAudioTracks = listOf(ScriptedAudioTrack(index = 3, marker = 0.5f, language = "eng", title = "commentary", channels = 2)),
+        )
+        val harness = eventHarness(this, two)
+        harness.sink.passthroughEncodings = setOf(AudioEncoding.Ac3)
+        val later = List(2) { ScriptedSink().also { it.passthroughEncodings = setOf(AudioEncoding.Ac3) } }
+        harness.core.open(MediaItem("scripted://ac3-and-stereo"))
+        harness.core.play()
+        harness.run(500.milliseconds)
+        harness.output.laterSinks += later
+        later.forEach { backgroundScope.launch { it.runDevice(harness.clock) } }
+
+        harness.core.selectTrack(TrackKind.Audio, TrackId(3))
+        harness.run(1.seconds)
+        assertTrue(harness.sink.closed, "the receiver's output is closed: ${harness.sink.calls}")
+        assertEquals("open", later[0].calls.first())
+        assertTrue(later[0].framesPlayed > 30_000, "decoded sound plays: ${later[0].framesPlayed}")
+
+        harness.core.selectTrack(TrackKind.Audio, TrackId(0))
+        harness.run(1.seconds)
+        assertTrue(later[0].closed)
+        assertEquals("openPassthrough", later[1].calls.first())
+        val labels = later[1].unitsPlayed.map(::labelOf)
+        assertTrue(labels.size > 25, "$labels")
+        assertEquals(labels.indices.map { labels.first() + it * 32L }, labels, "whole units in order")
+        val position = harness.core.position().inWholeMilliseconds
+        assertTrue(position in 2_200..2_600, "the clock goes on: $position ms")
+        harness.close()
+    }
 }

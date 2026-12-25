@@ -292,8 +292,9 @@ public sealed class PlaybackWarning {
      * Emitted when the sink reports `AudioSinkEvent.DeviceLost` (detail prefixed "device lost: ") or
      * `AudioSinkEvent.DeviceChanged`. **It reports; it does not mean the engine recovered.** Treat
      * it as an observation, not a repair. It is also emitted when a sink asked for another format
-     * and no new output could be opened, with the old one still playing. A new output that did
-     * open is `PlayerEvent.AudioFormatChanged` and no warning. `AudioSinkEventTest` pins exactly
+     * and no new output could be opened, with the old one still playing. The same holds for a chosen
+     * audio track whose format no output opens for. A new output that did open is
+     * `PlayerEvent.AudioFormatChanged` and no warning. `AudioSinkEventTest` pins exactly
      * which events reach here and which are dropped.
      */
     public data class AudioDeviceChanged(val detail: String) : PlaybackWarning() {
@@ -421,7 +422,8 @@ public sealed class PlaybackWarning {
      * The player handles it: the conversion stage is keyed on what the decoder produces, so it is
      * rebuilt on the buffer that changed and the device keeps the format it agreed to. The device
      * is NOT reopened, which is deliberate. Reopening would gap the sound, and there is nothing to
-     * gain from it while the conversion is exact.
+     * gain from it while the conversion is exact. A track that the caller chooses is no such change:
+     * the output opens in its format, and nothing is warned about.
      *
      * It is a warning because it is otherwise invisible. A stream that switches from 48 kHz to
      * 44.1 kHz sounds the same and quietly adds a resampler for the rest of the file, and the only

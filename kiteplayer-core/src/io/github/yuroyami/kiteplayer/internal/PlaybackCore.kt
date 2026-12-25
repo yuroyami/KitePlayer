@@ -8201,6 +8201,75 @@ internal class PlaybackCore(
         }
     }
 
+    /**
+     * Whether the open output is the one that [decoder]'s track would open (#1857). A receiver that takes
+     * compressed sound fits that format only. Two layouts differ when both are known.
+     */
+    private fun outputFits(session: OpenSession, playback: AudioPlayback, decoder: AudioDecoder): Boolean {
+        val opened = playback.passthrough?.copy(bitrate = 0L)
+        if (opened != decoder.passing?.copy(bitrate = 0L)) return false
+        val had = session.deviceRequest ?: return true
+        val wants = decoder.outputFormat
+        val hadMask = had.channelLayoutMask
+        val wantsMask = wants.channelLayoutMask
+        return had.sampleRate == wants.sampleRate && had.channels == wants.channels &&
+            (hadMask == null || wantsMask == null || hadMask == wantsMask)
+    }
+
+    /** The output a new track plays on: [path], or the one that is open, which then stands for [request]. */
+    private class OutputChoice(val path: PreparedAudioPath?, val request: AudioFormat?)
+
+    /**
+     * The output for [decoder]'s track in place of [old] (#1857). [old] plays on when the device answers
+     * the new track with the same format, and when no new output opens. Compressed sound and samples
+     * cannot share an output, so there a refusal throws.
+     */
+    private suspend fun replacementOutput(
+        session: OpenSession,
+        old: AudioPlayback,
+        decoder: AudioDecoder,
+        stream: PlayerStreamInfo,
+    ): OutputChoice {
+        val prepared = try {
+            prepareAudioPath(decoder, stream)
+        } catch (failure: Throwable) {
+            throwIfOwnCancellation(failure)
+            if (old.passthrough != null || decoder.passing != null) throw failure
+            warn(
+                PlaybackWarning.AudioDeviceChanged(
+                    "no output opened for the format of the chosen track, which plays through the old one${causeDetail(failure)}",
+                ),
+            )
+            // Still what the device was opened for, so the next change tries again.
+            return OutputChoice(null, session.deviceRequest)
+        }
+        val plain = old.passthrough == null && decoder.passing == null
+        val oldState = session.sink?.outputState
+        val newState = prepared.sink.outputState
+        val alike = prepared.negotiated == session.negotiatedFormat && oldState?.mode == newState?.mode &&
+            oldState?.spatialized == newState?.spatialized
+        if (!plain || !alike) return OutputChoice(prepared, prepared.request)
+        prepared.playback.close()
+        return OutputChoice(null, prepared.request)
+    }
+
+    /** Stops and closes [old], which another output replaces, with both sound lanes parked. */
+    private suspend fun retireOutput(active: OpenSession, old: AudioPlayback) {
+        retiredUnderruns += old.underruns
+        retiredLimited += old.limitedFrames
+        active.audioEventJob?.let { job ->
+            job.cancel()
+            active.jobs -= job
+        }
+        active.audioEventJob = null
+        withContext(NonCancellable) {
+            val _ = runCatching { old.stopDevice() }
+            runCatching { old.close() }.exceptionOrNull()?.let { failure ->
+                warn(PlaybackWarning.ResourcesNotReleased("retired audio output: ${failure.message}"))
+            }
+        }
+    }
+
     private fun audioCacheRefusal(queue: PacketQueue, atUs: Long): String? {
         val first = queue.firstTimestampUs
             ?: return if (queue.isEndOfStream) {
@@ -8357,6 +8426,7 @@ internal class PlaybackCore(
 
         var preparedDecoder: AudioDecoder? = null
         var preparedPath: PreparedAudioPath? = null
+        var openedFor = session.deviceRequest
         try {
             if (targetStream != null) {
                 preparedDecoder = createAudioDecoder(session.backendSession, targetStream, decodeBecause = session.passthroughBlocked[targetStream.index])
@@ -8365,7 +8435,14 @@ internal class PlaybackCore(
                     return true
                 }
                 withContext(dispatchers.audioDecode) { preparedDecoder.flush(requestedEpoch) }
-                if (session.audio == null) preparedPath = prepareAudioPath(preparedDecoder, targetStream)
+                val open = session.audio
+                if (open == null) {
+                    preparedPath = prepareAudioPath(preparedDecoder, targetStream)
+                } else if (!outputFits(session, open, preparedDecoder)) {
+                    val choice = replacementOutput(session, open, preparedDecoder, targetStream)
+                    preparedPath = choice.path
+                    openedFor = choice.request
+                }
             }
         } catch (cancellation: CancellationException) {
             preparedPath?.playback?.close()
@@ -8411,7 +8488,8 @@ internal class PlaybackCore(
         }
         publishedPositionMicros.value = commitAt.micros
 
-        val playback = session.audio ?: preparedPath?.playback
+        val retired = session.audio?.takeIf { preparedPath != null }
+        val playback = preparedPath?.playback ?: session.audio
         try {
             drainDecodedAudio(session)
             playback?.flush(requestedEpoch)
@@ -8431,6 +8509,11 @@ internal class PlaybackCore(
         }
 
         if (preparedPath != null) {
+            if (retired != null) {
+                retireOutput(session, retired)
+                // As after a change of output: a paused one has no clock reading until it plays.
+                if (!playRequested && session.heldPositionUs == NO_POSITION) session.heldPositionUs = commitAt.micros
+            }
             session.audio = preparedPath.playback
             session.sink = preparedPath.sink
             session.negotiatedFormat = preparedPath.negotiated
@@ -8439,6 +8522,8 @@ internal class PlaybackCore(
             // A reused path still carries the previous stream's ReplayGain and peak clamp (#288).
             // Set here, after the ring flush succeeded, so a refused switch keeps the old gain.
             session.audio?.replayGain = replayGainFor(targetStream, session.source.metadata, session.itemGainDb)
+            session.audio?.expectNewSource()
+            session.deviceRequest = openedFor
         }
         targetQueue?.dropBefore(
             commitAt.micros - workers.audioSwitchHistoryUs(),
@@ -8585,19 +8670,7 @@ internal class PlaybackCore(
         old.anchorClock()
         val commitAt = currentPosition()
         publishedPositionMicros.value = commitAt.micros
-        retiredUnderruns += old.underruns
-        retiredLimited += old.limitedFrames
-        active.audioEventJob?.let { job ->
-            job.cancel()
-            active.jobs -= job
-        }
-        active.audioEventJob = null
-        withContext(NonCancellable) {
-            val _ = runCatching { old.stopDevice() }
-            runCatching { old.close() }.exceptionOrNull()?.let { failure ->
-                warn(PlaybackWarning.ResourcesNotReleased("retired audio output: ${failure.message}"))
-            }
-        }
+        retireOutput(active, old)
         active.audio = prepared.playback
         active.sink = prepared.sink
         active.negotiatedFormat = prepared.negotiated

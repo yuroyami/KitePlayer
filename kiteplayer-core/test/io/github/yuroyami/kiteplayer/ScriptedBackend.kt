@@ -670,6 +670,9 @@ internal class FaultPlan(
      */
     var videoDecodeSendDelay: Duration = Duration.ZERO
 
+    /** How long the `send` of a keyframe takes on top of [videoDecodeSendDelay], as a keyframe is the largest picture. */
+    var videoKeyframeSendDelay: Duration = Duration.ZERO
+
     /**
      * How long every video `receive` that yields a frame takes: the decode itself, since a real
      * decoder does its work on the receive side. Zero is the instant decoder.
@@ -1909,6 +1912,7 @@ internal class ScriptedVideoDecoder(
         check(!ending) { "a packet was sent after the drain signal with no flush" }
         if (faults.refuseSend() || faults.videoSendsRefused) return false
         if (faults.videoDecodeSendDelay > Duration.ZERO) delay(faults.videoDecodeSendDelay)
+        if (packet.isKeyframe && faults.videoKeyframeSendDelay > Duration.ZERO) delay(faults.videoKeyframeSendDelay)
         if (faults.emptyDecode() || faults.videoDecodeProducesNothing) return true
         val pts = packet.pts ?: Pts.Zero
         if (faults.damagedVideoUs?.contains(pts.micros) == true) {

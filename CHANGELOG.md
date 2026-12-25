@@ -679,6 +679,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A drag of the seek bar shows pictures in every seek mode, about as many as the decoder can make. It
+  showed a few a second, and none with `SeekMode.Precise`. Less sound is heard in a drag while playing (#1854).
 - A seek that the file refuses no longer ends playback. The call throws, playback goes on, and `seekable`
   is false from then on. A raw video stream with no container, such as `.h264`, says from the start that
   it cannot seek, and a picture file takes a seek and stays on its picture (#1796).

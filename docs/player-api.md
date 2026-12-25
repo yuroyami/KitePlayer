@@ -85,6 +85,10 @@ that the user drags.
 and replaces it with the exact frame a moment later, which makes scrubbing feel instant on large
 files.
 
+While the user drags, a running seek has 300 ms to show its picture before it ends for a newer
+request. Where a seek needs longer, as over a slow network, the next one has up to a second. The
+last request always lands.
+
 A live HLS or DASH stream seeks inside the window of recent segments it lists,
 `Progress.liveWindow`, and `seekToLiveEdge` goes back to the live edge. See
 [Seeking back in a live stream](live-window.md).

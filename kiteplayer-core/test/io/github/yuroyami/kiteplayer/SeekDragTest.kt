@@ -1,0 +1,137 @@
+package io.github.yuroyami.kiteplayer
+
+import io.github.yuroyami.kiteplayer.internal.SeekResult
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+
+/**
+ * A viewer drags the seek bar: for 4 seconds a request comes every 16 ms and moves on by 32 ms of film.
+ * Pictures come while the finger moves, and a slow player does not run behind the finger (#1854).
+ */
+class SeekDragTest {
+
+    private val film = MediaScript(durationUs = 60_000_000, keyframeIntervalUs = 2_000_000)
+
+    /** The bar rests here at the end, on a picture and not on a keyframe. */
+    private val rest = 5.seconds + 32.milliseconds * REQUESTS
+
+    private class Answer(val result: SeekResult, val after: Duration)
+
+    private class Drag(val pictures: Int, val answers: List<Answer>, val heard: Duration) {
+        val perSecond: Double get() = pictures / 4.0
+        val last: Answer get() = answers.last()
+    }
+
+    /** One drag with a decoder that takes [keyframe] for a keyframe and [other] for each other picture. */
+    private suspend fun TestScope.drag(mode: SeekMode, keyframe: Duration, other: Duration, playing: Boolean = false, requests: Int = REQUESTS): Drag {
+        val faults = FaultPlan().also {
+            it.videoDecodeSendDelay = other
+            it.videoKeyframeSendDelay = keyframe - other
+        }
+        val harness = CoreHarness(this, script = film, faults = faults)
+        val player = KitePlayer(harness.core)
+        harness.openWithRenderer()
+        if (playing) player.play()
+        harness.run(500.milliseconds)
+        val renderer = harness.renderer!!
+        val shown = renderer.count
+        harness.sink.recordsSamples = true
+        val answers = List(requests) { index ->
+            val to = 5.seconds + 32.milliseconds * (index + 1)
+            val asked = harness.scheduler.currentTime
+            val answer = async { Answer(harness.core.seek(Pts(to.inWholeMicroseconds), mode), (harness.scheduler.currentTime - asked).milliseconds) }
+            harness.run(16.milliseconds)
+            if (!answer.isCompleted) assertEquals(to, player.position(), "the bar stays at the finger")
+            answer
+        }
+        val pictures = renderer.count - shown
+        val heard = (harness.sink.recorded.size / 48).milliseconds
+        val answered = answers.awaitAll()
+        assertNull(harness.core.snapshots.value.error)
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount, "every picture and packet is closed")
+        return Drag(pictures, answered, heard)
+    }
+
+    private fun assertLandsAtRest(drag: Drag, mode: SeekMode, within: Duration) {
+        val at = assertIs<SeekResult.Applied>(drag.last.result, "$mode: the last request lands").landedAt.micros
+        if (mode == SeekMode.Keyframe) {
+            assertEquals(12_000_000L, at, "$mode: on the keyframe before it")
+        } else {
+            assertTrue(at in rest.inWholeMicroseconds - 1_000..rest.inWholeMicroseconds + 40_000, "$mode: landed at $at us")
+        }
+        assertTrue(drag.last.after <= within, "$mode: the last request took ${drag.last.after}")
+    }
+
+    @Test
+    fun aDragShowsAPictureForNearlyEveryKeyframeThatTheDecoderCanMake() = runTest {
+        for (mode in listOf(SeekMode.Keyframe, SeekMode.KeyframeThenRefine)) {
+            val drag = drag(mode, keyframe = 30.milliseconds, other = 3.milliseconds)
+            assertTrue(drag.perSecond >= 20, "$mode: ${drag.perSecond} pictures a second")
+            assertLandsAtRest(drag, mode, within = 200.milliseconds)
+        }
+    }
+
+    @Test
+    fun aPreciseDragShowsItsLandings() = runTest {
+        // About 25 pictures from the keyframe to the target, so a landing takes about 100 ms.
+        val drag = drag(SeekMode.Precise, keyframe = 4.milliseconds, other = 4.milliseconds)
+        assertTrue(drag.perSecond >= 5, "${drag.perSecond} pictures a second")
+        assertLandsAtRest(drag, SeekMode.Precise, within = 300.milliseconds)
+    }
+
+    /** Slow phones ran seconds behind the finger. No request waits behind more than the one that runs. */
+    @Test
+    fun aSlowDecoderStaysOneSeekBehindTheFinger() = runTest {
+        val seek = 800.milliseconds
+        val drag = drag(SeekMode.Keyframe, keyframe = seek, other = 5.milliseconds)
+        assertTrue(drag.pictures >= 2, "the drag showed ${drag.pictures} pictures")
+        val slowest = drag.answers.maxOf { it.after }
+        assertTrue(slowest <= seek * 2 + 200.milliseconds, "a request waited $slowest for its answer")
+        assertLandsAtRest(drag, SeekMode.Keyframe, within = seek + 100.milliseconds)
+    }
+
+    /**
+     * No precise landing fits its turn here, where one takes up to 3.7 seconds. The drag shows the
+     * pictures on the way to the targets.
+     */
+    @Test
+    fun aPreciseDragThatNeverLandsStillShowsPictures() = runTest {
+        val drag = drag(SeekMode.Precise, keyframe = 60.milliseconds, other = 60.milliseconds)
+        assertLandsAtRest(drag, SeekMode.Precise, within = 2.seconds)
+        assertTrue(drag.pictures >= 3, "the drag showed ${drag.pictures} pictures")
+    }
+
+    /**
+     * The same decoder, with a drag that ends while a long landing runs. That landing gives way to the
+     * last request, which needs 0.84 seconds itself. Run to its end, it kept the last request for 3.
+     */
+    @Test
+    fun aLongLandingGivesWayWhenTheDragEnds() = runTest {
+        val drag = drag(SeekMode.Precise, keyframe = 60.milliseconds, other = 60.milliseconds, requests = 295)
+        assertIs<SeekResult.Applied>(drag.last.result)
+        assertTrue(drag.last.after <= 1_200.milliseconds, "the last request took ${drag.last.after}")
+    }
+
+    @Test
+    fun aDragWhilePlayingIsQuiet() = runTest {
+        for (mode in SeekMode.entries) {
+            val drag = drag(mode, keyframe = 13.milliseconds, other = 13.milliseconds, playing = true)
+            assertTrue(drag.heard <= 30.milliseconds, "$mode: ${drag.heard} of sound was heard in the drag")
+        }
+    }
+
+    private companion object {
+        const val REQUESTS = 250
+    }
+}

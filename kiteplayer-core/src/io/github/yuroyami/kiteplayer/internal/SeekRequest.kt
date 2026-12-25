@@ -105,7 +105,8 @@ internal sealed interface SeekTarget {
  *
  * Within [SeekTiming.COALESCE_WINDOW_US] of the previous seek, a new request waits until a frame
  * from that seek has actually reached the screen. Without that rule, holding an arrow key freezes
- * the picture completely, because every seek is superseded before it can present anything.
+ * the picture completely, because every seek is superseded before it can present anything. A seek
+ * that gave way has no frame to wait for, so it holds nothing back (#1854).
  *
  * A precise seek additionally waits for the previous restart to complete. Without that rule, a seek
  * past the end has its end-of-stream result overwritten by the next seek, and playback never

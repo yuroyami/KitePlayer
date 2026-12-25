@@ -289,8 +289,10 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * serve them.
      *
      * This is what a seek bar being dragged calls sixty times a second. Requests merge by the rules the
-     * engine documents, and one that is superseded is dropped rather than queued, so dragging costs one
-     * flush cycle and not sixty. Nothing is thrown when the source cannot seek: a call that does not
+     * engine documents, and one that is superseded is dropped rather than queued. A seek that runs gets
+     * up to 300 ms to show its picture before it ends for a newer request, and up to one second where
+     * the one before showed none. So a drag shows pictures, and the player stays close to the finger.
+     * Nothing is thrown when the source cannot seek: a call that does not
      * wait has nobody to throw to, so it is ignored. Use [seek] when the answer matters.
      *
      * @param to a finite position at or after zero.

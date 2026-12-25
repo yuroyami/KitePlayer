@@ -124,7 +124,7 @@ public final class io/github/yuroyami/kiteplayer/view/FloatingWindowOptions {
 	public fun toString ()Ljava/lang/String;
 }
 
-public class io/github/yuroyami/kiteplayer/view/KitePlayerAwtView : io/github/yuroyami/kitecanvas/surface/KiteSurfaceCanvas {
+public class io/github/yuroyami/kiteplayer/view/KitePlayerAwtView : io/github/yuroyami/kitecanvas/surface/SurfaceCanvas {
 	public fun <init> ()V
 	public final fun getAccessibilityStateFormat ()Lkotlin/jvm/functions/Function3;
 	public final fun getAccessibilityVideoLabel ()Ljava/lang/String;
@@ -143,6 +143,10 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerAwtView : io/github/yu
 	public final fun getVideoDisplayAspect ()F
 	public final fun getVideoRotation ()I
 	public final fun isFullScreen ()Z
+	protected fun onSurfaceGone ()V
+	protected fun onSurfaceReady (Lio/github/yuroyami/kitecanvas/surface/SurfaceSize;)V
+	protected fun onSurfaceRedrawNeeded ()V
+	protected fun onSurfaceResized (Lio/github/yuroyami/kitecanvas/surface/SurfaceSize;)V
 	public fun paint (Ljava/awt/Graphics;)V
 	public fun release ()V
 	public final fun setAccessibilityStateFormat (Lkotlin/jvm/functions/Function3;)V

@@ -9,9 +9,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import io.github.yuroyami.kitecanvas.surface.KiteSurfaceCanvas
-import io.github.yuroyami.kitecanvas.surface.SurfaceBinding
-import io.github.yuroyami.kitecanvas.surface.SurfaceClient
+import io.github.yuroyami.kitecanvas.surface.SurfaceCanvas
+import io.github.yuroyami.kitecanvas.surface.SurfaceSize
 import java.awt.Canvas
 import java.awt.EventQueue
 import java.awt.Graphics
@@ -52,7 +51,7 @@ import kotlin.time.Duration
  * All members must be used from the AWT event dispatch thread, which is where the lifecycle
  * callbacks that drive this arrive.
  */
-public open class KitePlayerAwtView : KiteSurfaceCanvas() {
+public open class KitePlayerAwtView : SurfaceCanvas() {
 
     private val ledger = AwtViewLedger()
 
@@ -241,7 +240,7 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
         }
         // Any other renderer keeps its picture, unless controls are drawn over the canvas here.
         if (session != null && awtControls == null) return
-        // KiteSurfaceCanvas does not clear before a paint, as java.awt.Canvas does, so the controls
+        // SurfaceCanvas does not clear before a paint, as java.awt.Canvas does, so the controls
         // are drawn over a cleared canvas here.
         g.clearRect(0, 0, width, height)
         (g as? Graphics2D)?.let { awtControls?.paint(it, width, height) }
@@ -368,7 +367,7 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
      * Permanently releases this view's player pairing and active renderer, and closes an open
      * [KitePlayerPictureInPicture] window. The canvas stays usable: a player set later is shown again.
      */
-    override fun release() {
+    public open fun release() {
         floatingWindow?.stop()
         player = null
     }
@@ -420,18 +419,17 @@ public open class KitePlayerAwtView : KiteSurfaceCanvas() {
     /** Frames that reached no canvas for a reason other than being superseded. */
     public val failedFrames: Long get() = ledger.failed(binding.activeSession)
 
-    init {
-        // KiteSurfaceCanvas reports a ready surface once the peer exists and the size is not empty,
-        // and a gone surface in removeNotify BEFORE the peer goes away, for the reason the binding's
-        // rule 1 gives: a renderer must not be painting into a component that is losing its peer.
-        client = object : SurfaceClient<Canvas> {
-            override fun onSurfaceReady(surface: Canvas, widthPx: Int, heightPx: Int) = canvasAvailable()
+    // SurfaceCanvas reports a ready surface once the peer exists and the size is not empty, and a
+    // gone surface in removeNotify BEFORE the peer goes away, for the reason the binding's rule 1
+    // gives: a renderer must not be painting into a component that is losing its peer.
+    override fun onSurfaceReady(size: SurfaceSize): Unit = canvasAvailable()
 
-            override fun onSurfaceResized(surface: Canvas, widthPx: Int, heightPx: Int) = Unit
+    override fun onSurfaceResized(size: SurfaceSize): Unit = Unit
 
-            override fun onSurfaceGone(surface: Canvas) = canvasLost()
-        }
-    }
+    // The call comes from inside paint, which already asks the renderer for its picture again (#1502).
+    override fun onSurfaceRedrawNeeded(): Unit = Unit
+
+    override fun onSurfaceGone(): Unit = canvasLost()
 
     /**
      * The peer exists, so the renderer may paint. Separate from the host's report so a test can drive

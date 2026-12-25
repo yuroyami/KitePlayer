@@ -39,12 +39,12 @@ internal expect class FrameImagePool() {
 }
 
 /**
- * The software frames of one renderer as two opaque live images of the frame size, written in turn.
+ * The software frames of one renderer as two opaque live images, written in turn.
  *
  * The worker copies a frame into the image that the published frame does not show, and the draw
  * installs it. So a frame always draws its own pixels with its own dim, crop and turn: with one
  * image, a draw could show the next frame's pixels under this frame's facts. Two images cost one
- * frame of memory and no allocation per frame. A new frame size makes two new images.
+ * frame of memory and no allocation per frame.
  *
  * The first picture of a size, and one that comes [STILL_AFTER_NANOS] after the last, gets a plain
  * image instead. A cover is one such picture for a whole song, and two live images of it with their
@@ -71,15 +71,14 @@ internal class LiveFrames(private val nanos: () -> Long = monotonicNanos()) {
             images = null
             return FrameImage(pixels.toImageBitmap())
         }
-        val pair = images?.takeIf { it[0].width == width && it[0].height == height }
-            ?: Array(2) { LiveImage(width, height, opaque = true) }.also {
-                images = it
-                next = 0
-            }
+        val pair = images ?: Array(2) { LiveImage(opaque = true) }.also {
+            images = it
+            next = 0
+        }
         val live = pair[next]
         next = 1 - next
         live.write(pixels)
-        return FrameImage({ live.bitmap })
+        return FrameImage({ checkNotNull(live.withFrame { image, _ -> image }) })
     }
 
     fun release() {

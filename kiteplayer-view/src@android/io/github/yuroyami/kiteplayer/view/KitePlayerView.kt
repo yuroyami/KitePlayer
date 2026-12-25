@@ -22,9 +22,9 @@ import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.VideoTransform
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kitecanvas.surface.KiteSurfaceView
-import io.github.yuroyami.kitecanvas.surface.SurfaceBinding
 import io.github.yuroyami.kitecanvas.surface.SurfaceClient
 import io.github.yuroyami.kitecanvas.surface.SurfaceKind
+import io.github.yuroyami.kitecanvas.surface.SurfaceSize
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -559,8 +559,8 @@ public open class KitePlayerView(
         clipChildren = true
         addView(surfaceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(subtitleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        surfaceView.client = object : SurfaceClient<Surface> {
-            override fun onSurfaceReady(surface: Surface, widthPx: Int, heightPx: Int) {
+        surfaceView.client = object : SurfaceClient {
+            override fun onSurfaceReady(surface: Surface, size: SurfaceSize) {
                 currentSurface = surface
                 binding.activeSession?.setSurface(surface)
                 feedDisplayRefreshRate()
@@ -572,7 +572,7 @@ public open class KitePlayerView(
                 }
             }
 
-            override fun onSurfaceResized(surface: Surface, widthPx: Int, heightPx: Int) {
+            override fun onSurfaceResized(surface: Surface, size: SurfaceSize) {
                 binding.activeSession?.setSurface(surface)
                 // Re-read on every change: the window may have moved to another display.
                 feedDisplayRefreshRate()

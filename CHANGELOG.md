@@ -589,8 +589,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   directly gets no newer version, so move it to the `-wasm-js` name.
 - Subtitle overlays and the software frames of the Compose video path go through the pixel
   hand-off of KiteCanvas, a sibling library. `kiteplayer-output` (on the JVM, Android, iOS and
-  macOS) and `kiteplayer-view` (on Android) depend on `kitecanvas-pixels` 0.2.2.
-  `kiteplayer-compose-video` and `kiteplayer-audioviz` depend on `kitecanvas-pixels-compose` 0.2.2.
+  macOS) and `kiteplayer-view` (on Android) depend on `kitecanvas-pixels` 0.4.0.
+  `kiteplayer-compose-video` and `kiteplayer-audioviz` depend on `kitecanvas-pixels-compose` 0.4.0.
+- Breaking on the JVM: `KitePlayerAwtView` extends the `SurfaceCanvas` of KiteCanvas 0.4.0, where it
+  extended `KiteSurfaceCanvas`. It has no `client` any more, which would have replaced the view's own.
+  Code that uses the view as a `java.awt.Canvas` does not change.
 - On Android, a surround source on headphones or the phone's speaker opens with its surround
   layout only when Android's spatialiser (API 32 and later) says it places that layout around the
   listener, and `PlayerSnapshot.audioOutput.spatialized` then reads true (#699). Otherwise the

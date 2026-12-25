@@ -197,4 +197,79 @@ class HlsOpensAheadTest {
         assertEquals(2, server.asked.size)
         assertTrue(ahead.open("https://a.test/more") === here)
     }
+
+    /** Ten segments of [seconds] each. */
+    private fun track(name: String, seconds: Double, end: String = "#EXT-X-ENDLIST\n") =
+        "#EXTM3U\n#EXT-X-TARGETDURATION:5\n" + (0 until 10).joinToString("") { "#EXTINF:$seconds,\n$name-$it.ts\n" } + end
+
+    private val kinds = mapOf(
+        "https://a.test/v.m3u8" to HlsOpensAhead.Kind.Variant,
+        "https://a.test/w.m3u8" to HlsOpensAhead.Kind.Variant,
+        "https://a.test/s.m3u8" to HlsOpensAhead.Kind.Sound,
+    )
+
+    private fun names(asked: List<String>) = asked.map { it.substringAfterLast('/') }.sorted()
+
+    /**
+     * FFmpeg goes to the picture's segment that holds the target, and to the sound's that holds the start
+     * of that one. They are asked for together, up to a moment after the target (#1862).
+     */
+    @Test
+    fun aSeekStartsTheSegmentsOfBothTracksTogether() = runTest {
+        val server = Server { address -> Reader(if (address.endsWith("s.m3u8")) track("s", 4.1) else if (address.endsWith("m3u8")) track(address.substringAfterLast('/').take(1), 4.0) else "") }
+        val ahead = ahead(server)
+        ahead.playlists(kinds)
+        for (address in kinds.keys) readWhole(ahead.open(address)!!)
+        ahead.open("https://a.test/w-0.ts")
+        ahead.open("https://a.test/v-0.ts")
+        ahead.open("https://a.test/s-0.ts")
+        val before = server.asked.size
+        // 21 s is in the picture's segment 5, which starts at 20 s, where the sound's segment 4 still plays.
+        ahead.seek(21_000_000)
+        eventually("the segments are asked for") { server.asked.size == before + 3 }
+        aMoment()
+        assertEquals(listOf("s-4.ts", "s-5.ts", "v-5.ts"), names(server.asked.drop(before)), "the variant that played last, and nothing past the target")
+        for (name in listOf("s-4", "v-5", "s-5")) ahead.open("https://a.test/$name.ts")
+        assertEquals(before + 3, server.asked.size, "FFmpeg gets the ones on their way")
+        // Close to the end of a segment the next one is needed at once too.
+        ahead.seek(23_500_000)
+        eventually("the segments are asked for") { server.asked.size == before + 7 }
+        assertEquals(listOf("s-4.ts", "s-5.ts", "v-5.ts", "v-6.ts"), names(server.asked.drop(before + 3)))
+        ahead.close()
+    }
+
+    @Test
+    fun aNewSeekClosesWhatTheLastOneAskedForAndNobodyTook() = runTest {
+        val given = atomic(emptyMap<String, Reader>())
+        val server = Server { address ->
+            Reader(if (address.endsWith("m3u8")) track("v", 4.0) else "").also { reader -> given.update { it + (address.substringAfterLast('/') to reader) } }
+        }
+        val ahead = ahead(server)
+        ahead.playlists(kinds)
+        readWhole(ahead.open("https://a.test/v.m3u8")!!)
+        ahead.open("https://a.test/v-0.ts")
+        ahead.seek(9_000_000)
+        eventually("the segment answered") { "v-2.ts" in given.value }
+        aMoment()
+        ahead.seek(29_000_000)
+        eventually("the first guess is closed") { given.value.getValue("v-2.ts").closes.value == 1 }
+        eventually("the second is asked for") { "v-7.ts" in given.value }
+        assertEquals(0, given.value.getValue("v-7.ts").closes.value)
+        ahead.close()
+    }
+
+    @Test
+    fun aSeekInALiveStreamOrPastTheEndStartsNothing() = runTest {
+        for (end in listOf("", "#EXT-X-ENDLIST\n")) {
+            val server = Server { address -> Reader(if (address.endsWith("m3u8")) track("v", 4.0, end) else "") }
+            val ahead = ahead(server)
+            ahead.playlists(kinds)
+            readWhole(ahead.open("https://a.test/v.m3u8")!!)
+            ahead.open("https://a.test/v-0.ts")
+            ahead.seek(if (end.isEmpty()) 9_000_000 else 60_000_000)
+            aMoment()
+            assertEquals(2, server.asked.size, "${server.asked}")
+            ahead.close()
+        }
+    }
 }

@@ -159,7 +159,15 @@ private suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, ahead: 
     // An item that asks for a later stream run, or for a place behind the live edge, opens elsewhere, and
     // a steered stream opens on the network its service names.
     if (opensAheadSupported && steered == null && item.demux.streamRun == null && item.demux.liveStart == null) {
-        if (master == null) ahead.read(text, base) else askAhead(master, base, ahead)
+        if (master == null) {
+            ahead.playlists(mapOf(base to HlsOpensAhead.Kind.Variant))
+            ahead.keep(text, base, HlsOpensAhead.Kind.Variant, base)
+            ahead.read(text, base)
+        } else {
+            ahead.playlists(playlistsOf(master, text, base))
+            askAhead(master, base, ahead)
+        }
+        ledger.ahead = ahead
     }
     val times = HlsTimeOfDay()
     val window = HlsLiveWindow()
@@ -304,6 +312,20 @@ private suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, ahead: 
     )
 }
 
+/** What each media playlist that the master [text] names is: a variant of [master], or a sound of its own. */
+private fun playlistsOf(master: HlsMaster, text: String, base: String): Map<String, HlsOpensAhead.Kind> = buildMap {
+    for (sound in soundsOf(text)) put(Playlists.resolve(base, sound.getValue("URI")), HlsOpensAhead.Kind.Sound)
+    for (address in master.addresses) put(Playlists.resolve(base, address), HlsOpensAhead.Kind.Variant)
+    keptVariantAddress(master.playlist)?.let { put(Playlists.resolve(base, it), HlsOpensAhead.Kind.Variant) }
+}
+
+/** The attributes of each sound that the master [text] keeps in a playlist of its own. */
+private fun soundsOf(text: String): List<Map<String, String>> =
+    text.lineSequence().map { it.trim() }.filter { it.startsWith("#EXT-X-MEDIA:") }
+        .map { parseHlsAttributes(it.substringAfter(':')) }
+        .filter { it["TYPE"] == "AUDIO" && it["URI"] != null }
+        .toList()
+
 /**
  * Asks [ahead] for the playlists FFmpeg reads of the kept [master]: the variant's, and each sound's.
  * The variant's media follows, and that of the sound that plays by itself.
@@ -311,10 +333,7 @@ private suspend fun openHls(item: MediaItem, io: MediaIo, lifetime: Job, ahead: 
 private fun askAhead(master: HlsMaster, base: String, ahead: HlsOpensAhead) {
     if ("#EXT-X-START:" in master.playlist || "{$" in master.playlist) return
     keptVariantAddress(master.playlist)?.let { ahead.expectPlaylist(Playlists.resolve(base, it), andItsStart = true) }
-    val sounds = master.playlist.lineSequence().map { it.trim() }.filter { it.startsWith("#EXT-X-MEDIA:") }
-        .map { parseHlsAttributes(it.substringAfter(':')) }
-        .filter { it["TYPE"] == "AUDIO" && it["URI"] != null }
-        .toList()
+    val sounds = soundsOf(master.playlist)
     val playing = sounds.firstOrNull { it["DEFAULT"] == "YES" } ?: sounds.firstOrNull()
     for (sound in sounds.take(MOST_SOUNDS_AHEAD)) {
         ahead.expectPlaylist(Playlists.resolve(base, sound.getValue("URI")), andItsStart = sound === playing)
@@ -618,6 +637,10 @@ internal class PlaylistDates(
  */
 internal class HlsLedger(private val label: String) {
     private val failuresInARow = atomic(0)
+
+    /** What asks for a seek's segments together, or null for a stream it does not know (#1862). */
+    @kotlin.concurrent.Volatile
+    var ahead: HlsOpensAhead? = null
 
     /** A playlist the stream named that is protected by digital rights management, once one was read (#624). */
     private val protectedBy = atomic<PlaybackException?>(null)

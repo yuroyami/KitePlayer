@@ -455,6 +455,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A seek in an HLS or DASH stream with separate sound shows its picture sooner over a slow link. The
+  player asks for the segments of the picture and the sound at the new place together. With 100 ms
+  before each answer a seek takes about 220 ms instead of 460 in HLS and 350 in DASH (#1862).
 - A seek in a DASH stream no longer asks for the header of every track again. With 100 ms before each
   answer a seek takes 350 ms instead of 590 (#1861).
 - An HLS stream asks for each fMP4 header once. The player read it to learn its tracks, dropped it and

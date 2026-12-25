@@ -55,19 +55,23 @@ class LateStreamTest {
     @Test
     fun aRecordingWhoseSoundIsListedBeforeItsFormatIsKnownPlaysIt() = runBlocking {
         val ffmpeg = requireTestMedia(ffmpegCli, "no ffmpeg on PATH")
-        withFixture(ffmpeg, declareSoundsAtTheOpen = true) { file, _ ->
+        withFixture(ffmpeg, declareSoundsAtTheOpen = true) { file, pictureAlone ->
             // Both sounds are in the first programme table, but their packets start six seconds
             // later. Bound this test's analysis to the prefix and disable the seekable duration
             // scan, which otherwise can learn an audio format before playback begins (#552).
+            // Playing starts the packets, because the reader of a local file is past them by the time a
+            // busy machine looks at the tracks (#1844).
+            val sender = LiveSender(file.readBytes(), pictureAlone, recording = true)
             val item = MediaItem(
-                file.absolutePath,
+                "custom://recording.ts",
+                io = { sender },
                 openOptions = mapOf(
                     "analyzeduration" to "500000",
                     "probesize" to "32768",
                     "skip_estimate_duration_from_pts" to "1",
                 ),
             )
-            playsTheSoundsInTurn(item, listedAtTheOpen = true)
+            playsTheSoundsInTurn(item, listedAtTheOpen = true) { sender.resume() }
         }
     }
 
@@ -143,9 +147,9 @@ class LateStreamTest {
 
     /**
      * Hands out [bytes] forward only, and holds every read past the first [heldFrom] until [resume],
-     * as a live sender has not sent what comes later.
+     * as a live sender has not sent what comes later. A [recording] states its size and can seek.
      */
-    private class LiveSender(private val bytes: ByteArray, private val heldFrom: Int) : MediaIo {
+    private class LiveSender(private val bytes: ByteArray, private val heldFrom: Int, private val recording: Boolean = false) : MediaIo {
         private val resumed = CompletableDeferred<Unit>()
         private var served = 0
 
@@ -153,8 +157,8 @@ class LateStreamTest {
             resumed.complete(Unit)
         }
 
-        override val size: Long? = null
-        override val seekable: Boolean = false
+        override val size: Long? = if (recording) bytes.size.toLong() else null
+        override val seekable: Boolean = recording
 
         override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
             if (served >= bytes.size) return -1
@@ -166,7 +170,10 @@ class LateStreamTest {
             return count
         }
 
-        override suspend fun seek(position: Long) = error("a live sender cannot seek")
+        override suspend fun seek(position: Long) {
+            check(recording) { "a live sender cannot seek" }
+            served = position.toInt()
+        }
 
         override fun close() = Unit
     }

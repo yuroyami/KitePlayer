@@ -465,6 +465,30 @@ class HlsSwitchingTest {
     }
 
     /**
+     * The switch reads an initialization to learn its tracks, FFmpeg reads it, and the stream comes back
+     * to it after an advertisement and on a quality change. The server is asked for it once (#1858).
+     */
+    @Test
+    fun eachInitializationIsAskedForOnce() = runTest {
+        val stream = liveWithAdvertisement(avcInit(2, 30_000, sps = 3))
+        stream.files["https://cdn.test/low.m3u8"] = withAdvertisement("low")
+        stream.files["https://cdn.test/high.m3u8"] = withAdvertisement("high")
+        val switch = switchOver(stream)
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
+        repeat(2) {
+            val init = assertNotNull(switch.open("https://kite-hls.invalid/init.mp4")).bytes()
+            assertContentEquals(stream.bytes.getValue("https://cdn.test/low-init.mp4"), init)
+        }
+        for (n in 11..16) assertNotNull(switch.open("https://kite-hls.invalid/segment/$n.m4s")).bytes()
+        assertTrue(switch.request(1), "the stream did not move")
+        assertNotNull(switch.open("https://kite-hls.invalid/segment/17.m4s")).bytes()
+        assertEquals(
+            mapOf("low-init.mp4" to 1, "ad-init.mp4" to 1, "high-init.mp4" to 1),
+            stream.asked.map { it.substringAfterLast('/') }.filter { it.endsWith("-init.mp4") }.groupingBy { it }.eachCount(),
+        )
+    }
+
+    /**
      * A live reload that gains an advertisement whose map cannot be written for the first one, here
      * in another codec, cuts the stream into runs (#621). The run that plays is served up to that
      * map with its end, so its open ends there, and it ends 4 seconds after the first segment read.

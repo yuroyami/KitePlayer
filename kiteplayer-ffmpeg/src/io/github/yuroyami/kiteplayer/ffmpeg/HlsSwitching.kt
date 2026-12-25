@@ -287,6 +287,13 @@ internal class HlsVariantSwitch(
     /** What each map read so far holds. */
     private val helds = HashMap<MapKey, Held>()
 
+    /**
+     * The short initializations read, as the server sent them, the least recently used first (#1858).
+     * [initLock] guards them. It may be taken under [lock], and nothing is taken or read under it.
+     */
+    private val inits = LinkedHashMap<MapKey, ByteArray>()
+    private val initLock = Mutex()
+
     /** True once a stream with an initialization has moved, from when its segments are written again. */
     private var rewrites = false
 
@@ -829,7 +836,7 @@ internal class HlsVariantSwitch(
         first ?: return null
         val source = cipherOf(first)
         val target = shown?.let(::cipherOf) ?: source
-        if (sameCipher(source, target)) return sliceOf(first.address, first.offset, first.length)
+        if (sameCipher(source, target)) return asSent(first)
         val plain = opened(first)?.let { reader ->
             try {
                 readWhole(reader, MAX_INIT_BYTES, first.address)
@@ -840,9 +847,34 @@ internal class HlsVariantSwitch(
         return BytesMediaIo(encryptedFor(target, plain, first.address) ?: return null, first.address)
     }
 
+    /**
+     * A reader of the initialization [of] as the server sent it. A short one is asked for once: the
+     * switch learns the tracks from it, FFmpeg reads it, and a quality change needs it again (#1858).
+     */
+    private suspend fun asSent(of: HlsInit): MediaIo? {
+        val key = keyOf(of)
+        initLock.withLock { inits.remove(key)?.also { inits[key] = it } }?.let { return BytesMediaIo(it, of.address) }
+        val reader = sliceOf(of.address, of.offset, of.length) ?: return null
+        val length = reader.size
+        if (length == null || length > KEPT_INIT_BYTES) return reader
+        val bytes = try {
+            readWhole(reader, KEPT_INIT_BYTES, of.address)
+        } finally {
+            reader.close()
+        }
+        // A response that was cut short is not kept, so the next read asks again.
+        if (bytes.size.toLong() == length) {
+            initLock.withLock {
+                inits[key] = bytes
+                while (inits.size > KEPT_INITS) inits.remove(inits.keys.first())
+            }
+        }
+        return BytesMediaIo(bytes, of.address)
+    }
+
     /** A reader of the initialization [of], in plain bytes. */
     private suspend fun opened(of: HlsInit): MediaIo? {
-        val reader = sliceOf(of.address, of.offset, of.length) ?: return null
+        val reader = asSent(of) ?: return null
         if (of.key.isEmpty()) return reader
         val bytes = try {
             readWhole(reader, MAX_INIT_BYTES, of.address)
@@ -1249,6 +1281,10 @@ internal class HlsVariantSwitch(
 
         /** The most an initialization may hold. One is a few kilobytes. */
         private const val MAX_INIT_BYTES: Long = 4L shl 20
+
+        /** An initialization longer than this is passed on as it arrives and not kept. Most are a kilobyte. */
+        private const val KEPT_INIT_BYTES: Long = 256L shl 10
+        private const val KEPT_INITS = 16
 
         /** A key is sixteen bytes. */
         private const val MAX_KEY_BYTES: Long = 16

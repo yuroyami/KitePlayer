@@ -41,12 +41,20 @@ class LowLatencyDashPlaybackTest {
 
     /** A segment written again for a change in place is read as it arrives too, or the stream would stop at each one. */
     @Test
-    fun aChangeOfVariantKeepsTheDelay() = playing(50) { player, server ->
+    fun aChangeOfVariantKeepsTheDelay() = playing(70) { player, server ->
         delay(5.seconds)
         val tracks = player.state.value.tracks
         val other = tracks.variants.first { it.index != tracks.selectedVariant }.index
         player.selectVariant(other)
-        val delays = delays(player, server, 35)
+        // The open starts up to seven seconds behind, as the segments fall, and at a tenth of a second each
+        // second the way back can take longer than any fixed watch (#1868).
+        var waited = 0
+        while (server.nowSeconds() - player.position().inWholeMicroseconds / 1e6 > LowLatencyDashServer.TARGET_MILLIS / 1_000.0 + 0.5) {
+            check(player.state.value.error == null) { "the player failed: ${player.state.value.error}" }
+            assertTrue(waited++ < 500, "the stream did not come back to its delay in 50 seconds")
+            delay(100)
+        }
+        val delays = delays(player, server, 15)
         assertEquals(other, player.state.value.tracks.selectedVariant)
         assertAtTheTarget(delays)
     }

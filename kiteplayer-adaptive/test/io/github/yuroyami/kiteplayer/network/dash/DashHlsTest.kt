@@ -467,6 +467,39 @@ class DashHlsTest {
         }
     }
 
+    /** FFmpeg asks for a track's initialization at the open and after every seek, and the server once (#1861). */
+    @Test
+    fun anInitializationIsReadFromTheServerOnce() = runTest {
+        for (stated in listOf("initialization=\"v-init.mp4\"", "")) {
+            val manifest = parse(
+                """
+                <MPD type="static" mediaPresentationDuration="PT8S">
+                    <Period>
+                        <AdaptationSet contentType="video" mimeType="video/mp4">
+                            <SegmentTemplate media="v-${'$'}Number${'$'}.m4s" $stated timescale="1" duration="4"/>
+                            <Representation id="v" bandwidth="500000"/>
+                        </AdaptationSet>
+                    </Period>
+                </MPD>
+                """.trimIndent(),
+            )
+            val presentation = DashHls.presentation(manifest.periods.single())
+            val asked = ArrayList<String>()
+            val io = DashHlsMediaIo(presentation, manifest, "https://cdn.test/vod/movie.mpd", DashUrlPolicy.Default, { url ->
+                asked += url.substringAfterLast('/')
+                BytesMediaIo(url.substringAfterLast('/').encodeToByteArray())
+            }, null, { 0L })
+            val _ = io.openRelated(presentation.tracks.single().address)!!.readAll()
+            repeat(3) {
+                assertEquals("v-init.mp4", io.openRelated("https://cdn.test/vod/v-init.mp4", 0L, null)!!.readAll().decodeToString())
+                val _ = io.openRelated("https://cdn.test/vod/v-1.m4s", 0L, null)
+            }
+            val times = if (stated.isEmpty()) 3 else 1
+            assertEquals(times, asked.count { it == "v-init.mp4" }, "an address no playlist names as one is not kept: $asked")
+            assertEquals(3, asked.count { it == "v-1.m4s" }, "$asked")
+        }
+    }
+
     /**
      * The header and the index of every track are asked for together, and the header that was read for
      * the index is the one FFmpeg gets (#1853).

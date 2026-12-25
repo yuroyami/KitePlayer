@@ -129,6 +129,12 @@ internal class DashHlsMediaIo(
     /** The initialization segments read, by address and range, the least recently used first. */
     private val inits = LinkedHashMap<String, ByteArray>()
 
+    /**
+     * The initializations the playlists of a presentation that has ended name at the server, by address
+     * and range. FFmpeg asks for them again after every seek, so they are kept in [inits] (#1861).
+     */
+    private val servedInits = HashSet<String>()
+
     /** One read at a time of each initialization that is not kept yet. */
     private val initTurns = HashMap<String, Mutex>()
 
@@ -474,6 +480,10 @@ internal class DashHlsMediaIo(
             return MemoryMediaIo(playlist(track).encodeToByteArray(), uri).at(offset)
         }
         if (length != null) lock.withLock { indexed.values.firstNotNullOfOrNull { it.headerAt(uri, offset, length) } }?.let { return MemoryMediaIo(it, uri, null) }
+        val range = if (length == null) null else offset until offset + length
+        if ((offset == 0L || length != null) && lock.withLock { initKey(uri, range) in servedInits && pieces[uri] == null }) {
+            return MemoryMediaIo(cachedInit(uri, range), uri, null)
+        }
         var early: EarlySegment? = null
         lock.withLock {
             segmentStarts[uri]?.let { listed ->
@@ -618,6 +628,8 @@ internal class DashHlsMediaIo(
             return@withLock written.getOrPut(track.address) {
                 val plan = servedPlan(track, manifest, null)
                 noteInband(plan)
+                plan.initializationUrl?.let { servedInits += initKey(it, plan.initializationRange) }
+                for (segment in plan.segments) segment.initializationUrl?.let { servedInits += initKey(it, segment.initializationRange) }
                 if (openSegment != null) {
                     plan.initializationUrl?.let(named::add)
                     for (segment in plan.segments) {

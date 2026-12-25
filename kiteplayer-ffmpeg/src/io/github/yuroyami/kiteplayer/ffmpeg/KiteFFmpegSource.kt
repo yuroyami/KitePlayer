@@ -811,6 +811,8 @@ public class KiteFFmpegSource internal constructor(
         recorder?.endForSeek()
         // [target] needs no conversion. KiteFFmpeg's seek already speaks the content-relative
         // timeline, and every timestamp this class produces is now on that same timeline.
+        // The segments at the target, together. A stream in runs counts its time in the run that plays.
+        if (streamRuns == null) hls?.ahead?.seek(target.micros)
         seekBackward(target.micros) { micros, floor ->
             reader.seek(micros, SeekDirection.Backward, notEarlierThan = floor)
         }

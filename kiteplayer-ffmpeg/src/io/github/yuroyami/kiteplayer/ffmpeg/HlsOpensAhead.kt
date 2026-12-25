@@ -20,14 +20,15 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Asks for what FFmpeg will ask for next while it opens an HLS stream, so the round trips of the
- * open run beside each other instead of one after another (#1850).
+ * Asks for what FFmpeg will ask for next while it opens an HLS stream or seeks in it, so the round
+ * trips run beside each other instead of one after another (#1850, #1862).
  *
  * FFmpeg opens a stream in a fixed order: each playlist, then for each one its map and its first
  * segment. [expectPlaylist] starts the first kind, and a playlist that comes back starts the two
  * requests it names itself. [open] hands over what was started, or asks as before. A finished
  * playlist is always opened at its first segment, even for an item that starts later. A live one is
- * opened where FFmpeg works out, so nothing of it is guessed.
+ * opened where FFmpeg works out, so nothing of it is guessed. [seek] starts the segments a seek needs,
+ * from the same playlists.
  *
  * What nobody took within [KEEP_FOR], and what is left when the item closes, is closed here.
  */
@@ -52,7 +53,63 @@ internal class HlsOpensAhead(
 
     /** The playlists whose first bytes of media are asked for as soon as they are read. */
     private val opening = HashSet<String>()
+    /** What each media playlist of the stream is, by its address. Empty when seeks are not helped. */
+    private var kinds: Map<String, Kind> = emptyMap()
+
+    /** The finished playlists read, by address, the newest last, and the last addresses opened. */
+    private val tracks = LinkedHashMap<String, Track>()
+    private val recent = ArrayDeque<String>()
     private var closed = false
+
+    /** What a playlist carries: a variant, which holds the picture, or a sound of its own. */
+    enum class Kind { Variant, Sound }
+
+    /** A finished playlist. It is taken apart at the first seek, since many streams are never sought in. */
+    private inner class Track(val kind: Kind, text: String, base: String) {
+        val segments: List<HlsSegment> by lazy { segmentsOf(text, base) }
+        val addresses: Set<String> by lazy { segments.mapTo(HashSet()) { it.address } }
+    }
+
+    /** Says what the playlists of the stream are, so that [seek] knows its tracks. */
+    fun playlists(kinds: Map<String, Kind>) = synchronized(lock) { this.kinds = kinds }
+
+    /**
+     * The stream seeks to [targetMicros] from its start. FFmpeg goes to the picture's segment that holds the
+     * target and to the sound's segment that holds the start of that one, and reads on from there. All
+     * of them are asked for now, up to a moment after the target. What an earlier seek asked for and
+     * nobody took is closed.
+     */
+    fun seek(targetMicros: Long) {
+        val (stale, playing) = synchronized(lock) {
+            val stale = started.values.toList().also { started.clear() }
+            stale to Kind.entries.map { kind ->
+                recent.asReversed().firstNotNullOfOrNull { address -> tracks.values.firstOrNull { it.kind == kind && address in it.addresses } }
+            }
+        }
+        stale.forEach(::discard)
+        val (picture, sound) = playing
+        val start = picture?.segments?.holding(targetMicros) ?: return
+        startFrom(picture.segments, start, targetMicros)
+        sound?.segments?.let { segments -> segments.holding(picture.segments[start].startMicros)?.let { startFrom(segments, it, targetMicros) } }
+    }
+
+    private fun List<HlsSegment>.holding(micros: Long): Int? =
+        indexOfFirst { micros < it.startMicros + it.durationMicros }.takeIf { it >= 0 }
+
+    /** Asks for the segments from [index] to the one that holds a moment after [targetMicros]. */
+    private fun startFrom(segments: List<HlsSegment>, index: Int, targetMicros: Long) {
+        for (at in index until segments.size) {
+            val segment = segments[at]
+            if (at > index) {
+                // Parts of one file go one after the other, as at the open.
+                if (segment.startMicros > targetMicros + SOON_MICROS || segment.address == segments[at - 1].address) return
+            }
+            start(Request(segment.address, segment.offset, if (joinsRanges) runLength(segments.subList(at, segments.size)) else segment.length))
+        }
+    }
+
+    private fun segmentsOf(text: String, base: String): List<HlsSegment> =
+        readSwitchablePlaylist(text, base, "map", "segment", keepUpToAMap = true)?.segments.orEmpty()
 
     /** Asks for the playlist at [address]. With [andItsStart], its map and first segment follow once it is read. */
     fun expectPlaylist(address: String, andItsStart: Boolean) {
@@ -63,9 +120,9 @@ internal class HlsOpensAhead(
     /** The media playlist [text], read from [base], is what FFmpeg opens next. */
     fun read(text: String, base: String) {
         if (text.length > LONGEST_PLAYLIST || "#EXT-X-ENDLIST" !in text || "#EXT-X-START:" in text || "#EXT-X-DEFINE:" in text) return
-        val playlist = readSwitchablePlaylist(text, base, "map", "segment", keepUpToAMap = true) ?: return
-        val first = playlist.segments.firstOrNull() ?: return
-        val media = Request(first.address, first.offset, if (joinsRanges) runLength(playlist.segments) else first.length)
+        val segments = segmentsOf(text, base)
+        val first = segments.firstOrNull() ?: return
+        val media = Request(first.address, first.offset, if (joinsRanges) runLength(segments) else first.length)
         val map = first.init
         when {
             map == null -> start(media)
@@ -76,6 +133,16 @@ internal class HlsOpensAhead(
             // Two parts of one file go one after the other, as FFmpeg asks for them: a segment store
             // answers the second from what the first one brought, and asks the server twice otherwise.
             else -> start(Request(map.address, map.offset, map.length), then = media)
+        }
+    }
+
+    /** Keeps the playlist [text] at [address] for [seek]. A live one moves on, so it is not kept. */
+    fun keep(text: String, base: String, kind: Kind, address: String) {
+        if (text.length > LONGEST_PLAYLIST || "#EXT-X-ENDLIST" !in text || "#EXT-X-DEFINE:" in text) return
+        synchronized(lock) {
+            tracks.remove(address)
+            tracks[address] = Track(kind, text, base)
+            while (tracks.size > KEPT_TRACKS) tracks.remove(tracks.keys.first())
         }
     }
 
@@ -104,8 +171,16 @@ internal class HlsOpensAhead(
                 throw failure
             }
         }
-        val starts = offset == 0L && length == null && synchronized(lock) { opening.remove(address) }
-        return if (starts && reader != null) StartReading(reader, address) else reader
+        val whole = offset == 0L && length == null
+        val (starts, kind) = synchronized(lock) {
+            val kind = if (whole) kinds[address] else null
+            if (kind == null) {
+                recent += address
+                if (recent.size > RECENT) recent.removeFirst()
+            }
+            (whole && opening.remove(address)) to kind
+        }
+        return if ((starts || kind != null) && reader != null) PlaylistReading(reader, address, starts, kind) else reader
     }
 
     /** Asks for [request], and for [then] once [request] was read whole. */
@@ -192,8 +267,13 @@ internal class HlsOpensAhead(
         scope.cancel()
     }
 
-    /** A playlist on its way to its reader, which starts the requests it names once it was read to its end. */
-    private inner class StartReading(private val upstream: MediaIo, private val address: String) : MediaIo by upstream {
+    /** A playlist on its way to its reader, which is kept, and with [starts] opened from, once it was read to its end. */
+    private inner class PlaylistReading(
+        private val upstream: MediaIo,
+        private val address: String,
+        private val starts: Boolean,
+        private val kind: Kind?,
+    ) : MediaIo by upstream {
         private var text: ByteArray? = ByteArray(8_192)
         private var filled = 0
 
@@ -210,7 +290,10 @@ internal class HlsOpensAhead(
                 filled += count
             } else if (count < 0) {
                 text = null
-                read(held.decodeToString(0, filled), upstream.location ?: address)
+                val whole = held.decodeToString(0, filled)
+                val base = upstream.location ?: address
+                if (starts) read(whole, base)
+                if (kind != null) keep(whole, base, kind, address)
             }
             return count
         }
@@ -232,5 +315,14 @@ internal class HlsOpensAhead(
         /** More than the parts that open a stream: playlists, maps and first segments of the picture and its sounds. */
         const val MOST_AT_ONCE = 8
         val KEEP_FOR = 10.seconds
+
+        /** Several sounds and variants are kept for a seek, and it takes the ones read last. */
+        const val KEPT_TRACKS = 8
+
+        /** Enough of the last addresses for a sound in short segments to leave the picture's among them. */
+        const val RECENT = 12
+
+        /** How far past the target a seek reads before the picture shows and the sound has its lead. */
+        const val SOON_MICROS = 1_000_000L
     }
 }

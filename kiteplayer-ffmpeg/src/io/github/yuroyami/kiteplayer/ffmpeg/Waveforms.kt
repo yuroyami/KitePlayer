@@ -98,12 +98,7 @@ public object Waveforms {
                     val info = decoded.info
                     if (info.sampleCount == 0 || info.sampleRate <= 0) return@use
                     val floats = planeBytes.of(decoded) { bytes, count -> decodeToFloat(bytes, info, byteCount = count) }
-                    val channels = info.channelCount
-                    for (sample in 0 until info.sampleCount) {
-                        var mono = 0f
-                        for (channel in 0 until channels) mono += floats[sample * channels + channel]
-                        slices.add(place.atUs + (samplesSoFar + sample) * 1_000_000L / info.sampleRate, mono / channels)
-                    }
+                    slices.add(place.atUs, samplesSoFar, info.sampleRate, floats, info.channelCount, info.sampleCount)
                     samplesSoFar += info.sampleCount
                     totalMicros = maxOf(totalMicros, place.atUs + samplesSoFar * 1_000_000L / info.sampleRate)
                 }
@@ -129,13 +124,35 @@ internal class SoundSlices(private val buckets: Int) {
     private val counts = LongArray(capacity)
     private var widthMicros = 1L
 
-    /** Takes the sample [mono] heard at [atMicros]. */
-    fun add(atMicros: Long, mono: Float) {
-        while (atMicros / widthMicros >= capacity) halve()
-        val slice = (atMicros / widthMicros).toInt()
-        peaks[slice] = maxOf(peaks[slice], abs(mono))
-        squares[slice] += mono.toDouble() * mono
-        counts[slice]++
+    /**
+     * Takes the [count] sample frames of interleaved [samples], mixed to mono. The first is sample
+     * [first] of a sound of [sampleRate] that starts at [startMicros]. The place of a slice's end is
+     * worked out once for each slice, because a division for each sample took as long as the decode (#1875).
+     */
+    fun add(startMicros: Long, first: Long, sampleRate: Int, samples: FloatArray, channels: Int, count: Int) {
+        var at = 0
+        while (at < count) {
+            val atMicros = startMicros + (first + at) * MICROS / sampleRate
+            while (atMicros / widthMicros >= capacity) halve()
+            val slice = (atMicros / widthMicros).toInt()
+            // The first sample at or past the end of the slice, rounded up as its own time is rounded down.
+            val endMicros = (slice + 1L) * widthMicros - startMicros
+            val until = minOf((endMicros * sampleRate + MICROS - 1) / MICROS - first, count.toLong()).toInt()
+            var peak = peaks[slice]
+            var square = squares[slice]
+            for (sample in at until until) {
+                var mono = 0f
+                for (channel in 0 until channels) mono += samples[sample * channels + channel]
+                mono /= channels
+                val magnitude = abs(mono)
+                if (magnitude > peak || magnitude.isNaN()) peak = maxOf(peak, magnitude)
+                square += mono.toDouble() * mono
+            }
+            peaks[slice] = peak
+            squares[slice] = square
+            counts[slice] += until - at
+            at = until
+        }
     }
 
     /** Joins each two slices into one of twice the length. */
@@ -174,6 +191,8 @@ internal class SoundSlices(private val buckets: Int) {
 
     private companion object {
         const val SLICES_PER_BUCKET = 16
+
+        const val MICROS = 1_000_000L
 
         /** The most slices kept, about 20 MB of them. */
         const val MAX_SLICES = 1_000_000L

@@ -65,8 +65,18 @@ internal class HlsOpensAhead(
         if (text.length > LONGEST_PLAYLIST || "#EXT-X-ENDLIST" !in text || "#EXT-X-START:" in text || "#EXT-X-DEFINE:" in text) return
         val playlist = readSwitchablePlaylist(text, base, "map", "segment", keepUpToAMap = true) ?: return
         val first = playlist.segments.firstOrNull() ?: return
-        first.init?.let { start(Request(it.address, it.offset, it.length)) }
-        start(Request(first.address, first.offset, if (joinsRanges) runLength(playlist.segments) else first.length))
+        val media = Request(first.address, first.offset, if (joinsRanges) runLength(playlist.segments) else first.length)
+        val map = first.init
+        when {
+            map == null -> start(media)
+            map.address != media.address -> {
+                start(Request(map.address, map.offset, map.length))
+                start(media)
+            }
+            // Two parts of one file go one after the other, as FFmpeg asks for them: a segment store
+            // answers the second from what the first one brought, and asks the server twice otherwise.
+            else -> start(Request(map.address, map.offset, map.length), then = media)
+        }
     }
 
     /** How many bytes of the first segment's file the first segments name without a gap, or null for all of it. */
@@ -98,15 +108,19 @@ internal class HlsOpensAhead(
         return if (starts && reader != null) StartReading(reader, address) else reader
     }
 
-    private fun start(request: Request) {
+    /** Asks for [request], and for [then] once [request] was read whole. */
+    private fun start(request: Request, then: Request? = null) {
+        if (then != null && (request.length ?: Long.MAX_VALUE) > LONGEST_MAP) return
         val answer = CompletableDeferred<MediaIo?>()
         val job = synchronized(lock) {
             if (closed || request in started || started.size >= MOST_AT_ONCE) return
             scope.launch {
                 try {
-                    val reader = upstream(request.address, request.offset, request.length)
+                    val opened = upstream(request.address, request.offset, request.length)
+                    val reader = if (then == null || opened == null) opened else heldWhole(opened, request)
                     // Nobody waits any more, so nobody else closes it.
                     if (!answer.complete(reader)) reader?.close()
+                    if (then != null && reader != null) start(then)
                 } catch (failure: Throwable) {
                     answer.completeExceptionally(failure)
                     if (failure is CancellationException) throw failure
@@ -118,6 +132,47 @@ internal class HlsOpensAhead(
             delay(KEEP_FOR)
             synchronized(lock) { started[request]?.takeIf { it.answer === answer }?.also { started.remove(request) } }?.let(::discard)
         }
+    }
+
+    /** Reads [request]'s bytes from [reader] and closes it, for a reader of the same bytes in memory. */
+    private suspend fun heldWhole(reader: MediaIo, request: Request): MediaIo = try {
+        val bytes = ByteArray(checkNotNull(request.length).toInt())
+        var filled = 0
+        while (filled < bytes.size) {
+            val count = reader.read(bytes, filled, bytes.size - filled)
+            if (count < 0) break
+            if (count == 0) delay(1) else filled += count
+        }
+        HeldBytes(bytes.copyOf(filled), request.offset, reader.size, reader.location, reader.contentType)
+    } finally {
+        reader.close()
+    }
+
+    /** [bytes] of a file, which begin at [start] in it. Its positions are the file's. */
+    private class HeldBytes(
+        private val bytes: ByteArray,
+        private val start: Long,
+        override val size: Long?,
+        override val location: String?,
+        override val contentType: String?,
+    ) : MediaIo {
+        private var position = start
+        override val seekable: Boolean get() = true
+
+        override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
+            val at = position - start
+            if (at !in 0L until bytes.size.toLong()) return -1
+            val count = minOf(length, bytes.size - at.toInt())
+            bytes.copyInto(into, offset, at.toInt(), at.toInt() + count)
+            position += count
+            return count
+        }
+
+        override suspend fun seek(position: Long) {
+            this.position = position
+        }
+
+        override fun close() = Unit
     }
 
     /** Ends [ahead], and closes the reader it already has. */
@@ -170,6 +225,9 @@ internal class HlsOpensAhead(
     private companion object {
         /** The longest playlist worth reading twice, in bytes: hours of segments. */
         const val LONGEST_PLAYLIST = 512 * 1024
+
+        /** The longest map that is read into memory ahead of the segment after it in the same file. */
+        const val LONGEST_MAP = 1024L * 1024
 
         /** More than the parts that open a stream: playlists, maps and first segments of the picture and its sounds. */
         const val MOST_AT_ONCE = 8

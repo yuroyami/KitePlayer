@@ -128,7 +128,7 @@ internal suspend fun openExternalAudio(
     val opened = try {
         reader = resolve(asItem)
         val owned = reader
-        OpenedExternalAudio(declared, backend.open(if (owned == null) asItem else asItem.copy(io = MediaIoFactory { owned }), context), owned)
+        OpenedExternalAudio(declared, backend.open(if (owned == null) asItem else asItem.copy(io = MediaIoFactory { owned }), context.copy(itemKeys = null)), owned)
     } catch (failure: Throwable) {
         // The backend's own unwind may have closed the reader first. A second close is allowed.
         val _ = reader?.let { runCatching { it.close() } }

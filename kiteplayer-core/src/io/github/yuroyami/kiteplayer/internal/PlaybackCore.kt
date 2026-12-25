@@ -84,6 +84,7 @@ import kotlin.math.round
 import kotlin.math.roundToLong
 import kotlin.math.sign
 import io.github.yuroyami.kiteplayer.spi.OutputBackend
+import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.ReadState
@@ -94,6 +95,7 @@ import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import io.github.yuroyami.kiteplayer.subtitle.sameAs
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -1786,13 +1788,13 @@ internal class PlaybackCore(
 
     /**
      * The settings of an open (#1005). In a browser the proxy is left out, and the first open with
-     * one set warns [PlaybackWarning.ProxyIgnored] (#703).
+     * one set warns [PlaybackWarning.ProxyIgnored] (#703). An open of [item] gets its keys.
      */
-    private fun openContext(): io.github.yuroyami.kiteplayer.spi.OpenContext {
+    private fun openContext(item: MediaItem? = null): io.github.yuroyami.kiteplayer.spi.OpenContext {
         if (browserOwnsSockets && config.network.proxy != null && proxyIgnoredTold.compareAndSet(false, true)) {
             warn(PlaybackWarning.ProxyIgnored("the browser makes every connection and applies its own proxy settings"))
         }
-        return config.openContext(browserOwnsSockets)
+        return config.openContext(browserOwnsSockets, itemKeysOf(item?.drm))
     }
 
     /** The renderers already warned that they apply no render quality pass (#769). */
@@ -2407,10 +2409,10 @@ internal class PlaybackCore(
         // The backend playback itself opens through, so a scan decodes exactly what playback would.
         // Each open of the scan, one for each stream run of the item (#1019), gets its reader as an
         // open of playback does.
-        val context = openContext()
+        val context = openContext(media)
         return scanMediaAudio(
             backend, media, track, config.audio.preferredLanguages, range, sink,
-            resolve = { input -> resolveMediaIo(input, config.network, context) },
+            resolve = { input -> resolveMediaIo(input, config.network, openContext(input)) },
             warn = ::reportWarning,
             context = context,
         )
@@ -2419,11 +2421,11 @@ internal class PlaybackCore(
     /** Reads a file's own facts without opening playback. See [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. */
     suspend fun inspect(media: MediaItem, cover: Boolean = false): MediaInspection {
         // The backend and the reader open would use, so an item that plays can be inspected (#202).
-        val context = openContext()
+        val context = openContext(media)
         val io = resolveMediaIo(media, config.network, context)
         val item = if (io == null) media else media.copy(io = { io })
         return try {
-            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, context) }, ::reportWarning, context, unresolved = media, cover = cover,
+            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, openContext(input)) }, ::reportWarning, context, unresolved = media, cover = cover,
                 lists = StreamListRules(media.io, config.subtitles.fallbackEncoding))
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
@@ -6416,14 +6418,14 @@ internal class PlaybackCore(
      * @throws OpenPreempted when a stop or a close cancelled the resolve.
      */
     private suspend fun resolveReader(item: MediaItem, preemptible: Boolean): MediaIo? {
-        if (!preemptible) return resolveMediaIo(item, config.network, openContext())
+        if (!preemptible) return resolveMediaIo(item, config.network, openContext(item))
         var outcome: Result<MediaIo?>? = null
         var abandoned = false
         try {
             supervisorScope {
                 val resolving = launch {
                     outcome = try {
-                        Result.success(resolveMediaIo(item, config.network, openContext()))
+                        Result.success(resolveMediaIo(item, config.network, openContext(item)))
                     } catch (failure: Throwable) {
                         Result.failure(failure)
                     }
@@ -6487,10 +6489,10 @@ internal class PlaybackCore(
                     outcome = try {
                         Result.success(
                             openWithExternalAudio(
-                                backend, item, openContext(),
+                                backend, item, openContext(item),
                                 StreamListRules(ownReader, config.subtitles.fallbackEncoding),
                             ) { input ->
-                                resolveMediaIo(input, config.network, openContext())?.let { reader ->
+                                resolveMediaIo(input, config.network, openContext(input))?.let { reader ->
                                     reader.setWarningSink { warning -> report(warning) }
                                     ProgressReportingMediaIo(reader, watch)
                                 }

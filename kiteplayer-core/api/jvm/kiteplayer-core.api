@@ -4727,6 +4727,15 @@ public final class io/github/yuroyami/kiteplayer/spi/HwSurfaceKind : java/lang/E
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/spi/HwSurfaceKind;
 }
 
+public abstract interface class io/github/yuroyami/kiteplayer/spi/ItemKeys {
+	public abstract fun getKnown ()Ljava/util/Map;
+	public abstract fun keysFor (Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/ItemKeysKt {
+	public static final synthetic fun itemKeysOf (Lio/github/yuroyami/kiteplayer/DrmConfig;)Lio/github/yuroyami/kiteplayer/spi/ItemKeys;
+}
+
 public final class io/github/yuroyami/kiteplayer/spi/MediaAttachment {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;[B)V
 	public final fun getData ()[B
@@ -4782,13 +4791,14 @@ public final class io/github/yuroyami/kiteplayer/spi/MediaSourceKt {
 
 public final class io/github/yuroyami/kiteplayer/spi/OpenContext {
 	public fun <init> ()V
-	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-bz6L7rs (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
-	public static synthetic fun copy-bz6L7rs$default (Lio/github/yuroyami/kiteplayer/spi/OpenContext;JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
+	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;Lio/github/yuroyami/kiteplayer/spi/ItemKeys;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;Lio/github/yuroyami/kiteplayer/spi/ItemKeys;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-ABIMYHs (JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;Lio/github/yuroyami/kiteplayer/spi/ItemKeys;)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
+	public static synthetic fun copy-ABIMYHs$default (Lio/github/yuroyami/kiteplayer/spi/OpenContext;JLio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/SegmentStore;ZLio/github/yuroyami/kiteplayer/DecoderTuning;Lio/github/yuroyami/kiteplayer/spi/ItemKeys;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/spi/OpenContext;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDecoderTuning ()Lio/github/yuroyami/kiteplayer/DecoderTuning;
 	public final fun getDownloadStore ()Lio/github/yuroyami/kiteplayer/SegmentStore;
+	public final fun getItemKeys ()Lio/github/yuroyami/kiteplayer/spi/ItemKeys;
 	public final fun getOffline ()Z
 	public final fun getProxy ()Lio/github/yuroyami/kiteplayer/NetworkProxy;
 	public final fun getSegmentStore ()Lio/github/yuroyami/kiteplayer/SegmentStore;

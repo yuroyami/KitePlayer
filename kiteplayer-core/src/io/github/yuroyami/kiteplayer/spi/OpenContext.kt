@@ -10,7 +10,7 @@ import kotlin.time.Duration
  *
  * The engine passes one to [MediaBackend.open] and to [MediaIoResolverProvider.createWith] at every
  * open. A backend or a provider reads the fields it can apply and leaves the rest. [toString] prints
- * the proxy's host and port only, never its credentials.
+ * the proxy's host and port only, never its credentials, and says only how many keys there are.
  */
 public class OpenContext(
     /**
@@ -39,6 +39,11 @@ public class OpenContext(
     public val offline: Boolean = false,
     /** How video decoders are opened, from [io.github.yuroyami.kiteplayer.PlayerConfig.decoderTuning] (#1266). */
     public val decoderTuning: DecoderTuning = DecoderTuning(),
+    /**
+     * The keys of the item that opens, from [io.github.yuroyami.kiteplayer.MediaItem.drm], or null when
+     * the app gave none. A reader of a manifest plays a protected stream only when they hold its keys.
+     */
+    public val itemKeys: ItemKeys? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -48,7 +53,8 @@ public class OpenContext(
             segmentStore == other.segmentStore &&
             downloadStore == other.downloadStore &&
             offline == other.offline &&
-            decoderTuning == other.decoderTuning
+            decoderTuning == other.decoderTuning &&
+            itemKeys == other.itemKeys
     }
 
     override fun hashCode(): Int {
@@ -58,12 +64,13 @@ public class OpenContext(
         result = 31 * result + downloadStore.hashCode()
         result = 31 * result + offline.hashCode()
         result = 31 * result + decoderTuning.hashCode()
+        result = 31 * result + itemKeys.hashCode()
         return result
     }
 
     override fun toString(): String =
         "OpenContext(stallTimeout=$stallTimeout, proxy=$proxy, segmentStore=$segmentStore, " +
-            "downloadStore=$downloadStore, offline=$offline, decoderTuning=$decoderTuning)"
+            "downloadStore=$downloadStore, offline=$offline, decoderTuning=$decoderTuning, itemKeys=$itemKeys)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -73,6 +80,7 @@ public class OpenContext(
         downloadStore: SegmentStore? = this.downloadStore,
         offline: Boolean = this.offline,
         decoderTuning: DecoderTuning = this.decoderTuning,
+        itemKeys: ItemKeys? = this.itemKeys,
     ): OpenContext = OpenContext(
         stallTimeout = stallTimeout,
         proxy = proxy,
@@ -80,5 +88,6 @@ public class OpenContext(
         downloadStore = downloadStore,
         offline = offline,
         decoderTuning = decoderTuning,
+        itemKeys = itemKeys,
     )
 }

@@ -1,6 +1,9 @@
+@file:OptIn(KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.spi.OpenContext
+import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -100,5 +103,41 @@ class OpenContextTest {
             assertFalse("s3cret" in text, text)
         }
         assertEquals("NetworkProxy(host=proxy.test, port=3128)", proxy.toString())
+    }
+
+    private val keyId = "9eb4050de44b4802932e27d75083e266"
+    private val drm = DrmConfig(keys = mapOf("9EB4050D-E44B-4802-932E-27D75083E266" to "166634C675823C235A4A9446FAD52E4D"))
+
+    @Test
+    fun everyOpenOfAnItemGetsItsKeys() = runTest {
+        val harness = CoreHarness(this, config = config)
+        harness.backend.scriptFor = { opened ->
+            if (opened.uri == "scripted://media/dub.m4a") MediaScript(hasVideo = false, audioMarker = 0.5f) else null
+        }
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://media", externalAudio = listOf(AudioSource("scripted://media/dub.m4a")), drm = drm))
+        harness.core.inspect(MediaItem("scripted://media", drm = drm))
+        harness.core.scanAudio(MediaItem("scripted://media", drm = drm), null, null) { _, _, _, _ -> }
+        val keyed = expected.copy(itemKeys = itemKeysOf(drm))
+        // The sound file beside the item is a medium of its own, and the item's keys are not for it.
+        assertEquals(listOf(keyed, expected, keyed, keyed), harness.backend.openContexts)
+        harness.close()
+    }
+
+    @Test
+    fun theKeysAnswerInOneSpellingAndOnlyForTheIdsAskedFor() = runTest {
+        val keys = checkNotNull(itemKeysOf(drm))
+        assertEquals(mapOf(keyId to "166634c675823c235a4a9446fad52e4d"), keys.known)
+        assertEquals(keys.known, keys.keysFor(listOf(keyId, "0".repeat(32))))
+        assertEquals(emptyMap(), keys.keysFor(listOf("0".repeat(32))))
+        assertEquals(null, itemKeysOf(null))
+        assertEquals(null, itemKeysOf(DrmConfig()))
+    }
+
+    @Test
+    fun noTextOfTheSettingsHoldsAKey() {
+        val text = expected.copy(itemKeys = itemKeysOf(drm)).toString()
+        assertFalse("166634c6" in text.lowercase() || "9eb4050d" in text.lowercase(), text)
+        assertEquals(true, "ItemKeys(1)" in text, text)
     }
 }

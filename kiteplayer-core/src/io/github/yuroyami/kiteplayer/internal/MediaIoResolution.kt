@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.NetworkConfig
 import io.github.yuroyami.kiteplayer.PlayerConfig
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.MediaIoProviders
 import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.uri.FileUri
@@ -52,15 +53,17 @@ internal fun localPathOf(uri: String): String? = FileUri.localPath(uri)
 
 /**
  * The settings every open of a player with this config passes to its backend and providers (#1005).
- * In a browser, which owns every connection, the proxy is left out (#703).
+ * In a browser, which owns every connection, the proxy is left out (#703). [itemKeys] are the keys
+ * of the item that opens.
  */
-internal fun PlayerConfig.openContext(browser: Boolean = browserOwnsSockets): OpenContext = OpenContext(
+internal fun PlayerConfig.openContext(browser: Boolean = browserOwnsSockets, itemKeys: ItemKeys? = null): OpenContext = OpenContext(
     stallTimeout = buffer.stallTimeout,
     proxy = network.proxy.takeUnless { browser },
     segmentStore = network.segmentStore,
     downloadStore = network.downloadStore,
     offline = network.offline,
     decoderTuning = decoderTuning,
+    itemKeys = itemKeys,
 )
 
 /**

@@ -10876,6 +10876,7 @@ internal class PlaybackCore(
             cuesState.value = active
             if (lane == null) publishOverlay(session, active)
         }
+        if (!lineRehearsed && lane == null) rehearseLine(session)
         lane?.let { live ->
             // The typesetter owns the primary track's text. Bitmap cues and the secondary lane
             // are still the rasterizer's, drawn beside the typeset images by the same job.
@@ -11014,10 +11015,8 @@ internal class PlaybackCore(
         val picture = shownPicture(session)
         val generation = session.overlayGeneration.incrementAndGet()
         if (active.isEmpty()) {
-            // A clear costs no rasterisation; publish it inline so text vanishes on time. The
-            // generation already moved, so the wait covers only a raster already past its check.
-            val _ = session.rasterJob?.let { job -> job.cancel(); runCatching { job.join() } }
-            session.rasterJob = null
+            // A clear costs no rasterisation; publish it inline so text vanishes on time.
+            val _ = retireRasterJob(session)
             session.renderer.setOverlay(
                 SubtitleOverlay(emptyList(), width, height, contentHash = generation),
             )
@@ -11030,14 +11029,16 @@ internal class PlaybackCore(
         // by thousands of completed coroutines teardown then had to walk. The superseded raster
         // is cancelled outright, and teardown joins the one live slot.
         val cues = matchAssColors(overSystemLook(active.toList()), assColorTargetOf(session))
-        session.rasterJob?.cancel()
-        session.rasterJob = scope.launch(dispatchers.raster) {
+        session.rasterJob?.job?.cancel()
+        val published = atomic(false)
+        session.rasterJob = RasterJob(published, scope.launch(dispatchers.raster) {
             // A rasterizer that failed publishes the empty overlay, so the text it replaced goes.
             val images = fontedRasterizer?.rasterizeWithinLimits(
                 safeArea, applyOverride(cues, subtitleStyle), width, height, subtitleScale, subtitlePosition, picture,
                 ::warnUndrawnSubtitles,
             ).orEmpty()
-            if (session.overlayGeneration.value != generation) return@launch
+            if (session.overlayGeneration.value != generation ||
+                !published.compareAndSet(expect = false, update = true)) return@launch
             showOverlayFromRasterLane(
                 session,
                 SubtitleOverlay(
@@ -11047,6 +11048,30 @@ internal class PlaybackCore(
                     contentHash = generation,
                 ),
             )
+        })
+    }
+
+    /** True once a line of text was drawn, or its draw was asked for, in this player. */
+    private var lineRehearsed = false
+
+    /**
+     * Draws one line of the track and shows it to nobody (#1863). The first text a desktop process
+     * draws loads the fonts of the system, which takes a quarter of a second, so this does it before
+     * a line is due. A line of the track itself also finds the fonts of its script.
+     */
+    private fun rehearseLine(session: OpenSession) {
+        val line = session.subtitleCues.lastOrNull() as? io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text ?: return
+        lineRehearsed = true
+        // A line on screen is being drawn by the same lane already.
+        if (output.subtitleRasterizer == null || session.publishedCueKey?.isNotEmpty() == true) return
+        val (width, height) = subtitleCanvas(session)
+        val safeArea = effectiveSafeArea()
+        val cues = applyOverride(matchAssColors(overSystemLook(listOf(line)), assColorTargetOf(session)), subtitleStyle)
+        val scale = subtitleScale
+        val position = subtitlePosition
+        val _ = scope.launch(dispatchers.raster) {
+            // What goes wrong here is said when the line is really drawn.
+            val _ = fontedRasterizer?.rasterizeWithinLimits(safeArea, cues, width, height, scale, position, null) { _, _ -> }
         }
     }
 
@@ -11081,19 +11106,21 @@ internal class PlaybackCore(
     private val undrawnSubtitlesFailed = atomic(false)
 
     /**
-     * Orphans the Kotlin tier's raster job and waits for it, the way the typeset lane is retired, so
-     * no raster publication lands after the clear that follows (#223). The generation moves first:
-     * a job before its check drops itself, and a job past it finishes publishing before the join
-     * returns. Cancelling alone cannot stop that second job, because no renderer's publish suspends
-     * where a cancellation could reach it.
+     * Orphans the Kotlin tier's raster job, so no raster publication lands after the clear that
+     * follows (#223). The job and this take the right to publish from each other. A job that is still
+     * drawing loses it and is not waited for, because a first line can take a quarter of a second and
+     * no command runs meanwhile (#1863). A job that has it finishes publishing before the join
+     * returns: cancelling alone cannot stop it, because no renderer's publish suspends where a
+     * cancellation could reach it. With [drawn], as in a teardown, a drawing is waited for too.
      *
      * @return true when a raster job existed, so its text may be on screen.
      */
-    private suspend fun retireRasterJob(session: OpenSession): Boolean {
-        val job = session.rasterJob ?: return false
+    private suspend fun retireRasterJob(session: OpenSession, drawn: Boolean = false): Boolean {
+        val raster = session.rasterJob ?: return false
         session.overlayGeneration.incrementAndGet()
-        job.cancel()
-        val _ = runCatching { job.join() }
+        raster.job.cancel()
+        val publishing = !raster.published.compareAndSet(expect = false, update = true)
+        if (publishing || drawn) { val _ = runCatching { raster.job.join() } }
         session.rasterJob = null
         return true
     }
@@ -17299,7 +17326,7 @@ internal class PlaybackCore(
             }
             // A raster job that could not be retired may have published, so it counts as published.
             var rasterPublished = true
-            release("subtitle raster") { rasterPublished = retireRasterJob(session) }
+            release("subtitle raster") { rasterPublished = retireRasterJob(session, drawn = true) }
             if (session.publishedCueKey != null || session.typeset?.published?.value == true || rasterPublished) {
                 release("subtitle overlay withdrawal") {
                     session.renderer.setOverlay(

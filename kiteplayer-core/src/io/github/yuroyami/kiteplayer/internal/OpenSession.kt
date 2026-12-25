@@ -914,7 +914,7 @@ internal class OpenSession(
     var lastSwitchCachePrunePositionUs: Long = Long.MIN_VALUE
 
     /** The one in-flight subtitle rasterisation; a newer cue edge cancels and replaces it. */
-    var rasterJob: Job? = null
+    var rasterJob: RasterJob? = null
 
     /** Said once: the condition lasts as long as the file does. */
     var warnedAboutInterleaving: Boolean = false
@@ -1100,3 +1100,6 @@ internal class OpenSession(
     val isStillImage: Boolean
         get() = videoStream.let { it != null && audioStream == null && (it.isCoverArt || it.isSparse) }
 }
+
+/** One draw of the subtitle overlay. Whoever sets [published] first, the draw or its retirer, decides whether it shows. */
+internal class RasterJob(val published: kotlinx.atomicfu.AtomicBoolean, val job: kotlinx.coroutines.Job)

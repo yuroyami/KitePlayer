@@ -455,6 +455,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- An on-demand DASH stream, one file per track, opens faster over a slow link. The headers and the
+  indexes of its tracks are read together, and each header once. With 100 ms before each answer it
+  opens in 410 ms instead of 890 (#1853).
 - HLS and DASH streams open faster over a slow link. The player asks for a stream's playlists together,
   and for each header with its first segment, instead of one after another. With 100 ms before each
   answer a DASH stream with separate sound opens in 290 ms instead of 700, and an HLS one in 420

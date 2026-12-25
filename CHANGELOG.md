@@ -455,6 +455,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- An HLS stream asks for each fMP4 header once. The player read it to learn its tracks, dropped it and
+  asked for it again. With 100 ms before each answer a stream with an advertisement near its start
+  opens in 595 ms instead of 1,040 (#1858).
 - An on-demand DASH stream, one file per track, opens faster over a slow link. The headers and the
   indexes of its tracks are read together, and each header once. With 100 ms before each answer it
   opens in 410 ms instead of 890 (#1853).

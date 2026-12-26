@@ -1464,7 +1464,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * Starts copying what plays into a Matroska file at [path], with no re-encode.
      *
      * The file holds the selected video track and every audio and subtitle track, because the
-     * player reads all of them. It starts at the next video keyframe, so its first picture decodes.
+     * player reads all of them, and the title and the other tags of the media. An MP4 text track is
+     * written as SubRip, without its language. A subtitle format that Matroska cannot hold, such as
+     * teletext, is left out with [PlaybackWarning.RecordingTrackLeftOut]. It starts at the next video keyframe, so its first picture decodes.
      *
      * The recording copies packets as the player reads them, and the player reads ahead of the
      * picture on screen, by up to [BufferPolicy.totalDuration]. So the file starts and ends that

@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 25
+internal const val WORKER_PROTOCOL: Int = 26
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1674,6 +1674,13 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             put("path", warning.path)
             put("reason", warning.reason)
         }
+        is PlaybackWarning.RecordingTrackLeftOut -> {
+            kind("RecordingTrackLeftOut")
+            put("path", warning.path)
+            put("trackKind", warning.kind)
+            put("language", warning.language)
+            put("codec", warning.codec)
+        }
         is PlaybackWarning.SourceDamaged -> {
             kind("SourceDamaged")
             put("at", warning.at)
@@ -2738,6 +2745,9 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         )
         "NoRenderSurface" -> PlaybackWarning.NoRenderSurface(detail)
         "RecordingStopped" -> PlaybackWarning.RecordingStopped(o.str("path").orEmpty(), o.str("reason").orEmpty())
+        "RecordingTrackLeftOut" -> PlaybackWarning.RecordingTrackLeftOut(
+            o.str("path").orEmpty(), o.enum<TrackKind>("trackKind") ?: missing("trackKind"), o.str("language"), o.str("codec").orEmpty(),
+        )
         "GaplessFallback" -> PlaybackWarning.GaplessFallback(o.int("index") ?: missing("index"), o.str("reason").orEmpty())
         "SegmentSkipped" -> PlaybackWarning.SegmentSkipped(o.str("uri").orEmpty(), detail)
         "TrackUnavailable" ->

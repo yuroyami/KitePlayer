@@ -94,6 +94,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.ProxyIgnored
 io.github.yuroyami.kiteplayer.PlaybackWarning.QueueItemSkipped
 io.github.yuroyami.kiteplayer.PlaybackWarning.Reconnecting
 io.github.yuroyami.kiteplayer.PlaybackWarning.RecordingStopped
+io.github.yuroyami.kiteplayer.PlaybackWarning.RecordingTrackLeftOut
 io.github.yuroyami.kiteplayer.PlaybackWarning.RenderQualityUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.RendererFailed
 io.github.yuroyami.kiteplayer.PlaybackWarning.ResamplerUnavailable

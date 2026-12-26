@@ -95,6 +95,28 @@ internal fun timedTextCue(payload: ByteArray, default: TimedTextStyle?, startMic
     return SubtitleCue.Text(startMicros, endMicros, spans)
 }
 
+/** The line of a sample as SubRip writes it, with the styles of its runs and of [default] as tags, or null for none. */
+internal fun timedTextAsSubRip(payload: ByteArray, default: TimedTextStyle?): String? {
+    val sample = parseTimedTextSample(payload)
+    val base = default ?: TimedTextStyle()
+    if (sample.runs.isEmpty() && base == TimedTextStyle()) return sample.text.ifBlank { null }
+    val spans = timedTextSpans(sample, base)
+    if (spans.all { it.text.isBlank() }) return null
+    return buildString {
+        for (span in spans) {
+            val style = span.style
+            val colour = style.primaryColor?.and(0xFFFFFF)?.takeIf { it != 0xFFFFFF }
+            val tags = listOfNotNull(
+                "b".takeIf { style.bold == true }, "i".takeIf { style.italic == true }, "u".takeIf { style.underline == true },
+                colour?.let { "font color=\"#${it.toString(16).padStart(6, '0')}\"" },
+            )
+            for (tag in tags) append('<').append(tag).append('>')
+            append(span.text)
+            for (tag in tags.asReversed()) append("</").append(tag.substringBefore(' ')).append('>')
+        }
+    }
+}
+
 /** The spans of [sample]: each run in its own style, and the text between them in [base]. */
 internal fun timedTextSpans(sample: TimedTextSample, base: TimedTextStyle): List<StyledSpan> {
     val text = sample.text

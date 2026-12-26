@@ -180,32 +180,6 @@ class SourceRecordingTest {
         }
     }
 
-    @Test
-    fun aSubtitleFormatMatroskaCannotHoldIsLeftOut() = runBlocking {
-        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
-        val path = recordingScratchPath("kiteplayer-recording-movtext.mkv")
-        val source = openSource("$mediaDir/movtext.mp4")
-        val warnings = mutableListOf<PlaybackWarning>()
-        source.onWarning = { warnings += it }
-        try {
-            assertEquals(listOf("h264", "aac", "mov_text"), source.streams.map { it.codec })
-            source.selectStreams(source.streams.map { it.index }.toSet())
-            source.startRecording(path)
-            source.readUntil(2_000_000)
-            source.stopRecording()
-        } finally {
-            source.close()
-        }
-
-        assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.RecordingStopped>())
-        val recorded = openSource(path)
-        try {
-            assertEquals(listOf("h264", "aac"), recorded.streams.map { it.codec })
-        } finally {
-            recorded.close()
-        }
-    }
-
     /** With only the sound read, no keyframe of the picture ever comes, and the file held nothing (#1150). */
     @Test
     fun aRecordingOfTheSoundAloneHoldsIt() = runBlocking {
@@ -358,6 +332,51 @@ class SourceRecordingTest {
             assertNull(source.recordingPath)
         } finally {
             source.close()
+        }
+    }
+
+    /** #1843: the text and the title were missing, and nothing said so. */
+    @Test
+    fun aRecordingOfAnMp4KeepsItsTextAndItsTitle() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val path = recordingScratchPath("kiteplayer-recording-tagged.mkv")
+        val warnings = mutableListOf<PlaybackWarning>()
+        val source = openSource("$mediaDir/film-tagged.mp4")
+        source.onWarning = { warnings += it }
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.startRecording(path)
+            source.readUntil(10_000_000)
+            source.stopRecording()
+        } finally {
+            source.close()
+        }
+        val leftOut = warnings.filterIsInstance<PlaybackWarning.RecordingTrackLeftOut>().single()
+        assertEquals(listOf(path, "deu", "ttml"), listOf(leftOut.path, leftOut.language, leftOut.codec))
+
+        val recorded = openSource(path)
+        try {
+            assertEquals(listOf("h264", "subrip"), recorded.streams.map { it.codec })
+            val tags = recorded.metadata.mapKeys { it.key.lowercase() }
+            assertEquals(listOf("The film", "Someone"), listOf(tags["title"], tags["artist"]))
+            assertNull(tags["major_brand"])
+            val subtitle = recorded.streams.single { it.kind == TrackKind.Subtitle }
+            recorded.selectStreams(setOf(subtitle.index))
+            val lines = mutableListOf<Triple<Long?, Long?, String>>()
+            while (true) {
+                val packet = recorded.readPacket() ?: break
+                packet.use { lines += Triple(it.pts?.micros, it.duration?.micros, it.copyBytes().decodeToString()) }
+            }
+            assertEquals(
+                listOf(
+                    Triple<Long?, Long?, String>(500_000, 1_000_000, "<i>Off screen, a voice</i>"),
+                    Triple<Long?, Long?, String>(1_500_000, 1_000_000, "A plain line with one <b>bold</b> word"),
+                    Triple<Long?, Long?, String>(2_500_000, 1_000_000, "日本語 and a red <u>word</u>"),
+                ),
+                lines,
+            )
+        } finally {
+            recorded.close()
         }
     }
 

@@ -877,6 +877,23 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The recording to [path] runs without one track of the media, because a Matroska file cannot
+     * hold its format: the teletext or the captions of a broadcast, for example (#1843). [kind] and
+     * [language] say which track it is and [codec] names the format. Said once for each such track, as
+     * the recording starts. A data track that the player never shows, such as a camera's timecode, is
+     * left out without a warning.
+     */
+    public data class RecordingTrackLeftOut(
+        val path: String,
+        val kind: TrackKind,
+        val language: String?,
+        val codec: String,
+    ) : PlaybackWarning() {
+        override val message: String
+            get() = "the recording to $path has no ${language?.let { "$it " }.orEmpty()}${kind.name.lowercase()} track in $codec, which Matroska cannot hold"
+    }
+
+    /**
      * The media is damaged a little after [at], a time of the media, and playback goes on past the
      * damage: a read past a broken place of the file (#1137), or a packet that a decoder skipped or
      * repaired (#1335). Said once for each open item, however many damaged places it has. The joint

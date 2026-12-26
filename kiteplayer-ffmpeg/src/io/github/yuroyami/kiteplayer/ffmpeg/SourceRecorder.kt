@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.CopyStream
 import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
@@ -14,6 +15,7 @@ import io.github.yuroyami.kiteffmpeg.Packet
 import io.github.yuroyami.kiteffmpeg.StreamInfo
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.RecordingSink
+import io.github.yuroyami.kiteplayer.TrackKind
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
@@ -72,7 +74,11 @@ internal class SourceRecorder(
                 throw refusal.asRecordingRefusal(name)
             }
             bytes?.owned = true
-            recording = Recording(name, sink, streams.filter(::matroskaHolds), known, picture, bytes)
+            recording = Recording(name, sink, streams.filter { matroskaHolds(it) || it.isTimedText }, known, picture, bytes)
+        }
+        for (stream in streams) {
+            if (stream.type != MediaType.Subtitle || matroskaHolds(stream) || stream.isTimedText) continue
+            warn(PlaybackWarning.RecordingTrackLeftOut(name, TrackKind.Subtitle, stream.metadata["language"], stream.codec.name))
         }
     }
 
@@ -154,6 +160,9 @@ internal class SourceRecorder(
 
         private var copies: Map<Int, CopyStream>? = null
 
+        /** The style that each track of MP4 text gives its lines, by stream. */
+        private val timedText = streams.filter { it.isTimedText }.associate { it.index to timedTextDefaultStyle(it.codecExtradata) }
+
         private var startMicros: Long? = null
 
         /** True while no packet has gone into the file. */
@@ -178,7 +187,13 @@ internal class SourceRecorder(
             // Read after the keyframe but timed before it: sound with no picture yet, or a picture
             // that needs frames from before the keyframe.
             if (at < start) return
-            copy.write(packet)
+            if (packet.streamIndex !in timedText) return copy.write(packet)
+            val text = timedTextAsSubRip(packet.copyBytes(), timedText[packet.streamIndex]) ?: return
+            val written = Packet.of(
+                text.encodeToByteArray(), packet.timeBase, packet.pts, isKeyframe = true,
+                duration = packet.duration.coerceAtLeast(0L), streamIndex = packet.streamIndex,
+            )
+            written.use(copy::write)
         }
 
         /**
@@ -186,7 +201,14 @@ internal class SourceRecorder(
          * reads, through any link or spelling of it, before it writes anything there.
          */
         private fun declare(source: MediaSource): Map<Int, CopyStream> = try {
-            streams.associate { it.index to sink.addCopyStream(source, it) }
+            val tags = source.metadata.filterKeys { it.lowercase() !in TAGS_OF_THE_CONTAINER }
+            if (tags.isNotEmpty()) sink.setMetadata(tags)
+            streams.associate { stream ->
+                // A packet stream takes no language, and a sink no chapters at its end (yuroyami/KiteFFmpeg#600).
+                stream.index to if (!stream.isTimedText) sink.addCopyStream(source, stream) else {
+                    sink.addPacketStream(CodecId("subrip"), timeBase = stream.timeBase, streamIndex = stream.index)
+                }
+            }
         } catch (refusal: Exception) {
             throw SetupRefused(refusal)
         }
@@ -245,6 +267,12 @@ internal fun matroskaHolds(stream: StreamInfo): Boolean = when (stream.type) {
     MediaType.Attachment -> !stream.metadata["filename"].isNullOrEmpty() && !stream.metadata["mimetype"].isNullOrEmpty()
     else -> false
 }
+
+/** MP4's own text, which is written as SubRip (#1843). */
+private val StreamInfo.isTimedText: Boolean get() = type == MediaType.Subtitle && codec.name == "mov_text"
+
+/** What a container says of itself, which is wrong in another one. */
+private val TAGS_OF_THE_CONTAINER = setOf("major_brand", "minor_version", "compatible_brands", "encoder", "duration")
 
 private val MATROSKA_SUBTITLES = setOf(
     "subrip", "text", "ass", "webvtt", "dvd_subtitle", "dvb_subtitle", "hdmv_pgs_subtitle", "hdmv_text_subtitle",

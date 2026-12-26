@@ -497,6 +497,15 @@ ffmpeg -v error -y \
   -map 0:v -map 1:0 \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:s mov_text \
   movtext-styled.mp4
+
+echo "a film with a title, styled MP4 text and a TTML track, which Matroska cannot hold"
+ffmpeg -v error -y \
+  -f lavfi -i "testsrc2=size=320x240:rate=30:duration=4" \
+  -i movtext-styled.srt \
+  -map 0:v -map 1:0 -map 1:0 \
+  -metadata title="The film" -metadata artist="Someone" -metadata:s:s:0 language=eng -metadata:s:s:1 language=deu \
+  -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:s:0 mov_text -c:s:1 ttml \
+  film-tagged.mp4
 rm -f movtext-styled.srt
 
 # ---------------------------------------------------------------------------------------------

@@ -798,6 +798,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A recording keeps the title and the other tags of the media, and the text track of an MP4 file, which it
+  writes as SubRip without its language. `PlaybackWarning.RecordingTrackLeftOut` names a subtitle track that
+  a Matroska file cannot hold (#1843).
 - An HLS or DASH stream in a folder plays as from a web server, from a path, a `file://` address or
   `MediaIo.ofPath`: with its qualities, its languages, `MediaItem.drm` and typed errors. DASH did not open
   at all. Such a stream reads only the files in its folder and below. `MediaIo.ofPath(path, folder)`

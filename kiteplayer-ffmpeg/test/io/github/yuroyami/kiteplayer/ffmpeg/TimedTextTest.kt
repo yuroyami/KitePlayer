@@ -85,6 +85,9 @@ class TimedTextTest {
         // RGBA 00FF0080 is green at half alpha.
         assertEquals(0x8000FF00.toInt(), spans[3].style.primaryColor)
         assertTrue(spans[3].style.bold && spans[3].style.italic)
+        // A recording writes it as SubRip (#1843).
+        assertEquals("a <font color=\"#ff0000\">red</font> <b><i><font color=\"#00ff00\">word</font></i></b>", timedTextAsSubRip(payload, null))
+        assertEquals(null, timedTextAsSubRip(sample(""), null))
     }
 
     @Test

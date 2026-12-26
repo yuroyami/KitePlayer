@@ -283,6 +283,7 @@ class WorkerProtocolTest {
         PlaybackWarning.PathologicalInterleaving(TrackId(1), 40),
         PlaybackWarning.NoRenderSurface("gone"),
         PlaybackWarning.RecordingStopped("/tmp/a.mkv", "a seek"),
+        PlaybackWarning.RecordingTrackLeftOut("/tmp/a.mkv", TrackKind.Subtitle, "de", "dvb_teletext"),
         PlaybackWarning.SourceDamaged(41.seconds),
         PlaybackWarning.GaplessFallback(3, "different rate"),
         PlaybackWarning.SegmentSkipped("https://example.com/seg1.ts", "HTTP 500"),

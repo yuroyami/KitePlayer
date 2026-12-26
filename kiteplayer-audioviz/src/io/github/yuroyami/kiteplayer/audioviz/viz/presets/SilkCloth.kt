@@ -23,7 +23,7 @@ internal class SilkPose {
     /** Where along the length the broad S fold crosses the page plane, 0 to 1. */
     var foldAt = 0.4f
 
-    /** The guide curve's four control points as (x, y) shares of a wide view. [SilkDrapes] holds each form's own. */
+    /** The guide curve's four control points as (x, y) shares of a wide view. [SilkDrape] holds each form's own. */
     val guide = SilkCloth.WIDE.copyOf()
 
     /** How far the cloth turns over along its length, in radians. */

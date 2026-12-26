@@ -219,10 +219,10 @@ internal class BinauralStage private constructor(
         private const val TOP_SIDE_LEFT = 36
         private const val TOP_SIDE_RIGHT = 37
 
-        /** -3 dB, the level into each ear of a channel that has no direction. */
         /** Frames [convolve] sums at once, so that its arrays stay in the first cache of a processor. */
         private const val BLOCK_FRAMES = 512
 
+        /** -3 dB, the level into each ear of a channel that has no direction. */
         private const val DIRECT_GAIN = 0.70710677f
 
         /**

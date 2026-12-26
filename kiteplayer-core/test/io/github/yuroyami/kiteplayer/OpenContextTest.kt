@@ -59,7 +59,7 @@ class OpenContextTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 2_000_000, hasVideo = false), config = config)
         harness.core.inspect(MediaItem("scripted://media"))
         harness.core.scanAudio(MediaItem("scripted://media"), null, null) { _, _, _, _ -> }
-        assertEquals(listOf(expected, expected), harness.backend.openContexts)
+        assertEquals(listOf(expected.copy(readsPackets = false), expected), harness.backend.openContexts)
         harness.close()
     }
 
@@ -119,7 +119,7 @@ class OpenContextTest {
         harness.core.open(MediaItem("rtsp://camera.test/stream"))
         harness.core.inspect(MediaItem("scripted://media"))
         val direct = expected.copy(proxy = null)
-        assertEquals(listOf(direct, direct), harness.backend.openContexts)
+        assertEquals(listOf(direct, direct.copy(readsPackets = false)), harness.backend.openContexts)
         val told = harness.core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.ProxyIgnored>()
         assertEquals(1, told.size, "told $told")
         harness.close()
@@ -148,7 +148,7 @@ class OpenContextTest {
         harness.core.scanAudio(MediaItem("scripted://media", drm = drm), null, null) { _, _, _, _ -> }
         val keyed = expected.copy(itemKeys = itemKeysOf(drm))
         // The sound file beside the item is a medium of its own, and the item's keys are not for it.
-        assertEquals(listOf(keyed, expected, keyed, keyed), harness.backend.openContexts)
+        assertEquals(listOf(keyed, expected, keyed.copy(readsPackets = false), keyed), harness.backend.openContexts)
         harness.close()
     }
 

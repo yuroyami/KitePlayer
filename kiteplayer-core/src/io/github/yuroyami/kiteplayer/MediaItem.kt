@@ -968,6 +968,16 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
         }
     }
 
+    /**
+     * True for a file that [KitePlayer.addExternalSubtitle] put in the item, whose [selectImmediately] is
+     * the viewer's choice. One that the app put there keeps the app's. No part of [equals].
+     */
+    internal var isAdded: Boolean = false
+        private set
+
+    /** This file as one that was added while the item plays, and that shows or not. */
+    internal fun asAdded(shows: Boolean): SubtitleSource = copy(selectImmediately = shows).also { it.isAdded = true }
+
     public companion object {
         /**
          * The encodings [encoding] accepts, by the names the WHATWG Encoding Standard gives them, in
@@ -1026,7 +1036,7 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
         selectImmediately = selectImmediately,
         io = io,
         encoding = encoding,
-    )
+    ).also { it.isAdded = isAdded }
 }
 
 /**

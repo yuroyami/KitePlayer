@@ -104,6 +104,7 @@ internal fun interface ReaderOpener {
  * item's `openOptions` set it. Null sets no timeout, so FFmpeg's own default applies.
  * [itemKeys] are the keys that open a protected stream. With [typesLostSegments], an HLS or DASH stream
  * whose segments could not be reached fails as `SourceUnavailable`, in place of FFmpeg's "invalid data".
+ * Without [readsPackets], a file opens that its source cannot go back in to play.
  */
 internal suspend fun openItem(
     item: MediaItem,
@@ -111,6 +112,7 @@ internal suspend fun openItem(
     readerOpener: ReaderOpener? = null,
     itemKeys: ItemKeys? = itemKeysOf(item.drm),
     typesLostSegments: Boolean = false,
+    readsPackets: Boolean = true,
 ): OpenedItem {
     // Before anything native: a refused item never loads the codec library (#637).
     val options = preOpenOptions(item)
@@ -193,7 +195,7 @@ internal suspend fun openItem(
             }
             // A file still being written is read on past its end while the source reads packets (#430).
             val growing = if (hls == null) item.growth?.let { GrowingMediaIo(io, it.endsAfter) } else null
-            val read = OpeningMediaIo(hls?.playlist ?: growing ?: io, item.uri)
+            val read = OpeningMediaIo(hls?.playlist ?: growing ?: io, item.uri, goesBack = readsPackets)
             val input = try {
                 if (readerOpener != null) {
                     readerOpener.open(read, if (hls == null) options else options + hls.options(item), hls, lifetime)

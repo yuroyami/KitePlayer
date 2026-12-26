@@ -102,13 +102,15 @@ internal const val JOIN_WITHDRAWN: Int = 3
  * Whether [next] is the next part of [current]'s file (#456), as the tracks of an album in one file
  * are: the same item in every field but its clip, its start position and its three titles, with a
  * clip that starts exactly where [current]'s ends, and no start position of its own to start
- * elsewhere.
+ * elsewhere. A subtitle file that was added to [current] while it played goes on into [next].
  */
 internal fun continuesInFile(current: MediaItem, next: MediaItem): Boolean {
     val end = current.clip?.end ?: return false
     if (next.clip?.start != end) return false
     if ((next.startPosition ?: Duration.ZERO) > Duration.ZERO) return false
+    if (next.externalSubtitles.any { file -> file.isAdded && current.externalSubtitles.none { it.uri == file.uri } }) return false
     val alike = next.copy(
+        externalSubtitles = next.externalSubtitles.filterNot { it.isAdded },
         clip = current.clip,
         startPosition = current.startPosition,
         title = current.title,
@@ -117,5 +119,5 @@ internal fun continuesInFile(current: MediaItem, next: MediaItem): Boolean {
         // How a crossfade treats the join is no part of which file is played (#434).
         runsIntoNext = current.runsIntoNext,
     )
-    return alike == current
+    return alike == current.copy(externalSubtitles = current.externalSubtitles.filterNot { it.isAdded })
 }

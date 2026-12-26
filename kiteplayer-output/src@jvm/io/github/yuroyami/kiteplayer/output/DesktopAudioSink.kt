@@ -86,6 +86,11 @@ public class DesktopAudioSink internal constructor(
     private var heldBlockBytes = 0
     private var heldBlockOffset = 0
     private var heldBlockShort = false
+
+    /* The dry spell so far, and whether it was told. Kept across a pause as the held block is, because the
+     * engine pauses the sink to buffer long before a spell is told on its own. */
+    private var dryFrames = 0
+    private var dryReported = false
     @Volatile private var writerRun = false
     @Volatile private var draining = false
     private var closed = false
@@ -185,7 +190,7 @@ public class DesktopAudioSink internal constructor(
             wireBuffer = ByteArray(512 * frameBytes)
             blockAdapter = BlockBuffer(format, blockBuffer)
             wireOrder = if (isLinux()) alsaChannelOrder(format.channels) else null
-            clearHeldBlock()
+            forgetBefore()
             submittedFrames = 0L
             rebasePosition(opened)
             startWatchLocked()
@@ -272,7 +277,7 @@ public class DesktopAudioSink internal constructor(
                 throw failure
             }
             driver = fresh
-            clearHeldBlock()
+            forgetBefore()
             submittedFrames = 0L
             rebasePosition(fresh)
             writerFailed = false
@@ -297,7 +302,7 @@ public class DesktopAudioSink internal constructor(
         }
         /* The flush discarded exactly what the held block was; after the join the writer
          * is gone, so this clear races nothing. */
-        clearHeldBlock()
+        forgetBefore()
     }
 
     override suspend fun drain() {
@@ -330,7 +335,7 @@ public class DesktopAudioSink internal constructor(
             submittedFrames = 0L
             rebasePosition(d)
         }
-        clearHeldBlock()
+        forgetBefore()
     }
 
     /** Stopping a line cuts the sound where it is, so the engine fades it first (#486). */
@@ -433,8 +438,6 @@ public class DesktopAudioSink internal constructor(
         val callback = render ?: return
         val adapter = blockAdapter ?: return
         val channels = format.channels
-        var dryFrames = 0
-        var reported = false
         while (writerRun) {
             /* An interrupted block's unwritten tail was already pulled from the
              * ring, so a resumed writer submits the REMAINDER first instead of dropping up to a
@@ -509,8 +512,8 @@ public class DesktopAudioSink internal constructor(
              * little later, so a short block counts once sound follows it or none came for a while (#1864). */
             if (short && !draining) dryFrames += blockFrames
             val dropped = dryFrames > 0 && (!short || dryFrames >= format.sampleRate / DRY_PART_OF_SECOND)
-            if (dropped && !reported && !draining) {
-                reported = true
+            if (dropped && !dryReported && !draining) {
+                dryReported = true
                 eventFlow.tryEmit(
                     AudioSinkEvent.Underrun(
                         "render ran dry; ${d.available()} of ${d.bufferSizeBytes} bytes free in the line",
@@ -519,7 +522,7 @@ public class DesktopAudioSink internal constructor(
             }
             if (!short) {
                 dryFrames = 0
-                reported = false
+                dryReported = false
             }
             if (draining && short) {
                 /* The drain contract: keep pulling until the callback's first short return,
@@ -527,6 +530,13 @@ public class DesktopAudioSink internal constructor(
                 break
             }
         }
+    }
+
+    /** Nothing of before is heard after this, so a block held from it and a dry spell in it are over. */
+    private fun forgetBefore() {
+        clearHeldBlock()
+        dryFrames = 0
+        dryReported = false
     }
 
     private fun clearHeldBlock() {

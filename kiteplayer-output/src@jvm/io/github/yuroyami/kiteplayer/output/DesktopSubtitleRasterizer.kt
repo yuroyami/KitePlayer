@@ -67,9 +67,10 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
     /**
      * Draws the characters of [text] that the application's font has in it, from [start] on. AWT does
      * not look elsewhere for a character that a font named by itself lacks, so the others keep to the
-     * family, where it does (#1382).
+     * family, where it does (#1382). The signs at [emoji] keep to the emoji font, because a joined one
+     * comes apart between two fonts.
      */
-    private fun useAppFont(styled: AttributedString, text: String, start: Int, style: CueStyle, sizePx: Float) {
+    private fun useAppFont(styled: AttributedString, text: String, start: Int, style: CueStyle, sizePx: Float, emoji: List<IntRange>) {
         val entry = faces.find(style.fontFamily, style.bold, style.italic) ?: return
         val attributes = HashMap<TextAttribute, Any>()
         attributes[TextAttribute.SIZE] = sizePx
@@ -79,11 +80,12 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
         if (style.underline) attributes[TextAttribute.UNDERLINE] = TextAttribute.UNDERLINE_ON
         if (style.strikeThrough) attributes[TextAttribute.STRIKETHROUGH] = TextAttribute.STRIKETHROUGH_ON
         val font = entry.font.deriveFont(attributes)
+        fun shows(at: Int) = emoji.none { at in it } && font.canDisplay(text.codePointAt(at))
         var from = 0
         while (from < text.length) {
-            val shown = font.canDisplay(text.codePointAt(from))
+            val shown = shows(from)
             var end = from
-            while (end < text.length && font.canDisplay(text.codePointAt(end)) == shown) {
+            while (end < text.length && shows(end) == shown) {
                 end += Character.charCount(text.codePointAt(end))
             }
             if (shown) styled.addAttribute(TextAttribute.FONT, font, start + from, start + end)
@@ -145,11 +147,9 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
             if (style.italic) styled.addAttribute(TextAttribute.POSTURE, TextAttribute.POSTURE_OBLIQUE, start, cursor)
             if (style.underline) styled.addAttribute(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON, start, cursor)
             if (style.strikeThrough) styled.addAttribute(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON, start, cursor)
-            for (run in emojiRuns(span.text)) {
-                val family = emojiFamily ?: break
-                styled.addAttribute(TextAttribute.FAMILY, family, start + run.first, start + run.last + 1)
-            }
-            useAppFont(styled, span.text, start, style, metrics.fontSize(style))
+            val emoji = emojiRuns(span.text).takeIf { it.isNotEmpty() && emojiFamily != null }.orEmpty()
+            for (run in emoji) styled.addAttribute(TextAttribute.FAMILY, emojiFamily, start + run.first, start + run.last + 1)
+            useAppFont(styled, span.text, start, style, metrics.fontSize(style), emoji)
         }
 
         // The cue's own wrap mode decides the width AWT breaks at; see wrapWidthFor.

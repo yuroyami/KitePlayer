@@ -814,6 +814,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A live HLS stream goes on when its encoder starts again and numbers its segments from the beginning. It
   stood still until the new numbers passed the old ones, for hours or for ever.
   `PlaybackWarning.LiveStreamRestarted` says when it happens. Low-latency playlists are not covered (#1890).
+- `OpenContext.readsPackets` tells a backend whether the item plays after the open or is only looked at, as
+  by `inspect` (#1889).
 - `Thumbnails.at` gives the cover of a song for each position, and reads a raw H.264 or HEVC file up to the
   position. Both failed (#1898).
 - A reader that fails while an MP4 file opens gives `SourceUnavailable` with its own exception. The
@@ -825,7 +827,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   track of the seek bar is stronger (#1865).
 - Subtitles in the default style can be read over a white picture. `CueStyle.outlineWidthPx` is 5 by
   default, and it was 2 (#1866).
-- A joined emoji in a subtitle, such as a family, is one sign on the desktop, and a red heart is red. Each
+- A joined emoji in a subtitle, such as a family, is one sign on macOS and Windows, and a red heart is red. Each
   part was drawn alone in the font of the text (#1867).
 - A playlist or manifest that names one or two segments more than the server has plays to its end. It
   ended with an error, and a short one did not open (#1827).

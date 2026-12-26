@@ -1320,8 +1320,7 @@ internal class PlaybackCore(
                 val added = onVideoFrameRate(parsed.track)
                 externalSubtitleTracks = externalSubtitleTracks + added
                 // The item holds the file from here on, so a later open of it and the memento have it too.
-                addedSubtitleFiles += added.source.uri
-                changeItem(queueIndex, media) { it.copy(externalSubtitles = it.externalSubtitles + added.source.copy(selectImmediately = false)) }
+                changeItem(queueIndex, media) { it.copy(externalSubtitles = it.externalSubtitles + added.source.asAdded(shows = false)) }
                 tracks = tracks.copy(all = tracks.all + added.info)
                 if (!acquisition.select) {
                     acquisition.reply.complete(id)
@@ -1503,9 +1502,6 @@ internal class PlaybackCore(
         }
     }
 
-    /** The addresses of the files [addExternalSubtitle] added, as opposed to those the app put in an item. */
-    private val addedSubtitleFiles = mutableSetOf<String>()
-
     /** Changes [item], the open item, and its place [index] in the queue. */
     private fun changeItem(index: Int, item: MediaItem?, change: (MediaItem) -> MediaItem) {
         if (item == null) return
@@ -1518,18 +1514,19 @@ internal class PlaybackCore(
     }
 
     /**
-     * Writes into the item at [index] which of its added subtitle files shows, so that it shows again
-     * when the item comes back (#1847). A file that the app put in the item keeps its own flag.
+     * Writes into the open item which of its added subtitle files shows, so that it shows again when the
+     * item or a memento of it comes back (#1847). Called at each change of the primary subtitle. A file
+     * that the app put in the item keeps its own flag.
      */
-    private fun keepAddedSubtitleChoice(index: Int) {
-        val item = queueItems.getOrNull(index) ?: return
+    private fun keepAddedSubtitleChoice() {
+        val item = media ?: return
+        if (item.externalSubtitles.none { it.isAdded }) return
         val shown = externalSubtitleTracks.firstOrNull { it.id == selectedExternalSubtitle }?.source?.uri
         val changed = item.externalSubtitles.map { file ->
             val loaded = externalSubtitleTracks.any { it.source.uri == file.uri }
-            if (loaded && file.uri in addedSubtitleFiles) file.copy(selectImmediately = file.uri == shown) else file
+            if (loaded && file.isAdded) file.asAdded(shows = file.uri == shown) else file
         }
-        if (changed == item.externalSubtitles) return
-        queueItems = queueItems.toMutableList().also { it[index] = item.copy(externalSubtitles = changed) }
+        changeItem(queueIndex, item) { it.copy(externalSubtitles = changed) }
     }
 
     /** Takes an external subtitle track back out after its selection failed to apply. */
@@ -1566,6 +1563,7 @@ internal class PlaybackCore(
         val primary = pendingExternalSubtitle ?: selectedExternalSubtitle
         pendingExternalSubtitle = null
         if (primary != null && isExternalSubtitle(primary)) applyExternalSubtitle(primary)
+        keepAddedSubtitleChoice()
         if (secondary == null || tracks.selectedSecondarySubtitle == secondary) return
         // The command's own path, so the restored slot gets exactly what a caller's selection gets.
         // It answers before it returns on every path that does not throw.
@@ -1594,9 +1592,11 @@ internal class PlaybackCore(
             ?.let { externalCuesIn(active, it) }
             ?: mutableListOf()
         tracks = tracks.withSelection(TrackKind.Subtitle, target)
+        keepAddedSubtitleChoice()
         refreshTypesetting()
         publishSnapshot()
     }
+
     /**
      * [cues] of an external subtitle file as times of [target]'s file (#1019). The file is timed on
      * the item's timeline, and a stream run's open counts its own time from zero, so in a stream
@@ -2906,7 +2906,7 @@ internal class PlaybackCore(
     }
 
     /**
-     * Raised by each restore, by each stop, and by each open that was accepted. A restore is over once
+     * Raised by each restore, by each stop, by each move in the queue, and by each open that was accepted. A restore is over once
      * the number is not its own, so nothing of it reaches the item of a later call (#1851).
      */
     private val turn = atomic(0L)
@@ -2923,7 +2923,7 @@ internal class PlaybackCore(
     suspend fun stop(restore: Long? = null) {
         if (restore == null) turn.incrementAndGet()
         val reply = CompletableDeferred<Unit>()
-        send(CoreCommand.Stop(reply))
+        send(CoreCommand.Stop(reply, restore = restore))
         awaitReply(reply)
     }
 
@@ -3802,6 +3802,7 @@ internal class PlaybackCore(
                 else -> null
             }
             // The same status rule as Open: replacing what plays needs an explicit stop (#256).
+            is CoreCommand.Stop -> preemptedByTeardown("restore").takeIf { command.restore != null && command.restore != turn.value }
             is CoreCommand.OpenQueue -> when {
                 command.restore != null && command.restore != turn.value -> preemptedByTeardown("restore")
                 command.items.isEmpty() -> IllegalArgumentException("openQueue needs at least one item")
@@ -7032,6 +7033,7 @@ internal class PlaybackCore(
         pendingExternalSubtitle = null
         refreshTypesetting()
         tracks = tracks.withSelection(TrackKind.Subtitle, request.track)
+        keepAddedSubtitleChoice()
         publishSnapshot()
         pendingSelections.remove(TrackKind.Subtitle)
         request.reply.complete(TrackChange.Applied(TrackKind.Subtitle, request.track))
@@ -12608,7 +12610,13 @@ internal class PlaybackCore(
         active.joinAtUs.value = NO_CLIP_END
         // The reads stay where they go to until the next join is armed or the item's own end is
         // given, so the demux lane never sees an end below what it has read for the run.
-        media = joined.item
+        // The subtitle files that were added to the part before go on showing over this one.
+        val added = media?.externalSubtitles.orEmpty()
+        val item = if (added.none { it.isAdded }) joined.item else joined.item.copy(externalSubtitles = added)
+        if (item != joined.item && queueItems.getOrNull(joined.index) == joined.item) {
+            queueItems = queueItems.toMutableList().also { it[joined.index] = item }
+        }
+        media = item
         val from = queueIndex
         queueIndex = joined.index
         queueMoved(from)
@@ -12624,7 +12632,7 @@ internal class PlaybackCore(
         if (active.join == null) active.lanesEndUs.value = active.clipEndUs
         active.furthestPositionUs = maxOf(active.furthestPositionUs, active.clipStartUs)
         progressState.value = Progress(position = itemTime(currentPosition().micros).microseconds, bufferedAhead = Duration.ZERO)
-        emitEvent(PlayerEvent.Opened(joined.item, tracks))
+        emitEvent(PlayerEvent.Opened(item, tracks))
         readItemThumbnails()
         snapshotDirty = true
     }
@@ -15927,7 +15935,6 @@ internal class PlaybackCore(
      * lap onto the first item of the drawn next lap takes that lap up, and any other drops it.
      */
     private fun queueMoved(from: Int) {
-        keepAddedSubtitleChoice(from)
         val lap = nextLapOrder ?: return
         nextLapOrder = null
         if (from == lapEndIndex && queueIndex == lap.first() && lap.size == queueItems.size) queueOrder = lap
@@ -16014,6 +16021,8 @@ internal class PlaybackCore(
             )
             return
         }
+        // A restore was for the item that is left.
+        turn.incrementAndGet()
         val wasPlaying = playRequested
         val from = queueIndex
         queueIndex = target

@@ -49,7 +49,12 @@ class OpenFailureTest {
 
     @Test
     fun anIndexAtTheEndOfASourceThatCannotSeekIsNamed() = runBlocking<Unit> {
-        assertIs<PlaybackError.SourceNotSeekable>(errorOf { BrokenIo(film, seekable = false) })
+        val item = MediaItem("film.mp4", io = { BrokenIo(film, seekable = false) })
+        val failure = runCatching { KiteFFmpegMediaBackend().open(item).close() }.exceptionOrNull()
+        assertIs<PlaybackError.SourceNotSeekable>(assertIs<PlaybackException>(failure).error)
+        // Its tracks and its length need no way back.
+        assertTrue(inspect(item, KiteFFmpegMediaBackend()).tracks.all.isNotEmpty())
+        assertIs<PlaybackError.NotMedia>(errorOf { BrokenIo(film.copyOf(film.size / 3), seekable = false) })
     }
 
     @Test

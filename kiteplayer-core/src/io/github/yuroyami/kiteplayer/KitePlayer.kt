@@ -1695,8 +1695,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * When the saved output device is gone, the default one plays, with one
      * [PlaybackWarning.AudioDeviceChanged].
      *
-     * A [stop], an [open] or an [openQueue] that comes while a restore runs ends it, and nothing more of
-     * the memento reaches the player.
+     * A [stop], an [open], an [openQueue], a [next] or a [previous] that comes while a restore runs ends it,
+     * and nothing more of the memento reaches the player.
      *
      * @throws IllegalStateException when such a later call ended the restore.
      * @throws IllegalArgumentException when the memento's queue is empty, its index is outside it,

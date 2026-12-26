@@ -80,6 +80,24 @@ class NeighbourClipJoinTest {
     }
 
     @Test
+    fun anAddedSubtitleGoesOnOverTheJoin() = runTest {
+        val harness = CoreHarness(this, script = minute)
+        val player = KitePlayer(harness.core)
+        harness.core.openQueue(album, 0)
+        harness.core.play()
+        harness.run(5.seconds)
+        val file = SubtitleSource("memory://lines", io = { TextIo("1\n00:00:01,000 --> 00:00:03,000\nHello\n\n") })
+        val id = player.addExternalSubtitle(file)
+        assertTrue(harness.runUntil(25.seconds) { harness.queueIndex == 1 }, "the queue moved to the second track")
+        assertEquals(1, harness.backend.openCalls, "the file opened once")
+        assertEquals(id, player.state.value.tracks.selectedSubtitle)
+        assertEquals(listOf(file.uri), player.state.value.media?.externalSubtitles?.map { it.uri })
+        assertEquals("Track 2", player.state.value.media?.title)
+        assertEquals(listOf("open", "resume", "start"), harness.sink.calls, "the device never stopped")
+        harness.close()
+    }
+
+    @Test
     fun theTracksOfOneFilePlayOnOneOpenWithEverySampleHeardOnce() = runTest {
         val harness = CoreHarness(this, script = minute)
         val tap = RecordingTap()

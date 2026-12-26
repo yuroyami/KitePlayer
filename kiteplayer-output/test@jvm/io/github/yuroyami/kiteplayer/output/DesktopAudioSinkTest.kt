@@ -1038,6 +1038,29 @@ class DesktopAudioSinkTest {
         s.close()
     }
 
+    /** The engine pauses the sink to buffer when the ring is empty, and the sound comes back after it. */
+    @Test
+    fun aDropoutThatAPauseFollowsIsStillAnUnderrun() = runBlocking {
+        val s = sink()
+        val served = AtomicInteger()
+        val dry = CountDownLatch(1)
+        val refilled = AtomicBoolean(false)
+        s.open(stereo48k) { destination, frames, _ ->
+            destination.writeSilence(0, frames)
+            if (served.incrementAndGet() <= 2 || refilled.get()) frames else 0.also { dry.countDown() }
+        }
+        val under = async { s.events.first { it is AudioSinkEvent.Underrun } }
+        yield()
+        s.start()
+        assertTrue(async(Dispatchers.IO) { dry.await(5, TimeUnit.SECONDS) }.await())
+        s.setPaused(true)
+        refilled.set(true)
+        s.setPaused(false)
+        withTimeout(5_000) { under.await() }
+        s.stop()
+        s.close()
+    }
+
     // ── negative control ────────────────────────────────────────────────────────────────────
 
     @Test

@@ -106,13 +106,13 @@ public class KiteFFmpegMediaBackend(
      */
     override suspend fun open(media: MediaItem, context: OpenContext): BackendSession {
         val item = context.proxy?.let { throughProxy(media, it) } ?: media
-        return open(item, stallReadTimeout(item.uri, context.stallTimeout), context.decoderTuning, context.itemKeys ?: itemKeysOf(item.drm))
+        return open(item, stallReadTimeout(item.uri, context.stallTimeout), context.decoderTuning, context.itemKeys ?: itemKeysOf(item.drm), context.readsPackets)
     }
 
     override suspend fun open(media: MediaItem): BackendSession = open(media, URL_FALLBACK_READ_TIMEOUT, DecoderTuning(), itemKeysOf(media.drm))
 
     @OptIn(KitePlayerLowLevelApi::class)
-    private suspend fun open(media: MediaItem, readTimeout: Duration?, tuning: DecoderTuning, itemKeys: ItemKeys?): BackendSession {
+    private suspend fun open(media: MediaItem, readTimeout: Duration?, tuning: DecoderTuning, itemKeys: ItemKeys?, readsPackets: Boolean = true): BackendSession {
         // MediaSource.open is where KiteFFmpeg's FFmpeg identity gate runs, before its first allocation.
         // A rejection there is not about this file and never will be: it means the linked FFmpeg does not
         // match the headers KiteFFmpeg was compiled against, so every open fails and retrying is pointless.
@@ -120,7 +120,7 @@ public class KiteFFmpegMediaBackend(
         // say the bytes could not be reached. See FFmpegRuntimeCheck.kt. Media FFmpeg cannot read
         // becomes NotMedia there too, with FFmpeg's reason.
         val source = typingOpenFailures(media) {
-            stallingOpen(media, readTimeout) { openItem(media, readTimeout, readerOpener, itemKeys, typesLostSegments = true).toSource() }
+            stallingOpen(media, readTimeout) { openItem(media, readTimeout, readerOpener, itemKeys, typesLostSegments = true, readsPackets).toSource() }
         }
         // What the open itself warned of reaches both listeners, the engine's too, which comes later (#1828).
         val early = ArrayList<PlaybackWarning>()

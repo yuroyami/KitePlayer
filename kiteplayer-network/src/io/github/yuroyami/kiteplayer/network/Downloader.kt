@@ -137,11 +137,11 @@ internal class Downloader(
 
     /**
      * Fails when so many segments are missing that the server, and not the stream, is at fault: more than
-     * one in twenty, with one for each track allowed, or the last three of a track, where playback ends with an error as well (#1827).
+     * one in twenty, with two allowed in any film of two tracks, or the last three of a track, where playback ends with an error as well (#1827).
      */
     private fun refuseGaps(tracks: List<List<String>>, segments: Int) {
         val torn = tracks.any { track -> track.isNotEmpty() && track.takeLast(3).all { it in gone } }
-        if (!torn && gone.size <= maxOf(tracks.size, segments / 20)) return
+        if (!torn && gone.size <= maxOf(minOf(tracks.size, 2), segments / 20)) return
         throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, null, "the server does not have ${gone.size} of the segments that it names"))
     }
 

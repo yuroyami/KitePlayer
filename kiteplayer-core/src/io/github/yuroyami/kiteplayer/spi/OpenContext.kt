@@ -44,6 +44,12 @@ public class OpenContext(
      * the app gave none. A reader of a manifest plays a protected stream only when they hold its keys.
      */
     public val itemKeys: ItemKeys? = null,
+    /**
+     * Whether packets are read after the open, as they are to play the item. False when only the tracks,
+     * the length and the tags are wanted, as for [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. A
+     * backend can then open a file that it could not go back in to play (#1889).
+     */
+    public val readsPackets: Boolean = true,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -54,7 +60,8 @@ public class OpenContext(
             downloadStore == other.downloadStore &&
             offline == other.offline &&
             decoderTuning == other.decoderTuning &&
-            itemKeys == other.itemKeys
+            itemKeys == other.itemKeys &&
+            readsPackets == other.readsPackets
     }
 
     override fun hashCode(): Int {
@@ -65,12 +72,14 @@ public class OpenContext(
         result = 31 * result + offline.hashCode()
         result = 31 * result + decoderTuning.hashCode()
         result = 31 * result + itemKeys.hashCode()
+        result = 31 * result + readsPackets.hashCode()
         return result
     }
 
     override fun toString(): String =
         "OpenContext(stallTimeout=$stallTimeout, proxy=$proxy, segmentStore=$segmentStore, " +
-            "downloadStore=$downloadStore, offline=$offline, decoderTuning=$decoderTuning, itemKeys=$itemKeys)"
+            "downloadStore=$downloadStore, offline=$offline, decoderTuning=$decoderTuning, itemKeys=$itemKeys, " +
+            "readsPackets=$readsPackets)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -81,6 +90,7 @@ public class OpenContext(
         offline: Boolean = this.offline,
         decoderTuning: DecoderTuning = this.decoderTuning,
         itemKeys: ItemKeys? = this.itemKeys,
+        readsPackets: Boolean = this.readsPackets,
     ): OpenContext = OpenContext(
         stallTimeout = stallTimeout,
         proxy = proxy,
@@ -89,5 +99,6 @@ public class OpenContext(
         offline = offline,
         decoderTuning = decoderTuning,
         itemKeys = itemKeys,
+        readsPackets = readsPackets,
     )
 }

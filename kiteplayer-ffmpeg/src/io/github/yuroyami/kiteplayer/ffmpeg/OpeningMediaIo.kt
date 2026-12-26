@@ -13,15 +13,16 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * A reader that cannot seek is refused at the first large media box of an MP4 or MOV file whose index
  * comes later. FFmpeg reads the whole file for that index, and cannot go back to the media then (#1889).
+ * An open that only looks at the file, which is one without [goesBack], reads on to the index.
  */
-internal class OpeningMediaIo(private val io: MediaIo, private val uri: String) : MediaIo by io {
+internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, goesBack: Boolean = true) : MediaIo by io {
 
     /** The first failure of a read or a seek, or null. */
     @Volatile
     var failure: Throwable? = null
         private set
 
-    private var boxes: BoxOrder? = if (io.seekable) null else BoxOrder()
+    private var boxes: BoxOrder? = if (io.seekable || !goesBack) null else BoxOrder()
 
     override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
         val count = try {
@@ -34,7 +35,10 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String) 
         when (order.read(into, offset, count)) {
             BoxOrder.Verdict.Unknown -> Unit
             BoxOrder.Verdict.Fine -> boxes = null
-            BoxOrder.Verdict.MediaFirst -> throw noted(PlaybackException(PlaybackError.SourceNotSeekable(uri)))
+            BoxOrder.Verdict.MediaFirst -> {
+                boxes = null
+                throw noted(PlaybackException(PlaybackError.SourceNotSeekable(uri)))
+            }
         }
         return count
     }

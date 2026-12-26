@@ -46,7 +46,8 @@ internal suspend fun inspectMedia(
 ): MediaInspection =
     // A backend open may block its thread, so it never runs on the caller's (#202).
     withContext(blockingWorkDispatcher) {
-        val session = openForInspection(backend, media, context, lists, resolve, warn)
+        val looking = context.copy(readsPackets = false)
+        val session = openForInspection(backend, media, looking, lists, resolve, warn)
         val first: MediaInspection
         val listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?
         try {
@@ -68,7 +69,7 @@ internal suspend fun inspectMedia(
             )
             return@withContext first
         }
-        inspectRuns(backend, unresolved, context, lists, resolve, warn, first, listed, timeline)
+        inspectRuns(backend, unresolved, looking, lists, resolve, warn, first, listed, timeline)
     }
 
 internal suspend fun openForInspection(

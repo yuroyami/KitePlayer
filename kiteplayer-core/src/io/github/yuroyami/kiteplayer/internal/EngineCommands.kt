@@ -194,7 +194,7 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
      * built. A cancelled open posts the second kind, so a cancel that arrives late cannot stop a
      * newer item that another call opened in between (#410).
      */
-    class Stop(val reply: CompletableDeferred<Unit>, val owner: Any? = null) : CoreCommand("stop", reply)
+    class Stop(val reply: CompletableDeferred<Unit>, val owner: Any? = null, val restore: Long? = null) : CoreCommand("stop", reply)
     class Close(val reply: CompletableDeferred<Unit>) : CoreCommand("close", reply)
     class SetSpeed(val value: Double, val reply: CompletableDeferred<Unit>) : CoreCommand("setSpeed", reply), LatestValueSetting
     class SetVolume(val value: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setVolume", reply), LatestValueSetting

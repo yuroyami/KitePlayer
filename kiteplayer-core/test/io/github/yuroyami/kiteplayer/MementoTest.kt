@@ -913,6 +913,36 @@ class MementoTest {
         assertTrue(overtaken > 30, "only $overtaken restores still ran")
     }
 
+    /** The restore then chose its tracks on the item that the viewer went on to (#1851). */
+    @Test
+    fun aMoveInTheQueueEndsARestoreAtEveryMoment() = runTest {
+        var overtaken = 0
+        for (steps in 0..70) {
+            val harness = CoreHarness(this, script = script())
+            harness.backend.openDelay = 5.milliseconds
+            val player = KitePlayer(harness.core)
+            harness.attachRenderer()
+            val queue = listOf(MediaItem("scripted://one"), MediaItem("scripted://two"))
+            val restore = async { runCatching { player.restore(memento(position = 12.seconds).copy(queue = queue, queueIndex = 0)) } }
+            repeat(steps) { yield() }
+            delay((steps / 10).milliseconds)
+            val running = restore.isActive
+            val moved = runCatching { player.next() }.isSuccess
+            val outcome = restore.await()
+            harness.run(50.milliseconds)
+            if (moved) {
+                assertEquals("scripted://two", player.state.value.media?.uri, "after $steps steps")
+                assertTrue(player.position() < 1.seconds, "the restore moved the next item to ${player.position()} after $steps steps")
+            }
+            if (running && moved) {
+                overtaken++
+                assertTrue(outcome.isFailure, "the restore said that it was done after $steps steps")
+            }
+            harness.close()
+        }
+        assertTrue(overtaken > 30, "only $overtaken restores still ran")
+    }
+
     /** The second picture of a film came back as the first (#1848). */
     @Test
     fun theChosenPictureComesBack() = runTest {
@@ -925,6 +955,39 @@ class MementoTest {
     }
 
     /** A memento of a player whose film was given a subtitle file has the file (#1847). */
+    @Test
+    fun aMementoKnowsWhetherAnAddedSubtitleShows() = runTest {
+        for (shows in listOf(true, false)) {
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
+            val player = KitePlayer(harness.core)
+            harness.attachRenderer()
+            player.openQueue(listOf(MediaItem("scripted://one"), MediaItem("scripted://two")))
+            // Its name says no language, so only the choice itself can bring it back.
+            player.addExternalSubtitle(SubtitleSource("memory://lines", io = { TextIo("1\n00:00:01,000 --> 00:00:03,000\nHello\n\n") }))
+            if (!shows) player.selectTrack(TrackKind.Subtitle, null)
+            val memento = player.memento()
+            assertEquals(shows, memento.queue[0].externalSubtitles.single().selectImmediately)
+            assertTrue(PlayerMemento.fromProperties(memento.asProperties()).queue[0].externalSubtitles.single().isAdded)
+            player.restore(memento)
+            assertEquals(shows, player.state.value.tracks.selectedSubtitle != null)
+            harness.close()
+        }
+    }
+
+    @Test
+    fun aFileOfTheAppKeepsItsFlagBesideAnAddedOne() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
+        val player = KitePlayer(harness.core)
+        harness.attachRenderer()
+        val lines = SubtitleSource("memory://lines", io = { TextIo("1\n00:00:01,000 --> 00:00:03,000\nHello\n\n") })
+        player.openQueue(listOf(MediaItem("scripted://one"), MediaItem("scripted://two", externalSubtitles = listOf(lines.copy(selectImmediately = true)))))
+        player.addExternalSubtitle(lines)
+        player.next()
+        player.selectTrack(TrackKind.Subtitle, null)
+        assertTrue(player.memento().queue[1].externalSubtitles.single().selectImmediately)
+        harness.close()
+    }
+
     @Test
     fun anAddedSubtitleFileComesBackWithItsItem() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
@@ -952,7 +1015,7 @@ class MementoTest {
     }
 }
 
-private class TextIo(text: String) : MediaIo {
+internal class TextIo(text: String) : MediaIo {
     private val bytes = text.encodeToByteArray()
     private var at = 0
     override val size: Long = bytes.size.toLong()

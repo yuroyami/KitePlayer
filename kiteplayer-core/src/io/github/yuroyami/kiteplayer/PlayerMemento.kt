@@ -170,7 +170,8 @@ public class PlayerMemento(
      * `queue.N.drm.key.<key id>` for each key of [DrmConfig.keys],
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
      * `queue.N.externalAudio.M.uri`, `.title` and `.language`, for each external subtitle
-     * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding` and `.selectImmediately`,
+     * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding`, `.selectImmediately` and
+     * `.added` for one that was added while the item played,
      * for each linked file `queue.N.linkedFile.M.uri`, `queue.N.thumbnails.uri` and
      * `queue.N.thumbnailsFromVideo`, and for each interstitial `queue.N.interstitial.M.at`,
      * `.skippable`, `.once`, `.resumeOffset` and `.playoutLimit`, with the keys of each asset after
@@ -371,7 +372,7 @@ public class PlayerMemento(
                             language = properties["${prefix}language"],
                             selectImmediately = properties["${prefix}selectImmediately"]?.toBooleanStrict() ?: false,
                             encoding = properties["${prefix}encoding"],
-                        )
+                        ).let { if (properties["${prefix}added"] == "true") it.asAdded(it.selectImmediately) else it }
                     }
                     .toList(),
                 thumbnails = properties["${at}thumbnails.uri"]?.let { ThumbnailSource(it) },
@@ -925,6 +926,7 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         subtitle.language?.let { put("${at}externalSubtitle.$m.language", it) }
         subtitle.encoding?.let { put("${at}externalSubtitle.$m.encoding", it) }
         if (subtitle.selectImmediately) put("${at}externalSubtitle.$m.selectImmediately", "true")
+        if (subtitle.isAdded) put("${at}externalSubtitle.$m.added", "true")
     }
     item.linkedFiles.forEachIndexed { m, file -> put("${at}linkedFile.$m.uri", address(file.uri)) }
     item.thumbnails?.let { put("${at}thumbnails.uri", address(it.uri)) }

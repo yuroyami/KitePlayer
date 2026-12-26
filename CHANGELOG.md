@@ -796,6 +796,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A step forward from the last picture of a part of an ordered edition shows the first picture of the
+  next part. It ended with a timeout (#1918).
+- A drag on the seek bar shows pictures on a device that needs longer than 300 ms for one keyframe
+  (#1902).
+- `TrackInfo.frameRate` is null for a film whose rate is not known, and no longer 0.0 (#1899).
 - An AES-128 HLS playlist opens by its path too, not only through a reader. A key file with a name
   such as `film.key` needs the open option `allowed_extensions` there (#1897).
 - The open of an HLS stream whose segments the server does not give fails with `SourceUnavailable` and

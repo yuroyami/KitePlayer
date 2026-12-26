@@ -97,7 +97,34 @@ class SeekDragTest {
         val drag = drag(SeekMode.Keyframe, keyframe = seek, other = 5.milliseconds)
         val slowest = drag.answers.maxOf { it.after }
         assertTrue(slowest <= seek * 2 + 200.milliseconds, "a request waited $slowest for its answer")
-        assertLandsAtRest(drag, SeekMode.Keyframe, within = seek + 100.milliseconds)
+        // The seek that runs when the finger rests may finish its picture first.
+        assertLandsAtRest(drag, SeekMode.Keyframe, within = seek * 2 + 200.milliseconds)
+        // Every seek gave way after 300 ms once, and the drag showed nothing (#1902).
+        assertTrue(drag.pictures >= 3, "the drag showed ${drag.pictures} pictures")
+    }
+
+    /** One picture in time brings the usual limit back, so a seek that never ends gives way after 300 ms again. */
+    @Test
+    fun aDecoderThatIsFastAgainGivesWayAsEarlyAsBefore() = runTest {
+        val faults = FaultPlan()
+        val harness = CoreHarness(this, script = film, faults = faults)
+        harness.openWithRenderer()
+        faults.videoKeyframeSendDelay = 800.milliseconds
+        repeat(4) {
+            harness.core.seekLater(Pts(4_000_000L + it * 4_000_000L), SeekMode.Keyframe)
+            harness.run(100.milliseconds)
+        }
+        harness.run(5.seconds)
+        faults.videoKeyframeSendDelay = 5.milliseconds
+        harness.core.seek(Pts(30_000_000), SeekMode.Keyframe)
+        faults.videoKeyframeSendDelay = 10.seconds
+        val first = async { harness.core.seek(Pts(40_000_000), SeekMode.Keyframe) }
+        harness.run(50.milliseconds)
+        harness.core.seekLater(Pts(50_000_000), SeekMode.Keyframe)
+        harness.run(400.milliseconds)
+        assertTrue(first.isCompleted, "the seek went on past 300 ms")
+        faults.videoKeyframeSendDelay = Duration.ZERO
+        harness.close()
     }
 
     /**

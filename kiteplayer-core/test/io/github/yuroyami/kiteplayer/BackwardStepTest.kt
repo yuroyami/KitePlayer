@@ -203,4 +203,34 @@ class BackwardStepTest {
         assertTrue(harness.core.position() < 1.seconds, "the position is ${harness.core.position()}")
         harness.close()
     }
+
+    /** The picture after a part's last one is the first of the part after it (#1918). */
+    @Test
+    fun aStepForwardAtTheEndOfAPartShowsTheFirstPictureOfThePartAfter() = runTest {
+        fun part(startUs: Long, endUs: Long) = SourceEditionPart(Pts(startUs), Pts(endUs), null, false, null, null)
+        val edition = SourceEdition(
+            uid = 1L, title = "cut", isDefault = true, isHidden = false, isOrdered = true, chapters = emptyList(),
+            parts = listOf(part(0L, 1_000_000L), part(3_000_000L, 5_000_000L)),
+        )
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 6_000_000, editions = listOf(edition)))
+        harness.openWithRenderer()
+        harness.core.seek(Pts(1_000_000), SeekMode.Precise)
+        harness.run(100.milliseconds)
+        harness.core.stepFrame(StepDirection.Backward)
+        harness.run(100.milliseconds)
+        assertTrue(harness.onScreenUs() < 1_000_000L)
+
+        harness.core.stepFrame(StepDirection.Forward)
+        harness.run(100.milliseconds)
+
+        assertEquals(3_000_000L, harness.onScreenUs(), "the step went on into the second part")
+        assertEquals(1.seconds, harness.core.position())
+        assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+
+        // The last picture of the last part has nothing after it.
+        harness.core.seek(Pts(2_999_000), SeekMode.Precise)
+        harness.run(100.milliseconds)
+        assertFailsWith<IllegalStateException> { repeat(4) { harness.core.stepFrame(StepDirection.Forward) } }
+        harness.close()
+    }
 }

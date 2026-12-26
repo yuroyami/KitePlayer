@@ -15530,6 +15530,9 @@ internal class PlaybackCore(
      * the paused picture, so the schedule is asked to release exactly one of them. The frame that
      * comes out is the next frame of the media, whatever its timestamp, on any source, seekable or
      * not, and no decoding is repeated to get it.
+     *
+     * On the last picture of a part of an ordered edition, the next one is the first picture of the part
+     * after it, and a precise seek shows that one (#1918).
      */
     private suspend fun stepOneFrame(reply: CompletableDeferred<Unit>) {
         val active = session
@@ -15541,22 +15544,46 @@ internal class PlaybackCore(
             active.videoStream == null || active.video == null ->
                 reply.completeExceptionally(UnsupportedOperationException("stepFrame needs a selected video track"))
             else -> {
-                when (presentFirstFrame(active, STEP_DEADLINE)) {
-                    FirstFrame.Submitted, FirstFrame.Headless, FirstFrame.Refused -> {
+                val shown = presentFirstFrame(active, STEP_DEADLINE)
+                val nothingLeft = shown == FirstFrame.None || shown == FirstFrame.NoVideo && active.pictureIsOver()
+                when {
+                    shown == FirstFrame.Submitted || shown == FirstFrame.Headless || shown == FirstFrame.Refused -> {
                         standOnPicture(active)
                         reply.complete(Unit)
                     }
-                    FirstFrame.None -> reply.completeExceptionally(
+                    nothingLeft && stepIntoNextPart(active, reply) -> Unit
+                    shown == FirstFrame.None -> reply.completeExceptionally(
                         IllegalStateException(
                             "no frame reached the screen within $STEP_DEADLINE; the media may have ended",
                         ),
                     )
-                    FirstFrame.NoVideo -> reply.completeExceptionally(
+                    else -> reply.completeExceptionally(
                         UnsupportedOperationException("stepFrame needs a selected video track"),
                     )
                 }
             }
         }
+    }
+
+    /**
+     * Seeks to the start of the part after the one [active] plays, for a step past the last picture of
+     * its part, and answers [reply] when that seek does. False when no part follows, or when more
+     * pictures of this part are still on their way.
+     */
+    private fun stepIntoNextPart(active: OpenSession, reply: CompletableDeferred<Unit>): Boolean {
+        if (!atEndOfStream(active) && !active.pictureIsOver()) return false
+        val next = active.timeline?.runs?.getOrNull(active.run + 1) ?: return false
+        val landing = CompletableDeferred<SeekResult>()
+        queueSeek(SeekRequest(SeekTarget.Absolute(Pts(next.atUs), itemUs = next.atUs), SeekMode.Precise), landing)
+        landing.invokeOnCompletion { cause ->
+            val result = if (cause == null) landing.getCompleted() else null
+            when {
+                cause != null -> reply.completeExceptionally(cause)
+                result is SeekResult.Rejected -> reply.completeExceptionally(IllegalStateException(result.reason))
+                else -> reply.complete(Unit)
+            }
+        }
+        return true
     }
 
     /**
@@ -16333,10 +16360,6 @@ internal class PlaybackCore(
         requestedEpoch = requestedEpoch.next()
         val epoch = requestedEpoch
         seekPhase = SeekPhase.Flushing
-        // In a drag a newer request waits almost at once. A seek that gave way to it before its first
-        // picture showed nothing, so it has this long to show one (#1854). A redraw has nothing to
-        // show the viewer, and a backward step has no picture on the way to its frame.
-        val keepsUntilNanos = if (request.redraw || landsBefore) 0L else clock.nanos() + SEEK_PICTURE_BUDGET.inWholeNanoseconds
         // Status follows intent, not machinery. Buffering means "the user asked for playback and
         // the engine cannot supply it", so a paused seek must not visit it: every state mirror
         // read the old unconditional Buffering as a momentary unpause. A seek that starts at
@@ -16393,6 +16416,12 @@ internal class PlaybackCore(
         // Every lane is parked, and the flush below aligns whatever picture plays (#527).
         restorePictureForSeek(session, target.micros)
 
+        // In a drag a newer request waits almost at once. A seek that gave way to it before its first
+        // picture showed nothing, so it has this long to show one (#1854),
+        // counted from here because a slow decoder parks late (#1902). A redraw has nothing to
+        // show the viewer, and a backward step has no picture on the way to its frame.
+        val keepsUntilNanos = if (request.redraw || landsBefore) 0L else clock.nanos() + seekPictureBudget.inWholeNanoseconds
+
         var attempt = 0
         var landed: Pts? = null
         // KeyframeThenRefine runs this loop in two phases: the first
@@ -16428,6 +16457,7 @@ internal class PlaybackCore(
                 if (!staysPut) session.source.seekToKeyframe(aim, keyframe)
             }
             if (seek.end == SourceCallEnd.Stopped || seek.end == SourceCallEnd.Cut) {
+                if (seek.end == SourceCallEnd.Cut && keepsUntilNanos != 0L && seekSuperseded()) gaveWayWithoutPicture()
                 val ahead = SeekTarget.Absolute(
                     target,
                     itemUs = session.timeline?.runs?.get(session.run)?.let { it.atUs + target.micros - it.startUs },
@@ -16993,6 +17023,9 @@ internal class PlaybackCore(
             val video = session.firstVideo.of(epoch)
             val audio = session.firstAudio.of(epoch)
             if (video != null) {
+                if (soundGrace == null && clock.nanos() - startedAt <= SEEK_PICTURE_BUDGET.inWholeNanoseconds) {
+                    seekPictureBudget = SEEK_PICTURE_BUDGET
+                }
                 val decodedFirst = session.firstDecodedVideo.of(epoch)
                 val late = !pictureOnly && target != null && audio == null && session.audioLane != null &&
                     decodedFirst != null && decodedFirst.micros - target.micros > LATE_PICTURE_US
@@ -17028,15 +17061,22 @@ internal class PlaybackCore(
                 when {
                     // A picture is here, and only its late sound was still waited for (#1830).
                     video != null -> return answer(video, audio)
-                    now >= lastWaitUntil -> return null
+                    now >= lastWaitUntil -> {
+                        gaveWayWithoutPicture()
+                        return null
+                    }
                     onTheWay && lastWaitUntil == Long.MAX_VALUE -> {
-                        lastWaitUntil = now + SEEK_PICTURE_BUDGET.inWholeNanoseconds
+                        lastWaitUntil = now + seekPictureBudget.inWholeNanoseconds
                         session.discardBeforeUs.value = floorUs
                     }
                     lastWaitUntil != Long.MAX_VALUE -> Unit
                     // The sound alone is no landing for a paused player with a picture, which would
                     // wait for the picture next.
-                    else -> return if (session.pictureComes) video else answer(video, audio)
+                    session.pictureComes -> {
+                        if (keepsUntilNanos != 0L) gaveWayWithoutPicture()
+                        return null
+                    }
+                    else -> return answer(video, audio)
                 }
             }
             // Woken by the worker that records the landing; the poll stays only as the bound for
@@ -17044,6 +17084,18 @@ internal class PlaybackCore(
             withTimeoutOrNull(WORKER_POLL) { session.landingArrived.receive() }
         }
         return answer(session.firstVideo.of(epoch), session.firstAudio.of(epoch))
+    }
+
+    /**
+     * How long a seek may go on to its first picture while a newer one waits. A decoder that needs
+     * longer than this for one keyframe would show nothing in a whole drag, so the time doubles, up to
+     * [SEEK_PICTURE_BUDGET_MOST], when a seek gave way without a picture. It is back at
+     * [SEEK_PICTURE_BUDGET] once a picture came within that (#1902).
+     */
+    private var seekPictureBudget: Duration = SEEK_PICTURE_BUDGET
+
+    private fun gaveWayWithoutPicture() {
+        seekPictureBudget = minOf(seekPictureBudget * 2, SEEK_PICTURE_BUDGET_MOST)
     }
 
     /**
@@ -18798,6 +18850,9 @@ internal class PlaybackCore(
 
         /** How long a seek goes on to its first picture while a newer one waits (#1854). */
         val SEEK_PICTURE_BUDGET: Duration = 300.milliseconds
+
+        /** The most that a slow decoder brings that time to (#1902). */
+        val SEEK_PICTURE_BUDGET_MOST: Duration = 1.seconds
 
         val COALESCE_WINDOW: Duration = SeekTiming.COALESCE_WINDOW_US.microseconds
 

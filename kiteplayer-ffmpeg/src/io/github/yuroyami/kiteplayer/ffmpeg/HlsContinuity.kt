@@ -21,8 +21,11 @@ import kotlin.time.TimeSource
  * FFmpeg finds the place of the new ones by the lengths of what stands before them, and a list that lost
  * all its old segments at once put the sound of a stream at another place than its picture.
  *
- * Every playlist of a stream starts again by the same step where it can, because the variants of a stream
- * are matched by their numbers. A low-latency playlist is left as it is: its requests name its numbers.
+ * Every variant starts again by the same step, because the variants of a stream are matched by their numbers.
+ * An encoder that stops can write one more segment of the sound than of the picture, so a sound or subtitle
+ * playlist goes on after its own last number. The discontinuity has one number in all of them, by which
+ * FFmpeg moves the sound and the picture behind it by the same time. That is where the longest of them ended:
+ * the last old segment of a shorter one is listed as long as what it lacks, so nothing goes back in time. A low-latency playlist is left as it is: its requests name its numbers.
  */
 internal class HlsContinuity(
     private val elapsedMicros: () -> Long = TimeSource.Monotonic.markNow().let { began -> { began.elapsedNow().inWholeMicroseconds } },
@@ -30,15 +33,24 @@ internal class HlsContinuity(
     /** Told the address of the playlist that a restart was found in, once for each restart. */
     var onRestart: (String) -> Unit = {}
 
+    /** The addresses of the sound and subtitle playlists. */
+    var renditions: Set<String> = emptySet()
+
     /** How the numbers of a list that started again are moved: its segments from [joinRaw] on play. */
-    private class Shift(val joinRaw: Long, val sequence: Long, val discontinuity: Long, val lastRawBefore: Long) {
+    private class Shift(val joinRaw: Long, val sequence: Long, val discontinuity: Long, val lastRawBefore: Long, val atMicros: Long, val end: Long) {
         /** The newest number that a playlist with this step gave. */
         var newestRaw = -1L
+
+        /** What the numbers of every variant are raised by, once one was. */
+        var variantStep: Long? = null
     }
 
     /** What was last served of one playlist. */
     private class Served {
         var shift: Shift? = null
+
+        /** What a number of the server's list is raised by. */
+        var step = 0L
         var lastRaw = -1L
         var text = ""
 
@@ -71,15 +83,19 @@ internal class HlsContinuity(
             if (list.segments.isEmpty()) return before?.text ?: text
             val lastRaw = list.segments.last().sequence
             val state = before ?: Served().also { served[address] = it }
-            val common = lastShift?.takeIf { it !== state.shift && fits(it, list, state) }
-            if (common != null) {
-                state.moveTo(common)
+            val alone = address in renditions
+            val latest = lastShift?.takeIf { it !== state.shift }
+            if (latest != null && fits(latest, list, state, alone)) {
+                // A list that ended before the join waits until it has a segment to play.
+                if (before != null && lastRaw < latest.joinRaw) return state.text
+                state.moveTo(latest, alone)
             } else if (before != null && lastRaw < state.lastRaw) {
                 if (!isRestart(list, state)) return state.text
                 val shift = restart(list, state)
-                lastShift = shift
+                // One that counts by itself says nothing of the others.
+                if (latest == null || !alone) lastShift = shift
                 restarted = true
-                state.moveTo(shift)
+                state.moveTo(shift, alone)
             }
             state.olderSince = null
             take(list, state, first = before == null)
@@ -94,8 +110,21 @@ internal class HlsContinuity(
         return out
     }
 
-    private fun Served.moveTo(next: Shift) {
+    private fun Served.moveTo(next: Shift, alone: Boolean) {
         shift = next
+        val own = last?.let { it.number + 1 - next.joinRaw }
+        val common = next.variantStep ?: next.sequence
+        // One that was not read for long goes where the others are.
+        step = if ((alone || next.variantStep == null) && own != null && abs(own - common) <= SEGMENTS_BEHIND) own else common
+        if (!alone && next.variantStep == null) next.variantStep = step
+        last?.let { old ->
+            val missing = next.end - old.number
+            if (missing in 1..SEGMENTS_BEHIND) {
+                history[old.number] = PlacedSegment(old.number, old.discontinuity, old.segment, old.carried, old.segment.micros * (1 + missing))
+            }
+        }
+        // Those that the new ones take the numbers of are not listed again.
+        history.keys.removeAll { it >= next.joinRaw + step }
         known.clear()
         lastRaw = -1L
     }
@@ -104,11 +133,16 @@ internal class HlsContinuity(
      * Whether [list] started again together with the playlist that [shift] was made for: its numbers lie
      * closer to those since the restart than to those before, and what it lists was not there before.
      */
-    private fun fits(shift: Shift, list: RawPlaylist, state: Served): Boolean {
+    private fun fits(shift: Shift, list: RawPlaylist, state: Served, alone: Boolean): Boolean {
         val lastRaw = list.segments.last().sequence
-        if (abs(lastRaw - shift.newestRaw) > abs(lastRaw - shift.lastRawBefore)) return false
+        // Only a cache still has a list from before, and not for long. The new numbers pass the old ones later.
+        val oldOnesLeft = elapsedMicros() - shift.atMicros < OLD_LISTS_MICROS
+        if (oldOnesLeft && abs(lastRaw - shift.newestRaw) > abs(lastRaw - shift.lastRawBefore)) return false
         if (list.segments.any { state.known[it.sequence]?.let(::plain) == plain(it.address) }) return false
-        return lastRaw + shift.sequence > (state.last?.number ?: -1L)
+        val last = state.last?.number ?: return true
+        // A sound list can have numbers of its own, which say nothing of the join.
+        if (lastRaw < shift.joinRaw) return lastRaw < state.lastRaw && lastRaw + SEGMENTS_BEHIND >= shift.joinRaw
+        return alone || lastRaw + (shift.variantStep ?: return true) > last
     }
 
     /**
@@ -134,14 +168,19 @@ internal class HlsContinuity(
         val from = if (segments.any { it.leansOnTheOneBefore }) 0 else maxOf(0, segments.size - SEGMENTS_BEHIND)
         val join = segments[from]
         val last = checkNotNull(state.last)
-        return Shift(join.sequence, last.number + 1 - join.sequence, last.discontinuity + 1 - join.discontinuity, state.lastRaw)
+        return Shift(join.sequence, last.number + 1 - join.sequence, last.discontinuity + 1 - join.discontinuity, state.lastRaw, elapsedMicros(), endNear(last.number))
     }
+
+    /** The number of the last segment before the restart in the playlist that has the most, of those that end near [number]. */
+    private fun endNear(number: Long): Long =
+        served.values.mapNotNull { it.last?.number }.filter { abs(it - number) <= SEGMENTS_BEHIND }.maxOrNull() ?: number
 
     /** Takes the segments of [list] into the history of [state], and moves its front on. */
     private fun take(list: RawPlaylist, state: Served, first: Boolean) {
         val shift = state.shift
-        val kept = if (shift == null) list.segments else list.segments.filter { it.sequence >= shift.joinRaw }
-        val offset = shift?.sequence ?: 0L
+        // One that is read for the first time and ends before the join is served as far as it goes.
+        val kept = if (shift == null) list.segments else list.segments.filter { it.sequence >= shift.joinRaw }.ifEmpty { list.segments }
+        val offset = state.step
         val lastBefore = state.last?.number
         // A list that numbers no discontinuity counts them anew once its tag has left.
         val known = kept.firstNotNullOfOrNull { segment -> state.history[segment.sequence + offset]?.let { it.discontinuity - segment.discontinuity } }
@@ -150,7 +189,7 @@ internal class HlsContinuity(
         for (segment in kept) {
             val number = segment.sequence + offset
             val old = state.history[number]
-            state.history[number] = PlacedSegment(number, old?.discontinuity ?: (segment.discontinuity + parts), segment, old?.carried ?: carried)
+            state.history[number] = PlacedSegment(number, old?.discontinuity ?: (segment.discontinuity + parts), segment, old?.carried ?: carried, old?.micros)
             carried = emptyList()
         }
         val rawFront = kept.firstOrNull()?.let { it.sequence + offset }
@@ -162,20 +201,32 @@ internal class HlsContinuity(
             while (whole - 1 >= state.front && whole - 1 in state.history) whole--
             state.front = whole
         }
-        while (state.history.size > KNOWN_SEGMENTS || state.history.keys.first() < state.front) state.history.remove(state.history.keys.first())
+        while (state.history.size > KNOWN_SEGMENTS || state.history.isNotEmpty() && state.history.keys.first() < state.front) state.history.remove(state.history.keys.first())
     }
 
     private companion object {
         /** How many segments before its end the new list is played from, as FFmpeg does at a start. */
         const val SEGMENTS_BEHIND = 3
 
+        /** How long after a restart a cache can still give a list from before it. */
+        const val OLD_LISTS_MICROS = 60_000_000L
+
         /** More than any window that a server lists, but for one of hours, which is served from this far back. */
         const val KNOWN_SEGMENTS = 10_000
     }
 }
 
-/** A [segment] as it is served: under [number], in the part [discontinuity], with the lines [carried] over from segments left out before it. */
-private class PlacedSegment(val number: Long, val discontinuity: Long, val segment: RawPlaylist.Segment, val carried: List<String>)
+/**
+ * A [segment] as it is served: under [number], in the part [discontinuity], with the lines [carried] over from
+ * segments left out before it, and listed as [micros] long when that is not null.
+ */
+private class PlacedSegment(
+    val number: Long,
+    val discontinuity: Long,
+    val segment: RawPlaylist.Segment,
+    val carried: List<String>,
+    val micros: Long? = null,
+)
 
 /** A live media playlist by its segments, as the server wrote it. */
 private class RawPlaylist(private val head: List<String>, val segments: List<Segment>, private val tail: List<String>, val targetMicros: Long) {
@@ -240,7 +291,10 @@ private class RawPlaylist(private val head: List<String>, val segments: List<Seg
             }
             use(segment.keys.map { statingIv(it, segment.sequence) })
             one.carried.forEach { appendLine(it) }
-            segment.lines.forEach { appendLine(it) }
+            for (line in segment.lines) {
+                val length = one.micros?.takeIf { line.startsWith("#EXTINF:") }
+                appendLine(if (length == null) line else "#EXTINF:${length / 1_000_000}.${(length % 1_000_000).toString().padStart(6, '0')},")
+            }
         }
         tail.forEach { appendLine(it) }
     }

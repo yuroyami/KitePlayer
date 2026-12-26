@@ -174,4 +174,81 @@ class HlsContinuityTest {
         val _ = continuity.read(address, list(100, 5, head = head))
         assertEquals(list(0, 5, head = head), continuity.read(address, list(0, 5, head = head)))
     }
+
+    private val sound = "https://cdn.test/sound.m3u8"
+
+    private fun first(text: String) = lines(text, "#EXT-X-MEDIA-SEQUENCE:").single().toInt()
+
+    /** The encoder wrote its last list of the sound a segment before or after that of the picture. */
+    @Test
+    fun aSoundThatEndedAtAnotherNumberGoesOnAfterItsOwnLast() {
+        for (step in listOf(-1, 1)) {
+            for (soundFirst in listOf(false, true)) {
+                val continuity = HlsContinuity { now }.also { it.renditions = setOf(sound) }
+                val _ = continuity.read(address, list(100, 5))
+                val _ = continuity.read(sound, list(100 + step, 5, name = "s"))
+                val case = "$step, sound first $soundFirst"
+                val order = listOf(sound to "t", address to "b").let { if (soundFirst) it else it.reversed() }
+                val served = order.associate { (where, name) -> where to continuity.read(where, list(0, 5, name = name)) }
+                val old = (100 + step..104 + step).map { "s$it.ts" }
+                assertEquals(old + listOf("t2.ts", "t3.ts", "t4.ts"), segments(served.getValue(sound)), case)
+                assertEquals(100 + step, first(served.getValue(sound)), case)
+                assertEquals((100..104).map { "a$it.ts" } + listOf("b2.ts", "b3.ts", "b4.ts"), segments(served.getValue(address)), case)
+                for ((where, name) in order) {
+                    val text = served.getValue(where)
+                    assertEquals(listOf("0"), lines(text, "#EXT-X-DISCONTINUITY-SEQUENCE:"), case)
+                    assertEquals(1, lines(text, "#EXT-X-DISCONTINUITY").count { it.isEmpty() }, case)
+                    assertTrue(text.indexOf("#EXT-X-DISCONTINUITY\n") in 1 until text.indexOf("\n${name}2.ts"), case)
+                }
+                // The one that ended first lists what it lacks as part of its last segment.
+                val (short, long) = if (step < 0) sound to address else address to sound
+                assertEquals(1, lines(served.getValue(short), "#EXTINF:4.000000,").size, case)
+                assertEquals(0, lines(served.getValue(long), "#EXTINF:4").size, case)
+                // Both parts keep one number once the old segments left.
+                for ((where, name) in order) {
+                    var last = ""
+                    for (n in 1..9) last = continuity.read(where, list(n, 5, name = name))
+                    assertEquals(listOf("1"), lines(last, "#EXT-X-DISCONTINUITY-SEQUENCE:"), case)
+                    assertEquals(105 + 9 - 2 + if (where == sound) step else 0, first(last), case)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aSoundWithNumbersOfItsOwnIsLeftAsItIs() {
+        continuity.renditions = setOf(sound)
+        val _ = continuity.read(address, list(100_000, 5))
+        val _ = continuity.read(sound, list(700, 5, name = "s"))
+        val _ = continuity.read(address, list(1_500, 5, name = "b"))
+        for (n in listOf(701, 706, 712)) assertEquals(list(n, 5, name = "s"), continuity.read(sound, list(n, 5, name = "s")))
+        // One that was never read before opens too.
+        val unseen = "https://cdn.test/other.m3u8"
+        continuity.renditions = setOf(sound, unseen)
+        assertEquals(list(700, 5, name = "s").let(::segments), segments(continuity.read(unseen, list(700, 5, name = "s"))))
+    }
+
+    @Test
+    fun aShorterSoundListWaitsForTheJoin() {
+        continuity.renditions = setOf(sound)
+        val _ = continuity.read(address, list(100, 5))
+        val before = continuity.read(sound, list(100, 5, name = "s"))
+        val _ = continuity.read(address, list(0, 5, name = "b"))
+        assertEquals(before, continuity.read(sound, list(0, 2, name = "t")))
+        val served = continuity.read(sound, list(0, 4, name = "t"))
+        assertEquals(listOf("t2.ts", "t3.ts"), segments(served).takeLast(2))
+        assertEquals(100, first(served))
+    }
+
+    @Test
+    fun aVariantReadAsTheNewNumbersPassTheOldMovesToo() {
+        val _ = continuity.read(address, list(100, 5))
+        var newest = ""
+        for (n in 0..99) {
+            newest = continuity.read(address, list(n, 5, name = "b"))
+            now += 2_000_000
+        }
+        val other = continuity.read("https://cdn.test/low.m3u8", list(100, 5, name = "c"))
+        assertEquals(first(newest) + segments(newest).size + 1, first(other) + segments(other).size)
+    }
 }

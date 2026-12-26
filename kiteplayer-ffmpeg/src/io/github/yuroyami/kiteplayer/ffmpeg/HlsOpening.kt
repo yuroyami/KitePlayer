@@ -197,6 +197,7 @@ private suspend fun openHls(
     val offer = io.offer(steered?.master ?: whole, base, readsAhead) { text, refused ->
         keepOneHlsVariant(text, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.variant, item.demux.fit, ::hlsCodecDecodable, refused)
     }
+    continuity?.renditions = renditionsOf(offer.text, base).keys
     // An item that asks for a later stream run, or for a place behind the live edge, opens elsewhere, and
     // a steered stream opens on the network its service names.
     val asksAhead = opensAheadSupported && steered == null && item.demux.streamRun == null && item.demux.liveStart == null

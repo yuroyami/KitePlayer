@@ -567,7 +567,10 @@ drop and the break on a drop.
   hands the loudest quarter to the other well.
 - A newborn ring bends with the waveform by up to 12 percent of the short side and settles as it
   spreads.
-- Hats lay snow into a drift, a memory field with an eight second half life that creeps slowly.
+- Each ring throws light on the ice behind it and ahead of it, more where a band is loud, and the
+  lights of two rings add up. A crossing of two young rings blooms, and an old one is a small point.
+- The two wells light veins in the frozen water. The water of the Underwater form stays clear.
+- Hats lay grains of snow into a drift, a memory field with an eight second half life that creeps slowly.
   Snow that falls on a young ring front settles along it. On a device without runtime shaders the
   drift is not drawn.
 - The forms are Lake, Frost, Shatter and Underwater, published through `Visualization.forms`. A

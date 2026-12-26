@@ -78,6 +78,9 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
  * drop the ice breaks along the rings and along straight lines out of the wells, and the pieces carry
  * the picture away, shrinking into the water over one bar, while new rings start on fresh water.
  *
+ * Each ring throws light on the ice round it, and the two wells light veins in the frozen water. The
+ * water of the Underwater form stays clear.
+ *
  * Hats lay snow into a drift, a memory field that fades over eight heard seconds, and the snow that
  * falls on a young ring front settles along it. The forms are Lake, Frost (a breakdown: lace grows inside the rings),
  * Shatter (a drop: the break) and Underwater (the rings as caustic light and bubbles from hats, until
@@ -225,6 +228,7 @@ internal class ThinIce : Layered(
     private val cosTable = FloatArray(POINTS) { cos(TAU * it / POINTS) }
     private val sinTable = FloatArray(POINTS) { sin(TAU * it / POINTS) }
     private val rings = TriangleMesh(maxVertices = (SLOTS + WELLS) * POINTS * 2 + 64)
+    private val halos = TriangleMesh(maxVertices = SLOTS * POINTS * 3 + 64)
     private val marks = TriangleMesh(maxVertices = 24_000)
     private val glows = TriangleMesh(maxVertices = 12_000)
     private val piece = Path()
@@ -930,6 +934,12 @@ internal class ThinIce : Layered(
         drift.bindTo(driftProgram)
         driftProgram.uniform("uResolution", size.width, size.height)
         driftProgram.uniform("uLight", light)
+        driftProgram.uniform("uWells", wellX(0) * size.width, wellY(0) * size.height, wellX(1) * size.width, wellY(1) * size.height)
+        val ice = if (form == UNDERWATER) 0f else 1f
+        val first = ice * (0.35f + 0.65f * groupLevel[groupOf(0)])
+        val second = ice * (0.35f + 0.65f * groupLevel[groupOf(1)])
+        driftProgram.uniform("uFirst", hot[0][0] * first, hot[0][1] * first, hot[0][2] * first)
+        driftProgram.uniform("uSecond", hot[1][0] * second, hot[1][1] * second, hot[1][2] * second)
         val brush = driftProgram.brush() ?: return
         drawRect(brush)
     }
@@ -938,6 +948,7 @@ internal class ThinIce : Layered(
     private fun DrawScope.drawIce(state: VizRenderState, broken: Boolean) {
         val unit = min(size.width, size.height)
         rings.clear()
+        halos.clear()
         marks.clear()
         glows.clear()
         val under = form == UNDERWATER && !broken
@@ -949,7 +960,9 @@ internal class ThinIce : Layered(
             crackLines(unit)
         }
         if (broken) breakLines(unit)
-        drawMesh(rings, if (under) BlendMode.Plus else BlendMode.SrcOver)
+        drawMesh(halos, BlendMode.Plus)
+        // Light adds up, so a dim ring over the glow of another never draws a dark line.
+        drawMesh(rings, BlendMode.Plus)
         drawMesh(glows, BlendMode.Plus)
         drawMesh(marks)
     }
@@ -972,6 +985,46 @@ internal class ThinIce : Layered(
             warm[0] + (cold[0] - warm[0]) * spread, warm[1] + (cold[1] - warm[1]) * spread, warm[2] + (cold[2] - warm[2]) * spread,
             level, profile, slot * PROFILE, shade, slot * SHADES,
         )
+        haloInto(slot, unit, under, spread, level, fresh)
+    }
+
+    /**
+     * The light a ring throws on the ice: a long glow behind the front and a short one ahead of it, so
+     * the ring reads as a swell with a lit edge. The loud bands of the sound now push the glow out.
+     */
+    private fun haloInto(slot: Int, unit: Float, under: Boolean, spread: Float, level: Float, fresh: Float) {
+        val warm = hot[if (under) 0 else slot / PER_WELL]
+        val cold = if (under) warm else cool[slot / PER_WELL]
+        val cx = centreX[slot] * screenW * unit
+        val cy = centreY[slot] * screenH * unit
+        val r = radius[slot] * unit
+        val amp = amplitude(slot) * unit
+        val behind = min(HALO_BEHIND * unit * (0.7f + 0.6f * strength[slot]), r * 0.9f)
+        val ahead = HALO_AHEAD * unit
+        // A newborn ring is already bright, so its glow comes in as that light goes.
+        val glow = level * HALO_LIGHT * (1f - 0.6f * fresh)
+        val first = halos.vertexCount
+        for (point in 0 until POINTS) {
+            val along = (if (point <= POINTS / 2) point else POINTS - point).toFloat() / (POINTS / 2)
+            val bend = max(sample(profile, slot * PROFILE, PROFILE, along) * amp, -0.8f * r)
+            val now = sample(liveLevel, 0, SHADES, along)
+            val lit = (glow * sample(shade, slot * SHADES, SHADES, along) * (0.55f + 0.9f * now)).coerceIn(0f, 1f)
+            val mix = 0.35f * spread
+            val sx = sinTable[point]
+            val sy = -cosTable[point]
+            val at = r + bend
+            val inner = at - behind * (0.6f + 0.8f * now)
+            halos.vertex(cx + sx * inner, cy + sy * inner, DARK)
+            halos.vertex(cx + sx * at, cy + sy * at, argb(
+                (warm[0] + (cold[0] - warm[0]) * mix) * lit, (warm[1] + (cold[1] - warm[1]) * mix) * lit, (warm[2] + (cold[2] - warm[2]) * mix) * lit))
+            halos.vertex(cx + sx * (at + ahead), cy + sy * (at + ahead), DARK)
+        }
+        for (point in 0 until POINTS) {
+            val a = first + point * 3
+            val b = first + ((point + 1) % POINTS) * 3
+            halos.quad(a, a + 1, b + 1, b)
+            halos.quad(a + 1, a + 2, b + 2, b + 1)
+        }
     }
 
     /**
@@ -1017,8 +1070,11 @@ internal class ThinIce : Layered(
             val size = max(thickness[a], thickness[b]) * unit
             val px = x * unit
             val py = y * unit
-            marks.polygon(px, py, max(1f, size * 0.9f), 8, 0f, argb(heat, heat, heat))
-            glows.glow(px, py, size * 4f + unit * 0.006f, argb(0.55f * heat, 0.55f * heat, 0.55f * heat), 8)
+            marks.polygon(px, py, max(1f, size * 0.5f), 8, 0f, argb(heat, heat, heat))
+            // A crossing of two young rings blooms; an old one is only a point.
+            val young = exp(-(age[a] + age[b]) / CROSSING_SECONDS)
+            val bloom = heat * (0.12f + 0.5f * young)
+            glows.glow(px, py, size * (1.8f + 2.5f * young) + unit * 0.003f, argb(bloom, bloom, bloom), 8)
             if (glint > 0.05f && ((a * 31 + b * 17 + (px + py).toInt() + hats * 13) and 0x7FFFFFFF) % 3 == 0) {
                 val star = glint * heat
                 marks.spark(px, py, size * 3f + unit * 0.012f * star, max(0.8f, size * 0.35f), argb(star, star, star))
@@ -1115,6 +1171,10 @@ internal class ThinIce : Layered(
                 val x1 = x0 + (crackX[base + 1] - x0) * part
                 val y1 = y0 + (crackY[base + 1] - y0) * part
                 line(marks, x0 * unit, y0 * unit, x1 * unit, y1 * unit, width, white)
+                // A broken edge catches the light on one side, so the crack has depth.
+                val lip = 0.2f * brightness * alpha
+                val soft = argb(cool[0][0] * lip, cool[0][1] * lip, cool[0][2] * lip)
+                line(glows, x0 * unit + width * 2f, y0 * unit + width * 2f, x1 * unit + width * 2f, y1 * unit + width * 2f, width * 4f, soft)
             }
         }
     }
@@ -1441,6 +1501,15 @@ internal class ThinIce : Layered(
         const val ARC_STEPS = 6
         const val ARC_POINTS = 96
 
+        /** The glow a ring throws on the ice behind and ahead of it, in shorter sides, and its share of the ring's light. */
+        const val HALO_BEHIND = 0.075f
+        const val HALO_AHEAD = 0.016f
+        const val HALO_LIGHT = 0.36f
+
+        /** How long the crossings of two rings bloom, in seconds of the two ages together. */
+        const val CROSSING_SECONDS = 1.6f
+        const val DARK = 0xFF shl 24
+
         /** The share of full light the lake keeps in a silence. */
         const val IDLE_LIGHT = 0.3f
 
@@ -1485,12 +1554,41 @@ internal class ThinIce : Layered(
         val DRIFT: String = """
 uniform float2 uResolution;
 uniform float uLight;
+uniform float4 uWells;
+uniform float3 uFirst;
+uniform float3 uSecond;
 """ + FieldShader.SOURCE + """
+float grain(float2 p) {
+    p = fract(p * float2(0.1031, 0.1030));
+    p += dot(p, p.yx + 33.33);
+    return fract((p.x + p.y) * p.x);
+}
+float grainy(float2 p) {
+    float2 i = floor(p);
+    float2 f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(grain(i), grain(i + float2(1.0, 0.0)), f.x), mix(grain(i + float2(0.0, 1.0)), grain(i + 1.0), f.x), f.y);
+}
 half4 main(float2 position) {
-    float snow = 0.35 * uLight * clamp(fieldAt(position).x, 0.0, 1.0);
+    float unit = min(uResolution.x, uResolution.y);
+    float2 p = position / unit;
+    // Frozen water: long veins and a slow marbling that only the light of the wells brings out.
+    float body = grainy(p * 3.0 + 7.0);
+    float fine = grainy(p * 13.0 + body * 4.0);
+    float vein = 1.0 - abs(2.0 * grainy(p * 5.0 + body * 2.5 + 31.0) - 1.0);
+    vein = vein * vein * vein * vein * vein;
+    float first = exp(-2.6 * length(position - uWells.xy) / unit);
+    float second = exp(-2.6 * length(position - uWells.zw) / unit);
+    float ice = (0.05 + 0.13 * body + 0.08 * fine + 0.3 * vein) * uLight;
+    float3 water = (uFirst * first + uSecond * second) * ice;
+    // Snow is grains and never a cloud: more of the grains show where more of it lies.
+    float lies = clamp(fieldAt(position).x, 0.0, 1.0);
+    float speck = grain(floor(p * 300.0));
+    float dust = 0.10 * lies * (0.5 + fine);
+    float snow = uLight * (dust + 0.9 * smoothstep(1.0 - 0.35 * lies, 1.0, speck) * smoothstep(0.02, 0.2, lies));
     float lace = isoLine(fieldExtra(position), 0.5, 0.02, fieldExtraSlope(position)) * uLight;
     float alpha = clamp(snow + lace, 0.0, 1.0);
-    return half4(half3(alpha), half(alpha));
+    return half4(half3(clamp(water * (1.0 - alpha) + alpha, 0.0, 1.0)), half(clamp(max(alpha, max(water.r, max(water.g, water.b))), 0.0, 1.0)));
 }
 """
 

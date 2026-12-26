@@ -558,6 +558,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   back in order. `Alchemy 1` is now `Alchemy`, and the old names still open both (#1906).
 - The wall of `Pipe` is panes of glass with a lamp behind each. The bass sends a swell down the tube
   (#1907).
+- The rings of `Thin Ice` light the ice around them, and the wells light veins in the frozen water
+  (#1908).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

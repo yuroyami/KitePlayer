@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.network
 
-import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.NetworkProxy
@@ -9,7 +8,8 @@ import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SourceRefusal
-import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.ResourceGone
+import io.github.yuroyami.kiteplayer.spi.currentItemKeys
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
@@ -23,9 +23,6 @@ import io.ktor.http.HttpStatusCode
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.experimental.ExperimentalObjCRefinement
-import kotlin.jvm.JvmSynthetic
-import kotlin.native.HiddenFromObjC
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
@@ -1126,7 +1123,7 @@ public class KtorMediaIo private constructor(
                                 }.execute { whole ->
                                     redirects?.refuseHidden(whole, shown)
                                     if (whole.status != HttpStatusCode.OK) {
-                                        throw KtorMediaIoException("cannot open $shown: ${whole.status}", mayPass(whole.status), retryAfter = retryAfter(whole))
+                                        throw KtorMediaIoException("cannot open $shown: ${whole.status}", mayPass(whole.status), retryAfter = retryAfter(whole), gone = isGone(whole.status))
                                     }
                                     readWhole(whole, contentCoding(whole) ?: PLAIN_BYTES)
                                 }
@@ -1180,7 +1177,7 @@ public class KtorMediaIo private constructor(
                                     val retryable = mayPass(response.status)
                                     // An answer that is final leaves nothing stored for the address.
                                     if (!retryable) plan?.refused()
-                                    throw KtorMediaIoException("cannot open $shown: ${response.status}", retryable, retryAfter = retryAfter(response))
+                                    throw KtorMediaIoException("cannot open $shown: ${response.status}", retryable, retryAfter = retryAfter(response), gone = isGone(response.status))
                                 }
                             }
                             copyMeasured(response.bodyAsChannel(), pipe, meter, sent, arriving = arriving)
@@ -1473,7 +1470,8 @@ public class KtorMediaIoException internal constructor(
     internal val retryAfter: Duration? = null,
     /** True when the file has no byte where a read asked for one, which ends nothing in a growing file (#1482). */
     internal val atEnd: Boolean = false,
-) : Exception(message) {
+    override val gone: Boolean = false,
+) : Exception(message), ResourceGone {
     /** A failure that a reconnect cannot cure. */
     public constructor(message: String) : this(message, retryable = false)
 }
@@ -1485,6 +1483,9 @@ public class KtorMediaIoException internal constructor(
  */
 internal fun mayPass(status: HttpStatusCode): Boolean =
     status.value >= 500 || status == HttpStatusCode.RequestTimeout || status == HttpStatusCode.TooManyRequests
+
+/** Whether [status] says that the server does not have the file, and not that it may have it later (#1827). */
+internal fun isGone(status: HttpStatusCode): Boolean = status == HttpStatusCode.NotFound || status == HttpStatusCode.Gone
 
 /** The wait that [response]'s `Retry-After` asks for, or null. */
 internal fun retryAfter(response: HttpResponse): Duration? =
@@ -1548,13 +1549,7 @@ public class KtorMediaIoResolver(
     override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 
     /** Per-item headers override this resolver's defaults, with case-insensitive HTTP names. */
-    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? = resolve(uri, headers, itemKeys = null)
-
-    @OptIn(ExperimentalObjCRefinement::class)
-    @HiddenFromObjC
-    @JvmSynthetic
-    @KitePlayerInternalApi
-    override suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? {
+    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
         if (!uri.isHttpUri()) return null
         val shared = owned.get()
         val itemNames = headers.keys.map { it.lowercase() }.toSet()
@@ -1562,7 +1557,7 @@ public class KtorMediaIoResolver(
         return try {
             playableReader(
                 KtorMediaIo.open(uri, shared, merged, policy, redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) }),
-                itemKeys,
+                currentItemKeys(),
             )
         } catch (failure: Throwable) {
             if (failure is CancellationException) currentCoroutineContext().ensureActive()

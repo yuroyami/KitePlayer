@@ -1,10 +1,7 @@
-@file:OptIn(KitePlayerInternalApi::class)
-
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
-import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -25,8 +22,6 @@ internal class WorkerAsyncResolver(stall: Duration) : MediaIoResolver {
 
     override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 
-    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? = resolve(uri, headers, itemKeys = null)
-
-    override suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? =
-        if (uri.startsWith("blob:", ignoreCase = true)) blobs.resolve(uri, headers, itemKeys) else network.resolve(uri, headers, itemKeys)
+    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? =
+        if (uri.startsWith("blob:", ignoreCase = true)) blobs.resolve(uri, headers) else network.resolve(uri, headers)
 }

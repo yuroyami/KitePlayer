@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PlaybackError.DownloadRefused` says why an address cannot be downloaded: it is a live stream, a list
+  of items or Smooth Streaming (#1874).
 - An MP4 file under Common Encryption plays when the app has its keys and sets them in
   `MediaItem.drm`, by key id. All four schemes work. A key that the file needs and the app did not
   give fails the item with `PlaybackError.DrmKeyMissing`, which names it (#1514).
@@ -796,6 +798,19 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A playlist or manifest that names one or two segments more than the server has plays to its end. It
+  ended with an error, and a short one did not open (#1827).
+- What was read before a failure plays first when the failure comes while the item opens (#1827).
+- A segment that is empty, a web page or no media gives `PlaybackWarning.SegmentSkipped`, and so does a
+  bad first segment. The film jumped, and nothing said so (#1828).
+- A bad MP4 segment of an HLS or DASH stream costs only itself. FFmpeg skipped everything after it, and
+  the item ended early (#1832).
+- A download keeps no web page, such as the login page of a hotel network, in place of media, and the
+  playback cache keeps none either (#1872).
+- A download with one missing segment finishes, and `DownloadProgress.resourcesMissing` counts the gap
+  (#1873).
+- A download finds `fra` and `fre` for `fr`, and it keeps the forced subtitles of each stored sound. The
+  first progress says which wanted languages the stream does not have (#1883).
 - A step forward from the last picture of a part of an ordered edition shows the first picture of the
   next part. It ended with a timeout (#1918).
 - A drag on the seek bar shows pictures on a device that needs longer than 300 ms for one keyframe

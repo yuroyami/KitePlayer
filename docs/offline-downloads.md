@@ -26,7 +26,13 @@ player.open(lesson)
 - It reads the manifest as playback does, so an offline player asks for no file that is missing.
 - It keeps the audio renditions in `audioLanguages`, or the default one when the list is empty
   or nothing matches, and the subtitle renditions in `subtitleLanguages`, or the default one if
-  there is one.
+  there is one. Languages match as in playback, so `fr`, `fra` and `fre` are one, and `pt-BR` takes
+  `pt` when there is nothing closer.
+- It keeps the forced subtitles in the language of each stored sound, which translate signs and
+  foreign speech.
+- The first `DownloadProgress` names the languages that come, in `audioLanguages` and
+  `subtitleLanguages`, and those that the stream does not have, in `missingAudioLanguages` and
+  `missingSubtitleLanguages`. An app can stop there and ask the viewer.
 - It stores the playlist or manifest cut down to that rendition, so a player can only choose what
   is stored, and then every media playlist, initialization segment, key and media segment it
   names, each whole.
@@ -35,7 +41,16 @@ player.open(lesson)
   few megabytes of a large file.
 - An item that is no playlist and no manifest is one resource, stored whole as it is. Its size is in
   the same `DownloadProgress`, and a `DownloadSelection` does not apply to it.
-- A web page is refused, and so is any other document that is not media. A live stream is refused. So is a request that fails.
+- A web page is refused, and so is any other document that is not media. A page in place of a
+  segment, a key or a playlist, such as the login page of a hotel network, fails the download.
+- An address that holds something else than one finished stream or file is refused with
+  `PlaybackError.DownloadRefused`. Its `reason` is `LiveStream`, `ListOfItems` or `SmoothStreaming`. For a
+  list, load it with `player.readPlaylist` and download each item.
+- A segment that the server does not have, with an answer of 404 or 410, leaves a gap.
+  `DownloadProgress.resourcesMissing` counts them, and offline playback skips them with a warning, as it
+  does online. The next call asks for them once more. More than one in twenty, or the last three of a
+  track, fail the download, and so does a missing key or initialization. So does any other request that
+  fails.
 
 - It follows the variables of an HLS playlist, `EXT-X-DEFINE`, to the segments that playback would
   ask for.
@@ -140,6 +155,7 @@ collect again when it is given time.
 ## Limits
 
 - The web has no durable file store, so `fileDownloadStore` answers null there.
+- Smooth Streaming plays, and it is not downloaded.
 - An explicit `NetworkConfig.ioResolver` does not read the download store.
 - A download goes through no proxy.
 - Image tracks, the thumbnails of HLS and DASH, are not downloaded.

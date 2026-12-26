@@ -2,12 +2,17 @@
 
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.DownloadRefusal
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
+import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
+import io.github.yuroyami.kiteplayer.internal.isWebPage
+import io.github.yuroyami.kiteplayer.internal.tracksInLanguages
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
+import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -38,7 +43,19 @@ internal class Downloader(
      * What a download needs: the [bodies] already read, the root first, and the address of every
      * other resource by its name. [file] is true for an item that is one file, with no body.
      */
-    private class Plan(val bodies: List<Body>, val addresses: Map<String, String>, val file: Boolean = false)
+    private class Plan(
+        val bodies: List<Body>,
+        val addresses: Map<String, String>,
+        val file: Boolean = false,
+        /** The names of the segments of each track, in their order. The film plays with a few of them missing. */
+        val tracks: List<List<String>> = emptyList(),
+    )
+
+    /** The names of the segments that the server does not have (#1873). */
+    private val gone = HashSet<String>()
+
+    /** What the stream has of the languages that were asked for (#1883). */
+    private var languages = DownloadLanguages()
 
     /** The choice that the stored root was cut down to, or null when none is stored. */
     private var stored: String? = null
@@ -75,31 +92,42 @@ internal class Downloader(
             // tells of fewer than are stored.
             val missing = LinkedHashMap<String, String>()
             for ((name, address) in plan.addresses) {
-                val part = store.open(name).use(::partOf)
+                val part = store.open(name).use { entry ->
+                    // An older version stored a login page like any segment, so it is asked for again (#1872).
+                    if (!plan.file && isWebPage(headOf(entry))) null else partOf(entry)
+                }
+                if (part == null) store.remove(name)
                 bytes += part?.end ?: 0
                 if (part != null && part.end >= part.record.size) done++ else missing[name] = address
             }
             if (!changes) stored = if (plan.file) FILE else key
             fun finishWhenWhole() {
-                if (changes && done == total - 1) {
+                if (changes && done + gone.size == total - 1) {
                     put(plan.bodies.first())
                     stored = key
                     done++
                     bytes += plan.bodies.first().bytes.size
                 }
-                if (done == total) {
+                if (done + gone.size == total) {
                     downloads.keepOnly(names)
                     expected = bytes
                 }
             }
             finishWhenWhole()
             report(progress)
+            val segments = plan.tracks.flatten().toSet()
             fetchAll(missing, { name, address, moved ->
                 if (plan.file) fetchFile(root, name, moved) else fetch(root, name, address, moved)
-            }) { step ->
+            }, { name, failure -> name in segments && failure is ResourceGone && failure.gone }) { step ->
                 bytes += step.bytes
                 if (step.last) {
-                    done++
+                    if (step.gone != null) {
+                        downloads.putGone(step.gone)
+                        gone += step.gone
+                        refuseGaps(plan.tracks, segments.size)
+                    } else {
+                        done++
+                    }
                     finishWhenWhole()
                 }
                 report(progress)
@@ -107,16 +135,28 @@ internal class Downloader(
         }
     }
 
-    /** That the store gained [bytes], and whether they are the [last] of a resource. */
-    private class Step(val bytes: Long, val last: Boolean)
+    /**
+     * Fails when so many segments are missing that the server, and not the stream, is at fault: more than
+     * one in twenty, or the last three of a track, where playback ends with an error as well (#1827).
+     */
+    private fun refuseGaps(tracks: List<List<String>>, segments: Int) {
+        val torn = tracks.any { track -> track.isNotEmpty() && track.takeLast(3).all { it in gone } }
+        if (!torn && gone.size <= maxOf(1, segments / 20)) return
+        throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, null, "the server does not have ${gone.size} of the segments that it names"))
+    }
+
+    /** That the store gained [bytes], whether they are the [last] of a resource, and the name of one that the server does not have. */
+    private class Step(val bytes: Long, val last: Boolean, val gone: String? = null)
 
     /**
      * Runs [fetch] for each of [missing], a few at a time, so the waits for the server overlap
-     * (#1356). [step] is told in turn of what they stored. A failure of one, or a cancel, ends all.
+     * (#1356). [step] is told in turn of what they stored. A failure of one ends all, unless [mayMiss]
+     * says that the rest is worth having without it, and so does a cancel.
      */
     private suspend fun fetchAll(
         missing: Map<String, String>,
         fetch: suspend (name: String, address: String, moved: suspend (Long) -> Unit) -> Long,
+        mayMiss: (name: String, failure: Exception) -> Boolean,
         step: suspend (Step) -> Unit,
     ) = coroutineScope {
         val waiting = Channel<Map.Entry<String, String>>(Channel.UNLIMITED)
@@ -128,8 +168,13 @@ internal class Downloader(
                 repeat(REQUESTS) {
                     launch {
                         for ((name, address) in waiting) {
-                            val rest = fetch(name, address) { steps.send(Step(it, last = false)) }
-                            steps.send(Step(rest, last = true))
+                            val rest = try {
+                                fetch(name, address) { steps.send(Step(it, last = false)) }
+                            } catch (failure: Exception) {
+                                if (!mayMiss(name, failure)) throw failure
+                                null
+                            }
+                            steps.send(Step(rest ?: 0, last = true, gone = name.takeIf { rest == null }))
                         }
                     }
                 }
@@ -141,29 +186,38 @@ internal class Downloader(
 
     /** Writes how far the download has come where [KiteDownloads.status] reads it, and tells [progress]. */
     private suspend fun report(progress: suspend (DownloadProgress) -> Unit) {
-        store.open(downloads.stateName).use { it.putRecord(DownloadState(done, total, bytes, stored.orEmpty(), expected).encode()) }
-        progress(DownloadProgress(done, total, bytes, expected))
+        val state = DownloadState(done, total, bytes, stored.orEmpty(), expected, gone.size, languages)
+        store.open(downloads.stateName).use { it.putRecord(state.encode()) }
+        progress(state.progress())
     }
 
     /** Reads the root and the playlists it names, and lists what the chosen rendition needs. Stores nothing. */
     private suspend fun plan(root: KtorMediaIo): Plan {
         val rootName = downloads.name(item.uri)
         val head = root.peek(HEAD_BYTES).decodeToString().trimStart('\uFEFF', ' ', '\r', '\n', '\t')
+        if (head.startsWith("[playlist]", ignoreCase = true)) refuse(DownloadRefusal.ListOfItems)
         if (!head.startsWith("#EXTM3U") && !head.startsWith("<")) {
-            if (root.live) live()
+            if (root.live) refuse(DownloadRefusal.LiveStream)
             expected = root.size
             return Plan(emptyList(), mapOf(rootName to item.uri), file = true)
         }
         val text = readText(root)
         val resources = LinkedHashMap<String, String>()
         val bodies = ArrayList<Body>()
+        val tracks = ArrayList<List<String>>()
+        fun take(files: MediaFiles) {
+            for (address in files.needed + files.segments) resources[downloads.name(address)] = address
+            tracks += files.segments.map(downloads::name)
+        }
         when {
             head.startsWith("#EXTM3U") -> {
+                // Every HLS playlist has a tag of HLS. A list of songs has none (#1874).
+                if ("#EXT-X-" !in text) refuse(DownloadRefusal.ListOfItems)
                 hlsDrmRefusal(text, item.uri)?.let { throw it }
                 val master = if ("#EXT-X-STREAM-INF:" in text) keepRendition(text) else null
                 bodies += Body(rootName, root.location, root.contentType, (master ?: text).encodeToByteArray())
                 if (master == null) {
-                    mediaResources(text, root.location, HlsVariables.of(text, root.location)).forEach { resources[downloads.name(it)] = it }
+                    take(mediaFiles(text, root.location, HlsVariables.of(text, root.location)))
                 } else {
                     var seconds = 0.0
                     // The cut-down playlist keeps every tag of its own, these too.
@@ -171,9 +225,10 @@ internal class Downloader(
                     for (child in masterChildren(master, root.location, variables)) {
                         val playlist = root.openRelated(child, null) ?: throw unreachable(child)
                         val body = playlist.use { readText(it) }
+                        if (isWebPage(body.encodeToByteArray())) throw page(child)
                         hlsDrmRefusal(body, item.uri)?.let { throw it }
                         bodies += Body(downloads.name(child), playlist.location, playlist.contentType, body.encodeToByteArray())
-                        mediaResources(body, playlist.location, HlsVariables.of(body, playlist.location, variables)).forEach { resources[downloads.name(it)] = it }
+                        take(mediaFiles(body, playlist.location, HlsVariables.of(body, playlist.location, variables)))
                         seconds = maxOf(seconds, secondsOf(body))
                     }
                     expected = bandwidthOf(master)?.let { (it / 8.0 * seconds).toLong() }
@@ -184,16 +239,20 @@ internal class Downloader(
                     text.encodeToByteArray(), root.location,
                     selection.maxVideoHeight, selection.maxBitrate, selection.audioLanguages, selection.subtitleLanguages,
                     selection.playsCodec,
-                ) ?: throw PlaybackException(
+                ) ?: if ("<SmoothStreamingMedia" in text) refuse(DownloadRefusal.SmoothStreaming)
+                else if ("<playlist" in text && "xspf" in text) refuse(DownloadRefusal.ListOfItems)
+                else throw PlaybackException(
                     PlaybackError.NotMedia(item.uri, "it is a page or a document, not media, an HLS playlist or a DASH manifest"),
                 )
                 bodies += Body(rootName, root.location, root.contentType, dash.manifest.encodeToByteArray())
                 dash.addresses.forEach { resources[downloads.name(it)] = it }
+                dash.segments.mapTo(tracks) { track -> track.map(downloads::name) }
+                languages = DownloadLanguages(dash.audioLanguages, dash.subtitleLanguages, dash.missingAudioLanguages, dash.missingSubtitleLanguages)
                 expected = dash.expectedBytes
             }
         }
         bodies.forEach { resources.remove(it.name) }
-        return Plan(bodies, resources)
+        return Plan(bodies, resources, tracks = tracks)
     }
 
     /**
@@ -213,6 +272,16 @@ internal class Downloader(
     }
 
     private fun holds(name: String): Boolean = store.open(name).use { Downloads.completeRecord(it) != null }
+
+    /** The first bytes that [entry] holds. */
+    private fun headOf(entry: SegmentStoreEntry): ByteArray {
+        val head = ByteArray(minOf(WEB_PAGE_HEAD.toLong(), endOfRun(entry.spans())).toInt())
+        return if (head.isEmpty()) head else head.copyOf(entry.read(0, head, 0, head.size).coerceAtLeast(0))
+    }
+
+    /** The failure of a download that got a web page for [address], as from a network that asks for a login (#1872). */
+    private fun page(address: String) =
+        PlaybackException(PlaybackError.SourceUnavailable(item.uri, null, "a web page came in place of ${shownUri(address)}"))
 
     private fun unreachable(address: String) =
         PlaybackException(PlaybackError.SchemeUnsupported(address, address.substringBefore(':'), "a download reads http and https only"))
@@ -234,6 +303,7 @@ internal class Downloader(
                 null
             }
             val stored = opened?.use { io ->
+                if (io.firstByte == 0L && isWebPage(io.peek(WEB_PAGE_HEAD))) throw page(address)
                 val goesOn = part?.takeIf { io.firstByte == it.end && isSameFile(it.record, io) }
                 if (part != null && goesOn == null) moved(-from)
                 if (goesOn != null || io.firstByte == 0L) keep(name, io, goesOn, moved) else null
@@ -343,8 +413,7 @@ internal class Downloader(
         return out.toByteArray().decodeToString()
     }
 
-    private fun live(): Nothing =
-        throw PlaybackException(PlaybackError.ConfigurationInvalid("${shownUri(item.uri)} is live, and only a finished stream can be downloaded"))
+    private fun refuse(reason: DownloadRefusal): Nothing = throw PlaybackException(PlaybackError.DownloadRefused(item.uri, reason))
 
     // HLS
 
@@ -361,24 +430,43 @@ internal class Downloader(
         val lines = master.playlist.split('\n')
         val dropped = HashSet<Int>()
         lines.forEachIndexed { at, line -> if (line.startsWith("#EXT-X-IMAGE-STREAM-INF:")) dropped += at }
-        dropped += renditionsLeftOut(lines, "AUDIO", selection.audioLanguages, keepOne = true)
-        dropped += renditionsLeftOut(lines, "SUBTITLES", selection.subtitleLanguages, keepOne = false)
+        val sounds = renditions(lines, "AUDIO")
+        val spoken = chosen(sounds, selection.audioLanguages).ifEmpty { sounds.filter { it.address }.take(1) }
+        // A rendition with no address of its own is in the variant, so it always comes along.
+        val heard = (spoken + sounds.filter { !it.address }).mapNotNull { it.language }
+        val texts = renditions(lines, "SUBTITLES")
+        val forced = texts.filter { it.forced }.let { list -> tracksInLanguages(list.map { it.language to it.name }, heard).map(list::get) }
+        val read = chosen(texts, selection.subtitleLanguages) + forced
+        for (one in sounds + texts) if (one.address && one !in spoken && one !in read) dropped += one.line
+        languages = DownloadLanguages(
+            audio = heard.distinct(),
+            subtitles = read.mapNotNull { it.language }.distinct(),
+            missingAudio = missingIn(sounds, selection.audioLanguages),
+            missingSubtitles = missingIn(texts, selection.subtitleLanguages),
+        )
         return lines.filterIndexed { at, _ -> at !in dropped }.joinToString("\n")
     }
 
-    /** The lines of the renditions of [type] with an address of their own that [languages] leaves out. */
-    private fun renditionsLeftOut(lines: List<String>, type: String, languages: List<String>, keepOne: Boolean): Set<Int> {
-        val renditions = lines.withIndex()
-            .filter { it.value.startsWith("#EXT-X-MEDIA:") }
-            .map { it.index to parseHlsAttributes(it.value.substringAfter(':')) }
-            .filter { (_, attributes) -> attributes["TYPE"] == type && attributes["URI"] != null }
-        if (renditions.isEmpty()) return emptySet()
-        val wanted = renditions.filter { (_, attributes) -> languageMatches(attributes["LANGUAGE"], languages) }
-            .ifEmpty { renditions.filter { (_, attributes) -> attributes["DEFAULT"] == "YES" } }
-            .ifEmpty { if (keepOne) listOf(renditions.first()) else emptyList() }
-        val kept = wanted.map { it.first }.toSet()
-        return renditions.map { it.first }.filter { it !in kept }.toSet()
-    }
+    /** One `EXT-X-MEDIA` tag, on line [line] of the master. [address] is false for one that is part of the variant. */
+    private class Rendition(val line: Int, val language: String?, val name: String?, val address: Boolean, val default: Boolean, val forced: Boolean)
+
+    private fun renditions(lines: List<String>, type: String): List<Rendition> = lines.withIndex()
+        .filter { it.value.startsWith("#EXT-X-MEDIA:") }
+        .map { it.index to parseHlsAttributes(it.value.substringAfter(':')) }
+        .filter { (_, attributes) -> attributes["TYPE"] == type }
+        .map { (line, attributes) ->
+            Rendition(
+                line, attributes["LANGUAGE"], attributes["NAME"], attributes["URI"] != null,
+                attributes["DEFAULT"] == "YES", attributes["FORCED"] == "YES",
+            )
+        }
+
+    /** Those of [from] in [wanted], by the rule of playback (#1883), or else the default ones. */
+    private fun chosen(from: List<Rendition>, wanted: List<String>): List<Rendition> =
+        tracksInLanguages(from.map { it.language to it.name }, wanted).map(from::get).ifEmpty { from.filter { it.default } }
+
+    private fun missingIn(from: List<Rendition>, wanted: List<String>): List<String> =
+        wanted.filter { tracksInLanguages(from.map { one -> one.language to one.name }, listOf(it)).isEmpty() }
 
     /** The average bandwidth of the one variant of [master], or its peak when that is all it states, in bits per second. */
     private fun bandwidthOf(master: String): Long? {
@@ -406,24 +494,29 @@ internal class Downloader(
         return out.toList()
     }
 
-    /** The segments, maps and keys of the media playlist [text] at [base]. A playlist that has not ended is refused. */
-    private fun mediaResources(text: String, base: String, variables: HlsVariables): List<String> {
-        if ("#EXT-X-ENDLIST" !in text) live()
-        val out = LinkedHashSet<String>()
+    /** The files of one track: its [segments] in their order, and the maps and keys that nothing plays without. */
+    private class MediaFiles(val segments: List<String>, val needed: List<String>)
+
+    /** The files of the media playlist [text] at [base]. A playlist that has not ended is refused. */
+    private fun mediaFiles(text: String, base: String, variables: HlsVariables): MediaFiles {
+        if ("#EXT-X-ENDLIST" !in text) refuse(DownloadRefusal.LiveStream)
+        val segments = LinkedHashSet<String>()
+        val needed = LinkedHashSet<String>()
         for (raw in text.split('\n')) {
             val line = variables.replaceIn(raw.trim())
             when {
-                line.startsWith("#EXT-X-MAP:") -> parseHlsAttributes(line.substringAfter(':'))["URI"]?.let { out += resolve(base, it) }
+                line.startsWith("#EXT-X-MAP:") -> parseHlsAttributes(line.substringAfter(':'))["URI"]?.let { needed += resolve(base, it) }
                 line.startsWith("#EXT-X-KEY:") -> {
                     val attributes = parseHlsAttributes(line.substringAfter(':'))
                     val key = attributes["URI"]?.let { resolve(base, it) }
-                    if (attributes["METHOD"] != "NONE" && key != null && key.isHttpUri()) out += key
+                    if (attributes["METHOD"] != "NONE" && key != null && key.isHttpUri()) needed += key
                 }
                 line.isEmpty() || line.startsWith("#") -> {}
-                else -> out += resolve(base, line)
+                else -> segments += resolve(base, line)
             }
         }
-        return out.toList()
+        // A file that holds its own map is needed whole.
+        return MediaFiles((segments - needed).toList(), needed.toList())
     }
 
     private fun resolve(base: String, reference: String): String =
@@ -448,10 +541,6 @@ internal class Downloader(
         const val PART_BYTES = 4L * 1024 * 1024
     }
 }
-
-/** True when [language] is one of [wanted], or a region of one, ignoring case. */
-private fun languageMatches(language: String?, wanted: List<String>): Boolean =
-    language != null && wanted.any { language.equals(it, ignoreCase = true) || language.startsWith("$it-", ignoreCase = true) }
 
 /** A growing byte array. */
 private class ByteArrayBuilder {

@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import kotlin.experimental.ExperimentalObjCRefinement
+import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 
 /**
@@ -154,6 +155,26 @@ internal class LanguageTag(val language: String, val script: String?, val region
             "CN" to "Hans", "SG" to "Hans", "MY" to "Hans",
         )
     }
+}
+
+/**
+ * Which of [tracks], the language and the name of each track of a stream, a caller who asked for
+ * [wanted] gets, by their places: for each language asked for, the tracks that match it as playback matches them, and
+ * of those the closest ones. `pt-BR` takes a `pt-BR` track and leaves a `pt-PT` one, and takes a `pt` one
+ * where there is no closer one (#1883).
+ */
+@io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+@HiddenFromObjC
+@JvmSynthetic
+public fun tracksInLanguages(tracks: List<Pair<String?, String?>>, wanted: List<String>): Set<Int> {
+    val taken = LinkedHashSet<Int>()
+    for (one in wanted) {
+        val preference = LanguagePreferences(listOf(one))
+        val matches = tracks.map { (language, name) -> preference.match(language, name)?.closeness }
+        val closest = matches.filterNotNull().maxOrNull() ?: continue
+        matches.forEachIndexed { at, closeness -> if (closeness == closest) taken += at }
+    }
+    return taken
 }
 
 /** Whether [a] and [b] name one language, whatever their spellings, regions or scripts. */

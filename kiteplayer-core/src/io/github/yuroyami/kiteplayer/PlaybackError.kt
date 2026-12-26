@@ -5,6 +5,18 @@ import io.github.yuroyami.kiteplayer.internal.redactUrisIn
 import io.github.yuroyami.kiteplayer.internal.typeName
 import io.github.yuroyami.kiteplayer.spi.FrameShape
 
+/** Why a download refused an address, in [PlaybackError.DownloadRefused] (#1874). */
+public enum class DownloadRefusal {
+    /** A stream that can still grow. Download it once it has ended. */
+    LiveStream,
+
+    /** A list of songs or films, such as an M3U or an XSPF file. [KitePlayer.readPlaylist] reads the items to download. */
+    ListOfItems,
+
+    /** A Smooth Streaming manifest. The player plays it, and a download does not take it. */
+    SmoothStreaming,
+}
+
 /**
  * A failure that stopped playback.
  *
@@ -110,6 +122,21 @@ public sealed class PlaybackError {
         val detail: String? = null,
     ) : PlaybackError() {
         override val message: String get() = "cannot store ${redactUri(uri)}" + (detail?.let { ": ${redactUrisIn(it)}" } ?: "")
+    }
+
+    /**
+     * `KiteDownloads.download` refused [uri], because what the address holds cannot be downloaded
+     * (#1874). [reason] says what it holds, so an app can check it without reading the text. Nothing is
+     * wrong with the settings, and the same address is refused again. Only a download ends with this
+     * error: the player may well play the address.
+     */
+    public data class DownloadRefused(val uri: String, val reason: DownloadRefusal) : PlaybackError() {
+        override val message: String
+            get() = "cannot download ${redactUri(uri)}: " + when (reason) {
+                DownloadRefusal.LiveStream -> "it is live, and only a finished stream can be downloaded"
+                DownloadRefusal.ListOfItems -> "it is a list of items, so load the list and download each item of it"
+                DownloadRefusal.SmoothStreaming -> "it is a Smooth Streaming manifest, and a download takes HLS, DASH and plain files"
+            }
     }
 
     /** The bytes were reached and are not media the demuxer recognises. */

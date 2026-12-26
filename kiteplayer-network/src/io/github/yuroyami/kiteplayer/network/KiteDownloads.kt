@@ -57,8 +57,13 @@ public object KiteDownloads {
      * A stream protected by digital rights management is refused with [PlaybackError.DrmUnsupported]
      * before any of its segments is asked for (#1123).
      *
-     * A live stream, one whose playlist or manifest can still grow, is refused with [io.github.yuroyami.kiteplayer.PlaybackException], and so is a failed
-     * request. A failure of [store], as on a full disk, is [PlaybackError.StoreFailed], and a failure
+     * A live stream, a list of songs and a Smooth Streaming manifest are refused with
+     * [PlaybackError.DownloadRefused], whose reason says which it is (#1874).
+     *
+     * A segment that the server does not have, with an answer of 404 or 410, leaves a gap, and the rest
+     * is downloaded: see [DownloadProgress.resourcesMissing] (#1873). Any other failed request fails the
+     * download, and so does a web page in place of a file, such as the login page of a hotel network
+     * (#1872). A failure of [store], as on a full disk, is [PlaybackError.StoreFailed], and a failure
      * of the server is [PlaybackError.SourceUnavailable] (#1286).
      *
      * The item's headers go with every request. The files are read and written off the
@@ -92,8 +97,7 @@ public object KiteDownloads {
      * counted; only the next run looks at the files themselves.
      */
     public fun status(item: MediaItem, store: SegmentStore): DownloadProgress? {
-        val state = Downloads(store, offline = false, item.uri).state() ?: return null
-        return DownloadProgress(state.done, state.total, state.bytes, state.expected)
+        return Downloads(store, offline = false, item.uri).state()?.progress()
     }
 
     /**
@@ -118,8 +122,10 @@ public object KiteDownloads {
  * Which rendition [KiteDownloads.download] takes (#680). The video is the variant with the highest
  * bandwidth within [maxVideoHeight] and [maxBitrate], or the lowest one when none is within them.
  * The audio and subtitle renditions are those whose language is in [audioLanguages] and
- * [subtitleLanguages], or the default one of each group when the list is empty. A language is
- * compared as a BCP 47 tag, ignoring case.
+ * [subtitleLanguages], or the default one of each group when the list is empty. Languages are
+ * matched as playback matches them: `fr`, `fra` and `fre` are one language, and `pt-BR` takes `pt` when
+ * the stream has nothing closer (#1883). [DownloadProgress] says which ones came, and which ones the
+ * stream does not have. The forced subtitles of each stored sound come along by themselves.
  */
 public class DownloadSelection(
     /** The tallest picture to download, in pixels, or null for any. */
@@ -202,9 +208,26 @@ public class DownloadProgress(
      * app can compare it with the free space and stop.
      */
     public val bytesExpected: Long? = null,
+    /**
+     * How many segments the server does not have (#1873). Offline playback skips each of them with
+     * `PlaybackWarning.SegmentSkipped`, as it does online. Another call asks for them once more. A
+     * download with many of them fails.
+     */
+    public val resourcesMissing: Int = 0,
+    /**
+     * The languages of the stored sound, as the stream writes them (#1883). The first progress has
+     * these lists, before any segment is fetched. A plain file has none, and neither has a stream that names none.
+     */
+    public val audioLanguages: List<String> = emptyList(),
+    /** The languages of the stored subtitles, as the stream writes them. */
+    public val subtitleLanguages: List<String> = emptyList(),
+    /** Those of [DownloadSelection.audioLanguages] that no sound of the stream is in. When none is, the default sound comes. */
+    public val missingAudioLanguages: List<String> = emptyList(),
+    /** Those of [DownloadSelection.subtitleLanguages] that no subtitles of the stream are in. */
+    public val missingSubtitleLanguages: List<String> = emptyList(),
 ) {
-    /** True once every resource is stored, so the item plays with [NetworkConfig.offline] on. */
-    public val finished: Boolean get() = resourcesTotal > 0 && resourcesDone == resourcesTotal
+    /** True once every resource is stored but the [resourcesMissing], so the item plays with [NetworkConfig.offline] on. */
+    public val finished: Boolean get() = resourcesTotal > 0 && resourcesDone + resourcesMissing == resourcesTotal
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -212,7 +235,12 @@ public class DownloadProgress(
         return resourcesDone == other.resourcesDone &&
             resourcesTotal == other.resourcesTotal &&
             bytesDone == other.bytesDone &&
-            bytesExpected == other.bytesExpected
+            bytesExpected == other.bytesExpected &&
+            resourcesMissing == other.resourcesMissing &&
+            audioLanguages == other.audioLanguages &&
+            subtitleLanguages == other.subtitleLanguages &&
+            missingAudioLanguages == other.missingAudioLanguages &&
+            missingSubtitleLanguages == other.missingSubtitleLanguages
     }
 
     override fun hashCode(): Int {
@@ -220,12 +248,19 @@ public class DownloadProgress(
         result = 31 * result + resourcesTotal
         result = 31 * result + bytesDone.hashCode()
         result = 31 * result + bytesExpected.hashCode()
+        result = 31 * result + resourcesMissing
+        result = 31 * result + audioLanguages.hashCode()
+        result = 31 * result + subtitleLanguages.hashCode()
+        result = 31 * result + missingAudioLanguages.hashCode()
+        result = 31 * result + missingSubtitleLanguages.hashCode()
         return result
     }
 
     override fun toString(): String =
         "DownloadProgress(resourcesDone=$resourcesDone, resourcesTotal=$resourcesTotal, " +
-            "bytesDone=$bytesDone, bytesExpected=$bytesExpected)"
+            "bytesDone=$bytesDone, bytesExpected=$bytesExpected, resourcesMissing=$resourcesMissing, " +
+            "audioLanguages=$audioLanguages, subtitleLanguages=$subtitleLanguages, " +
+            "missingAudioLanguages=$missingAudioLanguages, missingSubtitleLanguages=$missingSubtitleLanguages)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -233,5 +268,13 @@ public class DownloadProgress(
         resourcesTotal: Int = this.resourcesTotal,
         bytesDone: Long = this.bytesDone,
         bytesExpected: Long? = this.bytesExpected,
-    ): DownloadProgress = DownloadProgress(resourcesDone, resourcesTotal, bytesDone, bytesExpected)
+        resourcesMissing: Int = this.resourcesMissing,
+        audioLanguages: List<String> = this.audioLanguages,
+        subtitleLanguages: List<String> = this.subtitleLanguages,
+        missingAudioLanguages: List<String> = this.missingAudioLanguages,
+        missingSubtitleLanguages: List<String> = this.missingSubtitleLanguages,
+    ): DownloadProgress = DownloadProgress(
+        resourcesDone, resourcesTotal, bytesDone, bytesExpected, resourcesMissing,
+        audioLanguages, subtitleLanguages, missingAudioLanguages, missingSubtitleLanguages,
+    )
 }

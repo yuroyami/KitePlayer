@@ -205,6 +205,22 @@ class KtorMediaIoSegmentStoreTest {
         second.close()
     }
 
+    /** The login page of a network came in place of a segment, and the store gave it back for ever (#1872). */
+    @Test
+    fun aWebPageInPlaceOfASegmentIsNotStored() = runBlocking {
+        start()
+        val fresh = mapOf(HttpHeaders.CacheControl to "max-age=3600")
+        val page = "<!DOCTYPE html><html><body>Sign in</body></html>".encodeToByteArray()
+        playlist("a.ts")
+        serve("/a.ts", page, fresh)
+        newStore().use { store ->
+            play(store) { assertContentEquals(page, it.segment("/a.ts")) }
+            serve("/a.ts", bytes(50_000, 1), fresh)
+            play(store) { assertContentEquals(bytes(50_000, 1), it.segment("/a.ts")) }
+            assertEquals(2, requests("/a.ts").size)
+        }
+    }
+
     @Test
     fun aStaleSegmentAsksOnceAndA304KeepsItsBytes() = runBlocking {
         start()

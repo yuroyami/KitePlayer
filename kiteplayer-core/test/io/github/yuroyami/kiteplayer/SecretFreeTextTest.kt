@@ -49,6 +49,7 @@ class SecretFreeTextTest {
             PlaybackError.DrmUnsupported(signed, "Widevine"),
             PlaybackError.DrmKeyMissing(signed, "9eb4050de44b4802932e27d75083e266"),
             PlaybackError.DrmKeyMissing(signed, null),
+            PlaybackError.DownloadRefused(signed, DownloadRefusal.LiveStream),
             PlaybackError.StoreFailed(signed, null, "no space for $signed"),
             PlaybackError.NotDownloaded(signed, "https://storage.example/lessons/seg-3.ts?X-Goog-Signature=SECRET"),
         )

@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolverProvider
 import io.github.yuroyami.kiteplayer.network.OwnedClient
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.withItemKeys
 import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import io.ktor.client.HttpClient
@@ -182,7 +183,7 @@ class DashRefusalTest {
         val other = keys("11111111111111111111111111111111")
         val own = KtorMediaIoResolver()
         val resolvers = listOf<suspend (ItemKeys?) -> MediaIo?>(
-            { own.resolve(uri, emptyMap(), it) },
+            { keys -> withItemKeys(keys) { own.resolve(uri, emptyMap()) } },
             { KtorMediaIoResolverProvider().createWith(OpenContext(itemKeys = it))!!.resolve(uri) },
         )
         try {

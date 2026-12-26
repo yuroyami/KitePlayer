@@ -2,6 +2,8 @@
 
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
+import io.github.yuroyami.kiteplayer.internal.isWebPage
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
@@ -319,6 +321,8 @@ internal class StoredSpans(
     fun wrote(position: Long, from: ByteArray, offset: Int, length: Int) {
         guarded(Unit) {
             val held = entry ?: return@guarded
+            // A login page with status 200 would come back at every later play (#1872).
+            if (position == 0L && !keeps && isWebPage(from.copyOfRange(offset, offset + minOf(length, WEB_PAGE_HEAD)))) return@guarded changed()
             if (writer != null && writerEnd != position) publish()
             val open = writer ?: held.write(position).also {
                 writer = it

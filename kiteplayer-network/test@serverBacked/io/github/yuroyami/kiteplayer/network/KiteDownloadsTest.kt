@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.DownloadRefusal
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
@@ -188,7 +189,7 @@ class KiteDownloadsTest {
         val full = assertIs<PlaybackError.StoreFailed>(assertFailsWith<PlaybackException> { download(item("/film.m3u8")) }.error)
         assertEquals("cannot store film.m3u8: No space left on device", full.message)
         files.room = Long.MAX_VALUE
-        server.refusal = { HttpStatusCode.NotFound.takeIf { _ -> it.path.endsWith(".ts") } }
+        server.refusal = { HttpStatusCode.Forbidden.takeIf { _ -> it.path.endsWith(".ts") } }
         assertIs<PlaybackError.SourceUnavailable>(assertFailsWith<PlaybackException> { download(item("/film.m3u8")) }.error)
         server.refusal = { null }
         assertTrue(download(item("/film.m3u8")).finished)
@@ -402,7 +403,7 @@ class KiteDownloadsTest {
         val names = List(10) { "$it.ts" }
         server.put("/film.m3u8", playlist(*names.toTypedArray()))
         for (name in names) server.put("/$name", ByteArray(1_000))
-        server.refusal = { HttpStatusCode.NotFound.takeIf { _ -> it.path == "/9.ts" } }
+        server.refusal = { HttpStatusCode.Forbidden.takeIf { _ -> it.path == "/9.ts" } }
         assertFailsWith<PlaybackException> { download(item("/film.m3u8")) }
         val status = assertNotNull(KiteDownloads.status(item("/film.m3u8"), store))
         assertFalse(status.finished)
@@ -415,14 +416,13 @@ class KiteDownloadsTest {
     }
 
     /** A master playlist with one picture and the sound in English and in French. */
+    private val twoLanguages = "#EXTM3U\n" +
+        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"English\",LANGUAGE=\"en\",DEFAULT=YES,URI=\"en.m3u8\"\n" +
+        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"French\",LANGUAGE=\"fr\",URI=\"fr.m3u8\"\n" +
+        "#EXT-X-STREAM-INF:BANDWIDTH=1000,AUDIO=\"a\"\nvideo.m3u8\n"
+
     private fun serveTwoLanguages() {
-        server.put(
-            "/film.m3u8",
-            "#EXTM3U\n" +
-                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"English\",LANGUAGE=\"en\",DEFAULT=YES,URI=\"en.m3u8\"\n" +
-                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"French\",LANGUAGE=\"fr\",URI=\"fr.m3u8\"\n" +
-                "#EXT-X-STREAM-INF:BANDWIDTH=1000,AUDIO=\"a\"\nvideo.m3u8\n",
-        )
+        server.put("/film.m3u8", twoLanguages)
         for (name in listOf("en", "fr", "video")) {
             server.put("/$name.m3u8", playlist("$name-1.ts", "$name-2.ts"))
             for (part in 1..2) server.put("/$name-$part.ts", ByteArray(100 * part) { name[0].code.toByte() })
@@ -472,5 +472,150 @@ class KiteDownloadsTest {
         assertEquals(null, KiteDownloads.status(item("/1.m3u8"), store))
         assertEquals(5, offline("/intro.ts", item("/2.m3u8")).size)
         assertEquals(20, offline("/2.ts", item("/2.m3u8")).size)
+    }
+
+    private val page = "\n<!DOCTYPE html>\n<html><body>Sign in to the hotel network</body></html>"
+
+    private fun serveSegments(count: Int, missing: Set<Int> = emptySet()): MediaItem {
+        server.put("/film.m3u8", playlist(*Array(count) { "s$it.ts" }))
+        for (at in 0 until count) if (at !in missing) server.put("/s$at.ts", ByteArray(100) { 0x47 })
+        return item("/film.m3u8")
+    }
+
+    /** #1872: a login page with status 200 counted as a segment, and the film ended there offline. */
+    @Test
+    fun aLoginPageInPlaceOfASegmentFailsTheDownload() = runBlocking {
+        val film = serveSegments(6)
+        server.put("/s3.ts", page)
+        val failure = assertIs<PlaybackError.SourceUnavailable>(assertFailsWith<PlaybackException> { download(film) }.error)
+        assertTrue("web page" in failure.message, failure.message)
+        assertFalse(assertNotNull(KiteDownloads.status(film, store)).finished)
+        assertFailsWith<PlaybackException> { offline("/s3.ts", film) }
+        server.put("/s3.ts", ByteArray(100) { 0x47 })
+        assertTrue(download(film).finished)
+        assertEquals(0x47, offline("/s3.ts", film)[0])
+    }
+
+    @Test
+    fun aLoginPageInPlaceOfAPlaylistOrAKeyFailsTheDownload() = runBlocking<Unit> {
+        serveTwoLanguages()
+        server.put("/en.m3u8", page)
+        val child = assertFailsWith<PlaybackException> { download(item("/film.m3u8")) }
+        assertTrue("web page" in assertIs<PlaybackError.SourceUnavailable>(child.error).message)
+        server.put("/locked.m3u8", playlist("s.ts").replace("#EXTINF", "#EXT-X-KEY:METHOD=AES-128,URI=\"film.key\"\n#EXTINF"))
+        server.put("/s.ts", ByteArray(100) { 0x47 })
+        server.put("/film.key", page)
+        val key = assertFailsWith<PlaybackException> { download(item("/locked.m3u8")) }
+        assertIs<PlaybackError.SourceUnavailable>(key.error)
+    }
+
+    /** #1872: a download of an older version that holds a page is repaired by the next call. */
+    @Test
+    fun aStoredLoginPageIsAskedForAgain() = runBlocking {
+        val film = serveSegments(4)
+        assertTrue(download(film).finished)
+        val bytes = page.encodeToByteArray()
+        val name = Downloads(store, offline = false, film.uri).name(server.root + "/s2.ts")
+        store.remove(name)
+        store.open(name).use { entry ->
+            entry.write(0).use { it.write(bytes, 0, bytes.size); it.publish() }
+            entry.putRecord(
+                StoredResponse(
+                    location = server.root + "/s2.ts", size = bytes.size.toLong(), ranged = true, contentType = "text/html", entityTag = null,
+                    lastModified = null, date = null, responseSeconds = 0, initialAgeSeconds = 0, statedLifetimeSeconds = null, noCache = false,
+                ).encode(),
+            )
+        }
+        server.take()
+        assertTrue(download(film).finished)
+        assertEquals(listOf("/s2.ts"), server.take())
+        assertEquals(100, offline("/s2.ts", film).size)
+    }
+
+    /** #1873: one segment that the server does not have ended every download of the film. */
+    @Test
+    fun aMissingSegmentLeavesAGap() = runBlocking {
+        val film = serveSegments(10, missing = setOf(5))
+        val last = download(film)
+        assertTrue(last.finished)
+        assertEquals(10 to 1, last.resourcesDone to last.resourcesMissing)
+        assertEquals(last, KiteDownloads.status(film, store))
+        for (at in (0..9) - 5) assertEquals(100, offline("/s$at.ts", film).size)
+        // Offline it fails as a segment that is gone does online, which the player skips.
+        assertTrue(assertFailsWith<KtorMediaIoException> { offline("/s5.ts", film) }.gone)
+        server.take()
+        server.put("/s5.ts", ByteArray(100))
+        val whole = download(film)
+        assertEquals(listOf("/s5.ts"), server.take(), "the next call asks once more for what was missing and for nothing else")
+        assertEquals(11 to 0, whole.resourcesDone to whole.resourcesMissing)
+        KiteDownloads.remove(film, store)
+        assertEquals(emptySet(), kept())
+    }
+
+    @Test
+    fun manyMissingSegmentsOrAMissingKeyFailTheDownload() = runBlocking {
+        assertFailsWith<PlaybackException> { download(serveSegments(10, missing = setOf(2, 6))) }
+        KiteDownloads.remove(item("/film.m3u8"), store)
+        server.put("/locked.m3u8", playlist("s0.ts", "s1.ts", "s3.ts").replaceFirst("#EXTINF", "#EXT-X-KEY:METHOD=AES-128,URI=\"gone.key\"\n#EXTINF"))
+        assertFailsWith<PlaybackException> { download(item("/locked.m3u8")) }
+        // The last three of a long film: playback ends with an error there as well.
+        server.put("/long.m3u8", playlist(*Array(80) { "l$it.ts" }))
+        for (at in 0 until 77) server.put("/l$at.ts", ByteArray(10))
+        assertFailsWith<PlaybackException> { download(item("/long.m3u8")) }
+        Unit
+    }
+
+    /** #1874: a live stream and a list of songs read as a wrong setting of the player. */
+    @Test
+    fun aRefusedAddressSaysWhatItHolds() = runBlocking {
+        server.put("/news.m3u8", playlist("a.ts").replace("#EXT-X-ENDLIST\n", ""))
+        server.put("/songs.m3u", "#EXTM3U\n#EXTINF:200,One\none.mp3\n#EXTINF:180,Two\ntwo.mp3\n")
+        server.put("/songs.pls", "[playlist]\nFile1=one.mp3\n")
+        server.put("/songs.xspf", "<?xml version=\"1.0\"?><playlist version=\"1\" xmlns=\"http://xspf.org/ns/0/\"/>")
+        server.put("/film.ism/Manifest", "<SmoothStreamingMedia MajorVersion=\"2\" MinorVersion=\"0\" Duration=\"0\"/>")
+        server.put("/live.mpd", "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"dynamic\" availabilityStartTime=\"2024-01-01T00:00:00Z\"><Period>${video("a")}</Period></MPD>")
+        val reasons = listOf("/news.m3u8", "/songs.m3u", "/songs.pls", "/songs.xspf", "/film.ism/Manifest", "/live.mpd").map { path ->
+            assertIs<PlaybackError.DownloadRefused>(assertFailsWith<PlaybackException>(path) { download(item(path)) }.error, path).reason
+        }
+        val list = DownloadRefusal.ListOfItems
+        assertEquals(listOf(DownloadRefusal.LiveStream, list, list, list, DownloadRefusal.SmoothStreaming, DownloadRefusal.LiveStream), reasons)
+        assertEquals(emptyList(), KiteDownloads.items(store))
+    }
+
+    /** #1883: a film asked for in French came in English when the stream spelled its languages with three letters. */
+    @Test
+    fun languagesMatchHoweverTheStreamSpellsThem() = runBlocking {
+        fun sound(id: String, lang: String) =
+            "<AdaptationSet mimeType=\"audio/mp4\" lang=\"$lang\">$template<Representation id=\"$id\" bandwidth=\"100\" codecs=\"mp4a.40.2\"/></AdaptationSet>"
+        val sets = video("v") + sound("en", "eng") + sound("fr", "fre")
+        fun files(vararg ids: String) = ids.flatMap { listOf("/$it-init.mp4", "/$it-1.m4s", "/$it-2.m4s") }
+        val asked = downloadDash(mpd("<Period>$sets</Period>"), files("v", "en", "fr"), DownloadSelection(audioLanguages = listOf("fr")))
+        assertEquals(files("v", "fr").toSet(), asked)
+        val status = assertNotNull(KiteDownloads.status(item("/film.mpd"), store))
+        assertEquals(listOf("fre") to emptyList(), status.audioLanguages to status.missingAudioLanguages)
+
+        serveTwoLanguages()
+        val spanish = DownloadSelection(audioLanguages = listOf("es", "fr-CA"), subtitleLanguages = listOf("de"))
+        val first = KiteDownloads.download(item("/film.m3u8"), spanish, store).first()
+        assertEquals(listOf("fr"), first.audioLanguages)
+        assertEquals(listOf("es") to listOf("de"), first.missingAudioLanguages to first.missingSubtitleLanguages)
+    }
+
+    /** #1883: online the player shows the translation of signs by itself, so offline has to have it. */
+    @Test
+    fun theForcedSubtitlesOfTheSoundComeAlong() = runBlocking {
+        serveTwoLanguages()
+        fun text(name: String, language: String) =
+            "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"$name\",LANGUAGE=\"$language\",FORCED=YES,URI=\"$name.m3u8\"\n"
+        server.put("/signs.m3u8", twoLanguages.replace("#EXT-X-STREAM-INF:", text("t-en", "eng") + text("t-fr", "fra") + "#EXT-X-STREAM-INF:SUBTITLES=\"s\","))
+        for (name in listOf("t-en", "t-fr")) {
+            server.put("/$name.m3u8", playlist("$name.vtt"))
+            server.put("/$name.vtt", "WEBVTT\n")
+        }
+        val last = download(item("/signs.m3u8"), DownloadSelection(audioLanguages = listOf("fr")))
+        assertTrue(last.finished)
+        assertEquals(listOf("fra"), last.subtitleLanguages)
+        val asked = server.take()
+        assertTrue("/t-fr.vtt" in asked && "/t-en.vtt" !in asked, "asked for $asked")
     }
 }

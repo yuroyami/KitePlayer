@@ -45,8 +45,24 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
         return record to StoredSpans(reuse, name, entry, sink = {}, keeps = true)
     }
 
-    /** What an offline player's request for [uri] ends with, instead of a request. */
-    fun missing(uri: String) = PlaybackException(PlaybackError.NotDownloaded(itemUri, uri))
+    /**
+     * What an offline player's request for [uri] ends with, instead of a request. A segment that the
+     * server did not have fails as it does online, so the player skips it with a warning (#1873).
+     */
+    fun missing(uri: String): Exception =
+        if (runCatching { isGone(name(uri)) }.getOrDefault(false)) {
+            KtorMediaIoException("the server did not have ${shownUri(uri)} when it was downloaded", retryable = false, gone = true)
+        } else {
+            PlaybackException(PlaybackError.NotDownloaded(itemUri, uri))
+        }
+
+    /** Notes in the entry [name] that the server does not have it. The next download asks for it again. */
+    fun putGone(name: String) {
+        store.remove(name)
+        store.open(name).use { it.putRecord(GONE.encodeToByteArray()) }
+    }
+
+    private fun isGone(name: String): Boolean = store.open(name).use { it.record?.decodeToString() == GONE }
 
     /** True when an open of [uri] answers from here, by its bytes or, when [offline], by refusing. */
     fun mayAnswer(uri: String): Boolean {
@@ -110,6 +126,7 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
 
     companion object {
         private const val LIST_HEADER = "kite-download 1"
+        private const val GONE = "kite-gone 1"
         private const val INDEX_HEADER = "kite-downloads 1"
 
         /**
@@ -146,6 +163,22 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
     }
 }
 
+/** The languages that a download took, as the stream writes them, and those asked for that it does not have (#1883). */
+internal class DownloadLanguages(
+    val audio: List<String> = emptyList(),
+    val subtitles: List<String> = emptyList(),
+    val missingAudio: List<String> = emptyList(),
+    val missingSubtitles: List<String> = emptyList(),
+) {
+    /** Each list by the name that the state of a download keeps it under. */
+    fun lists() = listOf("audio" to audio, "subtitles" to subtitles, "missingAudio" to missingAudio, "missingSubtitles" to missingSubtitles)
+
+    companion object {
+        fun of(list: (String) -> List<String>) =
+            DownloadLanguages(list("audio"), list("subtitles"), list("missingAudio"), list("missingSubtitles"))
+    }
+}
+
 /**
  * How far a download has come, in an entry of its own beside the list of its resources, so a
  * status reads one small record and not one for each segment (#1293).
@@ -157,9 +190,20 @@ internal class DownloadState(
     /** What the download was asked to take, as [DownloadSelection.key] writes it, so another choice is noticed (#1118). */
     val selection: String = "",
     val expected: Long? = null,
+    /** How many segments the server did not have (#1873). */
+    val missing: Int = 0,
+    val languages: DownloadLanguages = DownloadLanguages(),
 ) {
     fun encode(): ByteArray =
-        "$HEADER\ndone=$done\ntotal=$total\nbytes=$bytes\nexpected=${expected ?: ""}\nselection=$selection".encodeToByteArray()
+        ("$HEADER\ndone=$done\ntotal=$total\nbytes=$bytes\nexpected=${expected ?: ""}\nselection=$selection\nmissing=$missing" +
+            languages.lists().joinToString("") { (key, list) -> "\n$key=" + list.joinToString(",") { it.replace(Regex("[,\\s]"), "") } })
+            .encodeToByteArray()
+
+    /** What was counted as an app reads it. */
+    fun progress() = DownloadProgress(
+        done, total, bytes, expected, missing,
+        languages.audio, languages.subtitles, languages.missingAudio, languages.missingSubtitles,
+    )
 
     companion object {
         private const val HEADER = "kite-download-state 1"
@@ -174,6 +218,8 @@ internal class DownloadState(
                 bytes = values["bytes"]?.toLongOrNull() ?: return null,
                 selection = values["selection"].orEmpty(),
                 expected = values["expected"]?.toLongOrNull(),
+                missing = values["missing"]?.toIntOrNull() ?: 0,
+                languages = DownloadLanguages.of { key -> values[key].orEmpty().split(',').filter { it.isNotEmpty() } },
             )
         }
     }

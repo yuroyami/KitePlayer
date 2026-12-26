@@ -1,8 +1,10 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.DownloadRefusal
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.internal.tracksInLanguages
 import io.github.yuroyami.kiteplayer.network.xml.XmlElement
 import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
 import io.github.yuroyami.kiteplayer.network.xml.XmlMini
@@ -23,6 +25,14 @@ public class DashDownload(
     public val manifest: String,
     public val addresses: List<String>,
     public val expectedBytes: Long?,
+    /** Those of [addresses] that are media segments, for each representation in their order. The rest is needed (#1873). */
+    public val segments: List<List<String>> = emptyList(),
+    /** The languages of the sounds and of the subtitles, as the manifest writes them (#1883). */
+    public val audioLanguages: List<String> = emptyList(),
+    public val subtitleLanguages: List<String> = emptyList(),
+    /** The languages that were asked for and are in no Period. */
+    public val missingAudioLanguages: List<String> = emptyList(),
+    public val missingSubtitleLanguages: List<String> = emptyList(),
 )
 
 /**
@@ -39,11 +49,11 @@ public object DashDownloads {
     /**
      * The download of the manifest [body] at [mpdUrl], or null when [body] is not a DASH manifest.
      * Each Period gives one picture, the sound in [audioLanguages] or else its main sound, and the
-     * subtitles in [subtitleLanguages] or else its main ones. [playsCodec] refuses a picture or a
-     * sound whose codec the device cannot decode.
+     * subtitles in [subtitleLanguages] or else its main ones, with the forced ones of each sound.
+     * [playsCodec] refuses a picture or a sound whose codec the device cannot decode.
      *
-     * A live manifest and one with no picture that [playsCodec] takes are refused with
-     * [PlaybackError.ConfigurationInvalid], and a protected one with [PlaybackError.DrmUnsupported].
+     * A live manifest is refused with [PlaybackError.DownloadRefused], one with no picture that
+     * [playsCodec] takes with [PlaybackError.ConfigurationInvalid], and a protected one with [PlaybackError.DrmUnsupported].
      */
     public fun plan(
         body: ByteArray,
@@ -63,7 +73,7 @@ public object DashDownloads {
         val policy = DashUrlPolicy.Default
         val manifest = DashDoor.manifest(body, mpdUrl, policy, body.size.toLong())
         if (manifest.isDynamic) {
-            throw PlaybackException(PlaybackError.ConfigurationInvalid("${shownUri(mpdUrl)} is live, and only a finished stream can be downloaded"))
+            throw PlaybackException(PlaybackError.DownloadRefused(mpdUrl, DownloadRefusal.LiveStream))
         }
         DashDoor.refuseProtected(mpdUrl, manifest.withoutEmptyPeriods())
 
@@ -77,6 +87,14 @@ public object DashDownloads {
             }
             return fitting.maxByOrNull { it.second.bandwidth } ?: from.minBy { it.second.bandwidth }
         }
+
+        fun inLanguages(sets: List<DashAdaptationSet>, wanted: List<String>): List<Int> =
+            tracksInLanguages(sets.map { it.lang to it.label }, wanted).toList()
+
+        val spokenIn = LinkedHashSet<String>()
+        val readIn = LinkedHashSet<String>()
+        val foundSounds = HashSet<String>()
+        val foundTexts = HashSet<String>()
 
         /** The picture, the sounds and the subtitles that [period] gives the download. */
         fun choose(period: DashPeriod): List<Pair<DashAdaptationSet, DashRepresentation>> {
@@ -97,21 +115,30 @@ public object DashDownloads {
             }
             if (pictures.isNotEmpty()) chosen += best(pictures, maxVideoHeight)
             if (sounds.isNotEmpty()) {
-                val spoken = sounds.filter { matches(it.first().first.lang, audioLanguages) }
+                val soundSets = sounds.map { it.first().first }
+                val spoken = inLanguages(soundSets, audioLanguages).map(sounds::get)
+                audioLanguages.filterTo(foundSounds) { inLanguages(soundSets, listOf(it)).isNotEmpty() }
                 val default = sounds.firstOrNull { "main" in it.first().first.roles }
                     ?: sounds.firstOrNull { sound -> sound.first().first.roles.none { it == "description" || it == "commentary" } }
                     ?: sounds.first()
                 for (sound in spoken.ifEmpty { listOf(default) }) chosen += best(sound, null)
             }
             val subtitles = sets.filter { DashHls.roleOf(it) == DashHlsRole.Subtitles }
-            val read = subtitles.filter { matches(it.lang, subtitleLanguages) }
-                .ifEmpty { listOfNotNull(subtitles.firstOrNull { "main" in it.roles }) }
+            subtitleLanguages.filterTo(foundTexts) { inLanguages(subtitles, listOf(it)).isNotEmpty() }
+            val heard = chosen.map { it.first }.filter { DashHls.roleOf(it) == DashHlsRole.Audio }.mapNotNull { it.lang }
+            spokenIn += heard
+            // The forced ones translate signs and foreign speech, and online the player shows them by itself.
+            val forced = subtitles.filter { "forced-subtitle" in it.roles }
+            val read = (inLanguages(subtitles, subtitleLanguages).map(subtitles::get)
+                .ifEmpty { listOfNotNull(subtitles.firstOrNull { "main" in it.roles }) } + inLanguages(forced, heard).map(forced::get)).distinct()
+            read.mapNotNullTo(readIn) { it.lang }
             // The player always takes the first representation of a subtitle set.
             for (set in read) chosen += set to set.representations.first()
             return chosen
         }
 
         val addresses = LinkedHashSet<String>()
+        val segments = ArrayList<List<String>>()
         var bits = 0.0
         // Matched by place: the model has one set for each element that the parser understood.
         val kept = ArrayList<XmlElement>()
@@ -123,7 +150,9 @@ public object DashDownloads {
                 val (setElement, representations) = understood[timing.period.adaptationSets.indexOfFirst { it === set }]
                 kept += setElement
                 kept += representations[set.representations.indexOfFirst { it === representation }]
-                addresses += filesOf(manifest, timing, representation, policy, joined)
+                val files = filesOf(manifest, timing, representation, policy, joined)
+                addresses += files.first + files.second
+                if (files.second.isNotEmpty()) segments += files.second
                 bits += representation.bandwidth.toDouble() * (timing.durationMicros ?: 0L) / 1_000_000
             }
         }
@@ -134,29 +163,29 @@ public object DashDownloads {
             append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
             write(root, kept)
         }
-        return DashDownload(text, addresses.toList(), (bits / 8).toLong().takeIf { it > 0 })
+        return DashDownload(
+            text, addresses.toList(), (bits / 8).toLong().takeIf { it > 0 }, segments,
+            spokenIn.toList(), readIn.toList(), audioLanguages.filter { it !in foundSounds }, subtitleLanguages.filter { it !in foundTexts },
+        )
     }
 
-    /** Every file that playing [representation] in the Period of [timing] asks for. */
+    /** The files that playing [representation] in the Period of [timing] asks for: those it needs, and its segments in their order. */
     private fun filesOf(
         manifest: DashManifest,
         timing: DashPeriodTiming,
         representation: DashRepresentation,
         policy: DashUrlPolicy,
         joined: Boolean,
-    ): List<String> {
+    ): Pair<List<String>, List<String>> {
         val plan = DashManifestParser.timedPlan(
             manifest, timing.period, representation, policy, nowMicros = null,
             periodStartMicros = timing.startMicros, periodDurationMicros = timing.durationMicros,
-        ) ?: return listOfNotNull(representation.segmentBase?.initializationUrl, representation.baseUrl)
+        ) ?: return listOfNotNull(representation.segmentBase?.initializationUrl, representation.baseUrl) to emptyList()
         // Joined Periods leave out a segment that begins after its Period, as the player does (#403).
         val segments = plan.segments.takeWhile { !joined || timing.durationMicros == null || it.startMicros < timing.durationMicros }
-        return listOfNotNull(plan.initializationUrl) + segments.map { it.url }
+        val needed = listOfNotNull(plan.initializationUrl)
+        return needed to (segments.map { it.url }.distinct() - needed)
     }
-
-    /** True when [language] is one of [wanted], or a region of one, ignoring case. */
-    private fun matches(language: String?, wanted: List<String>): Boolean =
-        language != null && wanted.any { language.equals(it, ignoreCase = true) || language.startsWith("$it-", ignoreCase = true) }
 
     /** Writes [element] with only the sets and representations in [kept]. The reader drops prefixes, so none is written. */
     private fun StringBuilder.write(element: XmlElement, kept: List<XmlElement>) {

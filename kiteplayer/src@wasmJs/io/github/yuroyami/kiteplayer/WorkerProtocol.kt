@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 21
+internal const val WORKER_PROTOCOL: Int = 22
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1388,6 +1388,11 @@ private fun encodeError(error: PlaybackError): JsAny = record {
             kind("DrmKeyMissing")
             put("uri", error.uri)
             put("keyId", error.keyId)
+        }
+        is PlaybackError.DownloadRefused -> {
+            kind("DownloadRefused")
+            put("uri", error.uri)
+            put("reason", error.reason.name)
         }
         is PlaybackError.StoreFailed -> {
             kind("StoreFailed")
@@ -2606,6 +2611,7 @@ private fun decodeError(o: JsAny): PlaybackError? = when (o.str("t")) {
     "DrmUnsupported" -> PlaybackError.DrmUnsupported(o.str("uri") ?: missing("uri"), o.str("system"))
     "DrmKeyMissing" -> PlaybackError.DrmKeyMissing(o.str("uri") ?: missing("uri"), o.str("keyId"))
     "StoreFailed" -> PlaybackError.StoreFailed(o.str("uri") ?: missing("uri"), null, o.str("detail"))
+    "DownloadRefused" -> PlaybackError.DownloadRefused(o.str("uri") ?: missing("uri"), o.enum<DownloadRefusal>("reason") ?: missing("reason"))
     "NotDownloaded" -> PlaybackError.NotDownloaded(o.str("uri") ?: missing("uri"), o.str("resource") ?: missing("resource"))
     "NoPlayableStream" -> PlaybackError.NoPlayableStream(o.list("streams", ::decodeTrack).orEmpty())
     "DecoderFailed" -> PlaybackError.DecoderFailed(o.str("codec") ?: missing("codec"), o.str("detail").orEmpty())

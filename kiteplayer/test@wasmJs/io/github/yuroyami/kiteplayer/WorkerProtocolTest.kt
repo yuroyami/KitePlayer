@@ -305,6 +305,7 @@ class WorkerProtocolTest {
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8"),
         PlaybackError.DrmKeyMissing("https://example.com/film.mp4", "9eb4050de44b4802932e27d75083e266"),
         PlaybackError.DrmKeyMissing("https://example.com/film.mp4", null),
+        PlaybackError.DownloadRefused("https://example.com/news.m3u8", DownloadRefusal.ListOfItems),
         PlaybackError.StoreFailed("https://example.com/lesson.m3u8", null, "No space left on device"),
         PlaybackError.NotDownloaded("https://example.com/lesson.m3u8", "https://example.com/seg-3.ts"),
         PlaybackError.NoPlayableStream(tracks.all),

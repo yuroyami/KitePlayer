@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.currentItemKeys
 import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.coroutines.test.runTest
@@ -79,17 +80,25 @@ class OpenContextTest {
     fun aConfiguredResolverThatTakesKeysGetsThem() = runTest {
         val asked = mutableListOf<ItemKeys?>()
         val resolver = object : MediaIoResolver {
-            override suspend fun resolve(uri: String): MediaIo? = error("asked without the keys")
-            override suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? = null.also { asked += itemKeys }
+            override suspend fun resolve(uri: String): MediaIo? = null.also { asked += currentItemKeys() }
+        }
+        // An app that signs its requests wraps the resolver. Both its headers and the keys arrive.
+        val sent = mutableListOf<Map<String, String>>()
+        val signed = object : MediaIoResolver by resolver {
+            override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
+                sent += headers
+                return resolver.resolve(uri, headers)
+            }
         }
         val drm = DrmConfig(mapOf("9eb4050d-e44b-4802-932e-27d75083e266" to "166634c675823c235a4a9446fad52e4d"))
         for (given in listOf(drm, null)) {
-            val harness = CoreHarness(this, config = PlayerConfig(network = NetworkConfig(ioResolver = resolver)))
+            val harness = CoreHarness(this, config = PlayerConfig(network = NetworkConfig(ioResolver = signed)))
             harness.attachRenderer()
             harness.core.open(MediaItem("scripted://media", drm = given))
             harness.close()
         }
         assertEquals(listOf(itemKeysOf(drm), null), asked)
+        assertEquals(2, sent.size, "the app's own resolver was passed over")
     }
 
     @Test

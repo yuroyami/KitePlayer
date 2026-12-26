@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.network.HlsTtml
 import io.github.yuroyami.kiteplayer.network.dash.DashDoor
 import io.github.yuroyami.kiteplayer.network.dash.DashUrlPolicy
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.spi.currentItemKeys
 import kotlin.js.JsAny
 import kotlin.math.pow
 import kotlin.time.Duration
@@ -24,14 +25,12 @@ internal class SyncHttpResolver(private val timeout: Duration) : MediaIoResolver
 
     override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 
-    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? = resolve(uri, headers, itemKeys = null)
-
-    override suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? {
+    override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
         val scheme = uri.substringBefore(':', missingDelimiterValue = "").lowercase()
         if (scheme != "http" && scheme != "https" && scheme != "blob") return null
         val io = SyncHttpMediaIo(uri, headers, timeout).also { it.start() }
         return try {
-            playable(io, itemKeys)
+            playable(io, currentItemKeys())
         } catch (failure: Throwable) {
             io.close()
             throw failure

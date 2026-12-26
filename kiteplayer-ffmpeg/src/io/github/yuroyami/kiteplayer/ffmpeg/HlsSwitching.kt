@@ -187,11 +187,11 @@ internal class HlsVariantSwitch(
     private val passThrough: Set<String> = emptySet(),
     /** Told when the stream's playlists number their discontinuities differently, so no run can be cut (#621). */
     private val apart: () -> Unit = {},
-    /** Whether the first open may take the next lower variant when the chosen one cannot be read (#1459). */
     /** Reads a header before the first open settles on its variant, and throws when it cannot be read (#1834). Null reads none. */
     private val checkHeader: (suspend (HlsInit) -> Unit)? = null,
     /** Told of each variant that the first open passes over. */
     private val variantLeftOut: (index: Int, address: String, detail: String) -> Unit = { _, address, detail -> leftOut(address, detail) },
+    /** Whether the first open may take the next lower variant when the chosen one cannot be read (#1459). */
     private val mayStepDownAtOpen: Boolean = false,
     /** Playlists already read whole, by address, with the address each came from, which the plan reads in place of a request. */
     read: Map<String, Pair<ByteArray, String>> = emptyMap(),

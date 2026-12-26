@@ -160,8 +160,11 @@ internal class DashHlsMediaIo(
      */
     private var lateMicros = 0L
 
-    /** How late the last segment came that was not there at its time. Under [lock]. */
-    private var lastLateMicros = 0L
+    /** How late the last segment of each track came, 0 for one that was there at its time. Under [lock]. */
+    private val lastLateMicros = HashMap<String, Long>()
+
+    /** How many segments in a row were there at the first request. Under [lock]. */
+    private var onTime = 0
     private val readFrom = HashMap<String, Long>()
 
     /**
@@ -566,7 +569,7 @@ internal class DashHlsMediaIo(
             val at = packagerMicros()
             try {
                 val opened = open()
-                if (refused) learnLateness(at - due)
+                learnLateness(asked.track, if (refused) at - due else 0L)
                 return opened
             } catch (failure: Exception) {
                 if (failure is CancellationException || failure.cause !is ResourceGone || closed || !manifest.isDynamic) throw failure
@@ -584,10 +587,17 @@ internal class DashHlsMediaIo(
         }
     }
 
-    private suspend fun learnLateness(late: Long) = lock.withLock {
-        // One late segment can be a moment of a slow server, and the delay it would cost stays.
-        lateMicros = maxOf(lateMicros, minOf(late, lastLateMicros))
-        lastLateMicros = late
+    private suspend fun learnLateness(track: String, late: Long) = lock.withLock {
+        // One late segment can be a moment of a slow server.
+        lateMicros = maxOf(lateMicros, minOf(late, lastLateMicros[track] ?: 0L))
+        lastLateMicros[track] = late
+        onTime = if (late == 0L) onTime + 1 else 0
+        // A server that caught up shows it only when a segment is asked for sooner again. One that did not
+        // costs two short waits, which learn its lateness again.
+        if (lateMicros > 0 && onTime >= ON_TIME_TO_TRY) {
+            lateMicros = (lateMicros * 3 / 4).takeIf { it >= SMALL_LATE_MICROS } ?: 0L
+            onTime = 0
+        }
     }
 
     /** Whether the server has a segment of [asked]'s track that comes after it and is due at [now]. */
@@ -1600,16 +1610,31 @@ internal class DashHlsMediaIo(
         private var lastDurationMicros = 0L
         private var lastSequence = 0L
 
+        /** The numbers given to the segments listed last, by their starts. */
+        private var given = emptyMap<Long, Long>()
+
         fun first(plan: DashTimedPlan): Long {
             val segments = plan.segments
             if (segments.isEmpty()) return lastSequence + 1
+            val first = numberOf(segments)
+            given = given.filterKeys { it >= segments.first().startMicros } + segments.indices.associate { segments[it].startMicros to first + it }
+            // The end goes back when the segments come later than they did (#1895).
+            if (lastStartMicros.let { it == null || segments.last().startMicros >= it }) {
+                lastStartMicros = segments.last().startMicros
+                lastDurationMicros = segments.last().durationMicros
+                lastSequence = first + segments.size - 1
+            }
+            return first
+        }
+
+        private fun numberOf(segments: List<DashTimedSegment>): Long {
             val previous = lastStartMicros
-            val first = when {
+            return when {
                 previous == null -> segments.first().number
                 else -> {
-                    val at = segments.indexOfFirst { it.startMicros == previous }
+                    val at = segments.indexOfLast { it.startMicros in given }
                     when {
-                        at >= 0 -> lastSequence - at
+                        at >= 0 -> given.getValue(segments[at].startMicros) - at
                         // Segments left the window between the loads: the sequence moves on by as
                         // many as fit between the last start given and the new first, so the gap
                         // shows, and the time of day, which places a continuous sequence segment
@@ -1619,14 +1644,13 @@ internal class DashHlsMediaIo(
                             val skipped = if (lastDurationMicros > 0) (gap + lastDurationMicros / 2) / lastDurationMicros else 1L
                             lastSequence + skipped.coerceAtLeast(1L)
                         }
-                        else -> segments.first().number
+                        else -> {
+                            val back = previous - segments.first().startMicros
+                            (lastSequence - if (lastDurationMicros > 0) (back + lastDurationMicros / 2) / lastDurationMicros else 0L).coerceAtLeast(0L)
+                        }
                     }
                 }
             }
-            lastStartMicros = segments.last().startMicros
-            lastDurationMicros = segments.last().durationMicros
-            lastSequence = first + segments.size - 1
-            return first
         }
     }
 
@@ -1705,6 +1729,10 @@ internal class DashHlsMediaIo(
         /** How late a segment of a live stream can come at the most, unless three of them last longer, and how often it is asked for (#1895). */
         private const val MAX_LATE_MICROS = 10_000_000L
         private const val LATE_STEP_MILLIS = 400L
+
+        /** After this many segments in a row that were there in time, they are asked for a quarter sooner again. */
+        private const val ON_TIME_TO_TRY = 30
+        private const val SMALL_LATE_MICROS = 200_000L
 
         /** How long past its time a segment that is refused is asked for again, and how often. */
         private const val EARLY_RETRY_MICROS = 1_000_000L

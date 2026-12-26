@@ -147,6 +147,40 @@ float nNoise(float2 q, float period) {
     return mix(mix(a, b, into.x), mix(c, d, into.x), into.y);
 }
 
+float nStain(float x) {
+    float at = clamp((x + 3.25) / 6.5, 0.0, 1.0) * 8.0 - 0.5;
+    float s = 0.0;
+    s += nStainA.x * max(0.0, 1.0 - abs(at - 0.0));
+    s += nStainA.y * max(0.0, 1.0 - abs(at - 1.0));
+    s += nStainA.z * max(0.0, 1.0 - abs(at - 2.0));
+    s += nStainA.w * max(0.0, 1.0 - abs(at - 3.0));
+    s += nStainB.x * max(0.0, 1.0 - abs(at - 4.0));
+    s += nStainB.y * max(0.0, 1.0 - abs(at - 5.0));
+    s += nStainB.z * max(0.0, 1.0 - abs(at - 6.0));
+    s += nStainB.w * max(0.0, 1.0 - abs(at - 7.0));
+    return s;
+}
+
+// Long clouds that catch the sun from below. The bands light them from left to right, bass to treble,
+// and the drive carries them slowly. The pattern repeats on the travel's own period.
+float3 nClouds(float3 col, float2 p) {
+    float hz = nView.x;
+    float up = (hz - p.y) / hz;
+    float row = p.y * 15.0 + 1.6 * nNoise(float2(3.0, p.x * 1.5 + nRoute.z * 0.0625), 8.0);
+    float at = p.x * 1.5 + nRoute.z * 0.0625;
+    float body = 0.6 * nNoise(float2(row, at), 8.0) + 0.28 * nNoise(float2(row * 2.3 + 9.0, at * 3.0), 24.0) +
+        0.12 * nNoise(float2(row * 5.0 + 21.0, at * 8.0), 64.0);
+    float below = 0.6 * nNoise(float2(row + 0.55, at), 8.0) + 0.28 * nNoise(float2(row * 2.3 + 10.2, at * 3.0), 24.0) + 0.06;
+    float band = nStain((p.x * uResolution.y / uResolution.x - 0.5) * 6.4);
+    float cover = smoothstep(0.50 - 0.10 * band, 0.74, body) * smoothstep(0.05, 0.22, up) * (1.0 - 0.55 * smoothstep(0.7, 1.0, up));
+    // The side that faces the sun glows, and the glow rises where the band under it is loud.
+    float lip = clamp((body - below) * 3.0 + 0.35, 0.0, 1.0);
+    float near = exp(-length(p - nSun.xy) / (nSun.z * 3.5));
+    float3 dark = mix(col * 0.62, nSkyTop, 0.35);
+    float3 lit = mix(nSkyLow, nSunLow, 0.35 + 0.5 * near) * (0.35 + 0.9 * near + 1.1 * band);
+    return mix(col, mix(dark, lit, lip), cover * 0.8);
+}
+
 // The air: the sky's gradient, the static glow round the sun and the haze along the horizon.
 float3 nAir(float2 p) {
     float hz = nView.x;
@@ -165,6 +199,12 @@ float3 nSky(float2 p, float aspect) {
     float hz = nView.x;
     float aa = 1.0 / uResolution.y;
     float3 col = nAir(p);
+    // The first stars, high up where the sky is dark.
+    float2 seat = floor(p * 46.0);
+    float2 away = fract(p * 46.0) - 0.25 - 0.5 * float2(hash21(seat + 5.0), hash21(seat + 9.0));
+    float star = step(0.93, hash21(seat)) * exp(-dot(away, away) * 420.0) * smoothstep(0.35, 0.95, (hz - p.y) / hz);
+    col += mix(nSkyLow, nSunTop, 0.6) * star * (0.25 + 0.5 * nVoice.y);
+    col = nClouds(col, p);
     // The sun stands still: its size, stripes and light never follow a beat.
     float r = nSun.z;
     float dist = length(p - nSun.xy);
@@ -188,22 +228,15 @@ float3 nSky(float2 p, float aspect) {
     float nearRidge = nRidges.eval(float2(u, 0.5)).r * 0.5;
     float3 farLand = mix(nFarLand, nAir(float2(p.x, hz)) * 0.55, exp(-above / 0.035) * 0.6);
     col = mix(col, farLand, 1.0 - smoothstep(farRidge - aa, farRidge + aa, above));
-    col = mix(col, nLand, 1.0 - smoothstep(nearRidge - aa, nearRidge + aa, above));
+    // Mist lies at the foot of the near hills, and a few windows are lit in them while the highs play.
+    float3 hill = mix(nLand, nAir(float2(p.x, hz)) * 0.3, exp(-above / 0.018) * 0.5);
+    hill += nSunLow * 0.05 * exp(-max(nearRidge - above, 0.0) / 0.006) * exp(-abs(p.x - nSun.x) / (nSun.z * 2.5));
+    float2 home = floor(float2(p.x * 90.0, above * 120.0));
+    float2 pane = fract(float2(p.x * 90.0, above * 120.0)) - 0.5;
+    float window = step(0.955, hash21(home + 31.0)) * exp(-dot(pane, pane) * 26.0) * step(0.004, above) * (1.0 - smoothstep(nearRidge * 0.45, nearRidge * 0.7, above));
+    hill += nLamp * window * (0.25 + 0.6 * hash21(home + 3.0)) * (0.5 + 0.8 * nRoute.w);
+    col = mix(col, hill, 1.0 - smoothstep(nearRidge - aa, nearRidge + aa, above));
     return col * nLight.y;
-}
-
-float nStain(float x) {
-    float at = clamp((x + 3.25) / 6.5, 0.0, 1.0) * 8.0 - 0.5;
-    float s = 0.0;
-    s += nStainA.x * max(0.0, 1.0 - abs(at - 0.0));
-    s += nStainA.y * max(0.0, 1.0 - abs(at - 1.0));
-    s += nStainA.z * max(0.0, 1.0 - abs(at - 2.0));
-    s += nStainA.w * max(0.0, 1.0 - abs(at - 3.0));
-    s += nStainB.x * max(0.0, 1.0 - abs(at - 4.0));
-    s += nStainB.y * max(0.0, 1.0 - abs(at - 5.0));
-    s += nStainB.z * max(0.0, 1.0 - abs(at - 6.0));
-    s += nStainB.w * max(0.0, 1.0 - abs(at - 7.0));
-    return s;
 }
 
 // A lamp's streak on the wet road: a band down from its foot toward the viewer, on the asphalt only.
@@ -240,6 +273,9 @@ float3 nGround(float2 p, float aspect) {
     float3 shoulder = nAsphalt * 0.7;
     float3 land = nLand * 1.25;
     float3 water = mix(nSea, nAir(float2(p.x, hz)) * 0.35, smoothstep(8.0, 160.0, d));
+    // Long swells roll in, taller with the bass, and their faces hold the sky's light.
+    float swell = nNoise(float2(x * 0.09, zw * 0.5), 64.0) * 0.6 + nNoise(float2(x * 0.3 + 4.0, zw * 2.0), 256.0) * 0.4;
+    water += nAir(float2(p.x, hz)) * smoothstep(0.62 - 0.14 * nBass, 0.85, swell) * (0.16 + 0.35 * nBass) * smoothstep(9.0, 26.0, d) * (1.0 - smoothstep(110.0, 240.0, d));
     float3 off = x < 0.0 ? mix(shoulder, land, smoothstep(3.5, 3.9, -x)) : mix(mix(shoulder, land, smoothstep(3.5, 3.9, x)), water, sea);
     float3 col = mix(off, asphalt, road);
     // Wet surfaces: the road and the sea. A loud band's lane reflects a little more.

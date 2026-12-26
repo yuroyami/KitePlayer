@@ -137,6 +137,10 @@ stands at 61.5 percent of the height in landscape and at half the height in port
   the ridge table, older seconds toward the edges, from a 64-band, 360-row history at 4 Hz of
   media time. The whole land also rises and falls a little with the spectrum heard now. Silence
   and a pause leave the land as it is.
+- The hills have rocky peaks that the drive carries slowly past. Mist lies at their foot and a few
+  windows are lit in them. The peaks stand still in a silence, like the land.
+- Long clouds drift past and catch the sun from below. The bands light them from left to right,
+  bass to treble. The first stars show high up, and swells roll in on the sea, taller with the bass.
 - The music sets the pace. With a supported pulse the road passes about one white lane dash a
   beat at a middle level, and one lamp every two dashes. Without one, the mood sets the pace.
   Louder music drives faster, a drop faster still, and rain slows the car. Every dash, lamp, pole

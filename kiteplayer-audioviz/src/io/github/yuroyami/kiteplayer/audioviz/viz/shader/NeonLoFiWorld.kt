@@ -46,6 +46,8 @@ internal class NeonLoFiWorld {
     private var openHold = 0f
     /** A breakdown's rain, which lasts until the next section or drop, however loud the music is. */
     var rain = 0f; private set
+    /** How far the hills' rock has been carried, which stands still with the land in a silence. */
+    private var rockAt = 0.0
     /** The spectrum's mean as last heard at full audibility, which the land breathes with. */
     private var landNow = NOW_PIVOT
     /**
@@ -170,7 +172,7 @@ internal class NeonLoFiWorld {
         body = NeonLoFiFlight.approach(body, if (available) f.mid else 0f, dt, 0.15f)
         quiet = if (audible <= 0f) quiet + dt else 0f
         // The land follows the heard song only at full audibility, so a fade into silence leaves it still.
-        if (available && audible >= 1f) { history.project(); landNow = 0.6f * lows + 0.4f * slowLanes.average().toFloat() }
+        if (available && audible >= 1f) { history.project(); rockAt = flight.travel; landNow = 0.6f * lows + 0.4f * slowLanes.average().toFloat() }
         flight.layout = if (layoutInitialized) NeonLoFiFlight.approach(flight.layout, layout, dt, 0.7f) else layout
         layoutInitialized = true
         flight.motion = state.motionScale.coerceIn(0f, 1f)
@@ -232,11 +234,25 @@ internal class NeonLoFiWorld {
             far += mountain * 0.07f * right * swell + 0.004f * (1f - left) * (1f - NeonLoFiHistory.smooth(0.5f, 0.62f, x))
             near *= (1f + 0.5f * mountain) * lower
             far *= (1f + 0.4f * mountain) * lower
+            // Rock: a crest line of its own over the music's shape, which the drive carries slowly past.
+            val rock = 1f + ROCK * (crest(x * 9f + rockAt * ROCK_DRIFT) + 0.45f * crest(x * 23f + 40.0 + rockAt * ROCK_DRIFT * 2.5))
+            near *= rock
+            far *= 1f + 0.5f * ROCK * crest(x * 14f + 90.0 + rockAt * ROCK_DRIFT * 0.5)
             // The headland: land up to its tip, falling steeply at the tip into the sea.
-            val head = tall * NeonLoFiHistory.smooth(tip, tip - HEADLAND_SLOPE, x) * (1f + HEADLAND_MUSIC * influence * (music - 0.25f)) * lower
+            val head = tall * NeonLoFiHistory.smooth(tip, tip - HEADLAND_SLOPE, x) * (1f + HEADLAND_MUSIC * influence * (music - 0.25f)) * lower * rock
             profile[i] = max(near, head).coerceIn(0f, 0.6f)
             profile[RIDGE_COLUMNS + i] = far.coerceIn(0f, 0.6f)
         }
+    }
+
+    /** A smooth line of peaks and saddles, -1 to 1, that never repeats. */
+    private fun crest(at: Double): Float {
+        val cell = kotlin.math.floor(at)
+        val into = (at - cell).toFloat()
+        val eased = into * into * (3f - 2f * into)
+        val from = NeonLoFiDecor.hash((cell % 4096.0).toFloat(), 41f)
+        val to = NeonLoFiDecor.hash(((cell + 1.0) % 4096.0).toFloat(), 41f)
+        return (from + (to - from) * eased) * 2f - 1f
     }
 
     private fun rememberTravel(pts: Long) {
@@ -315,6 +331,9 @@ internal class NeonLoFiWorld {
         const val NOW_LIFT = 1.6f
         /** The spectrum mean at which the land stands at its own height; a quiet song sits near it. */
         const val NOW_PIVOT = 0.15f
+        /** How rugged the hills are, and how fast the drive carries their peaks past, in peaks a world unit. */
+        const val ROCK = 0.34f
+        const val ROCK_DRIFT = 0.006
         const val HEADLAND_REST = 0.30f
         const val HEADLAND_PEAK = 0.74f
         const val HEADLAND_SLOPE = 0.16f
@@ -366,6 +385,7 @@ internal class NeonLoFiWorld {
         travelTimes.fill(Long.MIN_VALUE); travelHead = 0
     }
     fun reset() {
+        rockAt = 0.0
         history.clear(); clearActors(); epoch = history.epoch; lastFrame = null; lastTime = Double.NaN
         settingsInitialized = false; headlandSeed = 0.37f; headlandsSeen = 0
     }

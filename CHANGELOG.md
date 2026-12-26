@@ -563,6 +563,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The scan fields of `Glitch` keep their shapes in loud music (#1909).
 - `Odyssey` has curling belts, embers on the night side and an aurora that follows the bands
   (#1910).
+- `Night Drive` has clouds that the bands light, rocky hills and swells on the sea (#1911).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

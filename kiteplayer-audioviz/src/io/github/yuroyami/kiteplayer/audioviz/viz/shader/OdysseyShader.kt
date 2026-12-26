@@ -99,9 +99,17 @@ half4 main(float2 position) {
     // Space: near black, with a few faint fixed stars.
     float2 cell = floor(position / 3.0);
     float star = step(0.9975, hash21(cell)) * step(length(fract(position / 3.0) - 0.5), 0.3);
+    // A few nearer stars with a soft disc, and a band of far dust they lie in.
+    float2 wide = p * 9.0;
+    float2 seat = floor(wide);
+    float pick = hash21(seat + 3.0);
+    float2 off = fract(wide) - 0.5 - 0.6 * (float2(hash21(seat + 11.0), hash21(seat + 17.0)) - 0.5);
+    float near = step(0.86, pick) * exp(-dot(off, off) / (0.0008 + 0.0035 * max(pick - 0.9, 0.0) * 10.0));
+    float dust = fbm(p * 1.7 + 4.0) * exp(-3.0 * abs(p.y - 0.5 * p.x - 0.25 + 0.5 * (fbm(p * 1.1) - 0.5)));
     // Ambient light the music does not lift, and sunlight it does.
     float3 ambient = uSpace + float3(0.05) * star * hash21(cell + 7.0) * uLook.w;
-    float3 lit = float3(0.0);
+    ambient += mix(uIce, uAmber, 0.5 * hash21(seat + 5.0)) * near * (0.4 + 5.0 * (pick - 0.86)) * uLook.w;
+    float3 lit = mix(uIce, uAmber, 0.35) * dust * dust * 0.09 * uLook.w;
 
     float tP = sphereAt(float3(0.0), d, uPlanet);
     // The closest approach of this ray to the centre, in pixels from the limb: below 0 inside the disc.
@@ -130,6 +138,10 @@ half4 main(float2 position) {
         // sides. The belt edges churn with the bass and wave round the eddies.
         float u = abs(lat) / 1.5707963 * BELTS;
         u += uClouds.z * (fbm(float2(lon * 3.0, lat * 20.0)) - 0.5) + eddy.y * 2.2;
+        // Neighbouring belts rub: a row of curling waves runs along each edge, taller with the bass.
+        float roll = lon * 13.0 + uClouds.x * 26.0 * sin(lat * 8.5) + 4.0 * eddy.x;
+        float curl = sin(roll + 1.1 * sin(roll + lat * 34.0));
+        u += curl * (0.12 + 0.5 * uClouds.z);
         float belt = clamp(floor(u), 0.0, BELTS - 1.0);
         float way = mod(belt, 2.0) < 1.0 ? 1.0 : -1.0;
 
@@ -137,7 +149,8 @@ half4 main(float2 position) {
         // Neighbouring belts drift the other way.
         float2 swirl = float2((lon + way * uClouds.x) * 2.2, lat * 9.0 + uClouds.w);
         float warp = fbm(swirl * 0.8) * 2.0;
-        float base = 0.5 + 0.32 * sin(lat * 17.0 + warp * 3.0 + eddy.x * 6.0) + 0.5 * (fbm(swirl * 1.7 + warp) - 0.5);
+        float zone = sin(lat * 17.0 + warp * 0.9 + eddy.x * 3.0 + curl * (0.18 + 0.7 * uClouds.z));
+        float base = 0.5 + 0.40 * zone + 0.34 * (fbm(swirl * 1.7 + warp) - 0.5);
         // Fine streaks drawn out along the flow, bent round the eddies.
         float streak = 0.5;
         if (uLens.w > 0.5) {
@@ -156,7 +169,7 @@ half4 main(float2 position) {
         }
         age = clamp(age + clamp(slope.x * 0.4 + slope.y * 0.2, -0.04, 0.04) + eddy.x * 0.06, 0.0, 1.0);
         float v = uHistory.eval(float2(uLook.z - age * (COLUMNS - 2.0) + 0.5, belt + 0.5)).r;
-        float value = clamp(mix(base, 0.1 + 0.9 * v, 0.6) + 0.55 * (streak - 0.5) + 0.35 * ink, 0.0, 1.0);
+        float value = clamp(mix(base, 0.1 + 0.9 * v, 0.55) + 0.42 * (streak - 0.5) + 0.35 * ink, 0.0, 1.0);
         float3 cloud = value < 0.5 ? mix(uUmber, uAmber, value * 2.0) : mix(uAmber, uGold, value * 2.0 - 1.0);
         float fu = fract(u);
         cloud *= 0.82 + 0.18 * smoothstep(0.0, 0.12, min(fu, 1.0 - fu));
@@ -179,6 +192,21 @@ half4 main(float2 position) {
         float night = 1.0 - smoothstep(-0.12, 0.18, ndl);
         ambient = uUmber * uSun.w * night;
         lit = cloud * sunlit * 2.3;
+        // The night side glows from inside: each belt shows its band as embers deep in the cloud.
+        float ember = fbm(float2((lon + way * uClouds.x * 2.0) * 3.0, lat * 11.0) + eddy * 3.0);
+        ember = smoothstep(0.30, 1.0, ember + 0.25 * v);
+        float3 coal = uAmber * uAmber / max(max(uAmber.r, uAmber.g), max(uAmber.b, 0.001));
+        lit += mix(coal, uAmber, ember) * ember * v * night * 0.5;
+        // The aurora: a curtain round the pole that the bands ripple, bass on one side to treble on the other.
+        float round2 = abs(wrapAngle(lon * 1.0 + 0.6)) / 3.1415927;
+        float tone = uRinglets.eval(float2(clamp(round2, 0.0, 1.0) * 63.0 + 0.5, 0.5)).r;
+        float foot = 1.02 + 0.05 * sin(lon * 5.0 + uClouds.x * 9.0) + 0.05 * (fbm(float2(lon * 4.0 + uClouds.x * 5.0, 2.0)) - 0.5);
+        float up = lat - foot;
+        float reach = 0.05 + 0.20 * tone;
+        float curtain = up > 0.0 ? exp(-up / reach) : exp(up / 0.012);
+        float folds = 0.45 + 0.55 * fbm(float2(lon * 22.0 + uClouds.x * 20.0, lat * 3.0));
+        float3 veil = mix(float3(0.10, 0.95, 0.62), float3(0.55, 0.30, 1.0), clamp(up / (reach * 1.6), 0.0, 1.0));
+        lit += veil * curtain * folds * (0.15 + 1.1 * tone) * (0.12 + 0.88 * night);
         // Forward scattering in the high haze, thin on the lit limb.
         lit += uAmber * exp(h / (0.018 * R / pixelWorld)) * limbSun * (0.25 + 1.2 * forward) * 0.6;
     }
@@ -223,13 +251,20 @@ half4 main(float2 position) {
                 // The ice shifts between cream and pale lilac across the ring.
                 float tint = 0.5 + 0.5 * sin(q * 19.0 + 1.3) * sin(q * 7.0);
                 float3 hue = mix(float3(1.04, 1.0, 0.92), float3(0.97, 0.96, 1.06), tint);
-                float3 ice = uIce * hue * (0.75 + 0.75 * forward * forward) * uRing.x * shade;
+                // Warm dust inside, clean blue ice outside, and a loud ringlet glows in the planet's gold.
+                hue *= mix(float3(1.07, 0.99, 0.91), float3(0.96, 1.0, 1.05), smoothstep(0.05, 0.9, q + 0.12 * (tint - 0.5)));
+                hue = mix(hue, uGold / max(max(uGold.r, uGold.g), 0.001) * 1.1, 0.16 * smoothstep(0.55, 0.95, ringlet.g));
+                float3 ice = uIce * hue * (0.75 + 0.75 * forward * forward) * uRing.x * 1.25 * shade;
                 // The highs pick a few fixed glints on the ring's edges, where light already scatters.
                 float edge = max(1.0 - smoothstep(0.0, 0.04, q), smoothstep(0.94, 1.0, q)) + gapAt(q + 0.012) + gapAt(q - 0.012);
                 float along2 = atan(dot(H - S, uNorth), dot(H - S, uEast));
                 float glint = step(0.985, hash21(float2(floor(q * 180.0), floor(along2 * 90.0)))) * min(edge, 1.0);
                 ice += uIce * 1.5 * glint * uRing.y * shade * (0.3 + forward);
-                ice *= 1.0 + 1.6 * max(waves, 0.0);
+                ice *= 1.0 + 1.7 * max(waves, 0.0) + 0.3 * min(waves, 0.0);
+                // Spokes: faint fans of fine dust that ride round with the belts, brighter where the ring is loud.
+                float turn = along2 - uClouds.x * 2.2 - q * 0.35;
+                float fan = smoothstep(0.52, 0.86, fbm(float2(sin(turn) * 5.0 + 9.0, cos(turn) * 5.0 + 9.0)));
+                ice *= 1.0 + (0.25 + 1.1 * level) * fan * smoothstep(0.05, 0.3, q) * (1.0 - smoothstep(0.55, 0.95, q));
                 // Ringlets louder than the rest of the spectrum shine, quieter ones dim.
                 ice *= 0.4 + 1.6 * ringlet.g;
                 if (tP > 0.0) ice *= DISC_LIFT;

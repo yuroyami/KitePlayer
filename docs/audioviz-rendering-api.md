@@ -37,8 +37,11 @@ sphere and plane tests. Each pixel's line of sight meets the planet, the ring pl
   band's past, twelve seconds of it. Eddies warp the belts and fine streaks run along the flow.
   The low quality path drops both. The newest column sits on a lit meridian in view and streams
   away from it on both sides. The broad cloud pattern of neighbouring belts drifts the other way.
+- Curling waves run along the edges of the belts, taller with the bass. Embers glow on the night
+  side where a band is loud, and the bands ripple an aurora round the pole.
 - The ring has a fixed material: an even band of many fine ringlets with thin gaps between them,
   and one dark division near the outer edge. The tint moves between cream and pale lilac.
+  It is a little warm inside and a little cool outside, and faint spokes ride round it.
   Ringlets narrower than a pixel blend into their mean.
 - The ring's 64 ringlets, one per band, set part of its density. A ringlet louder than the rest
   of the spectrum shines and a quieter one dims, so a loud beat moves light around the ring

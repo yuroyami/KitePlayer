@@ -17,6 +17,7 @@ import io.github.yuroyami.kiteplayer.network.dash.readId3Boxes
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.StreamVariant
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -39,8 +40,13 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.atomicfu.update
 import kotlinx.coroutines.CancellationException
+import io.github.yuroyami.kiteplayer.network.HlsInit
 import io.github.yuroyami.kiteplayer.network.HlsMaster
+import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 
 /**
@@ -191,11 +197,30 @@ private suspend fun openHls(
     val offer = io.offer(steered?.master ?: whole, base, readsAhead) { text, refused ->
         keepOneHlsVariant(text, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.variant, item.demux.fit, ::hlsCodecDecodable, refused)
     }
-    val master = offer.master
-    val text = if (master == null) io.accept(offer.text, base) else offer.text
+    // An item that asks for a later stream run, or for a place behind the live edge, opens elsewhere, and
+    // a steered stream opens on the network its service names.
+    val asksAhead = opensAheadSupported && steered == null && item.demux.streamRun == null && item.demux.liveStart == null
+    if (asksAhead && offer.master != null) {
+        ahead.playlists(playlistsOf(offer.master, offer.text, base))
+        askAhead(offer.master, base, ahead)
+    }
+    // The first header of a playlist opens the stream, unless the item asks for a later part of it.
+    val checksHeaders = nestedOpensSupported && readsAhead && (readerCuts || item.demux.streamRun == null)
+    val sounds = if (offer.master == null || !checksHeaders) {
+        SoundsThere(offer.master, offer.text, offer.refused)
+    } else {
+        val backups = HlsFailover(offer.master.backups, base)
+        soundsThere(offer.master, offer.text, offer.refused, mayChange = item.demux.variant == null, base, { address -> lostTrack(address, ahead, backups) }) { text, refused ->
+            keepOneHlsVariant(text, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.variant, item.demux.fit, ::hlsCodecDecodable, refused)
+        }
+    }
+    val master = sounds.master
+    val text = if (master == null) io.accept(sounds.text, base) else sounds.text
     // The player gives up on a read that brings nothing for all of it, and the answer of the server says more.
-    val ledger = HlsLedger(item.uri, renditionsOf(text, base), patience = patience * 0.9)
+    val ledger = HlsLedger(item.uri, renditionsOf(offer.text, base), patience = patience * 0.9)
     continuity?.onRestart = ledger::restarted
+    for ((address, detail) in sounds.lost) ledger.failed(address, detail)
+    for ((index, detail) in sounds.passedOver) ledger.variantFailed(index, detail)
     // The kept variant's backups stand in for it when an address fails (#440).
     var steering: ContentSteering? = null
     val failover = HlsFailover(steered?.backups ?: master?.backups.orEmpty(), base) { steering?.touch() }
@@ -213,16 +238,13 @@ private suspend fun openHls(
             lifetime = lifetime,
         ).also { it.start() }
     }
-    // An item that asks for a later stream run, or for a place behind the live edge, opens elsewhere, and
-    // a steered stream opens on the network its service names.
-    if (opensAheadSupported && steered == null && item.demux.streamRun == null && item.demux.liveStart == null) {
+    if (asksAhead) {
         if (master == null) {
             ahead.playlists(mapOf(base to HlsOpensAhead.Kind.Variant))
             ahead.keep(text, base, HlsOpensAhead.Kind.Variant, base)
             ahead.read(text, base)
         } else {
             ahead.playlists(playlistsOf(master, text, base))
-            askAhead(master, base, ahead)
         }
         ledger.ahead = ahead
     }
@@ -265,7 +287,7 @@ private suspend fun openHls(
             initial = master.chosen,
             choose = {
                 master.variants.indexOf(
-                    chooseHlsVariant(master.variants.filterIndexed { at, _ -> at !in offer.refused }, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.fit, ::hlsCodecDecodable),
+                    chooseHlsVariant(master.variants.filterIndexed { at, _ -> at !in sounds.refused }, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.fit, ::hlsCodecDecodable),
                 )
             },
             openAddress = reads::open,
@@ -280,12 +302,14 @@ private suspend fun openHls(
             },
             // The next byte delivered clears the ledger's count, so the stream still ends clean.
             leftOut = ledger::failed,
+            checkHeader = if (!checksHeaders) null else { header -> checkHeader(header, ahead, failover) },
+            variantLeftOut = { index, _, detail -> ledger.variantFailed(index, detail) },
             renditions = renditions,
             streamRun = item.demux.streamRun,
             passThrough = passed,
             apart = ledger::apart,
             mayStepDownAtOpen = item.demux.variant == null,
-            refused = offer.refused,
+            refused = sounds.refused,
             keys = io.keys,
         )
     } else if (master == null && alone) {
@@ -378,6 +402,91 @@ private suspend fun openHls(
         protectedPart = { io.protectedPart },
     )
 }
+
+/**
+ * A master that plays with the sounds that are there: [lost] says why each other one is not, by the address
+ * of its playlist, and [passedOver] why a variant has none, by its index.
+ */
+private class SoundsThere(
+    val master: HlsMaster?,
+    val text: String,
+    val refused: Set<Int>,
+    val lost: Map<String, String> = emptyMap(),
+    val passedOver: Map<Int, String> = emptyMap(),
+)
+
+/**
+ * The master [text] without the sounds of its kept variant that [lost] gives a reason for, because FFmpeg
+ * opens no stream that names a sound with no header (#1834). A variant that loses every sound gives way to
+ * another one with a sound of its own, and with none, it plays silent.
+ */
+private suspend fun soundsThere(
+    master: HlsMaster,
+    text: String,
+    refused: Set<Int>,
+    mayChange: Boolean,
+    base: String,
+    lost: suspend (address: String) -> String?,
+    keep: (String, Set<Int>) -> HlsMaster?,
+): SoundsThere {
+    val known = HashMap<String, String?>()
+    val passedOver = LinkedHashMap<Int, String>()
+    var kept = master
+    var out = text
+    while (true) {
+        val sounds = soundsOf(kept.playlist).associateBy { Playlists.resolve(base, it.getValue("URI")) }
+        val asked = sounds.keys.filter { it !in known }
+        // With no dispatcher to come back on, as in FFmpeg's own reads on the web, nothing may wait.
+        if (currentCoroutineContext()[ContinuationInterceptor] == null) {
+            for (address in asked) known[address] = lost(address)
+        } else {
+            coroutineScope { asked.map { address -> address to async { lost(address) } }.forEach { (address, answer) -> known[address] = answer.await() } }
+        }
+        val gone = sounds.filterKeys { known[it] != null }
+        if (gone.isEmpty()) return SoundsThere(kept, out, refused + passedOver.keys, known.reasons(), passedOver)
+        if (gone.size == sounds.size && mayChange) {
+            val next = keep(text, refused + passedOver.keys + kept.chosen)
+            if (next != null && next.chosen != kept.chosen && next.chosen !in refused && next.chosen !in passedOver) {
+                passedOver[kept.chosen] = known.getValue(gone.keys.first()).orEmpty()
+                kept = next
+                continue
+            }
+            // No variant has a sound that is there, so the first choice plays.
+            passedOver.clear()
+            kept = master
+        }
+        out = HlsProtectedReader.without(text, soundsOf(text).filterTo(HashSet()) { known[Playlists.resolve(base, it.getValue("URI"))] != null })
+        return SoundsThere(keep(out, refused + passedOver.keys) ?: kept, out, refused + passedOver.keys, known.reasons(), passedOver)
+    }
+}
+
+private fun Map<String, String?>.reasons(): Map<String, String> = entries.mapNotNull { (address, reason) -> reason?.let { address to it } }.toMap()
+
+/** Why the media playlist at [address] or its first header cannot be read, or null. FFmpeg gets what was read here. */
+private suspend fun lostTrack(address: String, ahead: HlsOpensAhead, failover: HlsFailover): String? = try {
+    failover.open(address) { ahead.hold(it) }?.let { playlist ->
+        firstHeader(readPlaylist(playlist, address).decodeToString(), playlist.location ?: address)?.let { checkHeader(it, ahead, failover) }
+    }
+    null
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Throwable) {
+    // A protected sound is refused as such when FFmpeg asks for it.
+    if (failure.refusesProtection || failure is IllegalArgumentException) null else failure.message ?: failure.toString()
+}
+
+/** Reads [header] for FFmpeg to get, and throws when it cannot be read. */
+private suspend fun checkHeader(header: HlsInit, ahead: HlsOpensAhead, failover: HlsFailover) {
+    val held = failover.open(header.address) { ahead.hold(it, header.offset, header.length) } ?: return
+    val head = ByteArray(WEB_PAGE_HEAD)
+    val count = held.read(head, 0, head.size)
+    check(count > 0) { "${header.address.substringBefore('?').substringAfterLast('/')} is empty" }
+    check(!isWebPage(head.copyOf(count))) { "a web page came in place of ${header.address.substringBefore('?').substringAfterLast('/')}" }
+}
+
+/** The header that the first segment of the media playlist [text], read from [base], needs, or null. */
+internal fun firstHeader(text: String, base: String): HlsInit? =
+    readSwitchablePlaylist(text, base, "map", "segment", keepUpToAMap = true)?.segments?.firstOrNull()?.init
 
 /** The tracks of the master [text] that have a playlist of their own, by the address of it (#1829). */
 private fun renditionsOf(text: String, base: String): Map<String, HlsRendition> =
@@ -701,13 +810,13 @@ private class LedgeredMediaIo(
 
     private fun check(head: ByteArray) {
         // A network that asks for a login answers every request with its page (#1828).
-        if (isWebPage(head)) throw ledger.failed(address, IllegalStateException("a web page came in place of the file"))
+        if (isWebPage(head)) throw ledger.notMedia(address, "a web page came in place of the file")
         if (startsLikeHls(head)) return
         // FFmpeg reads the MP4 files of a stream as one, so a bad one covers all after it (#1832).
         // A head this short proves nothing, and can be the key of the segments after it.
         if (fromStart && !holdsText && !ledger.encrypted && head.size >= 2 * TS_PACKET) {
             if (startsLikeMedia(head)) ledger.knownMedia = true
-            else if (ledger.knownMedia) throw ledger.failed(address, IllegalStateException("the file holds no media"))
+            else if (ledger.knownMedia) throw ledger.notMedia(address, "the file holds no media")
         }
         ledger.segmentStarted()
     }
@@ -902,11 +1011,30 @@ internal class HlsLedger(
         return failure
     }
 
+    /** The variant at [index] of the stream cannot be read, for [detail], so the open takes another one (#1834). */
+    fun variantFailed(index: Int, detail: String) {
+        failuresInARow.incrementAndGet()
+        lastFailure.value = detail
+        noMedia.value = false
+        warn(PlaybackWarning.VariantUnavailable(index, PlaybackError.SourceUnavailable(label, null, detail)))
+    }
+
+    /** Whether the last failure was a file that arrived and holds no media. */
+    private val noMedia = atomic(false)
+
+    /** [failed], for a file that arrived with [detail] in place of media. */
+    fun notMedia(address: String, detail: String): Throwable {
+        val failure = failed(address, IllegalStateException(detail))
+        noMedia.value = true
+        return failure
+    }
+
     /** With [gone], asking again brings the same nothing: the server does not have the file, or has it empty. */
     fun failed(address: String, detail: String, gone: Boolean = false) {
         failuresInARow.incrementAndGet()
         if (gone) goneInARow.incrementAndGet()
         lastFailure.value = detail
+        noMedia.value = false
         val rendition = renditions[address]?.takeIf { address !in loaded.value }
         // FFmpeg leaves out a track whose playlist does not load (#1829).
         warn(if (rendition != null) PlaybackWarning.TrackUnavailable(rendition.kind, rendition.language, address, detail) else PlaybackWarning.SegmentSkipped(address, detail))
@@ -984,7 +1112,11 @@ internal class HlsLedger(
      * null when bytes arrived after them. FFmpeg says "invalid data" in both cases.
      */
     fun failureAtOpen(uri: String, cause: Throwable): PlaybackException? =
-        if (failuresInARow.value == 0) null else PlaybackException(PlaybackError.SourceUnavailable(uri, cause, lastFailure.value))
+        when {
+            failuresInARow.value == 0 -> null
+            noMedia.value -> PlaybackException(PlaybackError.NotMedia(uri, lastFailure.value))
+            else -> PlaybackException(PlaybackError.SourceUnavailable(uri, cause, lastFailure.value))
+        }
 
     /**
      * The error for a stream that ended while its last addresses failed, or null when it ended whole. A

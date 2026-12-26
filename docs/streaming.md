@@ -79,6 +79,9 @@ as [Interstitials](interstitials.md) describes (#1010).
   second, and the reads go back once over what they had read ahead. A file switches instantly.
 - A sound or subtitle track whose playlist does not load is not in the track list, and
   `PlaybackWarning.TrackUnavailable` says which one and why. The film plays on.
+- A quality whose playlist or first header does not load gives way to the next one at the open, with
+  `VariantUnavailable`. So does a quality whose every sound is missing, when another quality has a sound of its own.
+  With no sound anywhere, the film plays silent and `TrackUnavailable` says why.
 - A live playlist that the server had and then answers with 404 or 410 is asked for again, until
   `BufferPolicy.stallTimeout` is nearly over. `PlaybackWarning.PlaylistMissing` says so.
 - A live stream that ran dry waits until it holds the distance from the edge that it asks for, its `HOLD-BACK`

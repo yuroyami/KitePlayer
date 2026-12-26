@@ -188,6 +188,10 @@ internal class HlsVariantSwitch(
     /** Told when the stream's playlists number their discontinuities differently, so no run can be cut (#621). */
     private val apart: () -> Unit = {},
     /** Whether the first open may take the next lower variant when the chosen one cannot be read (#1459). */
+    /** Reads a header before the first open settles on its variant, and throws when it cannot be read (#1834). Null reads none. */
+    private val checkHeader: (suspend (HlsInit) -> Unit)? = null,
+    /** Told of each variant that the first open passes over. */
+    private val variantLeftOut: (index: Int, address: String, detail: String) -> Unit = { _, address, detail -> leftOut(address, detail) },
     private val mayStepDownAtOpen: Boolean = false,
     /** Playlists already read whole, by address, with the address each came from, which the plan reads in place of a request. */
     read: Map<String, Pair<ByteArray, String>> = emptyMap(),
@@ -469,7 +473,7 @@ internal class HlsVariantSwitch(
     private fun lastPart(slot: Int) = latest[slot]?.playlist?.segments?.lastOrNull()?.discontinuitySequence
 
     /**
-     * Moves to the next lower variant while the playlist of the chosen one cannot be read, before
+     * Moves to the next lower variant while the playlist or the first header of the chosen one cannot be read, before
      * FFmpeg reads anything (#1459). With none that can, the chosen one stays, and its failure is
      * the one the open reports. Under [planLock].
      */
@@ -485,6 +489,7 @@ internal class HlsVariantSwitch(
             val failure = try {
                 val read = prefetched[address] ?: fetched(address) { openAddress(address) }
                 if (read != null) {
+                    if (checkHeader != null) firstHeader(read.first.decodeToString(), read.second)?.let { checkHeader(it) }
                     prefetched[address] = read
                     target.value = index
                     return
@@ -495,7 +500,7 @@ internal class HlsVariantSwitch(
             } catch (failure: Throwable) {
                 failure.message ?: failure.toString()
             }
-            leftOut(address, failure)
+            variantLeftOut(index, address, failure)
         }
     }
 
@@ -1331,7 +1336,7 @@ internal class HlsVariantSwitch(
 }
 
 /** All of [reader], or a failure when it holds more than [limit] bytes. [name] is for the message. */
-private suspend fun readWhole(reader: MediaIo, limit: Long, name: String): ByteArray {
+internal suspend fun readWhole(reader: MediaIo, limit: Long, name: String): ByteArray {
     val declared = reader.size
     require(declared == null || declared <= limit) { "$name holds $declared bytes, and at most $limit are read whole" }
     // One byte more than a declared size, so the end shows without a copy.

@@ -367,7 +367,7 @@ internal class HlsProtectedReader(
         }
     }
 
-    private companion object {
+    internal companion object {
         /** The most an initialization may hold. One is a few kilobytes. */
         const val MAX_INIT_BYTES = 4L shl 20
 

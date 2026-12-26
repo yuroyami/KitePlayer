@@ -226,6 +226,25 @@ internal class HlsOpensAhead(
         return if ((starts || kind != null) && reader != null) PlaylistReading(reader, address, starts, kind) else reader
     }
 
+    /**
+     * These bytes read whole, which the next [open] of them gets too. For what must be known to be there
+     * before FFmpeg asks for it (#1834).
+     */
+    suspend fun hold(address: String, offset: Long = 0L, length: Long? = null): MediaIo? {
+        val request = Request(address, offset, length)
+        val reader = open(address, offset, length) ?: return null
+        if (reader is HeldBytes && synchronized(lock) { request in keptMaps }) return reader
+        val held = try {
+            HeldBytes(readWhole(reader, LONGEST_HELD, address), offset, reader.size, reader.location, reader.contentType)
+        } finally {
+            reader.close()
+        }
+        synchronized(lock) {
+            if (!closed) started[request] = Started(CompletableDeferred(held.again()), Job().apply { complete() })
+        }
+        return held
+    }
+
     /** Asks for [request], and for [then] once [request] was read whole. */
     private fun start(request: Request, then: Request? = null) {
         if (then != null && (request.length ?: Long.MAX_VALUE) > LONGEST_MAP) return
@@ -363,6 +382,9 @@ internal class HlsOpensAhead(
         /** More than the parts that open a stream: playlists, maps and first segments of the picture and its sounds. */
         const val MOST_AT_ONCE = 8
         val KEEP_FOR = 10.seconds
+
+        /** The most that [hold] takes: any playlist and any header. */
+        const val LONGEST_HELD = 16L * 1024 * 1024
 
         /** Several sounds and variants are kept for a seek, and it takes the ones read last. */
         const val KEPT_TRACKS = 8

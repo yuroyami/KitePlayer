@@ -798,6 +798,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An HLS or DASH stream opens when the header of its best quality or of a sound is missing. The next
+  quality or another sound plays, and a warning says what was left out (#1834).
 - An added subtitle file stays with its item: it comes back after `next()` and `previous()`, and in a
   memento, and it is on again when it was on (#1847).
 - A memento names the chosen picture track of a film with two pictures, and `restore` goes back to it

@@ -301,7 +301,8 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
                 var push = BAND * d * (2f * heard - 1f)
                 // Two broad waves ride out along the fan, on the pleats' own clock.
                 push += WAVE * d * s * s * sin(TWO_PI * (1.6f * t - 2.1f * s) + 1.7f * pose.pleatPhase + pose.twistPhase)
-                push += CREST * d * pose.crestScale * crestLift[j]
+                // Still at the hems, whose bright edges would sweep over the picture with each kick.
+                push += CREST * d * pose.crestScale * crestLift[j] * (1f - t * t * t * t)
                 push += PLEAT * d * relief * pose.pleatDepth * sin(TWO_PI * (7f * t + 1.4f * s) + pose.pleatPhase)
                 val bend = fold * (1f - 0.35f * t * t) +
                     NOISE * d * AshimaNoise.simplex3(s * 2.2f + seed, t * 0.7f, pose.drift)
@@ -401,7 +402,8 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
 
         // Sizes as shares of D. *Judgement*, from the plan's starting values.
         const val BAND = 0.035f
-        const val CREST = 0.085f
+        // A crest twice as high gave four flashes a second on a drum loop, one over the limit (#1919).
+        const val CREST = 0.0425f
         const val PLEAT = 0.012f
         const val FOLD = 0.12f
 

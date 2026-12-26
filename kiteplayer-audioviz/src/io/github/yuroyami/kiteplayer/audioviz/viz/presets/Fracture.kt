@@ -44,7 +44,6 @@ import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -1064,7 +1063,8 @@ internal class Fracture : Visualization, HasArtistLook {
 
         /** A snare flips this many neighbouring strips, each turned this far at the start of the flip, in radians. */
         const val FLIP_WIDTH = 4
-        const val FLIP_TURN = 0.35f
+        // At 0.35 the lit panes gave four flashes a second on a drum loop, one over the limit (#1919).
+        const val FLIP_TURN = 0.12f
 
         /** How much of the palette's span the columns cover. */
         const val SHARD_SPAN = 0.6f

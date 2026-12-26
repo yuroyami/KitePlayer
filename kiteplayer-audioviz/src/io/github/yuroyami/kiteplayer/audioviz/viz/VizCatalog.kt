@@ -11,8 +11,8 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.presets.OceanMist
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Silk
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.ThinIce
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.TwinBloom
-import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Alchemy1
-import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Alchemy2
+import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Alchemy
+import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Entropy
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.NeonLoFi
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Odyssey
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Pipe
@@ -34,8 +34,8 @@ public object VizCatalog {
         OceanMist(),
         TwinBloom(),
         Contour(),
-        Alchemy1(),
-        Alchemy2(),
+        Alchemy(),
+        Entropy(),
         Pipe(),
         ThinIce(),
         Glitch(),
@@ -53,8 +53,10 @@ public object VizCatalog {
     private val FORMER_NAMES: Map<String, String> = mapOf(
         "terrain march" to "Night Drive",
         "neon lo-fi" to "Night Drive",
-        "nebula field" to "Alchemy 1",
-        "alchemy" to "Alchemy 1",
+        "nebula field" to "Alchemy",
+        "alchemy" to "Alchemy",
+        "alchemy 1" to "Alchemy",
+        "alchemy 2" to "Entropy",
         "kaleidoscope" to "Iris",
         "wavy spiral" to "Iris",
         "marble" to "Contour",

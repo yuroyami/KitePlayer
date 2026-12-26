@@ -37,8 +37,10 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.redHeld
 import io.github.yuroyami.kiteplayer.audioviz.viz.sampleAt
 import io.github.yuroyami.kiteplayer.audioviz.viz.thereAndBack
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -57,13 +59,13 @@ import kotlin.math.sqrt
  * Kaleido, Tunnel, Burst, Blocks, Shimmer, Julia, Drift. The Gas form (Dots plus Drift) also draws
  * thin gas filaments over the ink.
  *
- * Alchemy 2 ([Alchemy2]) is a separate drawing: an ink eddy round a tilted opening.
+ * Entropy ([Entropy]) is a separate drawing: an ink eddy round a tilted opening.
  *
  * Positions are the field's centred units, with y pointing down the screen.
  */
-internal class Alchemy1 : ShaderPreset(
-    source = Alchemy1Shader.SOURCE,
-    name = "Alchemy 1",
+internal class Alchemy : ShaderPreset(
+    source = AlchemyShader.SOURCE,
+    name = "Alchemy",
     bucket = VizEnergy.High,
     seed = 7.932f,
     // No camera moves: all motion is flow.
@@ -94,7 +96,7 @@ internal class Alchemy1 : ShaderPreset(
     // Sharp ink and black space are the look; the shader puts its own glow on the core.
     override val post: PostSpec get() = PostSpec.Off
 
-    private val memory = MemoryField(rows = 108).also { it.halfLife = 1.4f }
+    private val memory = MemoryField(rows = 108).also { it.halfLife = HALF_LIFE; it.sharp = true }
     override val field: MemoryField get() = memory
 
     // The recipe the song changes.
@@ -124,6 +126,34 @@ internal class Alchemy1 : ShaderPreset(
     private val lineXs = FloatArray(POINTS)
     private val lineYs = FloatArray(POINTS)
     private val path = Path()
+
+    // What moves the drawers themselves: the turn of the form, its breath with the bass, and the ink of the beat.
+    private var turn = 0f
+    private var breath = 0f
+    private var hit = 0f
+    private var sinceHit = 1f
+    private var usual = 0f
+
+    // Eddies that comb the ink into curls while it flows. Their places wander in heard time.
+    private var wander = 0.0
+    private val eddyX = FloatArray(EDDIES)
+    private val eddyY = FloatArray(EDDIES)
+    private val eddySpeed = FloatArray(EDDIES)
+    private val eddies = Flows.Vortices({ EDDIES }, eddyX, eddyY, eddySpeed, core = 0.2f)
+    private val spare = FloatArray(2)
+    private var base: Flow = currentFlow
+    private var outward = 0f
+    private var way = OUTWARD
+    private var lift = 0f
+    private var rise = 0f
+
+    /** The form's own flow, with the outward stream that carries each beat's layer away, the kick and the eddies. */
+    private val stream = Flow { x, y, aspect, out ->
+        base.at(x, y, aspect, out)
+        eddies.at(x, y, aspect, spare)
+        out[0] += spare[0] + x * outward
+        out[1] += spare[1] + y * outward - rise
+    }
     private val sparks = sprites(200, 1_701L)
 
     // The transmutation, in heard seconds since the drop, below zero while none runs.
@@ -198,8 +228,8 @@ internal class Alchemy1 : ShaderPreset(
         radarAngle += heard * state.paced(0.9f) * spinSign
 
         // The field: carry what is there, then write this frame's signal into it.
-        val flow = if (push > 0f) Flows.Mixed(blendedFlow(), Flows.Tunnel(3f * push), 0.5f) else blendedFlow()
-        memory.advance(flow, heard)
+        steer(state, heard)
+        memory.advance(stream, heard)
         lines = 0
         if (frame.audible > 0f) {
             draw(drawer, state)
@@ -228,7 +258,48 @@ internal class Alchemy1 : ShaderPreset(
             }
         }
         sparks.advance(dt, drag = 1f)
+        memory.settle(heard)
         shownLight = calmLight.next(lightFor(frame.level), dt)
+    }
+
+    /** Moves the form, the eddies and the outward stream on by [heard] seconds. */
+    private fun steer(state: VizRenderState, heard: Float) {
+        val frame = state.frame
+        val pace = (0.25f + 0.75f * frame.motionRate) * (0.4f + 0.6f * state.motionScale)
+        turn += heard * TURN * pace
+        breath += (frame.bass - breath) * (1f - exp(-heard / 0.12f))
+        // The ink of the beat: how far the level stands over its own recent mean, and every hit.
+        usual += (frame.level - usual) * (1f - exp(-heard / 0.6f))
+        hit *= exp(-heard / 0.11f)
+        sinceHit += heard
+        // A layer for each beat, and never so many that they run together.
+        val struck = max(gestures.kick, 0.8f * gestures.snare)
+        if (struck > 0.2f && sinceHit >= LAYERS_APART) {
+            sinceHit = 0f
+            hit = max(hit, struck).coerceAtMost(1f)
+        }
+        wander += (heard * pace * (0.35f + 0.5f * frame.mid)).toDouble()
+        for (i in 0 until EDDIES) {
+            val a = wander * (0.6 + 0.17 * i) + i * 2.4
+            val r = 0.42 + 0.22 * sin(wander * 0.7 + i * 1.7)
+            eddyX[i] = (cos(a) * r * 1.35).toFloat()
+            eddyY[i] = (sin(a) * r).toFloat()
+            eddySpeed[i] = (if (i % 2 == 0) 1f else -1f) * EDDY * pace * (0.35f + 0.9f * frame.mid + 0.5f * hit)
+        }
+        // Edge sends its layers in from the rim, the plane of dots sends them up, and the others send them out.
+        val ease = 1f - exp(-heard / 0.5f)
+        val wanted = when {
+            drawerName == "Edge" -> -0.6f * OUTWARD
+            drawerName == "Dots" -> 0f
+            flowName == "Burst" -> -0.1f
+            else -> OUTWARD
+        }
+        way += (wanted - way) * ease
+        lift += ((if (drawerName == "Dots") LIFT else 0f) - lift) * ease
+        val strength = pace * (0.5f + breath)
+        outward = way * strength + 1.6f * push * (if (way < 0f) -0.5f else 1f)
+        rise = lift * strength * (1f + push)
+        base = blendedFlow()
     }
 
     /** A 0..1 position folded in half, so a shape drawn round a circle reads the bands with no seam. */
@@ -240,31 +311,36 @@ internal class Alchemy1 : ShaderPreset(
     private fun flowFor(kind: Int, state: VizRenderState): Flow {
         val pace = 0.3f + 0.7f * state.frame.motionRate
         return when (FLOWS[kind]) {
-            "Swirl" -> Flows.Swirl(spin * spinSign * pace)
+            "Swirl" -> Flows.Swirl(1.5f * spin * spinSign * pace)
             "Kaleido" -> Flows.Mixed(Flows.Kaleido(foldCount.value.toInt().coerceIn(3, 12), pull * pace), Flows.Swirl(0.2f * spinSign * pace), 0.3f)
             "Tunnel" -> Flows.Mixed(Flows.Tunnel(0.35f * pace), Flows.Swirl(0.25f * spinSign * pace), 0.4f)
             "Burst" -> Flows.Mixed(Flows.Burst(0.4f * pace), Flows.Swirl(0.3f * spinSign * pace), 0.4f)
             "Blocks" -> Flows.Blocks(3f + 3f * amount, 0.25f * pace)
-            "Shimmer" -> Flows.Mixed(Flows.Shimmer(0.3f * amount * pace, 6f), Flows.Drift(0f, 0.15f * pace), 0.5f)
+            "Shimmer" -> Flows.Mixed(Flows.Shimmer(0.5f * amount * pace, 6f), Flows.Drift(0f, 0.15f * pace), 0.5f)
             "Julia" -> Flows.Julia(JULIA_X[births.mod(JULIA_X.size)], JULIA_Y[births.mod(JULIA_Y.size)], 0.6f * amount * pace)
-            else -> Flows.Drift(0.12f * spinSign * pace, 0.08f * pace)
+            else -> Flows.Drift(0.2f * spinSign * pace, 0.1f * pace)
         }
     }
 
     /** Writes drawer [which] into the field from this frame's waveform and bands. */
     private fun draw(which: Int, state: VizRenderState) {
         val frame = state.frame
-        val gain = frame.waveformGain
-        val light = 0.55f + 0.45f * frame.level
+        // Reduced motion keeps the form and calms its trembling.
+        val gain = frame.waveformGain * (0.3f + 0.7f * state.motionScale)
+        // A beat writes full ink and the time between beats writes little, so the flow carries a layer for
+        // each. A drop keeps the ink thick while it is gold.
+        val fresh = max(max(hit, 0.7f * rayGold), ((frame.level - usual) * 2f).coerceIn(0f, 0.5f)) * (0.35f + 0.65f * state.motionScale)
+        val light = (0.12f + 0.22f * frame.level) * (1f - fresh) + (0.75f + 0.25f * frame.level) * fresh
         when (DRAWERS[which]) {
             "Ring" -> {
+                val fit = fitting()
                 for (i in 0 until POINTS) {
                     val a = i / (POINTS - 1f) * TAU
                     val t = i / (POINTS - 1f)
                     // The waveform and the spectrum, folded so the ring has no seam where the ends meet.
-                    val r = 0.55f + 0.12f * frame.scope.sampleAt(t) * gain + 0.15f * frame.bands.sampleAt(folded(t)) +
-                        0.08f * frame.bass
-                    lineXs[i] = cos(a) * r; lineYs[i] = sin(a) * r
+                    val r = 0.55f + 0.12f * frame.scope.sampleAt(t) * gain + NOTES * frame.bands.sampleAt(folded(t)) +
+                        0.14f * (breath - 0.5f)
+                    lineXs[i] = cos(a + turn) * r * fit; lineYs[i] = sin(a + turn) * r * fit
                 }
                 write(1.6f, light)
             }
@@ -283,30 +359,36 @@ internal class Alchemy1 : ShaderPreset(
                     val x = (b / (bands.size - 1f) - 0.5f) * 1.8f * kit.aspect
                     // y points down, so a louder band sits higher on the screen.
                     val y = 0.7f - 1.4f * bands[b]
-                    memory.disc(x, y, 0.025f + 0.05f * bands[b], light * (0.4f + 0.6f * bands[b]))
+                    memory.disc(x, y, 0.03f + 0.07f * bands[b], light * (0.4f + 0.6f * bands[b]))
                 }
             }
             "Polygon" -> {
                 val sides = foldCount.value.toInt().coerceIn(3, 9)
                 for (i in 0 until POINTS) {
                     val t = i / (POINTS - 1f)
-                    val corner = floor(t * sides) / sides * TAU
+                    val corner = floor(t * sides) / sides * TAU + turn
                     val next = corner + TAU / sides
                     val along = (t * sides) - floor(t * sides)
-                    val r = 0.55f + 0.1f * frame.scope.sampleAt(t) * gain + 0.1f * frame.bands.sampleAt(folded(t))
-                    lineXs[i] = (cos(corner) * (1f - along) + cos(next) * along) * r
-                    lineYs[i] = (sin(corner) * (1f - along) + sin(next) * along) * r
+                    val r = 0.45f + 0.2f * breath + 0.1f * frame.scope.sampleAt(t) * gain + NOTES * frame.bands.sampleAt(folded(t))
+                    lineXs[i] = (cos(corner) * (1f - along) + cos(next) * along) * r * fitting()
+                    lineYs[i] = (sin(corner) * (1f - along) + sin(next) * along) * r * fitting()
                 }
                 write(1.6f, light)
             }
             "Twin" -> {
                 for (side in 0..1) {
                     val trace = if (side == 0) frame.scopeLeft else frame.scopeRight
-                    val cx = if (side == 0) -0.45f else 0.45f
+                    // The pair goes round its middle and draws together and apart with the bass.
+                    val apart = (if (side == 0) -1f else 1f) * (0.3f + 0.25f * breath)
+                    val fit = fitting()
+                    val cx = apart * cos(turn) * min(1.3f, 0.9f * kit.aspect)
+                    val cy = apart * sin(turn) * (1.6f - 0.6f * fit)
+                    val size = (0.24f + 0.16f * breath) * fit
                     for (i in 0 until POINTS) {
                         val a = i / (POINTS - 1f) * TAU
-                        val r = 0.38f + 0.1f * trace.sampleAt(i / (POINTS - 1f)) * gain
-                        lineXs[i] = cx + cos(a) * r; lineYs[i] = sin(a) * r
+                        val r = size + 0.1f * trace.sampleAt(i / (POINTS - 1f)) * gain * fit +
+                            0.6f * NOTES * frame.bands.sampleAt(folded(i / (POINTS - 1f))) * fit
+                        lineXs[i] = cx + cos(a) * r; lineYs[i] = cy + sin(a) * r
                     }
                     write(1.4f, light)
                 }
@@ -318,7 +400,7 @@ internal class Alchemy1 : ShaderPreset(
                 for (i in 0 until half) {
                     val t = i / (half - 1f)
                     val level = bands.sampleAt(t)
-                    lineXs[i] = (t - 0.5f) * 2f * kit.aspect; lineYs[i] = 0.95f - 0.35f * level
+                    lineXs[i] = (t - 0.5f) * 2f * kit.aspect; lineYs[i] = 0.95f - 0.5f * level
                 }
                 memory.line(lineXs, lineYs, half, 1.6f, light)
                 for (i in 0 until half) lineYs[i] = -lineYs[i]
@@ -338,6 +420,9 @@ internal class Alchemy1 : ShaderPreset(
             }
         }
     }
+
+    /** The size of a closed form on this screen: all of it on a wide one, less on a tall one, so it stays in view. */
+    private fun fitting(): Float = (kit.aspect / 0.85f).coerceIn(0.4f, 1f)
 
     /** Writes the line just built into the field, and keeps it for the stroke on top. */
     private fun write(width: Float, light: Float) {
@@ -413,7 +498,7 @@ internal class Alchemy1 : ShaderPreset(
         val light = shownLight * state.lightScale
         if (light <= 0f) return
         // The live drawer, crisp, over the field: the same points the field was just written with.
-        if (state.frame.audible > 0f) drawDrawer(state, light)
+        if (state.frame.audible > 0f) drawDrawer(state, light * (0.35f + 0.65f * state.motionScale) * (LINE_REST + (1f - LINE_REST) * hit))
         with(sparks) { drawSprites(state.palette, genes.walk, alpha = light) }
         if (arcSeconds > 0f) drawArc(light)
     }
@@ -430,7 +515,7 @@ internal class Alchemy1 : ShaderPreset(
         }
         // The cool end of the ramp the shader inks with, lifted towards white.
         val at = 0.3f + genes.walk
-        val colour = redHeld(lerp(state.palette.ramp(thereAndBack(at)), Color.White, 0.4f), Alchemy1Shader.RED_SHARE).copy(alpha = light)
+        val colour = redHeld(lerp(state.palette.ramp(thereAndBack(at)), Color.White, 0.4f), AlchemyShader.RED_SHARE).copy(alpha = light)
         drawPath(path, colour, style = Stroke(max(1.5f, size.height / 720f), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 
@@ -498,6 +583,17 @@ internal class Alchemy1 : ShaderPreset(
         pull = 0.8f
         amount = 0.5f
         push = 0f
+        turn = 0f
+        breath = 0f
+        hit = 0f
+        sinceHit = 1f
+        usual = 0f
+        wander = 0.0
+        outward = 0f
+        way = OUTWARD
+        lift = 0f
+        rise = 0f
+        base = currentFlow
         radarAngle = 0f
         morphs = 0
         births = 0
@@ -516,6 +612,29 @@ internal class Alchemy1 : ShaderPreset(
     internal companion object {
         val DRAWERS = listOf("Ring", "Radar", "Dots", "Polygon", "Twin", "Edge", "Fan")
         val FLOWS = listOf("Swirl", "Kaleido", "Tunnel", "Burst", "Blocks", "Shimmer", "Julia", "Drift")
+
+        /** Seconds for the ink to fade to half. */
+        const val HALF_LIFE = 1.25f
+
+        /** How far a loud note pushes its own part of a closed form outwards. */
+        const val NOTES = 0.45f
+
+        /** How much of its light the live line keeps between beats. A held tone makes it tremble, which would flicker. */
+        const val LINE_REST = 0.24f
+
+        /** The least time between the layers of two beats, in seconds. */
+        const val LAYERS_APART = 0.5f
+
+        /** How fast a form turns, in radians a second, and the outward stream, a share of the distance a second. */
+        const val TURN = 0.45f
+        const val OUTWARD = 0.55f
+
+        /** How fast the ink of the plane of dots rises, in units a second. */
+        const val LIFT = 1.1f
+
+        /** The eddies, and the turning speed at the edge of one. */
+        const val EDDIES = 5
+        const val EDDY = 0.5f
 
         /** Points in a drawer's polyline. */
         const val POINTS = 128

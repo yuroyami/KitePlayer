@@ -552,6 +552,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The land and the coast of Contour move with the music, where the map stood still. Islands grow, join
   and part, faster in a loud passage. Each stretch of coast lights for its own bands, and that light
   climbs inland (#1904).
+- `Alchemy` draws a layer of bright ink on each beat. A stream carries the layer away, and it cools
+  through the palette. The forms turn, grow with the bass and fit a tall screen (#1905).
+- `Entropy` replaces `Alchemy 2`: a figure of blue lace that the music takes apart and a drop puts
+  back in order. `Alchemy 1` is now `Alchemy`, and the old names still open both (#1906).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

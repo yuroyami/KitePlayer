@@ -26,8 +26,8 @@
 #
 # The lines above the floors are kept by hand and kept by the baseline mode.
 
-anchorless Alchemy 1: one memory field fills the screen, painted by a drawer that stays where it is; the sparks and arcs that cross it last a moment each.
-anchorless Alchemy 2: one ink eddy fills the screen round an opening that stays where it is; its layers are one memory field carried outward, and the gold filament lasts a moment.
+anchorless Alchemy: one memory field fills the screen, painted by a drawer that stays where it is; the sparks and arcs that cross it last a moment each.
+anchorless Entropy: one figure fills the screen from the middle; its lace, ring and rays share one centre, and the grains stream away from it.
 anchorless Lines: one fixed stack of ivory ridges fills the frame, and each hit moves back through the stack as a ridge; no ridge is an actor of its own.
 anchorless Silk: one dyed scarf fills the frame, and each hit travels across it as a crest of the cloth; nothing on it is an actor of its own.
 anchorless Honeycomb: one fixed plate of graphite cells fills the frame, and the light moves along its channel of cells in place; no cell travels.
@@ -38,22 +38,22 @@ floor corpus beat-f1 0.44 groove
 floor corpus beat-f1 0.34 slakh
 
 # --- floors ---
-floor density alive 0.99 Alchemy 1
-floor density edge 0.52 Alchemy 1
-floor density ink 0.82 Alchemy 1
-floor density pad-alive 0.09 Alchemy 1
-floor density pad-edge 0.05 Alchemy 1
-floor density pad-ink 0.09 Alchemy 1
-floor density pad-spread 0.33 Alchemy 1
-floor density spread 0.49 Alchemy 1
-floor density alive 0.85 Alchemy 2
-floor density edge 0.8 Alchemy 2
-floor density ink 0.81 Alchemy 2
-floor density pad-alive 0.81 Alchemy 2
-floor density pad-edge 0.8 Alchemy 2
-floor density pad-ink 0.79 Alchemy 2
-floor density pad-spread 0.62 Alchemy 2
-floor density spread 0.62 Alchemy 2
+floor density alive 0.99 Alchemy
+floor density edge 0.52 Alchemy
+floor density ink 0.82 Alchemy
+floor density pad-alive 0.09 Alchemy
+floor density pad-edge 0.05 Alchemy
+floor density pad-ink 0.09 Alchemy
+floor density pad-spread 0.33 Alchemy
+floor density spread 0.49 Alchemy
+floor density alive 0.85 Entropy
+floor density edge 0.8 Entropy
+floor density ink 0.81 Entropy
+floor density pad-alive 0.81 Entropy
+floor density pad-edge 0.8 Entropy
+floor density pad-ink 0.79 Entropy
+floor density pad-spread 0.62 Entropy
+floor density spread 0.62 Entropy
 floor density alive 0.44 Bars
 floor density edge 0.81 Bars
 floor density ink 0.42 Bars
@@ -166,10 +166,10 @@ floor density pad-edge 0.57 Twin Bloom
 floor density pad-ink 0.18 Twin Bloom
 floor density pad-spread 0.38 Twin Bloom
 floor density spread 0.36 Twin Bloom
-floor change difference 0.14 Alchemy 1
-floor change overlap 0.84 Alchemy 1
-floor change difference 0.07 Alchemy 2
-floor change overlap 0.42 Alchemy 2
+floor change difference 0.14 Alchemy
+floor change overlap 0.84 Alchemy
+floor change difference 0.07 Entropy
+floor change overlap 0.42 Entropy
 floor change difference 0.01 Bars
 floor change overlap 0.91 Bars
 floor change difference 0.09 Contour
@@ -198,16 +198,16 @@ floor change difference 0.05 Thin Ice
 floor change overlap 0.31 Thin Ice
 floor change difference 0.05 Twin Bloom
 floor change overlap 0.45 Twin Bloom
-floor motion busy 0.42 Alchemy 1
-floor motion flow 0.4 Alchemy 1
-floor motion flow-p90 1.05 Alchemy 1
-floor motion pad-busy 0.01 Alchemy 1
-floor motion pad-flow 0.0 Alchemy 1
-floor motion busy 0.33 Alchemy 2
-floor motion flow 0.2 Alchemy 2
-floor motion flow-p90 0.66 Alchemy 2
-floor motion pad-busy 0.09 Alchemy 2
-floor motion pad-flow 0.05 Alchemy 2
+floor motion busy 0.42 Alchemy
+floor motion flow 0.4 Alchemy
+floor motion flow-p90 1.05 Alchemy
+floor motion pad-busy 0.01 Alchemy
+floor motion pad-flow 0.0 Alchemy
+floor motion busy 0.33 Entropy
+floor motion flow 0.2 Entropy
+floor motion flow-p90 0.66 Entropy
+floor motion pad-busy 0.09 Entropy
+floor motion pad-flow 0.05 Entropy
 floor motion busy 0.08 Bars
 floor motion crossing 0.0 Bars
 floor motion flow 0.51 Bars
@@ -318,12 +318,12 @@ floor motion pad-crossing 0.0 Twin Bloom
 floor motion pad-flow 0.0 Twin Bloom
 floor motion pad-travel 0.01 Twin Bloom
 floor motion travel 0.02 Twin Bloom
-floor recipe anchors 0.0 Alchemy 1
-floor recipe genes 3.0 Alchemy 1
-floor recipe ground 1.0 Alchemy 1
-floor recipe anchors 0.0 Alchemy 2
-floor recipe genes 3.0 Alchemy 2
-floor recipe ground 1.0 Alchemy 2
+floor recipe anchors 0.0 Alchemy
+floor recipe genes 3.0 Alchemy
+floor recipe ground 1.0 Alchemy
+floor recipe anchors 0.0 Entropy
+floor recipe genes 3.0 Entropy
+floor recipe ground 1.0 Entropy
 floor recipe anchors 2.0 Bars
 floor recipe genes 2.0 Bars
 floor recipe ground 1.0 Bars

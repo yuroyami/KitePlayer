@@ -383,7 +383,7 @@ private const val DIRECTOR_LONGEST_HOLD_SECONDS = 30f
  * The drawings the sample may open on, one of them at random, before the director takes over.
  * A target without runtime shaders has no Alchemy, so the list is tried in shuffled order.
  */
-private val FIRST_DRAWINGS = listOf("Alchemy 1", "Bars")
+private val FIRST_DRAWINGS = listOf("Alchemy", "Bars")
 
 /** Single angle quotation marks, which every platform font here carries. */
 private const val PREVIOUS = "\u2039"

@@ -33,7 +33,7 @@ import kotlin.test.Test
  *
  * ```
  * ffmpeg -ss 20 -t 75 -i song.mp3 -ac 1 -ar 48000 -f f32le song.f32
- * VIZ_PCM=song.f32 VIZ_NAMES="Bars,Alchemy 1" VIZ_AT="10,25,40" ./kotlin test -m kiteplayer-audioviz -p jvm --include-classes='*StillsTool'
+ * VIZ_PCM=song.f32 VIZ_NAMES="Bars,Alchemy" VIZ_AT="10,25,40" ./kotlin test -m kiteplayer-audioviz -p jvm --include-classes='*StillsTool'
  * ```
  *
  * `VIZ_NAMES` is a comma list of catalogue names or `all`. `VIZ_AT` lists seconds into the file.

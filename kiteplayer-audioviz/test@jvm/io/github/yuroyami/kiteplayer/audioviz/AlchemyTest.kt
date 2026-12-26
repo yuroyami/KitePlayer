@@ -4,21 +4,21 @@ import androidx.compose.ui.graphics.toArgb
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDriver
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
 import io.github.yuroyami.kiteplayer.audioviz.viz.paletteFor
-import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Alchemy1
+import io.github.yuroyami.kiteplayer.audioviz.viz.shader.Alchemy
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Alchemy 1 keeps the signal in its field, changes drawer and flow with the music, and turns gold on a drop. */
-class Alchemy1Test {
+/** Alchemy keeps the signal in its field, changes drawer and flow with the music, and turns gold on a drop. */
+class AlchemyTest {
 
     init { useSkiaGraphics() }
 
     @Test
     fun itPublishesItsFormAndChangesItOnTheDrumLoop() {
-        val alchemy = Alchemy1()
+        val alchemy = Alchemy()
         val seen = LinkedHashSet<String>()
         RenderHarness.forEachFrame(alchemy, 96, 54, 7_200, VizPalette.Prism, RenderHarness.Song.Lively) { _, _ ->
             seen += alchemy.forms.form
@@ -31,8 +31,8 @@ class Alchemy1Test {
 
     @Test
     fun theFieldHoldsTheWaveformAMomentLater() {
-        val playing = Alchemy1()
-        val silent = Alchemy1()
+        val playing = Alchemy()
+        val silent = Alchemy()
         var inkAfterSilence = 1f
         var inkWhilePlaying = 0f
         RenderHarness.forEachFrame(playing, 96, 54, 600, VizPalette.Prism, RenderHarness.Song.Lively) { _, step ->
@@ -48,8 +48,8 @@ class Alchemy1Test {
 
     @Test
     fun aKickPushesTheFieldOutward() {
-        val plain = Alchemy1()
-        val kicked = Alchemy1()
+        val plain = Alchemy()
+        val kicked = Alchemy()
         var plainInk = 0f
         var kickedInk = 0f
         // The ring itself is drawn anew every frame in both runs, so the push shows in the ink it carries
@@ -66,7 +66,7 @@ class Alchemy1Test {
 
     @Test
     fun aDropTurnsTheInkGoldAndCoolsItBack() {
-        val alchemy = Alchemy1()
+        val alchemy = Alchemy()
         var goldBefore = 0
         var goldAfterABeat = 0
         var spreadAtTheEnd = 1f
@@ -87,7 +87,7 @@ class Alchemy1Test {
 
     @Test
     fun aSnareStrikesAtMostTwoArcsASecond() {
-        val alchemy = Alchemy1()
+        val alchemy = Alchemy()
         val struck = ArrayList<Int>()
         var last = 0
         RenderHarness.forEachFrame(alchemy, 160, 90, 600, VizPalette.Prism, RenderHarness.Song.Lively) { _, step ->
@@ -102,17 +102,17 @@ class Alchemy1Test {
     }
 
     /**
-     * Under Artist, Alchemy 1 keeps the colours it showed under Prism before it had a look. Through the
+     * Under Artist, Alchemy keeps the colours it showed under Prism before it had a look. Through the
      * real surface Prism leaned 20 degrees towards a sure key, and the look holds that turn.
      */
     @Test
     fun itsArtistLookShowsThePrismColours() {
-        val look = paletteFor(VizPalette.Artist, Alchemy1())
-        assertTrue(look !== VizPalette.Prism, "Alchemy 1 has a look of its own")
+        val look = paletteFor(VizPalette.Artist, Alchemy())
+        assertTrue(look !== VizPalette.Prism, "Alchemy has a look of its own")
         // The look's stops pass through sRGB once, so a stop outside the screen's range moves a little.
         var rampGap = 0
         for (at in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
-            val want = VizPalette.Prism.turned(Alchemy1.LEAN_DEGREES).ramp(at).toArgb()
+            val want = VizPalette.Prism.turned(Alchemy.LEAN_DEGREES).ramp(at).toArgb()
             val got = look.ramp(at).toArgb()
             for (shift in intArrayOf(16, 8, 0)) rampGap = maxOf(rampGap, abs((want shr shift and 0xFF) - (got shr shift and 0xFF)))
         }
@@ -120,10 +120,10 @@ class Alchemy1Test {
         assertTrue(rampGap <= 16, "the look's ramp follows the leaned Prism ramp, $rampGap levels apart")
         val prism = IntArray(96 * 54)
         val artist = IntArray(96 * 54)
-        val prismDrawing = Alchemy1()
-        val artistDrawing = Alchemy1()
+        val prismDrawing = Alchemy()
+        val artistDrawing = Alchemy()
         // The render harness does not lean a palette, so the reference is Prism with the lean applied.
-        val leaned = VizPalette.Prism.turned(Alchemy1.LEAN_DEGREES)
+        val leaned = VizPalette.Prism.turned(Alchemy.LEAN_DEGREES)
         RenderHarness.forEachFrame(prismDrawing, 96, 54, 240, leaned, RenderHarness.Song.Lively) { bitmap, step ->
             if (step == 239) bitmap.readPixels(prism)
         }
@@ -145,7 +145,7 @@ class Alchemy1Test {
     fun noColourOfAnyPaletteHoldsSaturatedRed() {
         for (palette in VizPalette.entries + VizPalette.Artist) {
             var worst = 0f
-            RenderHarness.forEachFrameOf(Alchemy1(), 96, 54, InjectedFrames.STRUCTURE_STEP + 60, palette,
+            RenderHarness.forEachFrameOf(Alchemy(), 96, 54, InjectedFrames.STRUCTURE_STEP + 60, palette,
                 source = { step -> InjectedFrames.frame(VizDriver.Drop, step) }) { bitmap, step ->
                 if (step % 20 != 0) return@forEachFrameOf
                 for (pixel in IntArray(96 * 54).also { bitmap.readPixels(it) }) {
@@ -168,20 +168,21 @@ class Alchemy1Test {
         return if (sum > 0f) r / sum else 0f
     }
 
-    /** Pixels whose red leads their blue by a clear margin: gold, amber, orange. */
+    /** Pixels whose red leads their green, and their blue by a clear margin: gold, amber, orange. */
     private fun goldPixels(pixels: IntArray): Int = pixels.count {
         val r = it shr 16 and 0xFF
+        val g = it shr 8 and 0xFF
         val b = it and 0xFF
-        r > 120 && r > b + 60
+        r > 120 && r > g && r > b + 60
     }
 
     /** Every line of a form is stroked sharp on top of its ink, not the last one alone (#1245). Form 4 is Twin. */
     @Test
     fun bothHalvesOfTheTwinAreStroked() {
         for (second in listOf(false, true)) {
-            val alchemy = Alchemy1()
-            val drawer = Alchemy1::class.java.getDeclaredField("drawer").also { it.isAccessible = true }
-            val gene = Alchemy1::class.java.getDeclaredField("twoDrawers").also { it.isAccessible = true }.get(alchemy)
+            val alchemy = Alchemy()
+            val drawer = Alchemy::class.java.getDeclaredField("drawer").also { it.isAccessible = true }
+            val gene = Alchemy::class.java.getDeclaredField("twoDrawers").also { it.isAccessible = true }.get(alchemy)
             val value = gene.javaClass.getDeclaredField("value").also { it.isAccessible = true }
             var left = 0
             var right = 0
@@ -190,11 +191,11 @@ class Alchemy1Test {
                 if (step == 39) {
                     val pixels = IntArray(320 * 180)
                     bitmap.readPixels(pixels)
-                    // Each ring's own outer side, which nothing else crosses.
+                    // Each ring's own outer side, which nothing else crosses. No beat plays, so the line rests.
                     for (y in 40 until 140) for (x in 0 until 320) {
                         val pixel = pixels[y * 320 + x]
                         val light = (pixel shr 16 and 0xFF) + (pixel shr 8 and 0xFF) + (pixel and 0xFF)
-                        if (light > 380) if (x < 160) left++ else right++
+                        if (light > 210) if (x < 160) left++ else right++
                     }
                 }
             }

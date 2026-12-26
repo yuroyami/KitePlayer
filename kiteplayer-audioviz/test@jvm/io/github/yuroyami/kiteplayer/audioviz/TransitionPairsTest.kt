@@ -112,19 +112,19 @@ class TransitionPairsTest {
 
     /**
      * A drawing that paints the whole screen arrives mixed as the picture it shows alone. When its
-     * front faded apart from its echo, Alchemy 1's front lay over its own half-faded ink and lit it,
-     * and these two changes into Alchemy 1 flashed four times a second near their end (#1048).
+     * front faded apart from its echo, Alchemy's front lay over its own half-faded ink and lit it,
+     * and these two changes into Alchemy flashed four times a second near their end (#1048).
      */
     @Test
-    fun changesIntoAlchemy1StayInsideThePolicy() {
+    fun changesIntoAlchemyStayInsideThePolicy() {
         val names = VizCatalog.create().map { it.name }
-        val alchemy = names.indexOf("Alchemy 1")
+        val alchemy = names.indexOf("Alchemy")
         for ((from, way) in listOf("Fracture" to VizTransition.ZoomThrough, "Iris" to VizTransition.Iris)) {
             val reading = runPair(names.indexOf(from), alchemy, way)
-            println("  $from > Alchemy 1 ${reading.way}: ${reading.flashes} flashes, ${reading.red} red")
-            assertTrue(reading.problems.isEmpty(), "$from > Alchemy 1: ${reading.problems}")
-            assertEquals(0, reading.red, "$from > Alchemy 1: saturated red flashes a second during the change")
-            assertTrue(reading.flashes <= FlashCaptureTest.MOST, "$from > Alchemy 1: ${reading.flashes} flashes a second during the change")
+            println("  $from > Alchemy ${reading.way}: ${reading.flashes} flashes, ${reading.red} red")
+            assertTrue(reading.problems.isEmpty(), "$from > Alchemy: ${reading.problems}")
+            assertEquals(0, reading.red, "$from > Alchemy: saturated red flashes a second during the change")
+            assertTrue(reading.flashes <= FlashCaptureTest.MOST, "$from > Alchemy: ${reading.flashes} flashes a second during the change")
         }
     }
 

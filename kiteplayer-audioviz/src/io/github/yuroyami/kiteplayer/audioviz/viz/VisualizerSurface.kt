@@ -863,7 +863,7 @@ private fun SurfaceCanvas(
             }
             // A drawing that paints the whole screen is mixed as the picture it shows alone, its front
             // in the same layer as its echo. Faded apart, the front lay over its own half-faded picture
-            // and lit it: changes into Alchemy 1 flashed four times a second (#1048).
+            // and lit it: changes into Alchemy flashed four times a second (#1048).
             val fromInLayer = showing.paintsWholeScreen
             val toInLayer = next.paintsWholeScreen
             var fromFrontDone = false

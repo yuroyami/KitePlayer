@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.audioviz.viz.field
 import io.github.yuroyami.kiteplayer.audioviz.viz.PixelImage
 import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderProgram
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -34,6 +35,9 @@ internal class MemoryField(rows: Int = 108, private val withExtra: Boolean = fal
     /** Seconds for the ink to fade to half. */
     var halfLife: Float = 1f
 
+    /** Reads the ink with a cubic when a flow carries it, so thin layers stay apart. It costs more per cell. */
+    var sharp: Boolean = false
+
     private var ink = FloatArray(columns * rows)
     private var age = FloatArray(columns * rows)
     private var spareInk = FloatArray(columns * rows)
@@ -46,6 +50,8 @@ internal class MemoryField(rows: Int = 108, private val withExtra: Boolean = fal
     var extra: FloatArray? = if (withExtra) FloatArray(columns * rows) else null
         private set
     private var spareExtra: FloatArray? = if (withExtra) FloatArray(columns * rows) else null
+    /** What the picture shows of the ink when its flicker is held, or null when it shows the ink as it is. */
+    private var steady: SteadyInk? = null
     private var texture = PixelImage(columns, rows)
     private val flowOut = FloatArray(2)
     private var dirty = true
@@ -86,6 +92,20 @@ internal class MemoryField(rows: Int = 108, private val withExtra: Boolean = fal
             }
         }
         texture = PixelImage(columns, rows)
+        if (steady != null) steady = SteadyInk(ink.copyOf(), age.copyOf(), columns)
+        dirty = true
+    }
+
+    /**
+     * Works out the ink with a limit on how often a cell may go dark, so ink that streams past never
+     * flickers. Call it once a step, after the ink is written. The shader reads the result as the extra
+     * channel, and the ink itself does not change. A field with an extra channel of its own cannot use it.
+     */
+    fun settle(heardSeconds: Float) {
+        check(!withExtra) { "The extra channel is taken" }
+        if (heardSeconds <= 0f) return
+        val held = steady ?: SteadyInk(ink.copyOf(), age.copyOf(), columns).also { steady = it }
+        held.follow(ink, age, heardSeconds)
         dirty = true
     }
 
@@ -105,7 +125,7 @@ internal class MemoryField(rows: Int = 108, private val withExtra: Boolean = fal
                 val backX = (column + 0.5f - flowOut[0] * heardSeconds * cellsPerUnit)
                 val backY = (row + 0.5f - flowOut[1] * heardSeconds * cellsPerUnit)
                 val cell = row * columns + column
-                spareInk[cell] = sample(ink, backX, backY) * keep
+                spareInk[cell] = (if (sharp) sampleSharp(ink, backX, backY) else sample(ink, backX, backY)) * keep
                 spareAge[cell] = sample(age, backX, backY) + heardSeconds
                 if (extraNow != null && extraNext != null) extraNext[cell] = sample(extraNow, backX, backY) * keep
             }
@@ -222,10 +242,13 @@ internal class MemoryField(rows: Int = 108, private val withExtra: Boolean = fal
     /** Uploads the grid when it changed and hands it to [program] as `uField` with `uFieldSize`. */
     fun bindTo(program: ShaderProgram) {
         if (dirty) {
+            val age = steady?.age ?: age
+            // The extra channel, or what the picture holds of the ink.
+            val third = steady?.shown ?: extra
             for (cell in ink.indices) {
                 val r = (ink[cell].coerceIn(0f, 1f) * 255f + 0.5f).toInt()
                 val g = ((age[cell] / MOST_AGE).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-                val b = ((extra?.get(cell) ?: 0f).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+                val b = ((third?.get(cell) ?: 0f).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
                 texture.pixels[cell] = 0xFF000000.toInt() or (r shl 16) or (g shl 8) or b
             }
             texture.upload()
@@ -240,6 +263,7 @@ internal class MemoryField(rows: Int = 108, private val withExtra: Boolean = fal
         ink.fill(0f)
         age.fill(0f)
         extra?.fill(0f)
+        steady = null
         dirty = true
     }
 
@@ -294,6 +318,42 @@ internal class MemoryField(rows: Int = 108, private val withExtra: Boolean = fal
         val a = top * columns + left
         return field[a] * (1f - tx) * (1f - ty) + field[a + 1] * tx * (1f - ty) +
             field[a + columns] * (1f - tx) * ty + field[a + columns + 1] * tx * ty
+    }
+
+    /** A Catmull-Rom read held between the four cells round the point, so it neither blurs nor rings. */
+    private fun sampleSharp(field: FloatArray, x: Float, y: Float): Float {
+        val px = x - 0.5f
+        val py = y - 0.5f
+        if (!(px >= 1f && py >= 1f && px < columns - 2f && py < rows - 2f)) return sample(field, x, y)
+        val left = px.toInt()
+        val top = py.toInt()
+        val at = top * columns + left
+        val a = field[at]
+        val b = field[at + 1]
+        val c = field[at + columns]
+        val d = field[at + columns + 1]
+        val low = min(min(a, b), min(c, d))
+        val high = max(max(a, b), max(c, d))
+        // Flat or empty water needs no better read.
+        if (high - low < 0.004f) return a
+        val tx = px - left
+        val ty = py - top
+        var sum = 0f
+        for (row in -1..2) {
+            val k = at + row * columns
+            sum += cubic(field[k - 1], field[k], field[k + 1], field[k + 2], tx) * weight(row, ty)
+        }
+        return sum.coerceIn(low, high)
+    }
+
+    private fun cubic(a: Float, b: Float, c: Float, d: Float, t: Float): Float =
+        b + 0.5f * t * (c - a + t * (2f * a - 5f * b + 4f * c - d + t * (3f * (b - c) + d - a)))
+
+    private fun weight(row: Int, t: Float): Float = when (row) {
+        -1 -> 0.5f * t * (-1f + t * (2f - t))
+        0 -> 1f + 0.5f * t * t * (-5f + 3f * t)
+        1 -> 0.5f * t * (1f + t * (4f - 3f * t))
+        else -> 0.5f * t * t * (t - 1f)
     }
 
     companion object {

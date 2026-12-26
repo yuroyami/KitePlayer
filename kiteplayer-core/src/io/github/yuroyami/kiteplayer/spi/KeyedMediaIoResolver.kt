@@ -12,11 +12,14 @@ import kotlin.native.HiddenFromObjC
  * [resolve] with the keys in place of the other two.
  *
  * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ *
+ * Only the member is hidden from Swift. Kotlin/Native refuses a visible class, such as the resolver
+ * of `kiteplayer-network`, under a hidden interface.
  */
-@OptIn(ExperimentalObjCRefinement::class)
-@HiddenFromObjC
 @KitePlayerInternalApi
 public interface KeyedMediaIoResolver : MediaIoResolver {
     /** The reader for [uri], or null for an address it does not take. [itemKeys] are the item's keys, or null for none. */
+    @OptIn(ExperimentalObjCRefinement::class)
+    @HiddenFromObjC
     public suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo?
 }

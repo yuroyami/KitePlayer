@@ -34,7 +34,10 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A flight down a tube whose wall is lit square cells with black gaps.
+ * A flight down a tube whose wall is panes of dark glass with a lamp behind each and black gaps between.
+ *
+ * The bass swells the wall where a ring is born, and the swell travels down the tube with the ring. The
+ * square and six-sided tubes twist over their length, and haze gathers at the far end.
  *
  * Each ring of cells is one past spectrum wrapped round the tube, with the bass along the floor,
  * the treble across the ceiling, and the two sides mirrored. A cell is lit against its band's own
@@ -117,6 +120,15 @@ internal class Pipe : ShaderPreset(
     /** How bright each stretch of the floor rails is, from the mouth to the far point. */
     private val rail = FloatArray(RAIL_POINTS)
     private val railImage = PixelImage(RAIL_POINTS, 1)
+    /** How far each ring swells the wall, from the bass and the middle of the moment it was born. */
+    private val swell = FloatArray(RINGS)
+    private var swellNow = 0f
+
+    /** How long the low end has been held, 0 to 1. A beat empties it, so only a held tone lights the nearest panes in full. */
+    private var lowHeld = 0f
+    /** The angle a square or a six-sided tube turns by over its whole length, in radians. */
+    private var twist = 0f
+    private var twistPhase = 0f
 
     /** Where the music was last frame, in sixteenth notes, and how far the newest ring has moved on. */
     private var position = -1.0
@@ -242,6 +254,17 @@ internal class Pipe : ShaderPreset(
         val first = moved == 0.0 && ringsPassed == 0L && flow == 0f
         cellsFrom(frame.bands, frame.audible, step)
         if (first) for (ring in 1 until RINGS) light.copyInto(light, ring * CELLS, 0, CELLS)
+        // The bass and the middle swell the wall where the sound is born, and the swell rides the rings out.
+        val wanted = ((frame.bass * 0.75f + frame.mid * 0.25f).coerceIn(0f, 1f) - 0.4f) * frame.audible
+        swellNow += (wanted - swellNow) * (1f - exp(-step / 0.12f))
+        swell[0] = swellNow
+        val lows = frame.bands.size / 4
+        var low = 0f
+        for (band in 0 until lows) low += frame.bands[band]
+        low = if (lows > 0) (low / lows * frame.audible).coerceIn(0f, 1f) else 0f
+        lowHeld += (low - lowHeld) * (1f - exp(-step / (if (low < lowHeld) 0.1f else 1.5f)))
+        twistPhase += step * (0.12f + 0.25f * frame.mid)
+        twist = 1.5f * sin(twistPhase) * motion
         flow += (moved * pace).toFloat()
         while (flow >= 1f) {
             flow -= 1f
@@ -393,6 +416,7 @@ internal class Pipe : ShaderPreset(
     /** A new ring is born at the far point: every ring ages by one, and a new newest ring starts. */
     private fun push() {
         light.copyInto(light, CELLS, 0, (RINGS - 1) * CELLS)
+        swell.copyInto(swell, 1, 0, RINGS - 1)
         gate.copyInto(gate, 1, 0, RINGS - 1)
         gate[0] = 0f
         beat.copyInto(beat, 1, 0, RINGS - 1)
@@ -419,7 +443,12 @@ internal class Pipe : ShaderPreset(
         image.upload()
         program.child("uRings", image.image)
         for (point in 0 until RAIL_POINTS) {
-            railImage.pixels[point] = (0xFF shl 24) or ((rail[point] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 16)
+            // The swell at the same stretch, read between the rings as they move.
+            val at = (RINGS - 1f - point * (RINGS - 1f) / (RAIL_POINTS - 1f) - flow).coerceIn(0f, RINGS - 1f)
+            val low = at.toInt().coerceAtMost(RINGS - 2)
+            val swelled = swell[low] + (swell[low + 1] - swell[low]) * (at - low)
+            railImage.pixels[point] = (0xFF shl 24) or ((rail[point] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 16) or
+                (((swelled * 0.5f + 0.5f) * 255f + 0.5f).toInt().coerceIn(0, 255) shl 8)
         }
         railImage.upload()
         program.child("uRail", railImage.image)
@@ -441,7 +470,7 @@ internal class Pipe : ShaderPreset(
             if (snare >= 0f) 0.4f + 0.6f * snare else 0f,
             1f + calm)
         program.uniform("uBend", bendX.value, bendY.value)
-        program.uniform("uTone", accent.value, 0f, 0f, 0f)
+        program.uniform("uTone", accent.value, twist, 0.35f * motionLast, lowHeld)
         program.uniform("uGlow", glowOf(state))
     }
 
@@ -462,6 +491,11 @@ internal class Pipe : ShaderPreset(
         kickLight = 0f
         rest.fill(CELL_GAP)
         rail.fill(0f)
+        swell.fill(0f)
+        swellNow = 0f
+        lowHeld = 0f
+        twist = 0f
+        twistPhase = 0f
         snareAge = -1f
         breakdown = false
         calm = 0f
@@ -574,7 +608,7 @@ uniform float4 uFlow;
 uniform float4 uHits;
 uniform float2 uBend;
 uniform float4 uFork;
-// The section's accent hue shift, in x.
+// The section's accent hue shift, the twist of the tube over its length, and how far the wall swells.
 uniform float4 uTone;
 uniform float uGlow;
 uniform shader uRings;
@@ -625,13 +659,19 @@ float wallReach(float2 from, float2 dir) {
     return uShape.x * circle + uShape.y * square + uShape.z * hex;
 }
 
+// How far the wall stands out at a depth: each ring carries the swell of the moment it was born.
+float swellAt(float depth) {
+    float t = clamp((depth - MOUTH) / (RINGS * SPACING), 0.0, 1.0);
+    return 1.0 + uTone.z * (float(uRail.eval(float2(0.5 + t * 31.0, 0.5)).g) * 2.0 - 1.0) * smoothstep(0.03, 0.4, t);
+}
+
 float4 ring(float cell, float index) {
     if (index < 0.0 || index >= RINGS) return float4(0.0);
     return uRings.eval(float2(cell + 0.5, index + 0.5));
 }
 
 // The wall's light for a cell whose nearest gap is edge pixels away.
-float3 wall(float edge, float beatDim, float gap, float tiny, float lit, float gateRim, float cell, float away) {
+float3 wall(float edge, float beatDim, float gap, float tiny, float lit, float gateRim, float cell, float away, float2 tile, float spill) {
     float fill = smoothstep(gap - 0.6, gap + 0.6, edge);
     float rim = fill * (1.0 - smoothstep(gap + 1.2, gap + 2.6, edge));
     fill = mix(0.55 * (1.0 - 0.7 * beatDim), fill, tiny);
@@ -641,10 +681,18 @@ float3 wall(float edge, float beatDim, float gap, float tiny, float lit, float g
     // Each cell's hue comes from the palette: the cool end at the floor, the warm end at the ceiling,
     // walked by the genes and shifted by the section's accent. A lit cell shows it bright and an unlit
     // one glows dim, so the wall reads as clean cells and shows even where nothing plays.
-    float where = 0.2 + 0.6 * cell / (CELLS - 1.0) + uWalk + uTone.x;
-    float3 base = paletteCycled(where);
-    float3 colour = base * (0.35 + 0.65 * lit) * smoothstep(0.08, 0.45, lit) * body;
-    colour += base * EMBER * body;
+    float where = 0.12 + 0.95 * cell / (CELLS - 1.0) + uWalk + uTone.x;
+    // The hue runs on down the tube, so the far wall is another colour than the mouth.
+    float3 base = paletteCycled(where + away * 0.035);
+    base = max(mix(float3(dot(base, float3(0.2126, 0.7152, 0.0722))), base, 1.5), float3(0.0));
+    // Each cell is a pane of glass with a light behind it: brightest in the middle, with a lit bevel.
+    float lamp = exp(-dot(tile, tile) * 5.0);
+    float on = smoothstep(0.08, 0.45, lit);
+    float3 colour = base * (0.35 + 0.65 * lit) * on * body * (0.62 + 0.62 * lamp);
+    colour += mix(base, float3(1.0), 0.45) * on * lit * lamp * lamp * 0.28 * body;
+    // An unlit pane is dark glass that takes the light of its neighbours.
+    colour += base * (0.12 + 0.42 * spill) * (1.0 - 0.6 * on) * body * (0.75 + 0.5 * lamp);
+    colour += base * rim * (0.24 + 0.4 * spill);
     // New peaks burn white only past the nearest rings. The nearest rings cover much of the screen,
     // and a broadband hit turning them white on every beat would be a strobe.
     colour = mix(colour, float3(1.0), smoothstep(1.0, 1.2, lit) * smoothstep(2.0, 4.5, away) * body);
@@ -679,12 +727,13 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     float2 dir = d / len;
     float reach = wallReach(uLane.xy, dir) * uShape.w;
     float depth = reach / len;
-    for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < 4; k++) {
         d = q - bend * (depth / FAR_DEPTH);
         len = max(length(d), 1e-4);
         dir = d / len;
-        reach = wallReach(uLane.xy, dir) * uShape.w;
-        depth = reach / len;
+        float turn = uTone.y * min(depth / FAR_DEPTH, 1.0);
+        reach = wallReach(rotate(uLane.xy, turn), rotate(dir, turn)) * uShape.w * swellAt(depth);
+        depth = mix(depth, reach / len, 0.8);
     }
     float2 hit = uLane.xy + dir * reach;
     // Round the tube from the floor, which is down the screen, to the ceiling, the same both sides.
@@ -701,6 +750,13 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     float away = max((depth - MOUTH) / SPACING, 0.0);
 
     float4 texel = ring(cell, index);
+    // The light of the panes around this one, read smoothly, for the glass to catch.
+    float2 soft = float2(clamp(around * CELLS, 0.5, CELLS - 0.5), clamp(along, 0.5, RINGS - 0.5));
+    float spill = 0.0;
+    for (int k = 0; k < 4; k++) {
+        float2 o = float2(k < 2 ? 1.1 : 0.0, k < 2 ? 0.0 : 1.4) * (mod(float(k), 2.0) * 2.0 - 1.0);
+        spill += uRings.eval(clamp(soft + o, float2(0.5), float2(CELLS - 0.5, RINGS - 0.5))).r * 0.25;
+    }
     float lit = texel.r * LIGHT_MAX;
     // Light speed: each cell smears into a streak of its own colour, trailing toward the far point,
     // behind the ring's motion.
@@ -735,17 +791,25 @@ float3 tube(float2 q, float2 bend, float farOnly) {
     // Far away the cells are smaller than their gaps; there they blend into an even glow, darker on
     // the rings that start a beat.
     float tiny = smoothstep(2.5, 6.0, min(across, lengthwise));
-    float3 colour = wall(min(aroundEdge, alongEdge), texel.b * (1.0 - uFlow.y), gap, tiny, lit, texel.g, cell, away);
+    float2 tile = float2(a - 0.5, (v - 0.5) * (1.0 - uFlow.y)) * tiny;
+    // Rounded corners, from the distance to both edges.
+    float corner = 0.16 * min(across, lengthwise);
+    float2 inset = max(float2(corner) - float2(aroundEdge, alongEdge), float2(0.0));
+    float edge = min(min(aroundEdge, alongEdge), corner - length(inset));
+    float3 colour = wall(edge, texel.b * (1.0 - uFlow.y), gap, tiny, lit, texel.g, cell, away, tile, spill);
     // The same wall without the gaps between rings, which travel with the rings.
-    float3 open = wall(aroundEdge, 0.0, gap, tiny, lit, 0.0, cell, away);
-    float fade = exp(-away * 0.045);
+    float3 open = wall(aroundEdge, 0.0, gap, tiny, lit, 0.0, cell, away, float2(tile.x, 0.0), spill);
+    // The nearest panes cover much of the screen, so they burn lower and a beat there never flashes.
+    float fade = exp(-away * 0.045) * mix(0.34 + 0.4 * uTone.w * uTone.w, 1.5, smoothstep(1.0, 13.0, away));
     colour = seamed(open * fade, colour * fade);
+    // Haze gathers down the tube, in the colour of the far wall.
+    colour += paletteCycled(0.55 + uWalk + uTone.x) * (1.0 - exp(-away * 0.03)) * 0.16 * (1.0 - farOnly) * (1.0 - 0.5 * uFlow.z);
     // The live waveform as two rails along the floor, bright at the mouth and fading into the tube.
     // The second branch of a fork has none.
     float side = atan(hit.x, hit.y) / 3.14159265;
     float swing = uRail.eval(float2(0.5 + clamp(fromMouth / RINGS, 0.0, 1.0) * 31.0, 0.5)).r;
     float railLine = 1.0 - smoothstep(0.0, 0.02 + 0.03 * swing, abs(abs(side) - RAIL));
-    float rail = railLine * (0.3 + 1.2 * swing) * exp(-max(fromMouth, 0.0) * 0.08) * (1.0 - 0.5 * uFlow.z) * (1.0 - farOnly);
+    float rail = railLine * (0.3 + 1.2 * swing) * exp(-max(fromMouth, 0.0) * 0.08) * mix(0.6, 1.0, smoothstep(0.0, 6.0, fromMouth)) * (1.0 - 0.5 * uFlow.z) * (1.0 - farOnly);
     colour += palette(0.95) * rail;
     if (index >= RINGS || index < 0.0) colour = float3(0.0);
     colour *= mix(1.0, 1.0 - smoothstep(FORK_RINGS - 3.0, FORK_RINGS, index), farOnly);

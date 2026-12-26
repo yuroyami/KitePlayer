@@ -346,10 +346,13 @@ not a field.
 ## Pipe, a flight forward
 
 `Pipe` is one shader: a tube whose wall is lit cells, each ring one past spectrum wrapped round the
-tube with the bass along the floor and the treble across the ceiling.
+tube with the bass along the floor and the treble across the ceiling. A cell is a pane of dark glass
+with a lamp behind it, and an unlit pane takes a little light from its neighbours.
 
 - Rings are born at the far point, one for every sixteenth note, and stream toward the viewer. The
   nearest rings are also lit by the live spectrum, in full at the mouth, so a hit is felt at the camera.
+- The bass swells the wall where a ring is born, and the swell travels down the tube with the ring.
+  The square and six-sided tubes twist over their length, and haze gathers at the far end.
 - The tube bends with the stereo balance and the spectral centroid, and the camera banks into the
   bend. Past rings curve into view on the inside of a bend.
 - The forms are Round, Square and Hex, which the evolution pacer takes turns through, Chamber (a
@@ -364,7 +367,7 @@ tube with the bass along the floor and the treble across the ceiling.
   the level.
 - **Look.** Pipe has its own Artist look with the stops of Prism, the colours it showed under
   Artist before it had a look. The sparks still walk Prism's whole hue circle.
-- **Flash limits.** The gaps between rings travel with the rings, so each gap darkens the finished
+- **Flash limits.** The panes nearest the viewer cover much of the screen, so they burn lower. The gaps between rings travel with the rings, so each gap darkens the finished
   picture by at most 0.06 in linear light. On dark cells the gaps stay black. A cell jumps up at
   most once in half a second and rises slowly in between. Each stretch of the rails takes a louder
   swing at once and lets it go slowly. The finished colour keeps red under 0.7 of its light, so no

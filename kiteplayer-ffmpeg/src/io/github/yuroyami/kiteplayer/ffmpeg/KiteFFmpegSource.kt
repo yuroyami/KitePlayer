@@ -1488,7 +1488,8 @@ internal fun StreamInfo.toPlayerStream(
         rotationDegrees = rotationDegrees,
         // The rest of the same matrix: a mirror that the renderer applies before the turn.
         mirrored = mirrored,
-        frameRate = video?.frameRate?.let { if (it.den == 0) null else it.num.toDouble() / it.den },
+        // FFmpeg says 0/1 for a rate it does not know, and 0 is no rate (#1899).
+        frameRate = video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.num.toDouble() / it.den },
         colorSpace = video?.let { it.color.withKnownNames(it.width, it.height).toPlayerColorSpace(it.pixelFormat) },
         // A stream with exactly one frame of cover art must never carry the timeline or drive
         // synchronisation. Treating it as normal video makes the player hang at the end of every

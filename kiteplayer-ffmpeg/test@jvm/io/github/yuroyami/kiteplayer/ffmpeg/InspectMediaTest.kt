@@ -68,4 +68,21 @@ class InspectMediaTest {
         )
         assertNotNull(seen.duration, "the fixture declares a duration and none was reported")
     }
+
+    /** FFmpeg gives this film no average rate, and an app showed "0 fps" for it (#1899). */
+    @Test
+    fun aFilmWithNoKnownRateReportsNoneAndNotZero() = runTest {
+        val ffmpeg = requireTestMedia(ffmpegCli, "no ffmpeg on PATH")
+        val film = File.createTempFile("film", ".ivf")
+        try {
+            val made = ProcessBuilder(ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=d=1:s=64x64", "-c:v", "libvpx", film.absolutePath)
+                .redirectErrorStream(true).start()
+            val said = made.inputStream.bufferedReader().readText()
+            requireTestMedia(made.waitFor() == 0, "ffmpeg makes no VP8: $said")
+            val rate = inspect(MediaItem(film.absolutePath), backend).tracks.all.single().frameRate
+            assertTrue(rate == null || rate > 0.0, "the rate is $rate")
+        } finally {
+            film.delete()
+        }
+    }
 }

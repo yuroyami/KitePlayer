@@ -798,6 +798,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A seek in a film with no sound playing arrives while its picture is turned off, where it failed after
+  ten seconds. `stepFrame` says then that the picture is off. A paused film gets the picture of its
+  position when `setVideoEnabled` turns it on again (#1838).
 - A recording keeps the title and the other tags of the media, and the text track of an MP4 file, which it
   writes as SubRip without its language. `PlaybackWarning.RecordingTrackLeftOut` names a subtitle track that
   a Matroska file cannot hold (#1843).

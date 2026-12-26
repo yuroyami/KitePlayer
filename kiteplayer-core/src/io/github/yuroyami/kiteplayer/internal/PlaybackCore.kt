@@ -4401,7 +4401,10 @@ internal class PlaybackCore(
                     session?.videoWaitingForKeyframe?.value = true
                     // A seek that waits lands on a keyframe of its own, which the returning picture
                     // takes, and is not replaced by one to the clock's position (#794).
-                    if (session?.source?.seekable == true && status.isActive && pendingSeek == null) {
+                    // A paused player seeks too: its packets were thrown away, and a jump may have moved it
+                    // away from the picture on the screen (#1838).
+                    val plays = status.isActive || status == PlaybackStatus.Paused
+                    if (session?.source?.seekable == true && plays && pendingSeek == null) {
                         queueSeek(
                             SeekRequest(SeekTarget.Absolute(currentPosition()), SeekMode.Precise),
                             CompletableDeferred(),
@@ -15736,6 +15739,9 @@ internal class PlaybackCore(
                 reply.completeExceptionally(IllegalStateException("stepFrame needs an open media item"))
             playRequested ->
                 reply.completeExceptionally(IllegalStateException("stepFrame steps a PAUSED player; pause first"))
+            !videoEnabled && active.videoStream != null -> reply.completeExceptionally(
+                IllegalStateException("the picture is turned off with setVideoEnabled(false), so there is no frame to step to"),
+            )
             active.videoStream == null || active.video == null ->
                 reply.completeExceptionally(UnsupportedOperationException("stepFrame needs a selected video track"))
             else -> {
@@ -15813,6 +15819,9 @@ internal class PlaybackCore(
                 reply.completeExceptionally(IllegalStateException("stepFrame needs an open media item"))
             playRequested ->
                 reply.completeExceptionally(IllegalStateException("stepFrame steps a PAUSED player; pause first"))
+            !videoEnabled && active.videoStream != null -> reply.completeExceptionally(
+                IllegalStateException("the picture is turned off with setVideoEnabled(false), so there is no frame to step to"),
+            )
             active.videoStream == null || active.video == null ->
                 reply.completeExceptionally(UnsupportedOperationException("stepFrame needs a selected video track"))
             !active.source.seekable ->
@@ -16713,6 +16722,15 @@ internal class PlaybackCore(
             session.owedSeek = null
             session.readsAway.value = null
             startWaitSinceNanos = NO_POSITION
+
+            // A silent film whose picture is off reads nothing, so nothing would ever land (#1838). The
+            // container stands at the target, and the picture that comes back seeks to this position.
+            if (session.selectedQueues().isEmpty()) {
+                session.video?.moveClock(target)
+                releaseWorkers(session, epoch)
+                keepPicture(session, request, target)
+                return
+            }
 
             // 7
             seekPhase = if (phaseMode == SeekMode.Keyframe) SeekPhase.Filling else SeekPhase.Discarding

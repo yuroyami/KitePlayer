@@ -7,8 +7,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Parking video decoding in place, without reopening anything.
@@ -187,4 +189,64 @@ class VideoEnabledTest {
         harness.close()
     }
 
+
+    /** #1838: nothing is read then, so the seek waited ten seconds for a picture and failed. */
+    @Test
+    fun aSeekInASilentFilmArrivesWhileItsPictureIsOff() = runTest {
+        for (playing in listOf(true, false)) {
+            for (mode in SeekMode.entries) {
+                val case = "$mode, playing $playing"
+                val harness = CoreHarness(this, script = MediaScript(durationUs = 8_000_000, hasAudio = false))
+                harness.openWithRenderer()
+                if (playing) harness.core.play()
+                harness.run(500.milliseconds)
+                harness.setVideoEnabled(false)
+                val asked = testScheduler.currentTime
+                harness.core.seek(Pts(5_000_000), mode)
+                assertTrue(testScheduler.currentTime - asked < 1_000, "$case: ${testScheduler.currentTime - asked} ms")
+                assertEquals(5.seconds, harness.core.position(), case)
+                harness.run(500.milliseconds)
+                assertEquals(if (playing) PlaybackStatus.Playing else PlaybackStatus.Paused, harness.core.snapshots.value.status, case)
+                val before = harness.renderer!!.count
+                harness.setVideoEnabled(true)
+                harness.run(500.milliseconds)
+                val first = harness.renderer.timestamps.getOrNull(before)?.micros ?: error("$case: no picture; ${harness.core.snapshots.value.status} ${harness.core.position()}")
+                assertTrue(first in 4_900_000..5_600_000, "$case: the picture came back at $first")
+                harness.close()
+            }
+        }
+    }
+
+    /** Its packets were thrown away while the picture was off, so it stood still until the next keyframe. */
+    @Test
+    fun aPausedFilmPlaysOnWithItsPictureAfterItWasOff() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000, keyframeIntervalUs = 10_000_000))
+        harness.openWithRenderer()
+        harness.setVideoEnabled(false)
+        harness.run(3.seconds)
+        harness.setVideoEnabled(true)
+        harness.run(500.milliseconds)
+        val before = harness.renderer!!.count
+        harness.core.play()
+        harness.run(1.seconds)
+        assertTrue(harness.renderer.count - before > 15, "${harness.renderer.count - before} pictures in a second")
+        harness.close()
+    }
+
+    @Test
+    fun aStepWithThePictureOffIsRefusedAtOnce() = runTest {
+        for (hasAudio in listOf(true, false)) {
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 8_000_000, hasAudio = hasAudio))
+            harness.openWithRenderer()
+            harness.core.seek(Pts(2_000_000), SeekMode.Precise)
+            harness.setVideoEnabled(false)
+            val asked = testScheduler.currentTime
+            for (direction in StepDirection.entries) {
+                val refusal = assertFailsWith<IllegalStateException> { harness.core.stepFrame(direction) }
+                assertTrue("picture is turned off" in refusal.message.orEmpty(), refusal.message)
+            }
+            assertEquals(asked, testScheduler.currentTime)
+            harness.close()
+        }
+    }
 }

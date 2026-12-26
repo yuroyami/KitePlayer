@@ -78,6 +78,10 @@ protocols, a reader, and a test's scripted source. And only the engine can end a
   any other unreadable subtitle file.
 - A source whose `interrupt()` returns false cannot be stopped. The engine keeps waiting, as it does
   for a container seek on such a source.
+- An open whose reader blocks its thread cannot be stopped either. Two seconds after the player gives up on
+  it, by the limit, a stop or a close, the open is left behind on its own thread with the warning
+  `ResourcesNotReleased`, and the player goes on. What it opened is closed once the reader returns. A close
+  while such a thread is still blocked ends with `RuntimeCompromised`.
 - A paused player whose buffers are full reads nothing, so it never stalls.
 - For media that the URL fallback reads, the engine sees progress for each packet, not for each
   byte.

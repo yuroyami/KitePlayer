@@ -119,7 +119,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -5636,18 +5635,15 @@ internal class PlaybackCore(
         // The variant choice follows what the picture is drawn into, unless the item says (#447).
         val limits = limited(readItem.demux)
         val effectiveItem = readItem.copy(demux = if (limits.fit != null) limits else limits.copy(fit = outputFit()))
-        val backendSession = try {
-            // Only an open that reads through the engine's reader shows its progress, so only such
-            // an open can stall. The backend's own protocols carry their own timeouts instead.
-            val stallLimit = if (sessionIo != null) config.buffer.stallTimeout else Duration.INFINITE
-            openBackendSession(effectiveItem, stallWatch, stallLimit, report, ownReader = item.io, preemptible = pending == null)
-        } catch (failure: Throwable) {
-            // Every reader on this path is the engine's, whoever supplied the factory, so an open
-            // that never produced a session closes it here. The backend's own unwind may have got
-            // there first, which is why MediaIo.close is documented to tolerate a second call.
-            if (sessionIo != null) { val _ = runCatching { sessionIo.close() } }
-            throw failure
-        }
+        // Only an open that reads through the engine's reader shows its progress, so only such
+        // an open can stall. The backend's own protocols carry their own timeouts instead.
+        val stallLimit = if (sessionIo != null) config.buffer.stallTimeout else Duration.INFINITE
+        val backendSession = openBackendSession(
+            effectiveItem, stallWatch, stallLimit, report, ownReader = item.io, preemptible = pending == null,
+            // Every reader on this path is the engine's, whoever supplied the factory. The backend's own
+            // unwind may have got there first, which is why MediaIo.close tolerates a second call.
+            closeReader = { val _ = sessionIo?.let { runCatching { it.close() } } },
+        )
         // The reverse-order construction ledger. Every resource acquired below
         // registers its undo the moment it exists; any failure runs the ledger newest-first under
         // NonCancellable, so nothing half built survives. Ownership transfers to OpenSession only
@@ -6556,48 +6552,79 @@ internal class PlaybackCore(
      * that long. The actor now reads its mailbox while it waits, and a stop or a close cancels the
      * resolve. A reader the resolve made anyway is closed here.
      *
-     * The resolve stays on this actor's own dispatcher, where it always ran, and a gapless preload,
-     * which must not answer the player's mailbox, still resolves inline.
+     * A gapless preload must not answer the player's mailbox, so nothing but its own cancellation
+     * ends its resolve.
      *
      * @throws OpenPreempted when a stop or a close cancelled the resolve.
      */
-    private suspend fun resolveReader(item: MediaItem, preemptible: Boolean): MediaIo? {
-        if (!preemptible) return resolveMediaIo(item, config.network, openContext(item))
-        var outcome: Result<MediaIo?>? = null
-        var abandoned = false
+    private suspend fun resolveReader(item: MediaItem, preemptible: Boolean): MediaIo? = openAside(
+        what = "the reader of the media",
+        giveUp = { if (preemptible && preempted()) OpenPreempted() else null },
+        discard = { made -> val _ = made?.let { runCatching { it.close() } } },
+    ) { resolveMediaIo(item, config.network, openContext(item)) }
+
+    /** The jobs of opens that [openAside] left behind. The actor adds to it. */
+    private val opensLeftBehind = mutableListOf<Job>()
+
+    /**
+     * Runs [open] on a lane of its own while this actor reads its mailbox, until it ends or [giveUp]
+     * answers a reason. It is then cancelled and has [SEEK_INTERRUPT_GRACE] to return. An application's
+     * reader can block its thread where no cancellation reaches it, and such an open is left behind with
+     * a warning, so that the player answers again (#1887). [discard] gets what an abandoned open made,
+     * once it has returned, whenever that is, and never while it still reads.
+     */
+    private suspend fun <T> openAside(
+        what: String,
+        giveUp: () -> Throwable?,
+        discard: suspend (T?) -> Unit,
+        open: suspend () -> T,
+    ): T {
+        val lane = dispatchers.opening()
+        var outcome: Result<T>? = null
+        val opening = GlobalScope.launch(lane + CoroutineName("kiteplayer-open")) {
+            outcome = try {
+                Result.success(open())
+            } catch (failure: Throwable) {
+                Result.failure(failure)
+            }
+        }
+        var abandoned: Throwable? = null
         try {
-            supervisorScope {
-                val resolving = launch {
-                    outcome = try {
-                        Result.success(resolveMediaIo(item, config.network, openContext(item)))
-                    } catch (failure: Throwable) {
-                        Result.failure(failure)
-                    }
-                }
-                while (!resolving.isCompleted) {
-                    if (!abandoned && preempted()) {
-                        abandoned = true
-                        resolving.cancel()
-                    }
-                    // Woken by the resolve's end, or by the poll that reads the mailbox again.
-                    withTimeoutOrNull(WORKER_POLL) { resolving.join() }
-                }
+            while (!opening.isCompleted && abandoned == null) {
+                abandoned = giveUp()
+                // Woken by the open's end, or by the poll that reads the mailbox again.
+                if (abandoned == null) withTimeoutOrNull(WORKER_POLL) { opening.join() }
             }
         } finally {
-            val made = outcome?.getOrNull()
-            if (made != null && (abandoned || !currentCoroutineContext().isActive)) { val _ = runCatching { made.close() } }
+            if (abandoned != null || !currentCoroutineContext().isActive) {
+                withContext(NonCancellable) {
+                    opening.cancel()
+                    withTimeoutOrNull(SEEK_INTERRUPT_GRACE) { opening.join() }
+                    if (opening.isCompleted) {
+                        withContext(lane) { discard(outcome?.getOrNull()) }
+                    } else {
+                        opensLeftBehind.removeAll { it.isCompleted }
+                        opensLeftBehind += opening
+                        warn(PlaybackWarning.ResourcesNotReleased("$what blocks its thread and cannot be stopped, so its open was left behind"))
+                        GlobalScope.launch(lane + CoroutineName("kiteplayer-open-discard")) {
+                            opening.join()
+                            discard(outcome?.getOrNull())
+                        }
+                    }
+                }
+            }
         }
-        if (abandoned) throw OpenPreempted()
-        val result = outcome ?: error("the reader's resolve ended without an answer")
+        abandoned?.let { throw it }
+        val result = outcome ?: error("the open of $what ended without an answer")
         val failure = result.exceptionOrNull() ?: return result.getOrThrow()
-        // As in openBackendSession: a cancellation this actor did not ask for is a failed resolve,
-        // not the actor's own cancellation.
-        if (failure is CancellationException) throw IllegalStateException("the reader's resolve was cancelled", failure)
+        // A cancellation that this actor did not ask for is a failed open. Rethrown as it is, the
+        // loop would take it for the actor's own cancellation and stop.
+        if (failure is CancellationException) throw IllegalStateException("the open of $what was cancelled", failure)
         throw failure
     }
 
     /**
-     * Opens the backend session on the demux lane, as a job that this actor can cancel.
+     * Opens the backend session on a lane of its own, as a job that this actor can cancel.
      *
      * The open used to run inline, so a stop or a close waited behind an open that hung. The actor
      * now reads its mailbox while it waits. A stop or a close cancels the open, and so does
@@ -6605,9 +6632,9 @@ internal class PlaybackCore(
      * whose open blocks a thread has to let that cancellation reach its read, as the FFmpeg
      * backend's blocking bridge does.
      *
-     * After a cancel the actor still waits for the open to end. The demux lane and the reader belong
-     * to the open until it returns, and a close under a read is the one thing a blocking bridge must
-     * never meet. A session that the open built anyway is closed here.
+     * The lane and the reader belong to the open until it returns, and a close under a read is the
+     * one thing a blocking bridge must never meet. So what a cancelled open made is closed once it has
+     * returned, and [openAside] waits for that only so long.
      *
      * The item's external audio inputs open in the same job, after the media (#392). Each gets a
      * reader by the item's own rule, which tells [watch] of its bytes and [report] of its warnings.
@@ -6623,61 +6650,44 @@ internal class PlaybackCore(
         /** The application's own reader of [item], which serves the entries of a list of streams too (#1312). */
         ownReader: io.github.yuroyami.kiteplayer.MediaIoFactory?,
         preemptible: Boolean = true,
+        /** Closes the engine's reader of [item]. Called when this open gives no session, once nothing reads any more. */
+        closeReader: () -> Unit,
     ): BackendSession {
-        var outcome: Result<BackendSession>? = null
-        var abandoned: Throwable? = null
+        watch.begin()
         try {
-            supervisorScope {
-                watch.begin()
-                val opening = launch(dispatchers.demux) {
-                    outcome = try {
-                        Result.success(
-                            openWithExternalAudio(
-                                backend, item, openContext(item),
-                                StreamListRules(ownReader, config.subtitles.fallbackEncoding),
-                            ) { input ->
-                                resolveMediaIo(input, config.network, openContext(input))?.let { reader ->
-                                    reader.setWarningSink { warning -> report(warning) }
-                                    ProgressReportingMediaIo(reader, watch)
-                                }
-                            },
-                        )
-                    } catch (failure: Throwable) {
-                        Result.failure(failure)
+            return openAside(
+                what = "the source of the media",
+                giveUp = {
+                    val stalledFor = watch.stalledFor() ?: Duration.ZERO
+                    when {
+                        preemptible && preempted() -> OpenPreempted()
+                        stalledFor >= stallLimit -> PlaybackException(PlaybackError.SourceStalled(item.uri, stalledFor))
+                        else -> null
                     }
-                }
+                },
+                discard = { built ->
+                    val _ = built?.let { runCatching { it.close() } }
+                    closeReader()
+                },
+            ) {
                 try {
-                    while (!opening.isCompleted) {
-                        if (abandoned == null) {
-                            val stalledFor = watch.stalledFor() ?: Duration.ZERO
-                            abandoned = when {
-                                preemptible && preempted() -> OpenPreempted()
-                                stalledFor >= stallLimit ->
-                                    PlaybackException(PlaybackError.SourceStalled(item.uri, stalledFor))
-                                else -> null
-                            }
-                            if (abandoned != null) opening.cancel()
+                    openWithExternalAudio(
+                        backend, item, openContext(item),
+                        StreamListRules(ownReader, config.subtitles.fallbackEncoding),
+                    ) { input ->
+                        resolveMediaIo(input, config.network, openContext(input))?.let { reader ->
+                            reader.setWarningSink { warning -> report(warning) }
+                            ProgressReportingMediaIo(reader, watch)
                         }
-                        // Woken by the open's end, or by the poll that reads the mailbox again.
-                        withTimeoutOrNull(WORKER_POLL) { opening.join() }
                     }
-                } finally {
-                    watch.end()
+                } catch (failure: Throwable) {
+                    closeReader()
+                    throw failure
                 }
             }
         } finally {
-            val built = outcome?.getOrNull()
-            if (built != null && (abandoned != null || !currentCoroutineContext().isActive)) {
-                withContext(dispatchers.demux + NonCancellable) { runCatching { built.close() } }
-            }
+            watch.end()
         }
-        abandoned?.let { throw it }
-        val result = outcome ?: error("the backend open ended without an answer")
-        val failure = result.exceptionOrNull() ?: return result.getOrThrow()
-        // A cancellation that this actor did not ask for is a failed open. Rethrown as it is, the
-        // loop would take it for the actor's own cancellation and stop.
-        if (failure is CancellationException) throw IllegalStateException("the backend open was cancelled", failure)
-        throw failure
     }
 
     /** The deselection detail: the plain sentence plus whatever each candidate actually said. */
@@ -12919,19 +12929,15 @@ internal class PlaybackCore(
             open = { candidate ->
                 val probing = candidate.copy(demux = DemuxPolicy(probe = ProbeDepth.Fast))
                 val reader = resolveReader(probing, preemptible)
-                val opened = try {
-                    openBackendSession(
-                        if (reader == null) probing else probing.copy(io = { reader }),
-                        StallWatch(clock),
-                        if (reader != null) config.buffer.stallTimeout else Duration.INFINITE,
-                        report = {},
-                        ownReader = probing.io,
-                        preemptible = preemptible,
-                    )
-                } catch (failure: Throwable) {
-                    val _ = reader?.let { runCatching { it.close() } }
-                    throw failure
-                }
+                val opened = openBackendSession(
+                    if (reader == null) probing else probing.copy(io = { reader }),
+                    StallWatch(clock),
+                    if (reader != null) config.buffer.stallTimeout else Duration.INFINITE,
+                    report = {},
+                    ownReader = probing.io,
+                    preemptible = preemptible,
+                    closeReader = { val _ = reader?.let { runCatching { it.close() } } },
+                )
                 reader?.let { readers[opened] = it }
                 opened
             },
@@ -17344,6 +17350,8 @@ internal class PlaybackCore(
             unwinding = retiringBuilds.toList() + listOfNotNull(preload.runningBuild),
         )
         retiringBuilds.clear()
+        // A reader that still blocks an open's thread holds what that open made.
+        if (opensLeftBehind.any { !it.isCompleted }) teardownWedged.value = true
         // A zero budget is used by tests to force the compromised-runtime result. It must not prevent
         // teardown from starting: a missed deadline changes the report, never resource ownership.
         val outcome = when {

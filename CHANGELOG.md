@@ -822,6 +822,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   playlist answers and whose segments never come ends after `BufferPolicy.stallTimeout` and three segments,
   where it waited for ever (#1895).
 - The player no longer takes a wait at the edge of a live stream for a slow connection (#1895).
+- `open`, `stop` and `closeAndAwait` answer when a reader of the application blocks its thread during an open.
+  The open fails with `SourceStalled` after `BufferPolicy.stallTimeout`, the blocked thread is left behind
+  with the warning `ResourcesNotReleased`, and the next item opens. All of them waited for ever (#1887).
 - `Thumbnails.at` gives the cover of a song for each position, and reads a raw H.264 or HEVC file up to the
   position. Both failed (#1898).
 - A reader that fails while an MP4 file opens gives `SourceUnavailable` with its own exception. The

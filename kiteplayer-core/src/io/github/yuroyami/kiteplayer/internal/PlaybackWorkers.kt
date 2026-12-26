@@ -42,6 +42,13 @@ internal interface PlaybackDispatchers : AutoCloseable {
     /** The session actor. Owns all playback state. */
     val session: CoroutineContext
     val demux: CoroutineContext
+
+    /**
+     * Where one open reads its source: a lane of its own for each, so that an application's reader that
+     * blocks its thread for ever holds that lane and nothing else (#1887). The default answers with the
+     * demux lane, which is right where every lane is one cooperative dispatcher.
+     */
+    fun opening(): CoroutineContext = demux
     val videoDecode: CoroutineContext
     val audioDecode: CoroutineContext
     val audioFeed: CoroutineContext

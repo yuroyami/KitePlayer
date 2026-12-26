@@ -47,7 +47,7 @@ internal expect val blockingWorkDispatcher: kotlinx.coroutines.CoroutineDispatch
  */
 internal class SharedLaneDispatchers(
     calm: kotlinx.coroutines.CoroutineDispatcher,
-    blocking: kotlinx.coroutines.CoroutineDispatcher,
+    private val blocking: kotlinx.coroutines.CoroutineDispatcher,
 ) : PlaybackDispatchers {
 
     @kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,6 +58,9 @@ internal class SharedLaneDispatchers(
 
     @kotlinx.coroutines.ExperimentalCoroutinesApi
     override val demux: CoroutineContext = blocking.limitedParallelism(1)
+
+    @kotlinx.coroutines.ExperimentalCoroutinesApi
+    override fun opening(): CoroutineContext = blocking.limitedParallelism(1)
 
     @kotlinx.coroutines.ExperimentalCoroutinesApi
     override val videoDecode: CoroutineContext = blocking.limitedParallelism(1)

@@ -119,6 +119,70 @@ class OpenCancellationTest {
         harness.close()
     }
 
+    /** #1887: a reader that blocks its thread never sees the cancellation, and every call waited behind it. */
+    @Test
+    fun anOpenWhoseReaderIgnoresItsCancellationIsLeftBehind() = runTest(timeout = 20.seconds) {
+        val harness = CoreHarness(this, config = PlayerConfig(buffer = BufferPolicy(stallTimeout = 5.seconds)))
+        harness.backend.readsDuringOpen = 1
+        val reader = DeafMediaIo()
+        harness.attachRenderer()
+        val startedAt = testScheduler.currentTime
+        val failure = assertFailsWith<PlaybackException> {
+            withTimeout(1.minutes) { harness.core.open(MediaItem("scripted://deaf", io = { reader })) }
+        }
+        assertIs<PlaybackError.SourceStalled>(failure.error)
+        assertTrue(testScheduler.currentTime - startedAt in 5_000..7_200, "after ${testScheduler.currentTime - startedAt} ms")
+        assertTrue(harness.core.warningHistory().any { it.warning is PlaybackWarning.ResourcesNotReleased })
+        assertTrue(!reader.closed, "the reader was closed under its own read")
+
+        harness.backend.readsDuringOpen = 0
+        harness.core.open(MediaItem("scripted://next"))
+        assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+
+        reader.answer.complete(Unit)
+        harness.run(100.milliseconds)
+        assertTrue(reader.closed, "the reader came back and was not closed")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    @Test
+    fun aStopAndACloseAnswerWhileAReaderIgnoresItsCancellation() = runTest(timeout = 20.seconds) {
+        val harness = CoreHarness(this)
+        harness.backend.readsDuringOpen = 1
+        val reader = DeafMediaIo()
+        harness.attachRenderer()
+        val opening = async { runCatching { harness.core.open(MediaItem("scripted://deaf", io = { reader })) } }
+        harness.run(1.seconds)
+        withTimeout(3.seconds) { harness.core.stop() }
+        assertTrue(opening.await().isFailure)
+        val closing = withTimeout(10.seconds) { runCatching { harness.close() } }.exceptionOrNull()
+        assertIs<PlaybackError.RuntimeCompromised>(assertIs<PlaybackException>(closing).error)
+        reader.answer.complete(Unit)
+    }
+
+    /** A reader whose read does not notice a cancellation, as one that blocks its thread. */
+    private class DeafMediaIo : MediaIo {
+        val answer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var closed = false
+            private set
+
+        override val size: Long? = null
+        override val seekable: Boolean = false
+
+        override suspend fun read(into: ByteArray, offset: Int, length: Int): Int =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                answer.await()
+                length
+            }
+
+        override suspend fun seek(position: Long) = error("this reader cannot seek")
+
+        override fun close() {
+            closed = true
+        }
+    }
+
     /** A reader that accepted the request and never sends a byte. Its read ends only by cancellation. */
     private class SilentMediaIo : MediaIo {
         var cancelled = false

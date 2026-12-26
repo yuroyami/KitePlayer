@@ -669,7 +669,8 @@ public fun interface MediaIoFactory {
  * for `BufferPolicy.stallTimeout`, the engine interrupts the source and the session ends with
  * [PlaybackError.SourceStalled]. A backend interrupts a read by cancelling its coroutine, so
  * [read] and [seek] must suspend in a way that cancellation can end. A read that blocks its
- * thread instead cannot be stopped.
+ * thread instead cannot be stopped. The player goes on without it: it leaves the blocked thread
+ * behind, warns [PlaybackWarning.ResourcesNotReleased], and closes the reader once the read returns.
  */
 public interface MediaIo : AutoCloseable {
     public companion object {}

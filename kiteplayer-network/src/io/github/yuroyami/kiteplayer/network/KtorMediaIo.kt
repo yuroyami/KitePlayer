@@ -10,7 +10,7 @@ import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SourceRefusal
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
-import io.github.yuroyami.kiteplayer.spi.KeyedMediaIoResolver
+import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
@@ -24,6 +24,7 @@ import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.experimental.ExperimentalObjCRefinement
+import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
@@ -1540,7 +1541,7 @@ public class KtorMediaIoResolver(
      * store stays the caller's to close. `docs/segment-cache.md` has the whole rule.
      */
     private val segmentStore: SegmentStore? = null,
-) : KeyedMediaIoResolver, AutoCloseable {
+) : MediaIoResolver, AutoCloseable {
 
     private val owned = OwnedClient(client) { playerHttpClient() }
 
@@ -1551,6 +1552,7 @@ public class KtorMediaIoResolver(
 
     @OptIn(ExperimentalObjCRefinement::class)
     @HiddenFromObjC
+    @JvmSynthetic
     @KitePlayerInternalApi
     override suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? {
         if (!uri.isHttpUri()) return null

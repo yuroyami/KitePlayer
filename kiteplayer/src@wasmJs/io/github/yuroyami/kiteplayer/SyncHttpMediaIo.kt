@@ -6,7 +6,6 @@ import io.github.yuroyami.kiteplayer.network.HlsTtml
 import io.github.yuroyami.kiteplayer.network.dash.DashDoor
 import io.github.yuroyami.kiteplayer.network.dash.DashUrlPolicy
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
-import io.github.yuroyami.kiteplayer.spi.KeyedMediaIoResolver
 import kotlin.js.JsAny
 import kotlin.math.pow
 import kotlin.time.Duration
@@ -21,7 +20,7 @@ import kotlin.time.TimeSource
  * master playlist with TTML subtitles gets the reader that serves them as WebVTT, as the player's
  * other network transport gives them (#546).
  */
-internal class SyncHttpResolver(private val timeout: Duration) : KeyedMediaIoResolver {
+internal class SyncHttpResolver(private val timeout: Duration) : MediaIoResolver {
 
     override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
 

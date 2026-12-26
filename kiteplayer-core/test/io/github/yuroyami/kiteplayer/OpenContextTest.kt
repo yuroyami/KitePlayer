@@ -3,7 +3,6 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
-import io.github.yuroyami.kiteplayer.spi.KeyedMediaIoResolver
 import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.coroutines.test.runTest
@@ -79,7 +78,7 @@ class OpenContextTest {
     @Test
     fun aConfiguredResolverThatTakesKeysGetsThem() = runTest {
         val asked = mutableListOf<ItemKeys?>()
-        val resolver = object : KeyedMediaIoResolver {
+        val resolver = object : MediaIoResolver {
             override suspend fun resolve(uri: String): MediaIo? = error("asked without the keys")
             override suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? = null.also { asked += itemKeys }
         }

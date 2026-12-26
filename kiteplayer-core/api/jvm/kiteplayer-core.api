@@ -1278,11 +1278,13 @@ public abstract interface class io/github/yuroyami/kiteplayer/MediaIoFactory {
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/MediaIoResolver {
+	public synthetic fun resolve (Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/spi/ItemKeys;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun resolve (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun resolve (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/MediaIoResolver$DefaultImpls {
+	public static synthetic fun resolve (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/spi/ItemKeys;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun resolve (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -4737,14 +4739,6 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/ItemKeys {
 
 public final class io/github/yuroyami/kiteplayer/spi/ItemKeysKt {
 	public static final synthetic fun itemKeysOf (Lio/github/yuroyami/kiteplayer/DrmConfig;)Lio/github/yuroyami/kiteplayer/spi/ItemKeys;
-}
-
-public abstract interface class io/github/yuroyami/kiteplayer/spi/KeyedMediaIoResolver : io/github/yuroyami/kiteplayer/MediaIoResolver {
-	public abstract fun resolve (Ljava/lang/String;Ljava/util/Map;Lio/github/yuroyami/kiteplayer/spi/ItemKeys;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class io/github/yuroyami/kiteplayer/spi/KeyedMediaIoResolver$DefaultImpls {
-	public static fun resolve (Lio/github/yuroyami/kiteplayer/spi/KeyedMediaIoResolver;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/MediaAttachment {

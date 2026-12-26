@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.SubtitleEncodings
 import io.github.yuroyami.kiteplayer.internal.redactUri
+import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration
@@ -903,6 +904,16 @@ public fun interface MediaIoResolver {
      * selects backend URI handling when this resolver was explicitly configured.
      */
     public suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? = resolve(uri)
+
+    /**
+     * Resolves [uri] for an item whose keys are [itemKeys], or null for none. A resolver of this
+     * project overrides it where its reader needs them, such as the reader of a DASH manifest, which
+     * offers only what the keys open (#1514).
+     */
+    @HiddenFromObjC
+    @JvmSynthetic
+    @KitePlayerInternalApi
+    public suspend fun resolve(uri: String, headers: Map<String, String>, itemKeys: ItemKeys?): MediaIo? = resolve(uri, headers)
 }
 
 /**

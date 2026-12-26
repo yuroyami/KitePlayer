@@ -694,6 +694,9 @@ internal class FaultPlan(
     /** True makes opening the sink fail. */
     var sinkOpenFails: Boolean = false
 
+    /** How long each container seek takes, as on a slow share. */
+    var seekDelay: Duration = Duration.ZERO
+
     /** True wedges the next container seek like an uncancellable native scan. */
     var seekWedges: Boolean = false
 
@@ -1781,6 +1784,7 @@ internal class ScriptedSource(
         if (seeks == 0) readsBeforeFirstSeek = reads
         seeks++
         seekFailure?.let { throw it }
+        if (faults.seekDelay > Duration.ZERO) delay(faults.seekDelay)
         if (faults.seekWedges && !wedgeReleased.isCompleted) wedge("seek")
         if (faults.seeksRefused > 0) {
             faults.seeksRefused--

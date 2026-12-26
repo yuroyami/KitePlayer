@@ -2074,14 +2074,33 @@ class PlaybackCoreTest {
         harness.close()
     }
 
+    /**
+     * The read-ahead can meet a failure while the item still opens, for one at the end of a short clip.
+     * What was read before it opens and plays, and only then the item fails (#1827).
+     */
+    @Test
+    fun anOpenKeepsWhatWasReadBeforeAFailure() = runTest {
+        val harness = CoreHarness(this, faults = FaultPlan().also { it.failReadAfter = 12 })
+        harness.openWithRenderer()
+        assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+        harness.core.play()
+        harness.run(100.milliseconds)
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status, "${harness.core.statusHistory}")
+        harness.run(60.seconds)
+        assertEquals(PlaybackStatus.Failed, harness.core.snapshots.value.status, "${harness.core.statusHistory}")
+        assertEquals(0, harness.ledger.liveCount, "with nothing left live")
+        harness.close()
+    }
+
     @Test
     fun `a decoder that dies becomes a typed failure and not a hang`() = runTest {
         val faults = FaultPlan().also { it.failReadAfter = 12 }
         val harness = CoreHarness(this, faults = faults)
 
-        // The read failure lands after the open has already filled, so this is a live pipeline failing.
         val outcome = runCatching { harness.openWithRenderer() }
-        harness.run(2.seconds)
+        // What was read before the failure plays first (#1144).
+        val _ = runCatching { harness.core.play() }
+        harness.run(60.seconds)
 
         val snapshot = harness.core.snapshots.value
         assertTrue(

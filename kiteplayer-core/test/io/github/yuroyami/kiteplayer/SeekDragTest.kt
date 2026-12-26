@@ -33,8 +33,9 @@ class SeekDragTest {
     }
 
     /** One drag with a decoder that takes [keyframe] for a keyframe and [other] for each other picture. */
-    private suspend fun TestScope.drag(mode: SeekMode, keyframe: Duration, other: Duration, playing: Boolean = false, requests: Int = REQUESTS): Drag {
+    private suspend fun TestScope.drag(mode: SeekMode, keyframe: Duration, other: Duration, playing: Boolean = false, requests: Int = REQUESTS, seek: Duration = Duration.ZERO): Drag {
         val faults = FaultPlan().also {
+            it.seekDelay = seek
             it.videoDecodeSendDelay = other
             it.videoKeyframeSendDelay = keyframe - other
         }
@@ -101,6 +102,13 @@ class SeekDragTest {
         assertLandsAtRest(drag, SeekMode.Keyframe, within = seek * 2 + 200.milliseconds)
         // Every seek gave way after 300 ms once, and the drag showed nothing (#1902).
         assertTrue(drag.pictures >= 3, "the drag showed ${drag.pictures} pictures")
+    }
+
+    /** The time of the source's own seek counts too. Without it each picture took the longer limit away. */
+    @Test
+    fun aDragOverAFileOnASlowShareKeepsShowingPictures() = runTest {
+        val drag = drag(SeekMode.Keyframe, keyframe = 5.milliseconds, other = 3.milliseconds, requests = 2 * REQUESTS, seek = 700.milliseconds)
+        assertTrue(drag.pictures >= 8, "the drag showed ${drag.pictures} pictures in 8 seconds")
     }
 
     /** One picture in time brings the usual limit back, so a seek that never ends gives way after 300 ms again. */

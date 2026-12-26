@@ -6642,15 +6642,36 @@ internal class PlaybackCore(
     private suspend fun awaitInitialFill(session: OpenSession): FillOutcome {
         val began = clock.nanos()
         val deadline = began + OPEN_FILL_DEADLINE.inWholeNanoseconds
+        var readsEnded = false
         while (clock.nanos() < deadline) {
             if (preempted()) return FillOutcome.Preempted
             updateStreamStatuses(session)
-            if (session.anyWorkerFinished()) return FillOutcome.WorkerFinished
+            if (session.anyWorkerFinished()) {
+                // The read-ahead can meet a failure that playback reaches much later (#1827). What was read
+                // before it opens the item, and [handleWorkerOutcome] takes the failure after the open.
+                if (!readsEnded) {
+                    if (!leftSomethingToPlay(session)) return FillOutcome.WorkerFinished
+                    readsEnded = true
+                    session.demuxQueues.forEach { it.signalEndOfStream(requestedEpoch) }
+                }
+                if (session.anyWorkerFinished(but = DEMUX_WORKER)) return FillOutcome.WorkerFinished
+            }
             if (everySelectedStreamReady(session) && firstSoundKnown(session)) return FillOutcome.Ready
             // Every open slept a whole poll here (#1794).
             delay(growingWait(began))
         }
         return FillOutcome.TimedOut
+    }
+
+    /** Whether the reads failed, and each selected stream has something of its start in memory. */
+    private fun leftSomethingToPlay(session: OpenSession): Boolean {
+        val outcome = session.firstWorkerOutcome.value ?: return false
+        if (outcome.name != DEMUX_WORKER || outcome.cause == null || session.anyWorkerFinished(but = DEMUX_WORKER)) return false
+        val picture = session.videoQueue == null || session.videoQueue.let { it != null && it.count > 0 } ||
+            session.videoInFlight.value > 0 || (session.video?.queuedFrames ?: 0) > 0
+        val sound = session.audioLane == null || (session.audioQueue?.count ?: 0) > 0 ||
+            session.audioInFlight.value > 0 || (session.audio?.buffered ?: Duration.ZERO) > Duration.ZERO
+        return picture && sound
     }
 
     /**
@@ -6774,7 +6795,8 @@ internal class PlaybackCore(
         }
         var outcome = FirstFrame.None
         while (clock.nanos() < deadline) {
-            session.firstWorkerOutcome.value?.cause?.let { throw it }
+            // Reads that failed after the first picture was read do not keep it off the screen (#1827).
+            if (!leftSomethingToPlay(session)) session.firstWorkerOutcome.value?.cause?.let { throw it }
             outcome = released()
             if (outcome != FirstFrame.None) break
             if (preempted()) break
@@ -15567,11 +15589,12 @@ internal class PlaybackCore(
 
     /**
      * Seeks to the start of the part after the one [active] plays, for a step past the last picture of
-     * its part, and answers [reply] when that seek does. False when no part follows, or when more
-     * pictures of this part are still on their way.
+     * its part, and answers [reply] when that seek does. False when no part follows, when another seek
+     * waits, or when more pictures of this part can still come.
      */
     private fun stepIntoNextPart(active: OpenSession, reply: CompletableDeferred<Unit>): Boolean {
-        if (!atEndOfStream(active) && !active.pictureIsOver()) return false
+        // A picture can be over only for now, in a long hole, while the other streams go on (#570).
+        if (pendingSeek != null || !active.pictureIsOver() || !active.selectedQueues().all { it.isEndOfStream }) return false
         val next = active.timeline?.runs?.getOrNull(active.run + 1) ?: return false
         val landing = CompletableDeferred<SeekResult>()
         queueSeek(SeekRequest(SeekTarget.Absolute(Pts(next.atUs), itemUs = next.atUs), SeekMode.Precise), landing)
@@ -16420,7 +16443,8 @@ internal class PlaybackCore(
         // picture showed nothing, so it has this long to show one (#1854),
         // counted from here because a slow decoder parks late (#1902). A redraw has nothing to
         // show the viewer, and a backward step has no picture on the way to its frame.
-        val keepsUntilNanos = if (request.redraw || landsBefore) 0L else clock.nanos() + seekPictureBudget.inWholeNanoseconds
+        val soughtAtNanos = clock.nanos()
+        val keepsUntilNanos = if (request.redraw || landsBefore) 0L else soughtAtNanos + seekPictureBudget.inWholeNanoseconds
 
         var attempt = 0
         var landed: Pts? = null
@@ -16457,7 +16481,7 @@ internal class PlaybackCore(
                 if (!staysPut) session.source.seekToKeyframe(aim, keyframe)
             }
             if (seek.end == SourceCallEnd.Stopped || seek.end == SourceCallEnd.Cut) {
-                if (seek.end == SourceCallEnd.Cut && keepsUntilNanos != 0L && seekSuperseded()) gaveWayWithoutPicture()
+                if (seek.end == SourceCallEnd.Cut && keepsUntilNanos != 0L && !refining && seekSuperseded()) gaveWayWithoutPicture()
                 val ahead = SeekTarget.Absolute(
                     target,
                     itemUs = session.timeline?.runs?.get(session.run)?.let { it.atUs + target.micros - it.startUs },
@@ -16543,7 +16567,7 @@ internal class PlaybackCore(
             releaseWorkers(session, epoch)
             // The refine has shown its keyframe already, so it gives way at once. The way back after a
             // refusal (#1796) has no picture on the way to show: it would move the place it goes back to.
-            landed = awaitLanding(session, epoch, soundTarget.takeUnless { staysPut }, if (refining || refusal != null) 0L else keepsUntilNanos)
+            landed = awaitLanding(session, epoch, soundTarget.takeUnless { staysPut }, if (refining || refusal != null) 0L else keepsUntilNanos, soughtAtNanos)
             if (staysPut) break
 
             // A keyframe seek is documented to land at or before the target, and a container without an
@@ -16998,9 +17022,16 @@ internal class PlaybackCore(
      *
      * A newer request ends the wait too, but not before [keepsUntilNanos], so that a drag shows
      * pictures (#1854). A precise seek that has not reached its target by then takes the next picture
-     * the decoder gives, wherever it is, and gives way after it.
+     * the decoder gives, wherever it is, and gives way after it. [soughtAtNanos] is when the seek began,
+     * the source's own part included, which a slow share makes long.
      */
-    private suspend fun awaitLanding(session: OpenSession, epoch: Generation, target: Pts?, keepsUntilNanos: Long = 0): Pts? {
+    private suspend fun awaitLanding(
+        session: OpenSession,
+        epoch: Generation,
+        target: Pts?,
+        keepsUntilNanos: Long = 0,
+        soughtAtNanos: Long = clock.nanos(),
+    ): Pts? {
         val startedAt = clock.nanos()
         var lastWaitUntil = Long.MAX_VALUE
         // Counted from the last packet read or picture decoded: a slow link needs a long time for the
@@ -17023,7 +17054,7 @@ internal class PlaybackCore(
             val video = session.firstVideo.of(epoch)
             val audio = session.firstAudio.of(epoch)
             if (video != null) {
-                if (soundGrace == null && clock.nanos() - startedAt <= SEEK_PICTURE_BUDGET.inWholeNanoseconds) {
+                if (soundGrace == null && clock.nanos() - soughtAtNanos <= SEEK_PICTURE_BUDGET.inWholeNanoseconds) {
                     seekPictureBudget = SEEK_PICTURE_BUDGET
                 }
                 val decodedFirst = session.firstDecodedVideo.of(epoch)

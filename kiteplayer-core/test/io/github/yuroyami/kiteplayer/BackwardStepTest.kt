@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.SeekResult
 import io.github.yuroyami.kiteplayer.spi.SourceEdition
 import io.github.yuroyami.kiteplayer.spi.SourceEditionPart
 import kotlin.test.Test
@@ -226,6 +227,17 @@ class BackwardStepTest {
         assertEquals(3_000_000L, harness.onScreenUs(), "the step went on into the second part")
         assertEquals(1.seconds, harness.core.position())
         assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+
+        // A seek that waits when the step is asked is not thrown away for it.
+        harness.core.seek(Pts(1_000_000), SeekMode.Precise)
+        harness.core.stepFrame(StepDirection.Backward)
+        harness.run(100.milliseconds)
+        val sought = async { harness.core.seek(Pts(200_000), SeekMode.Precise) }
+        val stepped = async { runCatching { harness.core.stepFrame(StepDirection.Forward) } }
+        harness.run(1.seconds)
+        assertIs<SeekResult.Applied>(sought.await())
+        stepped.await()
+        assertTrue(harness.onScreenUs() < 1_000_000L, "the step took the place of the seek")
 
         // The last picture of the last part has nothing after it.
         harness.core.seek(Pts(2_999_000), SeekMode.Precise)

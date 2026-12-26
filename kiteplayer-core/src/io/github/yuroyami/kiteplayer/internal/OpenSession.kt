@@ -1093,6 +1093,9 @@ internal class OpenSession(
 
     fun anyWorkerFinished(): Boolean = workers.any { it.isFinished }
 
+    /** [anyWorkerFinished] without the worker named [but]. */
+    fun anyWorkerFinished(but: String): Boolean = workers.any { it.isFinished && it.name != but }
+
     /** Frames that reached a screen, or would have if one were attached. */
     fun framesOut(video: VideoPlayback?): Long {
         if (video == null) return 0

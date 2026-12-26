@@ -122,16 +122,20 @@ public class KiteFFmpegMediaBackend(
         val source = typingOpenFailures(media) {
             stallingOpen(media, readTimeout) { openItem(media, readTimeout, readerOpener, itemKeys, typesLostSegments = true).toSource() }
         }
-        source.onWarning = onWarning
+        // What the open itself warned of reaches both listeners, the engine's too, which comes later (#1828).
+        val early = ArrayList<PlaybackWarning>()
+        source.onWarning = { early += it }
         source.attachItemFilters(media, readTimeout)
         // The option echo's honest half: a key the demuxer never consumed did nothing,
         // and the caller hears that once, typed, instead of discovering it by measurement.
         // The keys of a file that turned out not to be protected are no mistake of the caller.
         val unused = if (media.hasKeys) source.unusedOpenOptions - DECRYPTION_KEYS else source.unusedOpenOptions
-        if (unused.isNotEmpty()) onWarning(PlaybackWarning.OptionsUnused(unused))
+        if (unused.isNotEmpty()) early += PlaybackWarning.OptionsUnused(unused)
+        source.onWarning = onWarning
+        early.forEach(onWarning)
         source.videoDecoderOptions = decoderOptions + tuning.options
         source.videoLowDelay = lowDelayDecode || tuning.lowDelayDecode
-        return KiteFFmpegBackendSession(source)
+        return KiteFFmpegBackendSession(source, early)
     }
 }
 
@@ -144,7 +148,11 @@ public class KiteFFmpegMediaBackend(
  * second decodes the image formats (Blu-ray, DVB, DVD and XSUB) through FFmpeg's own decoders.
  * A stream both refuse is deselected by the engine rather than failing the open.
  */
-private class KiteFFmpegBackendSession(private val kiteCodec: KiteFFmpegSource) : BackendSession {
+private class KiteFFmpegBackendSession(
+    private val kiteCodec: KiteFFmpegSource,
+    /** The warnings from before the engine's sink was set. */
+    private var early: List<PlaybackWarning>,
+) : BackendSession {
 
     override val source: PlayerMediaSource get() = kiteCodec
 
@@ -157,6 +165,8 @@ private class KiteFFmpegBackendSession(private val kiteCodec: KiteFFmpegSource) 
             existing(warning)
             sink(warning)
         }
+        early.forEach(sink)
+        early = emptyList()
     }
 
     override val videoDecoders: List<VideoDecoderFactory> = kiteCodec.videoDecoderFactories()

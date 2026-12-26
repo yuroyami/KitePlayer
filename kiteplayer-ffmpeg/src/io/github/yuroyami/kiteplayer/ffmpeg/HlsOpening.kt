@@ -3,6 +3,9 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
+import io.github.yuroyami.kiteplayer.internal.isWebPage
+import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteffmpeg.MediaByteOpener
 import io.github.yuroyami.kiteffmpeg.MediaByteSource
 import io.github.yuroyami.kiteplayer.MediaIo
@@ -503,11 +506,12 @@ private suspend fun openRelatedIo(
     // A playlist among the addresses, a variant's or a live reload, gives its dates (#444).
     val shown = named()
     // FFmpeg skips the `emsg` boxes that carry the ID3 tags of a fragmented MP4 segment (#1416).
-    val ledgered = LedgeredMediaIo(related, shown, ledger)
+    val ledgered = LedgeredMediaIo(related, shown, ledger, fromStart = !ranged)
     // The segments of a low-latency DASH stream are read while they are written (#1406).
     val whole = if (!ranged && related !is ArrivingFragments && window.arriving && !address.endsWith(".m3u8")) ArrivingFragments(ledgered) else ledgered
     val tagged = readId3Boxes(whole, offset) { at, tag -> times.foundTag(address, offset, at, tag) }
     val dated = PlaylistDates(tagged, address, related.location ?: address, times) { text ->
+        if (text.lineSequence().any { it.startsWith("#EXT-X-KEY:") && "METHOD=NONE" !in it }) ledger.encrypted = true
         start.read(address, text)
         window.read(address, text, related.location ?: address)
     }
@@ -577,35 +581,106 @@ internal class PlaylistMediaIo(private val bytes: ByteArray, private val owner: 
     }
 }
 
+/** The files whose content is text, which can be empty by right and give no packets of the demuxer. */
+private val TEXT_FILES = listOf(".vtt", ".webvtt", ".srt", ".ttml", ".m3u8", ".key")
+
+/**
+ * Whether [head] begins a file that a stream can have: MPEG-TS, a box of MP4, WebM, Ogg, a frame of MPEG,
+ * AAC or Dolby sound, an ID3 tag, a picture or text.
+ */
+private fun startsLikeMedia(head: ByteArray): Boolean {
+    fun at(index: Int): Int = if (index < head.size) head[index].toInt() and 0xFF else -1
+    fun starts(vararg bytes: Int): Boolean = bytes.indices.all { at(it) == bytes[it] }
+    // A head this short proves nothing.
+    if (head.size < 2 * TS_PACKET) return true
+    if ((0 until TS_PACKET).any { at(it) == 0x47 && at(it + TS_PACKET) == 0x47 }) return true
+    if ((4..7).all { at(it).toChar().let { letter -> letter in 'a'..'z' || letter in 'A'..'Z' || letter == ' ' } }) return true
+    return at(0) == 0xFF && at(1) >= 0xD8 || starts(0x0B, 0x77) || starts(0x77, 0x0B) || starts(0x1A, 0x45, 0xDF, 0xA3) ||
+        starts(0x1F, 0x43, 0xB6, 0x75) || starts(0x89, 0x50, 0x4E, 0x47) || head.decodeToString(0, 4) in setOf("ID3\u0003", "ID3\u0004", "OggS", "fLaC", "RIFF") ||
+        head.decodeToString().trimStart('\uFEFF', ' ', '\n', '\r').let { it.startsWith("WEBVTT") || it.startsWith("<") }
+}
+
+private const val TS_PACKET = 188
+
 /** A related reader whose failures and deliveries [ledger] records under [address]. */
 private class LedgeredMediaIo(
     private val upstream: MediaIo,
     private val address: String,
     private val ledger: HlsLedger,
+    /** Whether the file is read from its first byte. */
+    private var fromStart: Boolean,
 ) : MediaIo {
     private var started = false
-
+    private var ended = false
     override val size: Long? get() = upstream.size
     override val seekable: Boolean get() = upstream.seekable
     override val location: String? get() = upstream.location
     override val contentType: String? get() = upstream.contentType
 
+    /** The first bytes, read before the first answer: FFmpeg's side can ask for as few as eight. */
+    private var head = ByteArray(0)
+    private var headGiven = 0
+
     override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
-        val count = try {
-            upstream.read(into, offset, length)
-        } catch (failure: Throwable) {
-            if (failure is CancellationException) throw failure
-            throw ledger.failed(address, failure)
-        }
-        if (count > 0) {
-            ledger.delivered()
-            if (!started && !startsLikeHls(into.copyOfRange(offset, offset + minOf(count, HLS_SNIFF_BYTES)))) ledger.segmentStarted()
+        if (!started && !ended) {
+            head = gather()
+            if (head.isEmpty()) {
+                ended = true
+                // A text file of subtitles with no line in it can be empty by right.
+                if (fromStart && !holdsText) ledger.failed(address, "the file is empty")
+                return -1
+            }
+            check(head)
             started = true
+            ledger.delivered()
         }
-        return count
+        if (headGiven < head.size) {
+            val count = minOf(length, head.size - headGiven)
+            head.copyInto(into, offset, headGiven, headGiven + count)
+            headGiven += count
+            return count
+        }
+        return readOn(into, offset, length).also { if (it > 0) ledger.delivered() }
     }
 
-    override suspend fun seek(position: Long) = upstream.seek(position)
+    private suspend fun readOn(into: ByteArray, offset: Int, length: Int): Int = try {
+        upstream.read(into, offset, length)
+    } catch (failure: Throwable) {
+        if (failure is CancellationException) throw failure
+        throw ledger.failed(address, failure)
+    }
+
+    private suspend fun gather(): ByteArray {
+        val bytes = ByteArray(WEB_PAGE_HEAD)
+        var filled = 0
+        while (filled < bytes.size) {
+            val count = readOn(bytes, filled, bytes.size - filled)
+            if (count < 0) break
+            filled += count
+        }
+        return bytes.copyOf(filled)
+    }
+
+    private fun check(head: ByteArray) {
+        // A network that asks for a login answers every request with its page (#1828).
+        if (isWebPage(head)) throw ledger.failed(address, IllegalStateException("a web page came in place of the file"))
+        if (startsLikeHls(head)) return
+        // FFmpeg reads the MP4 files of a stream as one, so a bad one covers all after it (#1832).
+        if (fromStart && !holdsText && !ledger.encrypted) {
+            if (startsLikeMedia(head)) ledger.knownMedia = true
+            else if (ledger.knownMedia) throw ledger.failed(address, IllegalStateException("the file holds no media"))
+        }
+        ledger.segmentStarted()
+    }
+
+    private val holdsText = address.substringBefore('?').let { path -> TEXT_FILES.any { path.endsWith(it, ignoreCase = true) } }
+
+    override suspend fun seek(position: Long) {
+        headGiven = head.size
+        // Read from another place, the first bytes do not tell what the file is.
+        if (!started && position != 0L) fromStart = false
+        upstream.seek(position)
+    }
 
     override fun close() = upstream.close()
 }
@@ -689,6 +764,17 @@ internal class PlaylistDates(
 internal class HlsLedger(private val label: String) {
     private val failuresInARow = atomic(0)
 
+    /** How many of [failuresInARow] are files that the server says it does not have (#1827). */
+    private val goneInARow = atomic(0)
+
+    /** Whether a playlist of the stream names a key, so its files hold bytes that look like nothing. */
+    @kotlin.concurrent.Volatile
+    var encrypted = false
+
+    /** Whether a file of the stream was [startsLikeMedia], so one that does not is broken. */
+    @kotlin.concurrent.Volatile
+    var knownMedia = false
+
     /** What asks for a seek's segments together, or null for a stream it does not know (#1862). */
     @kotlin.concurrent.Volatile
     var ahead: HlsOpensAhead? = null
@@ -767,12 +853,13 @@ internal class HlsLedger(private val label: String) {
      */
     fun failed(address: String, failure: Throwable): Throwable {
         if (failure.refusesProtection) return refuse(failure as PlaybackException)
-        failed(address, failure.message ?: failure.toString())
+        failed(address, failure.message ?: failure.toString(), gone = failure is ResourceGone && failure.gone)
         return failure
     }
 
-    fun failed(address: String, detail: String) {
+    fun failed(address: String, detail: String, gone: Boolean = false) {
         failuresInARow.incrementAndGet()
+        if (gone) goneInARow.incrementAndGet()
         lastFailure.value = detail
         val warning = PlaybackWarning.SegmentSkipped(address, detail)
         val target = synchronized(lock) {
@@ -786,6 +873,7 @@ internal class HlsLedger(private val label: String) {
 
     fun delivered() {
         failuresInARow.value = 0
+        goneInARow.value = 0
     }
 
     /** Sends the warnings so far to [target], and every later one. */
@@ -804,7 +892,11 @@ internal class HlsLedger(private val label: String) {
     fun failureAtOpen(uri: String, cause: Throwable): PlaybackException? =
         if (failuresInARow.value == 0) null else PlaybackException(PlaybackError.SourceUnavailable(uri, cause, lastFailure.value))
 
-    /** The error for a stream that ended while its last addresses failed, or null when it ended whole. */
+    /**
+     * The error for a stream that ended while its last addresses failed, or null when it ended whole. A
+     * playlist that names one file more than the server has ends whole, also when the picture and the
+     * sound are separate files (#1827). More of them in a row look like a server that stopped.
+     */
     fun failureAtEnd(): PlaybackException? {
         refusal?.let { return it }
         if (numberedApart.value) {
@@ -812,7 +904,7 @@ internal class HlsLedger(private val label: String) {
             return PlaybackException(PlaybackError.NotMedia(label, "the stream's playlists number their discontinuities differently"))
         }
         val failures = failuresInARow.value
-        if (failures == 0) return null
+        if (failures == 0 || failures <= MOST_GONE_AT_END && goneInARow.value == failures) return null
         return PlaybackException(
             PlaybackError.SourceUnavailable(
                 label,
@@ -824,5 +916,6 @@ internal class HlsLedger(private val label: String) {
 
     private companion object {
         const val MAX_EARLY_WARNINGS = 16
+        const val MOST_GONE_AT_END = 2
     }
 }

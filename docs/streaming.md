@@ -77,8 +77,11 @@ as [Interstitials](interstitials.md) describes (#1010).
   not pay for five that nobody hears. A switch to another language reads it from the moment
   playing: the picture and the old language go on until the new one is there, usually within a
   second, and the reads go back once over what they had read ahead. A file switches instantly.
-- The player skips a segment that it cannot read, and `PlaybackWarning.SegmentSkipped` says so.
-  When the last segments of a stream fail, the stream ends with `PlaybackError.SourceUnavailable`.
+- The player skips a segment that it cannot read, and `PlaybackWarning.SegmentSkipped` says so. A segment
+  that is empty, that is a web page such as a login page, or that holds no media counts as one too.
+  When the last segments of a stream fail, the stream ends with `PlaybackError.SourceUnavailable`, after
+  everything that was read. One or two segments at the end that the server does not have, with an answer
+  of 404 or 410, are skipped like any other, and the stream ends as usual.
 - `MediaItem.headers` go only to the scheme, host and port of the item's own address, because a
   playlist can name segments on any server.
 - Your own `MediaIo` can serve HLS too: open the addresses the playlist names in `openRelated`, and

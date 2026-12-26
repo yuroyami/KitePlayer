@@ -2,6 +2,8 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.FFmpegError
+import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.FieldOrder
 import io.github.yuroyami.kiteffmpeg.Frame
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
@@ -150,6 +152,9 @@ public object Thumbnails {
     ): List<Thumbnail> = at(item, positions, maxWidth, format, exact = true)
 }
 
+/** FFmpeg's names of the raw streams that hold no times to seek by. */
+private val RAW_STREAMS = setOf("h264", "hevc", "vvc", "evc", "vc1", "cavsvideo", "avs2", "avs3", "dirac")
+
 /** How a renderer shows this stream's pictures, at most [maxWidth] wide. */
 internal fun StreamInfo.shownAs(maxWidth: Int): ShownAs = ShownAs(
     crop = video?.crop?.let { PictureCrop(top = it.top, bottom = it.bottom, left = it.left, right = it.right) },
@@ -180,11 +185,24 @@ internal class ShownPictures(private val source: MediaSource, private val stream
     /** Where the picture given out last starts. */
     private var givenUs: Long? = null
 
+    /** Whether a picture was given out since the last move, which one of a raw stream need not say with a time. */
+    private var given = false
+
     /** The first picture after the last place asked for, decoded and not given out. */
     private var next: Frame? = null
+    private var nextUs: Long? = null
     private var heldPacket: Packet? = null
     private var draining = false
     private var fresh = true
+
+    /**
+     * Whether the file cannot seek (#1898). The one packet of a cover and what was read of a raw stream
+     * are lost in a seek that FFmpeg refuses, so those are not asked. Any other file shows it by refusing.
+     */
+    private var stuck = stream.disposition.attachedPicture || source.formatName in RAW_STREAMS
+
+    /** How many pictures were decoded one after the other from the start, or a negative number after a move. */
+    private var decoded = 0L
 
     /**
      * The picture on screen at [micros] (#1158): the last one that starts at or before it, so the
@@ -194,21 +212,23 @@ internal class ShownPictures(private val source: MediaSource, private val stream
     suspend fun at(micros: Long): Frame? {
         val last = givenUs
         if (last != null && micros >= last) {
-            val ahead = next?.let(::startOf)
+            val ahead = if (next == null) null else nextUs
             if (ahead != null && micros < ahead) return null
-            if (micros - last < DECODE_ON_US || (draining && decoder.isDrained)) return walkTo(micros)
+            if (stuck || micros - last < DECODE_ON_US || (draining && decoder.isDrained)) return walkTo(micros)
         }
         // A decode can start a little after the place it was asked for, so with no picture that
         // early it starts again from further back.
         for (back in longArrayOf(0L, 1_000_000L, 10_000_000L, Long.MAX_VALUE)) {
             val from = if (back >= micros) 0L else micros - back
-            moveTo(from)
+            val moved = moveTo(from)
             walkTo(micros)?.let { return it }
-            if (from == 0L) break
+            if (!moved && given) return null
+            if (!moved || from == 0L) break
         }
         val first = next ?: throw IllegalArgumentException("the video stream has no picture to take a thumbnail from")
         next = null
-        givenUs = startOf(first)
+        givenUs = nextUs
+        given = true
         return first
     }
 
@@ -224,13 +244,15 @@ internal class ShownPictures(private val source: MediaSource, private val stream
         // A container with no index can land past the place it was asked for.
         for (back in longArrayOf(0L, 2_000_000L, 20_000_000L, Long.MAX_VALUE)) {
             val from = if (back >= micros) 0L else micros - back
-            moveTo(from)
+            // A file that cannot seek is read up to the place, so its picture there costs no more.
+            // Asked for the start too, because the keyframe is decoded alone and leaves the decoder at its end.
+            if (!moveTo(from, always = true)) return Keyframe(at(micros), givenUs)
             var known: Long? = null
             val frame = keyframeAhead { start -> had(start)?.also { known = it } != null }
             known?.let { if (from == 0L || it <= micros) return Keyframe(null, it) else continue }
             val picture = frame ?: run {
                 // One packet was not a whole picture, so the decoder gets what follows too.
-                moveTo(from)
+                val _ = moveTo(from)
                 decode()
             }
             if (picture != null) {
@@ -272,39 +294,57 @@ internal class ShownPictures(private val source: MediaSource, private val stream
         return null
     }
 
-    private fun moveTo(from: Long) {
-        if (fresh && from == 0L) return
+    /** Moves to [from], or answers false for a file that cannot seek, which then stays where it is (#1898). */
+    private fun moveTo(from: Long, always: Boolean = false): Boolean {
+        if (fresh && from == 0L && !always) return true
+        if (stuck) return false
+        try {
+            reader.seek(from)
+        } catch (failure: FFmpegException) {
+            if (failure.error !is FFmpegError.SeekRefused) throw failure
+            stuck = true
+            return false
+        }
         next?.close()
         next = null
         heldPacket?.close()
         heldPacket = null
         givenUs = null
-        reader.seek(from)
+        given = false
         decoder.flush()
         draining = false
+        decoded = if (from == 0L) 0L else Long.MIN_VALUE
+        return true
     }
 
     /** Decodes on past [micros], keeping the picture after it. Null when no picture came before that one. */
     private suspend fun walkTo(micros: Long): Frame? {
         var shown: Frame? = null
+        var shownUs: Long? = null
         try {
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val frame = next ?: decode() ?: break
+                val held = next
+                val frame = held ?: decode() ?: break
                 next = null
-                val at = startOf(frame)
+                val at = if (held != null) nextUs else startOf(frame) ?: countedUs()
                 if (at != null && at > micros) {
                     next = frame
+                    nextUs = at
                     break
                 }
                 shown?.close()
                 shown = frame
+                shownUs = at
             }
         } catch (failure: Throwable) {
             shown?.close()
             throw failure
         }
-        if (shown != null) givenUs = startOf(shown)
+        if (shown != null) {
+            givenUs = shownUs
+            given = true
+        }
         return shown
     }
 
@@ -312,7 +352,10 @@ internal class ShownPictures(private val source: MediaSource, private val stream
     private fun decode(): Frame? {
         fresh = false
         while (true) {
-            decoder.receive()?.let { return it }
+            decoder.receive()?.let {
+                decoded++
+                return it
+            }
             if (decoder.isDrained) return null
             if (draining) {
                 val _ = decoder.send(null)
@@ -327,6 +370,12 @@ internal class ShownPictures(private val source: MediaSource, private val stream
                 packet.close()
             }
         }
+    }
+
+    /** Where the picture decoded last starts by the count of them, for a raw stream, which holds no times (#1898). */
+    private fun countedUs(): Long? {
+        val rate = stream.video?.frameRate?.takeIf { it.num > 0 && it.den > 0 } ?: return null
+        return if (decoded <= 0L) null else (decoded - 1) * 1_000_000L * rate.den / rate.num
     }
 
     private fun startOf(frame: Frame): Long? {

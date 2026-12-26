@@ -806,6 +806,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   now and then (#1851).
 - `position()` never steps back by some milliseconds while a film plays, and a subtitle line that just
   started no longer blinks (#1856).
+- `Thumbnails.at` gives the cover of a song for each position, and reads a raw H.264 or HEVC file up to the
+  position. Both failed (#1898).
 - A reader that fails while an MP4 file opens gives `SourceUnavailable` with its own exception. The
   player said that the file is no media (#1888).
 - An MP4 file with its index at the end, from a source that cannot seek, fails with the new

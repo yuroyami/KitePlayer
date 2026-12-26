@@ -23,8 +23,20 @@ internal class SilkPose {
     /** Where along the length the broad S fold crosses the page plane, 0 to 1. */
     var foldAt = 0.4f
 
-    /** How far the guide curve's middle control points bow, as a share of the view. */
-    var tension = 0f
+    /** The guide curve's four control points as (x, y) shares of a wide view. [SilkDrapes] holds each form's own. */
+    val guide = SilkCloth.WIDE.copyOf()
+
+    /** How far the cloth turns over along its length, in radians. */
+    var turns = 2.8f
+
+    /** How much wider the cloth opens toward its end. */
+    var fan = SilkCloth.FAN
+
+    /** The phase of the guide curve's slow sway, which the music carries. */
+    var sway = 0f
+
+    /** How far the guide curve sways, as a share of the view. */
+    var swayReach = 0f
 
     /** The drop's unfurl and the breakdown's gather, 1 at rest. */
     var widthScale = 1f
@@ -209,6 +221,12 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
     /** How squarely each sample faces the viewer, 0 at grazing to 1. */
     val facing = FloatArray(size)
 
+    /** How much of the light above the left shoulder each sample turns to the viewer, 0 to 1: the satin's sheen and shade. */
+    val lit = FloatArray(size)
+
+    /** The band each sample shows, 0 to 1, for the dye. */
+    val loud = FloatArray(size)
+
     /** The half width in pixels at each sample along the length. */
     val halfWidth = FloatArray(mostAlong)
 
@@ -237,7 +255,7 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
     fun build(width: Float, height: Float, pose: SilkPose, rows: SilkRows, crests: SilkCrests, stage: SilkStage, seed: Float) {
         val d = min(width, height)
         shortSide = d
-        guide(width, height, pose.tension)
+        guide(width, height, pose)
         val midWidth = 0.16f + 0.13f * pose.mid
         // The crests run across the cloth, so one row of lifts serves its whole length.
         for (j in 0 until across) crestLift[j] = crests.lift(t(j), pose.reach)
@@ -259,13 +277,15 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
             // N lies in the page across the curve; the width direction R turns from N toward the viewer.
             val nx = -ty
             val ny = tx
-            val theta = 0.3f + pose.broadside + 2.8f * s + 0.32f * sin(TWO_PI * s + pose.twistPhase)
+            val theta = 0.3f + pose.broadside + pose.turns * s + 0.32f * sin(TWO_PI * s + pose.twistPhase)
             val cosT = cos(theta)
             val sinT = sin(theta)
-            val fan = 1f + FAN * s * s * s
+            val fan = 1f + pose.fan * s * s * s
             val w = d * SPREAD * (midWidth + 0.035f * sin(PI_F * s)) * pose.widthScale * fan
             halfWidth[i] = w
             // The broad S fold along the length, toward the viewer.
+            // The cloth opens wider toward the fan, so its pleats deepen with it and the fan is never a flat sheet.
+            val relief = 1f + RELIEF * s * s
             val fold = pose.drape * FOLD * d * sin(TWO_PI * (s - pose.foldAt))
             for (j in 0 until across) {
                 val t = t(j)
@@ -276,9 +296,13 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
                 val n0z = cosT
                 val age = (t + 1f) * 0.5f * SilkRows.SPAN
                 val band = rows.sample(s, age)
-                var push = BAND * d * (2f * responseOf(band, 0.45f) - 1f)
+                val heard = responseOf(band, 0.45f)
+                loud[k] = heard
+                var push = BAND * d * (2f * heard - 1f)
+                // Two broad waves ride out along the fan, on the pleats' own clock.
+                push += WAVE * d * s * s * sin(TWO_PI * (1.6f * t - 2.1f * s) + 1.7f * pose.pleatPhase + pose.twistPhase)
                 push += CREST * d * pose.crestScale * crestLift[j]
-                push += PLEAT * d * pose.pleatDepth * sin(TWO_PI * (7f * t + 1.4f * s) + pose.pleatPhase)
+                push += PLEAT * d * relief * pose.pleatDepth * sin(TWO_PI * (7f * t + 1.4f * s) + pose.pleatPhase)
                 val bend = fold * (1f - 0.35f * t * t) +
                     NOISE * d * AshimaNoise.simplex3(s * 2.2f + seed, t * 0.7f, pose.drift)
                 wx[k] = cx + t * w * cosT * nx + push * n0x
@@ -316,26 +340,29 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
                 val k = i * across + j
                 if (length < 1e-6f) {
                     facing[k] = 1f
+                    lit[k] = LIGHT_Z
                     continue
                 }
                 nx /= length
                 ny /= length
                 nz /= length
                 facing[k] = stage.facing(nx, ny, nz)
+                val toward = if (nz < 0f) -1f else 1f
+                lit[k] = (toward * (nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z)).coerceIn(0f, 1f)
             }
         }
     }
 
-    /** The guide curve's control points in pixels: the wide curve, or the phone curve on a tall view. */
-    private fun guide(width: Float, height: Float, tension: Float) {
-        val points = if (height > width) PHONE else WIDE
+    /** The guide curve's control points in pixels. A tall view reads the same curve mirrored, from its foot to its head. */
+    private fun guide(width: Float, height: Float, pose: SilkPose) {
+        val tall = height > width
         for (p in 0..3) {
-            guideX[p] = points[p * 2] * width
-            guideY[p] = points[p * 2 + 1] * height
+            val inner = if (p == 1 || p == 2) 1f else 0.45f
+            val x = pose.guide[p * 2] + pose.swayReach * inner * sin(pose.sway + p * 1.9f)
+            val y = pose.guide[p * 2 + 1] + pose.swayReach * inner * sin(pose.sway * 0.77f + p * 2.6f + 1f)
+            guideX[p] = (if (tall) 1f - y else x) * width
+            guideY[p] = (if (tall) 1f - x else y) * height
         }
-        // Tension bows the two middle points apart or together across the view.
-        guideY[1] -= tension * height
-        guideY[2] += tension * height
     }
 
     /** The screen distance between neighbouring threads at sample [i], [j], for [threads] across the width. */
@@ -369,15 +396,23 @@ internal class SilkCloth(private val mostAlong: Int = ALONG, private val mostAcr
         const val LOW_ALONG = 65
         const val LOW_ACROSS = 25
 
-        /** The plan's guide curves as (x, y) shares of the view, four control points each. */
+        /** The guide curve of the Drift drape as (x, y) shares of the view, four control points. */
         val WIDE = floatArrayOf(-0.16f, 1.03f, 0.24f, 0.19f, 0.55f, 0.94f, 1.17f, -0.14f)
-        val PHONE = floatArrayOf(-0.1f, 1.15f, 0.8f, 0.65f, 0.15f, 0.35f, 1.12f, -0.08f)
 
         // Sizes as shares of D. *Judgement*, from the plan's starting values.
         const val BAND = 0.035f
         const val CREST = 0.085f
         const val PLEAT = 0.012f
         const val FOLD = 0.12f
+
+        /** The two broad waves of the fan, and how much deeper the pleats run at the fan's end. */
+        const val WAVE = 0.02f
+        const val RELIEF = 0.45f
+
+        /** The light above the left shoulder, a unit direction with z toward the viewer. */
+        const val LIGHT_X = -0.44f
+        const val LIGHT_Y = -0.58f
+        const val LIGHT_Z = 0.686f
         const val NOISE = 0.03f
         /** The plan's half width scaled up, so one scarf fills the frame as the target still does. */
         const val SPREAD = 2.4f

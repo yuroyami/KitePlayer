@@ -25,6 +25,7 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import io.github.yuroyami.kiteplayer.audioviz.viz.responseOf
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -44,10 +45,12 @@ import kotlin.math.sqrt
  *   The page's gl-vignette-background 1.0.4 (MIT, Copyright (c) 2014 Matt DesLauriers) and
  *   glsl-hsl2rgb 1.1.0 (MIT, Copyright (c) 2015 Jam3) were ported too, and left with the strand.
  *
- * The scarf rises out of the lower left, tightens where it twists just right of the middle, and
- * opens into a fan at the upper right. Its shape comes from [SilkCloth] and its dye from
- * [SilkWeave]: thin cloth reads peach over the ivory paper, folds vermilion, and only overlaps and
- * grazing folds a dark claret. Fine threads run along it.
+ * The scarf opens as Drift: it rises out of the lower left, tightens where it twists and opens into
+ * a fan at the upper right. Each morph moves it to another [SilkDrape]. Its shape comes from [SilkCloth] and its dye from
+ * [SilkWeave]: thin cloth is pale over the ivory paper, folds are full, and only overlaps and
+ * grazing folds are dark. The dye runs from one colour at the core to two others at the hems, and a
+ * morph moves to the next of four dye sets. The cloth has a satin sheen where it turns to the light.
+ * Fine threads run along it.
  *
  * The music moves the cloth, never a camera. The bands of the last three seconds lie across the
  * width and lift the surface a little. A low hit sends a crest from one hem to the other in 0.9
@@ -121,7 +124,14 @@ internal class Silk : Layered(
     private var gathered = false
     private var birthFromLow = false
 
-    // The forms: the one shown before the morph, the one it moves to, and how far it has gone.
+    // The drapes: the one shown before the morph, the one it moves to, and how far it has gone. A morph
+    // starts from the shape on screen, so one that lands inside another never jumps.
+    private val drapeFrom = SilkDrape.ALL[DRIFT].values.copyOf()
+    private val drapeNow = SilkDrape.ALL[DRIFT].values.copyOf()
+    private var dyeFrom = 0
+    private var dyeTo = 0
+    private var dyeMix = 1f
+    private var flow = 0f
     private var formFrom = DRIFT
     private var formTo = DRIFT
     private var morph = 1f
@@ -142,9 +152,16 @@ internal class Silk : Layered(
     /** Starts a morph to [form], as the music's own morph does. */
     internal fun morphTo(form: Int) {
         formFrom = if (morph < 0.5f) formFrom else formTo
+        drapeNow.copyInto(drapeFrom)
+        // A dye still on its way finishes first, so the colours never jump either.
+        if (dyeMix >= 1f) {
+            dyeFrom = dyeTo
+            dyeTo = (dyeTo + 1) % SilkWeave.DYES
+            dyeMix = 0f
+        }
         formTo = form
         morph = 0f
-        morphSeconds = gestures.cycleSeconds.coerceAtLeast(0.5f) * (2f + 2f * random.next())
+        morphSeconds = (gestures.cycleSeconds.coerceAtLeast(0.5f) * (1.2f + 0.8f * random.next())).coerceIn(2f, 6f)
     }
 
     /** A new crest from a hem, as the music's own birth does; the hems take turns. */
@@ -152,6 +169,8 @@ internal class Silk : Layered(
         birthFromLow = !birthFromLow
         crests.add(BIRTH_CREST, fromLow = birthFromLow)
     }
+
+    init { evolution.morphBudget = MORPH_BUDGET }
 
     override fun advance(state: VizRenderState) {
         val frame = state.frame
@@ -204,18 +223,26 @@ internal class Silk : Layered(
         pose.drift += step * DRIFT_RATE * motion
         pose.mid = midF
         pose.pleatDepth = pleatParam.value * (0.35f + 0.65f * midF + PLEAT_HIT * pleatHit)
-        pose.widthScale = widthScale
         pose.drape = drapeParam.value
         pose.reach = 0.5f + 0.5f * motion
         pose.crestScale = 0.4f + 0.6f * motion
         val eased = morph * morph * (3f - 2f * morph)
-        pose.tension = mix(TENSION[formFrom], TENSION[formTo], eased)
-        pose.foldAt = mix(FOLD_AT[formFrom], FOLD_AT[formTo], eased)
-        pose.broadside = mix(BROADSIDE[formFrom], BROADSIDE[formTo], eased)
+        for (v in drapeNow.indices) drapeNow[v] = mix(drapeFrom[v], SilkDrape.ALL[formTo].values[v], eased)
+        drapeNow.copyInto(pose.guide, 0, 0, 8)
+        pose.turns = drapeNow[SilkDrape.TURNS]
+        pose.broadside = drapeNow[SilkDrape.BROADSIDE]
+        pose.foldAt = drapeNow[SilkDrape.FOLD_AT]
+        pose.fan = drapeNow[SilkDrape.FAN]
+        pose.widthScale = widthScale * drapeNow[SilkDrape.WIDTH]
+        // The whole curve sways, further and faster in louder music.
+        pose.sway = (pose.sway + step * (SWAY_REST + SWAY_DRIVE * responseOf(level, LEVEL_FULL)) * motion) % SWAY_WRAP
+        pose.swayReach = SWAY * (0.35f + 0.65f * motion)
+        dyeMix = (dyeMix + step / DYE_SECONDS).coerceAtMost(1f)
+        flow = (flow + step * (0.12f + 0.3f * midF) * (0.3f + 0.7f * motion)) % SWAY_WRAP
     }
 
     override fun DrawScope.drawEcho(state: VizRenderState) {
-        weave.prepare(state.palette, state.linearScale)
+        weave.prepare(state.palette, state.linearScale, dyeFrom, dyeTo, dyeMix)
         drawRect(weave.paperColour)
         val wide = size.width
         val tall = size.height
@@ -230,22 +257,30 @@ internal class Silk : Layered(
         val sheer = SHEER_FLOOR + (1f - SHEER_FLOOR) * responseOf(level, LEVEL_FULL)
         for (i in 0 until along) {
             // The fan spreads the same cloth wider, so it is thinner and lighter there.
-            val thickness = THICKNESS / (1f + SilkCloth.FAN * cloth.s(i).let { it * it * it })
+            val thickness = THICKNESS / (1f + pose.fan * cloth.s(i).let { it * it * it })
             for (j in 0 until across) {
                 val k = cloth.index(i, j)
                 depth[k] = SilkWeave.opticalDepth(thickness, dense, cloth.facing[k])
             }
         }
 
-        // The warm wash, then the claret wash, each one mesh over the whole cloth.
-        for (pass in 0..1) {
+        // The first wash, the deep wash, then the light on the satin, each one mesh over the whole cloth.
+        for (pass in 0..2) {
             mesh.clear()
             for (i in 0 until along) for (j in 0 until across) {
                 val k = cloth.index(i, j)
                 val hem = if (j == 0 || j == across - 1) HEM else 1f
                 val d = depth[k]
-                val colour = if (pass == 0) weave.wash(d, SilkWeave.washAlpha(d) * hem * sheer)
-                    else weave.deep(SilkWeave.deepAlpha(d) * hem * sheer)
+                val lit = cloth.lit[k]
+                val colour = when (pass) {
+                    // The dye runs from rose at one hem to gold at the other, and a loud band draws its colour out.
+                    0 -> weave.wash(d, SilkWeave.washAlpha(d) * hem * sheer, tone(cloth.s(i), cloth.t(j)) * (TONE_REST + TONE_LOUD * cloth.loud[k]))
+                    1 -> weave.deep(max(SilkWeave.deepAlpha(d), SHADE * SilkWeave.smooth(SHADE_FROM, SHADE_TO, lit)) * hem * sheer)
+                    else -> {
+                        val sheen = SilkWeave.smooth(SHEEN_FROM, 1f, lit)
+                        weave.glint(sheen * sheen * (SHEEN + SHEEN_LOUD * cloth.loud[k]) * hem * sheer)
+                    }
+                }
                 mesh.vertex(cloth.sx[k], cloth.sy[k], colour)
             }
             for (i in 0 until along - 1) for (j in 0 until across - 1) {
@@ -256,6 +291,9 @@ internal class Silk : Layered(
         }
         drawThreads(if (low) FEW_THREADS else threadCount(size.minDimension))
     }
+
+    /** Where the three dyes lie: they run across the width, and in slow bands along the length that the mids carry. */
+    private fun tone(s: Float, t: Float): Float = 0.62f * t + 0.75f * sin(5.2f * s - flow)
 
     /** Fine threads along constant width, which fade into a smooth weave where they crowd under two pixels. */
     private fun DrawScope.drawThreads(count: Int) {
@@ -317,18 +355,33 @@ internal class Silk : Layered(
         pose.twistPhase = 0f
         pose.pleatPhase = 0f
         pose.drift = 0f
+        pose.sway = 0f
+        flow = 0f
+        dyeFrom = 0
+        dyeTo = 0
+        dyeMix = 1f
+        SilkDrape.ALL[DRIFT].values.copyInto(drapeFrom)
+        drapeFrom.copyInto(drapeNow)
         weave.reset()
     }
 
     internal companion object {
-        /** The drapes the music moves through in turn; the drawing opens on Drift. */
-        val FORMS = listOf("Drift", "Billow", "Furl")
+        /** The names of the drapes the music moves through in turn; the drawing opens on Drift. */
+        val FORMS = SilkDrape.ALL.map { it.name }
         const val DRIFT = 0
-        const val BILLOW = 1
-        const val FURL = 2
-        private val TENSION = floatArrayOf(0f, 0.05f, -0.04f)
-        private val FOLD_AT = floatArrayOf(0.4f, 0.62f, 0.25f)
-        private val BROADSIDE = floatArrayOf(-0.24f, 0f, -0.42f)
+        const val BILLOW = 2
+
+        /** Less music between two drapes than most drawings take, since the drapes are the show. */
+        const val MORPH_BUDGET = 6f
+
+        // The sway of the guide curve: its reach as a share of the view and its pace in radians a heard second.
+        const val SWAY = 0.075f
+        const val SWAY_REST = 0.18f
+        const val SWAY_DRIVE = 0.55f
+        private const val SWAY_WRAP = 628.31853f
+
+        /** How long the next dyes take to come in. */
+        const val DYE_SECONDS = 5f
 
         /** The cloth's thickness in units of optical depth, as seen straight on. *Judgement.* */
         const val THICKNESS = 1.7f
@@ -344,6 +397,18 @@ internal class Silk : Layered(
 
         /** The hems carry less dye, so the edge reads soft. */
         const val HEM = 0.45f
+
+        /** How far the dye turns to rose and gold at the hems, at rest and more where a band is loud. */
+        const val TONE_REST = 0.85f
+        const val TONE_LOUD = 0.2f
+
+        /** The satin: where its shade starts and is full, how deep it is, where its sheen starts, and how bright. */
+        const val SHADE_FROM = 0.56f
+        const val SHADE_TO = 0.1f
+        const val SHADE = 0.14f
+        const val SHEEN_FROM = 0.72f
+        const val SHEEN = 0.18f
+        const val SHEEN_LOUD = 0.02f
 
         const val MID_SECONDS = 0.25f
         const val LEVEL_SECONDS = 0.3f

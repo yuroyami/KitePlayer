@@ -502,9 +502,9 @@ the horizon.
 
 ## Silk, a dyed scarf
 
-`Silk` draws one translucent scarf on warm ivory paper. The scarf enters at the lower left, twists
-once in the middle and opens into a fan at the upper right. It always reaches two opposite edges
-of the frame, in a wide frame and on a phone.
+`Silk` draws one translucent scarf on warm ivory paper. It opens as a scarf that enters at the lower
+left, twists once and opens into a fan at the upper right. It runs from edge to edge of the frame, in a
+wide frame and on a phone.
 
 - The scarf is a lattice of 129 by 49 points, 65 by 25 on a low quality setting. Along the scarf
   is heard time and across it is frequency. A row across the scarf is the spectrum some time ago,
@@ -512,8 +512,11 @@ of the frame, in a wide frame and on a phone.
   write nothing under a pause.
 - The dye is a colour that a light passes through, not a paint. Its strength is the optical depth:
   how thick the cloth is, how dense the dye is, and how steeply the cloth turns away from the
-  viewer. Thin cloth reads peach, a fold reads vermilion and two layers over each other read a
-  dark claret. The scarf is drawn as two washes, so the order of the triangles does not matter.
+  viewer. Thin cloth is pale, a fold is full and two layers over each other are dark. The scarf is
+  drawn as two washes, so the order of the triangles does not matter.
+- The dye runs from one colour at the core to a second at one hem and a third at the other. There are
+  four sets of dyes, and a morph moves to the next set over five seconds. The cloth has a satin sheen
+  where it turns to the light and a shade where it turns away.
 - Fine threads run along the scarf. They fade where they crowd, and every sixth thread catches a
   glint that follows the treble.
 - A kick sends a crest across the scarf from one hem to the other in 0.9 seconds. Up to six crests
@@ -521,11 +524,12 @@ of the frame, in a wide frame and on a phone.
 - The middle band sets the width, and the level sets how dense the dye is. A passage 12 dB quieter
   is narrower and paler, so it puts down less ink on the paper.
 - A drop unfurls the scarf for one cycle. A breakdown gathers it until the music turns. The drape
-  changes between three forms at the music's pace: Drift, Billow and Furl. The form is published
-  through `Visualization.forms`.
+  changes at the music's pace between six forms: Drift, Loop, Billow, Rope, Arch and Wave. Each has
+  its own curve and its own number of turns, and the scarf eases from one to the next. The form is
+  published through `Visualization.forms`.
 - Silence holds the scarf still, and reduced motion stops the twist.
-- Under Artist, Silk shows its own look: ivory, peach, vermilion and claret. Another palette changes
-  the dye and keeps the ivory paper. No colour of the dye passes three quarters red, so the
+- Under Artist, Silk shows its own look: ivory paper and dyes of teal, pink, green and gold. Another
+  palette changes the dyes and keeps the ivory paper. No colour of the dye passes three quarters red, so the
   scarf never shows a saturated red flash.
 
 ## Twin Bloom, a garden

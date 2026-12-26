@@ -564,6 +564,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `Odyssey` has curling belts, embers on the night side and an aurora that follows the bands
   (#1910).
 - `Night Drive` has clouds that the bands light, rocky hills and swells on the sea (#1911).
+- The scarf of `Silk` changes between six shapes and four sets of dyes, and it has a satin sheen
+  (#1912).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

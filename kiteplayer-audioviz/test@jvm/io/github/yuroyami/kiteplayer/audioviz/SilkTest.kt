@@ -11,6 +11,8 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.presets.AshimaNoise
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.Silk
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkCloth
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkCrests
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkDrape
+import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkPose
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkRows
 import io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkWeave
 import io.github.yuroyami.kiteplayer.audioviz.viz.redShare
@@ -121,7 +123,7 @@ class SilkTest {
             assertTrue(l <= lastLuma + 1e-3f, "deeper dye is darker over the paper at $depth: $l after $lastLuma")
             lastLuma = l
         }
-        // Thin cloth reads peach and a deep path a dark claret.
+        // Thin cloth is light and a deep path is dark.
         val thin = over(weave.paper, weave.wash(0.4f, SilkWeave.washAlpha(0.4f)))
         val deep = over(over(weave.paper, weave.wash(5f, SilkWeave.washAlpha(5f))), weave.deep(SilkWeave.deepAlpha(5f)))
         println("silk: thin cloth ${hex(thin)}, deep ${hex(deep)}")
@@ -131,7 +133,8 @@ class SilkTest {
     @Test
     fun theDyeStaysClearOfSaturatedRedInEveryPalette() {
         for (palette in VizPalette.entries + SilkWeave.LOOK.palette) {
-            val stops = SilkWeave.stopsOf(palette)
+            for (set in 0 until SilkWeave.DYES) {
+            val stops = SilkWeave.stopsOf(palette, set)
             for (stop in stops) assertTrue(redShare(stop) <= RED_SHARE_LIMIT + 1e-3f,
                 "${palette.name}: ${hex(stop.toArgb())} holds ${redShare(stop)} red")
             // Plain alpha mixes in encoded values, so every mix of two colours the cloth lays down is read too.
@@ -139,6 +142,7 @@ class SilkTest {
             for (a in all) for (b in all) for (k in 1..9) {
                 val mixed = mix(a, b, k / 10f)
                 assertTrue(FlashCaptureTest.redness(mixed) == 0f, "${palette.name}: the mix ${hex(mixed)} is saturated red")
+            }
             }
         }
         // And on screen: the drum loop in Artist puts down no saturated red at all.
@@ -154,10 +158,10 @@ class SilkTest {
     fun aManualPaletteChangesTheDyeAndTheIvoryPaperStays() {
         val artist = SilkWeave()
         artist.prepare(SilkWeave.LOOK.palette, 1f)
-        val ice = SilkWeave()
-        ice.prepare(VizPalette.Ice, 1f)
-        assertEquals(artist.paper, ice.paper, "the paper stays warm ivory")
-        assertTrue(abs(hue(artist.wash(1f, 1f)) - hue(ice.wash(1f, 1f))) > 30f, "the dye takes the palette's hue")
+        val fire = SilkWeave()
+        fire.prepare(VizPalette.Fire, 1f)
+        assertEquals(artist.paper, fire.paper, "the paper stays warm ivory")
+        assertTrue(abs(hue(artist.wash(1f, 1f)) - hue(fire.wash(1f, 1f))) > 30f, "the dye takes the palette's hue")
         // Half the light dims the paper and the dye alike.
         val dim = SilkWeave()
         dim.prepare(SilkWeave.LOOK.palette, 0.5f)
@@ -347,6 +351,28 @@ class SilkTest {
         println("silk: a morph moved a corner at most $biggest px a frame")
         assertTrue(biggest < 3f, "a morph eases the drape, moved $biggest px")
         assertEquals("Billow", settled)
+    }
+
+    @Test
+    fun theDrapesAreShapesOfTheirOwn() {
+        val rows = SilkRows()
+        val crests = SilkCrests()
+        val stage = io.github.yuroyami.kiteplayer.audioviz.viz.presets.SilkStage()
+        val shapes = SilkDrape.ALL.map { drape ->
+            val pose = SilkPose()
+            drape.values.copyInto(pose.guide, 0, 0, 8)
+            pose.turns = drape.values[SilkDrape.TURNS]
+            pose.widthScale = drape.values[SilkDrape.WIDTH]
+            val cloth = SilkCloth()
+            cloth.build(400f, 225f, pose, rows, crests, stage, 21.5f)
+            cloth.sx.copyOf() to cloth.sy.copyOf()
+        }
+        for (a in shapes.indices) for (b in a + 1 until shapes.size) {
+            var apart = 0f
+            for (k in shapes[a].first.indices) apart += hypot(shapes[a].first[k] - shapes[b].first[k], shapes[a].second[k] - shapes[b].second[k])
+            apart /= shapes[a].first.size
+            assertTrue(apart > 40f, "${SilkDrape.ALL[a].name} and ${SilkDrape.ALL[b].name} lie $apart px apart")
+        }
     }
 
     @Test

@@ -1,8 +1,12 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
+import io.github.yuroyami.kiteplayer.network.parseProgramDateTimeMicros
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlin.math.abs
+import kotlin.time.Instant
 import kotlin.time.TimeSource
 
 /**
@@ -12,6 +16,10 @@ import kotlin.time.TimeSource
  * hours or never. So the numbers of the new list go on after those of the old one here, behind a
  * discontinuity, and it is played from a few segments before its end. Everything after this reader sees
  * one stream whose numbers only rise.
+ *
+ * The segments of the old list stay in front of the new ones and leave one by one, as in any live list.
+ * FFmpeg finds the place of the new ones by the lengths of what stands before them, and a list that lost
+ * all its old segments at once put the sound of a stream at another place than its picture.
  *
  * Every playlist of a stream starts again by the same step where it can, because the variants of a stream
  * are matched by their numbers. A low-latency playlist is left as it is: its requests name its numbers.
@@ -23,20 +31,30 @@ internal class HlsContinuity(
     var onRestart: (String) -> Unit = {}
 
     /** How the numbers of a list that started again are moved: its segments from [joinRaw] on play. */
-    private class Shift(val joinRaw: Long, val sequence: Long, val discontinuity: Long, val lastRawBefore: Long)
+    private class Shift(val joinRaw: Long, val sequence: Long, val discontinuity: Long, val lastRawBefore: Long) {
+        /** The newest number that a playlist with this step gave. */
+        var newestRaw = -1L
+    }
 
     /** What was last served of one playlist. */
-    private class Served(var shift: Shift?) {
+    private class Served {
+        var shift: Shift? = null
         var lastRaw = -1L
-        var last = -1L
-        var lastDiscontinuity = 0L
         var text = ""
+
+        /** The segments by the number they are served under, oldest first. */
+        val history = LinkedHashMap<Long, PlacedSegment>()
+
+        /** The number of the first segment served. */
+        var front = 0L
 
         /** The addresses by number, as the server gave them. */
         val known = LinkedHashMap<Long, String>()
 
         /** Since when the server gives a list that is older than the one before, or null. */
         var olderSince: Long? = null
+
+        val last: PlacedSegment? get() = history.values.lastOrNull()
     }
 
     private val lock = SynchronizedObject()
@@ -52,23 +70,22 @@ internal class HlsContinuity(
             // An encoder that starts has no segment yet.
             if (list.segments.isEmpty()) return before?.text ?: text
             val lastRaw = list.segments.last().sequence
-            val state = before ?: Served(lastShift?.takeIf { lastRaw <= it.lastRawBefore }).also { served[address] = it }
-            if (before != null && lastRaw < state.lastRaw) {
+            val state = before ?: Served().also { served[address] = it }
+            val common = lastShift?.takeIf { it !== state.shift && fits(it, list, state) }
+            if (common != null) {
+                state.moveTo(common)
+            } else if (before != null && lastRaw < state.lastRaw) {
                 if (!isRestart(list, state)) return state.text
-                val common = lastShift?.takeIf { it !== state.shift && lastRaw + it.sequence > state.last }
-                state.shift = common ?: restart(list, state).also {
-                    lastShift = it
-                    restarted = true
-                }
-                state.known.clear()
-                state.lastRaw = -1L
+                val shift = restart(list, state)
+                lastShift = shift
+                restarted = true
+                state.moveTo(shift)
             }
-            if (lastRaw > state.lastRaw || before == null) state.olderSince = null
-            val shift = state.shift
-            state.text = if (shift == null) text else list.written(shift.joinRaw, shift.sequence, shift.discontinuity)
+            state.olderSince = null
+            take(list, state, first = before == null)
+            state.text = if (state.shift == null) text else list.written(state.history.values.filter { it.number >= state.front })
             state.lastRaw = lastRaw
-            state.last = lastRaw + (shift?.sequence ?: 0L)
-            state.lastDiscontinuity = list.segments.last().discontinuity + (shift?.discontinuity ?: 0L)
+            state.shift?.let { it.newestRaw = maxOf(it.newestRaw, lastRaw) }
             for (segment in list.segments) state.known[segment.sequence] = segment.address
             while (state.known.size > KNOWN_SEGMENTS) state.known.remove(state.known.keys.first())
             state.text
@@ -77,31 +94,88 @@ internal class HlsContinuity(
         return out
     }
 
+    private fun Served.moveTo(next: Shift) {
+        shift = next
+        known.clear()
+        lastRaw = -1L
+    }
+
+    /**
+     * Whether [list] started again together with the playlist that [shift] was made for: its numbers lie
+     * closer to those since the restart than to those before, and what it lists was not there before.
+     */
+    private fun fits(shift: Shift, list: RawPlaylist, state: Served): Boolean {
+        val lastRaw = list.segments.last().sequence
+        if (abs(lastRaw - shift.newestRaw) > abs(lastRaw - shift.lastRawBefore)) return false
+        if (list.segments.any { state.known[it.sequence]?.let(::plain) == plain(it.address) }) return false
+        return lastRaw + shift.sequence > (state.last?.number ?: -1L)
+    }
+
     /**
      * Whether [list], whose numbers lie behind, is a new start. A delivery network can give an old list
-     * for one reload, which names only segments that were there. One that stays behind is none of those.
+     * for one reload, with segments that were there or that left before the open. One that stays behind is
+     * no such list.
      */
     private fun isRestart(list: RawPlaylist, state: Served): Boolean {
-        if (list.segments.any { state.known[it.sequence] != it.address }) return true
+        val segments = list.segments
+        // The query of an address can hold a token that changes with each reload.
+        if (segments.any { segment -> state.known[segment.sequence]?.let { plain(it) != plain(segment.address) } == true }) return true
+        if (segments.last().sequence + segments.size < state.known.keys.min()) return true
         val now = elapsedMicros()
         val since = state.olderSince ?: now.also { state.olderSince = it }
         return now - since >= list.targetMicros
     }
+
+    private fun plain(address: String) = address.substringBefore('?')
 
     private fun restart(list: RawPlaylist, state: Served): Shift {
         val segments = list.segments
         // A byte range with no offset goes on from the one before it, so none is left out then.
         val from = if (segments.any { it.leansOnTheOneBefore }) 0 else maxOf(0, segments.size - SEGMENTS_BEHIND)
         val join = segments[from]
-        return Shift(join.sequence, state.last + 1 - join.sequence, state.lastDiscontinuity + 1 - join.discontinuity, state.lastRaw)
+        val last = checkNotNull(state.last)
+        return Shift(join.sequence, last.number + 1 - join.sequence, last.discontinuity + 1 - join.discontinuity, state.lastRaw)
+    }
+
+    /** Takes the segments of [list] into the history of [state], and moves its front on. */
+    private fun take(list: RawPlaylist, state: Served, first: Boolean) {
+        val shift = state.shift
+        val kept = if (shift == null) list.segments else list.segments.filter { it.sequence >= shift.joinRaw }
+        val offset = shift?.sequence ?: 0L
+        val lastBefore = state.last?.number
+        // A list that numbers no discontinuity counts them anew once its tag has left.
+        val known = kept.firstNotNullOfOrNull { segment -> state.history[segment.sequence + offset]?.let { it.discontinuity - segment.discontinuity } }
+        val parts = known ?: shift?.discontinuity ?: 0L
+        var carried = if (shift != null && kept.firstOrNull()?.sequence == shift.joinRaw) list.leftBefore(shift.joinRaw) else emptyList()
+        for (segment in kept) {
+            val number = segment.sequence + offset
+            val old = state.history[number]
+            state.history[number] = PlacedSegment(number, old?.discontinuity ?: (segment.discontinuity + parts), segment, old?.carried ?: carried)
+            carried = emptyList()
+        }
+        val rawFront = kept.firstOrNull()?.let { it.sequence + offset }
+        if (rawFront != null) {
+            val added = kept.count { it.sequence + offset > (lastBefore ?: -1L) }
+            state.front = if (shift == null || first) rawFront else minOf(rawFront, state.front + if (rawFront > (lastBefore ?: -1L)) 0 else added + 1)
+            // A list that was not read for long has a hole behind its segments.
+            var whole = rawFront
+            while (whole - 1 >= state.front && whole - 1 in state.history) whole--
+            state.front = whole
+        }
+        while (state.history.size > KNOWN_SEGMENTS || state.history.keys.first() < state.front) state.history.remove(state.history.keys.first())
     }
 
     private companion object {
         /** How many segments before its end the new list is played from, as FFmpeg does at a start. */
         const val SEGMENTS_BEHIND = 3
-        const val KNOWN_SEGMENTS = 256
+
+        /** More than any window that a server lists, but for one of hours, which is served from this far back. */
+        const val KNOWN_SEGMENTS = 10_000
     }
 }
+
+/** A [segment] as it is served: under [number], in the part [discontinuity], with the lines [carried] over from segments left out before it. */
+private class PlacedSegment(val number: Long, val discontinuity: Long, val segment: RawPlaylist.Segment, val carried: List<String>)
 
 /** A live media playlist by its segments, as the server wrote it. */
 private class RawPlaylist(private val head: List<String>, val segments: List<Segment>, private val tail: List<String>, val targetMicros: Long) {
@@ -113,39 +187,74 @@ private class RawPlaylist(private val head: List<String>, val segments: List<Seg
         val startsDiscontinuity: Boolean,
         val keys: List<String>,
         val map: String?,
+        /** The keys that stand before [map]. */
+        val mapKeys: List<String>,
         /** Its other lines, its address the last. */
         val lines: List<String>,
         val address: String,
     ) {
+        val micros: Long
+            get() = lines.firstOrNull { it.startsWith("#EXTINF:") }?.substringAfter(':')?.substringBefore(',')?.trim()?.toDoubleOrNull()
+                ?.let { (it * 1_000_000).toLong() } ?: 0L
         val leansOnTheOneBefore: Boolean get() = lines.any { it.startsWith("#EXT-X-BYTERANGE:") && '@' !in it }
     }
 
-    /** The list from the segment [joinRaw] on, with [shift] and [discontinuityShift] added to its numbers. */
-    fun written(joinRaw: Long, shift: Long, discontinuityShift: Long): String = buildString {
+    /** What the segments before number [joinRaw] say of those after them: the date, and the ranges of dates. */
+    fun leftBefore(joinRaw: Long): List<String> {
+        val left = segments.filter { it.sequence < joinRaw }
+        val join = segments.firstOrNull { it.sequence == joinRaw } ?: return emptyList()
+        var date: Long? = null
+        for (segment in left) {
+            segment.lines.firstOrNull { it.startsWith(DATE) }?.let { date = parseProgramDateTimeMicros(it.substringAfter(':')) }
+            date = date?.plus(segment.micros)
+        }
+        val from = date?.takeIf { !join.startsDiscontinuity && join.lines.none { line -> line.startsWith(DATE) } }
+        return left.flatMap { segment -> segment.lines.filter { it.startsWith("#EXT-X-DATERANGE:") } } +
+            listOfNotNull(from?.let { DATE + Instant.fromEpochMilliseconds(it / 1_000) })
+    }
+
+    /** A list of [placed] with the tags of this one. */
+    fun written(placed: List<PlacedSegment>): String = buildString {
         head.forEach { appendLine(it) }
-        val kept = segments.filter { it.sequence >= joinRaw }
-        val first = kept.firstOrNull() ?: segments.last()
-        fun parts(segment: Segment) = segment.startsDiscontinuity || segment.sequence == joinRaw
-        appendLine("#EXT-X-MEDIA-SEQUENCE:${first.sequence + shift}")
-        appendLine("#EXT-X-DISCONTINUITY-SEQUENCE:${first.discontinuity + discontinuityShift - if (parts(first)) 1 else 0}")
-        var keys: List<String>? = null
+        val first = placed.firstOrNull() ?: return@buildString
+        appendLine("#EXT-X-MEDIA-SEQUENCE:${first.number}")
+        appendLine("#EXT-X-DISCONTINUITY-SEQUENCE:${first.discontinuity}")
+        var part = first.discontinuity
+        var keys = emptyList<String>()
+        fun use(wanted: List<String>) {
+            if (wanted == keys) return
+            if (wanted.isEmpty()) appendLine("#EXT-X-KEY:METHOD=NONE") else wanted.forEach { appendLine(it) }
+            keys = wanted
+        }
         var map: String? = null
-        for (segment in kept) {
-            if (parts(segment)) appendLine("#EXT-X-DISCONTINUITY")
-            // The number of a segment is its IV when its key line names none, and its number changed.
-            val stated = segment.keys.map { if (needsIv(it)) "$it,IV=0x${segment.sequence.toString(16).padStart(32, '0')}" else it }
-            if (stated != keys) stated.forEach { appendLine(it) }
-            keys = stated
-            if (segment.map != null && segment.map != map) appendLine(segment.map)
-            map = segment.map
+        for (one in placed) {
+            val segment = one.segment
+            while (part < one.discontinuity) {
+                appendLine("#EXT-X-DISCONTINUITY")
+                part++
+            }
+            if (segment.map != null && segment.map != map) {
+                use(segment.mapKeys)
+                appendLine(segment.map)
+                map = segment.map
+            }
+            use(segment.keys.map { statingIv(it, segment.sequence) })
+            one.carried.forEach { appendLine(it) }
             segment.lines.forEach { appendLine(it) }
         }
         tail.forEach { appendLine(it) }
     }
 
-    private fun needsIv(key: String) = "METHOD=AES-128" in key && ",IV=" !in key
+    /** The [key] line with its IV. The number of a segment is its IV when the line names none, and its number changed. */
+    private fun statingIv(key: String, sequence: Long): String {
+        val said = parseHlsAttributes(key.substringAfter(':'))
+        val counts = said["METHOD"] == "AES-128" || said["METHOD"] == "SAMPLE-AES"
+        return if (!counts || said["IV"] != null) key else "$key,IV=0x${sequence.toString(16).padStart(32, '0')}"
+    }
 
     companion object {
+        private const val DATE = "#EXT-X-PROGRAM-DATE-TIME:"
+
         /** The tags that belong to the whole list and are written before its first segment. */
         private val HEAD = listOf(
             "#EXTM3U", "#EXT-X-VERSION", "#EXT-X-TARGETDURATION", "#EXT-X-INDEPENDENT-SEGMENTS", "#EXT-X-START", "#EXT-X-ALLOW-CACHE",
@@ -167,6 +276,7 @@ private class RawPlaylist(private val head: List<String>, val segments: List<Seg
             var keys = emptyList<String>()
             var newKeys = ArrayList<String>()
             var map: String? = null
+            var mapKeys = emptyList<String>()
             var lines = ArrayList<String>()
             for (raw in text.lineSequence()) {
                 val line = raw.trim()
@@ -176,7 +286,10 @@ private class RawPlaylist(private val head: List<String>, val segments: List<Seg
                     line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:") -> discontinuity = line.substringAfter(':').trim().toLongOrNull() ?: 0L
                     line == "#EXT-X-DISCONTINUITY" -> starts = true
                     line.startsWith("#EXT-X-KEY:") -> newKeys += line
-                    line.startsWith("#EXT-X-MAP:") -> map = line
+                    line.startsWith("#EXT-X-MAP:") -> {
+                        map = line
+                        mapKeys = newKeys.ifEmpty { keys }.toList()
+                    }
                     segments.isEmpty() && HEAD.any { line.removePrefix("\uFEFF").startsWith(it) } -> {
                         if (line.startsWith("#EXT-X-TARGETDURATION:")) target = line.substringAfter(':').trim().toDoubleOrNull() ?: 0.0
                         head += line
@@ -187,7 +300,7 @@ private class RawPlaylist(private val head: List<String>, val segments: List<Seg
                         if (newKeys.isNotEmpty()) keys = newKeys
                         newKeys = ArrayList()
                         lines += line
-                        segments += Segment(sequence++, discontinuity, starts, keys, map, lines, line)
+                        segments += Segment(sequence++, discontinuity, starts, keys, map, mapKeys, lines, line)
                         lines = ArrayList()
                         starts = false
                     }

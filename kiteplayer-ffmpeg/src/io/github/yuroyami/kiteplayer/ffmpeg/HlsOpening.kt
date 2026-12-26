@@ -931,6 +931,8 @@ internal class HlsLedger(
     suspend fun askingAgain(address: String, named: suspend () -> String, open: suspend () -> MediaIo?): MediaIo? {
         val target = live.value[address] ?: return open()
         val began = TimeSource.Monotonic.markNow()
+        // FFmpeg waited up to a target duration before it asked, and the player counts from there.
+        val patience = maxOf(patience - target, patience / 2)
         var said = false
         while (true) {
             val failure = try {

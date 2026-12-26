@@ -99,7 +99,7 @@ public object Thumbnails {
         require(maxWidth > 0) { "maxWidth must be positive, was $maxWidth" }
         val taken = arrayOfNulls<Thumbnail>(positions.size)
         // Each position goes to the stream run that holds it, at its time in that run's open (#706).
-        eachRun(item, wanted = { place -> positions.any { place.holds(it.inWholeMicroseconds) } }) { place, source ->
+        suspend fun take(stuck: Boolean) = eachRun(item, wanted = { place -> positions.any { place.holds(it.inWholeMicroseconds) } }) { place, source ->
             val mine = positions.indices.filter { taken[it] == null && place.holds(positions[it].inWholeMicroseconds) }
             if (mine.isEmpty()) return@eachRun
             val stream = source.primaryVideo
@@ -107,7 +107,7 @@ public object Thumbnails {
             val frameRate = stream.video?.frameRate ?: Rational(25, 1)
             val shown = stream.shownAs(maxWidth)
             val writer = browserImages?.writer(format) ?: FFmpegImageWriter(format, frameRate)
-            val pictures = ShownPictures(source, stream)
+            val pictures = ShownPictures(source, stream, stuck, tellsStuck = !stuck)
             try {
                 var last: Thumbnail? = null
                 var lastKeyframeUs: Long? = null
@@ -138,6 +138,13 @@ public object Thumbnails {
                 writer.close()
             }
         }
+        try {
+            take(stuck = false)
+        } catch (_: FileCannotSeek) {
+            // The refused seek can have moved the file, so it is read from its start in a new open.
+            taken.fill(null)
+            take(stuck = true)
+        }
         taken.map { checkNotNull(it) }
     }
 
@@ -151,6 +158,9 @@ public object Thumbnails {
         format: SnapshotFormat = SnapshotFormat.Jpeg,
     ): List<Thumbnail> = at(item, positions, maxWidth, format, exact = true)
 }
+
+/** A file refused its first seek. */
+private class FileCannotSeek : Exception()
 
 /** FFmpeg's names of the raw streams that hold no times to seek by. */
 private val RAW_STREAMS = setOf("h264", "hevc", "vvc", "evc", "vc1", "cavsvideo", "avs2", "avs3", "dirac")
@@ -173,7 +183,13 @@ internal class Keyframe(val picture: Frame?, val startUs: Long?)
  * The pictures of [stream] that are on screen at places of its film, through one decoder (#1202).
  * Asked in rising order it decodes on to a place less than two seconds ahead, and seeks for any other.
  */
-internal class ShownPictures(private val source: MediaSource, private val stream: StreamInfo) : AutoCloseable {
+internal class ShownPictures(
+    private val source: MediaSource,
+    private val stream: StreamInfo,
+    stuck: Boolean = false,
+    /** Whether [FileCannotSeek] tells that the file turned out not to seek. */
+    private val tellsStuck: Boolean = false,
+) : AutoCloseable {
     private val decoder = source.openDecoder(stream)
     private val reader = try {
         source.openPacketReader(listOf(stream))
@@ -199,7 +215,7 @@ internal class ShownPictures(private val source: MediaSource, private val stream
      * Whether the file cannot seek (#1898). The one packet of a cover and what was read of a raw stream
      * are lost in a seek that FFmpeg refuses, so those are not asked. Any other file shows it by refusing.
      */
-    private var stuck = stream.disposition.attachedPicture || source.formatName in RAW_STREAMS
+    private var stuck = stuck || stream.disposition.attachedPicture || source.formatName in RAW_STREAMS
 
     /** How many pictures were decoded one after the other from the start, or a negative number after a move. */
     private var decoded = 0L
@@ -303,6 +319,7 @@ internal class ShownPictures(private val source: MediaSource, private val stream
         } catch (failure: FFmpegException) {
             if (failure.error !is FFmpegError.SeekRefused) throw failure
             stuck = true
+            if (tellsStuck) throw FileCannotSeek()
             return false
         }
         next?.close()

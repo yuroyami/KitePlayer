@@ -26,6 +26,10 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.linearScale
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Evolution
 import io.github.yuroyami.kiteplayer.audioviz.viz.motion.Gestures
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toArgb
+import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.TriangleMesh
+import io.github.yuroyami.kiteplayer.audioviz.viz.mesh.drawMesh
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
@@ -59,6 +63,10 @@ import kotlin.math.min
  * width of the broad shoulder under each peak (Narrow and Broad), and a birth slowly adds harmonics
  * from the band an octave below. Reduced motion lowers the heights and the stagger and keeps the
  * history.
+ *
+ * A line is brightest at the top of its ridge, and light falls off down the slope under it. A band
+ * that stands over its own usual level rises higher, so a loud song keeps its peaks apart, and the
+ * ridges carry a fine rocky grain. [RidgeInk] holds the colours.
  */
 internal class Lines : Visualization, HasArtistLook {
 
@@ -99,6 +107,9 @@ internal class Lines : Visualization, HasArtistLook {
 
     private val bands = FloatArray(BANDS)
     private val standing = FloatArray(BANDS)
+    private val usual = FloatArray(BANDS)
+    private val recent = FloatArray(BANDS)
+    private val risen = FloatArray(BANDS)
     private val input = FloatArray(RidgeShaper.SITES)
     private val accent = FloatArray(RidgeShaper.SITES)
     private val profile = FloatArray(RidgeShaper.SITES)
@@ -107,6 +118,18 @@ internal class Lines : Visualization, HasArtistLook {
     private val ys = FloatArray(RidgeOcclusion.MOST_VERTICES)
     private val paths = Array(RidgeInk.MOST_ROWS) { Path() }
     private var stroke = Stroke(1f)
+
+    // The slopes under the lines, dim and lit from the ridge down, and each row's own light by height.
+    private val slopesMesh = TriangleMesh(maxVertices = RidgeInk.MOST_ROWS * (SLOPE_COLUMNS + 1) * 3 + 8)
+    private val rowsY = FloatArray(RidgeInk.MOST_ROWS * (SLOPE_COLUMNS + 1))
+    private val brushes = arrayOfNulls<Brush>(RidgeInk.MOST_ROWS)
+    private var brushInk = -1
+    private var brushTop = Float.NaN
+    private var brushSpan = Float.NaN
+
+    // Heard seconds, which carry the fine grain of the ridges, and how rough the highs make it.
+    private var grainAt = 0.0
+    private var rough = 0f
 
     // The forms: the shoulder's width moves from one to the other over a few cycles.
     private var formTo = NARROW
@@ -190,9 +213,51 @@ internal class Lines : Visualization, HasArtistLook {
             path.reset()
             occlusion.emit(xs, ys, width / 2f, path)
             piecesDrawn += occlusion.pieces
-            drawPath(path, ink.row(j), style = stroke)
+            for (c in 0..SLOPE_COLUMNS) rowsY[j * (SLOPE_COLUMNS + 1) + c] = ys[c * (vertices - 1) / SLOPE_COLUMNS]
         }
+        drawSlopes(rows, wide, top, span)
+        if (brushInk != ink.version || brushTop != top || brushSpan != span) {
+            brushInk = ink.version
+            brushTop = top
+            brushSpan = span
+            for (j in 0 until rows) {
+                val a = if (rows > 1) j / (rows - 1f) else 0f
+                val rest = top + span * (BASE_NEAR - BASE_RISE * a)
+                val peak = rest - span * (REACH_NEAR + REACH_RISE * a) * PEAK_AT
+                brushes[j] = Brush.verticalGradient(listOf(ink.peak(j), ink.row(j)), startY = peak, endY = rest)
+            }
+        }
+        for (j in 0 until rows) brushes[j]?.let { drawPath(paths[j], it, alpha = ink.lineAlpha, style = stroke) }
         rowsDrawn = rows
+    }
+
+    /**
+     * The slope under each ridge, from the farthest to the nearest: light that falls off below the line
+     * and then the bare ground, so a tall ridge reads as a lit mountain in front of the ones behind it.
+     */
+    private fun DrawScope.drawSlopes(rows: Int, wide: Float, top: Float, span: Float) {
+        slopesMesh.clear()
+        val bare = ink.ground.toArgb()
+        for (j in rows - 1 downTo 0) {
+            val a = if (rows > 1) j / (rows - 1f) else 0f
+            val rest = top + span * (BASE_NEAR - BASE_RISE * a)
+            val reach = span * (REACH_NEAR + REACH_RISE * a)
+            var before = -1
+            for (c in 0..SLOPE_COLUMNS) {
+                val x = wide * c / SLOPE_COLUMNS
+                val y = rowsY[j * (SLOPE_COLUMNS + 1) + c]
+                val high = ((rest - y) / reach).coerceIn(0f, 1f)
+                val v = slopesMesh.vertex(x, y + 1f, ink.slope(high * high * (1f - 0.35f * a)))
+                slopesMesh.vertex(x, y + 1f + SLOPE_FALL * high * reach, bare)
+                slopesMesh.vertex(x, rest + 1f, bare)
+                if (before >= 0) {
+                    slopesMesh.quad(before, v, v + 1, before + 1)
+                    slopesMesh.quad(before + 1, v + 1, v + 2, before + 2)
+                }
+                before = v
+            }
+        }
+        drawMesh(slopesMesh)
     }
 
     private fun advance(state: VizRenderState) {
@@ -223,8 +288,15 @@ internal class Lines : Visualization, HasArtistLook {
         val keep = exp(-heard / STAND_SECONDS)
         for (b in 0 until BANDS) {
             standing[b] = maxOf(bands[b], standing[b] * keep)
+            // A band shows how far its last moments stand over its last seconds, so a loud song keeps its peaks
+            // apart. Both averages are slower than a beat, so a fast beat never pumps the ridges.
+            recent[b] += (standing[b] - recent[b]) * (1f - exp(-heard / RECENT_SECONDS))
+            usual[b] += (standing[b] - usual[b]) * (1f - exp(-heard / USUAL_SECONDS))
+            risen[b] = standing[b] * (RISE_REST + RISE * ((recent[b] + 0.05f) / (usual[b] + 0.05f) - 1f)).coerceIn(RISE_LEAST, RISE_MOST)
         }
-        shaper.shape(standing, input, shoulderParam.value, broad, harmonics, reliefParam.value)
+        grainAt += heard
+        rough += (frame.treble.coerceIn(0f, 1f) - rough) * (1f - exp(-heard / 0.4f))
+        shaper.shape(risen, input, shoulderParam.value, broad, harmonics, reliefParam.value)
         // The level sets the line light, slowly so that a hit never flashes it.
         val loud = GLOW_REST + (1f - GLOW_REST) * ((frame.level - LEVEL_QUIET) / (LEVEL_FULL - LEVEL_QUIET)).coerceIn(0f, 1f)
         glow += (loud - glow) * (1f - exp(-heard / GLOW_SECONDS))
@@ -236,6 +308,8 @@ internal class Lines : Visualization, HasArtistLook {
             val x = RidgeShaper.siteX(s)
             accent[s] = LOW_BUMP * kick * RidgeShaper.g(x - LOW_AT, LOW_WIDTH) +
                 BODY_BUMP * snare * RidgeShaper.g(x - BODY_AT, BODY_WIDTH)
+            // Rock on the ridges: a fine grain that changes slowly as rows pass, rougher with the highs.
+            accent[s] += (GRAIN + GRAIN_HIGHS * rough) * input[s].coerceIn(0f, 1f) * grain(s, grainAt)
         }
         history.push(input, heard, accent)
     }
@@ -249,6 +323,12 @@ internal class Lines : Visualization, HasArtistLook {
         evolution.reset()
         history.clear()
         standing.fill(0f)
+        usual.fill(0f)
+        recent.fill(0f)
+        risen.fill(0f)
+        grainAt = 0.0
+        rough = 0f
+        brushInk = -1
         ink.reset()
         formTo = NARROW
         broad = 0f
@@ -304,6 +384,40 @@ internal class Lines : Visualization, HasArtistLook {
 
         /** How slowly a peak comes down once its band has gone, in heard seconds. */
         const val STAND_SECONDS = 0.3f
+
+        /** How slowly a band's last moments and its usual height follow it, and the share of itself it shows there, above it and at least. */
+        const val RECENT_SECONDS = 0.6f
+        const val USUAL_SECONDS = 4f
+        const val RISE_REST = 0.85f
+        const val RISE = 0.7f
+        const val RISE_LEAST = 0.4f
+        const val RISE_MOST = 1.15f
+
+        /** The grain of a full ridge, what full highs add to it, and how many times a second it changes. */
+        const val GRAIN = 0.04f
+        const val GRAIN_HIGHS = 0.02f
+        const val GRAIN_RATE = 2.0
+
+        /** The columns of a slope, how far down its light falls as a share of its height, and where a line is brightest. */
+        const val SLOPE_COLUMNS = 128
+        const val SLOPE_FALL = 0.75f
+        const val PEAK_AT = 0.7f
+
+        /** The grain at site [s] after [seconds] of music: seeded noise, smooth in time, -1 to 1. */
+        fun grain(s: Int, seconds: Double): Float {
+            val at = seconds * GRAIN_RATE
+            val cell = floor(at)
+            val into = (at - cell).toFloat()
+            val t = into * into * (3f - 2f * into)
+            val step = (cell % 8192.0).toInt()
+            return hash(s, step) + (hash(s, step + 1) - hash(s, step)) * t
+        }
+
+        private fun hash(s: Int, step: Int): Float {
+            var h = s * 374761393 + step * 668265263
+            h = (h xor (h ushr 13)) * 1274126177
+            return ((h xor (h ushr 16)) and 0xFFFF) / 32767.5f - 1f
+        }
 
         /** How quickly a hit's bump rises and how slowly it falls, in seconds. */
         const val HIT_RISE = 0.05f

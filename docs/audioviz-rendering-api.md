@@ -395,6 +395,9 @@ and a nearer ridge hides the lines behind it.
 - A low hit adds a bump left of the middle, and a body hit one in the middle. A bump swells in
   over about 0.05 s and falls over about 0.35 s. Each bump is stored with the sound, so it
   travels back with its row.
+- A line is brightest at the top of a ridge, and light falls off down the slope under it.
+- A band that stands over its own usual level rises higher, so a loud song keeps its peaks apart.
+  Both averages are slower than a beat. The ridges carry a fine rocky grain that changes slowly.
 - The level sets how bright the lines are, and the light follows it over about 0.6 s. Taller
   ridges hide more lines, so the level cannot show as the amount of ink.
 - The view never moves. There is no camera, tunnel, zoom, fan or mirror. Each row is shifted a

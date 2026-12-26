@@ -9,7 +9,9 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.lit
 import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
 import io.github.yuroyami.kiteplayer.audioviz.viz.redSafe
 import io.github.yuroyami.kiteplayer.audioviz.viz.toOklab
+import androidx.compose.ui.graphics.toArgb
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -190,13 +192,29 @@ internal class RidgeInk {
 
     // The row colours as packed values, so a new light allocates nothing.
     private val rows = LongArray(MOST_ROWS) { IVORY.value.toLong() }
+    private val peaks = LongArray(MOST_ROWS) { IVORY.value.toLong() }
+    private val slopes = IntArray(SLOPES)
     private var preparedFor: VizPalette? = null
+
+    /** How strongly the lines are drawn, for the glow of the last [prepare]. */
+    var lineAlpha = 1f
+        private set
+
+    /** Goes up each time the colours of the lines change. */
+    var version = 0
+        private set
     private var preparedLight = Float.NaN
     private var preparedGlow = Float.NaN
     private var preparedRows = -1
 
     /** The colour of row [j], 0 the nearest. */
     fun row(j: Int): Color = Color(rows[j.coerceIn(0, MOST_ROWS - 1)].toULong())
+
+    /** The colour of row [j] at the top of its ridges. */
+    fun peak(j: Int): Color = Color(peaks[j.coerceIn(0, MOST_ROWS - 1)].toULong())
+
+    /** The light on the slope just under a line that stands [high], 0 to 1, over the ground. */
+    fun slope(high: Float): Int = slopes[(high.coerceIn(0f, 1f) * (SLOPES - 1) + 0.5f).toInt()]
 
     /** Works out the colours of [count] rows for [palette] at [light], with the lines at [glow] of full. */
     fun prepare(palette: VizPalette, light: Float, glow: Float, count: Int) {
@@ -205,6 +223,9 @@ internal class RidgeInk {
         val lines = (glow.coerceIn(0f, 1f) * GLOW_STEPS).roundToInt() / GLOW_STEPS
         val n = count.coerceIn(1, MOST_ROWS)
         if (palette === preparedFor && bright == preparedLight && lines == preparedGlow && n == preparedRows) return
+        // The glow dims the lines through [lineAlpha], so only the other three change their colours.
+        if (palette !== preparedFor || bright != preparedLight || n != preparedRows) version++
+        lineAlpha = lines.pow(1f / 2.2f)
         preparedFor = palette
         preparedLight = bright
         preparedGlow = lines
@@ -215,7 +236,22 @@ internal class RidgeInk {
         ground = lit(base, bright)
         for (j in 0 until n) {
             val age = if (n > 1) j / (n - 1f) else 0f
-            rows[j] = lit(line, bright * lines * LINE_LIGHT * (1f - FAR_DIM * age)).value.toLong()
+            val own = bright * (1f - FAR_DIM * age)
+            rows[j] = lit(line, own * LINE_LIGHT * FOOT_LIGHT).value.toLong()
+            peaks[j] = lit(line, own * PEAK_LIGHT).value.toLong()
+        }
+        val from = ground.toArgb()
+        val to = lit(line, bright * lines * SLOPE_LIGHT).toArgb()
+        for (s in 0 until SLOPES) {
+            val t = s / (SLOPES - 1f)
+            var packed = 0xFF
+            for (byte in 2 downTo 0) {
+                val shift = byte * 8
+                val a = (from shr shift) and 0xFF
+                val b = (to shr shift) and 0xFF
+                packed = (packed shl 8) or (a + (b - a) * t + 0.5f).toInt()
+            }
+            slopes[s] = packed
         }
     }
 
@@ -246,6 +282,12 @@ internal class RidgeInk {
 
         /** The light of the nearest line at full level, in linear light. Brighter fine lines read as flashes when they move. */
         const val LINE_LIGHT = 0.8f
+
+        /** A line at its foot and at its peak, as shares of that light, and the light on the slope under a full ridge. */
+        const val FOOT_LIGHT = 0.65f
+        const val PEAK_LIGHT = 0.85f
+        const val SLOPE_LIGHT = 0.045f
+        private const val SLOPES = 64
 
         private const val GLOW_STEPS = 128f
 

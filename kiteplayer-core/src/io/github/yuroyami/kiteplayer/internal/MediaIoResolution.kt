@@ -16,7 +16,9 @@ import io.github.yuroyami.kiteplayer.uri.FileUri
  * One precedence rule for every session open and rebuild, including direct core construction.
  *
  * A file still being written ([MediaItem.growth]) is read through Kotlin (#430), so a local path
- * that automatic resolution leaves to the backend goes to a provider that serves local files. An
+ * that automatic resolution leaves to the backend goes to a provider that serves local files. So does
+ * an HLS or DASH stream in a folder (#1901), because its qualities, its languages and its keys are read in
+ * Kotlin, over a reader that opens the files it names. An
  * explicit resolver's answer stands, as it does for every item, and so does turning automatic
  * resolution off. The automatic providers get [context], which carries the proxy rule (#1005).
  */
@@ -38,13 +40,26 @@ internal suspend fun resolveMediaIo(
         item.io != null -> item.io.open()
         config.ioResolver != null -> withItemKeys(context.itemKeys) { config.ioResolver.resolve(item.uri, item.headers) }
         config.autoResolve -> automatic(item.uri, item.headers)
-            ?: if (item.growth != null) localPathOf(item.uri)?.let { localFile(it) } else null
+            ?: localPathOf(item.uri)?.takeIf { item.growth != null || namesAStream(item, it) }?.let { localFile(it) }
         else -> null
     }
     // With no reader the backend would connect by itself, which an offline player never does (#1215).
     if (io == null && context.offline) refuseOffline(item.uri, NETWORK_SCHEMES)
     return io
 }
+
+/**
+ * Whether the file at [path] is the playlist or manifest of a stream, by the hint of [item] or else by its name.
+ * An item that says which protocols the playlist may use goes to FFmpeg, which knows them.
+ */
+private fun namesAStream(item: MediaItem, path: String): Boolean {
+    if ("protocol_whitelist" in item.openOptions) return false
+    item.formatHint?.let { return it.lowercase() in STREAM_HINTS }
+    val name = path.lowercase()
+    return name.endsWith(".m3u8") || name.endsWith(".mpd") || name.replace('\\', '/').let { it.endsWith(".ism/manifest") || it.endsWith(".isml/manifest") }
+}
+
+private val STREAM_HINTS = setOf("hls", "applehttp", "dash")
 
 /**
  * The local file [uri] names, a bare path or a `file:` address with its escapes decoded, or null for

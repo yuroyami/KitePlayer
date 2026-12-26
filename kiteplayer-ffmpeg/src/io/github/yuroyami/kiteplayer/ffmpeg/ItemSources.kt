@@ -6,6 +6,9 @@ import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.OpenInterrupt
+import io.github.yuroyami.kiteplayer.network.HlsTtml
+import io.github.yuroyami.kiteplayer.network.dash.DashDoor
+import io.github.yuroyami.kiteplayer.uri.FileUri
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
@@ -83,6 +86,28 @@ internal fun interface ReaderOpener {
 }
 
 /**
+ * [reader], or when it reads a DASH manifest or an HLS playlist from a folder on disk, the reader that plays
+ * it as the network transport plays the same one from a server (#1901). [reader] is closed when this fails.
+ */
+private suspend fun streamInFolder(reader: MediaIo, formatHint: String?, itemKeys: ItemKeys?): MediaIo {
+    val path = reader.location?.let(FileUri::localPath)?.replace('\\', '/')?.lowercase() ?: return reader
+    val hls = looksLikeHls(formatHint, reader.contentType, path)
+    if (!hls && formatHint?.lowercase() != "dash" && !path.endsWith(".mpd") && !path.endsWith(".ism/manifest") && !path.endsWith(".isml/manifest")) return reader
+    return try {
+        val sniffed = SniffedMediaIo.sniff(reader, if (hls) MASTER_HEAD_BYTES else MANIFEST_HEAD_BYTES)
+        val served = if (hls) HlsTtml.readerIfTtml(sniffed) { sniffed.head } else DashDoor.readerIfManifestInFolder(sniffed, { sniffed.head }, itemKeys)
+        served ?: sniffed
+    } catch (failure: Throwable) {
+        reader.close()
+        throw failure
+    }
+}
+
+/** What finds the TTML subtitles of a master playlist, and the root element of a manifest. */
+private const val MASTER_HEAD_BYTES = 512 * 1024 + 1
+private const val MANIFEST_HEAD_BYTES = 4_096
+
+/**
  * Opens a KiteFFmpeg source for [item]. Playback, thumbnails, waveforms and loudness all open
  * through here, so each gets the same options: [preOpenOptions] builds them from the typed fields
  * and the raw ones, and refuses a collision before any reader exists. The bytes come from the
@@ -118,7 +143,7 @@ internal suspend fun openItem(
     val options = preOpenOptions(item)
     FFmpegLogForwarding.install()
     // Called once per open: the reader it makes belongs to this source and is closed with it.
-    val opened = item.io?.open()
+    val opened = item.io?.open()?.let { streamInFolder(it, item.formatHint, itemKeys) }
     // A reader that cuts its stream into runs is told the run to serve before its first read
     // (#706). Asked here, before any wrapper of the backend's own stands between.
     val runs = opened?.streamRuns
@@ -224,6 +249,8 @@ internal suspend fun openItem(
                     hls?.ledger?.failureAtOpen(item.uri, failure)?.let { throw it }
                 }
                 if (failure is FFmpegException) read.refusal()?.let { throw it }
+                // FFmpeg has only a number for what the reader said of the address.
+                if (typesLostSegments && failure is FFmpegException && failure.error is FFmpegError.Io) hls?.ledger?.failureAtOpen(item.uri, failure)?.let { throw it }
                 throw failure
             }
             hls?.ledger?.refusal?.let { refusal ->

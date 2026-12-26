@@ -18,8 +18,10 @@ import platform.posix.O_RDONLY
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
 import platform.posix.errno
+import platform.posix.free
 import platform.posix.fstat
 import platform.posix.pread
+import platform.posix.realpath
 import platform.posix.stat
 import platform.posix.strerror
 import kotlin.concurrent.Volatile
@@ -28,8 +30,32 @@ import kotlin.concurrent.Volatile
  * Plays the file at [path]. Each open opens the file itself and reads it by position, so two
  * sessions never share a position. `MediaItem(path)` also plays a plain path, through FFmpeg's own
  * file reader. This door is for code that wants every read to pass through Kotlin.
+ *
+ * An HLS or DASH stream reads the other files of its folder too, and of the folders in it. A file
+ * anywhere else is refused, and the overload with a folder allows more.
  */
-public fun MediaIo.Companion.ofPath(path: String): MediaIoFactory = MediaIoFactory { PosixFileMediaIo.open(path) }
+public fun MediaIo.Companion.ofPath(path: String): MediaIoFactory =
+    ofPath(path, if ('/' in path) path.substringBeforeLast('/').ifEmpty { "/" } else ".")
+
+/**
+ * Plays the file at [path], an HLS or DASH stream whose files lie anywhere in [folder]. Name the
+ * smallest folder that holds them all, because the stream can read every file in it.
+ */
+public fun MediaIo.Companion.ofPath(path: String, folder: String): MediaIoFactory =
+    MediaIoFactory { FileInFolder(PosixFileMediaIo.open(path), path, folder, PosixDisk) }
+
+private object PosixDisk : DiskFiles {
+    override fun open(path: String): MediaIo = PosixFileMediaIo.open(path)
+
+    override fun realPath(path: String): String? {
+        val found = realpath(path, null) ?: return null
+        return try {
+            found.toKString()
+        } finally {
+            free(found)
+        }
+    }
+}
 
 /**
  * Positional reads with `pread` over a descriptor that this reader opened and owns. The size is the

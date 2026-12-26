@@ -95,10 +95,24 @@ class PosixPathMediaIoTest : MediaIoContractTest() {
 
     @Test
     fun closeReleasesTheDescriptor() = runTest {
-        val reader = MediaIo.ofPath(files.create(pattern)).open() as PosixFileMediaIo
+        val reader = PosixFileMediaIo.open(files.create(pattern))
         assertNotEquals(-1, fcntl(reader.descriptor, F_GETFD))
         reader.close()
         assertEquals(-1, fcntl(reader.descriptor, F_GETFD))
+    }
+
+    /** A playlist names the files beside it, and no others (#1901). */
+    @Test
+    fun aFileOpensTheOnesBesideItAndNoOther() = runTest {
+        val playlist = files.create(pattern)
+        val beside = files.create(ByteArray(10) { 7 })
+        MediaIo.ofPath(playlist).open().use { reader ->
+            assertEquals(playlist, reader.location)
+            checkNotNull(reader.openRelated(beside.replace("kiteplayer", "%6Biteplayer"), 4L, null)).use { assertEquals(6, it.read(ByteArray(20), 0, 20)) }
+            for (outside in listOf("/etc/passwd", "${beside.substringBeforeLast('/')}/../etc/passwd", "https://host/a.ts")) {
+                assertFailsWith<MediaIoException>(outside) { reader.openRelated(outside) }
+            }
+        }
     }
 
     @Test

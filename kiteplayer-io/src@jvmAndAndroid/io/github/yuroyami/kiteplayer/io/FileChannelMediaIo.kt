@@ -3,22 +3,52 @@ package io.github.yuroyami.kiteplayer.io
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoFactory
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.file.InvalidPathException
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.nio.file.StandardOpenOption
 
 /** Plays [file]. Each open reads through its own channel, so two sessions never share a position. */
 public fun MediaIo.Companion.ofFile(file: File): MediaIoFactory = ofPath(file.toPath())
 
-/** Plays the file at [path]. Each open reads through its own channel, so two sessions never share a position. */
-public fun MediaIo.Companion.ofPath(path: Path): MediaIoFactory = MediaIoFactory {
+/**
+ * Plays the file at [path]. Each open reads through its own channel, so two sessions never share a position.
+ *
+ * An HLS or DASH stream reads the other files of its folder too, and of the folders in it. A file
+ * anywhere else is refused, and the overload with a folder allows more.
+ */
+public fun MediaIo.Companion.ofPath(path: Path): MediaIoFactory = ofPath(path, path.toAbsolutePath().normalize().parent ?: path)
+
+/**
+ * Plays the file at [path], an HLS or DASH stream whose files lie anywhere in [folder]. Name the
+ * smallest folder that holds them all, because the stream can read every file in it.
+ */
+public fun MediaIo.Companion.ofPath(path: Path, folder: Path): MediaIoFactory = MediaIoFactory {
+    FileInFolder(openChannel(path), path.toAbsolutePath().normalize().toString(), folder.toAbsolutePath().toString(), JvmDisk)
+}
+
+private fun openChannel(path: Path): MediaIo {
     val channel = FileChannel.open(path, StandardOpenOption.READ)
-    try {
+    return try {
         FileChannelMediaIo(channel, owner = channel)
     } catch (failure: Throwable) {
         channel.close()
         throw failure
+    }
+}
+
+private object JvmDisk : DiskFiles {
+    override fun open(path: String): MediaIo = openChannel(Paths.get(path))
+
+    override fun realPath(path: String): String? = try {
+        Paths.get(path).toRealPath().toString()
+    } catch (_: IOException) {
+        null
+    } catch (_: InvalidPathException) {
+        null
     }
 }
 

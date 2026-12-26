@@ -59,6 +59,22 @@ player.open(MediaItem.from(io, label = "picked.mkv"))
 - Each `MediaIo.of...` door is an extension function that needs its own import: `ofBytes` from
   `io.github.yuroyami.kiteplayer`, and the others from `io.github.yuroyami.kiteplayer.io`.
 
+### A stream in a folder
+
+An HLS or DASH stream that an app or a converter wrote to disk opens by the path of its playlist or
+manifest, by its `file://` address or through `MediaIo.ofPath` (#1901). It has the same qualities, languages
+and errors as behind a web server.
+
+- The name decides: `.m3u8`, `.mpd`, or `Manifest` in an `.ism` folder. For another name, set `formatHint` to
+  `hls` or `dash`.
+- The playlist reads the files of its own folder and of the folders in it. Any other address fails with
+  `PlaybackError.SourceUnavailable`, also behind a link in the folder.
+- `MediaIo.ofPath(path, folder)` allows every file in `folder`, for a playlist that names files beside its own folder.
+- An HLS playlist on disk that names addresses on a server needs `openOptions` with a `protocol_whitelist`, such as
+  `file,http,https,tcp,tls,crypto`. FFmpeg then reads the stream by itself.
+- With `NetworkConfig.autoResolve` off, or with an `ioResolver`, a path stays with FFmpeg, which gives an HLS
+  stream without its list of qualities and opens no DASH.
+
 ### Files on a network share
 
 An `smb://` address plays through the optional `kiteplayer-smb` module, on Android, iPhone, iPad,

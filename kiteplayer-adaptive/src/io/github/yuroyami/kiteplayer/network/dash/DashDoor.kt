@@ -20,6 +20,7 @@ import io.github.yuroyami.kiteplayer.network.smooth.SmoothManifestParser
 import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
 import io.github.yuroyami.kiteplayer.network.xml.XmlMini
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
+import io.github.yuroyami.kiteplayer.uri.FileUri
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.delay
@@ -312,6 +313,41 @@ public object DashDoor {
                 },
             ),
         )
+    }
+
+    /**
+     * [readerIfManifest] for [io], the reader of a file on disk, whose [MediaIo.openRelated] opens the files
+     * beside it (#1901). The manifest may name only files that [io] opens.
+     */
+    public suspend fun readerIfManifestInFolder(io: MediaIo, peek: suspend (bytes: Int) -> ByteArray, itemKeys: ItemKeys?): MediaIo? {
+        val path = FileUri.localPath(io.location ?: return null) ?: return null
+        // The manifest and its policy speak of http addresses, so the folder stands behind a made-up one.
+        val address = FOLDER_ORIGIN + "/" + escaped(path.replace('\\', '/').removePrefix("/"))
+        val manifest = object : MediaIo by io {
+            override val location: String get() = address
+        }
+        return readerIfManifest(
+            io = manifest,
+            peek = peek,
+            open = { url -> if (url.startsWith("$FOLDER_ORIGIN/")) io.openRelated("file://" + url.removePrefix(FOLDER_ORIGIN)) else null },
+            dateOf = { null },
+            policy = DashUrlPolicy.SameOrigin,
+            itemKeys = itemKeys,
+        )
+    }
+
+    private const val FOLDER_ORIGIN = "http://kite-folder.invalid"
+
+    /** [path] as the path of an address: each byte that is no plain letter, digit or sign as `%XX`. */
+    private fun escaped(path: String): String = buildString {
+        for (byte in path.encodeToByteArray()) {
+            val value = byte.toInt() and 0xFF
+            if (value < 0x80 && (value.toChar().isLetterOrDigit() || value.toChar() in "-._~/:")) {
+                append(value.toChar())
+            } else {
+                append('%').append(value.toString(16).uppercase().padStart(2, '0'))
+            }
+        }
     }
 
     /**

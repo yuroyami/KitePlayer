@@ -798,6 +798,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An HLS or DASH stream in a folder plays as from a web server, from a path, a `file://` address or
+  `MediaIo.ofPath`: with its qualities, its languages, `MediaItem.drm` and typed errors. DASH did not open
+  at all. Such a stream reads only the files in its folder and below. `MediaIo.ofPath(path, folder)`
+  allows a wider one (#1901).
 - An HLS or DASH stream opens when the header of its best quality or of a sound is missing. The next
   quality or another sound plays, and a warning says what was left out (#1834).
 - An added subtitle file stays with its item: it comes back after `next()` and `previous()`, and in a

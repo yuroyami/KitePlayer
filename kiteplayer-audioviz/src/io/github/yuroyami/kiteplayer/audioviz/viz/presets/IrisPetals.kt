@@ -195,7 +195,8 @@ internal class IrisPetals {
                         weight = lens(if (code <= 0f) 1f else 1f - code, meet)
                     }
                 }
-                val lit = argb(alpha * weight, rgb)
+                // The lines are faint where they crowd at the root and full at the tips.
+                val lit = argb(alpha * weight * (ROOT + (1f - ROOT) * distance[index]), rgb)
                 // The same colour with no alpha at the rim, so the edge fades out rather than stepping.
                 val first = mesh.vertex(x - normalX * outer, y - normalY * outer, rgb)
                 mesh.vertex(x - normalX * inner, y - normalY * inner, lit)
@@ -252,8 +253,8 @@ internal class IrisPetals {
         /** Points in the curve. The trace is cut to [DETAIL] points first, so more would add nothing. */
         const val SEED = 256
 
-        /** Points the trace is band-limited to before the curve is drawn back through [SEED]: about 2 kHz. */
-        const val DETAIL = 48
+        /** Points the trace is band-limited to before the curve is drawn back through [SEED]: about 1.4 kHz. */
+        const val DETAIL = 32
 
         /** Petal lengths a full-scale centred trace reaches under a gain of 1, before the hold at 1. */
         const val GAIN = 1.5f
@@ -262,7 +263,10 @@ internal class IrisPetals {
         const val REST_LENGTH = 0.05f
 
         /** The soft edge of a line, in pixels. */
-        const val FEATHER = 0.75f
+        const val FEATHER = 1.5f
+
+        /** The light of a line at the root of a petal, as a share of its light at the tip. */
+        const val ROOT = 0.4f
 
         /** How far a point must lean before it takes colour, where it is fully coloured, and the hub it ignores. */
         const val COLOUR_FROM = 0.06f

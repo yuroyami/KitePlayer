@@ -332,6 +332,9 @@ not a field.
   with the bass at the top, shaded by depth. Each fibre's hue comes from the palette, spread over at
   least 120 degrees and walked by the genes; its saturation and light follow its own band. A frame
   that carries no fine power spectrum feeds the fibres from its bands instead.
+- A soft sheet in the colours of the fibres lies behind them. The fibres bend with the loudness, as
+  mirrors of each other left and right.
+- An upright screen shows the whole eye smaller, so the petals and the rings stay in view.
 - The petals are the stereo trace folded into wedges: the middle of the two channels along a wedge
   and their difference across it. They are as large as the trace is loud.
 - The petals and the rings take the register's colour: where the weight of the spectrum sits turns

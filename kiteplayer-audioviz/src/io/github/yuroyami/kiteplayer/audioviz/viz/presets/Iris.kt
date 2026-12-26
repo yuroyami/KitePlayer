@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.scale
 import io.github.yuroyami.kiteplayer.audioviz.AudioEventKind
 import io.github.yuroyami.kiteplayer.audioviz.SpectrumFrame
 import io.github.yuroyami.kiteplayer.audioviz.viz.AnticipatedImpulse
@@ -48,6 +49,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -92,6 +94,8 @@ import kotlin.math.tan
  *   saturation and light follow its own band.
  * - The pupil's rest of 65 units is the Eye form's. The other forms ease it to their own, a kick
  *   dilates it and the Vortex opens it. In the Eye form at rest the law is the page's.
+ * - A soft sheet in the fibres' colours lies behind them, and the fibres bend with the loudness, as
+ *   mirrors of each other left and right. An upright screen shows the whole eye smaller.
  * - Every colour is multiplied by the shared light. The analyser, the bars, the geometry and the
  *   depth shading are the page's, read sixty times a heard second.
  * - No colour holds more than [RED_SHARE_LIMIT] of its light in red, so no fibre, petal, dot or
@@ -245,6 +249,13 @@ internal class Iris : Layered(
     // Where the spectrum's weight sits, 0 low to 1 high, settled over REGISTER_SECONDS. Below zero until the first frame.
     private var register = -1f
 
+    // How far the fibres bend, which follows the loudness slowly.
+    private var curl = 0f
+
+    // The colours of the sheet behind the fibres, slower than a beat, three for each fibre.
+    private val sheet = FloatArray(NUM_BARS / 2 * 3)
+    private var sheetKeep = 1f
+
     // The pupil's mean radius in centred units, from the last advance.
     private var pupilUnits = FOCAL * INNER_BASE / FAR_DEPTH
 
@@ -393,6 +404,8 @@ internal class Iris : Layered(
 
     /** Follows where the weight of the spectrum sits, so the petals and the rings can take the register's colour. */
     private fun followRegister(frame: SpectrumFrame, heard: Float) {
+        curl += (CURL * (loudness / 160f).coerceIn(0f, 1f) - curl) * (1f - exp(-heard / CURL_SECONDS))
+        sheetKeep = exp(-heard / SHEET_SECONDS)
         val bands = frame.bands
         if (bands.size < 2) return
         var total = 0f
@@ -568,7 +581,15 @@ internal class Iris : Layered(
         val middleY = size.height / 2f
         val palette = state.palette
         paintFibres(palette, state.frame)
-        drawFibres(middleX, middleY, light)
+        // An upright screen is narrower than the eye, so the whole eye draws smaller there and keeps its petals.
+        val fit = min(1f, size.width / size.height * FIT)
+        scale(fit, fit, Offset(middleX, middleY)) { drawEye(state, middleX, middleY, light, fit) }
+        if (!fibresOnly) drawLids(palette, light)
+    }
+
+    private fun DrawScope.drawEye(state: VizRenderState, middleX: Float, middleY: Float, light: Float, fit: Float) {
+        val palette = state.palette
+        drawFibres(middleX, middleY, light, fit)
         if (fibresOnly) return
         paintTones(palette)
         drawPetalSets(middleX, middleY, light)
@@ -576,7 +597,6 @@ internal class Iris : Layered(
             drawRings(dotMesh, middleX, middleY, middleY, palette.baseHue, spanOf(palette), registerLean(), genes.walk, light)
         }
         drawSparks(light)
-        drawLids(palette, light)
     }
 
     /**
@@ -597,6 +617,9 @@ internal class Iris : Layered(
             barRed[bar] = colour.red * value
             barGreen[bar] = colour.green * value
             barBlue[bar] = colour.blue * value
+            sheet[bar * 3] = barRed[bar] + (sheet[bar * 3] - barRed[bar]) * sheetKeep
+            sheet[bar * 3 + 1] = barGreen[bar] + (sheet[bar * 3 + 1] - barGreen[bar]) * sheetKeep
+            sheet[bar * 3 + 2] = barBlue[bar] + (sheet[bar * 3 + 2] - barBlue[bar]) * sheetKeep
         }
     }
 
@@ -612,12 +635,13 @@ internal class Iris : Layered(
         }
     }
 
-    private fun DrawScope.drawFibres(middleX: Float, middleY: Float, light: Float) {
+    private fun DrawScope.drawFibres(middleX: Float, middleY: Float, light: Float, fit: Float) {
         val focal = middleY * FOCAL
         // A spoke must run past the farthest corner: the page's strips always do.
-        val corner = sqrt(middleX * middleX + middleY * middleY)
+        val corner = sqrt(middleX * middleX + middleY * middleY) / fit
         val weight = light * fibreWeight.value
         fibres.clear()
+        addSheet(middleX, middleY, focal, corner, weight * SHEET)
         for (bar in 0 until NUM_BARS / 2) {
             val inner = innerOf(bar)
             val angle = bar * (2.0 * PI / NUM_BARS) + PI / NUM_BARS
@@ -629,6 +653,37 @@ internal class Iris : Layered(
         drawMesh(fibres)
     }
 
+    /** The iris behind the fibres: one soft sheet in their colours, so the light between them never drops to black. */
+    private fun addSheet(middleX: Float, middleY: Float, focal: Float, corner: Float, light: Float) {
+        val half = NUM_BARS / 2
+        for (side in 0..1) {
+            for (bar in 0 until half) {
+                val inner = innerOf(bar)
+                val angle = bar * (2.0 * PI / NUM_BARS) + PI / NUM_BARS
+                val turn = if (side == 0) angle else -angle
+                val first = fibres.vertexCount
+                val start = focal * inner / FAR_DEPTH
+                val end = max(corner * OVERSHOOT, start * 2f)
+                for (index in 0 until SHEET_STEPS) {
+                    val share = index / (SHEET_STEPS - 1f)
+                    val radius = start + (end - start) * share * share
+                    val bent = turn + curlAt(radius - start, corner, turn)
+                    val fade = (1f - share) * (1f - share)
+                    val colour = colourAt(BRIGHTNESS_DEPTH, sheet[bar * 3] * fade, sheet[bar * 3 + 1] * fade, sheet[bar * 3 + 2] * fade, light)
+                    fibres.vertex(middleX - radius * sin(bent).toFloat(), middleY - radius * cos(bent).toFloat(), colour)
+                }
+                if (bar == 0) continue
+                for (index in 0 until SHEET_STEPS - 1) {
+                    val a = first + index
+                    fibres.quad(a, a + 1, a + 1 - SHEET_STEPS, a - SHEET_STEPS)
+                }
+            }
+        }
+    }
+
+    /** How far a fibre bends [past] pixels beyond the pupil, in radians. The two sides bend as mirrors of each other. */
+    private fun curlAt(past: Float, corner: Float, turn: Double): Double = curl * sin(2.0 * turn) * (past / corner)
+
     /**
      * One strip, 3 units wide, from its inner end [inner] units off the axis at the far edge to 16.6
      * units off the axis 3.8 units in front of the camera, turned [turn] radians about the axis. Its
@@ -639,8 +694,6 @@ internal class Iris : Layered(
         inner: Float, turn: Double, middleX: Float, middleY: Float, focal: Float, corner: Float,
         red: Float, green: Float, blue: Float, light: Float,
     ) {
-        val cosTurn = cos(turn).toFloat()
-        val sinTurn = sin(turn).toFloat()
         val first = fibres.vertexCount
         val start = focal * inner / FAR_DEPTH
         val end = max(corner * OVERSHOOT, start * 2f)
@@ -649,7 +702,11 @@ internal class Iris : Layered(
             val t = along(radius, inner, focal)
             val y = inner + t * (NEAR_Y - inner)
             val depth = FAR_DEPTH - t * (FAR_DEPTH - NEAR_DEPTH)
-            val colour = colourAt(depth, red, green, blue, light)
+            // The fibre's light carries further out than the page's did.
+            val colour = colourAt(FAR_DEPTH * (depth / FAR_DEPTH).pow(CARRY), red, green, blue, light)
+            val bent = turn + curlAt(radius - start, corner, turn)
+            val cosTurn = cos(bent).toFloat()
+            val sinTurn = sin(bent).toFloat()
             // The strip's two edges, 1.5 units either side of its centre line, turned with it.
             for (edge in 0..1) {
                 val x = if (edge == 0) -HALF_WIDTH else HALF_WIDTH
@@ -708,7 +765,7 @@ internal class Iris : Layered(
             val length = particles.size[slot] * unit
             // Both hold their full light for the first part of their life and then fade.
             if (particles.kind[slot] == SHARD) {
-                sliver(x, y, length, particles.angle[slot], IrisPetals.argb(light * (life * 2f).coerceAtMost(1f), rgb))
+                sliver(x, y, length, particles.angle[slot], light * (life * 2f).coerceAtMost(1f), rgb)
             } else {
                 val grown = length * (0.6f + 0.4f * life)
                 sparkMesh.spark(x, y, grown, (grown * SPARKLE_WIDTH).coerceAtLeast(0.7f), IrisPetals.argb(light * (life * 1.6f).coerceAtMost(1f), rgb))
@@ -717,14 +774,14 @@ internal class Iris : Layered(
         drawMesh(sparkMesh, BlendMode.Plus)
     }
 
-    // A shard of glass: a slim triangle in one flat colour, point first along [turn].
-    private fun sliver(x: Float, y: Float, length: Float, turn: Float, argb: Int) {
+    // A shard of glass: a slim triangle, bright at the point that leads along [turn], and one side brighter than the other.
+    private fun sliver(x: Float, y: Float, length: Float, turn: Float, light: Float, rgb: Int) {
         val c = cos(turn)
         val s = sin(turn)
         val wide = length * SLIVER
-        val point = sparkMesh.vertex(x + c * length * 0.6f, y + s * length * 0.6f, argb)
-        val left = sparkMesh.vertex(x - c * length * 0.4f - s * wide, y - s * length * 0.4f + c * wide, argb)
-        val right = sparkMesh.vertex(x - c * length * 0.4f + s * wide, y - s * length * 0.4f - c * wide, argb)
+        val point = sparkMesh.vertex(x + c * length * 0.6f, y + s * length * 0.6f, IrisPetals.argb(light, rgb))
+        val left = sparkMesh.vertex(x - c * length * 0.4f - s * wide, y - s * length * 0.4f + c * wide, IrisPetals.argb(light * 0.45f, rgb))
+        val right = sparkMesh.vertex(x - c * length * 0.4f + s * wide, y - s * length * 0.4f - c * wide, IrisPetals.argb(light * 0.06f, rgb))
         sparkMesh.triangle(point, left, right)
     }
 
@@ -772,6 +829,9 @@ internal class Iris : Layered(
         owed = 0f
         started = false
         register = -1f
+        curl = 0f
+        sheet.fill(0f)
+        sheetKeep = 1f
         petals.rest()
         rings.clear()
         particles.clear()
@@ -849,8 +909,23 @@ internal class Iris : Layered(
         const val READ_PERIOD = 1f / PAGE_RATE
         private const val MAX_OWED = 6f * READ_PERIOD
 
-        private const val FIBRE_VERTICES = NUM_BARS * STEPS * 2 + 16
-        private const val FIBRE_INDICES = NUM_BARS * (STEPS - 1) * 6 + 16
+        /** The sheet behind the fibres: its rings and its share of their light. */
+        const val SHEET_STEPS = 8
+        const val SHEET = 0.32f
+
+        /** How slowly the sheet follows the fibres' colours, in heard seconds. */
+        const val SHEET_SECONDS = 0.7f
+
+        /** How slowly a fibre's light fades with depth against the page's, and how far full music bends it, in radians. */
+        const val CARRY = 0.9f
+
+        /** The eye keeps its full size down to the shape whose width is one over this of its height. */
+        const val FIT = 1.35f
+        const val CURL = 0.9f
+        const val CURL_SECONDS = 0.8f
+
+        private const val FIBRE_VERTICES = NUM_BARS * (STEPS * 2 + SHEET_STEPS) + 16
+        private const val FIBRE_INDICES = NUM_BARS * ((STEPS - 1) + (SHEET_STEPS - 1)) * 6 + 16
 
         // The forms. Eye, Flower and Mandala settle; Vortex runs for a cycle on a drop or a surge.
         const val EYE = 0
@@ -891,7 +966,7 @@ internal class Iris : Layered(
 
         /** Centred units from the pupil's edge to where the petals start, a petal's full length, and wedges a cycle. */
         const val RIM_UNITS = 0.2f
-        const val PETAL_UNITS = 0.45f
+        const val PETAL_UNITS = 0.55f
         const val TURN_WEDGES = 2f
 
         const val RING_POOL = 12

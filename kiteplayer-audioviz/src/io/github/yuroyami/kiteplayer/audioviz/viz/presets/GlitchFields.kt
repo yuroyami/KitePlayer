@@ -23,6 +23,7 @@ internal class GlitchFields {
     private val projector = BandProjector()
     private val grouped = FloatArray(GROUPS)
     private val envelope = FloatArray(GROUPS)
+    private val usual = FloatArray(GROUPS)
 
     /** The live sample: the lower history in channels 0 to 63, the upper one in 64 to 127. */
     val live = FloatArray(CHANNELS)
@@ -42,7 +43,10 @@ internal class GlitchFields {
             val tau = if (target > envelope[group]) RISE_SECONDS else FALL_SECONDS
             if (dt > 0f) envelope[group] += (target - envelope[group]) * (1f - exp(-dt / tau))
             val share = group / (GROUPS - 1f)
-            val shaped = response(envelope[group], share)
+            // A group shows how far it stands over its own last seconds, so a loud song keeps its pattern.
+            if (heardSeconds > 0f) usual[group] += (envelope[group] - usual[group]) * (1f - exp(-heardSeconds / USUAL_SECONDS))
+            val stands = envelope[group] / (usual[group] + 0.04f)
+            val shaped = response(envelope[group], share) * (RELIEF_REST + RELIEF * (stands - 1f)).coerceIn(RELIEF_LEAST, 1f)
             live[group] = shaped * (LEAN_FLOOR + (1f - LEAN_FLOOR) * (1f - share))
             live[GROUPS + group] = shaped * (LEAN_FLOOR + (1f - LEAN_FLOOR) * share)
         }
@@ -64,6 +68,7 @@ internal class GlitchFields {
     fun clear() {
         rows.clear()
         envelope.fill(0f)
+        usual.fill(0f)
         live.fill(0f)
         heard = 0.0
     }
@@ -80,16 +85,24 @@ internal class GlitchFields {
         const val RISE_SECONDS = 0.03f
         const val FALL_SECONDS = 0.32f
 
+        /** The time over which a group learns its usual level, in heard seconds. */
+        const val USUAL_SECONDS = 2.5f
+
+        /** The share a group shows at its usual level, how fast that grows above it, and the least share. */
+        const val RELIEF_REST = 0.86f
+        const val RELIEF = 0.9f
+        const val RELIEF_LEAST = 0.2f
+
         /** The weight a history keeps at the far end of the spectrum from its own side. */
         const val LEAN_FLOOR = 0.7f
 
         /** The fixed scale k of F(x, k) for the lowest group, and how much lower it sits for the highest. */
-        const val SCALE = 0.45f
-        const val TILT = 0.4f
+        const val SCALE = 0.7f
+        const val TILT = 0.55f
 
         /**
-         * F(x, k) = sat(x / k)^0.8, with k fixed per group: 0.45 at the low end, falling linearly to
-         * 0.6 of that at the high end, because the highs of most music sit lower in the display heights.
+         * F(x, k) = sat(x / k)^0.8, with k fixed per group: 0.7 at the low end, falling linearly to
+         * 0.45 of that at the high end, because the highs of most music sit lower in the display heights.
          */
         fun response(value: Float, share: Float = 0f): Float =
             responseOf(value, SCALE * (1f - TILT * share.coerceIn(0f, 1f)))

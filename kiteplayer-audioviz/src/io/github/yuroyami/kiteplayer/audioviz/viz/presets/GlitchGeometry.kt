@@ -72,6 +72,7 @@ internal class GlitchGeometry {
     private var gaps = 0
     private val path = Path()
     private var stroke = Stroke(1f)
+    private var echoStroke = Stroke(1f)
     private val bins = FloatArray(LIGHT_BINS)
     private var swellNow = false
     private var markNow = false
@@ -86,7 +87,9 @@ internal class GlitchGeometry {
     private var carrier = 0
     private var mark = 0
     private var bright = 0
+    private var warm = 0
     private var red = 0
+    private var redEcho = 0
     private var cyan = 0
     var traceColour = Color.White
         private set
@@ -105,6 +108,8 @@ internal class GlitchGeometry {
         tracksDown = ceil((h - centreBottom) / spacing).toInt().coerceAtLeast(1)
         // A tall view extends the fields and covers a shorter history.
         val portrait = h > w
+        val thin = (base / TRACE_DIVISOR).coerceIn(1f, 2f)
+        if (echoStroke.width != thin) echoStroke = Stroke(thin)
         span = ((if (portrait) SPAN_TALL else SPAN_WIDE) * persistence).coerceIn(0.4f, MOST_SPAN)
     }
 
@@ -275,7 +280,10 @@ internal class GlitchGeometry {
         } else {
             val strong = GlitchScene.smooth(threshold, threshold + MARK_RANGE, mean)
             tall = min(spacing - if (spacing >= 3) SEPARATOR else 1f, spacing * (LEAST_SHARE + (share - LEAST_SHARE) * strong)).coerceAtLeast(0.3f)
-            colour = mixArgb(this.carrier, if (mean > threshold + BRIGHT_FROM) mixArgb(mark, bright, BRIGHT_MIX) else mark, MARK_FLOOR + (1f - MARK_FLOOR) * strong)
+            // The level reads as colour too: a warm dim mark, then the signal, then a white-hot peak.
+            val hot = GlitchScene.smooth(threshold + BRIGHT_FROM, threshold + BRIGHT_FULL, mean)
+            colour = if (strong < 0.5f) mixArgb(this.carrier, warm, 0.35f + 1.3f * strong)
+            else mixArgb(mixArgb(warm, mark, strong * 2f - 1f), bright, BRIGHT_MIX * hot)
         }
         markNow = !carrier
         var a = left
@@ -300,8 +308,9 @@ internal class GlitchGeometry {
         if (b <= from) return
         // It bleeds over its dark line and pales a little in step with the shift, so the break reads small.
         val torn = sqrt((shift / max(1f, GlitchScene.SHIFT_MOST * width)).coerceIn(0f, 1f))
-        val bled = tall + (spacing - tall) * torn
-        rect(max(a, from) + shift, min(b + shift, width), slotTop, bled, mixArgb(colour, bright, TORN_LIFT * torn))
+        // A carrier only slips, or a torn quiet field would show a grey plate.
+        val bled = if (markNow) tall + (spacing - tall) * torn else tall
+        rect(max(a, from) + shift, min(b + shift, width), slotTop, bled, mixArgb(colour, bright, (if (markNow) TORN_LIFT else 0.5f * TORN_LIFT) * torn))
     }
 
     /** A mark of [tall] pixels centred in its slot: whole rows, plus one row of averaged coverage. */
@@ -369,6 +378,8 @@ internal class GlitchGeometry {
         drawRect(ground)
         drawMesh(picture)
         drawRect(ground, Offset(0f, centreTop), Size(width, centreBottom - centreTop))
+        drawEcho(scene.lateEcho, scene.points, -1f, redEcho, lowHit)
+        drawEcho(scene.echo, scene.points, 1f, cyan, lowHit)
         val count = scene.points
         // A curve through the midpoints of the few trace points, so the line reads as one smooth shape.
         path.reset()
@@ -405,6 +416,19 @@ internal class GlitchGeometry {
         drawPath(path, traceColour, alpha = linear.pow(1f / 2.2f), style = stroke)
     }
 
+    /** A dim copy of the trace that hangs behind it. A low hit pulls it to the [side], as a slipped colour does. */
+    private fun DrawScope.drawEcho(values: FloatArray, count: Int, side: Float, argb: Int, lowHit: Float) {
+        val step = width / (count - 1f)
+        val slip = side * base * ECHO_SLIP * lowHit
+        path.reset()
+        path.moveTo(slip, traceY(values[0]))
+        for (point in 1 until count - 1) {
+            path.quadraticTo(point * step + slip, traceY(values[point]), (point + 0.5f) * step + slip, (traceY(values[point]) + traceY(values[point + 1])) * 0.5f)
+        }
+        path.lineTo(width + slip, traceY(values[count - 1]))
+        drawPath(path, Color(argb), alpha = ECHO_LIGHT, style = echoStroke)
+    }
+
     /** Works out the colours for [palette] at [light], once per change. */
     fun prepare(palette: VizPalette, light: Float) {
         if (palette === coloursFor && light == coloursLight) return
@@ -421,7 +445,10 @@ internal class GlitchGeometry {
         carrier = lit(carrierBase, light).toArgb()
         mark = lit(markBase, light).toArgb()
         bright = lit(brightBase, light).toArgb()
+        warm = lit(ownOr(own, { WARM }, { mixed(carrierBase, markBase, 0.55f) }), light).toArgb()
         red = lit(TEAR_RED, light).toArgb()
+        // The echo is long, so its red stays under the share that counts as saturated.
+        redEcho = lit(redSafe(TEAR_RED, ECHO_RED), light).toArgb()
         cyan = lit(mixed(DIRTY_BLACK, REGISTRATION, 0.45f), light).toArgb()
         swell = lit(mixed(groundBase, markBase, SWELL_MIX), light).toArgb()
         traceColour = lit(traceBase, light)
@@ -434,6 +461,9 @@ internal class GlitchGeometry {
         val ACID = Color(0xFFF7F207)
         val PAPER_WHITE = Color(0xFFFFFCF1)
 
+        /** The signal at half strength. */
+        val WARM = Color(0xFFA8920A)
+
         /** The warm red of the cut and the cool registration line, shown only in a tear's gap. */
         val TEAR_RED = Color(0xFFD9402B)
         val REGISTRATION = Color(0xFF6FD6E8)
@@ -444,7 +474,7 @@ internal class GlitchGeometry {
 
         /** Half the centre band, and the trace's reach for a full-scale sample, as shares of the base. */
         const val CENTRE_HALF = 0.16f
-        const val TRACE_REACH = 0.112f
+        const val TRACE_REACH = 0.135f
 
         /** The track pitch at the reference size, in pixels. 26 or 27 tracks a field there. */
         const val PITCH = 2.9f
@@ -479,17 +509,15 @@ internal class GlitchGeometry {
         /** The carrier's share of a slot, the least mark's share, and the level range a mark grows over. */
         const val CARRIER_SHARE = 0.25f
         const val LEAST_SHARE = 0.25f
-        const val MARK_RANGE = 0.2f
-
-        /** The least share of the full mark colour that a mark shows, over the carrier. */
-        const val MARK_FLOOR = 0.35f
+        const val MARK_RANGE = 0.42f
 
         /** The least dark line between two full tracks, in pixels: a thin line of part coverage. */
         const val SEPARATOR = 0.45f
 
         /** A mark this far over its threshold takes some of the white. */
-        const val BRIGHT_FROM = 0.55f
-        const val BRIGHT_MIX = 0.25f
+        const val BRIGHT_FROM = 0.42f
+        const val BRIGHT_FULL = 0.68f
+        const val BRIGHT_MIX = 0.45f
 
         /** A partial row lighter than this is not drawn. */
         const val PART_LEAST = 0.08f
@@ -507,6 +535,13 @@ internal class GlitchGeometry {
         /** The trace is base / 180 wide, 1 to 2 pixels, and a low hit adds up to 0.8 of that. */
         const val TRACE_DIVISOR = 180f
         const val TRACE_HIT = 0.8f
+
+        /** How bright an echo of the trace is, and how far a full low hit slips it, as a share of the base. */
+        const val ECHO_LIGHT = 0.55f
+
+        /** The most of its light that the red echo holds in red. */
+        const val ECHO_RED = 0.65f
+        const val ECHO_SLIP = 0.03f
 
         /**
          * The trace's light is checked in [LIGHT_BINS] strips across and against a cell [FLASH_ROWS]

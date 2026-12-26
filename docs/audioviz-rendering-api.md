@@ -626,6 +626,7 @@ one slit is now a cracked plane of many shards.
   as a curve through the points.
 - A low hit swells the shape, lands faster and thickens the line by up to 0.8 of its width, so the
   kick is the clearest move. A pause holds the shape, and a seek or a new song clears it.
+- A red and a cyan echo of the trace stand beside it.
 - The trace's light is capped so that its densest strip gives one flash cell at most 0.08 of linear
   light, and the band never flashes.
 - Above and below the band, two scan fields of horizontal tracks hold the recent spectrum. Across
@@ -636,6 +637,8 @@ one slit is now a cracked plane of many shards.
   track's threshold, the track shows a run: a dim olive carrier under a brighter mark, 0.25 to 0.9
   of the track pitch tall. Quiet music leaves thin olive traces on black. Loud music approaches a
   plate of acid yellow, and a thin dark line between the tracks stays.
+- Each band shows against its own usual level, so loud music keeps its shapes. A mark goes from warm
+  to acid yellow to white as its band gets louder.
 - A low hit swells the six newest tracks of each field: their dark lines fill with a dim glow
   under the marks, then fade with the hit.
 - A body hit tears a run of adjacent groups through both fields, each group 0.02 to 0.045 of the

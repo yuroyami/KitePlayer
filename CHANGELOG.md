@@ -560,6 +560,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   (#1907).
 - The rings of `Thin Ice` light the ice around them, and the wells light veins in the frozen water
   (#1908).
+- The scan fields of `Glitch` keep their shapes in loud music (#1909).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

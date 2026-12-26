@@ -32,6 +32,10 @@ internal class GlitchScene {
     private val raw = FloatArray(POINTS)
     private val target = FloatArray(POINTS)
 
+    /** Where the trace was a moment ago, twice: slow copies that hang behind it like phosphor. */
+    val echo = FloatArray(POINTS)
+    val lateEcho = FloatArray(POINTS)
+
     /** How many points of [trace] hold the shown shape. */
     val points: Int get() = POINTS
 
@@ -213,6 +217,8 @@ internal class GlitchScene {
     fun reset() {
         fields.clear()
         trace.fill(0f)
+        echo.fill(0f)
+        lateEcho.fill(0f)
         lowHit = 0f
         tearAge = NO_TEAR
         tearStrength = 0f
@@ -271,7 +277,13 @@ internal class GlitchScene {
         // A pause gives dt = 0, so the shape holds.
         val tau = TRACE_TAU * (1f - LOW_HIT_QUICKEN * lowHit)
         val follow = 1f - exp(-dt / tau)
-        for (point in 0 until POINTS) trace[point] += (target[point] - trace[point]) * follow
+        val near = 1f - exp(-dt / ECHO_TAU)
+        val far = 1f - exp(-dt / LATE_ECHO_TAU)
+        for (point in 0 until POINTS) {
+            trace[point] += (target[point] - trace[point]) * follow
+            echo[point] += (trace[point] - echo[point]) * near
+            lateEcho[point] += (echo[point] - lateEcho[point]) * far
+        }
     }
 
     /** Clears past rows, the tear and the roll on a new song, a new analysis or a jump back in time. */
@@ -279,6 +291,8 @@ internal class GlitchScene {
         jump.follow(state.frame) {
             fields.clear()
             trace.fill(0f)
+            echo.fill(0f)
+            lateEcho.fill(0f)
             lowHit = 0f
             tearAge = NO_TEAR
             lockout = 0f
@@ -308,6 +322,10 @@ internal class GlitchScene {
 
         /** The trace eases toward each new window with this time constant, in seconds. *Judgement.* */
         const val TRACE_TAU = 0.1f
+
+        /** How far the two echoes hang behind the trace, in seconds. */
+        const val ECHO_TAU = 0.16f
+        const val LATE_ECHO_TAU = 0.2f
 
         /** A full low hit shortens [TRACE_TAU] by this share and swells the shape by [LOW_HIT_SWELL]. */
         const val LOW_HIT_QUICKEN = 0.5f
@@ -363,7 +381,7 @@ internal class GlitchScene {
         const val MOST_GAIN = 16f
 
         /** The trace's fixed display range: a tenth of full scale after the shared gain reaches the band's reach. *Judgement.* */
-        const val TRACE_RANGE = 10f
+        const val TRACE_RANGE = 16f
 
         /** The slow part of the trace is the mean over this fraction of the points, either side. */
         const val SLOW_SHARE = 3

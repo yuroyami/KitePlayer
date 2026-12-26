@@ -65,6 +65,19 @@ public sealed class PlaybackError {
     }
 
     /**
+     * The file at [uri] is a healthy MP4 or MOV file whose index comes after its media, and its source
+     * cannot seek, so the player cannot reach the index and then go back (#1889). A pipe, a stream of
+     * bytes and a server that answers no byte ranges are such sources. The file plays from a source that can
+     * seek, and from any source once it is written with its index first, as FFmpeg does with
+     * `-movflags +faststart`.
+     */
+    public data class SourceNotSeekable(val uri: String) : PlaybackError() {
+        override val message: String
+            get() = "${redactUri(uri)} has its index after its media, and its source cannot seek to it; " +
+                "write the file with its index first, or give the player a source that can seek"
+    }
+
+    /**
      * The source stopped answering: a read waited [stalledFor] without a packet or a byte, which is
      * at least `BufferPolicy.stallTimeout`. The engine interrupted the read and ended the session.
      * The same media may play when the network recovers.

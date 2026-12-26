@@ -43,6 +43,7 @@ io.github.yuroyami.kiteplayer.ProbeDepth.Custom
 io.github.yuroyami.kiteplayer.PlaybackError.AudioDeviceUnavailable
 io.github.yuroyami.kiteplayer.PlaybackError.ConfigurationInvalid
 io.github.yuroyami.kiteplayer.PlaybackError.DecoderFailed
+io.github.yuroyami.kiteplayer.PlaybackError.DownloadRefused
 io.github.yuroyami.kiteplayer.PlaybackError.DrmKeyMissing
 io.github.yuroyami.kiteplayer.PlaybackError.DrmUnsupported
 io.github.yuroyami.kiteplayer.PlaybackError.Internal
@@ -52,6 +53,7 @@ io.github.yuroyami.kiteplayer.PlaybackError.NotMedia
 io.github.yuroyami.kiteplayer.PlaybackError.RendererIncompatible
 io.github.yuroyami.kiteplayer.PlaybackError.RuntimeCompromised
 io.github.yuroyami.kiteplayer.PlaybackError.SchemeUnsupported
+io.github.yuroyami.kiteplayer.PlaybackError.SourceNotSeekable
 io.github.yuroyami.kiteplayer.PlaybackError.SourceStalled
 io.github.yuroyami.kiteplayer.PlaybackError.SourceUnavailable
 io.github.yuroyami.kiteplayer.PlaybackError.StoreFailed

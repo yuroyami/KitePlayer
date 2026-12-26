@@ -301,6 +301,7 @@ class WorkerProtocolTest {
         PlaybackError.SchemeUnsupported("srt://example.com:9000", "srt", "SRT needs libsrt"),
         PlaybackError.SchemeUnsupported("rtsp://camera/stream", "rtsp"),
         PlaybackError.NotMedia("https://example.com/x", "no stream"),
+        PlaybackError.SourceNotSeekable("https://example.com/x"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8", "Widevine"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8"),
         PlaybackError.DrmKeyMissing("https://example.com/film.mp4", "9eb4050de44b4802932e27d75083e266"),

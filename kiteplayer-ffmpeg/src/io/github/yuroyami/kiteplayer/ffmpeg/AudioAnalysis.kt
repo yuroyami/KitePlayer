@@ -19,6 +19,7 @@ public object AudioAnalysis {
      *
      * @throws IllegalArgumentException for an item with no audio stream
      * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when the open or the decode fails
+     * @throws io.github.yuroyami.kiteplayer.PlaybackException when the item's own reader fails during the open
      */
     @Throws(Exception::class)
     public suspend fun measureLoudness(item: MediaItem): LoudnessResult = withContext(blockingWork) { loudnessOf(item) }

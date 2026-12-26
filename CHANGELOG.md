@@ -798,6 +798,18 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An added subtitle file stays with its item: it comes back after `next()` and `previous()`, and in a
+  memento, and it is on again when it was on (#1847).
+- A memento names the chosen picture track of a film with two pictures, and `restore` goes back to it
+  (#1848).
+- A `stop`, `open` or `openQueue` that comes during `restore` ends the restore. The new item was refused
+  now and then (#1851).
+- `position()` never steps back by some milliseconds while a film plays, and a subtitle line that just
+  started no longer blinks (#1856).
+- A reader that fails while an MP4 file opens gives `SourceUnavailable` with its own exception. The
+  player said that the file is no media (#1888).
+- An MP4 file with its index at the end, from a source that cannot seek, fails with the new
+  `PlaybackError.SourceNotSeekable`, and no longer as a damaged file (#1889).
 - The desktop reports no underrun at the end of each film. The last short block counted as one (#1864).
 - The player controls can be read over a white picture: a shade lies behind the bottom row, and the
   track of the seek bar is stronger (#1865).

@@ -1319,6 +1319,9 @@ internal class PlaybackCore(
             is ExternalSubtitleParse.Loaded -> {
                 val added = onVideoFrameRate(parsed.track)
                 externalSubtitleTracks = externalSubtitleTracks + added
+                // The item holds the file from here on, so a later open of it and the memento have it too.
+                addedSubtitleFiles += added.source.uri
+                changeItem(queueIndex, media) { it.copy(externalSubtitles = it.externalSubtitles + added.source.copy(selectImmediately = false)) }
                 tracks = tracks.copy(all = tracks.all + added.info)
                 if (!acquisition.select) {
                     acquisition.reply.complete(id)
@@ -1500,8 +1503,43 @@ internal class PlaybackCore(
         }
     }
 
+    /** The addresses of the files [addExternalSubtitle] added, as opposed to those the app put in an item. */
+    private val addedSubtitleFiles = mutableSetOf<String>()
+
+    /** Changes [item], the open item, and its place [index] in the queue. */
+    private fun changeItem(index: Int, item: MediaItem?, change: (MediaItem) -> MediaItem) {
+        if (item == null) return
+        val changed = change(item)
+        if (changed == item) return
+        media = changed
+        if (queueItems.getOrNull(index) == item) {
+            queueItems = queueItems.toMutableList().also { it[index] = changed }
+        }
+    }
+
+    /**
+     * Writes into the item at [index] which of its added subtitle files shows, so that it shows again
+     * when the item comes back (#1847). A file that the app put in the item keeps its own flag.
+     */
+    private fun keepAddedSubtitleChoice(index: Int) {
+        val item = queueItems.getOrNull(index) ?: return
+        val shown = externalSubtitleTracks.firstOrNull { it.id == selectedExternalSubtitle }?.source?.uri
+        val changed = item.externalSubtitles.map { file ->
+            val loaded = externalSubtitleTracks.any { it.source.uri == file.uri }
+            if (loaded && file.uri in addedSubtitleFiles) file.copy(selectImmediately = file.uri == shown) else file
+        }
+        if (changed == item.externalSubtitles) return
+        queueItems = queueItems.toMutableList().also { it[index] = item.copy(externalSubtitles = changed) }
+    }
+
     /** Takes an external subtitle track back out after its selection failed to apply. */
     private suspend fun withdrawExternalSubtitle(id: TrackId) {
+        externalSubtitleTracks.firstOrNull { it.id == id }?.source?.uri?.let { uri ->
+            changeItem(queueIndex, media) { item ->
+                val at = item.externalSubtitles.indexOfLast { it.uri == uri }
+                if (at < 0) item else item.copy(externalSubtitles = item.externalSubtitles.filterIndexed { index, _ -> index != at })
+            }
+        }
         externalSubtitleTracks = externalSubtitleTracks.filterNot { it.id == id }
         tracks = tracks.copy(all = tracks.all.filterNot { it.id == id })
         if (selectedExternalSubtitle == id) {
@@ -2313,10 +2351,10 @@ internal class PlaybackCore(
         awaitReply(reply, stopOnCancellation = true)
     }
 
-    suspend fun openQueue(items: List<MediaItem>, startIndex: Int, startAt: Duration? = null) {
+    suspend fun openQueue(items: List<MediaItem>, startIndex: Int, startAt: Duration? = null, restore: Long? = null) {
         val reply = CompletableDeferred<Unit>()
         // The command copies the list as it is made, before anything can suspend (#409).
-        send(CoreCommand.OpenQueue(items, startIndex, reply, startAt))
+        send(CoreCommand.OpenQueue(items, startIndex, reply, startAt, restore))
         awaitReply(reply, stopOnCancellation = true)
     }
 
@@ -2867,7 +2905,23 @@ internal class PlaybackCore(
         post(CoreCommand.SeekLater(SeekRequest(SeekTarget.Relative(offset), mode, keyframe = keyframeChoice.value)))
     }
 
-    suspend fun stop() {
+    /**
+     * Raised by each restore, by each stop, and by each open that was accepted. A restore is over once
+     * the number is not its own, so nothing of it reaches the item of a later call (#1851).
+     */
+    private val turn = atomic(0L)
+
+    /** Starts a restore and returns its number for [stop], [openQueue] and [checkRestore]. */
+    fun beginRestore(): Long = turn.incrementAndGet()
+
+    /** Throws what an open that was overtaken throws, once a later call took the player from [restore]. */
+    fun checkRestore(restore: Long) {
+        if (turn.value != restore) throw preemptedByTeardown("restore")
+    }
+
+    /** Stops the player. A [restore] stops only for itself, and any other stop ends a restore that runs. */
+    suspend fun stop(restore: Long? = null) {
+        if (restore == null) turn.incrementAndGet()
         val reply = CompletableDeferred<Unit>()
         send(CoreCommand.Stop(reply))
         awaitReply(reply)
@@ -3098,7 +3152,7 @@ internal class PlaybackCore(
     }
 
     /** The clock behind [publishedPositionMicros], as the pass that published [publishedUs] read it. */
-    private class LivePosition(val publishedUs: Long, val audio: AudioPlayback?, val session: OpenSession)
+    private class LivePosition(val publishedUs: Long, val audio: AudioPlayback?, val session: OpenSession, val epoch: Generation)
 
     /** Set by each pass that publishes a moving position, and null while nothing moves it. */
     private val livePosition = atomic<LivePosition?>(null)
@@ -3112,11 +3166,36 @@ internal class PlaybackCore(
     private fun livePositionUs(): Long {
         val published = publishedPositionMicros.value
         val live = livePosition.value?.takeIf { it.publishedUs == published } ?: return published
+        return notBefore(live.session, live.epoch, clockPositionUs(live, published))
+    }
+
+    private fun clockPositionUs(live: LivePosition, published: Long): Long {
         val reading = when (live.audio) {
             null -> live.session.lastVideoPtsUs.value
             else -> live.audio.position()?.micros ?: return published
         }
         return if (reading > published && reading - published <= LIVE_POSITION_REACH_US) reading else published
+    }
+
+    /** The furthest position that was told since the last seek of [session], while it plays (#1856). */
+    private class ToldPosition(val session: OpenSession, val epoch: Generation, val us: Long)
+
+    private val toldPosition = atomic<ToldPosition?>(null)
+
+    /**
+     * [us], or the position told before when [us] lies less than [POSITION_HOLD_US] behind it. The times
+     * that a sound device reports vary by some milliseconds, and a position that follows them back takes
+     * a subtitle line away and shows it again (#1856). A larger step is a real correction. The clock that
+     * the picture follows is not held.
+     */
+    private fun notBefore(session: OpenSession, epoch: Generation, us: Long): Long {
+        while (true) {
+            val last = toldPosition.value
+            val known = last != null && last.session === session && last.epoch == epoch
+            val told = if (known && last.us - us in 0 until POSITION_HOLD_US) last.us else us
+            if (known && last.us == told) return told
+            if (toldPosition.compareAndSet(last, ToldPosition(session, epoch, told))) return told
+        }
     }
 
     /** Lets [position] read the clock of [session] until the next pass, when that clock moves the position. */
@@ -3126,7 +3205,7 @@ internal class PlaybackCore(
             null
         } else {
             val audio = session.audio?.takeIf { masterClockKind(session) == MasterClock.Audio }
-            LivePosition(publishedPositionMicros.value, audio, session)
+            LivePosition(publishedPositionMicros.value, audio, session, requestedEpoch)
         }
     }
 
@@ -3724,6 +3803,7 @@ internal class PlaybackCore(
             }
             // The same status rule as Open: replacing what plays needs an explicit stop (#256).
             is CoreCommand.OpenQueue -> when {
+                command.restore != null && command.restore != turn.value -> preemptedByTeardown("restore")
                 command.items.isEmpty() -> IllegalArgumentException("openQueue needs at least one item")
                 command.startIndex !in command.items.indices -> IllegalArgumentException(
                     "startIndex ${command.startIndex} is outside the queue of ${command.items.size}",
@@ -3886,6 +3966,7 @@ internal class PlaybackCore(
             // Taken apart into the setting it stands for as it leaves the mailbox, so it never runs.
             is CoreCommand.ApplyLatest -> fromMailbox(command)?.let { execute(it) }
             is CoreCommand.Open -> {
+                turn.incrementAndGet()
                 // A plain open is single-media by contract: whatever queue existed is replaced.
                 queueItems = emptyList()
                 queueIndex = -1
@@ -3894,6 +3975,7 @@ internal class PlaybackCore(
                 runOpen(command)
             }
             is CoreCommand.OpenQueue -> {
+                if (command.restore == null) turn.incrementAndGet()
                 queueItems = command.items
                 queueIndex = command.startIndex
                 failedQueueIndices = emptySet()
@@ -5340,7 +5422,7 @@ internal class PlaybackCore(
             startWorkers(built)
             var recoveredAndPresented = false
             try {
-                when (awaitInitialFill(built)) {
+                when (awaitInitialFill(built, playsWhatCame = true)) {
                     FillOutcome.WorkerFinished -> {
                         val observed = recoverObservedVideoFailure(built, Pts(startTargetUs ?: 0L))
                         if (observed == null) throw workerOutcomeException(built, "before the initial fill completed")
@@ -6638,8 +6720,11 @@ internal class PlaybackCore(
      * Paused, because a device started with nothing to play underruns at once and clicks. Bounded, and
      * preemptible: a stop or a close arriving during a slow network open is answered rather than waited
      * out.
+     *
+     * With [playsWhatCame], reads that failed end no wait while something of each stream is there. Only an
+     * open asks for that: a wait for the network that took it for an answer would never give up.
      */
-    private suspend fun awaitInitialFill(session: OpenSession): FillOutcome {
+    private suspend fun awaitInitialFill(session: OpenSession, playsWhatCame: Boolean = false): FillOutcome {
         val began = clock.nanos()
         val deadline = began + OPEN_FILL_DEADLINE.inWholeNanoseconds
         var readsEnded = false
@@ -6650,7 +6735,7 @@ internal class PlaybackCore(
                 // The read-ahead can meet a failure that playback reaches much later (#1827). What was read
                 // before it opens the item, and [handleWorkerOutcome] takes the failure after the open.
                 if (!readsEnded) {
-                    if (!leftSomethingToPlay(session)) return FillOutcome.WorkerFinished
+                    if (!playsWhatCame || !leftSomethingToPlay(session)) return FillOutcome.WorkerFinished
                     readsEnded = true
                     session.demuxQueues.forEach { it.signalEndOfStream(requestedEpoch) }
                 }
@@ -6796,7 +6881,10 @@ internal class PlaybackCore(
         var outcome = FirstFrame.None
         while (clock.nanos() < deadline) {
             // Reads that failed after the first picture was read do not keep it off the screen (#1827).
-            if (!leftSomethingToPlay(session)) session.firstWorkerOutcome.value?.cause?.let { throw it }
+            if (!leftSomethingToPlay(session)) session.firstWorkerOutcome.value?.cause?.let { cause ->
+                // A failure of the reads keeps the name it has everywhere else.
+                throw if (session.firstWorkerOutcome.value?.name == DEMUX_WORKER) workerOutcomeException(session, "before the first picture") else cause
+            }
             outcome = released()
             if (outcome != FirstFrame.None) break
             if (preempted()) break
@@ -10209,8 +10297,11 @@ internal class PlaybackCore(
         if (status == PlaybackStatus.Playing) releaseHeldPosition(session)
         if (pendingSeek == null && seekMasksHandled()) {
             maskedSeekTargetMicros.value = NO_SEEK_MASK
-            publishedPositionMicros.value = currentPosition().micros
+            val read = currentPosition().micros
+            publishedPositionMicros.value = if (status == PlaybackStatus.Playing) notBefore(session, requestedEpoch, read) else read
         }
+        // A pause and a frame step put the position where the sound or the picture really is.
+        if (status != PlaybackStatus.Playing) toldPosition.value = null
         publishLivePosition(session)
         showHeardTags(session)
         renewIfRefused(session)
@@ -15835,6 +15926,7 @@ internal class PlaybackCore(
      * lap onto the first item of the drawn next lap takes that lap up, and any other drops it.
      */
     private fun queueMoved(from: Int) {
+        keepAddedSubtitleChoice(from)
         val lap = nextLapOrder ?: return
         nextLapOrder = null
         if (from == lapEndIndex && queueIndex == lap.first() && lap.size == queueItems.size) queueOrder = lap
@@ -18878,6 +18970,9 @@ internal class PlaybackCore(
 
         /** How far past the last pass's position the clock may read before it is not believed: several late passes. */
         const val LIVE_POSITION_REACH_US: Long = 1_000_000L
+
+        /** How far a new clock reading may lie behind the told position and still be held back: less than a picture at 25 a second. */
+        const val POSITION_HOLD_US: Long = 40_000L
 
         /** How long a seek goes on to its first picture while a newer one waits (#1854). */
         val SEEK_PICTURE_BUDGET: Duration = 300.milliseconds

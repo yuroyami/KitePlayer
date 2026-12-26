@@ -61,6 +61,7 @@ public object Waveforms {
      * @throws IllegalArgumentException for [buckets] below one, an item with no such audio
      *         stream, or a stream that holds no sound and states no length
      * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when the open or the decode fails
+     * @throws io.github.yuroyami.kiteplayer.PlaybackException when the item's own reader fails during the open
      */
     @Throws(Exception::class)
     public suspend fun of(item: MediaItem, buckets: Int = 1000, stream: TrackId? = null): Waveform =

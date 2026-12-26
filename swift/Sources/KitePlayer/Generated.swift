@@ -9,6 +9,7 @@ public enum PlayerError: @unchecked Sendable {
     case audioDeviceUnavailable(KitePlayerKit.PlaybackError.AudioDeviceUnavailable)
     case configurationInvalid(KitePlayerKit.PlaybackError.ConfigurationInvalid)
     case decoderFailed(KitePlayerKit.PlaybackError.DecoderFailed)
+    case downloadRefused(KitePlayerKit.PlaybackError.DownloadRefused)
     case drmKeyMissing(KitePlayerKit.PlaybackError.DrmKeyMissing)
     case drmUnsupported(KitePlayerKit.PlaybackError.DrmUnsupported)
     case `internal`(KitePlayerKit.PlaybackError.Internal)
@@ -18,6 +19,7 @@ public enum PlayerError: @unchecked Sendable {
     case rendererIncompatible(KitePlayerKit.PlaybackError.RendererIncompatible)
     case runtimeCompromised(KitePlayerKit.PlaybackError.RuntimeCompromised)
     case schemeUnsupported(KitePlayerKit.PlaybackError.SchemeUnsupported)
+    case sourceNotSeekable(KitePlayerKit.PlaybackError.SourceNotSeekable)
     case sourceStalled(KitePlayerKit.PlaybackError.SourceStalled)
     case sourceUnavailable(KitePlayerKit.PlaybackError.SourceUnavailable)
     case storeFailed(KitePlayerKit.PlaybackError.StoreFailed)
@@ -30,6 +32,7 @@ public enum PlayerError: @unchecked Sendable {
         case let value as KitePlayerKit.PlaybackError.AudioDeviceUnavailable: self = .audioDeviceUnavailable(value)
         case let value as KitePlayerKit.PlaybackError.ConfigurationInvalid: self = .configurationInvalid(value)
         case let value as KitePlayerKit.PlaybackError.DecoderFailed: self = .decoderFailed(value)
+        case let value as KitePlayerKit.PlaybackError.DownloadRefused: self = .downloadRefused(value)
         case let value as KitePlayerKit.PlaybackError.DrmKeyMissing: self = .drmKeyMissing(value)
         case let value as KitePlayerKit.PlaybackError.DrmUnsupported: self = .drmUnsupported(value)
         case let value as KitePlayerKit.PlaybackError.Internal: self = .`internal`(value)
@@ -39,6 +42,7 @@ public enum PlayerError: @unchecked Sendable {
         case let value as KitePlayerKit.PlaybackError.RendererIncompatible: self = .rendererIncompatible(value)
         case let value as KitePlayerKit.PlaybackError.RuntimeCompromised: self = .runtimeCompromised(value)
         case let value as KitePlayerKit.PlaybackError.SchemeUnsupported: self = .schemeUnsupported(value)
+        case let value as KitePlayerKit.PlaybackError.SourceNotSeekable: self = .sourceNotSeekable(value)
         case let value as KitePlayerKit.PlaybackError.SourceStalled: self = .sourceStalled(value)
         case let value as KitePlayerKit.PlaybackError.SourceUnavailable: self = .sourceUnavailable(value)
         case let value as KitePlayerKit.PlaybackError.StoreFailed: self = .storeFailed(value)
@@ -106,6 +110,7 @@ public enum PlayerWarning: @unchecked Sendable {
     case trackDeselected(KitePlayerKit.PlaybackWarning.TrackDeselected)
     case typesetterUnavailable(KitePlayerKit.PlaybackWarning.TypesetterUnavailable)
     case variantLowered(KitePlayerKit.PlaybackWarning.VariantLowered)
+    case variantUnavailable(KitePlayerKit.PlaybackWarning.VariantUnavailable)
     /// A PlaybackWarning subclass newer than this package.
     case unknown(AnyObject)
 
@@ -167,6 +172,7 @@ public enum PlayerWarning: @unchecked Sendable {
         case let value as KitePlayerKit.PlaybackWarning.TrackDeselected: self = .trackDeselected(value)
         case let value as KitePlayerKit.PlaybackWarning.TypesetterUnavailable: self = .typesetterUnavailable(value)
         case let value as KitePlayerKit.PlaybackWarning.VariantLowered: self = .variantLowered(value)
+        case let value as KitePlayerKit.PlaybackWarning.VariantUnavailable: self = .variantUnavailable(value)
         default: self = .unknown(value)
         }
     }

@@ -50,6 +50,9 @@ player.open(MediaItem.from(io, label = "picked.mkv"))
 
 - The label names the item in logs. It also helps FFmpeg guess the format.
 - A stream and a pipe read forward only, so the player cannot seek in them.
+- Many MP4 and MOV files from phones and cameras have their index after the pictures. Such a file needs a
+  source that can seek, and fails with `PlaybackError.SourceNotSeekable` without one. To play it from a
+  pipe, write it with its index first: `ffmpeg -i in.mp4 -c copy -movflags +faststart out.mp4`.
 - `MediaIo.ofBytes` does not copy the array. Keep the array unchanged while playback can read it.
 - `MediaIo.ofBytes` and `PipedMediaIo` are in `kiteplayer-core`. The other doors are in
   `kiteplayer-io`, which comes with `kiteplayer`.

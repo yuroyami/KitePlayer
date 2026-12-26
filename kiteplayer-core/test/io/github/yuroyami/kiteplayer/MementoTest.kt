@@ -2,7 +2,10 @@
 
 package io.github.yuroyami.kiteplayer
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
@@ -882,4 +885,85 @@ class MementoTest {
         first.close()
         second.close()
     }
+
+    /** A stop and an open during a restore were refused, or the restore moved the new item (#1851). */
+    @Test
+    fun aLaterOpenEndsARestoreAtEveryMoment() = runTest {
+        var overtaken = 0
+        for (steps in 0..70) {
+            val harness = CoreHarness(this, script = script())
+            harness.backend.openDelay = 5.milliseconds
+            val player = KitePlayer(harness.core)
+            harness.attachRenderer()
+            val saved = memento(position = 12.seconds)
+            val restore = async { runCatching { player.restore(saved) } }
+            repeat(steps) { yield() }
+            delay((steps / 10).milliseconds)
+            val running = restore.isActive
+            if (running) overtaken++
+            player.stop()
+            player.open(MediaItem("scripted://new"))
+            val outcome = restore.await()
+            harness.run(50.milliseconds)
+            assertEquals("scripted://new", player.state.value.media?.uri, "after $steps steps")
+            assertTrue(player.position() < 1.seconds, "the restore moved the new item to ${player.position()} after $steps steps")
+            if (running) assertTrue(outcome.isFailure, "the restore said that it was done after $steps steps")
+            harness.close()
+        }
+        assertTrue(overtaken > 30, "only $overtaken restores still ran")
+    }
+
+    /** The second picture of a film came back as the first (#1848). */
+    @Test
+    fun theChosenPictureComesBack() = runTest {
+        val film = MediaScript(durationUs = 20_000_000, otherAngleIndex = 7)
+        val (before, after) = savedAndRestored(film) { player ->
+            player.selectTrack(TrackKind.Video, player.state.value.tracks.video[1].id)
+        }
+        assertEquals(before.video[1].id, before.selectedVideo)
+        assertEquals(after.first.video[1].id, after.first.selectedVideo)
+    }
+
+    /** A memento of a player whose film was given a subtitle file has the file (#1847). */
+    @Test
+    fun anAddedSubtitleFileComesBackWithItsItem() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
+        val player = KitePlayer(harness.core)
+        harness.attachRenderer()
+        player.openQueue(listOf(MediaItem("scripted://one"), MediaItem("scripted://two")))
+        val file = SubtitleSource("memory://one.en.srt", io = { TextIo("1\n00:00:01,000 --> 00:00:03,000\nHello\n\n") })
+        assertFailsWith<IllegalArgumentException> {
+            player.addExternalSubtitle(SubtitleSource("memory://empty.srt", io = { TextIo("") }))
+        }
+        player.addExternalSubtitle(file)
+        assertEquals(listOf(file.uri), player.memento().queue[0].externalSubtitles.map { it.uri })
+        player.next()
+        assertEquals(emptyList(), player.state.value.tracks.subtitles)
+        player.previous()
+        val back = player.state.value.tracks
+        assertEquals(1, back.subtitles.size)
+        assertEquals(back.subtitles.single().id, back.selectedSubtitle)
+        player.selectTrack(TrackKind.Subtitle, null)
+        player.next()
+        player.previous()
+        assertEquals(1, player.state.value.tracks.subtitles.size)
+        assertNull(player.state.value.tracks.selectedSubtitle, "a file that was off came back on")
+        harness.close()
+    }
+}
+
+private class TextIo(text: String) : MediaIo {
+    private val bytes = text.encodeToByteArray()
+    private var at = 0
+    override val size: Long = bytes.size.toLong()
+    override val seekable: Boolean = true
+    override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
+        if (at >= bytes.size) return -1
+        val count = minOf(length, bytes.size - at)
+        bytes.copyInto(into, offset, at, at + count)
+        at += count
+        return count
+    }
+    override suspend fun seek(position: Long) { at = position.toInt() }
+    override fun close() = Unit
 }

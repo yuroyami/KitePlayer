@@ -1470,8 +1470,8 @@ public class KtorMediaIoException internal constructor(
     internal val retryAfter: Duration? = null,
     /** True when the file has no byte where a read asked for one, which ends nothing in a growing file (#1482). */
     internal val atEnd: Boolean = false,
-    override val gone: Boolean = false,
-) : Exception(message), ResourceGone {
+    gone: Boolean = false,
+) : Exception(message, if (gone) ResourceGone() else null) {
     /** A failure that a reconnect cannot cure. */
     public constructor(message: String) : this(message, retryable = false)
 }

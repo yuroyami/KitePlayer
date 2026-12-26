@@ -193,7 +193,7 @@ internal suspend fun openItem(
             }
             // A file still being written is read on past its end while the source reads packets (#430).
             val growing = if (hls == null) item.growth?.let { GrowingMediaIo(io, it.endsAfter) } else null
-            val read = hls?.playlist ?: growing ?: io
+            val read = OpeningMediaIo(hls?.playlist ?: growing ?: io, item.uri)
             val input = try {
                 if (readerOpener != null) {
                     readerOpener.open(read, if (hls == null) options else options + hls.options(item), hls, lifetime)
@@ -221,6 +221,7 @@ internal suspend fun openItem(
                 if (typesLostSegments && failure is FFmpegException && failure.error is FFmpegError.InvalidData && failure.asMissingKey(item) == null) {
                     hls?.ledger?.failureAtOpen(item.uri, failure)?.let { throw it }
                 }
+                if (failure is FFmpegException) read.refusal()?.let { throw it }
                 throw failure
             }
             hls?.ledger?.refusal?.let { refusal ->

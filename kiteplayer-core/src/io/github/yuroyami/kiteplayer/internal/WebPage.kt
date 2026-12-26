@@ -21,11 +21,21 @@ public const val WEB_PAGE_HEAD: Int = 512
 @HiddenFromObjC
 @JvmSynthetic
 public fun isWebPage(head: ByteArray): Boolean {
-    var at = if (head.size >= 3 && head[0] == 0xEF.toByte() && head[1] == 0xBB.toByte() && head[2] == 0xBF.toByte()) 3 else 0
-    while (at < head.size && (head[at] == ' '.code.toByte() || head[at] in 9..13)) at++
-    if (at == head.size || head[at] != '<'.code.toByte()) return false
-    val text = head.decodeToString(at, minOf(head.size, at + WEB_PAGE_HEAD)).lowercase()
-    return PAGE_MARKS.any { it in text }
+    val text = head.decodeToString(0, minOf(head.size, WEB_PAGE_HEAD)).lowercase()
+    var at = 0
+    while (true) {
+        while (at < text.length && (text[at].isWhitespace() || text[at] == '\uFEFF')) at++
+        val end = when {
+            text.startsWith("<?", at) -> "?>"
+            text.startsWith("<!--", at) -> "-->"
+            else -> break
+        }
+        val past = text.indexOf(end, at)
+        if (past < 0) return false
+        at = past + end.length
+    }
+    return PAGE_MARKS.any { text.startsWith(it, at) }
 }
 
-private val PAGE_MARKS = listOf("<!doctype html", "<html", "<head>", "<body")
+/** What the first tag of a page can be. Later tags prove nothing: a TTML file has a head and a body too. */
+private val PAGE_MARKS = listOf("<!doctype html", "<html", "<head", "<body")

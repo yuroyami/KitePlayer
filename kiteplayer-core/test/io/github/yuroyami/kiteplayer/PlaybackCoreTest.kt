@@ -2093,6 +2093,16 @@ class PlaybackCoreTest {
     }
 
     @Test
+    fun anOpenWhoseReadsFailAtOnceSaysThatTheSourceFailed() = runTest {
+        for (reads in 1..8) {
+            val harness = CoreHarness(this, faults = FaultPlan().also { it.failReadAfter = reads })
+            val failure = runCatching { harness.openWithRenderer() }.exceptionOrNull()
+            if (failure != null) assertIs<PlaybackError.SourceUnavailable>((failure as PlaybackException).error, "after $reads reads")
+            harness.close()
+        }
+    }
+
+    @Test
     fun `a decoder that dies becomes a typed failure and not a hang`() = runTest {
         val faults = FaultPlan().also { it.failReadAfter = 12 }
         val harness = CoreHarness(this, faults = faults)

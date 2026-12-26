@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 22
+internal const val WORKER_PROTOCOL: Int = 23
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1373,6 +1373,10 @@ private fun encodeError(error: PlaybackError): JsAny = record {
             kind("SourceStalled")
             put("uri", error.uri)
             put("stalledFor", error.stalledFor)
+        }
+        is PlaybackError.SourceNotSeekable -> {
+            kind("SourceNotSeekable")
+            put("uri", error.uri)
         }
         is PlaybackError.NotMedia -> {
             kind("NotMedia")
@@ -2607,6 +2611,7 @@ private fun decodeError(o: JsAny): PlaybackError? = when (o.str("t")) {
         o.str("detail"),
     )
     "SourceStalled" -> PlaybackError.SourceStalled(o.str("uri") ?: missing("uri"), o.micros("stalledFor") ?: missing("stalledFor"))
+    "SourceNotSeekable" -> PlaybackError.SourceNotSeekable(o.str("uri") ?: missing("uri"))
     "NotMedia" -> PlaybackError.NotMedia(o.str("uri") ?: missing("uri"), o.str("detail"))
     "DrmUnsupported" -> PlaybackError.DrmUnsupported(o.str("uri") ?: missing("uri"), o.str("system"))
     "DrmKeyMissing" -> PlaybackError.DrmKeyMissing(o.str("uri") ?: missing("uri"), o.str("keyId"))

@@ -127,6 +127,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         val reply: CompletableDeferred<Unit>,
         /** As [Open.startAt], for the item the queue starts with. */
         val startAt: Duration? = null,
+        /** The restore this open belongs to, or null for a call of the app (#1851). */
+        val restore: Long? = null,
     ) : CoreCommand("openQueue", reply) {
         /** A copy taken as the command is made, so the caller's list is its own again at once (#409). */
         val items: List<MediaItem> = items.toList()

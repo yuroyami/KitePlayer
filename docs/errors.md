@@ -52,6 +52,7 @@ with another one.
 | `SourceUnavailable` | The address could not be reached: no such file, no network, no permission, or an answer such as 404. | The film cannot be reached. Offer a button to try again. | Yes, when the cause is the network. |
 | `SourceStalled` | The source stopped sending for longer than `BufferPolicy.stallTimeout`. | The connection is too slow or was lost. Offer a button to try again. | Yes. |
 | `SchemeUnsupported` | This build cannot open the scheme of the address, such as `rtsp://` in a browser. `scheme` names it. | This kind of link does not play here. | No. |
+| `SourceNotSeekable` | A healthy MP4 or MOV file has its index at the end, and its source cannot seek: a pipe, a stream, or a server without byte ranges. | This file cannot be played from here. | No. Write the file with its index first, or give the player a source that can seek. |
 | `NotMedia` | The bytes arrived and are not media. It is often a web page in place of the file, such as a login page. | This is not a video or a sound file. | No, unless the server sent the wrong thing. |
 | `NoPlayableStream` | The file is media and holds no track that this build can play. `streams` lists what it holds. | This format does not play here. | No. |
 | `DrmUnsupported` | A stream is protected in a way that the player does not play, with keys or without. `system` names the protection when the stream says it. A stream that starts clear fails with it only after its clear part. | Protected films do not play here, or hand the item to a platform player. | No. |

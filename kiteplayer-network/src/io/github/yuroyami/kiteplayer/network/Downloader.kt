@@ -118,7 +118,7 @@ internal class Downloader(
             val segments = plan.tracks.flatten().toSet()
             fetchAll(missing, { name, address, moved ->
                 if (plan.file) fetchFile(root, name, moved) else fetch(root, name, address, moved)
-            }, { name, failure -> name in segments && failure is ResourceGone && failure.gone }) { step ->
+            }, { name, failure -> name in segments && failure.cause is ResourceGone }) { step ->
                 bytes += step.bytes
                 if (step.last) {
                     if (step.gone != null) {
@@ -137,11 +137,11 @@ internal class Downloader(
 
     /**
      * Fails when so many segments are missing that the server, and not the stream, is at fault: more than
-     * one in twenty, or the last three of a track, where playback ends with an error as well (#1827).
+     * one in twenty, with one for each track allowed, or the last three of a track, where playback ends with an error as well (#1827).
      */
     private fun refuseGaps(tracks: List<List<String>>, segments: Int) {
         val torn = tracks.any { track -> track.isNotEmpty() && track.takeLast(3).all { it in gone } }
-        if (!torn && gone.size <= maxOf(1, segments / 20)) return
+        if (!torn && gone.size <= maxOf(tracks.size, segments / 20)) return
         throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, null, "the server does not have ${gone.size} of the segments that it names"))
     }
 

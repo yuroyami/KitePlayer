@@ -1157,6 +1157,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * With [select] false the track is only added, for a menu to offer, and what shows stays.
      *
+     * The file then belongs to its item, as the ones in `MediaItem.externalSubtitles` do. It is there
+     * again when the queue comes back to the item and in a [memento].
+     *
      * @throws IllegalStateException when nothing is open, or when the selection was replaced or
      *         torn down before it applied.
      * @throws IllegalArgumentException when the file cannot be read, cannot be parsed, or
@@ -1669,14 +1672,19 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             maxBitrate = maxBitrate,
             maxVideoHeight = maxVideoHeight,
             audioOutputDevice = snapshot.audioSettings.outputDeviceId,
+            videoTrack = tracks.selectedVideo?.let { chosen ->
+                val pictures = tracks.video
+                val place = pictures.indexOfFirst { it.id == chosen }
+                if (pictures.size > 1 && place >= 0) TrackMemento(place, pictures[place].title) else null
+            },
         )
     }
 
     /**
      * Takes the player back to a [memento]: applies every setting, opens its queue at its index,
-     * goes to its position, then picks the audio and subtitle tracks by language where the new
-     * container has them. Ends paused, like every open. A track the memento names and the
-     * container lacks leaves the container's own choice in place.
+     * goes to its position, then picks the picture track the viewer chose, and the audio and subtitle
+     * tracks by language, where the new container has them. Ends paused, like every open. A track the
+     * memento names and the container lacks leaves the container's own choice in place.
      *
      * Every setting is checked before anything changes, so a memento this player refuses leaves
      * the player as it was. The volume is clamped to this player's [AudioConfig.volumeCeiling]
@@ -1687,6 +1695,10 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * When the saved output device is gone, the default one plays, with one
      * [PlaybackWarning.AudioDeviceChanged].
      *
+     * A [stop], an [open] or an [openQueue] that comes while a restore runs ends it, and nothing more of
+     * the memento reaches the player.
+     *
+     * @throws IllegalStateException when such a later call ended the restore.
      * @throws IllegalArgumentException when the memento's queue is empty, its index is outside it,
      *         or one of its settings is outside the range its setter accepts.
      * @throws PlaybackException when the item at the memento's index cannot be opened.
@@ -1721,70 +1733,98 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
 
         // The queue opens only from a stopped player. Stopped, the player keeps each setting for
         // the open that follows.
-        if (state.value.status != PlaybackStatus.Idle) stop()
-        setSpeed(memento.speed)
-        setPreservePitch(memento.preservePitch)
-        try {
-            setAudioOutputDevice(memento.audioOutputDevice)
-        } catch (gone: PlaybackException) {
-            // Another device plays it: the headphones of last night are no reason not to go back (#1182).
-            core.warnDeviceNotRestored(gone.error)
-            setAudioOutputDevice(null)
+        val turn = core.beginRestore()
+        if (state.value.status != PlaybackStatus.Idle) {
+            core.noteTransport()
+            core.stop(turn)
         }
-        setVolume(memento.volume.coerceAtMost(core.volumeCeiling))
-        setMuted(memento.muted)
-        setSubtitleDelay(memento.subtitleDelay)
-        setAudioDelay(memento.audioDelay)
-        setBalance(memento.balance)
-        setStereoMode(memento.stereoMode)
-        setNightMode(memento.nightMode)
-        setDialogueLevel(memento.dialogueLevelDb.coerceIn(-DIALOGUE_LEVEL_MAX_DB, DIALOGUE_LEVEL_MAX_DB))
-        setPitch(memento.pitchSemitones.coerceIn(-PITCH_MAX_SEMITONES, PITCH_MAX_SEMITONES))
-        setSkipSilence(memento.skipSilence)
-        setEqualizer(memento.equalizer)
-        setSubtitleScale(memento.subtitleScale)
-        setSubtitlePosition(memento.subtitlePosition)
-        setForcedPicturesOnly(memento.forcedPicturesOnly)
-        setSubtitleStyle(memento.subtitleStyle)
-        setVideoScale(memento.videoScale)
-        setVideoTransform(memento.videoTransform)
-        setSphericalView(memento.sphericalView)
-        setVideoAdjustments(memento.videoAdjustments)
-        setRenderQuality(memento.renderQuality)
-        setHdrPolicy(memento.hdrPolicy)
-        setFlashGuard(memento.flashGuard)
-        setStereo3dMode(memento.stereo3dMode)
-        setVariantLimits(memento.maxBitrate, memento.maxVideoHeight)
-        setVideoEnabled(memento.videoEnabled)
-        // Armed while stopped, as a speed is, so it holds for the open that follows.
-        setAbLoop(loopA, loopB)
+        val settings = listOf<suspend () -> Unit>(
+            { setSpeed(memento.speed) },
+            { setPreservePitch(memento.preservePitch) },
+            {
+                try {
+                    setAudioOutputDevice(memento.audioOutputDevice)
+                } catch (gone: PlaybackException) {
+                    // Another device plays it: the headphones of last night are no reason not to go back (#1182).
+                    core.warnDeviceNotRestored(gone.error)
+                    setAudioOutputDevice(null)
+                }
+            },
+            { setVolume(memento.volume.coerceAtMost(core.volumeCeiling)) },
+            { setMuted(memento.muted) },
+            { setSubtitleDelay(memento.subtitleDelay) },
+            { setAudioDelay(memento.audioDelay) },
+            { setBalance(memento.balance) },
+            { setStereoMode(memento.stereoMode) },
+            { setNightMode(memento.nightMode) },
+            { setDialogueLevel(memento.dialogueLevelDb.coerceIn(-DIALOGUE_LEVEL_MAX_DB, DIALOGUE_LEVEL_MAX_DB)) },
+            { setPitch(memento.pitchSemitones.coerceIn(-PITCH_MAX_SEMITONES, PITCH_MAX_SEMITONES)) },
+            { setSkipSilence(memento.skipSilence) },
+            { setEqualizer(memento.equalizer) },
+            { setSubtitleScale(memento.subtitleScale) },
+            { setSubtitlePosition(memento.subtitlePosition) },
+            { setForcedPicturesOnly(memento.forcedPicturesOnly) },
+            { setSubtitleStyle(memento.subtitleStyle) },
+            { setVideoScale(memento.videoScale) },
+            { setVideoTransform(memento.videoTransform) },
+            { setSphericalView(memento.sphericalView) },
+            { setVideoAdjustments(memento.videoAdjustments) },
+            { setRenderQuality(memento.renderQuality) },
+            { setHdrPolicy(memento.hdrPolicy) },
+            { setFlashGuard(memento.flashGuard) },
+            { setStereo3dMode(memento.stereo3dMode) },
+            { setVariantLimits(memento.maxBitrate, memento.maxVideoHeight) },
+            { setVideoEnabled(memento.videoEnabled) },
+            // Armed while stopped, as a speed is, so it holds for the open that follows.
+            { setAbLoop(loopA, loopB) },
+        )
+        for (set in settings) {
+            core.checkRestore(turn)
+            set()
+        }
         // Zero is a place too when the item would start elsewhere (#1160).
         val resumeAt = memento.position.takeIf { it > Duration.ZERO || memento.queue[memento.queueIndex].startPosition != null }
-        core.openQueue(memento.queue, memento.queueIndex, startAt = resumeAt)
+        core.openQueue(memento.queue, memento.queueIndex, startAt = resumeAt, restore = turn)
+        core.checkRestore(turn)
         setLoop(memento.loop)
         // The saved order continues, so the items already heard stay behind (#214).
         if (memento.shuffle && memento.queueOrder.isNotEmpty()) {
+            core.checkRestore(turn)
             core.restoreQueueOrder(memento.queueOrder)
         } else {
+            core.checkRestore(turn)
             setShuffle(memento.shuffle)
         }
         // The item opened there (#1133), except at a place no open starts at, such as its very end.
+        core.checkRestore(turn)
         if (resumeAt != null && state.value.seekable && (position() - resumeAt).absoluteValue > 1.seconds) seek(resumeAt)
 
+        // First, because another picture opens the file again.
+        memento.videoTrack?.let { saved ->
+            val pictures = state.value.tracks.video
+            val wanted = saved.bestOf(pictures)?.takeIf { pictures.indexOf(it) == saved.place || saved.title != null && it.title == saved.title }
+            if (wanted == null || wanted.id == state.value.tracks.selectedVideo || !state.value.seekable) return@let
+            core.checkRestore(turn)
+            selectTrack(TrackKind.Video, wanted.id)
+        }
         memento.audioLanguage?.let { language ->
             val opened = state.value.tracks
             val wanted = trackToRestore(memento.audioTrack, language, opened.audio, opened.selectedAudio) ?: return@let
+            core.checkRestore(turn)
             selectTrack(TrackKind.Audio, wanted)
         }
         // Read after the audio, because a subtitle the player chose follows the audio (#506).
         val tracks = state.value.tracks
         if (memento.subtitlesOff) {
+            core.checkRestore(turn)
             if (tracks.selectedSubtitle != null) selectTrack(TrackKind.Subtitle, null)
         } else {
             memento.subtitleLanguage?.let { language ->
                 val wanted = trackToRestore(memento.subtitleTrack, language, tracks.subtitles, tracks.selectedSubtitle) ?: return@let
                 // One track cannot fill both slots, so the second gives way and is chosen again below (#1160).
+                core.checkRestore(turn)
                 if (tracks.selectedSecondarySubtitle == wanted) selectSecondarySubtitle(null)
+                core.checkRestore(turn)
                 selectTrack(TrackKind.Subtitle, wanted)
             }
         }
@@ -1798,6 +1838,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
                 if (before) TrackMemento(track.place - 1, track.title, track.channels) else track
             }
             val wanted = trackToRestore(saved, language, others, now.selectedSecondarySubtitle) ?: return@let
+            core.checkRestore(turn)
             selectSecondarySubtitle(wanted)
         }
     }

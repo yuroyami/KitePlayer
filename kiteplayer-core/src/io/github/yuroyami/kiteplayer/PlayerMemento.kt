@@ -104,6 +104,11 @@ public class PlayerMemento(
     public val maxVideoHeight: Int? = null,
     /** The id of the output device the app chose, or null for the default one (#1182). */
     public val audioOutputDevice: String? = null,
+    /**
+     * Which picture track played, for a film that holds more than one, or null (#1848). Its place counts
+     * all pictures of the film.
+     */
+    public val videoTrack: TrackMemento? = null,
 ) {
     /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -173,7 +178,7 @@ public class PlayerMemento(
      * positions when there is one, one key per setting, durations in microseconds, and
      * `audioLanguage`, `subtitleLanguage` and `audioOutputDevice` only when known, and for each of
      * the three tracks
-     * that was selected its `.place`, `.title` and `.channels`, as `audioTrack.place`.
+     * that was selected its `.place`, `.title` and `.channels`, as `audioTrack.place` or `videoTrack.place`.
      *
      * The text carries credentials by default (#915): each address whole, its query string and any
      * login in it included, each request header's value, an `Authorization` header among them, and
@@ -203,6 +208,7 @@ public class PlayerMemento(
         put("audioDelay", audioDelay.inWholeMicroseconds.toString())
         audioLanguage?.let { put("audioLanguage", it) }
         subtitleLanguage?.let { put("subtitleLanguage", it) }
+        putTrack("videoTrack.", videoTrack)
         putTrack("audioTrack.", audioTrack)
         putTrack("subtitleTrack.", subtitleTrack)
         putTrack("secondarySubtitleTrack.", secondarySubtitleTrack)
@@ -419,6 +425,7 @@ public class PlayerMemento(
                 subtitleLanguage = properties["subtitleLanguage"],
                 subtitlesOff = need("subtitlesOff").toBooleanStrict(),
                 secondarySubtitleLanguage = properties["secondarySubtitleLanguage"],
+                videoTrack = properties.track("videoTrack."),
                 audioTrack = properties.track("audioTrack."),
                 subtitleTrack = properties.track("subtitleTrack."),
                 secondarySubtitleTrack = properties.track("secondarySubtitleTrack."),
@@ -526,6 +533,7 @@ public class PlayerMemento(
             audioDelay == other.audioDelay &&
             audioLanguage == other.audioLanguage &&
             audioTrack == other.audioTrack &&
+            videoTrack == other.videoTrack &&
             subtitleTrack == other.subtitleTrack &&
             secondarySubtitleTrack == other.secondarySubtitleTrack &&
             subtitleLanguage == other.subtitleLanguage &&
@@ -604,6 +612,7 @@ public class PlayerMemento(
         result = 31 * result + maxBitrate.hashCode()
         result = 31 * result + maxVideoHeight.hashCode()
         result = 31 * result + audioOutputDevice.hashCode()
+        result = 31 * result + videoTrack.hashCode()
         return result
     }
 
@@ -623,7 +632,7 @@ public class PlayerMemento(
             "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB, " +
             "stereo3dMode=$stereo3dMode, audioTrack=$audioTrack, subtitleTrack=$subtitleTrack, " +
             "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
-            "audioOutputDevice=$audioOutputDevice)"
+            "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -671,6 +680,7 @@ public class PlayerMemento(
         maxBitrate: Long? = this.maxBitrate,
         maxVideoHeight: Int? = this.maxVideoHeight,
         audioOutputDevice: String? = this.audioOutputDevice,
+        videoTrack: TrackMemento? = this.videoTrack,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -716,6 +726,7 @@ public class PlayerMemento(
         maxBitrate = maxBitrate,
         maxVideoHeight = maxVideoHeight,
         audioOutputDevice = audioOutputDevice,
+        videoTrack = videoTrack,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -772,6 +783,7 @@ public class PlayerMemento(
         maxBitrate = this.maxBitrate,
         maxVideoHeight = this.maxVideoHeight,
         audioOutputDevice = this.audioOutputDevice,
+        videoTrack = this.videoTrack,
     )
 }
 

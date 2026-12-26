@@ -394,6 +394,8 @@ internal class MediaScript(
      * same keyframes from there on. Null is no second picture.
      */
     val movedVideoIndex: Int? = null,
+    /** A second picture stream that runs beside the first for the whole film, as another angle does (#1848). */
+    val otherAngleIndex: Int? = null,
     /** The projection of the picture at [movedVideoIndex], or null for a flat one (#460). */
     val movedVideoProjection: io.github.yuroyami.kiteplayer.VideoProjection? = null,
     /**
@@ -516,6 +518,7 @@ internal class MediaScript(
         val streamIndices = buildList {
             if (hasVideo) add(videoIndex)
             movedVideoIndex?.let(::add)
+            otherAngleIndex?.let(::add)
             addAll(audioTracks.map { it.index })
             addAll(subtitleTracks.map { it.index })
         }
@@ -1400,6 +1403,18 @@ internal class ScriptedSource(
                 ),
             )
         }
+        script.otherAngleIndex?.let { index ->
+            add(
+                PlayerStreamInfo(
+                    index = index,
+                    kind = TrackKind.Video,
+                    codec = script.videoCodec,
+                    startTime = Pts.Zero,
+                    videoSize = VideoSize(1280, 720),
+                    frameRate = 1_000_000.0 / script.videoFrameDurationUs,
+                ),
+            )
+        }
         script.subtitleTracks.forEach { track ->
             add(
                 PlayerStreamInfo(
@@ -1698,7 +1713,8 @@ internal class ScriptedSource(
         if (readDelayUs > 0) delay(readDelayUs / 1_000)
         if (reads <= script.slowStartReads && script.slowStartReadUs > 0) delay(script.slowStartReadUs / 1_000)
 
-        val primaryVideo = script.hasVideo && script.videoIndex in selected &&
+        val otherAngle = script.otherAngleIndex?.takeIf { it in selected && script.videoIndex !in selected }
+        val primaryVideo = script.hasVideo && (script.videoIndex in selected || otherAngle != null) &&
             videoCursorUs < minOf(script.durationUs, script.videoEndUs ?: Long.MAX_VALUE)
         val movedVideo = script.movedVideoIndex?.takeIf { it in selected && movedVideoCursorUs < script.durationUs }
         // The picture that is due first, when two are read.
@@ -1742,7 +1758,7 @@ internal class ScriptedSource(
                 waitForArrival(pts)
                 packetRead(
                     FakePacket(
-                        streamIndex = checkNotNull(video),
+                        streamIndex = otherAngle ?: checkNotNull(video),
                         pts = Pts(pts),
                         duration = Pts(next - pts),
                         isKeyframe = script.isVideoKeyframe(pts),
@@ -2397,6 +2413,9 @@ internal class ScriptedSink(
         encodedRender = null
     }
 
+    /** How far off the time is that the device names for each buffer, by its number (#1856). */
+    var deadlineErrorNanos: (Int) -> Long = { 0L }
+
     /** One device callback, as if the hardware had asked for a buffer now. */
     fun pump(nowNanos: Long) {
         encodedRender?.let { pumpEncoded(it, nowNanos); return }
@@ -2405,7 +2424,7 @@ internal class ScriptedSink(
         if (!running) return
         callbacks++
         destination.reset()
-        val deadline = nowNanos + bufferNanos()
+        val deadline = nowNanos + bufferNanos() + deadlineErrorNanos(callbacks)
         val written = callback.onRender(destination, deviceBufferFrames, deadline)
         framesPlayed += written
         silenceFrames += deviceBufferFrames - written

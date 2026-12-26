@@ -222,6 +222,8 @@ private suspend fun openHls(
     // cuts its stream into runs itself, as the DASH stand-in does, is read as it is, and so is one
     // whose playlist defines variables, which only FFmpeg puts in, some from the playlist's own address.
     val alone = nested && !readerCuts && "#EXT-X-DEFINE:" !in text && (master == null || master.variants.size == 1)
+    // No related reader sees this playlist (#1828).
+    if (master == null && namesAKey(text)) ledger.encrypted = true
     // FFmpeg reloads a media playlist from its own address, which is the base it reads it under.
     if (master == null && !alone) {
         times.read(base, text)
@@ -511,12 +513,15 @@ private suspend fun openRelatedIo(
     val whole = if (!ranged && related !is ArrivingFragments && window.arriving && !address.endsWith(".m3u8")) ArrivingFragments(ledgered) else ledgered
     val tagged = readId3Boxes(whole, offset) { at, tag -> times.foundTag(address, offset, at, tag) }
     val dated = PlaylistDates(tagged, address, related.location ?: address, times) { text ->
-        if (text.lineSequence().any { it.startsWith("#EXT-X-KEY:") && "METHOD=NONE" !in it }) ledger.encrypted = true
+        if (namesAKey(text)) ledger.encrypted = true
         start.read(address, text)
         window.read(address, text, related.location ?: address)
     }
     return dated
 }
+
+/** Whether the segments of the playlist [text] are encrypted, so their first bytes do not tell what they are. */
+private fun namesAKey(text: String): Boolean = text.lineSequence().any { it.startsWith("#EXT-X-KEY:") && "METHOD=NONE" !in it }
 
 /** Reads [io] to its end, refusing a playlist larger than [MAX_PLAYLIST_BYTES]. */
 internal suspend fun readPlaylist(io: MediaIo, label: String): ByteArray {
@@ -591,8 +596,6 @@ private val TEXT_FILES = listOf(".vtt", ".webvtt", ".srt", ".ttml", ".m3u8", ".k
 private fun startsLikeMedia(head: ByteArray): Boolean {
     fun at(index: Int): Int = if (index < head.size) head[index].toInt() and 0xFF else -1
     fun starts(vararg bytes: Int): Boolean = bytes.indices.all { at(it) == bytes[it] }
-    // A head this short proves nothing.
-    if (head.size < 2 * TS_PACKET) return true
     if ((0 until TS_PACKET).any { at(it) == 0x47 && at(it + TS_PACKET) == 0x47 }) return true
     if ((4..7).all { at(it).toChar().let { letter -> letter in 'a'..'z' || letter in 'A'..'Z' || letter == ' ' } }) return true
     return at(0) == 0xFF && at(1) >= 0xD8 || starts(0x0B, 0x77) || starts(0x77, 0x0B) || starts(0x1A, 0x45, 0xDF, 0xA3) ||
@@ -627,7 +630,7 @@ private class LedgeredMediaIo(
             if (head.isEmpty()) {
                 ended = true
                 // A text file of subtitles with no line in it can be empty by right.
-                if (fromStart && !holdsText) ledger.failed(address, "the file is empty")
+                if (fromStart && !holdsText) ledger.failed(address, "the file is empty", gone = true)
                 return -1
             }
             check(head)
@@ -656,6 +659,8 @@ private class LedgeredMediaIo(
         while (filled < bytes.size) {
             val count = readOn(bytes, filled, bytes.size - filled)
             if (count < 0) break
+            // Nothing yet, and more may come.
+            if (count == 0) delay(1)
             filled += count
         }
         return bytes.copyOf(filled)
@@ -666,7 +671,8 @@ private class LedgeredMediaIo(
         if (isWebPage(head)) throw ledger.failed(address, IllegalStateException("a web page came in place of the file"))
         if (startsLikeHls(head)) return
         // FFmpeg reads the MP4 files of a stream as one, so a bad one covers all after it (#1832).
-        if (fromStart && !holdsText && !ledger.encrypted) {
+        // A head this short proves nothing, and can be the key of the segments after it.
+        if (fromStart && !holdsText && !ledger.encrypted && head.size >= 2 * TS_PACKET) {
             if (startsLikeMedia(head)) ledger.knownMedia = true
             else if (ledger.knownMedia) throw ledger.failed(address, IllegalStateException("the file holds no media"))
         }
@@ -853,10 +859,11 @@ internal class HlsLedger(private val label: String) {
      */
     fun failed(address: String, failure: Throwable): Throwable {
         if (failure.refusesProtection) return refuse(failure as PlaybackException)
-        failed(address, failure.message ?: failure.toString(), gone = failure is ResourceGone && failure.gone)
+        failed(address, failure.message ?: failure.toString(), gone = failure.cause is ResourceGone)
         return failure
     }
 
+    /** With [gone], asking again brings the same nothing: the server does not have the file, or has it empty. */
     fun failed(address: String, detail: String, gone: Boolean = false) {
         failuresInARow.incrementAndGet()
         if (gone) goneInARow.incrementAndGet()

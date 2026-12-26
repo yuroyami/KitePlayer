@@ -209,6 +209,22 @@ class NetworkRecoveryTest {
         harness.close()
     }
 
+    /** A bad place in the file, a little after the position, is no network that came back. */
+    @Test
+    fun anAttemptThatReadsALittleAndFailsAgainIsNoSuccess() = runTest {
+        for (reads in listOf(3, 12, 40)) {
+            val faults = FaultPlan()
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000), faults = faults, config = config(null, maxWait = 30.seconds))
+            harness.playThenLoseTheNetwork(faults, null)
+            harness.goOnline(faults, null)
+            faults.failReadAfter = reads
+            harness.run(90.seconds)
+            assertEquals(PlaybackStatus.Failed, harness.snapshot().status, "after $reads reads: ${harness.backend.sessions.size} sessions")
+            assertTrue(harness.backend.sessions.size < 10, "after $reads reads: ${harness.backend.sessions.size} sessions")
+            harness.close()
+        }
+    }
+
     @Test
     fun aLocalFileFailsAtOnce() = runTest {
         val faults = FaultPlan()

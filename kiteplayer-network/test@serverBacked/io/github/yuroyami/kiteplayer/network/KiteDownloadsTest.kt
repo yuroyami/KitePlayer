@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.github.yuroyami.kiteplayer.network.dash.DashManifestParser
 import io.ktor.http.HttpStatusCode
@@ -542,7 +543,7 @@ class KiteDownloadsTest {
         assertEquals(last, KiteDownloads.status(film, store))
         for (at in (0..9) - 5) assertEquals(100, offline("/s$at.ts", film).size)
         // Offline it fails as a segment that is gone does online, which the player skips.
-        assertTrue(assertFailsWith<KtorMediaIoException> { offline("/s5.ts", film) }.gone)
+        assertIs<ResourceGone>(assertFailsWith<KtorMediaIoException> { offline("/s5.ts", film) }.cause)
         server.take()
         server.put("/s5.ts", ByteArray(100))
         val whole = download(film)

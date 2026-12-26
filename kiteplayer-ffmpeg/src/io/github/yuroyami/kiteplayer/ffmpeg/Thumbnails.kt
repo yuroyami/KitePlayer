@@ -84,6 +84,7 @@ public object Thumbnails {
      *
      * @throws IllegalArgumentException for an item with no video stream, or a [maxWidth] below one
      * @throws io.github.yuroyami.kiteffmpeg.FFmpegException when the open, a seek or a decode fails
+     * @throws io.github.yuroyami.kiteplayer.PlaybackException when the item's own reader fails during the open
      */
     @Throws(Exception::class)
     public suspend fun at(

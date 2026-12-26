@@ -235,8 +235,9 @@ class StepCaptureTest {
     fun aCaptureThatMeetsAPauseOfALiveSourceIsAnswered() = runTest {
         val slides = MediaScript(
             durationUs = 20_000_000,
-            videoTimestampsUs = listOf(0L, 10_000_000L, 18_000_000L),
-            videoKeyframesUs = setOf(0L, 10_000_000L, 18_000_000L),
+            // Under the time after which a picture is kept and answers at once (#1836).
+            videoTimestampsUs = List(50) { it * 400_000L },
+            videoKeyframesUs = List(50) { it * 400_000L }.toSet(),
             seekable = false,
         )
         val harness = CoreHarness(this, script = slides)
@@ -246,7 +247,7 @@ class StepCaptureTest {
         val capture = async { harness.core.captureFrame() }
         harness.run(20.milliseconds)
         harness.core.pause()
-        assertEquals(10_000_000L, capture.await().pts.micros)
+        assertEquals(800_000L, capture.await().pts.micros)
         harness.close()
     }
 }

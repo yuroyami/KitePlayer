@@ -798,6 +798,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `captureFrame` answers at once with the picture on the screen while a film with few pictures plays, such
+  as a recorded lecture. It waited for the next picture (#1836).
 - A seek in a film with no sound playing arrives while its picture is turned off, where it failed after
   ten seconds. `stepFrame` says then that the picture is off. A paused film gets the picture of its
   position when `setVideoEnabled` turns it on again (#1838).

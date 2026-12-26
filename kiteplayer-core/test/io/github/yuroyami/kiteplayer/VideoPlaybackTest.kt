@@ -49,6 +49,19 @@ class VideoPlaybackTest {
         assertEquals(listOf(pts(0)), renderer.timestamps, "and it is not shown early")
     }
 
+    // Each kept picture is a copy, so only one that stays long is worth it (#1836).
+    @Test
+    fun onlyAPictureThatStaysLongIsKept() = runTest {
+        val clock = TestClock()
+        val video = playback(RecordingRenderer(), clock)
+        listOf(0L, 40L, 5_040L).forEach { video.submit(FakeVideoFrame(pts(it))) }
+        video.tick(null)
+        assertEquals(null, video.shownStill)
+        clock.advance(40.milliseconds)
+        video.tick(null)
+        assertEquals(pts(40), video.shownStill?.pts)
+    }
+
     // A dropped frame still took its slot, so the frame after it is one period away, not two (#198).
     @Test
     fun `the frame after a late drop is timed from the dropped frame`() = runTest {

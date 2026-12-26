@@ -541,7 +541,10 @@ public class VideoPlayback(
     internal val captureRequest: kotlinx.atomicfu.AtomicRef<kotlinx.coroutines.CompletableDeferred<CapturedFrame>?> =
         kotlinx.atomicfu.atomic(null)
 
-    /** True for a cover and a picture file, whose picture is kept once shown, for a capture later (#1192, #1797). */
+    /**
+     * True for a cover and a picture file, whose picture is kept once shown, for a capture later (#1192, #1797).
+     * Any other picture is kept only when it stays long (#1836).
+     */
     internal var keepsShownStill: Boolean = false
 
     /** The kept picture that was shown last, or null. */
@@ -592,7 +595,7 @@ public class VideoPlayback(
         // The capture copies BEFORE ownership moves: from the renderer's first instruction the
         // frame may be recycled into a decoder pool, and a headless present closes it outright.
         // A picture no processor can read is not kept, and a capture of it then says so in time.
-        if (keepsShownStill) still.value = runCatching { CapturedFrame.of(frame) }.getOrNull()
+        still.value = if (keepsShownStill || staysLong(frame)) runCatching { CapturedFrame.of(frame) }.getOrNull() else null
         captureRequest.getAndSet(null)?.let { request ->
             runCatching { CapturedFrame.of(frame).also { it.moment = sampleCaptureMoment?.invoke() } }
                 .onSuccess(request::complete)
@@ -629,6 +632,16 @@ public class VideoPlayback(
         // After present, never before: by now a hardware renderer has queued its release.
         departures.trySend(Unit)
         return Duration.ZERO
+    }
+
+    /**
+     * Whether [frame] stays on the screen so long that a capture does not wait for the picture after it, as
+     * a slide of a lecture does (#1836). A fast film keeps none, because each kept picture is a copy.
+     */
+    private fun staysLong(frame: VideoFrame): Boolean {
+        val next = queue.peek()?.takeIf { it.generation == frame.generation }
+        val mediaUs = next?.let { it.pts.micros - frame.pts.micros } ?: frame.duration?.micros ?: lastNominalUs
+        return mediaUs / appliedSpeed > KEPT_PICTURE_US
     }
 
     /**
@@ -699,6 +712,9 @@ public class VideoPlayback(
          * period at 120 frames a second, so keeping it never makes the frame behind it late.
          */
         const val START_SLACK_NANOS: Long = 5_000_000
+
+        /** How long a picture stays on the screen before a copy of it is kept for a capture (#1836). */
+        const val KEPT_PICTURE_US: Long = 500_000
     }
 }
 

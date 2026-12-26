@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -60,6 +61,24 @@ class CaptureNeverWaitsTest {
         assertTrue(kotlin.math.abs(frame.pts.micros - 40_000_000) < 100_000, "the capture is at ${frame.pts.micros}")
         assertTrue(kotlin.math.abs(harness.core.position().inWholeMicroseconds - 40_000_000) < 100_000, "the player is at ${harness.core.position()}")
         harness.close()
+    }
+
+    /** #1836: the call waited for the next slide, and answered with that one. */
+    @Test
+    fun aCaptureOfASlideAnswersAtOnceWithThatSlide() = runTest {
+        val slides = List(6) { it * 5_000_000L }
+        for (speed in listOf(1.0, 0.25)) {
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 30_000_000, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet()))
+            harness.openWithRenderer()
+            harness.core.setSpeed(speed)
+            harness.core.seek(Pts(5_000_000), SeekMode.Precise)
+            harness.core.play()
+            harness.run(1.seconds)
+            val asked = testScheduler.currentTime
+            assertEquals(Pts(5_000_000), harness.core.captureFrame().pts, "speed $speed")
+            assertTrue(testScheduler.currentTime - asked < 100, "speed $speed: ${testScheduler.currentTime - asked} ms")
+            harness.close()
+        }
     }
 
     /** A song's cover is its only picture, and it is on screen already (#1192). */

@@ -60,6 +60,20 @@ class HlsLiveWindowTest {
         assertFalse(window.eventGrows())
     }
 
+    /** What a stream that ran dry gathers: its own `HOLD-BACK`, or three target durations (#1891). */
+    @Test
+    fun theReserveIsTheDistanceThePlaylistAsksFor() {
+        val window = HlsLiveWindow { 0L }
+        val text = playlist(10, 5)
+        val target = text.substringAfter("#EXT-X-TARGETDURATION:").substringBefore('\n').toLong()
+        window.read(base, text)
+        assertNull(window.reserve())
+        window.opened(address(12))
+        assertEquals(target * 3_000_000L, window.reserve())
+        window.read(base, playlist(11, 5).replace("#EXTINF", "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,HOLD-BACK=7.5\n#EXTINF"))
+        assertEquals(7_500_000L, window.reserve())
+    }
+
     /** A low-latency DASH list ends past the time of day, and its delay counts from the time of day (#1406). */
     @Test
     fun theEdgeOfALowLatencyDashListIsTheTimeOfDay() {

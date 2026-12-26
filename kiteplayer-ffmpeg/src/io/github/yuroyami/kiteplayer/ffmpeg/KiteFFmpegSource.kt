@@ -200,6 +200,9 @@ public class KiteFFmpegSource internal constructor(
     override val liveHoldBack: kotlin.time.Duration?
         get() = if (onStreamClock) window?.holdBack()?.microseconds else null
 
+    override val liveReserve: kotlin.time.Duration?
+        get() = if (onStreamClock) window?.reserve()?.microseconds else null
+
     override val liveWindow: io.github.yuroyami.kiteplayer.LiveWindow?
         get() {
             if (!onStreamClock) return null

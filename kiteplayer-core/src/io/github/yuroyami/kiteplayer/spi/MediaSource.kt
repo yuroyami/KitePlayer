@@ -235,6 +235,15 @@ public interface PlayerMediaSource : AutoCloseable {
     public val liveHoldBack: kotlin.time.Duration? get() = null
 
     /**
+     * How much of a live stream with a [liveWindow] the engine gathers before it plays on after it ran
+     * dry (#1891), or null, the default, to play on as soon as anything is there. HLS gives its `HOLD-BACK`,
+     * or three target durations. When the stream runs dry again and again, the engine gathers more.
+     *
+     * Read from the engine's thread while the demux lane reads, so it answers at once.
+     */
+    public val liveReserve: kotlin.time.Duration? get() = null
+
+    /**
      * Tells the sender of a [realTime] stream that the player has stopped reading because it is
      * paused (#441), and says whether the source has any notion of that: true when it has and is
      * now paused, false when it has none, in which case nothing was sent and the source reads on.

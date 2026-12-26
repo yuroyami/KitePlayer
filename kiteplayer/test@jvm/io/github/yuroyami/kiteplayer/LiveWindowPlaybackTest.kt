@@ -57,6 +57,55 @@ class LiveWindowPlaybackTest {
         }.use { server -> seekBackAndReturnToTheEdge(server, "live.m3u8", windowLength = 60.seconds) }
     }
 
+    /** #1891: the stream then held one segment, and stopped every two seconds for as long as it played. */
+    @Test
+    fun aLiveStreamThatRanDryPlaysOnWithAReserve() = runBlocking<Unit> {
+        val media = requireTestMedia(
+            sequenceOf(System.getenv("KITEPLAYER_TESTMEDIA")?.let { File(it, "hls") }, File("testmedia/hls"), File("../testmedia/hls"))
+                .filterNotNull().firstOrNull { File(it, "live-74.ts").isFile },
+            "testmedia/hls/live-74.ts is missing; run scripts/testmedia.sh",
+        )
+        val onAir = System.nanoTime() - 20_000_000_000L
+        fun edge() = ((System.nanoTime() - onAir) / 2_000_000_000L).toInt().coerceAtMost(SEGMENTS)
+        val missing = setOf(13, 14, 15)
+        FixtureServer(media) { path ->
+            if (path != "live.m3u8") return@FixtureServer null
+            val first = (edge() - 6).coerceAtLeast(0)
+            buildString {
+                append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:").append(first).append('\n')
+                for (segment in first until edge()) append("#EXTINF:2.000000,\n${if (segment in missing) "gone" else "live"}-").append(segment).append(".ts\n")
+            }.encodeToByteArray()
+        }.use { server ->
+            val client = HttpClient()
+            val resolver = KtorMediaIoResolver(client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0))
+            val output = CapturingOutput()
+            val player = KitePlayer.create(
+                PlayerConfig(backends = Backends(ObservedBackend(), output), network = NetworkConfig(ioResolver = resolver), hardwareDecode = HwdecPolicy.Off),
+            )
+            val watching = CoroutineScope(Dispatchers.Default)
+            val stops = java.util.concurrent.CopyOnWriteArrayList<Double>()
+            try {
+                withTimeout(30.seconds) { player.open(MediaItem("${server.root}/live.m3u8")) }
+                player.play()
+                withTimeout(30.seconds) { while (player.state.value.status != PlaybackStatus.Playing) delay(20) }
+                watching.launch {
+                    player.state.collect { if (it.status == PlaybackStatus.Buffering) stops += (System.nanoTime() - onAir) / 1e9 }
+                }
+                delay(50.seconds)
+                println("a live stream with two missing segments stopped at $stops")
+                assertTrue(stops.isNotEmpty(), "the missing segments did not run the stream dry, so this proves nothing")
+                assertTrue(stops.size <= 2, "the stream stopped at $stops")
+                assertTrue(player.state.value.status == PlaybackStatus.Playing, "${player.state.value}")
+            } finally {
+                watching.cancel()
+                withTimeout(10.seconds) { player.closeAndAwait() }
+                output.close()
+                resolver.close()
+                client.close()
+            }
+        }
+    }
+
     /**
      * The same through the DASH reader's stand-in playlist (#677): a dynamic presentation whose
      * segments become available with the wall clock, and a time shift buffer of 36 seconds.

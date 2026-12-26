@@ -43,6 +43,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public final fun getFirstAudio ()Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;
 	public final fun getFirstVideo ()Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;
 	public fun getLiveHoldBack-FghU774 ()Lkotlin/time/Duration;
+	public fun getLiveReserve-FghU774 ()Lkotlin/time/Duration;
 	public fun getLiveWindow ()Lio/github/yuroyami/kiteplayer/LiveWindow;
 	public fun getMetadata ()Ljava/util/Map;
 	public final fun getOnWarning ()Lkotlin/jvm/functions/Function1;

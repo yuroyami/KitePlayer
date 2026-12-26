@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.network.DatedPlaylist
 import io.github.yuroyami.kiteplayer.network.StandInLatency
+import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.network.readDatedPlaylist
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -74,7 +75,9 @@ internal class HlsLiveWindow(
         val slides = !playlist.ended && !text.contains("#EXT-X-PLAYLIST-TYPE:")
         val grows = !playlist.ended && text.contains("#EXT-X-PLAYLIST-TYPE:EVENT")
         val latency = StandInLatency.of(text)
+        val asks = if (slides) reserveOf(text) else null
         synchronized(lock) {
+            if (asks != null) reserveMicros = asks
             if (latency != null) latencies[address] = Said(latency, elapsedMicros()) else latencies.remove(address)
             val anchored = anchorPlaylist
             when {
@@ -132,6 +135,12 @@ internal class HlsLiveWindow(
         (latencies[anchorPlaylist]?.latency?.holdMicros ?: holdBackMicros)?.takeIf { sliding && anchorPlaylist != null }
     }
 
+    /** How far behind its edge an ordinary live playlist asks to be played, in microseconds (#1891). */
+    private var reserveMicros: Long? = null
+
+    /** What to gather after the stream ran dry: the distance from the edge that it asks for (#1891). */
+    fun reserve(): Long? = synchronized(lock) { holdBack() ?: reserveMicros?.takeIf { sliding && anchorPlaylist != null } }
+
     /** The window from its oldest listed moment to its edge, or null for a stream that does not slide. */
     fun window(): LongRange? = synchronized(lock) {
         if (!sliding || anchorPlaylist == null) return@synchronized null
@@ -173,6 +182,14 @@ internal class HlsLiveWindow(
 
     companion object {
         private const val MAX_PLAYLISTS = 16
+
+        /** The `HOLD-BACK` of the media playlist [text], or the three target durations that stand for it. */
+        private fun reserveOf(text: String): Long? {
+            fun after(tag: String) = text.lineSequence().firstOrNull { it.startsWith(tag) }?.substringAfter(':')
+            val seconds = after("#EXT-X-SERVER-CONTROL:")?.let { parseHlsAttributes(it)["HOLD-BACK"]?.toDoubleOrNull() }
+                ?: after("#EXT-X-TARGETDURATION:")?.trim()?.toDoubleOrNull()?.times(3)
+            return seconds?.takeIf { it.isFinite() && it > 0.0 }?.let { (it * 1_000_000).toLong() }
+        }
 
         /**
          * FFmpeg's `live_start_index` for an open [behindMicros] behind the edge of the sliding media

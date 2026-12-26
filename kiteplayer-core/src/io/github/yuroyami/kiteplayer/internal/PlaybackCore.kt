@@ -5209,6 +5209,7 @@ internal class PlaybackCore(
         variantsLeftOut.clear()
         outputSeen = false
         liveDistance = null
+        forgetLiveReserve()
     }
 
     /**
@@ -9949,7 +9950,7 @@ internal class PlaybackCore(
                 return
             }
         }
-        if (!everySelectedStreamReady(session)) {
+        if (!everySelectedStreamReady(session) || !liveReserveReady(session)) {
             // Owner report 2026-08-25, reversing the older "never declare Buffering
             // here" rule): the wait this branch takes is real, so the status must say so. A play
             // against a pipeline that cannot supply it yet IS Buffering by that state's own
@@ -10447,10 +10448,54 @@ internal class PlaybackCore(
         if (endOfStream.demuxerEnded) return
         if (!demuxUnderrunSeen || !outputStarved(session)) return
         rebuffers++
+        if (outputSeen) wantLiveReserve(session)
         setStatus(PlaybackStatus.Buffering)
         session.schedulerMode.value = SCHEDULER_IDLE
         session.audio?.pause()
         wakeIn(WORKER_POLL)
+    }
+
+    /** What a live stream that ran dry gathers before it plays on, in microseconds, or null (#1891). */
+    private var liveReserveUs: Long? = null
+
+    /** The last reserve of this item, which a low-latency stream keeps as its distance from the edge. */
+    private var liveKeptUs = 0L
+
+    /** How often the live stream ran dry in a row, and when it last did. */
+    private var liveDryStops = 0
+    private var liveDryAtNanos = NO_POSITION
+
+    /**
+     * A live stream ran dry. At its edge it holds one segment, and uses that up as the next one appears,
+     * so it stopped every two seconds for as long as it played (#1891). It now gathers the distance that
+     * the stream asks for, and a third of it more for each stop that follows within [LIVE_DRY_MEMORY].
+     */
+    private fun wantLiveReserve(session: OpenSession) {
+        val window = liveWindowOf(session.source) ?: return
+        val asked = askSource { session.source.liveReserve }?.inWholeMicroseconds?.takeIf { it > 0 } ?: return
+        val now = clock.nanos()
+        val again = liveDryAtNanos != NO_POSITION && (now - liveDryAtNanos).nanoseconds < LIVE_DRY_MEMORY
+        liveDryStops = if (again) minOf(liveDryStops + 1, LIVE_RESERVE_STEPS) else 0
+        liveDryAtNanos = now
+        val reserve = minOf(asked + asked / 3 * liveDryStops, (window.edge - window.start).inWholeMicroseconds)
+        liveReserveUs = reserve
+        liveKeptUs = reserve
+    }
+
+    /** False while a live stream that ran dry still gathers its reserve. A full read-ahead ends the wait too. */
+    private fun liveReserveReady(session: OpenSession): Boolean {
+        val wanted = liveReserveUs ?: return true
+        // Segments are seldom exactly as long as they say.
+        val ready = session.selectedQueues().all { it.isReady(wanted / 10 * 9, Int.MAX_VALUE) } || workers.overBudget(session)
+        if (ready) liveReserveUs = null
+        return ready
+    }
+
+    private fun forgetLiveReserve() {
+        liveReserveUs = null
+        liveKeptUs = 0L
+        liveDryStops = 0
+        liveDryAtNanos = NO_POSITION
     }
 
     /**
@@ -10461,7 +10506,9 @@ internal class PlaybackCore(
      */
     private fun stepDownWhenStarved(session: OpenSession) {
         val starving = playRequested && status == PlaybackStatus.Buffering && outputSeen &&
-            pendingSeek == null && !reopenPending && coldWait == null
+            pendingSeek == null && !reopenPending && coldWait == null &&
+            // A live stream that gathers its reserve waits for the clock and not for the link (#1891).
+            (liveReserveUs == null || !everySelectedStreamReady(session))
         if (!starving) {
             starvedSinceNanos = NO_POSITION
             return
@@ -12144,7 +12191,7 @@ internal class PlaybackCore(
             val edgeUs = liveWindowOf(active.source)?.edge?.inWholeMicroseconds ?: return
             delayUs = edgeUs - currentPosition().micros
             val chosen = liveDistance?.let { sought -> sought.us ?: delayUs.also { sought.us = it } }
-            readyUs = maxOf(holdBack.inWholeMicroseconds, chosen ?: 0L)
+            readyUs = maxOf(holdBack.inWholeMicroseconds, chosen ?: 0L, liveKeptUs)
         } else {
             val newestUs = active.readRate.newestUs() ?: return
             delayUs = newestUs - currentPosition().micros
@@ -13426,6 +13473,7 @@ internal class PlaybackCore(
         val atUs = targetUs.takeIf { it < edgeUs }?.coerceAtLeast(startUs)
         // Where the seek lands is the distance to keep, and the edge itself has none of its own (#1184).
         liveDistance = atUs?.let { LiveDistance() }
+        forgetLiveReserve()
         val behind = atUs?.let { (edgeUs - it).coerceAtLeast(0L).microseconds }
         fun choice(index: Int?) = index?.let { StreamChoice.At(it) } ?: StreamChoice.None
         val video = choice(active.videoStream?.index)
@@ -18732,6 +18780,10 @@ internal class PlaybackCore(
 
         /** How long an interrupted seek is given to actually return before the session fails. */
         val SEEK_INTERRUPT_GRACE = 2.seconds
+
+        /** How soon after a live stream ran dry the next time counts as the same trouble, and how often that adds to the reserve. */
+        val LIVE_DRY_MEMORY = 60.seconds
+        const val LIVE_RESERVE_STEPS = 3
 
         /**
          * How long a seek lets the demux read in flight finish before it cuts that read short

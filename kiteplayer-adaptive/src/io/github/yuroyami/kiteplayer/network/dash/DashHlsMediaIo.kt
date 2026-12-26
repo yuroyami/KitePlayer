@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoRuns
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.spi.SourceRun
 import io.github.yuroyami.kiteplayer.spi.SourceRuns
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
@@ -152,6 +153,15 @@ internal class DashHlsMediaIo(
      * reads behind that segment in a live playlist, so each reload lists from it (#969).
      */
     private val segmentStarts = HashMap<String, SegmentStart>()
+
+    /**
+     * How much later than the manifest says the segments of a live stream come, as two in a row showed
+     * (#1895). The playlists list each segment that much later. Under [lock].
+     */
+    private var lateMicros = 0L
+
+    /** How late the last segment came that was not there at its time. Under [lock]. */
+    private var lastLateMicros = 0L
     private val readFrom = HashMap<String, Long>()
 
     /**
@@ -458,6 +468,9 @@ internal class DashHlsMediaIo(
         val presentationMicros: Long,
         /** When a segment listed early may be asked for and when it is complete, on the packager's clock, or null (#1406). */
         val early: EarlySegment? = null,
+        val durationMicros: Long = 0L,
+        /** When the manifest says that it can be asked for, on the packager's clock, or null when it does not say. */
+        val dueMicros: Long? = null,
     )
 
     /** The times of day at which a segment that is listed early may be asked for, and is complete. The two are one for a segment that is not sent before it is whole. */
@@ -486,9 +499,11 @@ internal class DashHlsMediaIo(
         if ((offset == 0L || length != null) && lock.withLock { initKey(uri, range) in servedInits && pieces[uri] == null }) {
             return MemoryMediaIo(cachedInit(uri, range), uri, null)
         }
+        var asked: SegmentStart? = null
         var early: EarlySegment? = null
-        lock.withLock {
+        val conversion = lock.withLock {
             segmentStarts[uri]?.let { listed ->
+                asked = listed
                 early = listed.early
                 if (listed.startMicros > (readFrom[listed.track] ?: Long.MIN_VALUE)) readFrom[listed.track] = listed.startMicros
                 if (listed.track !in firstAsked) {
@@ -497,7 +512,14 @@ internal class DashHlsMediaIo(
                 }
             }
             conversions[uri]
-        }.also { early?.let { awaitAvailable(it) } }?.let { conversion ->
+        }
+        early?.let { awaitAvailable(it) }
+        return untilItComes(asked) { openAsked(uri, offset, length, early, conversion) }
+    }
+
+    /** [openServed] for what is read from the packager's server now: a segment or a file the playlist names. */
+    private suspend fun openAsked(uri: String, offset: Long, length: Long?, early: EarlySegment?, conversion: Conversion?): MediaIo? {
+        if (conversion != null) {
             return MemoryMediaIo(convert(conversion).encodeToByteArray(), uri, WEBVTT_MEDIA_TYPE).at(offset)
         }
         lock.withLock { pieces[uri] }?.let { piece ->
@@ -531,6 +553,62 @@ internal class DashHlsMediaIo(
         return inbandScanner(uri, offset)?.let { EmsgScanningMediaIo(opened, it) } ?: opened
     }
 
+    /**
+     * Runs [open] for the segment [asked] of a live stream, and again while the server does not have it
+     * yet: a packager and a delivery network are often a second or more behind the manifest (#1895). It
+     * ends once a segment after it is there, because this one is then missing and not late.
+     */
+    private suspend fun <T> untilItComes(asked: SegmentStart?, open: suspend () -> T): T {
+        val due = asked?.dueMicros ?: return open()
+        var refused = false
+        var looked = 1L
+        while (true) {
+            val at = packagerMicros()
+            try {
+                val opened = open()
+                if (refused) learnLateness(at - due)
+                return opened
+            } catch (failure: Exception) {
+                if (failure is CancellationException || failure.cause !is ResourceGone || closed || !manifest.isDynamic) throw failure
+                val late = at - due
+                val window = manifest.timeShiftBufferDepthMicros ?: Long.MAX_VALUE
+                if (late >= minOf(window, maxOf(MAX_LATE_MICROS, 3 * asked.durationMicros))) throw failure
+                // The one after it is due by now, and tells a late segment from a missing one.
+                if (late >= looked * asked.durationMicros) {
+                    looked = late / asked.durationMicros.coerceAtLeast(1) + 1
+                    if (isAnyThereAfter(asked, at)) throw failure
+                }
+            }
+            refused = true
+            delay(LATE_STEP_MILLIS)
+        }
+    }
+
+    private suspend fun learnLateness(late: Long) = lock.withLock {
+        // One late segment can be a moment of a slow server, and the delay it would cost stays.
+        lateMicros = maxOf(lateMicros, minOf(late, lastLateMicros))
+        lastLateMicros = late
+    }
+
+    /** Whether the server has a segment of [asked]'s track that comes after it and is due at [now]. */
+    private suspend fun isAnyThereAfter(asked: SegmentStart, now: Long): Boolean {
+        val later = lock.withLock {
+            val track = presentation.track(asked.track) ?: return false
+            servedPlan(track, manifest, now, asked.startMicros).segments
+                .filter { it.startMicros > asked.startMicros }
+                .map { (pieces[it.url] as? Piece.Media)?.url ?: conversions[it.url]?.segment?.url ?: it.url }
+        }
+        return later.any { url ->
+            try {
+                openOriginal(DashManifestParser.requireAllowed(manifestUrl, url, policy)).close()
+                true
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                false
+            }
+        }
+    }
+
     /** The packager's time of day, for a caller that does not hold [lock]. */
     private suspend fun packagerMicros(): Long = lock.withLock { clock.nowMicros() }
 
@@ -541,7 +619,7 @@ internal class DashHlsMediaIo(
     private suspend fun awaitAvailable(listed: EarlySegment) {
         var waited = 0L
         while (!closed) {
-            val left = listed.availableMicros - packagerMicros()
+            val left = listed.availableMicros - packagerMicros() + lock.withLock { lateMicros }
             if (left <= 0 || waited >= MAX_AVAILABILITY_WAIT_MICROS) return
             val step = minOf(left, AVAILABILITY_STEP_MICROS)
             delay((step + 999) / 1_000)
@@ -651,7 +729,7 @@ internal class DashHlsMediaIo(
             }
         }
         refreshIfDue()
-        val now = clock.nowMicros()
+        val now = clock.nowMicros() - lateMicros
         // A run ends once the run after it is listed, and the runs are told before FFmpeg reads the end (#706).
         val runEnded = listLive(now)
         val plan = servedPlan(track, manifest, now, readFrom[track.address])
@@ -668,7 +746,10 @@ internal class DashHlsMediaIo(
                 val available = complete - minOf(listing.early, segment.durationMicros)
                 EarlySegment(available, if (listing.arriving) complete else available)
             }
-            segmentStarts[segment.url] = SegmentStart(track.address, segment.startMicros, segment.startMicros + base, early)
+            segmentStarts[segment.url] = SegmentStart(
+                track.address, segment.startMicros, segment.startMicros + base, early, segment.durationMicros,
+                dueMicros = if (!manifest.isDynamic) null else early?.availableMicros ?: origin?.let { it + segment.startMicros + segment.durationMicros - listing.early },
+            )
         }
         noteInband(plan)
         val sequence = sequences.getOrPut(track.address) { LiveSequence() }.first(plan)
@@ -1620,6 +1701,10 @@ internal class DashHlsMediaIo(
         /** The longest one open waits for a segment listed ahead, and how often it looks at the clock meanwhile (#1406). */
         private const val MAX_AVAILABILITY_WAIT_MICROS = 20_000_000L
         private const val AVAILABILITY_STEP_MICROS = 100_000L
+
+        /** How late a segment of a live stream can come at the most, unless three of them last longer, and how often it is asked for (#1895). */
+        private const val MAX_LATE_MICROS = 10_000_000L
+        private const val LATE_STEP_MILLIS = 400L
 
         /** How long past its time a segment that is refused is asked for again, and how often. */
         private const val EARLY_RETRY_MICROS = 1_000_000L

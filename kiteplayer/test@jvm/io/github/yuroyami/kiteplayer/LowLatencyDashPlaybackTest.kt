@@ -59,6 +59,42 @@ class LowLatencyDashPlaybackTest {
         assertAtTheTarget(delays)
     }
 
+    /** #1895: each segment answered 404 at its time, was skipped, and the stream stood still. */
+    @Test
+    fun aStreamWhoseSegmentsComeLatePlaysOn() = playing(60, late = 2.5) { player, server ->
+        val delays = delays(player, server, 30)
+        assertTrue(delays.max() - delays.min() < 1.0, "the delay ran from ${delays.min()} to ${delays.max()} s")
+        val asked = server.tooEarly.groupingBy { it }.eachCount()
+        assertTrue(asked.size <= 6, "it went on asking too early: $asked")
+    }
+
+    @Test
+    fun aStreamWhoseSegmentsNeverComeEndsWithAnError() = runBlocking<Unit> {
+        val dir = File(System.getProperty("java.io.tmpdir"), "kiteplayer-ll-dash-parts")
+        requireTestMedia(LowLatencyDashServer.make(dir, seconds = 100), "no ffmpeg on PATH to make the low-latency segments")
+        val client = HttpClient()
+        val resolver = KtorMediaIoResolver(client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0))
+        val output = CapturingOutput()
+        LowLatencyDashServer(dir, historySeconds = 18, lateSeconds = 1_000.0).use { server ->
+            val config = PlayerConfig(
+                backends = Backends(ObservedBackend(), output),
+                network = NetworkConfig(ioResolver = resolver),
+                buffer = BufferPolicy(stallTimeout = 5.seconds),
+            )
+            val player = KitePlayer.create(config)
+            try {
+                val failure = withTimeout(60.seconds) { runCatching { player.open(MediaItem("${server.root}/live.mpd")) }.exceptionOrNull() }
+                val error = (failure as? PlaybackException)?.error
+                assertTrue(error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable, "$failure")
+            } finally {
+                withTimeout(10.seconds) { player.closeAndAwait() }
+                output.close()
+                resolver.close()
+                client.close()
+            }
+        }
+    }
+
     /** The last ten seconds of [delays] lie within a second of what the manifest asks for. */
     private fun assertAtTheTarget(delays: List<Double>) {
         val last = delays.takeLast(100)
@@ -79,10 +115,10 @@ class LowLatencyDashPlaybackTest {
     }
 
     /** Plays the stream from the first picture for [use], and fails when it stopped to wait after that. */
-    private fun playing(limitSeconds: Int, use: suspend (KitePlayer, LowLatencyDashServer) -> Unit) = runBlocking {
+    private fun playing(limitSeconds: Int, late: Double? = null, use: suspend (KitePlayer, LowLatencyDashServer) -> Unit) = runBlocking {
         val dir = File(System.getProperty("java.io.tmpdir"), "kiteplayer-ll-dash-parts")
         requireTestMedia(LowLatencyDashServer.make(dir, seconds = 100), "no ffmpeg on PATH to make the low-latency segments")
-        val server = LowLatencyDashServer(dir, historySeconds = 18)
+        val server = LowLatencyDashServer(dir, historySeconds = 18, lateSeconds = late)
         val client = HttpClient()
         val resolver = KtorMediaIoResolver(client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0))
         val backend = ObservedBackend()

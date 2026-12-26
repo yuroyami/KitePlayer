@@ -81,6 +81,8 @@ as [Interstitials](interstitials.md) describes (#1010).
   `PlaybackWarning.TrackUnavailable` says which one and why. The film plays on.
 - A live playlist that the server had and then answers with 404 or 410 is asked for again, until
   `BufferPolicy.stallTimeout` is nearly over. `PlaybackWarning.PlaylistMissing` says so.
+- A segment of a live DASH stream that is not there at its time is asked for again for up to ten seconds, or
+  until the one after it is there.
 - A live playlist that starts again from a lower number, as after a restart of its encoder, plays on from
   three segments before its new end, and `PlaybackWarning.LiveStreamRestarted` says so. A low-latency
   playlist does not do this yet.

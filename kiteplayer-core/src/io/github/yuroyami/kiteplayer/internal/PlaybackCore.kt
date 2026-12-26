@@ -10490,13 +10490,12 @@ internal class PlaybackCore(
         val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return
         val read = session.readRate.mediaPerReadSecond(VARIANT_STEP_DOWN_SAMPLE.inWholeMicroseconds) ?: return
         if (read >= speed) return
-        // At the edge of a low-latency stream a read waits for media that is not made yet, so it
-        // takes as long as the media does. Only the measured link tells that from a slow one (#1406).
-        val measured = if (askSource { session.source.liveHoldBack } == null) {
-            null
-        } else {
-            (session.networkIo?.networkBitsPerSecond() ?: return).also { if (it >= current.bitrate * speed) return }
-        }
+        // At the edge of a live stream a read waits for media that is not made yet, so it takes as long
+        // as the media does, or longer when the segments come late. Only the measured link tells that
+        // from a slow one (#1406, #1895).
+        val lowLatency = askSource { session.source.liveHoldBack } != null
+        val measured = if (lowLatency || liveWindowOf(session.source) != null) session.networkIo?.networkBitsPerSecond() else null
+        if (measured == null && lowLatency || measured != null && measured >= current.bitrate * speed) return
         // The bits per second the link delivers, divided by the speed, which plays that much faster.
         val linkBits = (measured?.toDouble() ?: (read * current.bitrate)) / speed
         val lower = lowerVariants(current)

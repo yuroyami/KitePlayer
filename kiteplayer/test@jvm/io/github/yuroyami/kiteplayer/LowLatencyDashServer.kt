@@ -16,8 +16,11 @@ import java.util.concurrent.TimeUnit
  * [historySeconds] before the server started. A segment is served from the moment its first
  * fragment exists, in chunks, each fragment written as its time has passed, and a request before
  * that gets a 404, as an origin gives one.
+ *
+ * With [lateSeconds] it is an ordinary live server instead, whose whole segments come that much later
+ * than its manifest says (#1895).
  */
-internal class LowLatencyDashServer(private val media: File, historySeconds: Int) : AutoCloseable {
+internal class LowLatencyDashServer(private val media: File, historySeconds: Int, private val lateSeconds: Double? = null) : AutoCloseable {
     private val startMillis = System.currentTimeMillis() - historySeconds * 1_000L
 
     /** The segments asked for, and the ones asked for before they existed. */
@@ -49,10 +52,11 @@ internal class LowLatencyDashServer(private val media: File, historySeconds: Int
                 if (number == null || !file.isFile) return exchange.sendResponseHeaders(404, -1)
                 asked += name
                 val start = (number - 1) * SEGMENT_SECONDS.toDouble()
-                if (nowSeconds() < start + PART_SECONDS) {
+                if (nowSeconds() < start + if (lateSeconds == null) PART_SECONDS else SEGMENT_SECONDS + lateSeconds) {
                     tooEarly += name
                     return exchange.sendResponseHeaders(404, -1)
                 }
+                if (lateSeconds != null) return whole(exchange, file.readBytes())
                 val parts = parts(file.readBytes())
                 val finished = nowSeconds() >= start + SEGMENT_SECONDS
                 exchange.sendResponseHeaders(200, if (finished) file.length() else 0L)
@@ -94,10 +98,11 @@ internal class LowLatencyDashServer(private val media: File, historySeconds: Int
     private fun manifest(): String {
         val template = """<SegmentTemplate timescale="1000000" duration="${SEGMENT_SECONDS * 1_000_000}" startNumber="1" """ +
             """initialization="i${'$'}RepresentationID$.mp4" media="s${'$'}RepresentationID$-${'$'}Number$.m4s" """ +
-            """availabilityTimeOffset="${SEGMENT_SECONDS - PART_SECONDS}" availabilityTimeComplete="false"/>"""
+            if (lateSeconds == null) """availabilityTimeOffset="${SEGMENT_SECONDS - PART_SECONDS}" availabilityTimeComplete="false"/>""" else "/>"
+        val delay = if (lateSeconds == null) """<ServiceDescription id="0"><Latency target="$TARGET_MILLIS"/></ServiceDescription>""" else ""
         return """<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="dynamic" availabilityStartTime="${Instant.ofEpochMilli(startMillis)}" """ +
-            """minimumUpdatePeriod="PT500S" timeShiftBufferDepth="PT60S">""" +
-            """<ServiceDescription id="0"><Latency target="$TARGET_MILLIS"/></ServiceDescription><Period id="p" start="PT0S">""" +
+            """minimumUpdatePeriod="PT500S" timeShiftBufferDepth="PT60S" ${if (lateSeconds == null) "" else """suggestedPresentationDelay="PT12S""""}>""" +
+            """$delay<Period id="p" start="PT0S">""" +
             """<AdaptationSet id="0" contentType="video" mimeType="video/mp4">$template""" +
             """<Representation id="0" codecs="avc1.42c00d" bandwidth="300000" width="320" height="180"/>""" +
             """<Representation id="1" codecs="avc1.42c01e" bandwidth="600000" width="640" height="360"/></AdaptationSet>""" +

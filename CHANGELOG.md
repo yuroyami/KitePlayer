@@ -816,6 +816,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `PlaybackWarning.LiveStreamRestarted` says when it happens. Low-latency playlists are not covered (#1890).
 - `OpenContext.readsPackets` tells a backend whether the item plays after the open or is only looked at, as
   by `inspect` (#1889).
+- A live DASH stream plays when its segments come later than its manifest says. A segment that answers 404
+  at its time is asked for again, for up to ten seconds, and a stream that is late again and again is played
+  that much further behind. The segments were skipped, and the stream stood still. A live stream whose
+  playlist answers and whose segments never come ends after `BufferPolicy.stallTimeout` and three segments,
+  where it waited for ever (#1895).
+- The player no longer takes a wait at the edge of a live stream for a slow connection (#1895).
 - `Thumbnails.at` gives the cover of a song for each position, and reads a raw H.264 or HEVC file up to the
   position. Both failed (#1898).
 - A reader that fails while an MP4 file opens gives `SourceUnavailable` with its own exception. The

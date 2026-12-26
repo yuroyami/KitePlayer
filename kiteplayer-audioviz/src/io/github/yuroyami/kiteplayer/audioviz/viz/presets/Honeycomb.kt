@@ -1,14 +1,19 @@
 package io.github.yuroyami.kiteplayer.audioviz.viz.presets
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import io.github.yuroyami.kiteplayer.audioviz.viz.ArtistLook
-import io.github.yuroyami.kiteplayer.audioviz.viz.BandProjector
 import io.github.yuroyami.kiteplayer.audioviz.viz.Camera2D
 import io.github.yuroyami.kiteplayer.audioviz.viz.FormReadout
 import io.github.yuroyami.kiteplayer.audioviz.viz.HasArtistLook
 import io.github.yuroyami.kiteplayer.audioviz.viz.Kit
-import io.github.yuroyami.kiteplayer.audioviz.viz.Layered
+import io.github.yuroyami.kiteplayer.audioviz.viz.PixelImage
 import io.github.yuroyami.kiteplayer.audioviz.viz.PostSpec
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCurve
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizDrive
@@ -17,25 +22,33 @@ import io.github.yuroyami.kiteplayer.audioviz.viz.VizEnergy
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizMapping
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizNeed
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizPalette
-import io.github.yuroyami.kiteplayer.audioviz.viz.VizParam
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizProperty
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizRenderState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizResponse
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizSilence
 import io.github.yuroyami.kiteplayer.audioviz.viz.WebAudioAnalyser
-import io.github.yuroyami.kiteplayer.audioviz.viz.hashBits
-import io.github.yuroyami.kiteplayer.audioviz.viz.lightFor
+import io.github.yuroyami.kiteplayer.audioviz.viz.ownOr
+import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderPreset
+import io.github.yuroyami.kiteplayer.audioviz.viz.shader.ShaderProgram
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * Honeycomb: a close view of a machined graphite hive, where a channel of glass cells rises and
- * glows with the music.
+ * Honeycomb: a hive of 127 glass tiles that lights up like a meter, over a deep wine ground where
+ * star streaks rush outward.
  *
- * Credits. Honeycomb began as a port of "Soundcloud Visualizer" by Michael Bromley.
+ * Credits. Honeycomb is a port of "Soundcloud Visualizer" by Michael Bromley.
  *
  * - Title: Soundcloud Visualizer
  * - Author: Michael Bromley
@@ -45,462 +58,253 @@ import kotlin.math.min
  * - Year: 2013
  * - The README names the artwork of Muse's album "The Resistance" as its inspiration.
  *
- * Kept from the port: the hexagon tiles, the page's analyser (FFT 256, smoothing 0.8, -100 to
- * -30 dB) rebuilt by [WebAudioAnalyser] and read every 20 ms of heard time, and its `volume`, the
- * sum of the lowest 80 bins, which now sets how much light the glass lets through. The page's
- * polar rings, its tangent push, its stars, its background and its turn are gone (#1056).
+ * Kept from the page: the 127 tiles in six rings, its analyser (FFT 256, smoothing 0.8, -100 to
+ * -30 dB) rebuilt by [WebAudioAnalyser] and read every 20 ms of heard time, its `volume` (the sum of
+ * the lowest 80 bins), the slow fall of a tile from its peak, the white edge of a loud tile, the
+ * order of its colours and its star streaks.
  *
- * The picture. [HiveLayout] lays a turned lattice of large pointy-top cells, about 4.4 across a
- * wide view, under a fixed steep oblique view, cropped through cells on every side. Each cell is a
- * graphite prism of its own idle height. [HiveField] runs a channel from the lower left, through
- * the middle, to the upper right, and each cell reads the band zone at its place along the
- * channel, over 12 zones. The level adds a faint pilot light to the whole channel, and a slow
- * swell of light drifts up the channel between hits. A lit cell rises up to 0.7 of a radius. Its
- * walls and the joint around its cap turn to glass. Dark walls catch the light of a lit cell in
- * front. Every cap stays dark brushed graphite. A low hit sends a wave along the cells from the
- * channel's low end, one hop every 70 ms. Treble puts a pale glint on the bevels of lifted cells.
- * Reduced motion keeps a fifth of the lift and moves the rest into the glass. [HiveMesh] draws it
- * all as batches of triangles.
+ * The picture. The lowest frequency sits in the middle and the rings climb the spectrum. A tile takes
+ * its colour from its level, from magenta through violet, blue, teal, green and mint to pale blue and
+ * pink. [HoneycombShader] draws each tile as a glass plate whose light fills the joint round it.
  *
- * The colour (#1073). [HiveInk] holds a scheme of three acid hues in a cycle, and each cell reads
- * it at its own phase. The phase runs along the channel, so bands of hue lie across the hive, and
- * the bands flow toward the high end as fast as the music is loud. Each low hit turns every cell
- * one step further round the cycle as its wave passes, so the hues move outward from where the
- * bass hits. A section changes the scheme, a drop to the hottest one and a breakdown to a cool one,
- * and the new scheme spreads from the loudest cell as a front. Drops take turns between two hot
- * schemes. Each face of a prism reads its own
- * place on the cycle by the way it turns, so the walls shimmer. Under the Artist palette the hues
- * are lime, cyan, ultraviolet, magenta and hot yellow; under any other palette they come from that
- * palette's own span. No colour on the cycle is a saturated red.
+ * The shapes. The hive turns a notch on each beat. A morph bends it into another of its [FORMS]: the
+ * flat Disc, the Dome that swells toward the viewer, the Tunnel that sinks away in the middle and the
+ * Spiral. The shares of the forms ease, so a change never jumps. A low hit sends a wave outward that
+ * pushes the tiles as it passes. A drop throws the tiles apart, and they come back within a cycle.
  *
- * The forms are Vein (the whole channel), Branches (the channel with a branch and the offshoots of
- * births) and Links (short pieces of the channel). A drop goes to Branches, a breakdown to Links,
- * and any other section or morph to the next form, easing over 1.4 s from the weights on screen.
- * A birth grows an offshoot. The camera never moves.
+ * Flash safety. The page jumps its corners from one side of the screen to the other when the music is
+ * loud, which flashed six times a second. That push is gone. The tiles fall slowly, the ground keeps
+ * one brightness, and a wave moves tiles and does not light them.
+ *
+ * A device with no runtime shaders draws the flat hive with paths ([drawFallback]).
  */
-internal class Honeycomb : Layered(
+internal class Honeycomb : ShaderPreset(
+    source = HoneycombShader.SOURCE,
     name = "Honeycomb",
     bucket = VizEnergy.High,
-    kit = Kit(seed = SEED, camera = Camera2D(wander = 0f, punch = 0f, roll = 0f, shake = 0f, cuts = false, minZoom = 1f, maxZoom = 1f, seed = SEED.toInt())),
+    seed = 2.013f,
+    // The hive moves itself, so the camera holds still.
+    kit = Kit(20_131_231L, detailKind = null,
+        camera = Camera2D(wander = 0f, punch = 0f, roll = 0f, shake = 0f, cuts = false, minZoom = 1f, maxZoom = 1f, seed = 2_013)),
 ), HasArtistLook {
 
     override val artistLook: ArtistLook = LOOK
 
+    override val post: PostSpec get() = PostSpec.Off
+    override val frontParallax: Float get() = 0f
+    override val hasFallback: Boolean get() = true
+
     override val mapping: VizMapping by mappingOf(
-        // Each cell reads the band zone at its place: how far it rises and how its glass lights.
-        VizDrive(VizDriver.Bands, VizProperty.Shape, response = VizResponse.envelope(RECOVERY)),
-        VizDrive(VizDriver.Bands, VizProperty.Brightness, response = VizResponse.envelope(RECOVERY)),
-        // A low hit sends a wave of lifted cells out from the channel's low end.
-        VizDrive(VizDriver.LowHit, VizProperty.Spawn, VizCurve.Scaled, VizResponse.lifetime(WAVE_SECONDS * 3f)),
-        VizDrive(VizDriver.LowHit, VizProperty.Shape, VizCurve.Scaled, VizResponse.lifetime(WAVE_SECONDS * 3f)),
-        // Treble catches on the bevels of lifted cells.
-        VizDrive(VizDriver.Treble, VizProperty.Texture),
-        // The measured level lights the metal.
-        VizDrive(VizDriver.Level, VizProperty.Brightness),
-        // A section, a drop or a breakdown moves the lit cells to another form.
-        VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(FORM_SECONDS)),
-        VizDrive(VizDriver.Drop, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(FORM_SECONDS)),
-        VizDrive(VizDriver.Breakdown, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(FORM_SECONDS)),
-        // The same three change the scheme of hues, as a front from the loudest cell.
-        VizDrive(VizDriver.Section, VizProperty.Colour, VizCurve.Discrete, VizResponse.envelope(FRONT_HOP * 8f)),
-        VizDrive(VizDriver.Drop, VizProperty.Colour, VizCurve.Discrete, VizResponse.envelope(FRONT_HOP * 8f)),
-        VizDrive(VizDriver.Breakdown, VizProperty.Colour, VizCurve.Discrete, VizResponse.envelope(FRONT_HOP * 8f)),
-        // A low hit turns the hues one step as its wave passes; the level sets how fast the bands flow.
-        VizDrive(VizDriver.LowHit, VizProperty.Colour, VizCurve.Scaled, VizResponse.lifetime(WAVE_LIFE)),
-        VizDrive(VizDriver.Level, VizProperty.Colour),
+        // Each tile reads one bin of the page's analyser.
+        VizDrive(VizDriver.Bands, VizProperty.Colour, response = VizResponse.envelope(ANALYSER_SECONDS)),
+        VizDrive(VizDriver.Bands, VizProperty.Brightness, response = VizResponse.envelope(ANALYSER_SECONDS)),
+        // The page's volume sets the length and the flight of the stars.
+        VizDrive(VizDriver.Level, VizProperty.Size, response = VizResponse.envelope(ANALYSER_SECONDS)),
+        VizDrive(VizDriver.Level, VizProperty.Speed, response = VizResponse.Rate),
+        VizDrive(VizDriver.LowHit, VizProperty.Shape, VizCurve.Scaled, VizResponse.envelope(WAVE_LIFE)),
+        VizDrive(VizDriver.Drop, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(3f)),
+        VizDrive(VizDriver.Section, VizProperty.Shape, VizCurve.Discrete, VizResponse.envelope(MORPH_SECONDS * 2f)),
         silence = VizSilence.Still,
         reads = setOf(VizNeed.SpectrumBins),
     )
-    override val post: PostSpec get() = PostSpec.Off
-    override val paintsWholeScreen: Boolean get() = true
-
-    // The view is fixed: the kit's camera stays still and the front is not moved.
-    override val cameraOnEcho: Boolean get() = false
-    override val frontParallax: Float get() = 0f
-
-    private val bevel = VizParam("Bevel", 0.86f, 0.94f, 0.91f)
-    private val depth = VizParam("Depth", 0.5f, 1.5f, 1f)
-    private val speed = VizParam("Wave speed (hops/s)", 8f, 20f, 1f / HOP_SECONDS)
-    override val params: List<VizParam> = listOf(bevel, depth, speed)
 
     /** The page's analyser: `fftSize = 256`, and the Web Audio defaults for the rest. */
     internal val analyser = WebAudioAnalyser(fftSize = 256, smoothing = 0.8f, minDecibels = -100f, maxDecibels = -30f)
 
-    /** `volume`: the sum of bins 0 to 79, taken at each 20 ms read. */
+    /** `audioSource.volume`: the sum of bins 0 to 79, taken at each read. */
     internal var volume: Int = 0
         private set
 
-    /** How many 20 ms reads have run since the last reset. */
+    /** How many 20 ms steps have run since the last reset. */
     internal var ticks: Long = 0L
         private set
+
+    /** Heard seconds not yet spent on 20 ms steps. */
     private var owed = 0.0
 
-    private val projector = BandProjector()
-    private val zones = FloatArray(ZONES)
+    /** The level of each tile on the page's scale, 0 to 255, falling slowly from its peak. */
+    internal val level = FloatArray(TILES)
 
-    /** The geometry and the channel of the size last drawn, or null before the first frame. */
-    internal var layout: HiveLayout? = null
+    /** The white edge of each tile, 1 when it was just loud. */
+    internal val edge = FloatArray(TILES)
+
+    private val tiles = PixelImage(GRID, GRID)
+    private val ramp = PixelImage(RAMP, 1)
+    private var rampFor: VizPalette? = null
+    private var floorInk = Color.Black
+
+    private var formTo = DISC
+    private val share = FloatArray(FORMS.size).also { it[DISC] = 1f }
+
+    /** The eased shares of the forms. They add up to 1. */
+    internal val form = FloatArray(FORMS.size).also { it[DISC] = 1f }
+
+    private var turnTarget = 0f
+    private var turnSign = 1f
+    private var lastQuarter = -1
+    internal var turn: Float = 0f
         private set
-    internal var field: HiveField? = null
+
+    /** How far a drop has thrown the tiles apart, 0 to 1. */
+    internal var burst: Float = 0f
         private set
-    private val mesh = HiveMesh()
-    private val paint = HivePaint()
-    private var offshoots = 0
-    private var grown = 0
+    private var burstAge = BURST_OVER
 
-    // Per cell: the envelope, the shown rise and glow, the recent lift, the fixed relief and roughness.
-    private var open = FloatArray(0)
-    private var raise = FloatArray(0)
-    private var glow = FloatArray(0)
-    private var recent = FloatArray(0)
-    private var relief = FloatArray(0)
-    private var roughness = FloatArray(0)
-    private var heightPx = FloatArray(0)
-    private var sparkle = FloatArray(0)
-    private val ink = HiveInk()
+    private var waveAge = WAVE_LIFE
+    private var wavePush = 0f
 
-    // The front of a change of scheme: each cell's hops from where it started, and its age in seconds.
-    private var frontDistance = FloatArray(0)
-    private var frontQueue = IntArray(0)
-    private var frontAge = 0f
-    private var frontReach = 0f
-    private var plainAt = 0
-
-    // The phase the bands flow by, and the steps of the hits whose waves have run out, both in cycles.
-    private var flow = 0f
-    private var settled = 0f
-
-    // Up to four waves, each with its age in seconds and its strength.
-    private val waveAge = FloatArray(WAVES)
-    private val waveStrength = FloatArray(WAVES)
-    private val waveStep = FloatArray(WAVES)
-    private var waveCount = 0
-
-    // The form weights: where the last change started, the form it goes to and how far it has come.
-    private val weightFrom = FloatArray(HiveField.FORM_COUNT).also { it[HiveField.VEIN] = 1f }
-    private val weight = FloatArray(HiveField.FORM_COUNT).also { it[HiveField.VEIN] = 1f }
-    private var formTo = HiveField.VEIN
-    private var formSeconds = FORM_SECONDS
-
+    private var flown = 0f
+    private var streak = 0f
+    private var sheen = 0f
+    private var swayPhase = 0f
     private var motion = 1f
-    private var light = Float.NaN
-    private var volumeShare = 0f
+
+    private val fallbackPath = Path()
 
     override val forms: FormReadout
-        get() = FormReadout(FORMS[formTo], evolution.morphs, evolution.births)
-
-    /** The weight of [form] on screen, 0 to 1. */
-    internal fun weightOf(form: Int): Float = weight[form]
-
-    /** How many cells the view holds. */
-    internal val cellCount: Int get() = layout?.count ?: 0
-
-    /** Cell [cell]'s rise after the last step, 0 to 1 of the relief. */
-    internal fun raiseOf(cell: Int): Float = raise[cell]
-
-    /** Cell [cell]'s glass light after the last step, 0 to 1. */
-    internal fun glowOf(cell: Int): Float = glow[cell]
-
-    /** Cell [cell]'s height above the plate in pixels, as last drawn. */
-    internal fun heightOf(cell: Int): Float = heightPx[cell]
-
-    /** The scheme of hues the hive is turning to, by name. */
-    internal val scheme: String get() = HiveInk.NAMES[ink.toScheme]
-
-    /** Cell [cell]'s place on the colour cycle after the last step, in cycles. */
-    internal fun phaseOf(cell: Int): Float = ink.phase[cell]
-
-    /** How far the front of the last change of scheme has passed cell [cell], 0 to 1. */
-    internal fun turnOf(cell: Int): Float = ink.turn[cell]
-
-    /** The walls the last frame showed, and how many of them were lit glass. */
-    internal val wallsShown: Int get() = mesh.walls
-    internal val litWallsShown: Int get() = mesh.litWalls
-
-    /** Starts a change to [form], as a section does. */
-    internal fun changeTo(form: Int) {
-        weight.copyInto(weightFrom)
-        formTo = form
-        formSeconds = 0f
-        flare = 1f
-    }
-
-    // A change of form lights the new form's cells at once, then settles into the eased weights.
-    private var flare = 0f
-
-    // The phase of the light's drift along the channel, in cycles.
-    private var drift = 0f
-
-    /** Sends a low hit's wave of strength [k], as a kick does. */
-    internal fun launch(k: Float) {
-        var slot = waveCount
-        if (waveCount < WAVES) {
-            waveCount++
-        } else {
-            slot = 0
-            for (i in 1 until WAVES) if (waveAge[i] > waveAge[slot]) slot = i
-            // The wave it replaces has passed the view, so its turn of the hues stays.
-            settled = (settled + waveStep[slot]) % 1f
-        }
-        waveAge[slot] = 0f
-        waveStrength[slot] = WAVE_GAIN * k.coerceIn(0f, 1f)
-        waveStep[slot] = KICK_STEP * k.coerceIn(0f, 1f)
-    }
-
-    /** Starts a change of scheme to [scheme], spreading from the loudest cell. */
-    internal fun recolour(scheme: Int) {
-        ink.change(scheme)
-        frontAge = 0f
-        val layout = layout ?: return
-        var origin = 0
-        for (cell in 1 until layout.count) if (open[cell] > open[origin]) origin = cell
-        // A breadth-first walk from the origin over the preallocated queue.
-        frontDistance.fill(HiveField.FAR)
-        frontDistance[origin] = 0f
-        frontQueue[0] = origin
-        var head = 0
-        var tail = 1
-        var reach = 0f
-        while (head < tail) {
-            val cell = frontQueue[head++]
-            for (k in 0 until 6) {
-                val next = layout.neighbour[cell * 6 + k]
-                if (next < 0 || frontDistance[next] < HiveField.FAR) continue
-                frontDistance[next] = frontDistance[cell] + 1f
-                reach = max(reach, frontDistance[next])
-                frontQueue[tail++] = next
-            }
-        }
-        frontReach = reach
-    }
+        get() = FormReadout(if (burst > 0.5f) "Burst" else FORMS[formTo], evolution.morphs, evolution.births)
 
     override fun advance(state: VizRenderState) {
         val frame = state.frame
-        // A pause holds every cell and wave. A silence lets them settle.
-        val dt = if (frame.held) 0f else state.deltaSeconds
         val heard = state.stepSeconds
-
-        // The page's 20 ms reads, on heard time only.
-        owed += heard
+        motion = state.motionScale.coerceIn(0f, 1f)
+        if (evolution.morph) {
+            formTo = (formTo + 1 + (random.next() * (FORMS.size - 1)).toInt().coerceAtMost(FORMS.size - 2)) % FORMS.size
+            turnSign = -turnSign
+        }
+        if (heard <= 0f) return
+        owed += heard.toDouble()
         var steps = 0
         while (owed >= TICK_SECONDS - 1e-9 && steps < MAX_TICKS) {
             owed -= TICK_SECONDS
             steps++
-            ticks++
-            analyser.read(frame)
-            var total = 0
-            for (bin in 0 until VOLUME_BINS) total += analyser.frequencyBytes[bin]
-            volume = total
+            tick(state)
         }
         if (steps == MAX_TICKS) owed = min(owed, TICK_SECONDS)
-        volumeShare = (volume / VOLUME_FULL).coerceIn(0f, 1f)
+        updateTiles(heard)
 
-        // Structure first: a drop, a breakdown, then any other section or morph.
-        when {
-            evolution.bloom -> {
-                changeTo(HiveField.BRANCHES)
-                // Drops take turns between the two hottest schemes.
-                recolour(if (ink.toScheme == HiveInk.RAVE) HiveInk.FRENZY else HiveInk.RAVE)
-            }
-            evolution.collapse -> {
-                changeTo(HiveField.LINKS)
-                recolour(HiveInk.COOL)
-            }
-            evolution.morph -> {
-                changeTo((formTo + 1) % HiveField.FORM_COUNT)
-                recolour(HiveInk.PLAIN[nextPlain()])
-            }
+        val reach = heard / MORPH_SECONDS
+        var sum = 0f
+        for (f in share.indices) {
+            share[f] += ((if (f == formTo) 1f else 0f) - share[f]).coerceIn(-reach, reach)
+            form[f] = share[f] * share[f] * (3f - 2f * share[f])
+            sum += form[f]
         }
-        if (evolution.birth) offshoots++
-        formSeconds = min(FORM_SECONDS, formSeconds + dt)
-        flare *= exp(-dt / FLARE_SECONDS)
-        val eased = 1f - (1f - formSeconds / FORM_SECONDS).let { it * it }
-        for (f in weight.indices) {
-            val target = if (f == formTo) 1f else 0f
-            weight[f] = weightFrom[f] + (target - weightFrom[f]) * eased
+        for (f in form.indices) form[f] /= max(sum, 1e-4f)
+
+        val quarter = floor(gestures.cyclePhase * 4f).toInt()
+        if (gestures.pulseUsable && lastQuarter >= 0 && quarter != lastQuarter) turnTarget += turnSign * NOTCH * motion
+        lastQuarter = quarter
+        turnTarget += turnSign * heard * DRIFT * frame.level * motion
+        turn += (turnTarget - turn) * (1f - exp(-heard / NOTCH_SECONDS))
+
+        if (gestures.surge) burstAge = 0f else burstAge = min(burstAge + heard, BURST_OVER)
+        burst = if (burstAge >= BURST_OVER) 0f else {
+            val out = (burstAge / BURST_OUT).coerceAtMost(1f)
+            val back = ((burstAge - BURST_OUT) / (BURST_OVER - BURST_OUT)).coerceIn(0f, 1f)
+            (1f - (1f - out) * (1f - out)) * (1f - back * back * (3f - 2f * back)) * motion
         }
 
-        for (i in 0 until waveCount) waveAge[i] += dt
-        if (gestures.kick > 0f) launch(gestures.kick)
-        // Waves that have faded leave the list.
-        var kept = 0
-        for (i in 0 until waveCount) {
-            if (waveAge[i] < WAVE_LIFE) {
-                waveAge[kept] = waveAge[i]
-                waveStrength[kept] = waveStrength[i]
-                waveStep[kept] = waveStep[i]
-                kept++
-            } else {
-                settled = (settled + waveStep[i]) % 1f
-            }
+        waveAge = min(waveAge + heard, WAVE_LIFE)
+        // A wave that is still near the middle is not started again, so a fast kick keeps one clear front.
+        if (gestures.kick > 0f && waveAge >= WAVE_REST) {
+            waveAge = 0f
+            wavePush = WAVE_PUSH * (0.4f + 0.6f * gestures.kick) * motion
         }
-        waveCount = kept
 
-        motion = state.motionScale.coerceIn(0f, 1f)
-        val allowed = state.lightScale.coerceIn(0f, 1f)
-        val wanted = lightFor(frame.level) * allowed
-        lastAllowance = allowed
-        light = if (light.isNaN()) wanted else light + (wanted - light) * (1f - exp(-dt / LIGHT_SECONDS))
-        // The flash guard's cut is never eased: it lands at once.
-        light = min(light, allowed)
-
-        projector.project(frame.bands, zones)
-        val field = field ?: return
-        val layout = layout ?: return
-        syncOffshoots(field)
-        val attack = 1f - exp(-dt / ATTACK)
-        val recover = 1f - exp(-dt / RECOVERY)
-        val fade = exp(-dt / RECENT_SECONDS)
-        val hop = 1f / speed.value
-        val width = WAVE_WIDTH * (1f + 1.5f * (1f - motion))
-        val treble = frame.treble
-        // The level keeps a faint pilot light in the channel, so its form shows in any music.
-        val pilot = PILOT * frame.level.coerceIn(0f, 1f)
-        // Between hits a slow swell of light drifts up the channel, slower under reduced motion.
-        drift = (drift + dt * DRIFT_RATE * (CALM_DRIFT + (1f - CALM_DRIFT) * motion)) % 1f
-        // The hue bands flow up the channel as fast as the music is loud.
-        flow = (flow + dt * FLOW_RATE * frame.level.coerceIn(0f, 1f) * (CALM_DRIFT + (1f - CALM_DRIFT) * motion)) % 1f
-        frontAge = min(frontAge + dt, FRONT_AGE_LIMIT)
-        val front = frontAge / FRONT_HOP
-        if (front > frontReach + FRONT_WIDTH + 1f) ink.settle()
-        for (cell in 0 until layout.count) {
-            var target = 0f
-            var channel = 0f
-            var along = 0f
-            for (f in 0 until HiveField.FORM_COUNT) {
-                val w = weight[f]
-                if (w <= 0f) continue
-                val near = HiveField.falloff(field.distance[cell * HiveField.FORM_COUNT + f])
-                if (near < 1e-3f) continue
-                channel += w * near
-                along += w * field.progress[cell * HiveField.FORM_COUNT + f]
-                val zone = smooth(ZONE_LOW, ZONE_HIGH, zoneAt(field.progress[cell * HiveField.FORM_COUNT + f]))
-                target += w * near * (pilot + (1f - pilot) * zone)
-            }
-            val swell = 0.5f - 0.5f * cos(TWO_PI * (field.fromOrigin[cell] / DRIFT_CELLS - drift))
-            target *= 1f - DRIFT_DEPTH * swell
-            val fresh = HiveField.falloff(field.distance[cell * HiveField.FORM_COUNT + formTo])
-            target = max(target, FLARE * flare * fresh)
-            val was = open[cell]
-            open[cell] = was + (target - was) * if (target > was) attack else recover
-            var wave = 0f
-            for (i in 0 until waveCount) {
-                val reach = waveAge[i] / hop
-                val off = (field.fromOrigin[cell] - reach) / width
-                wave += waveStrength[i] * exp(-waveAge[i] / WAVE_SECONDS) * exp(-0.5f * off * off)
-            }
-            wave *= WAVE_FLOOR + (1f - WAVE_FLOOR) * channel.coerceIn(0f, 1f)
-            val full = (open[cell] + wave).coerceIn(0f, 1f)
-            // Reduced motion keeps a fifth of the lift and moves the rest into the glass.
-            val shown = full * (CALM_LIFT + (1f - CALM_LIFT) * motion)
-            val before = raise[cell]
-            raise[cell] = shown
-            glow[cell] = (full + (full - shown) * CALM_GLASS).coerceIn(0f, 1f)
-            recent[cell] = max(recent[cell] * fade, ((shown - before) * RECENT_GAIN).coerceIn(0f, 1f))
-            // The cell's place on the hue cycle: its place along the channel, the flow, and every hit's turn that has reached it.
-            var kicked = settled
-            for (i in 0 until waveCount) {
-                val reach = waveAge[i] / hop
-                kicked += waveStep[i] * smooth(-0.5f, 0.5f, (reach - field.fromOrigin[cell]) / width)
-            }
-            ink.phase[cell] = along * SPREAD - flow + kicked + SCATTER * roughness[cell]
-            ink.turn[cell] = smooth(0f, 1f, (front - frontDistance[cell]) / FRONT_WIDTH)
-            sparkle[cell] = max(recent[cell], STEADY_SPARKLE * shown)
-        }
-        paint.treble = treble
+        val loud = (volume / FULL_VOLUME).coerceIn(0f, 1f)
+        streak += (loud - streak) * (1f - exp(-heard / STREAK_SECONDS))
+        flown = (flown + heard * (0.05f + 0.55f * streak * streak) * (0.2f + 0.8f * motion)) % 1_000f
+        sheen = (sheen + heard * 0.07f * (0.3f + 0.7f * motion)) % 1f
+        swayPhase = (swayPhase + heard * 0.45f) % (2f * PI.toFloat() * 100f)
     }
 
-    /** Grows the offshoots the births asked for since the last step. */
-    private fun syncOffshoots(field: HiveField) {
-        while (grown < offshoots) {
-            field.addOffshoot()
-            grown++
+    /** What the page's 20 ms timer does. */
+    private fun tick(state: VizRenderState) {
+        ticks++
+        analyser.read(state.frame)
+        var total = 0
+        for (bin in 0 until VOLUME_BINS) total += analyser.frequencyBytes[bin]
+        volume = total
+    }
+
+    /** The page's reading and peak hold for every tile, then the fade of its white edge. */
+    private fun updateTiles(heard: Float) {
+        val frames = heard * 60f
+        for (tile in 0 until TILES) {
+            val share = analyser.frequencyBytes[bucketOf(tile)] / 255f
+            var asked = share * share * 255f
+            if (tile > 42) asked *= 1.1f
+            // The page jumps to a new peak in one read. Two frames of rise look the same and shimmer less.
+            level[tile] = if (asked > level[tile]) level[tile] + (asked - level[tile]) * (1f - exp(-heard / RISE_SECONDS))
+            else max(asked, level[tile] - (if (tile > 42) 1.5f else 2f) * frames)
+            edge[tile] = if (level[tile] > EDGE_LEVEL) 1f else max(0f, edge[tile] - 0.005f * frames)
         }
     }
 
-    /** The band zone at [progress] along the channel, between the 12 zones. */
-    private fun zoneAt(progress: Float): Float {
-        val at = progress.coerceIn(0f, 1f) * (ZONES - 1)
-        val low = floor(at).toInt().coerceIn(0, ZONES - 1)
-        val high = min(ZONES - 1, low + 1)
-        val t = at - low
-        return zones[low] + (zones[high] - zones[low]) * t
-    }
-
-    override fun DrawScope.drawEcho(state: VizRenderState) {
-        val wide = size.width
-        val tall = size.height
-        if (wide <= 0f || tall <= 0f) return
-        val current = layout
-        if (current == null || current.width != wide || current.height != tall) resize(wide, tall)
-        val layout = checkNotNull(layout)
-        prepare(state.palette)
-        val m = paint.metal
-        drawRect(Color(HiveMesh.PLATE * m * HiveMesh.GRAPHITE_R, HiveMesh.PLATE * m * HiveMesh.GRAPHITE_G, HiveMesh.PLATE * m * HiveMesh.GRAPHITE_B))
-        // Heights follow the size drawn, so a rotation keeps every cell's rise.
-        for (cell in 0 until layout.count) {
-            heightPx[cell] = layout.radius * (IDLE * relief[cell] + HiveMesh.RELIEF * depth.value * raise[cell])
+    override fun extraUniforms(program: ShaderProgram, state: VizRenderState) {
+        for (tile in 0 until TILES) {
+            val loud = (level[tile].coerceIn(0f, 255f) + 0.5f).toInt()
+            val rim = (edge[tile] * 255f + 0.5f).toInt()
+            tiles.pixels[(tileR[tile] + 6) * GRID + tileQ[tile] + 6] = (0xFF shl 24) or (loud shl 16) or (rim shl 8) or dice[tile]
         }
-        with(mesh) {
-            draw(layout, heightPx, glow, sparkle, roughness, paint, bevel.value, detailed = state.poolShare >= 1f, ink = ink)
+        tiles.upload()
+        program.child("uTiles", tiles.image)
+        if (rampFor !== state.palette) {
+            rampFor = state.palette
+            for (step in 0 until RAMP) ramp.pixels[step] = inkOf(state.palette, step / (RAMP - 1f)).toArgb()
+            ramp.upload()
+            floorInk = groundOf(state.palette)
         }
+        program.child("uRamp", ramp.image)
+        val aspect = kit.aspect
+        program.uniform("uForm", form[DISC], form[DOME], form[TUNNEL], form[SPIRAL])
+        program.uniform("uHive", tileRadius(aspect), turn, burst, state.lightScale)
+        val age = (waveAge / WAVE_LIFE).coerceIn(0f, 1f)
+        // The middle of the hive sways, most of all in the tunnel, where it looks round a bend.
+        val sway = (0.03f + 0.15f * form[TUNNEL]) * motion
+        program.uniform("uWave", 0.1f + 2f * age, wavePush * (1f - age) * (1f - age),
+            sway * min(aspect, 1.4f) * sin(swayPhase * 0.7f), sway * cos(swayPhase * 0.53f + 0.6f))
+        program.uniform("uSky", flown, streak, sheen, streak)
+        program.uniform("uGround", floorInk.red, floorInk.green, floorInk.blue)
     }
 
-    private fun prepare(palette: VizPalette) {
-        val bright = if (light.isNaN()) 0f else light
-        // Metal reads the level; the glass reads the page's volume, under the guard's allowance.
-        paint.metal = AMBIENT + (1f - AMBIENT) * bright
-        paint.glass = (if (light.isNaN()) 0f else 1f) * lastAllowance * (GLASS_FLOOR + (1f - GLASS_FLOOR) * volumeShare)
-        ink.prepare(palette)
-    }
-
-    private var lastAllowance = 1f
-
-    /** The next plain scheme after the one shown. */
-    private fun nextPlain(): Int {
-        plainAt = (plainAt + 1) % HiveInk.PLAIN.size
-        if (HiveInk.PLAIN[plainAt] == ink.toScheme) plainAt = (plainAt + 1) % HiveInk.PLAIN.size
-        return plainAt
-    }
-
-    override fun DrawScope.drawTop(state: VizRenderState) {}
-
-    /** Builds the layout and the channel for a new size, keeping each cell's state by its id. */
-    private fun resize(wide: Float, tall: Float) {
-        val old = layout
-        val next = HiveLayout(wide, tall)
-        val nextField = HiveField(next, SEED)
-        repeat(offshoots) { nextField.addOffshoot() }
-        grown = offshoots
-        val n = next.count
-        val nextOpen = FloatArray(n)
-        val nextRaise = FloatArray(n)
-        val nextGlow = FloatArray(n)
-        val nextRecent = FloatArray(n)
-        if (old != null) {
-            for (cell in 0 until n) {
-                val was = old.find(next.q[cell], next.s[cell])
-                if (was < 0) continue
-                nextOpen[cell] = open[was]
-                nextRaise[cell] = raise[was]
-                nextGlow[cell] = glow[was]
-                nextRecent[cell] = recent[was]
+    /** The flat hive for a device with no runtime shaders. */
+    override fun DrawScope.drawFallback(state: VizRenderState) {
+        val light = state.lightScale
+        val floor = groundOf(state.palette)
+        drawRect(lerp(Color.Black, floor, 0.6f * light))
+        val half = size.height * 0.5f
+        for (star in 0 until 70) {
+            val angle = star * 2.399963f
+            val gone = (star * 0.618034f + flown) % 1f
+            val head = 0.12f + 2.3f * gone * gone
+            val tail = head * (0.96f - 0.5f * streak)
+            drawLine(Color.White.copy(alpha = 0.5f * gone * light), center + Offset(cos(angle), sin(angle)) * (head * half),
+                center + Offset(cos(angle), sin(angle)) * (tail * half), 1.5f, StrokeCap.Round)
+        }
+        val radius = tileRadius(kit.aspect) * half * (1f + 0.9f * burst)
+        val turnCos = cos(turn)
+        val turnSin = sin(turn)
+        for (tile in 0 until TILES) {
+            val x = ROOT3 * (tileQ[tile] + tileR[tile] * 0.5f) * radius
+            val y = 1.5f * tileR[tile] * radius
+            val far = level[tile] / 255f
+            val reach = radius * (0.8f + 0.15f * far) / (1f + 0.9f * burst)
+            fallbackPath.reset()
+            for (corner in 0 until 6) {
+                val a = (corner * PI / 3 + PI / 6).toFloat()
+                val cx = x + reach * cos(a)
+                val cy = y + reach * sin(a)
+                val px = center.x + cx * turnCos + cy * turnSin
+                val py = center.y - cx * turnSin + cy * turnCos
+                if (corner == 0) fallbackPath.moveTo(px, py) else fallbackPath.lineTo(px, py)
             }
+            fallbackPath.close()
+            val ink = inkOf(state.palette, far)
+            drawPath(fallbackPath, lerp(Color.Black, ink, light), alpha = (0.12f + 2.9f * far).coerceAtMost(1f))
+            if (edge[tile] > 0f) drawPath(fallbackPath, Color.White, alpha = 0.6f * edge[tile] * light, style = Stroke(1.5f))
         }
-        open = nextOpen
-        raise = nextRaise
-        glow = nextGlow
-        recent = nextRecent
-        relief = FloatArray(n) { hash(next.q[it], next.s[it], 1) }
-        roughness = FloatArray(n) { hash(next.q[it], next.s[it], 2) }
-        heightPx = FloatArray(n)
-        sparkle = FloatArray(n)
-        ink.resize(n)
-        frontDistance = FloatArray(n) { HiveField.FAR }
-        frontQueue = IntArray(n)
-        frontReach = 0f
-        layout = next
-        field = nextField
     }
 
     override fun onReset() {
@@ -508,150 +312,118 @@ internal class Honeycomb : Layered(
         volume = 0
         ticks = 0L
         owed = 0.0
-        zones.fill(0f)
-        layout = null
-        field = null
-        offshoots = 0
-        grown = 0
-        open = FloatArray(0)
-        raise = FloatArray(0)
-        glow = FloatArray(0)
-        recent = FloatArray(0)
-        relief = FloatArray(0)
-        roughness = FloatArray(0)
-        heightPx = FloatArray(0)
-        sparkle = FloatArray(0)
-        ink.reset()
-        frontDistance = FloatArray(0)
-        frontQueue = IntArray(0)
-        frontAge = 0f
-        frontReach = 0f
-        plainAt = 0
-        flow = 0f
-        settled = 0f
-        waveCount = 0
-        flare = 0f
-        drift = 0f
-        weightFrom.fill(0f)
-        weightFrom[HiveField.VEIN] = 1f
-        weight.fill(0f)
-        weight[HiveField.VEIN] = 1f
-        formTo = HiveField.VEIN
-        formSeconds = FORM_SECONDS
-        motion = 1f
-        light = Float.NaN
-        volumeShare = 0f
+        level.fill(0f)
+        edge.fill(0f)
+        rampFor = null
+        formTo = DISC
+        share.fill(0f)
+        share[DISC] = 1f
+        form.fill(0f)
+        form[DISC] = 1f
+        turnTarget = 0f
+        turnSign = 1f
+        lastQuarter = -1
+        turn = 0f
+        burst = 0f
+        burstAge = BURST_OVER
+        waveAge = WAVE_LIFE
+        wavePush = 0f
+        flown = 0f
+        streak = 0f
+        sheen = 0f
+        swayPhase = 0f
     }
 
     internal companion object {
-        const val SEED = 20_131_231L
+        const val TILES = 127
 
-        /** The forms by name, in the order a plain section walks them. */
-        val FORMS = listOf("Vein", "Branches", "Links")
+        /** The rings by six each side of the middle, so the tiles fit a square of this side. */
+        const val GRID = 13
+        const val RAMP = 64
 
-        /** The hive's own colours: graphite, and the acid hues of its glass. */
-        val GRAPHITE_DARK = Color(0xFF101114)
-        val GRAPHITE = Color(0xFF353638)
-        private val LOOK = ArtistLook(background = GRAPHITE_DARK, low = GRAPHITE, mid = HiveInk.ULTRAVIOLET, high = HiveInk.LIME, cap = HiveInk.CYAN,
-            materials = mapOf(
-                "plate" to GRAPHITE_DARK, "metal" to GRAPHITE, "glass lime" to HiveInk.LIME, "glass cyan" to HiveInk.CYAN,
-                "glass ultraviolet" to HiveInk.ULTRAVIOLET, "glass magenta" to HiveInk.MAGENTA, "glass hot yellow" to HiveInk.HOT_YELLOW,
-            ))
+        const val DISC = 0
+        const val DOME = 1
+        const val TUNNEL = 2
+        const val SPIRAL = 3
+        val FORMS = listOf("Disc", "Dome", "Tunnel", "Spiral")
 
-        /** Band zones along the channel. */
-        const val ZONES = 12
+        /** The bins `volume` adds up, and a volume that reads as full. */
+        const val VOLUME_BINS = 80
+        const val FULL_VOLUME = 15_000f
 
-        /** A zone opens its cells from this level and fully at the next. */
-        const val ZONE_LOW = 0.07f
-        const val ZONE_HIGH = 0.32f
-
-        /** The channel's pilot light at full level, under the zones. */
-        const val PILOT = 0.55f
-
-        /** The envelope of a cell: a quick rise and a slower recovery, in seconds. */
-        const val ATTACK = 0.045f
-        const val RECOVERY = 0.34f
-
-        /** A wave moves one hop in this many seconds, fades with this time constant and lives this long. */
-        const val HOP_SECONDS = 0.070f
-        const val WAVE_SECONDS = 0.36f
-        const val WAVE_LIFE = 1.6f
-        const val WAVE_GAIN = 0.35f
-        const val WAVE_WIDTH = 0.8f
-        const val WAVES = 4
-
-        /** Away from the channel a wave keeps this share. */
-        const val WAVE_FLOOR = 0.35f
-
-        /** A section's change of form takes this long. */
-        const val FORM_SECONDS = 1.4f
-
-        /** A change of form lights the new form's cells to this, fading with this time constant. */
-        const val FLARE = 0.75f
-        const val FLARE_SECONDS = 0.5f
-
-        /** A lifted cell keeps this share of its rise as a treble glint after the rise is over. */
-        const val STEADY_SPARKLE = 0.7f
-
-        /** The idle relief of a quiet cell, as a share of the radius. */
-        const val IDLE = 0.5f
-
-        /** Reduced motion keeps this share of the lift, and moves this share of the rest into the glass. */
-        const val CALM_LIFT = 0.2f
-        const val CALM_GLASS = 1f
-
-        /** The slow drift of light along the channel: its depth, its wavelength in cells and its rate in cycles a second. */
-        const val DRIFT_DEPTH = 0.4f
-        const val DRIFT_CELLS = 4f
-        const val DRIFT_RATE = 0.22f
-        const val CALM_DRIFT = 0.4f
-        const val TWO_PI = 6.2831855f
-
-        /** How long the treble's catch on a lifted bevel lasts, and how fast a rise sets it. */
-        const val RECENT_SECONDS = 0.3f
-        const val RECENT_GAIN = 12f
-
-        /** How fast the metal's light follows the level. */
-        const val LIGHT_SECONDS = 0.15f
-
-        /** The metal's light with no level at all, as a share. */
-        const val AMBIENT = 0.04f
-
-        /** The glass's light at no volume, as a share. */
-        const val GLASS_FLOOR = 0.6f
-
-        /** The hue cycles along the whole channel, and the share of a cycle a cell's grain moves its own hue. */
-        const val SPREAD = 1.4f
-        const val SCATTER = 0.06f
-
-        /** The bands flow this many cycles a second at full level. */
-        const val FLOW_RATE = 0.22f
-
-        /** A full low hit turns the hues this far round the cycle as its wave passes. */
-        const val KICK_STEP = 0.14f
-
-        /** A change of scheme's front moves one hop in this many seconds, and turns a cell over this many hops. */
-        const val FRONT_HOP = 0.075f
-        const val FRONT_WIDTH = 2.5f
-        const val FRONT_AGE_LIMIT = 60f
-
-        /** The page's two fast timers, `setInterval(..., 20)`. */
         const val TICK_SECONDS = 0.02
+
+        /** At most this many 20 ms steps in one frame, so a stalled frame does not spin. */
         const val MAX_TICKS = 10
 
-        /** The bins `volume` adds up: 0 to 79 of 128. */
-        const val VOLUME_BINS = 80
+        /** The analyser's time constant: smoothing 0.8 on every 20 ms read. */
+        val ANALYSER_SECONDS: Float = (TICK_SECONDS / -ln(0.8)).toFloat()
 
-        /** A volume that lets all the glass's light through. *Judgement.* */
-        const val VOLUME_FULL = 12_000f
+        const val RISE_SECONDS = 0.05f
 
-        /** The cubic smoothstep from [a] to [b]. */
-        fun smooth(a: Float, b: Float, x: Float): Float {
-            val t = ((x - a) / (b - a)).coerceIn(0f, 1f)
-            return t * t * (3f - 2f * t)
+        /** A tile above this level, of 255, gets its white edge. */
+        const val EDGE_LEVEL = 120f
+
+        const val MORPH_SECONDS = 2.2f
+
+        /** A beat turns the hive by a third of a ring tile, eased over this time. */
+        const val NOTCH = 0.1745f
+        const val NOTCH_SECONDS = 0.12f
+        const val DRIFT = 0.12f
+
+        const val BURST_OUT = 0.35f
+        const val BURST_OVER = 2.4f
+
+        const val WAVE_LIFE = 1.1f
+        const val WAVE_REST = 0.45f
+        const val WAVE_PUSH = 0.1f
+        const val STREAK_SECONDS = 0.35f
+        const val ROOT3 = 1.7320508f
+
+        /** The page's colours by level, with the red start taken to magenta. Even steps from 0 to 1. */
+        private val INK = intArrayOf(
+            0x4A0E52, 0x8C0C78, 0x7A12C8, 0x3F38E0, 0x1C6FD6, 0x0A98A4, 0x06B868, 0x22DE5C, 0x52FFB4, 0x86ECFF, 0xBCB0FF, 0xFF52FF,
+        ).map { Color(0xFF000000 or it.toLong()) }
+        private val WINE = Color(0xFF6A0A38)
+        private val LOOK = ArtistLook(background = Color(0xFF16040E), low = INK[1], mid = INK[5], high = INK[8], cap = INK[11],
+            materials = mapOf("ground" to WINE, "loudest tile" to INK[11], "quiet tile" to INK[2]))
+
+        /** The bin tile [num] reads: `Math.ceil(128 / 127 * num)`, so tile 0 reads bin 0 and bin 1 is never read. */
+        fun bucketOf(num: Int): Int = ceil(128.0 / TILES * num).toInt()
+
+        /** The radius of a tile in centred units: the page's 25 across the longer side, and a little more on a phone. */
+        fun tileRadius(aspect: Float): Float = if (aspect >= 1f) max(0.105f, 2f * aspect / 25.5f).coerceAtMost(0.142f) else 0.086f + 0.019f * aspect
+
+        /** The colour of a tile at [loud], 0 to 1. */
+        fun inkOf(palette: VizPalette, loud: Float): Color = ownOr(palette.ownShare, {
+            val at = loud.coerceIn(0f, 1f) * (INK.size - 1)
+            val step = at.toInt().coerceAtMost(INK.size - 2)
+            lerp(INK[step], INK[step + 1], at - step)
+        }, { palette.vividAt(0.04f + 0.92f * loud, 0.3f + 0.56f * loud.pow(0.8f)) })
+
+        fun groundOf(palette: VizPalette): Color =
+            ownOr(palette.ownShare, { WINE }, { palette.vividAt(0.02f, 0.27f, headroom = 0.06f) })
+
+        // The tiles in the page's order: the middle, then ring by ring, each tile beside the one across from it.
+        val tileQ = IntArray(TILES)
+        val tileR = IntArray(TILES)
+        private val dice = IntArray(TILES)
+
+        init {
+            val places = ArrayList<Pair<Int, Int>>()
+            for (q in -6..6) for (r in -6..6) if (abs(q + r) <= 6) places += q to r
+            fun ring(p: Pair<Int, Int>) = max(max(abs(p.first), abs(p.second)), abs(p.first + p.second))
+            fun turn(p: Pair<Int, Int>): Double {
+                val a = atan2(1.5 * p.second, sqrt(3.0) * (p.first + p.second * 0.5))
+                val half = a - PI * floor(a / PI + 1e-9)
+                return half * 1000 + if (a < -1e-9) 0.001 else 0.0
+            }
+            places.sortWith(compareBy({ ring(it) }, { turn(it) }))
+            for (i in 0 until TILES) {
+                tileQ[i] = places[i].first
+                tileR[i] = places[i].second
+                dice[i] = (i * 97 + 41) % 256
+            }
         }
-
-        /** A stable value from 0 to 1 for a cell, the same at every size. */
-        fun hash(q: Int, s: Int, salt: Int): Float = (hashBits(q, s, salt * 2_147_483_647) and 0xFFFF) / 65_535f
     }
 }

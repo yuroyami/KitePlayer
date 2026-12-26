@@ -567,6 +567,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The scarf of `Silk` changes between six shapes and four sets of dyes, and it has a satin sheen
   (#1912).
 - The ridges of `Lines` are lit from their crests, and a loud song keeps its peaks apart (#1913).
+- `Honeycomb` is a hive of 127 colourful glass tiles again. It bends into a dome, a tunnel and a
+  spiral, and a drop throws the tiles apart (#1914).
 - `MediaSourceFactory` is deprecated. The engine never called it, and it opens every item through
   `MediaBackend.open` (#1287).
 - On Android 14 and later, `WakeLockPolicy.Network` takes no Wi-Fi lock, because that lock works

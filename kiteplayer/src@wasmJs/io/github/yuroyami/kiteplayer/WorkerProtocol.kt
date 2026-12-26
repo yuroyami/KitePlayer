@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 24
+internal const val WORKER_PROTOCOL: Int = 25
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1695,6 +1695,10 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             put("uri", warning.uri)
             put("detail", warning.detail)
         }
+        is PlaybackWarning.LiveStreamRestarted -> {
+            kind("LiveStreamRestarted")
+            put("uri", warning.uri)
+        }
         is PlaybackWarning.PlaylistMissing -> {
             kind("PlaylistMissing")
             put("uri", warning.uri)
@@ -2738,6 +2742,7 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         "SegmentSkipped" -> PlaybackWarning.SegmentSkipped(o.str("uri").orEmpty(), detail)
         "TrackUnavailable" ->
             PlaybackWarning.TrackUnavailable(o.enum<TrackKind>("trackKind") ?: missing("trackKind"), o.str("language"), o.str("uri").orEmpty(), detail)
+        "LiveStreamRestarted" -> PlaybackWarning.LiveStreamRestarted(o.str("uri").orEmpty())
         "PlaylistMissing" -> PlaybackWarning.PlaylistMissing(o.str("uri").orEmpty(), detail)
         "ExternalClockSilent" -> PlaybackWarning.ExternalClockSilent(detail)
         "VariantLowered" -> PlaybackWarning.VariantLowered(o.int("from") ?: missing("from"), o.int("to") ?: missing("to"), detail)

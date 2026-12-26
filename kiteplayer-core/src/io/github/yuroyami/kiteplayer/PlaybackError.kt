@@ -959,6 +959,15 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The live playlist at [uri] started again from a lower number, as an encoder does after a crash or an
+     * update (#1890). The stream goes on near the live edge of the new playlist after a short break. No
+     * segment between the two playlists is played.
+     */
+    public data class LiveStreamRestarted(val uri: String) : PlaybackWarning() {
+        override val message: String get() = "the live stream at ${redactUri(uri)} started again, and goes on near its new live edge"
+    }
+
+    /**
      * Playback follows no external clock right now: none is set although the sync mode is
      * [SyncMode.ExternalMaster], or the clock has given no moving answer for 2 s. Playback goes on
      * at its own pace on its audio clock. Sent once, and armed again when answers move again.

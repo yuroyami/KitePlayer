@@ -152,12 +152,14 @@ internal suspend fun openHls(
 ): HlsOpen {
     // Every address of the stream opens through it, which takes the protection the keys open off its playlists.
     // What is asked for ahead goes through it too, so nothing behind a protected part is asked for.
-    val io = HlsProtectedReader(reader, item.uri, itemKeys?.let { StreamKeys(it, item.uri) })
+    // The list of a DASH stream is written by the player, and its numbers only rise.
+    val continuity = if (readerCuts || !nestedOpensSupported) null else HlsContinuity()
+    val io = HlsProtectedReader(continuity?.let { HlsContinuingReader(reader, it) } ?: reader, item.uri, itemKeys?.let { StreamKeys(it, item.uri) })
     val ahead = HlsOpensAhead(lifetime, joinsRanges = readerCuts) { address, offset, length ->
         if (offset == 0L && length == null) io.openRelated(address) else io.openRelated(address, offset, length)
     }
     return try {
-        openHls(item, io, lifetime, ahead, read, readerCuts, downloaded = (reader as? DownloadedMedia)?.isDownloaded == true, patience)
+        openHls(item, io, lifetime, ahead, read, readerCuts, downloaded = (reader as? DownloadedMedia)?.isDownloaded == true, patience, continuity)
     } catch (failure: Throwable) {
         ahead.close()
         throw failure
@@ -174,9 +176,12 @@ private suspend fun openHls(
     readerCuts: Boolean,
     downloaded: Boolean,
     patience: Duration,
+    continuity: HlsContinuity?,
 ): HlsOpen {
     val base = io.location ?: item.uri
     val whole = read ?: readPlaylist(io, item.uri).decodeToString()
+    // FFmpeg asks for a media playlist with no master again at the same address.
+    val _ = continuity?.read(base, whole)
     // Without an opener FFmpeg reads the stream's playlists itself, so a protected one stops here (#624).
     if (!nestedOpensSupported) hlsDrmRefusal(whole, item.uri)?.let { throw it }
     // A steered stream offers the qualities of one network, and the others stand in for it (#1426).
@@ -190,6 +195,7 @@ private suspend fun openHls(
     val text = if (master == null) io.accept(offer.text, base) else offer.text
     // The player gives up on a read that brings nothing for all of it, and the answer of the server says more.
     val ledger = HlsLedger(item.uri, renditionsOf(text, base), patience = patience * 0.9)
+    continuity?.onRestart = ledger::restarted
     // The kept variant's backups stand in for it when an address fails (#440).
     var steering: ContentSteering? = null
     val failover = HlsFailover(steered?.backups ?: master?.backups.orEmpty(), base) { steering?.touch() }
@@ -941,6 +947,9 @@ internal class HlsLedger(
             delay(pause)
         }
     }
+
+    /** The encoder behind the live playlist at [address] started its numbers again (#1890). */
+    fun restarted(address: String) = warn(PlaybackWarning.LiveStreamRestarted(address))
 
     private fun warn(warning: PlaybackWarning) {
         val target = synchronized(lock) {

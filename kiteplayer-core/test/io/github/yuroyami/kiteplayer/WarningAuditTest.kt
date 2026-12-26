@@ -64,6 +64,7 @@ class WarningAuditTest {
         PlaybackWarning.GaplessFallback(1, "x"),
         PlaybackWarning.SegmentSkipped("https://cdn.example/seg-1.ts", "x"),
         PlaybackWarning.TrackUnavailable(TrackKind.Subtitle, "de", "https://cdn.example/de.m3u8", "x"),
+        PlaybackWarning.LiveStreamRestarted("https://cdn.example/live.m3u8"),
         PlaybackWarning.PlaylistMissing("https://cdn.example/live.m3u8", "x"),
         PlaybackWarning.ExternalClockSilent("x"),
         PlaybackWarning.VariantLowered(0, 1, "x"),
@@ -101,6 +102,9 @@ class WarningAuditTest {
         )
         is PlaybackWarning.TrackUnavailable -> listOf(
             "HlsLedger in :kiteplayer-ffmpeg, when the playlist of a sound or subtitle track did not load",
+        )
+        is PlaybackWarning.LiveStreamRestarted -> listOf(
+            "HlsContinuity in :kiteplayer-ffmpeg, when a live playlist starts again from a lower number",
         )
         is PlaybackWarning.PlaylistMissing -> listOf(
             "HlsLedger in :kiteplayer-ffmpeg, when the server no longer has a live playlist that it had before",

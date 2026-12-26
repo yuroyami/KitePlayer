@@ -83,6 +83,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.GaplessFallback
 io.github.yuroyami.kiteplayer.PlaybackWarning.GrowthUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.HardwareDecodeUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.HdrToneMapped
+io.github.yuroyami.kiteplayer.PlaybackWarning.LiveStreamRestarted
 io.github.yuroyami.kiteplayer.PlaybackWarning.NoRenderSurface
 io.github.yuroyami.kiteplayer.PlaybackWarning.OptionsUnused
 io.github.yuroyami.kiteplayer.PlaybackWarning.PathologicalInterleaving

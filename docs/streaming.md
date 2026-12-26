@@ -81,6 +81,9 @@ as [Interstitials](interstitials.md) describes (#1010).
   `PlaybackWarning.TrackUnavailable` says which one and why. The film plays on.
 - A live playlist that the server had and then answers with 404 or 410 is asked for again, until
   `BufferPolicy.stallTimeout` is nearly over. `PlaybackWarning.PlaylistMissing` says so.
+- A live playlist that starts again from a lower number, as after a restart of its encoder, plays on from
+  three segments before its new end, and `PlaybackWarning.LiveStreamRestarted` says so. A low-latency
+  playlist does not do this yet.
 - The player skips a segment that it cannot read, and `PlaybackWarning.SegmentSkipped` says so. A segment
   that is empty, that is a web page such as a login page, or that holds no media counts as one too.
   When the last segments of a stream fail, the stream ends with `PlaybackError.SourceUnavailable`, after

@@ -811,6 +811,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   not load says `SourceUnavailable`, and no longer "internal error" (#1829).
 - A live HLS stream goes on when its playlist answers 404 for a while, as when an encoder starts again. It
   ended at once. `PlaybackWarning.PlaylistMissing` says that the player asks again (#1892).
+- A live HLS stream goes on when its encoder starts again and numbers its segments from the beginning. It
+  stood still until the new numbers passed the old ones, for hours or for ever.
+  `PlaybackWarning.LiveStreamRestarted` says when it happens. Low-latency playlists are not covered (#1890).
 - `Thumbnails.at` gives the cover of a song for each position, and reads a raw H.264 or HEVC file up to the
   position. Both failed (#1898).
 - A reader that fails while an MP4 file opens gives `SourceUnavailable` with its own exception. The

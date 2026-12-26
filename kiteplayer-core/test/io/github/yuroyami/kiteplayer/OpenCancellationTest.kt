@@ -146,6 +146,46 @@ class OpenCancellationTest {
         assertEquals(0, harness.ledger.liveCount)
     }
 
+    /** A cloud provider that hangs blocks inside the factory, before there is any reader. */
+    @Test
+    fun aFactoryThatNeverAnswersFailsTheOpen() = runTest(timeout = 20.seconds) {
+        val harness = CoreHarness(this, config = PlayerConfig(buffer = BufferPolicy(stallTimeout = 5.seconds)))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val made = DeafMediaIo()
+        harness.attachRenderer()
+        val startedAt = testScheduler.currentTime
+        val failure = assertFailsWith<PlaybackException> {
+            withTimeout(1.minutes) {
+                harness.core.open(
+                    MediaItem("content://hung", io = { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { gate.await() }; made }),
+                )
+            }
+        }
+        assertIs<PlaybackError.SourceStalled>(failure.error)
+        assertTrue(testScheduler.currentTime - startedAt in 5_000..7_200, "after ${testScheduler.currentTime - startedAt} ms")
+        harness.core.open(MediaItem("scripted://next"))
+        assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+        gate.complete(Unit)
+        harness.run(100.milliseconds)
+        assertTrue(made.closed, "the reader that came late was not closed")
+        harness.close()
+    }
+
+    @Test
+    fun aCloseSaysThatThePreloadedItemStillBlocks() = runTest(timeout = 20.seconds) {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 3_000_000, hasVideo = false))
+        val reader = DeafMediaIo()
+        harness.core.openQueue(listOf(MediaItem("scripted://first"), MediaItem("scripted://second", io = { reader })), 0)
+        harness.backend.readsDuringOpen = 1
+        harness.core.play()
+        harness.run(2.seconds)
+        val closing = runCatching { harness.close() }.exceptionOrNull()
+        assertIs<PlaybackError.RuntimeCompromised>(assertIs<PlaybackException>(closing).error)
+        reader.answer.complete(Unit)
+        testScheduler.advanceTimeBy(1_000)
+        assertTrue(reader.closed)
+    }
+
     @Test
     fun aStopAndACloseAnswerWhileAReaderIgnoresItsCancellation() = runTest(timeout = 20.seconds) {
         val harness = CoreHarness(this)

@@ -208,6 +208,10 @@ internal class MediaScript(
     val seekable: Boolean = true,
     /** The part of a live stream that can be sought into, for a source that is not [seekable] (#677). */
     val liveWindow: LiveWindow? = null,
+    /** What the stream gathers after it ran dry (#1891). */
+    val liveReserve: Duration? = null,
+    /** How long each read waits, in milliseconds, asked before it. */
+    val readDelayAt: (() -> Long)? = null,
     /** Extra container tags, for the suites that read them. Merged over the harness's own three. */
     val containerTags: Map<String, String> = emptyMap(),
     /**
@@ -1463,6 +1467,7 @@ internal class ScriptedSource(
 
     override val liveWindow: LiveWindow? get() = script.liveWindow
     override val liveHoldBack: Duration? get() = script.liveHoldBack
+    override val liveReserve: Duration? get() = script.liveReserve
 
     override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = script.streamRuns?.invoke()
     override val realTime: Boolean = script.live
@@ -1711,6 +1716,7 @@ internal class ScriptedSource(
         if (faults.failRead(reads)) throw faults.readFailure ?: IllegalStateException("the scripted source failed on read $reads")
         val readDelayUs = selectedVariant?.let { script.readDelayUsByVariant[it] } ?: script.readDelayUs
         if (readDelayUs > 0) delay(readDelayUs / 1_000)
+        script.readDelayAt?.let { delay(it()) }
         if (reads <= script.slowStartReads && script.slowStartReadUs > 0) delay(script.slowStartReadUs / 1_000)
 
         val otherAngle = script.otherAngleIndex?.takeIf { it in selected && script.videoIndex !in selected }

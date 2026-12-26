@@ -24,7 +24,7 @@ FFmpeg's interrupt belongs to the source that an open returns. While the open ru
 does not exist, so there is nothing to call. Two changes solve this for every open that reads
 through a reader.
 
-1. The engine runs the backend open as a job on the demux lane. The actor keeps reading its
+1. The engine runs the reader factory and the backend open as jobs on a lane of their own. The actor keeps reading its
    mailbox while it waits. A stop or a close cancels the job. A cancelled `open()` call does the
    same, because cancelling that call queues a stop.
 2. The blocking bridge is the handle. It exists before FFmpeg's open does. Every read and every seek
@@ -37,9 +37,9 @@ through a reader.
    flag. KiteFFmpeg reads that flag before each call into the bridge, never while the bridge waits,
    so the flag alone cannot end a read that waits inside a reader.
 
-After it cancels an open, the engine waits for the open to end. It does not leave the open behind:
-the demux lane and the reader belong to the open until it returns, and a close under a read is the
-hazard in the last section. The open that a stop preempted answers its caller with the same
+After it cancels an open, the engine waits up to two seconds for the open to end. The lane and the
+reader belong to the open until it returns, and a close under a read is the hazard in the last section.
+An open that has not returned by then is left behind, and what it made is closed once it does. The open that a stop preempted answers its caller with the same
 `IllegalStateException` that a preempted open gives today.
 
 What this promises, and what it does not:
@@ -68,8 +68,9 @@ What this promises, and what it does not:
 The engine owns the stall timeout, not the reader. Only the engine sees every source: FFmpeg's own
 protocols, a reader, and a test's scripted source. And only the engine can end a session.
 
-- The count runs while a source call waits: a packet read on the demux lane, a backend open that
-  reads through a reader, or a read of an external subtitle file.
+- The count runs while a source call waits: a packet read on the demux lane, the item's `io` factory
+  or a configured `ioResolver`, a backend open that reads through a reader, or a read of an external
+  subtitle file.
 - Progress starts the count again. Progress is a packet from the source, or bytes from the reader.
   So a slow source that still delivers is never a stall.
 - At the limit, the engine interrupts the source, ends the session and fails with

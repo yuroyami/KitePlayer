@@ -219,4 +219,35 @@ class LiveDelayTest {
 
         const val SLACK_US = 750_000L
     }
+
+    /** A stream far behind its edge has its media on the server, so it waits for no reserve (#1891). */
+    @Test
+    fun aStreamFarFromItsEdgePlaysOnWithoutAReserve() = runTest(timeout = 50.seconds) {
+        val waits = listOf(590.seconds, 30.seconds).map { edge ->
+            var harness: CoreHarness? = null
+            val from = testScheduler.currentTime
+            val script = MediaScript(
+                durationUs = 600_000_000, hasVideo = false, seekable = false,
+                liveWindow = LiveWindow(0.seconds, edge), liveReserve = 12.seconds,
+                // The link brings twice what is played, and nothing at all for a while.
+                readDelayAt = { (testScheduler.currentTime - from).let { if (it in 20_000..47_999) 48_000 - it else 10 } },
+            )
+            harness = CoreHarness(this, script = script)
+            harness.core.open(MediaItem("scripted://live"))
+            harness.core.play()
+            var waited = 0
+            var seen = false
+            repeat(3_500) {
+                harness.run(20.milliseconds)
+                val status = harness.core.snapshots.value.status
+                if (testScheduler.currentTime - from > 48_000 && status == PlaybackStatus.Buffering) waited += 20
+                if (status == PlaybackStatus.Buffering) seen = true
+            }
+            assertTrue(seen, "the stream never ran dry, so this proves nothing")
+            harness.close()
+            waited
+        }
+        assertTrue(waits[0] < 2_000, "far from the edge it waited ${waits[0]} ms more")
+        assertTrue(waits[1] > 4_000, "at the edge it waited ${waits[1]} ms")
+    }
 }

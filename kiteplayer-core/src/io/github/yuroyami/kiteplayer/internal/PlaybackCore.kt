@@ -6557,12 +6557,26 @@ internal class PlaybackCore(
      * ends its resolve.
      *
      * @throws OpenPreempted when a stop or a close cancelled the resolve.
+     * @throws PlaybackException with [PlaybackError.SourceStalled] when the application's factory or
+     *   resolver gave no answer for the stall timeout.
      */
-    private suspend fun resolveReader(item: MediaItem, preemptible: Boolean): MediaIo? = openAside(
-        what = "the reader of the media",
-        giveUp = { if (preemptible && preempted()) OpenPreempted() else null },
-        discard = { made -> val _ = made?.let { runCatching { it.close() } } },
-    ) { resolveMediaIo(item, config.network, openContext(item)) }
+    private suspend fun resolveReader(item: MediaItem, preemptible: Boolean): MediaIo? {
+        val began = clock.nanos()
+        // The application's own code can wait for ever. The player's network reader has limits of its own.
+        val limit = if (item.io != null || config.network.ioResolver != null) config.buffer.stallTimeout else Duration.INFINITE
+        return openAside(
+            what = "the reader of the media",
+            giveUp = {
+                val waited = (clock.nanos() - began).nanoseconds
+                when {
+                    preemptible && preempted() -> OpenPreempted()
+                    waited >= limit -> PlaybackException(PlaybackError.SourceStalled(item.uri, waited))
+                    else -> null
+                }
+            },
+            discard = { made -> val _ = made?.let { runCatching { it.close() } } },
+        ) { resolveMediaIo(item, config.network, openContext(item)) }
+    }
 
     /** The jobs of opens that [openAside] left behind. The actor adds to it. */
     private val opensLeftBehind = mutableListOf<Job>()
@@ -10473,6 +10487,9 @@ internal class PlaybackCore(
     private fun wantLiveReserve(session: OpenSession) {
         val window = liveWindowOf(session.source) ?: return
         val asked = askSource { session.source.liveReserve }?.inWholeMicroseconds?.takeIf { it > 0 } ?: return
+        // Far behind the edge the server has the media already, and a reserve would only wait for the link.
+        // Segments that are missing count as media here, so the distance has to be well above it.
+        if ((window.edge.inWholeMicroseconds - currentPosition().micros) >= asked * 2) return
         val now = clock.nanos()
         val again = liveDryAtNanos != NO_POSITION && (now - liveDryAtNanos).nanoseconds < LIVE_DRY_MEMORY
         liveDryStops = if (again) minOf(liveDryStops + 1, LIVE_RESERVE_STEPS) else 0
@@ -10486,7 +10503,10 @@ internal class PlaybackCore(
     private fun liveReserveReady(session: OpenSession): Boolean {
         val wanted = liveReserveUs ?: return true
         // Segments are seldom exactly as long as they say.
-        val ready = session.selectedQueues().all { it.isReady(wanted / 10 * 9, Int.MAX_VALUE) } || workers.overBudget(session)
+        val ready = session.selectedQueues().all { queue ->
+            // Packets that state no length can only be counted.
+            queue.isReady(wanted / 10 * 9, if (queue.bufferedUs > 0) Int.MAX_VALUE else readyPackets(session))
+        } || workers.overBudget(session)
         if (ready) liveReserveUs = null
         return ready
     }
@@ -17402,7 +17422,7 @@ internal class PlaybackCore(
         if (opensLeftBehind.any { !it.isCompleted }) teardownWedged.value = true
         // A zero budget is used by tests to force the compromised-runtime result. It must not prevent
         // teardown from starting: a missed deadline changes the report, never resource ownership.
-        val outcome = when {
+        val released = when {
             // First, and before the "nothing to release" case: a zero budget is the test override
             // that forces the compromised report deterministically, and it must do that whether or
             // not a session was open.
@@ -17420,6 +17440,9 @@ internal class PlaybackCore(
             else -> awaitRelease(release)
         }
         settleOutstandingForClose()
+        // A cancelled preload whose reader blocks its thread was left behind only while the release waited.
+        if (opensLeftBehind.any { !it.isCompleted }) teardownWedged.value = true
+        val outcome = if (released == ReleaseOutcome.Released && teardownWedged.value) ReleaseOutcome.Overran else released
         // Nothing presents any more, so the last picture leaves the screen, as after a stop: a view
         // that stays on the page showed it like a video that froze (#1500). A renderer that throws
         // here has no player left to be reported to.

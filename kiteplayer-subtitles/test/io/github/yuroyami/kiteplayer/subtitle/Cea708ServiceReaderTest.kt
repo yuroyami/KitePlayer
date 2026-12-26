@@ -156,7 +156,7 @@ class Cea708ServiceReaderTest {
     fun theTransparentPenStylesDrawAnEdgeAndNoBox() {
         val style = Cea708ServiceReader().read(define(0, windowStyle = 2, penStyle = 6) + text("EDGE"), 0).single().spans.single().style
         assertEquals(0, style.backgroundColor)
-        assertEquals(2f, style.outlineWidthPx)
+        assertEquals(CueStyle().outlineWidthPx, style.outlineWidthPx)
         assertEquals(0xFF000000.toInt(), style.outlineColor)
     }
 

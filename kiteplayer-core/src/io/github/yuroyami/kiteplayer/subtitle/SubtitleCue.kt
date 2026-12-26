@@ -190,7 +190,7 @@ public class CueStyle(
      * Taken from the cue's FIRST span and applied to all of them.
      */
     public val shadowColor: Int = 0x80000000.toInt(),
-    public val outlineWidthPx: Float = 2f,
+    public val outlineWidthPx: Float = 5f,
     /**
      * How far down and right the shadow falls. Negative reaches up and left; zero turns it off.
      *

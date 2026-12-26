@@ -996,6 +996,48 @@ class DesktopAudioSinkTest {
         s.close()
     }
 
+    /** The last short block comes some milliseconds before the drain, and it is no dropout (#1864). */
+    @Test
+    fun aShortBlockJustBeforeTheDrainIsNoUnderrun() = runBlocking {
+        val s = sink()
+        val served = AtomicInteger()
+        s.open(stereo48k) { destination, frames, _ ->
+            destination.writeSilence(0, frames)
+            // The fake line takes a block at once, and a real one takes it in its own time.
+            Thread.sleep(frames * 1_000L / 48_000)
+            if (served.incrementAndGet() <= 3) frames else 0
+        }
+        val underruns = AtomicInteger()
+        val collector = launch(Dispatchers.Default) {
+            s.events.collect { if (it is AudioSinkEvent.Underrun) underruns.incrementAndGet() }
+        }
+        Thread.sleep(50)
+        s.start()
+        awaitUntil("a short block before the drain") { served.get() >= 4 }
+        s.drain()
+        Thread.sleep(500)
+        assertEquals(0, underruns.get())
+        collector.cancel()
+        s.close()
+    }
+
+    /** One dry block in the middle of a film is a dropout, told once the sound is back. */
+    @Test
+    fun aShortBlockThatSoundFollowsIsAnUnderrun() = runBlocking {
+        val s = sink()
+        val served = AtomicInteger()
+        s.open(stereo48k) { destination, frames, _ ->
+            destination.writeSilence(0, frames)
+            if (served.incrementAndGet() == 3) 0 else frames
+        }
+        val under = async { s.events.first { it is AudioSinkEvent.Underrun } }
+        yield()
+        s.start()
+        withTimeout(5_000) { under.await() }
+        s.stop()
+        s.close()
+    }
+
     // ── negative control ────────────────────────────────────────────────────────────────────
 
     @Test

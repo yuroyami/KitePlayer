@@ -485,7 +485,7 @@ internal class Cea708ServiceReader(
                     else -> 1f
                 },
                 outlineColor = pen.edgeColor,
-                outlineWidthPx = if (pen.edge == EDGE_UNIFORM) 2f else 0f,
+                outlineWidthPx = if (pen.edge == EDGE_UNIFORM) CueStyle().outlineWidthPx else 0f,
                 shadowColor = if (pen.edge in SHADOW_EDGES) pen.edgeColor else TRANSPARENT,
                 shadowOffsetPx = when (pen.edge) {
                     EDGE_RAISED -> 1f

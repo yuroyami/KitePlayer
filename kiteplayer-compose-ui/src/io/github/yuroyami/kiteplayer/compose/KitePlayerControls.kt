@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -65,6 +66,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -427,6 +429,16 @@ internal fun Controls(
                 Modifier
                     .matchParentSize()
                     .background(style.scrimColor)
+                    .drawBehind {
+                        if (style.scrimColor != DefaultScrim) return@drawBehind
+                        val fade = BottomScrimFade.toPx()
+                        val top = barTop - fade
+                        drawRect(
+                            Brush.verticalGradient(listOf(Color.Transparent, BottomScrim), startY = top, endY = barTop.toFloat()),
+                            topLeft = Offset(0f, maxOf(0f, top)),
+                            size = Size(size.width, size.height - maxOf(0f, top)),
+                        )
+                    }
                     // The scrim covers everything; the controls keep clear of the system bars,
                     // cutouts and the home indicator of an edge-to-edge screen (#935), as far as the
                     // player reaches into them (#1495).
@@ -565,6 +577,9 @@ internal fun Controls(
         }
     }
 }
+
+/** How far above the bar the darker bottom of the default veil begins. */
+private val BottomScrimFade: Dp = 56.dp
 
 /** The least height a menu above the bar is worth having. */
 private val MenuRoom: Dp = 144.dp

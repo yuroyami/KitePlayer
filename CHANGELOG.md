@@ -798,6 +798,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The desktop reports no underrun at the end of each film. The last short block counted as one (#1864).
+- The player controls can be read over a white picture: a shade lies behind the bottom row, and the
+  track of the seek bar is stronger (#1865).
+- Subtitles in the default style can be read over a white picture. `CueStyle.outlineWidthPx` is 5 by
+  default, and it was 2 (#1866).
+- A joined emoji in a subtitle, such as a family, is one sign on the desktop, and a red heart is red. Each
+  part was drawn alone in the font of the text (#1867).
 - A playlist or manifest that names one or two segments more than the server has plays to its end. It
   ended with an error, and a short one did not open (#1827).
 - What was read before a failure plays first when the failure comes while the item opens (#1827).

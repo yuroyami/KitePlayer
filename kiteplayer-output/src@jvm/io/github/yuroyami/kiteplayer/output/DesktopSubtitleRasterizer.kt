@@ -12,6 +12,7 @@ import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
+import java.awt.GraphicsEnvironment
 import java.awt.RenderingHints
 import java.awt.font.FontRenderContext
 import java.awt.font.LineBreakMeasurer
@@ -45,6 +46,12 @@ import kotlin.math.ceil
  * alpha they would premultiply a second time.
  */
 internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
+
+    /** The emoji font of this system, or null for none. Looked for at the first emoji, because the list takes a while. */
+    private val emojiFamily: String? by lazy {
+        val here = GraphicsEnvironment.getLocalGraphicsEnvironment().availableFontFamilyNames.toSet()
+        EMOJI_FAMILIES.firstOrNull { it in here }
+    }
 
     @Volatile
     private var faces = SubtitleFaces<Font>(emptyList()) { _, _ -> null }
@@ -138,6 +145,10 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
             if (style.italic) styled.addAttribute(TextAttribute.POSTURE, TextAttribute.POSTURE_OBLIQUE, start, cursor)
             if (style.underline) styled.addAttribute(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON, start, cursor)
             if (style.strikeThrough) styled.addAttribute(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON, start, cursor)
+            for (run in emojiRuns(span.text)) {
+                val family = emojiFamily ?: break
+                styled.addAttribute(TextAttribute.FAMILY, family, start + run.first, start + run.last + 1)
+            }
             useAppFont(styled, span.text, start, style, metrics.fontSize(style))
         }
 
@@ -402,3 +413,58 @@ internal class DesktopSubtitleRasterizer : SubtitleRasterizer {
         private val RENDER_CONTEXT = FontRenderContext(null, true, true)
     }
 }
+
+private val EMOJI_FAMILIES = listOf("Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji")
+
+/**
+ * Where the emoji of [text] stand, joined ones as one run. Java looks for a font one character at a time,
+ * so a family came out as three faces and a red heart as the white one of a text font (#1867).
+ */
+internal fun emojiRuns(text: String): List<IntRange> {
+    val runs = ArrayList<IntRange>()
+    var at = 0
+    while (at < text.length) {
+        val end = emojiEnd(text, at)
+        if (end == at) {
+            at += Character.charCount(text.codePointAt(at))
+            continue
+        }
+        val last = runs.lastOrNull()
+        if (last != null && last.last + 1 == at) runs[runs.lastIndex] = last.first until end else runs += at until end
+        at = end
+    }
+    return runs
+}
+
+/** The end of the one emoji at [start], or [start] when none is there. */
+private fun emojiEnd(text: String, start: Int): Int {
+    fun codeAt(index: Int): Int = if (index < text.length) text.codePointAt(index) else -1
+    var at = start
+    while (true) {
+        val base = codeAt(at)
+        if (base < 0) return at
+        val after = at + Character.charCount(base)
+        val next = codeAt(after)
+        // A character that is text by itself is an emoji with the colour mark, and no emoji with the text mark.
+        if (next == TEXT_MARK || base !in PICTOGRAPHS && next != COLOUR_MARK) return at
+        at = after
+        while (codeAt(at).let { it == COLOUR_MARK || it == KEYCAP || it in SKIN_TONES || it in TAGS }) at += Character.charCount(codeAt(at))
+        if (codeAt(at) in FLAG_LETTERS && base in FLAG_LETTERS) at += Character.charCount(codeAt(at))
+        // A joiner makes one sign with the emoji after it, which can lack the colour mark.
+        if (codeAt(at) != JOINER) return at
+        val joined = codeAt(at + 1)
+        if (joined < 0 || joined !in PICTOGRAPHS && joined !in SYMBOLS) return at
+        if (joined in SYMBOLS && codeAt(at + 2) != COLOUR_MARK) return at + 2
+        at++
+    }
+}
+
+private const val COLOUR_MARK = 0xFE0F
+private const val TEXT_MARK = 0xFE0E
+private const val JOINER = 0x200D
+private const val KEYCAP = 0x20E3
+private val PICTOGRAPHS = 0x1F000..0x1FAFF
+private val SYMBOLS = 0x2190..0x2BFF
+private val SKIN_TONES = 0x1F3FB..0x1F3FF
+private val FLAG_LETTERS = 0x1F1E6..0x1F1FF
+private val TAGS = 0xE0020..0xE007F

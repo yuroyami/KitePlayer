@@ -258,6 +258,21 @@ class DesktopSubtitleRasterizerTest {
         assertTrue(greenish > 5, "no green outline pixels found ($greenish)")
     }
 
+    /** The default outline was a fine wire that nobody could read over snow (#1866). */
+    @Test
+    fun theDefaultStyleCanBeReadOverWhite() {
+        val image = rasterize(cue("The snow is white"), width = 1920, height = 1080).single().bitmap
+        var dark = 0
+        var light = 0
+        for (at in 0 until image.width * image.height) {
+            val alpha = image.pixels[at * 4 + 3].toInt() and 0xFF
+            // Premultiplied over plain white.
+            val shown = (image.pixels[at * 4].toInt() and 0xFF) + 255 - alpha
+            if (shown < 64) dark++ else if (alpha > 200 && shown > 200) light++
+        }
+        assertTrue(dark > light * 2 / 5, "$dark dark pixels around $light light ones")
+    }
+
     @Test
     fun `font scale grows the glyphs`() {
         val small = rasterize(cue("scale")).single()

@@ -14,7 +14,7 @@ import kotlin.time.Duration
 
 /**
  * How [KitePlayerControls] look: the colours and the sizes, in place of a theme. The defaults are
- * white controls over a dark veil, which read over any picture.
+ * white controls over a dark veil, which read over any picture, plain white included.
  */
 @Immutable
 public class KitePlayerControlsStyle(
@@ -25,11 +25,14 @@ public class KitePlayerControlsStyle(
     /** The played part of the seek bar, its thumb, the volume and the mark of a chosen option. */
     public val accentColor: Color = Color.White,
     /** The buffered part of the seek bar. */
-    public val bufferedColor: Color = Color.White.copy(alpha = 0.5f),
+    public val bufferedColor: Color = Color.White.copy(alpha = 0.7f),
     /** The rest of the seek bar and of the volume. */
-    public val trackColor: Color = Color.White.copy(alpha = 0.24f),
-    /** The veil over the picture while the controls show. */
-    public val scrimColor: Color = Color.Black.copy(alpha = 0.4f),
+    public val trackColor: Color = Color.White.copy(alpha = 0.42f),
+    /**
+     * The veil over the picture while the controls show. The default is darker under the bar and the
+     * buttons at the bottom. A colour of the application's own is one even veil.
+     */
+    public val scrimColor: Color = DefaultScrim,
     /** The background of a menu and of the scrub preview. */
     public val menuColor: Color = Color(0xF0202124),
     /** The ring round the control that has the keyboard or D-pad focus. */
@@ -45,6 +48,12 @@ public class KitePlayerControlsStyle(
     /** The times, the menus and the scrub target. */
     public val textSize: TextUnit = 14.sp,
 )
+
+/** Signs reach a contrast of 3 to 1 over plain white with it. */
+internal val DefaultScrim: Color = Color.Black.copy(alpha = 0.45f)
+
+/** What comes on top of [DefaultScrim] under the bar, for 4.5 to 1 in the times and 3 to 1 in the seek bar (#1865). */
+internal val BottomScrim: Color = Color.Black.copy(alpha = 0.55f)
 
 /**
  * Every word of [KitePlayerControls], in English by default. A screen reader reads the same

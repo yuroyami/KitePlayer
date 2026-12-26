@@ -433,7 +433,8 @@ public class DesktopAudioSink internal constructor(
         val callback = render ?: return
         val adapter = blockAdapter ?: return
         val channels = format.channels
-        var wasDry = false
+        var dryFrames = 0
+        var reported = false
         while (writerRun) {
             /* An interrupted block's unwritten tail was already pulled from the
              * ring, so a resumed writer submits the REMAINDER first instead of dropping up to a
@@ -503,17 +504,23 @@ public class DesktopAudioSink internal constructor(
             /* The honest underrun: the engine had no samples and we fed the line silence. The
              * line's own emptiness is NOT the signal, because a blocking writer keeps the line
              * full by construction; `available()` only reports how close the line came, which is
-             * what an application reading this event wants to know. Edge triggered, so one dry
-             * spell is one event instead of ninety a second. */
-            val dry = short && !draining
-            if (dry && !wasDry) {
+             * what an application reading this event wants to know. One dry spell is one event
+             * instead of ninety a second. The last block of a film is short too, and drain() comes only a
+             * little later, so a short block counts once sound follows it or none came for a while (#1864). */
+            if (short && !draining) dryFrames += blockFrames
+            val dropped = dryFrames > 0 && (!short || dryFrames >= format.sampleRate / DRY_PART_OF_SECOND)
+            if (dropped && !reported && !draining) {
+                reported = true
                 eventFlow.tryEmit(
                     AudioSinkEvent.Underrun(
                         "render ran dry; ${d.available()} of ${d.bufferSizeBytes} bytes free in the line",
                     ),
                 )
             }
-            wasDry = dry
+            if (!short) {
+                dryFrames = 0
+                reported = false
+            }
             if (draining && short) {
                 /* The drain contract: keep pulling until the callback's first short return,
                  * silence and submit that final tail, then exit. */
@@ -640,6 +647,9 @@ public class DesktopAudioSink internal constructor(
     internal companion object {
         internal fun framesToNanos(frames: Long, sampleRate: Int): Long =
             if (sampleRate <= 0) 0 else frames * 1_000_000_000L / sampleRate
+
+        /** How long a line runs dry before that is an underrun with no sound after it, as a part of a second. */
+        private const val DRY_PART_OF_SECOND = 4
 
         /** How often a drain checks that the writer ended. */
         private const val WRITER_EXIT_POLL_MILLIS = 5L

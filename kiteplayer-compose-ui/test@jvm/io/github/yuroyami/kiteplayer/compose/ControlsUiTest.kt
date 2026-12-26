@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.compose
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,6 +12,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -24,6 +28,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -384,6 +389,36 @@ class ControlsUiTest {
     ) = setContent {
         val source = remember { target.source() }
         Controls(source, modifier.size(size), visibility, DefaultControlsStyle, DefaultControlsLabels, {}, {}, insets, fullScreen)
+    }
+
+    /** Over a white picture the times had 3 to 1, and the end of the seek bar could not be seen (#1865). */
+    @Test
+    fun theControlsCanBeReadOverAWhitePicture() = runComposeUiTest {
+        val target = ScriptedTarget(everything)
+        setContent {
+            Box(Modifier.size(640.dp, 360.dp).background(Color.White)) {
+                val source = remember { target.source() }
+                Controls(source, Modifier.fillMaxSize(), remember { ControlsVisibility() }, DefaultControlsStyle, DefaultControlsLabels, {}, {})
+            }
+        }
+        val pixels = onRoot().captureToImage().toPixelMap()
+        fun contrast(a: Color, b: Color): Float {
+            val (dark, light) = listOf(a.luminance(), b.luminance()).sorted()
+            return (light + 0.05f) / (dark + 0.05f)
+        }
+        val bar = onNodeWithContentDescription(DefaultControlsLabels.seekBar).fetchSemanticsNode().boundsInRoot
+        val middle = bar.center.y.toInt()
+        val end = (bar.right - 20).toInt()
+        val track = contrast(pixels[end, middle], pixels[end, bar.top.toInt() + 2])
+        assertTrue(track >= 3f, "the rest of the seek bar has a contrast of $track")
+        // The times stand just under the bar, and their brightest pixel is the letter itself.
+        val times = List(200) { x -> List(24) { y -> pixels[8 + x, bar.bottom.toInt() + y] } }.flatten()
+        val letters = contrast(times.maxBy { it.luminance() }, times.minBy { it.luminance() }).coerceAtMost(contrast(Color.White, pixels[4, bar.bottom.toInt()]))
+        assertTrue(letters >= 4.5f, "the times have a contrast of $letters")
+        val play = onNodeWithContentDescription("Play").fetchSemanticsNode().boundsInRoot
+        val sign = contrast(Color.White, pixels[play.left.toInt() + 1, play.top.toInt() + 1])
+        assertTrue(sign >= 3f, "the play sign has a contrast of $sign")
+        assertTrue(pixels[320, 20].luminance() > 0.2f, "the picture stays visible above the bar")
     }
 
     /** The play button and the seek bar never meet, at the sizes of an inline player on a phone (#1493). */

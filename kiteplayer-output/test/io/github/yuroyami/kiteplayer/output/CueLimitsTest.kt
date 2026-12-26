@@ -134,7 +134,7 @@ class CueLimitsTest {
         }
         // At 1080 lines the default look is what its numbers say.
         val hd = CueMetrics(CueLayout(), 1920, 1080, fontScale = 1f)
-        assertEquals(2f, hd.outline(CueStyle()), 0.01f)
+        assertEquals(5f, hd.outline(CueStyle()), 0.01f)
         assertEquals(1f, hd.shadow(CueStyle()).offset, 0.01f)
     }
 

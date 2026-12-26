@@ -286,6 +286,8 @@ class WorkerProtocolTest {
         PlaybackWarning.SourceDamaged(41.seconds),
         PlaybackWarning.GaplessFallback(3, "different rate"),
         PlaybackWarning.SegmentSkipped("https://example.com/seg1.ts", "HTTP 500"),
+        PlaybackWarning.TrackUnavailable(TrackKind.Subtitle, "de", "https://example.com/de.m3u8", "HTTP 404"),
+        PlaybackWarning.PlaylistMissing("https://example.com/live.m3u8", "HTTP 404"),
         PlaybackWarning.ExternalClockSilent("none set"),
         PlaybackWarning.VariantLowered(2, 1, "waited 3s"),
         PlaybackWarning.VariantUnavailable(0, PlaybackError.SourceUnavailable("https://example.com/4k.m3u8", null, "HTTP 403")),

@@ -806,6 +806,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   now and then (#1851).
 - `position()` never steps back by some milliseconds while a film plays, and a subtitle line that just
   started no longer blinks (#1856).
+- A sound or subtitle track whose playlist does not load no longer disappears without a word: the new
+  `PlaybackWarning.TrackUnavailable` names its kind, language, address and the reason. A quality that does
+  not load says `SourceUnavailable`, and no longer "internal error" (#1829).
+- A live HLS stream goes on when its playlist answers 404 for a while, as when an encoder starts again. It
+  ended at once. `PlaybackWarning.PlaylistMissing` says that the player asks again (#1892).
 - `Thumbnails.at` gives the cover of a song for each position, and reads a raw H.264 or HEVC file up to the
   position. Both failed (#1898).
 - A reader that fails while an MP4 file opens gives `SourceUnavailable` with its own exception. The

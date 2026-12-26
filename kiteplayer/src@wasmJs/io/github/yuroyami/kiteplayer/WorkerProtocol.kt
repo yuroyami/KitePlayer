@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 23
+internal const val WORKER_PROTOCOL: Int = 24
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1688,6 +1688,18 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             put("uri", warning.uri)
             put("detail", warning.detail)
         }
+        is PlaybackWarning.TrackUnavailable -> {
+            kind("TrackUnavailable")
+            put("trackKind", warning.kind.name)
+            put("language", warning.language)
+            put("uri", warning.uri)
+            put("detail", warning.detail)
+        }
+        is PlaybackWarning.PlaylistMissing -> {
+            kind("PlaylistMissing")
+            put("uri", warning.uri)
+            put("detail", warning.detail)
+        }
         is PlaybackWarning.ExternalClockSilent -> {
             kind("ExternalClockSilent")
             put("detail", warning.detail)
@@ -2724,6 +2736,9 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         "RecordingStopped" -> PlaybackWarning.RecordingStopped(o.str("path").orEmpty(), o.str("reason").orEmpty())
         "GaplessFallback" -> PlaybackWarning.GaplessFallback(o.int("index") ?: missing("index"), o.str("reason").orEmpty())
         "SegmentSkipped" -> PlaybackWarning.SegmentSkipped(o.str("uri").orEmpty(), detail)
+        "TrackUnavailable" ->
+            PlaybackWarning.TrackUnavailable(o.enum<TrackKind>("trackKind") ?: missing("trackKind"), o.str("language"), o.str("uri").orEmpty(), detail)
+        "PlaylistMissing" -> PlaybackWarning.PlaylistMissing(o.str("uri").orEmpty(), detail)
         "ExternalClockSilent" -> PlaybackWarning.ExternalClockSilent(detail)
         "VariantLowered" -> PlaybackWarning.VariantLowered(o.int("from") ?: missing("from"), o.int("to") ?: missing("to"), detail)
         "VariantUnavailable" -> PlaybackWarning.VariantUnavailable(o.int("index"), o.child("error")?.let(::decodeError) ?: missing("error"))

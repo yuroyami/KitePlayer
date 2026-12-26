@@ -3,6 +3,7 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
 import io.github.yuroyami.kiteplayer.internal.isWebPage
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
@@ -16,6 +17,8 @@ import io.github.yuroyami.kiteplayer.network.dash.readId3Boxes
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.StreamVariant
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import io.github.yuroyami.kiteplayer.network.hlsSteering
 import io.github.yuroyami.kiteplayer.network.refusesProtection
@@ -34,6 +37,7 @@ import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlinx.atomicfu.update
 import kotlinx.coroutines.CancellationException
 import io.github.yuroyami.kiteplayer.network.HlsMaster
 import kotlinx.coroutines.Job
@@ -135,7 +139,7 @@ internal const val MAX_PLAYLIST_BYTES: Int = 16 * 1024 * 1024
 
 /**
  * Reads [io]'s playlist and prepares the open. [lifetime] is the lifetime of every bridge of the
- * source. The caller closes [io] when this throws.
+ * source. A live playlist that goes missing is asked for again for nearly [patience] (#1892). The caller closes [io] when this throws.
  */
 internal suspend fun openHls(
     item: MediaItem,
@@ -144,6 +148,7 @@ internal suspend fun openHls(
     read: String? = null,
     readerCuts: Boolean = false,
     itemKeys: ItemKeys? = itemKeysOf(item.drm),
+    patience: Duration = URL_FALLBACK_READ_TIMEOUT,
 ): HlsOpen {
     // Every address of the stream opens through it, which takes the protection the keys open off its playlists.
     // What is asked for ahead goes through it too, so nothing behind a protected part is asked for.
@@ -152,7 +157,7 @@ internal suspend fun openHls(
         if (offset == 0L && length == null) io.openRelated(address) else io.openRelated(address, offset, length)
     }
     return try {
-        openHls(item, io, lifetime, ahead, read, readerCuts, downloaded = (reader as? DownloadedMedia)?.isDownloaded == true)
+        openHls(item, io, lifetime, ahead, read, readerCuts, downloaded = (reader as? DownloadedMedia)?.isDownloaded == true, patience)
     } catch (failure: Throwable) {
         ahead.close()
         throw failure
@@ -168,6 +173,7 @@ private suspend fun openHls(
     read: String?,
     readerCuts: Boolean,
     downloaded: Boolean,
+    patience: Duration,
 ): HlsOpen {
     val base = io.location ?: item.uri
     val whole = read ?: readPlaylist(io, item.uri).decodeToString()
@@ -182,7 +188,8 @@ private suspend fun openHls(
     }
     val master = offer.master
     val text = if (master == null) io.accept(offer.text, base) else offer.text
-    val ledger = HlsLedger(item.uri)
+    // The player gives up on a read that brings nothing for all of it, and the answer of the server says more.
+    val ledger = HlsLedger(item.uri, renditionsOf(text, base), patience = patience * 0.9)
     // The kept variant's backups stand in for it when an address fails (#440).
     var steering: ContentSteering? = null
     val failover = HlsFailover(steered?.backups ?: master?.backups.orEmpty(), base) { steering?.touch() }
@@ -366,6 +373,24 @@ private suspend fun openHls(
     )
 }
 
+/** The tracks of the master [text] that have a playlist of their own, by the address of it (#1829). */
+private fun renditionsOf(text: String, base: String): Map<String, HlsRendition> =
+    text.lineSequence().map { it.trim() }.filter { it.startsWith("#EXT-X-MEDIA:") }
+        .map { parseHlsAttributes(it.substringAfter(':')) }
+        .mapNotNull { rendition ->
+            val kind = when (rendition["TYPE"]) {
+                "AUDIO" -> TrackKind.Audio
+                "SUBTITLES" -> TrackKind.Subtitle
+                "VIDEO" -> TrackKind.Video
+                else -> return@mapNotNull null
+            }
+            rendition["URI"]?.let { Playlists.resolve(base, it) to HlsRendition(kind, rendition["LANGUAGE"]) }
+        }
+        .toMap()
+
+/** A track that has a playlist of its own. */
+internal class HlsRendition(val kind: TrackKind, val language: String?)
+
 /** What each media playlist that the master [text] names is: a variant of [master], or a sound of its own. */
 private fun playlistsOf(master: HlsMaster, text: String, base: String): Map<String, HlsOpensAhead.Kind> = buildMap {
     for (sound in soundsOf(text)) put(Playlists.resolve(base, sound.getValue("URI")), HlsOpensAhead.Kind.Sound)
@@ -473,21 +498,22 @@ private suspend fun openRelatedIo(
     val ranged = offset != 0L || length != null
     suspend fun openAt(target: String): MediaIo? =
         if (ranged) ahead.open(target, offset, length) else ahead.open(target)
-    val related = try {
-        when {
-            owner != null -> owner.open(address)
-            // A rendition playlist FFmpeg reads as sent is cut to the run served (#621).
-            switch != null && switch.passesThrough(address) -> switch.passThrough(address) {
-                when {
-                    reads != null -> reads.open(address)
-                    failover.isEmpty -> ahead.open(address)
-                    else -> failover.open(address) { target -> ahead.open(target) }
-                }
+    suspend fun open(): MediaIo? = when {
+        owner != null -> owner.open(address)
+        // A rendition playlist FFmpeg reads as sent is cut to the run served (#621).
+        switch != null && switch.passesThrough(address) -> switch.passThrough(address) {
+            when {
+                reads != null -> reads.open(address)
+                failover.isEmpty -> ahead.open(address)
+                else -> failover.open(address) { target -> ahead.open(target) }
             }
-            reads != null && reads.owns(address) -> reads.open(address)
-            failover.isEmpty -> openAt(address)
-            else -> failover.open(address) { target -> openAt(target) }
         }
+        reads != null && reads.owns(address) -> reads.open(address)
+        failover.isEmpty -> openAt(address)
+        else -> failover.open(address) { target -> openAt(target) }
+    }
+    val related = try {
+        ledger.askingAgain(address, { named() }) { open() }
     } catch (failure: Throwable) {
         if (failure is CancellationException) throw failure
         throw ledger.failed(named(), failure)
@@ -514,6 +540,7 @@ private suspend fun openRelatedIo(
     val tagged = readId3Boxes(whole, offset) { at, tag -> times.foundTag(address, offset, at, tag) }
     val dated = PlaylistDates(tagged, address, related.location ?: address, times) { text ->
         if (namesAKey(text)) ledger.encrypted = true
+        ledger.read(address, text)
         start.read(address, text)
         window.read(address, text, related.location ?: address)
     }
@@ -635,7 +662,7 @@ private class LedgeredMediaIo(
             }
             check(head)
             started = true
-            ledger.delivered()
+            ledger.delivered(address)
         }
         if (headGiven < head.size) {
             val count = minOf(length, head.size - headGiven)
@@ -643,7 +670,7 @@ private class LedgeredMediaIo(
             headGiven += count
             return count
         }
-        return readOn(into, offset, length).also { if (it > 0) ledger.delivered() }
+        return readOn(into, offset, length).also { if (it > 0) ledger.delivered(address) }
     }
 
     private suspend fun readOn(into: ByteArray, offset: Int, length: Int): Int = try {
@@ -767,7 +794,13 @@ internal class PlaylistDates(
  * the failures since the last byte arrived, and [failureAtEnd] turns an end reached while that
  * count is not zero into an error.
  */
-internal class HlsLedger(private val label: String) {
+internal class HlsLedger(
+    private val label: String,
+    /** The tracks that have a playlist of their own, by its address. */
+    private val renditions: Map<String, HlsRendition> = emptyMap(),
+    /** How long a live playlist that went missing is asked for. */
+    private val patience: Duration = Duration.ZERO,
+) {
     private val failuresInARow = atomic(0)
 
     /** How many of [failuresInARow] are files that the server says it does not have (#1827). */
@@ -868,7 +901,48 @@ internal class HlsLedger(private val label: String) {
         failuresInARow.incrementAndGet()
         if (gone) goneInARow.incrementAndGet()
         lastFailure.value = detail
-        val warning = PlaybackWarning.SegmentSkipped(address, detail)
+        val rendition = renditions[address]?.takeIf { address !in loaded.value }
+        // FFmpeg leaves out a track whose playlist does not load (#1829).
+        warn(if (rendition != null) PlaybackWarning.TrackUnavailable(rendition.kind, rendition.language, address, detail) else PlaybackWarning.SegmentSkipped(address, detail))
+    }
+
+    /** The addresses that delivered something. */
+    private val loaded = atomic(emptySet<String>())
+
+    /** The target duration of each live playlist, by the address FFmpeg asks for it at. */
+    private val live = atomic(emptyMap<String, Duration>())
+
+    /** The playlist at [address] was read whole as [text]. */
+    fun read(address: String, text: String) {
+        val target = if ("#EXT-X-ENDLIST" in text) null else TARGET.find(text)?.groupValues?.get(1)?.toDoubleOrNull()?.seconds
+        live.update { known -> if (target == null) known - address else known + (address to target) }
+    }
+
+    /**
+     * Runs [open] for [address]. An encoder that restarts deletes its playlist for a moment, so a live
+     * playlist that was there before and is gone is asked for again, until [patience] is over (#1892).
+     */
+    suspend fun askingAgain(address: String, named: suspend () -> String, open: suspend () -> MediaIo?): MediaIo? {
+        val target = live.value[address] ?: return open()
+        val began = TimeSource.Monotonic.markNow()
+        var said = false
+        while (true) {
+            val failure = try {
+                return open()
+            } catch (failure: Exception) {
+                if (failure.cause !is ResourceGone) throw failure
+                failure
+            }
+            val pause = target.coerceIn(1.seconds, 10.seconds) / 2
+            // Not as gone: a stream whose playlist is lost ends with an error, however few its failures.
+            if (began.elapsedNow() + pause >= patience) throw IllegalStateException("the live playlist went missing: ${failure.message}", failure)
+            if (!said) warn(PlaybackWarning.PlaylistMissing(named(), failure.message ?: failure.toString()))
+            said = true
+            delay(pause)
+        }
+    }
+
+    private fun warn(warning: PlaybackWarning) {
         val target = synchronized(lock) {
             sink ?: run {
                 if (early.size < MAX_EARLY_WARNINGS) early += warning
@@ -878,7 +952,9 @@ internal class HlsLedger(private val label: String) {
         target?.invoke(warning)
     }
 
-    fun delivered() {
+    /** The file at [address] brought bytes. */
+    fun delivered(address: String) {
+        if (address in renditions && address !in loaded.value) loaded.update { it + address }
         failuresInARow.value = 0
         goneInARow.value = 0
     }
@@ -924,5 +1000,6 @@ internal class HlsLedger(private val label: String) {
     private companion object {
         const val MAX_EARLY_WARNINGS = 16
         const val MOST_GONE_AT_END = 2
+        val TARGET = Regex("#EXT-X-TARGETDURATION:([0-9.]+)")
     }
 }

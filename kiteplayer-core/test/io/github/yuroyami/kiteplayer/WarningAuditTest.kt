@@ -63,6 +63,8 @@ class WarningAuditTest {
         PlaybackWarning.GrowthUnavailable("live.ts"),
         PlaybackWarning.GaplessFallback(1, "x"),
         PlaybackWarning.SegmentSkipped("https://cdn.example/seg-1.ts", "x"),
+        PlaybackWarning.TrackUnavailable(TrackKind.Subtitle, "de", "https://cdn.example/de.m3u8", "x"),
+        PlaybackWarning.PlaylistMissing("https://cdn.example/live.m3u8", "x"),
         PlaybackWarning.ExternalClockSilent("x"),
         PlaybackWarning.VariantLowered(0, 1, "x"),
         PlaybackWarning.VariantUnavailable(0, PlaybackError.SourceUnavailable("https://cdn.example/4k.m3u8", null, "x")),
@@ -96,6 +98,12 @@ class WarningAuditTest {
         is PlaybackWarning.ExternalClockSilent -> listOf(
             "PlaybackCore.handleExternalClock, after 2 s of playing with no moving answer from the " +
                 "external clock, or with none set under SyncMode.ExternalMaster",
+        )
+        is PlaybackWarning.TrackUnavailable -> listOf(
+            "HlsLedger in :kiteplayer-ffmpeg, when the playlist of a sound or subtitle track did not load",
+        )
+        is PlaybackWarning.PlaylistMissing -> listOf(
+            "HlsLedger in :kiteplayer-ffmpeg, when the server no longer has a live playlist that it had before",
         )
         is PlaybackWarning.SegmentSkipped -> listOf(
             "HlsLedger in :kiteplayer-ffmpeg, when an address that an HLS playlist names fails to open or " +

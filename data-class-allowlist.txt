@@ -87,6 +87,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.NoRenderSurface
 io.github.yuroyami.kiteplayer.PlaybackWarning.OptionsUnused
 io.github.yuroyami.kiteplayer.PlaybackWarning.PathologicalInterleaving
 io.github.yuroyami.kiteplayer.PlaybackWarning.PictureControlsUnavailable
+io.github.yuroyami.kiteplayer.PlaybackWarning.PlaylistMissing
 io.github.yuroyami.kiteplayer.PlaybackWarning.ProjectionUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.ProxyIgnored
 io.github.yuroyami.kiteplayer.PlaybackWarning.QueueItemSkipped
@@ -110,6 +111,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.SubtitlesNotDrawn
 io.github.yuroyami.kiteplayer.PlaybackWarning.ThumbnailsUnreadable
 io.github.yuroyami.kiteplayer.PlaybackWarning.TonemappingUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.TrackDeselected
+io.github.yuroyami.kiteplayer.PlaybackWarning.TrackUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.TypesetterUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.VariantLowered
 io.github.yuroyami.kiteplayer.PlaybackWarning.VariantUnavailable

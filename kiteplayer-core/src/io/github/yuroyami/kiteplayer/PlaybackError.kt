@@ -938,6 +938,27 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * A track of a stream is not in the list, because its playlist at [uri] could not be loaded (#1829):
+     * a sound or a subtitle in [language], as the stream names it, or null when it names none. [detail]
+     * says what failed. The rest of the stream plays on.
+     */
+    public data class TrackUnavailable(val kind: TrackKind, val language: String?, val uri: String, val detail: String) : PlaybackWarning() {
+        override val message: String
+            get() = "the ${kind.name.lowercase()} track${language?.let { " in $it" }.orEmpty()} is left out: " +
+                "${redactUri(uri)} could not be loaded: ${redactUrisIn(detail)}"
+    }
+
+    /**
+     * The playlist at [uri] of a live stream was there before and the server no longer has it, as while an
+     * encoder starts again (#1892). [detail] says what the server answered. The player asks for it again
+     * until `BufferPolicy.stallTimeout` is nearly over, and what was read plays on. After that the
+     * stream ends with [PlaybackError.SourceUnavailable].
+     */
+    public data class PlaylistMissing(val uri: String, val detail: String) : PlaybackWarning() {
+        override val message: String get() = "the live playlist ${redactUri(uri)} is missing, and is asked for again: ${redactUrisIn(detail)}"
+    }
+
+    /**
      * Playback follows no external clock right now: none is set although the sync mode is
      * [SyncMode.ExternalMaster], or the clock has given no moving answer for 2 s. Playback goes on
      * at its own pace on its audio clock. Sent once, and armed again when answers move again.

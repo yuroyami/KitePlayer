@@ -9420,7 +9420,8 @@ internal class PlaybackCore(
         val item = sessionItem()
         if (unread != null && item != null) {
             pendingVariant = null
-            variantFailed(request, classify(unread, item))
+            // A playlist that did not load is no fault inside the player (#1829).
+            variantFailed(request, (unread as? PlaybackException)?.error ?: PlaybackError.SourceUnavailable(item.uri, unread, unread.message))
             return
         }
         if (!moved) {

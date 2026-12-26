@@ -77,6 +77,10 @@ as [Interstitials](interstitials.md) describes (#1010).
   not pay for five that nobody hears. A switch to another language reads it from the moment
   playing: the picture and the old language go on until the new one is there, usually within a
   second, and the reads go back once over what they had read ahead. A file switches instantly.
+- A sound or subtitle track whose playlist does not load is not in the track list, and
+  `PlaybackWarning.TrackUnavailable` says which one and why. The film plays on.
+- A live playlist that the server had and then answers with 404 or 410 is asked for again, until
+  `BufferPolicy.stallTimeout` is nearly over. `PlaybackWarning.PlaylistMissing` says so.
 - The player skips a segment that it cannot read, and `PlaybackWarning.SegmentSkipped` says so. A segment
   that is empty, that is a web page such as a login page, or that holds no media counts as one too.
   When the last segments of a stream fail, the stream ends with `PlaybackError.SourceUnavailable`, after

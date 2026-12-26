@@ -43,6 +43,8 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -87,9 +89,12 @@ import kotlin.math.tan
  * - A drop bursts the shards outward for one cycle, and a breakdown fuses them: the tilt and the roll stop and
  *   the cracks heal into one plane until the music turns. The flight runs at half speed with no drive and at
  *   the page's speed at full drive.
- * - On Prism the strips keep the page's one hue from the loudness. On any other palette each column takes its hue
+ * - Each strip keeps the hue of the moment it was heard, so the colours fly toward the viewer with the strips.
+ *   Each facet takes the light by the way it leans, its lifted edge burns paler, and a soft light stands at the
+ *   far end.
+ * - On Prism the strips keep the page's hue law from the loudness. On any other palette each column takes its hue
  *   from the palette, by band and by the slow colour walk. Under Artist, Fracture's own look holds Prism's colours
- *   and the page's one hue, so the drawing looks the same as on Prism.
+ *   and the page's hue law, so the drawing looks the same as on Prism.
  * - The floor and the ceiling carry twelve cracks of light. A kick runs four cracks again from their start, a
  *   snare flips a pane of four shards, a hat glints the dust, and a birth grows a new crack network. The main
  *   crack runs down the middle of the floor and carries the live waveform. A morph turns every shard's tilt the
@@ -98,7 +103,7 @@ import kotlin.math.tan
  *
  * A flight down an endless corridor through a dim space. The floor and the ceiling are 64 thin strips each, and
  * the spectrum lifts the far edge of every strip into a jagged ridge, with the bass at the outer edge. Strips
- * near the camera are black, and far strips glow in one hue that follows the loudness: violet when quiet, green
+ * near the camera are dark, and far strips glow in a hue that follows the loudness of their moment: violet when quiet, green
  * in the middle, orange when loud. Loud music pushes the floor and the ceiling toward eye level and speeds the
  * flight. The forms are Corridor, Spiral when the roll runs fast, Shatter after a drop and Fuse in a breakdown.
  */
@@ -200,8 +205,6 @@ internal class Fracture : Visualization, HasArtistLook {
     private val random = Rng(SEED)
     private val crackX = FloatArray(CRACKS * CRACK_POINTS)
     private val crackDepth = FloatArray(CRACKS * CRACK_POINTS)
-    private val seedX = FloatArray(CRACKS)
-    private val seedDepth = FloatArray(CRACKS)
     private val crackLength = FloatArray(CRACKS)
     private var nextCrack = 0
     private var waveMax = 0f
@@ -260,39 +263,27 @@ internal class Fracture : Visualization, HasArtistLook {
         seedCracks()
     }
 
-    /** Scatters [CRACKS] seeds over the floor and lays a crack from each toward its nearest neighbour. */
+    /** Lays the main crack down the middle of the floor, and the others as branches that leave it by turns to each side. */
     private fun seedCracks() {
-        for (i in 0 until CRACKS) {
-            seedX[i] = random.signed() * CRACK_SPAN
-            seedDepth[i] = CRACK_NEAR + random.next() * (CRACK_FAR - CRACK_NEAR)
-        }
         for (i in 0 until CRACKS) {
             val base = i * CRACK_POINTS
             if (i == MAIN_CRACK) {
-                // The main crack runs the corridor's length down the middle of the floor.
                 for (k in 0 until CRACK_POINTS) {
                     crackX[base + k] = random.signed() * MAIN_JITTER
                     crackDepth[base + k] = MAIN_NEAR + (MAIN_FAR - MAIN_NEAR) * k / (CRACK_POINTS - 1f)
                 }
             } else {
-                var nearest = if (i == 1) 2 else 1
-                var best = Float.MAX_VALUE
-                for (j in 1 until CRACKS) {
-                    if (j == i) continue
-                    val dx = seedX[j] - seedX[i]
-                    val dz = seedDepth[j] - seedDepth[i]
-                    val d = dx * dx + dz * dz
-                    if (d < best) {
-                        best = d
-                        nearest = j
-                    }
-                }
+                // The branches leave the main crack at even steps on the screen, so none piles up on another.
+                val side = if (i % 2 == 0) 1f else -1f
+                val along = (i - 1 + 0.6f * random.next()) / (CRACKS - 1f)
+                val from = CRACK_NEAR * (CRACK_FAR / CRACK_NEAR).pow(along)
+                val wide = from * (0.7f + 0.9f * random.next())
+                val deep = from * (0.15f + 0.7f * random.next())
                 for (k in 0 until CRACK_POINTS) {
                     val t = k / (CRACK_POINTS - 1f)
-                    val jitter = if (k == 0) 0f else 1f
-                    crackX[base + k] = seedX[i] + (seedX[nearest] - seedX[i]) * t + jitter * random.signed() * CRACK_JITTER
-                    crackDepth[base + k] = seedDepth[i] + (seedDepth[nearest] - seedDepth[i]) * t +
-                        jitter * random.signed() * CRACK_JITTER
+                    val jitter = if (k == 0) 0f else from * CRACK_JITTER
+                    crackX[base + k] = side * wide * t + jitter * random.signed()
+                    crackDepth[base + k] = from + deep * t * t + jitter * random.signed()
                 }
             }
             crackLength[i] = 0f
@@ -350,6 +341,20 @@ internal class Fracture : Visualization, HasArtistLook {
     private val columnGreen = FloatArray(NUM_BARS + 1)
     private val columnBlue = FloatArray(NUM_BARS + 1)
 
+    // The strip under construction: its own hue, from the loudness when its music was heard, and the hue of its lit edge.
+    private var ownShare = 1f
+    private var shardRed = 0f
+    private var shardGreen = 0f
+    private var shardBlue = 1f
+    private var edgeRed = 0f
+    private var edgeGreen = 0f
+    private var edgeBlue = 1f
+    private val lifts = FloatArray(NUM_BARS + 1)
+    private val cornerColour = IntArray(RIDGE_CORNERS)
+
+    // The light at the far end of the corridor, which follows the loudness slowly.
+    private var glow = 0f
+
     // This frame's view: the canvas middle, the lens, the roll, the light, and the two planes.
     private var frameWidth = 0f
     private var frameHeight = 0f
@@ -406,6 +411,7 @@ internal class Fracture : Visualization, HasArtistLook {
             val far = (BAR_GAP_UNITS * slot - FAR_EDGE).toFloat() - offset
             if (far <= NEAR_CLIP) continue
             val near = max((BAR_GAP_UNITS * slot - NEAR_EDGE).toFloat() - offset, NEAR_CLIP)
+            shardHue(slot)
             turn(slot, (steps + slot) % NUM_BANDS)
             spread((steps + slot) % NUM_BANDS)
             addBand(floorY, near, far)
@@ -424,6 +430,7 @@ internal class Fracture : Visualization, HasArtistLook {
                 drawMesh(mesh)
                 mesh.clear()
             }
+            shardHue(slot)
             turn(slot, (steps + slot) % NUM_BANDS)
             spread((steps + slot) % NUM_BANDS)
             addRidge(slot, floor = true, odd = odd, near = near, far = far, reach = reach)
@@ -437,6 +444,9 @@ internal class Fracture : Visualization, HasArtistLook {
         ceilingY = GROUP_Y - PLANE_Y - squeeze
         cosRoll = cos(roll).toFloat()
         sinRoll = sin(roll).toFloat()
+        // The far light takes its hue from the slow loudness, so it never blinks between two hues.
+        edgeHues(hueFor(glow * GLOW_LOUDNESS) + keyTurn)
+        addGlow()
         addCracks(state.frame.scope)
         dust.addTo(mesh, frameWidth, frameHeight, light, DUST_ALPHA, glint)
         drawMesh(mesh)
@@ -445,22 +455,88 @@ internal class Fracture : Visualization, HasArtistLook {
     /** Fills the column colours: the page's hue on Prism and the look, or the palette by band and walk. */
     private fun colourColumns(palette: VizPalette) {
         // The page's hue moves with the loudness, turned towards the key as the palette is (#1474).
-        setHue(hueFor(loudness) + palette.keyTurn)
+        keyTurn = palette.keyTurn.toDouble()
         val own = (palette.ownShare + palette.circleShare).coerceIn(0f, 1f)
-        if (own >= 1f) {
-            columnRed.fill(red)
-            columnGreen.fill(green)
-            columnBlue.fill(blue)
-            return
-        }
+        ownShare = own
+        if (own >= 1f) return
         for (column in 0..NUM_BARS) {
             val colour = redSafe(palette.cycled(position = column / (NUM_BARS - 1f) * SHARD_SPAN + recipe.walk))
-            // A change of palette mixes the two (#1463).
-            columnRed[column] = colour.red + (red - colour.red) * own
-            columnGreen[column] = colour.green + (green - colour.green) * own
-            columnBlue[column] = colour.blue + (blue - colour.blue) * own
+            columnRed[column] = colour.red
+            columnGreen[column] = colour.green
+            columnBlue[column] = colour.blue
         }
     }
+
+    private var keyTurn = 0.0
+
+    /** Works out the hues of the strip in [slot]: the page's hue at the loudness of the strip's own moment, and a warmer pale one for its edge. */
+    private fun shardHue(slot: Int) {
+        var sum = 0f
+        for (k in 0 until HUE_SAMPLES) sum += sliceLevel(slot, (k + 0.5f) / HUE_SAMPLES)
+        edgeHues(hueFor(sum / HUE_SAMPLES) + keyTurn)
+    }
+
+    private fun edgeHues(hue: Double) {
+        setHue(hue - EDGE_TURN)
+        edgeRed = red + (1f - red) * EDGE_PALE
+        edgeGreen = green + (1f - green) * EDGE_PALE
+        edgeBlue = blue + (1f - blue) * EDGE_PALE
+        setHue(hue)
+        shardRed = red
+        shardGreen = green
+        shardBlue = blue
+    }
+
+    /** The colour of [column] of the strip under construction: [body] of its own hue and [edge] of its lit edge. A change of palette mixes the two (#1463). */
+    private fun shardColour(column: Int, body: Float, edge: Float): Int {
+        var r = shardRed
+        var g = shardGreen
+        var b = shardBlue
+        var er = edgeRed
+        var eg = edgeGreen
+        var eb = edgeBlue
+        if (ownShare < 1f) {
+            val cr = columnRed[column]
+            val cg = columnGreen[column]
+            val cb = columnBlue[column]
+            r = cr + (r - cr) * ownShare
+            g = cg + (g - cg) * ownShare
+            b = cb + (b - cb) * ownShare
+            er = cr + (1f - cr) * EDGE_PALE + (er - cr - (1f - cr) * EDGE_PALE) * ownShare
+            eg = cg + (1f - cg) * EDGE_PALE + (eg - cg - (1f - cg) * EDGE_PALE) * ownShare
+            eb = cb + (1f - cb) * EDGE_PALE + (eb - cb - (1f - cb) * EDGE_PALE) * ownShare
+        }
+        return colourAt(BRIGHTNESS_DEPTH, r * body + er * edge, g * body + eg * edge, b * body + eb * edge, light)
+    }
+
+    /** The light at the far end of the corridor: a soft lens along the horizon, turned by the roll. */
+    private fun addGlow() {
+        val share = glow * light
+        if (share < 0.01f) return
+        val tall = frameHeight * (0.05f + 0.13f * glow)
+        val wide = tall * GLOW_WIDE
+        val centre = mesh.vertex(middleX, middleY, soft(shardColour(BAND_COLUMN, 0f, 1f), 0.95f * share))
+        val inside = shardColour(BAND_COLUMN, 0.5f, 0.5f)
+        val outside = shardColour(BAND_COLUMN, 1f, 0f)
+        val first = mesh.vertexCount
+        for (k in 0 until GLOW_SPOKES) {
+            val angle = k * TAU / GLOW_SPOKES
+            val x = cos(angle) * wide
+            val y = sin(angle) * tall
+            val px = cosRoll * x + sinRoll * y
+            val py = cosRoll * y - sinRoll * x
+            mesh.vertex(middleX + px * 0.3f, middleY - py * 0.3f, soft(inside, 0.42f * share))
+            mesh.vertex(middleX + px, middleY - py, soft(outside, 0f))
+        }
+        for (k in 0 until GLOW_SPOKES) {
+            val a = first + k * 2
+            val b = first + (k + 1) % GLOW_SPOKES * 2
+            mesh.triangle(centre, a, b)
+            mesh.quad(a, a + 1, b + 1, b)
+        }
+    }
+
+    private fun soft(argb: Int, alpha: Float): Int = ((alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt() shl 24) or (argb and 0xFFFFFF)
 
     /** Places strip [strip]'s floor and ceiling, pushed from the axis by a burst. */
     private fun spread(strip: Int) {
@@ -524,6 +600,7 @@ internal class Fracture : Visualization, HasArtistLook {
         fly(heard * PAGE_RATE * state.motionScale * (0.5f + 0.5f * state.drive.coerceIn(0f, 1f)))
         rollBy(heard, state.motionScale)
         if (evolution.birth) birth()
+        glow += ((loudness / GLOW_LOUDNESS).coerceIn(0f, 1f) - glow) * (1f - exp(-heard / GLOW_SECONDS))
         strike(heard)
         dust.climbBy(heard * PAGE_RATE * state.motionScale)
         formName = FORMS[
@@ -594,9 +671,9 @@ internal class Fracture : Visualization, HasArtistLook {
      * carries the waveform; a hat lifts its light.
      */
     private fun addCracks(scope: FloatArray) {
-        val width = max(1.5f, frameHeight * CRACK_WIDTH)
-        val shade = (CRACK_LIGHT * light * 255f + 0.5f).toInt().coerceIn(0, 255)
-        val colour = (0xFF shl 24) or (shade shl 16) or (shade shl 8) or shade
+        val width = 1f
+        // The cracks burn in the pale hue of the shards' edges.
+        val colour = soft(shardColour(BAND_COLUMN, 0f, 1f), CRACK_LIGHT)
         for (i in 0 until CRACKS) {
             if (i == MAIN_CRACK) continue
             val segments = crackLength[i] * (CRACK_POINTS - 1)
@@ -612,8 +689,7 @@ internal class Fracture : Visualization, HasArtistLook {
         // is dimmer there (#1105).
         val wide = ((frameWidth / frameHeight - 0.6f) / 0.9f).coerceIn(0f, 1f)
         val share = NARROW_CRACK + (1f - NARROW_CRACK) * wide
-        val main = ((CRACK_LIGHT + MAIN_GLINT * glint) * share * light * 255f + 0.5f).toInt().coerceIn(0, 255)
-        val mainColour = (0xFF shl 24) or (main shl 16) or (main shl 8) or main
+        val mainColour = soft(shardColour(BAND_COLUMN, 0f, 1f), (CRACK_LIGHT + MAIN_GLINT * glint) * share)
         val base = MAIN_CRACK * CRACK_POINTS
         var lastX = 0f
         var lastZ = 0f
@@ -640,14 +716,27 @@ internal class Fracture : Visualization, HasArtistLook {
             val t = minOf(1f, segments - k)
             val x0 = crackX[base + k]
             val z0 = crackDepth[base + k]
-            val x1 = x0 + (crackX[base + k + 1] - x0) * t
-            val z1 = z0 + (crackDepth[base + k + 1] - z0) * t
-            addLine(x0, y, z0, x1, y, z1, width, colour)
+            val dx = crackX[base + k + 1] - x0
+            val dz = crackDepth[base + k + 1] - z0
+            // Each piece breaks into shorter ones, so a crack runs like a crack in glass.
+            var lastX = x0
+            var lastZ = z0
+            for (part in 1..CRACK_PARTS) {
+                val at = min(t, part / CRACK_PARTS.toFloat())
+                val noise = sin((base + k) * 12.9898f + part * 78.233f) * 43_758.547f
+                val off = if (part == CRACK_PARTS) 0f else (noise - floor(noise) - 0.5f) * CRACK_BREAK
+                val x = x0 + dx * at - dz * off
+                val z = z0 + dz * at + dx * off
+                addLine(lastX, y, lastZ, x, y, z, width, colour)
+                lastX = x
+                lastZ = z
+                if (part / CRACK_PARTS.toFloat() >= t) break
+            }
             k++
         }
     }
 
-    /** One straight piece of a crack from world point 0 to world point 1, [width] pixels wide on the screen. */
+    /** One straight piece of a crack from world point 0 to world point 1: a soft line of light, thinner the farther it is. */
     private fun addLine(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float, width: Float, colour: Int) {
         if (z0 <= NEAR_CLIP || z1 <= NEAR_CLIP) return
         val ax = projectX(x0, y0, z0)
@@ -658,15 +747,24 @@ internal class Fracture : Visualization, HasArtistLook {
         val dy = by - ay
         val length = sqrt(dx * dx + dy * dy)
         if (length < 1e-3f) return
-        val nx = -dy / length * width / 2f
-        val ny = dx / length * width / 2f
-        if (mesh.vertexCount + 4 > mesh.maxVertices) return
-        val a = mesh.vertex(ax + nx, ay + ny, colour)
-        val b = mesh.vertex(bx + nx, by + ny, colour)
-        val c = mesh.vertex(bx - nx, by - ny, colour)
-        val d = mesh.vertex(ax - nx, ay - ny, colour)
-        mesh.quad(a, b, c, d)
+        val nx = -dy / length
+        val ny = dx / length
+        if (mesh.vertexCount + 6 > mesh.maxVertices) return
+        val wa = lineWidth(z0) * width
+        val wb = lineWidth(z1) * width
+        val clear = colour and 0xFFFFFF
+        val a = mesh.vertex(ax + nx * wa, ay + ny * wa, clear)
+        val b = mesh.vertex(bx + nx * wb, by + ny * wb, clear)
+        val c = mesh.vertex(ax, ay, colour)
+        val d = mesh.vertex(bx, by, colour)
+        val e = mesh.vertex(ax - nx * wa, ay - ny * wa, clear)
+        val f = mesh.vertex(bx - nx * wb, by - ny * wb, clear)
+        mesh.quad(a, b, d, c)
+        mesh.quad(c, d, f, e)
     }
+
+    /** Half the width of a crack's soft line at [depth], in pixels. */
+    private fun lineWidth(depth: Float): Float = (focal * CRACK_WIDTH / depth).coerceIn(1.2f, max(1.2f, frameHeight * CRACK_WIDEST))
 
     /** The flight for [frames] page frames, which may be a fraction of one. */
     private fun fly(frames: Float) {
@@ -696,8 +794,10 @@ internal class Fracture : Visualization, HasArtistLook {
     /** One flat band of the floor or the ceiling at height [y], from depth [near] to depth [far], 300 wide. */
     private fun addBand(y: Float, near: Float, far: Float) {
         // The flat ground is never darker than it looks GLOW_DEPTH units away: a faintly lit glass floor.
-        val nearColour = colourAt(max(near, GLOW_DEPTH), columnRed[BAND_COLUMN], columnGreen[BAND_COLUMN], columnBlue[BAND_COLUMN], light)
-        val farColour = colourAt(max(far, GLOW_DEPTH), columnRed[BAND_COLUMN], columnGreen[BAND_COLUMN], columnBlue[BAND_COLUMN], light)
+        // Loud music lights the ground, with a sheen of the edge's hue toward the far end.
+        val lit = 1f + GROUND_LIFT * glow
+        val nearColour = shardColour(BAND_COLUMN, max(near, GLOW_DEPTH) / BRIGHTNESS_DEPTH * lit, 0f)
+        val farColour = shardColour(BAND_COLUMN, max(far, GLOW_DEPTH) / BRIGHTNESS_DEPTH * lit, GROUND_SHEEN * glow)
         val a = mesh.vertex(projectX(-BAR_LEN_F, y, near), projectY(-BAR_LEN_F, y, near), nearColour)
         val b = mesh.vertex(projectX(BAR_LEN_F, y, near), projectY(BAR_LEN_F, y, near), nearColour)
         val c = mesh.vertex(projectX(BAR_LEN_F, y, far), projectY(BAR_LEN_F, y, far), farColour)
@@ -722,14 +822,21 @@ internal class Fracture : Visualization, HasArtistLook {
         val base = if (floor) floorY else ceilingY
         val up = if (floor) 1f else -1f
         val first = mesh.vertexCount
+        for (column in 0 until NUM_BARS) lifts[column] = history.sample(sliceRow[slot], column / (NUM_BARS - 1f)) / HEIGHT_DIVISOR
+        lifts[NUM_BARS] = 0f
+        val away = min(1f, far / BRIGHTNESS_DEPTH)
         for (column in 0..NUM_BARS) {
             val x = side * columnX[column]
-            val lift = if (column < NUM_BARS) history.sample(sliceRow[slot], column / (NUM_BARS - 1f)) / HEIGHT_DIVISOR else 0f
-            val r = columnRed[column]
-            val g = columnGreen[column]
-            val b = columnBlue[column]
-            corner(2 * column, x, base + up * reach * lift, near, colourAt(near, r, g, b, light))
-            corner(2 * column + 1, x, base + up * lift, far, colourAt(far, r, g, b, light))
+            val lift = lifts[column]
+            // Each facet of the glass takes the light by the way it leans, and the lifted edge burns.
+            val lean = lifts[min(column + 1, NUM_BARS)] - lifts[max(column - 1, 0)]
+            val facet = (FACET_REST - FACET * lean).coerceIn(FACET_LEAST, FACET_MOST)
+            val high = (lift / FULL_LIFT).coerceIn(0f, 1f)
+            val edge = high * high * (EDGE_NEAR + (EDGE_FAR - EDGE_NEAR) * away) * facet
+            // A strip that lies flat is the ground, so only a lifted one darkens at its foot.
+            val stands = min(1f, high * 3f)
+            corner(2 * column, x, base + up * reach * lift, near, shardColour(column, near / BRIGHTNESS_DEPTH * (1f - (1f - FOOT_SHADE) * stands), edge * reach))
+            corner(2 * column + 1, x, base + up * lift, far, shardColour(column, away * (1f + (facet - 1f) * stands), edge))
         }
         // The page's two triangles per column, (a, b, d) and (b, c, d), outer columns first.
         for (column in 0 until NUM_BARS) {
@@ -755,6 +862,7 @@ internal class Fracture : Visualization, HasArtistLook {
         val sy = projectY(x, y, depth)
         screenX[index] = sx
         screenY[index] = sy
+        cornerColour[index] = colour
         mesh.vertex(sx, sy, colour)
     }
 
@@ -797,11 +905,7 @@ internal class Fracture : Visualization, HasArtistLook {
                 val t = (limit - cornerY[p]) / (cornerY[q] - cornerY[p])
                 val x = cornerX[p] + (cornerX[q] - cornerX[p]) * t
                 val depth = cornerDepth[p] + (cornerDepth[q] - cornerDepth[p]) * t
-                val column = p / 2
-                val added = mesh.vertex(
-                    projectX(x, limit, depth), projectY(x, limit, depth),
-                    colourAt(depth, columnRed[column], columnGreen[column], columnBlue[column], light),
-                )
+                val added = mesh.vertex(projectX(x, limit, depth), projectY(x, limit, depth), cornerColour[p])
                 if (added < 0) return
                 polygon[count++] = added
             }
@@ -849,6 +953,7 @@ internal class Fracture : Visualization, HasArtistLook {
         waveMax = 0f
         flip.fill(0f)
         glint = 0f
+        glow = 0f
         burst = 0f
         inCollapse = false
         fuse.reset()
@@ -897,18 +1002,49 @@ internal class Fracture : Visualization, HasArtistLook {
         const val KICK_CRACKS = 4
         const val MAIN_CRACK = 0
 
-        /** Where the crack seeds lie on the floor, how far a crack wanders, and where the main crack runs, in world units. */
-        const val CRACK_SPAN = 135f
+        /** Where the branches leave the main crack, how far one wanders as a share of that depth, and where the main crack runs, in world units. */
         const val CRACK_NEAR = 25f
         const val CRACK_FAR = 450f
-        const val CRACK_JITTER = 12f
+        const val CRACK_JITTER = 0.05f
         const val MAIN_JITTER = 4f
         const val MAIN_NEAR = 20f
         const val MAIN_FAR = 600f
 
-        /** A crack's width as a share of the frame height, its light, and what a hat adds to the main crack. */
-        const val CRACK_WIDTH = 0.003f
-        const val CRACK_LIGHT = 0.6f
+        /** Half a crack's width in world units, its widest as a share of the frame height, its light, and what a hat adds to the main crack. */
+        const val CRACK_WIDTH = 0.42f
+        const val CRACK_WIDEST = 0.007f
+        const val CRACK_LIGHT = 0.7f
+
+        /** The shorter pieces each piece of a crack breaks into, and how far they step aside as a share of it. */
+        const val CRACK_PARTS = 4
+        const val CRACK_BREAK = 0.22f
+
+        /** The samples that find a strip's loudness, and how far round and how pale its lit edge is. */
+        const val HUE_SAMPLES = 8
+        const val EDGE_TURN = 45.0
+        const val EDGE_PALE = 0.4f
+
+        /** The lift of a full ridge, and the light of its edge near the camera and far from it. */
+        const val FULL_LIFT = 20f
+        const val EDGE_NEAR = 0.3f
+        const val EDGE_FAR = 1f
+
+        /** A facet's light on the level, how much a lean changes it, its range, and the share at a shard's foot. */
+        const val FACET_REST = 0.85f
+        const val FACET = 0.22f
+        const val FACET_LEAST = 0.3f
+        const val FACET_MOST = 1.5f
+        const val FOOT_SHADE = 0.45f
+
+        /** The far light: full at this loudness, how slowly it follows, how wide it is for its height, and its corners. */
+        const val GLOW_LOUDNESS = 60f
+        const val GLOW_SECONDS = 0.5f
+
+        /** What loud music adds to the light of the ground, and the sheen on each strip's far edge. */
+        const val GROUND_LIFT = 0.6f
+        const val GROUND_SHEEN = 0.12f
+        const val GLOW_WIDE = 3.4f
+        const val GLOW_SPOKES = 32
         const val MAIN_GLINT = 0.3f
         const val NARROW_CRACK = 0.55f
 
@@ -918,7 +1054,7 @@ internal class Fracture : Visualization, HasArtistLook {
          */
         const val WAVE_SAMPLES = CRACK_POINTS * 8
         const val WAVE_REACH = 0.08f
-        const val MAIN_WIDTH = 3f
+        const val MAIN_WIDTH = 1.7f
 
         /** A snare's flip and a hat's glint fade with these time constants, in heard seconds. */
         const val FLIP_SECONDS = 0.3f

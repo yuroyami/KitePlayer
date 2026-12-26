@@ -72,10 +72,10 @@ internal class FractureDust {
         val a = (alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
         for (i in 0 until NUM_BARS) {
             if (visual[i] <= 1f) continue
-            val radius = RADIUS * scale[i] * unit
+            val radius = RADIUS * scale[i] * unit * SHOWN
             val x = BAR_X[i] * unit
             if (x - radius > middleX) continue
-            if (mesh.vertexCount + GROUPS * SIDES > mesh.maxVertices) return
+            if (mesh.vertexCount + GROUPS * (SIDES + 1) > mesh.maxVertices) return
             val y = climb[i] * unit
             val argb = (a shl 24) or (channel(red[i], glint, light) shl 16) or
                 (channel(green[i], glint, light) shl 8) or channel(blue[i], glint, light)
@@ -115,10 +115,12 @@ internal class FractureDust {
 
     /** A hexagon of `CircleBufferGeometry(10, 6)`: a corner on each side along x, flat top and bottom. */
     private fun hexagon(mesh: TriangleMesh, x: Float, y: Float, radius: Float, argb: Int) {
-        val first = mesh.vertex(x + radius, y, argb)
-        if (first < 0) return
-        for (corner in 1 until SIDES) mesh.vertex(x + CORNER_X[corner] * radius, y + CORNER_Y[corner] * radius, argb)
-        for (corner in 1 until SIDES - 1) mesh.triangle(first, first + corner, first + corner + 1)
+        // Glass: thin in the middle and bright at the rim. A speck too small to show a rim stays solid.
+        val alpha = (argb ushr 24) * (if (radius < SOLID_BELOW) 1f else CENTRE_SHARE)
+        val centre = mesh.vertex(x, y, (alpha.toInt() shl 24) or (argb and 0xFFFFFF))
+        if (centre < 0) return
+        for (corner in 0 until SIDES) mesh.vertex(x + CORNER_X[corner] * radius, y + CORNER_Y[corner] * radius, argb)
+        for (corner in 0 until SIDES) mesh.triangle(centre, centre + 1 + corner, centre + 1 + (corner + 1) % SIDES)
     }
 
     fun reset() {
@@ -141,6 +143,11 @@ internal class FractureDust {
         /** `CircleBufferGeometry( 10, 6 )`: the radius at scale 1, in world units. */
         const val RADIUS = 10f
         const val SIDES = 6
+
+        /** The share of the page's radius a mote shows, the light left in its middle, and the pixels below which it is solid. */
+        const val SHOWN = 0.6f
+        const val CENTRE_SHARE = 0.12f
+        const val SOLID_BELOW = 1.6f
 
         /** The page's four groups: as made, turned half a turn twice, and as made again. */
         const val GROUPS = 4

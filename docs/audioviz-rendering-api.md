@@ -604,7 +604,7 @@ one slit is now a cracked plane of many shards.
   louder. A morph turns the roll and every shard's tilt the other way.
 - Tariq Soliman's Silk flies over the corridor as glass dust: one hexagon per band of 512, with
   its log scale, its thirty unit climb and its four way mirror. Fracture absorbed it.
-- Twelve cracks of light lie on the floor and the ceiling. The main crack runs down the middle of
+- Twelve cracks of light lie on the floor and the ceiling, as soft lines that branch to each side. The main crack runs down the middle of
   the floor and carries the live waveform. A kick runs four cracks again from their start, a
   snare flips a pane of four shards, a hat glints the dust, and a birth grows a new crack network.
 - The forms are Corridor, Spiral (the roll at full speed), Shatter (a drop bursts the shards
@@ -612,7 +612,10 @@ one slit is now a cracked plane of many shards.
   into one plane until the music turns). They are published through `Visualization.forms`.
 - The flight runs at half the page's speed with no drive and at the page's speed at full drive.
   Nothing rolls on the level alone.
-- On Prism the strips keep the page's one hue from the loudness. On any other palette each column
+- Each facet of a shard takes the light by the way it leans, and its lifted edge burns paler. A soft
+  light stands at the far end and follows the loudness slowly.
+- Each strip keeps the hue of the moment it was heard, so the colours fly toward the viewer. On Prism
+  the hue follows the page's loudness law. On any other palette each column
   takes its hue from the palette by band and by the slow colour walk. The hue turns up to 30
   degrees toward the key.
 - The page's white clear is a dim space now, and the flat ground keeps a faint glow near the

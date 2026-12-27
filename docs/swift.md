@@ -40,7 +40,7 @@ The app writes `import KitePlayer` alone. The Kotlin types that the calls take a
 - tvOS. The framework has no slice for it.
 - Controls that are drawn already. `player.makeControlsModel()` gives the model behind them, and the app
   draws the buttons.
-- A Swift form of `readPlaylistEntries`, `readPlaylistContents` and `scanAudio`. `player.kotlin` has them, as the next part says.
+- A Swift form of `readPlaylistEntries`, `readPlaylistContents`, `loadSessionData` and `scanAudio`. `player.kotlin` has them, as the next part says.
 
 ## The Kotlin player
 

@@ -22,6 +22,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import io.github.yuroyami.kiteplayer.network.hlsSteering
+import io.github.yuroyami.kiteplayer.network.hlsSessionData
+import io.github.yuroyami.kiteplayer.HlsSessionData
 import io.github.yuroyami.kiteplayer.network.refusesProtection
 import io.github.yuroyami.kiteplayer.network.DownloadedMedia
 import io.github.yuroyami.kiteplayer.network.ContentSteering
@@ -97,6 +99,8 @@ internal class HlsOpen(
     val keys: StreamKeys? = null,
     /** The protected part that follows what plays, once a playlist said so (#1522). */
     val protectedPart: () -> ProtectedPart? = { null },
+    /** What the main playlist carries for the app (#1590). */
+    val sessionData: List<HlsSessionData> = emptyList(),
 ) {
     /** Where a finished media playlist asks to start, in microseconds (#627), or null. */
     val suggestedStartUs: Long? get() = start.startUs
@@ -430,6 +434,7 @@ private suspend fun openHls(
         liveStartIndex = liveStartIndex,
         keys = io.keys,
         protectedPart = { io.protectedPart },
+        sessionData = hlsSessionData(whole, base),
     )
 }
 

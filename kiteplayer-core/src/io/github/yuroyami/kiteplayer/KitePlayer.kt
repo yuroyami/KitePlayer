@@ -1672,6 +1672,18 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public suspend fun thumbnailAt(position: Duration): StreamThumbnail? = core.thumbnailAt(position)
 
     /**
+     * Reads the content behind an entry of [PlayerSnapshot.sessionData] that has an address (#1590). It comes as the
+     * segments of the stream do: through the item's own reader, or through the player's network with the headers of the item for
+     * an address on the item's own server. Nothing is kept, so a second call reads it again.
+     *
+     * @throws IllegalArgumentException when [data] has no [HlsSessionData.uri].
+     * @throws IllegalStateException with no item open, or when the player is closed.
+     * @throws PlaybackException with [PlaybackError.SourceUnavailable] when it cannot be read or is over 16 MB.
+     */
+    @Throws(Exception::class)
+    public suspend fun loadSessionData(data: HlsSessionData): ByteArray = core.loadSessionData(data)
+
+    /**
      * Starts copying what plays into a Matroska file at [path], with no re-encode.
      *
      * The file holds the selected video track and every audio and subtitle track, because the

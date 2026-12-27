@@ -272,6 +272,8 @@ public class PlayerSnapshot(
      * when the wait at a marker or between two rounds ends (#1758). Any play or pause ends the wait.
      */
     public val resumesByItself: Boolean = false,
+    /** What an HLS stream carries for the app (#1590), in the order of its main playlist. See [HlsSessionData]. */
+    public val sessionData: List<HlsSessionData> = emptyList(),
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -458,7 +460,8 @@ public class PlayerSnapshot(
             loopRounds == other.loopRounds &&
             loopRound == other.loopRound &&
             pauseReason == other.pauseReason &&
-            resumesByItself == other.resumesByItself
+            resumesByItself == other.resumesByItself &&
+            sessionData == other.sessionData
     }
 
     override fun hashCode(): Int {
@@ -529,6 +532,7 @@ public class PlayerSnapshot(
         result = 31 * result + loopRound.hashCode()
         result = 31 * result + pauseReason.hashCode()
         result = 31 * result + resumesByItself.hashCode()
+        result = 31 * result + sessionData.hashCode()
         return result
     }
 
@@ -556,7 +560,7 @@ public class PlayerSnapshot(
             "shownAspect=$shownAspect, audioOutput=$audioOutput, stereo3dMode=$stereo3dMode, " +
             "audioSettings=$audioSettings, protectedFrom=$protectedFrom, pauseAtItemEnd=$pauseAtItemEnd, " +
             "stoppedAtMarker=$stoppedAtMarker, loopRounds=$loopRounds, loopRound=$loopRound, " +
-            "pauseReason=$pauseReason, resumesByItself=$resumesByItself)"
+            "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -627,6 +631,7 @@ public class PlayerSnapshot(
         loopRound: Int? = this.loopRound,
         pauseReason: PauseReason? = this.pauseReason,
         resumesByItself: Boolean = this.resumesByItself,
+        sessionData: List<HlsSessionData> = this.sessionData,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -695,6 +700,7 @@ public class PlayerSnapshot(
         loopRound = loopRound,
         pauseReason = pauseReason,
         resumesByItself = resumesByItself,
+        sessionData = sessionData,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

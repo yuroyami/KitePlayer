@@ -288,6 +288,8 @@ internal class MediaScript(
     val protectedPart: io.github.yuroyami.kiteplayer.spi.ProtectedPart? = null,
     /** The seek bar pictures the scripted stream carries, or null (#433). */
     val thumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? = null,
+    /** What the stream carries for the app (#1590). */
+    val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> = emptyList(),
     /**
      * The time of day of the stream's start, in milliseconds since 1970 UTC, as an HLS stream's
      * dates state it (#444), or null for a stream that states none. Positions then run in step
@@ -1297,6 +1299,7 @@ internal class ScriptedSource(
         get() = script.suggestedStartUs?.let { with(kotlin.time.Duration) { it.microseconds } }
 
     override val thumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? get() = script.thumbnails
+    override val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> get() = script.sessionData
 
     override fun timeOfDayAt(position: Pts): Long? =
         script.timeOfDayOriginMillis?.takeIf { position.micros in 0..script.durationUs }?.let { it + position.micros / 1_000 }

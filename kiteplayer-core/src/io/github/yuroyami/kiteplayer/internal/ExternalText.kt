@@ -46,6 +46,9 @@ internal val SubtitleFileLimit: FileLimit = FileLimit(MAX_TEXT_SUBTITLE_BYTES, "
 /** What the cover picture of an item may hold (#1681). */
 internal val CoverFileLimit: FileLimit = FileLimit(16 * 1024 * 1024, "cover picture")
 
+/** What an entry of an HLS stream's session data may hold (#1590). */
+internal val SessionDataLimit: FileLimit = FileLimit(16 * 1024 * 1024, "session data entry")
+
 /**
  * True when the first [length] bytes of [head] open a Blu-ray `.sup` file, which is `PG`, two times
  * of four bytes and a segment type, or the MPEG pack of a VobSub `.sub` file.

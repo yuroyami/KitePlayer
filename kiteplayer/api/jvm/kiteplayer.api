@@ -57,6 +57,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public static final fun isAvailable ()Z
 	public static final fun itemResolver (Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
 	public static final fun itemResolver (Ljava/util/function/Function;Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
+	public final fun loadSessionDataAsync (Lio/github/yuroyami/kiteplayer/HlsSessionData;)Ljava/util/concurrent/CompletableFuture;
 	public static final fun marker (JLjava/lang/String;)Lio/github/yuroyami/kiteplayer/Marker;
 	public final fun moveInQueueAsync (II)Ljava/util/concurrent/CompletableFuture;
 	public final fun nextAsync ()Ljava/util/concurrent/CompletableFuture;

@@ -65,7 +65,7 @@ class. This rule applies to the service interface in the `spi` package too. Thes
 classes:
 
 - What the player reports: `PlayerSnapshot`, `Progress`, `LiveWindow`, `PlaybackStats`, `PlayerMemento`,
-  `Tracks`, `TrackInfo`, `StreamVariant`, `Chapter`, `Marker`, `HlsDateRange`, `DashEvent`,
+  `Tracks`, `TrackInfo`, `StreamVariant`, `Chapter`, `Marker`, `HlsDateRange`, `HlsSessionData`, `DashEvent`,
   `Scte35Splice`, `InterstitialPlayback`, `PeriodStart`, `MediaEdition`, `MediaProgram`,
   `MediaInspection`, `InspectedRun`, `VideoProjection`, `Stereo3dLayout`, `AudioOutputDevice`, `SourceRefusal`, `ThumbnailSet`,
   `LoudnessResult`, `SubtitleLines`, `MediaSessionState`, `PlayerControlsSnapshot`, `PlayerControlsOption`,

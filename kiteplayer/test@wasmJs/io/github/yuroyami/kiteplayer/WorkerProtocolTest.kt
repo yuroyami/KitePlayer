@@ -226,6 +226,7 @@ class WorkerProtocolTest {
         loopRound = 3,
         pauseReason = PauseReason.Interruption,
         resumesByItself = true,
+        sessionData = listOf(HlsSessionData("title", "A film", "en"), HlsSessionData("lyrics", uri = "https://example.com/l.json", format = "JSON")),
         reconnecting = true,
         lyrics = "A line\nAnother line",
         shownAspect = 0.5625f,

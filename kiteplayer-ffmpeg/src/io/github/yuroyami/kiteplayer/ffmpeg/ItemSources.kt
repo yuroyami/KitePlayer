@@ -72,6 +72,8 @@ internal data class OpenedItem(
     val runs: io.github.yuroyami.kiteplayer.MediaIoRuns? = null,
     /** The window of a sliding live HLS playlist, or of live DASH through its stand-in (#677). */
     val window: HlsLiveWindow? = null,
+    /** What the main playlist of an HLS stream carries for the app (#1590). */
+    val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> = emptyList(),
 ) {
     /** The blocking source, for the callers that read one: thumbnails, waveforms, loudness and the tests. */
     val source: MediaSource
@@ -275,6 +277,7 @@ internal suspend fun openItem(
                 input, lifetime, if (readerOpener != null) null else cancel, hls?.ledger, hls?.variants.orEmpty(), hls?.selectedVariant,
                 growing = growing, thumbnails = hls?.thumbnails, times = hls?.times, switch = hls?.switch,
                 suggestedStartUs = hls?.suggestedStartUs, protectedPart = hls?.protectedPart ?: { null }, runs = runs, window = hls?.window,
+                sessionData = hls?.sessionData.orEmpty(),
                 realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
                 endless = input.formatName == CAMERA_FORMAT && io.size == null,
             )

@@ -248,7 +248,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 43
+internal const val WORKER_PROTOCOL: Int = 44
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -825,6 +825,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("loopRound", snapshot.loopRound)
     put("pauseReason", snapshot.pauseReason)
     put("resumesByItself", snapshot.resumesByItself)
+    if (snapshot.sessionData.isNotEmpty()) put("sessionData", snapshot.sessionData.encodeEach(::encodeSessionData))
     snapshot.audioOutput?.let { out ->
         put("audioOutput", record {
             put("mode", out.mode)
@@ -950,6 +951,14 @@ private fun encodeProgram(program: MediaProgram): JsAny = record {
     put("name", program.name)
     put("provider", program.provider)
     put("metadata", program.metadata.toJsObject())
+}
+
+private fun encodeSessionData(data: HlsSessionData): JsAny = record {
+    put("id", data.id)
+    put("value", data.value)
+    put("language", data.language)
+    put("uri", data.uri)
+    put("format", data.format)
 }
 
 private fun encodeChapter(chapter: Chapter): JsAny = record {
@@ -2266,6 +2275,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         loopRound = o.int("loopRound"),
         pauseReason = o.enum<PauseReason>("pauseReason"),
         resumesByItself = o.flag("resumesByItself"),
+        sessionData = o.list("sessionData", ::decodeSessionData).orEmpty(),
         audioOutput = o.child("audioOutput")?.let { out ->
             AudioOutputState(
                 out.enum<AudioOutputMode>("mode") ?: missing("mode"),
@@ -2380,6 +2390,9 @@ private fun decodeProgram(o: JsAny): MediaProgram = MediaProgram(
     provider = o.str("provider"),
     metadata = o.map("metadata"),
 )
+
+private fun decodeSessionData(o: JsAny): HlsSessionData =
+    HlsSessionData(o.str("id") ?: missing("id"), o.str("value"), o.str("language"), o.str("uri"), o.str("format"))
 
 private fun decodeChapter(o: JsAny): Chapter = Chapter(
     index = o.int("index") ?: missing("index"),

@@ -3399,28 +3399,52 @@ internal class PlaybackCore(
         address: String,
         item: MediaItem,
     ): ByteArray? {
-        val factory = file.io
-        if (factory == null) {
-            return (readSubtitleBytes(io.github.yuroyami.kiteplayer.SubtitleSource(address), item) as? SubtitleBytes.Read)?.bytes
-        }
+        return (readBeside(file.io, address, item, SubtitleFileLimit) as? SubtitleBytes.Read)?.bytes
+    }
+
+    /** What is at [address], through the related reads of the reader that [factory] opens, or as a subtitle file of [item] is read. */
+    private suspend fun readBeside(factory: io.github.yuroyami.kiteplayer.MediaIoFactory?, address: String, item: MediaItem, limit: FileLimit): SubtitleBytes {
+        if (factory == null) return readSubtitleBytes(io.github.yuroyami.kiteplayer.SubtitleSource(address), item, limit)
         val root = try {
             factory.open()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Throwable) {
-            null
-        } ?: return null
+            return SubtitleBytes.Refused("its reader could not be opened${causeDetail(failure)}")
+        } ?: return SubtitleBytes.Refused("its reader could not be opened")
         return try {
-            val related = root.openRelated(address) ?: return null
-            (readOrRefuse(related, address, SubtitleFileLimit) { "" } as? SubtitleBytes.Read)?.bytes
+            val related = root.openRelated(address) ?: return SubtitleBytes.Refused("its reader does not read other addresses")
+            readOrRefuse(related, address, limit) { "its reader failed${causeDetail(it)}" }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Throwable) {
-            null
+            SubtitleBytes.Refused("its reader failed${causeDetail(failure)}")
         } finally {
             val _ = runCatching { root.close() }
         }
     }
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.loadSessionData] (#1590). */
+    suspend fun loadSessionData(data: io.github.yuroyami.kiteplayer.HlsSessionData): ByteArray {
+        val address = requireNotNull(data.uri) { "the entry ${data.id} has a value and no address to load" }
+        val reply = CompletableDeferred<MediaItem?>()
+        send(CoreCommand.OpenItemQuery(reply))
+        val item = checkNotNull(reply.await()) { "no item is open" }
+        // A stream from a server names no file of this device.
+        val read = if ("://" in item.uri && !item.uri.startsWith("file:", ignoreCase = true) && item.io == null && !isHttp(address)) {
+            SubtitleBytes.Refused("a stream from a server names only addresses on the web")
+        } else {
+            readBeside(item.io, address, item, SessionDataLimit)
+        }
+        return when (read) {
+            is SubtitleBytes.Read -> read.bytes
+            is SubtitleBytes.Refused ->
+                throw PlaybackException(PlaybackError.SourceUnavailable(address, cause = null, detail = "the session data could not be read: ${read.reason}"))
+        }
+    }
+
+    private fun isHttp(address: String): Boolean =
+        address.startsWith("http://", ignoreCase = true) || address.startsWith("https://", ignoreCase = true)
 
     /**
      * The picture that the app gave the item (#1681): [picture] is what shows of it, which is the one
@@ -5590,6 +5614,7 @@ internal class PlaybackCore(
             is CoreCommand.CoverRead -> command.adopt()
             is CoreCommand.VariantMoved -> command.adopt()
             is CoreCommand.ThumbnailQuery -> command.reply.complete(thumbnailTarget())
+            is CoreCommand.OpenItemQuery -> command.reply.complete(openedMedia())
             is CoreCommand.StreamsChanged -> command.adopt()
             is CoreCommand.SetLoop -> {
                 loop = command.mode
@@ -7442,7 +7467,7 @@ internal class PlaybackCore(
             val devices = output.audioDevices
                 ?: throw PlaybackException(PlaybackError.AudioDeviceUnavailable(id, "this platform does not let an app choose the output device"))
             // Asked before the change, so that a device that is gone changes nothing, open or not.
-            if (withContext(Dispatchers.Default) { devices.list() }.none { it.id == id }) {
+            if (withContext(dispatchers.parse) { devices.list() }.none { it.id == id }) {
                 throw PlaybackException(PlaybackError.AudioDeviceUnavailable(id, "no output device has this id now"))
             }
         }
@@ -20447,6 +20472,7 @@ internal class PlaybackCore(
             edition = session?.edition,
             metadata = session?.shownTags ?: emptyMap(),
             lyrics = if (session != null) tagLyricsText else null,
+            sessionData = session?.source?.sessionData ?: emptyList(),
             speed = speed,
             volume = volume,
             /* Read from the live sink every publish rather than cached at open: it becomes null

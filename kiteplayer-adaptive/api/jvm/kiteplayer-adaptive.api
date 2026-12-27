@@ -187,6 +187,10 @@ public final class io/github/yuroyami/kiteplayer/network/HlsSegmentRest {
 	public final fun getSegment ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/network/HlsSessionEntriesKt {
+	public static final synthetic fun hlsSessionData (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
+}
+
 public final class io/github/yuroyami/kiteplayer/network/HlsSteering {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
 	public final fun getBackups ()Ljava/util/List;
@@ -202,6 +206,17 @@ public final class io/github/yuroyami/kiteplayer/network/HlsTtml {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/network/HlsTtml;
 	public final fun declaredHls (Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun readerIfTtml (Lio/github/yuroyami/kiteplayer/MediaIo;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsVariables {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/network/HlsVariables$Companion;
+	public final fun replaceIn (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/HlsVariables$Companion {
+	public final fun getNone ()Lio/github/yuroyami/kiteplayer/network/HlsVariables;
+	public final fun of (Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/HlsVariables;)Lio/github/yuroyami/kiteplayer/network/HlsVariables;
+	public static synthetic fun of$default (Lio/github/yuroyami/kiteplayer/network/HlsVariables$Companion;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/HlsVariables;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsVariables;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsVariant {

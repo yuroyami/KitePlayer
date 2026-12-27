@@ -330,6 +330,10 @@ public class KitePlayerJava(
     public fun thumbnailAtAsync(positionMillis: Long): CompletableFuture<StreamThumbnail?> =
         calls.future { player.thumbnailAt(positionMillis.milliseconds) }
 
+    /** `KitePlayer.loadSessionData`: the content behind [data], an entry of an HLS stream with an address (#1590). */
+    public fun loadSessionDataAsync(data: HlsSessionData): CompletableFuture<ByteArray> =
+        calls.future { player.loadSessionData(data) }
+
     /**
      * `KitePlayer.seekToSubtitleLine`: seeks to the subtitle line [offset] lines from the current
      * one, and completes with where that line starts, in milliseconds (#650).

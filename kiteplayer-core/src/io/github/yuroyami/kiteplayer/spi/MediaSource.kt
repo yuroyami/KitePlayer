@@ -446,6 +446,9 @@ public interface PlayerMediaSource : AutoCloseable {
      */
     public val thumbnails: PlayerThumbnails? get() = null
 
+    /** What the stream carries for the app, such as the `EXT-X-SESSION-DATA` entries of an HLS main playlist (#1590). */
+    public val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> get() = emptyList()
+
     /**
      * The channels of a multiplex, each a set of [streams] that play together, or empty when the
      * container declares none (#505). Every [io.github.yuroyami.kiteplayer.MediaProgram.tracks]

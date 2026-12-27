@@ -57,6 +57,9 @@ as [Interstitials](interstitials.md) describes (#1010).
   view grows. The player reads the display and the view from the attached renderer at each open
   and each step. Set `DemuxPolicy.fit` to choose the cap yourself, or `VariantFit()` for no cap.
   A DASH manifest's transfer characteristics property counts as HLS's `VIDEO-RANGE`.
+- `PlayerSnapshot.sessionData` lists the `EXT-X-SESSION-DATA` entries of the master playlist: the id, the value, the language and the
+  address of each, with the playlist's variables filled in. The player does not read an address by itself.
+  `KitePlayer.loadSessionData` reads it, with the item's headers on the item's own server.
 - Where every variant has a `SCORE`, the one that the service scores highest plays among those that fit, in place of
   the one with the highest bitrate. A screen that shows HDR gets the version with Dolby Vision or HDR10+ on top of
   the same picture (`SUPPLEMENTAL-CODECS`). A flat picture plays before a 3D or a 360 degree one, which

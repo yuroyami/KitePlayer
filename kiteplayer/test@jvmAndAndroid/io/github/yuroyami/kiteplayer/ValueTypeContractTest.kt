@@ -103,6 +103,7 @@ class ValueTypeContractTest {
         SourceRefusal("https://example.com/a", 403),
         SphericalView(),
         StreamVariant(0, 1_000_000),
+        HlsSessionData("com.example.title", "A film"),
         SubtitleConfig(),
         SubtitleSource("file:///a.srt"),
         ThumbnailSet(),
@@ -179,6 +180,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(87, samples.size)
+        assertEquals(88, samples.size)
     }
 }

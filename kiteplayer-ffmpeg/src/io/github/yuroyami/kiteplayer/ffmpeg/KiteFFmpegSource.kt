@@ -99,7 +99,7 @@ import kotlin.time.TimeSource
  */
 internal suspend fun OpenedItem.toSource(tagEncoding: String? = null): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -165,6 +165,7 @@ public class KiteFFmpegSource internal constructor(
     private val tagEncoding: String? = null,
     /** True for a camera's pictures that are no saved file, see [OpenedItem.endless]. */
     endless: Boolean = false,
+    override val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> = emptyList(),
 ) : PlayerMediaSource, RecordingCapable {
 
     /**

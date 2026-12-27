@@ -70,7 +70,7 @@ import kotlin.time.TimeSource
  * - `position()` and `audioClock()`: read [progress] instead. `transportMark` and `awaitClose`.
  * - `timeOfDayAt`, `positionAtTimeOfDay`, `seekToTimeOfDay` and `timeOfDayClock`: read the time
  *   of day of the position, and the first and last moments the stream dates, from [progress].
- * - `inspect`, `scanAudio`, `captureFrame`, `thumbnailAt` and recording.
+ * - `inspect`, `scanAudio`, `captureFrame`, `thumbnailAt`, `loadSessionData` and recording.
  * - Attaching or detaching a renderer or an audio tap, and `setExternalClock`.
  * - An item, or an external subtitle or a thumbnail file, with its own reader: it is refused with
  *   [PlaybackError.ConfigurationInvalid]. Give it an address instead.

@@ -848,6 +848,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An audio file added to a silent film plays while the picture is off. The add failed after ten seconds,
+  because the player read nothing (#1839).
 - A jump in a Matroska film of slides plays the sound of its place, where the file holds minutes of sound before the slide (#1921).
 - A desktop app that ProGuard shrinks, as the release tasks of Compose Desktop do, can open `https`
   addresses and draw ASS subtitles with libass. The desktop jars carry their keep rules, and

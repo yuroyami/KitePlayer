@@ -290,7 +290,14 @@ internal class OpenSession(
     var soundRepairedNanos = Long.MIN_VALUE
 
     /** The sound a switch is fetching, and the clock reading by which it must cover the position (#455). Actor only. */
-    var arrivingSound: ArrivingSound? = null
+    var arrivingSound: ArrivingSound?
+        get() = arrivingSoundRef.value
+        set(value) {
+            arrivingSoundRef.value = value
+        }
+
+    /** Written by the actor. The demux lane reads it, to go on for that sound when nothing else plays (#1839). */
+    private val arrivingSoundRef = atomic<ArrivingSound?>(null)
 
     /** True once the source refused to move to another variant in place (#464). Actor only. */
     var variantMoveRefused = false

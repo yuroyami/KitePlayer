@@ -16,6 +16,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 
 /**
@@ -181,6 +182,26 @@ class ExternalAudioTest {
         assertTrue(harness.cuts().isEmpty(), "${harness.cuts()}")
         harness.close()
         assertEquals(0, harness.ledger.liveCount)
+    }
+
+    // Nothing of such a film is read while its picture is off, and the added sound waited for that (#1839).
+    @Test
+    fun aFileAddedToASilentFilmWhosePictureIsOffIsHeard() = runTest {
+        for (playing in listOf(true, false)) for (offFirst in listOf(true, false)) {
+            val harness = harness(this, film(hasAudio = false))
+            if (offFirst) harness.core.post(CoreCommand.SetVideoEnabled(false, CompletableDeferred()))
+            harness.openItem(item())
+            if (playing) harness.core.play()
+            harness.run(2.seconds)
+            harness.core.post(CoreCommand.SetVideoEnabled(false, CompletableDeferred()))
+            harness.run(1.seconds)
+            assertEquals(dub, harness.core.addExternalAudio(AudioSource(dubUri)), "playing $playing, off first $offFirst")
+            harness.core.play()
+            harness.sink.audibleValues.clear()
+            harness.run(2.seconds)
+            assertTrue(heardOnly(harness.sink.audibleValues, 0.5f), "playing $playing: heard ${harness.sink.audibleValues}")
+            harness.close()
+        }
     }
 
     @Test

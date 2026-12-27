@@ -810,7 +810,11 @@ internal class SessionWorkers(
         val queues = session.selectedQueues()
         // Nothing plays, as in a silent video whose picture is off, so nothing needs a read: the lane
         // would otherwise throw the whole file away as fast as it comes (#1155).
-        if (queues.isEmpty()) return true
+        // A sound on its way to be heard does need it (#1839).
+        if (queues.isEmpty()) {
+            val arriving = session.arrivingSound?.let { session.audioQueues[it.index] } ?: return true
+            return arriving.bufferedUs >= config.buffer.totalDuration.inWholeMicroseconds || arriving.bytesBuffered >= config.buffer.totalBytes
+        }
         // Every alternate cache counts toward the BYTE cap: retained packets are real memory. Only
         // playback-carrying queues count toward duration, otherwise retained history looks like
         // forward read-ahead and can deadlock the demuxer.

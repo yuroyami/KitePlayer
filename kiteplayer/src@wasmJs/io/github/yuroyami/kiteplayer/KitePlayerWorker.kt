@@ -279,6 +279,11 @@ public class KitePlayerWorker private constructor(
         call(Command.MoveInQueue(from, to))
     }
 
+    /** Plays the queue in [order], the positions of its items, each one once. See [KitePlayer.setQueueOrder]. */
+    public suspend fun setQueueOrder(order: List<Int>) {
+        call(Command.SetQueueOrder(order))
+    }
+
     /** Removes every queue item except the one playing. */
     public suspend fun clearQueue() {
         call(Command.ClearQueue)

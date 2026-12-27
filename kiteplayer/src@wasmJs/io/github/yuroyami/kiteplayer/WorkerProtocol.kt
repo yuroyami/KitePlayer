@@ -85,6 +85,7 @@ internal sealed class Command(val member: String) {
     data class AddToQueue(val items: List<MediaItem>, val index: Int?) : Command("addToQueue")
     data class RemoveFromQueue(val index: Int) : Command("removeFromQueue")
     data class MoveInQueue(val from: Int, val to: Int) : Command("moveInQueue")
+    data class SetQueueOrder(val order: List<Int>) : Command("setQueueOrder")
     data object ClearQueue : Command("clearQueue")
     data class StepFrame(val direction: StepDirection) : Command("stepFrame")
 
@@ -247,7 +248,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 38
+internal const val WORKER_PROTOCOL: Int = 39
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -317,6 +318,7 @@ internal fun crossingRefusal(config: PlayerConfig): PlaybackException? {
         "network.segmentStore".takeIf { config.network.segmentStore != null },
         "network.downloadStore".takeIf { config.network.downloadStore != null },
         "network.recovery.status".takeIf { config.network.recovery?.status != null },
+        "queue.shuffleRule".takeIf { config.queue.shuffleRule !in CROSSING_SHUFFLE_RULES },
         "itemResolver".takeIf { config.itemResolver != null },
         "variantPolicy".takeIf { config.variantPolicy != null },
         "audio.resampler".takeIf { config.audio.resampler != null },
@@ -329,6 +331,9 @@ internal fun crossingRefusal(config: PlayerConfig): PlaybackException? {
         ),
     )
 }
+
+/** The shuffle rules that both sides have, by the name each crosses under. */
+private val CROSSING_SHUFFLE_RULES = setOf(ShuffleRule.Chance, ShuffleRule.SpreadArtists)
 
 private fun refusal(what: String, parts: List<String>): PlaybackException? {
     if (parts.isEmpty()) return null
@@ -463,6 +468,7 @@ private fun encodeCommand(command: Command): JsAny = record {
             put("from", command.from)
             put("to", command.to)
         }
+        is Command.SetQueueOrder -> put("order", numbers(command.order.map(Int::toDouble)))
         is Command.StepFrame -> put("direction", command.direction)
         is Command.SeekToChapter -> put("index", command.index)
         is Command.SelectTrack -> {
@@ -1266,6 +1272,7 @@ private fun encodeQueueConfig(value: QueueConfig): JsAny = record {
     put("reshuffleEachLap", value.reshuffleEachLap)
     put("onItemFailure", value.onItemFailure)
     put("crossfade", value.crossfade)
+    put("shuffleRule", value.shuffleRule.toString())
 }
 
 private fun latin1(bytes: ByteArray): String = buildString(bytes.size) { bytes.forEach { append((it.toInt() and 0xFF).toChar()) } }
@@ -1968,6 +1975,7 @@ private fun decodeCommand(o: JsAny): Command? = when (o.str("t")) {
     "addToQueue" -> Command.AddToQueue(o.list("items", ::decodeItem) ?: missing("items"), o.int("index"))
     "removeFromQueue" -> Command.RemoveFromQueue(o.int("index") ?: missing("index"))
     "moveInQueue" -> Command.MoveInQueue(o.int("from") ?: missing("from"), o.int("to") ?: missing("to"))
+    "setQueueOrder" -> Command.SetQueueOrder(o.numbers("order")?.map(Double::toInt) ?: missing("order"))
     "clearQueue" -> Command.ClearQueue
     "stepFrame" -> Command.StepFrame(o.enum<StepDirection>("direction") ?: missing("direction"))
     "seekToChapter" -> Command.SeekToChapter(o.int("index") ?: missing("index"))
@@ -2669,6 +2677,7 @@ private fun decodeQueueConfig(o: JsAny): QueueConfig {
         reshuffleEachLap = o.bool("reshuffleEachLap") ?: default.reshuffleEachLap,
         onItemFailure = o.enum<QueueItemFailure>("onItemFailure") ?: default.onItemFailure,
         crossfade = o.micros("crossfade") ?: default.crossfade,
+        shuffleRule = o.str("shuffleRule").let { name -> CROSSING_SHUFFLE_RULES.firstOrNull { it.toString() == name } } ?: default.shuffleRule,
     )
 }
 

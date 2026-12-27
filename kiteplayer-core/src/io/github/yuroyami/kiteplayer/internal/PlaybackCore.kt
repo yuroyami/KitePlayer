@@ -3839,7 +3839,14 @@ internal class PlaybackCore(
     /** Turns shuffle on with [order] as the play order, as a memento saved it. */
     suspend fun restoreQueueOrder(order: List<Int>) {
         val reply = CompletableDeferred<Unit>()
-        send(CoreCommand.RestoreQueueOrder(order.toList(), reply))
+        send(CoreCommand.RestoreQueueOrder(order.toList(), strict = false, reply))
+        awaitReply(reply)
+    }
+
+    /** Turns shuffle on with [order], the application's own (#1724). */
+    suspend fun setQueueOrder(order: List<Int>) {
+        val reply = CompletableDeferred<Unit>()
+        send(CoreCommand.RestoreQueueOrder(order.toList(), strict = true, reply))
         awaitReply(reply)
     }
 
@@ -4732,9 +4739,20 @@ internal class PlaybackCore(
             is CoreCommand.RestoreQueueOrder -> {
                 // A saved shuffle continues where it was, instead of a fresh draw (#214). An order
                 // that is not a permutation of this queue falls back to one.
+                val fits = command.order.sorted() == queueItems.indices.toList()
+                if (command.strict && (queueItems.isEmpty() || !fits)) {
+                    command.reply.completeExceptionally(
+                        if (queueItems.isEmpty()) {
+                            IllegalStateException("setQueueOrder needs an open queue; openQueue first")
+                        } else {
+                            IllegalArgumentException("the order must name each position of the queue of ${queueItems.size} once, was ${command.order}")
+                        },
+                    )
+                    return
+                }
                 shuffleEnabled = true
                 nextLapOrder = null
-                if (command.order.sorted() == queueItems.indices.toList()) {
+                if (fits) {
                     queueOrder = command.order
                 } else {
                     rebuildQueueOrder()
@@ -17557,11 +17575,7 @@ internal class PlaybackCore(
     /** The next lap's order, drawn now if it was not yet: never starting with the item ending this lap. */
     private fun nextLap(): List<Int> {
         nextLapOrder?.takeIf { lapEndIndex == queueIndex }?.let { return it }
-        val drawn = queueItems.indices.shuffled(shuffleRandom).toMutableList()
-        if (drawn.size > 1 && drawn[0] == queueIndex) {
-            val swap = shuffleRandom.nextInt(1, drawn.size)
-            drawn[0] = drawn[swap].also { drawn[swap] = drawn[0] }
-        }
+        val drawn = shuffledOrder(config.queue.shuffleRule, queueItems, queueIndex, newLap = true, shuffleRandom)
         lapEndIndex = queueIndex
         nextLapOrder = drawn
         return drawn
@@ -17685,8 +17699,7 @@ internal class PlaybackCore(
         queueOrder = when {
             queueItems.isEmpty() -> emptyList()
             !shuffleEnabled || queueIndex !in queueItems.indices -> queueItems.indices.toList()
-            else -> listOf(queueIndex) +
-                queueItems.indices.filter { it != queueIndex }.shuffled(shuffleRandom)
+            else -> shuffledOrder(config.queue.shuffleRule, queueItems, queueIndex, newLap = false, shuffleRandom)
         }
     }
 

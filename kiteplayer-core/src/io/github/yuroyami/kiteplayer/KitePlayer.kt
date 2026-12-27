@@ -841,7 +841,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * Turning it on leaves the item that is playing playing, and makes it first in the new order.
      * An item added later joins the order somewhere after the one playing rather than always
-     * last. [seed] makes the order reproducible, which is what a test or a shared session needs.
+     * last. [QueueConfig.shuffleRule] makes the order, for example one that keeps the songs of an artist
+     * apart, and [setQueueOrder] takes one of your own. [seed] makes the order reproducible, which is what a test or a shared session needs.
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setShuffle(enabled: Boolean, seed: Long? = null) {
@@ -1498,6 +1499,22 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     @Throws(Exception::class)
     public suspend fun moveInQueue(from: Int, to: Int) {
         core.moveInQueue(from, to)
+    }
+
+    /**
+     * Plays the queue in [order], an order of your own (#1724): the positions in [PlayerSnapshot.queue], each one once.
+     *
+     * Shuffle goes on with it, and [setShuffle] with false brings the order of the list back. The item that plays goes
+     * on, wherever it stands: what is ahead of it in [order] counts as played. The items of the queue do not move, a
+     * [PlayerMemento] keeps the order, and an edit of the queue keeps it as it keeps a drawn one. A new queue, and a
+     * new lap with [QueueConfig.reshuffleEachLap], take one from [QueueConfig.shuffleRule].
+     *
+     * @throws IllegalArgumentException when [order] does not name each position of the queue once.
+     * @throws IllegalStateException when no queue is open.
+     */
+    @Throws(Exception::class)
+    public suspend fun setQueueOrder(order: List<Int>) {
+        core.setQueueOrder(order)
     }
 
     /**

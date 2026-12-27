@@ -128,6 +128,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public static synthetic fun setItemChaptersAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/util/List;ZILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public final fun setItemCoverAsync (Lio/github/yuroyami/kiteplayer/CoverSource;)Ljava/util/concurrent/CompletableFuture;
 	public final fun setItemDetailsAsync (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+	public final fun setQueueOrderAsync (Ljava/util/List;)Ljava/util/concurrent/CompletableFuture;
 	public final fun setSleepTimer (Lio/github/yuroyami/kiteplayer/SleepTimer;)V
 	public final fun setSleepTimer (Lio/github/yuroyami/kiteplayer/SleepTimer;J)V
 	public static synthetic fun setSleepTimer$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/SleepTimer;JILjava/lang/Object;)V

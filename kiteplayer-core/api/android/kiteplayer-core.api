@@ -1122,6 +1122,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun setPauseAtItemEnd (Z)V
 	public final fun setPitch (D)V
 	public final fun setPreservePitch (Z)V
+	public final fun setQueueOrder (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setRenderQuality (Lio/github/yuroyami/kiteplayer/RenderQuality;)V
 	public final fun setReplayGain (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FF)V
 	public static synthetic fun setReplayGain$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFILjava/lang/Object;)V
@@ -3624,9 +3625,13 @@ public final class io/github/yuroyami/kiteplayer/QueueConfig {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/QueueConfig$Companion;
 	public fun <init> ()V
 	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-5n7pao4 (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;J)Lio/github/yuroyami/kiteplayer/QueueConfig;
+	public final synthetic fun copy-5n7pao4 (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;J)Lio/github/yuroyami/kiteplayer/QueueConfig;
 	public static synthetic fun copy-5n7pao4$default (Lio/github/yuroyami/kiteplayer/QueueConfig;JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/QueueConfig;
+	public final fun copy-AxG444s (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;)Lio/github/yuroyami/kiteplayer/QueueConfig;
+	public static synthetic fun copy-AxG444s$default (Lio/github/yuroyami/kiteplayer/QueueConfig;JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/QueueConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCrossfade-UwyO8pc ()J
 	public final fun getCrossfadeMillis ()J
@@ -3635,6 +3640,7 @@ public final class io/github/yuroyami/kiteplayer/QueueConfig {
 	public final fun getPreloadNext-UwyO8pc ()J
 	public final fun getPreloadNextMillis ()J
 	public final fun getReshuffleEachLap ()Z
+	public final fun getShuffleRule ()Lio/github/yuroyami/kiteplayer/ShuffleRule;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3655,6 +3661,7 @@ public final class io/github/yuroyami/kiteplayer/QueueConfigBuilder {
 	public final fun getPreloadNext-UwyO8pc ()J
 	public final fun getPreloadNextMillis ()J
 	public final fun getReshuffleEachLap ()Z
+	public final fun getShuffleRule ()Lio/github/yuroyami/kiteplayer/ShuffleRule;
 	public final fun setCrossfade-LRDsOJo (J)V
 	public final fun setCrossfadeMillis (J)V
 	public final fun setGapless (Z)V
@@ -3662,6 +3669,7 @@ public final class io/github/yuroyami/kiteplayer/QueueConfigBuilder {
 	public final fun setPreloadNext-LRDsOJo (J)V
 	public final fun setPreloadNextMillis (J)V
 	public final fun setReshuffleEachLap (Z)V
+	public final fun setShuffleRule (Lio/github/yuroyami/kiteplayer/ShuffleRule;)V
 }
 
 public final class io/github/yuroyami/kiteplayer/QueueItemFailure : java/lang/Enum {
@@ -3814,6 +3822,16 @@ public abstract interface class io/github/yuroyami/kiteplayer/SegmentStoreWriter
 	public abstract fun close ()V
 	public abstract fun publish ()V
 	public abstract fun write ([BII)V
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/ShuffleRule {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/ShuffleRule$Companion;
+	public abstract fun order (Ljava/util/List;IZLkotlin/random/Random;)Ljava/util/List;
+}
+
+public final class io/github/yuroyami/kiteplayer/ShuffleRule$Companion {
+	public final fun getChance ()Lio/github/yuroyami/kiteplayer/ShuffleRule;
+	public final fun getSpreadArtists ()Lio/github/yuroyami/kiteplayer/ShuffleRule;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/SleepTimer {

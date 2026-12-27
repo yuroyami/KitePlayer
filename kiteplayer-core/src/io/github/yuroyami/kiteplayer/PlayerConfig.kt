@@ -997,6 +997,11 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
      * whole rule.
      */
     public val crossfade: Duration = Duration.ZERO,
+    /**
+     * Makes the order of a shuffled queue (#1724): plain chance by default, or [ShuffleRule.SpreadArtists], which
+     * keeps the songs of one artist apart, or a rule of your own.
+     */
+    public val shuffleRule: ShuffleRule = ShuffleRule.Chance,
 ) {
     init {
         require(!preloadNext.isNegative() && preloadNext.isFinite()) {
@@ -1012,6 +1017,17 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         public val MAX_CROSSFADE: Duration = 30.seconds
     }
 
+    /** The constructor from before [shuffleRule], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        preloadNext: Duration = 5.seconds,
+        gapless: Boolean = true,
+        reshuffleEachLap: Boolean = false,
+        onItemFailure: QueueItemFailure = QueueItemFailure.Stop,
+        crossfade: Duration = Duration.ZERO,
+    ) : this(preloadNext, gapless, reshuffleEachLap, onItemFailure, crossfade, ShuffleRule.Chance)
+
     /** [crossfade] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
     public val crossfadeMillis: Long get() = crossfade.inWholeMilliseconds
 
@@ -1025,7 +1041,8 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
             gapless == other.gapless &&
             reshuffleEachLap == other.reshuffleEachLap &&
             onItemFailure == other.onItemFailure &&
-            crossfade == other.crossfade
+            crossfade == other.crossfade &&
+            shuffleRule == other.shuffleRule
     }
 
     override fun hashCode(): Int {
@@ -1034,12 +1051,13 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + reshuffleEachLap.hashCode()
         result = 31 * result + onItemFailure.hashCode()
         result = 31 * result + crossfade.hashCode()
+        result = 31 * result + shuffleRule.hashCode()
         return result
     }
 
     override fun toString(): String =
         "QueueConfig(preloadNext=$preloadNext, gapless=$gapless, " +
-            "reshuffleEachLap=$reshuffleEachLap, onItemFailure=$onItemFailure, crossfade=$crossfade)"
+            "reshuffleEachLap=$reshuffleEachLap, onItemFailure=$onItemFailure, crossfade=$crossfade, shuffleRule=$shuffleRule)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1049,13 +1067,26 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         reshuffleEachLap: Boolean = this.reshuffleEachLap,
         onItemFailure: QueueItemFailure = this.onItemFailure,
         crossfade: Duration = this.crossfade,
+        shuffleRule: ShuffleRule = this.shuffleRule,
     ): QueueConfig = QueueConfig(
         preloadNext = preloadNext,
         gapless = gapless,
         reshuffleEachLap = reshuffleEachLap,
         onItemFailure = onItemFailure,
         crossfade = crossfade,
+        shuffleRule = shuffleRule,
     )
+
+    /** The copy from before [shuffleRule], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        preloadNext: Duration = this.preloadNext,
+        gapless: Boolean = this.gapless,
+        reshuffleEachLap: Boolean = this.reshuffleEachLap,
+        onItemFailure: QueueItemFailure = this.onItemFailure,
+        crossfade: Duration = this.crossfade,
+    ): QueueConfig = copy(preloadNext, gapless, reshuffleEachLap, onItemFailure, crossfade, shuffleRule)
 }
 
 /** What a queue does with an item that cannot be opened. See [QueueConfig.onItemFailure]. */

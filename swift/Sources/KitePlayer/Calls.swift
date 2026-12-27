@@ -228,6 +228,12 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.moveInQueue(player: self.kotlin, from: Int32(from), to: Int32(to), done: done) }
     }
 
+    /// Plays the queue in an order of your own: the positions of its items, each one once. Shuffle goes on with it.
+    public func setQueueOrder(_ order: [Int]) async throws {
+        let positions = order.map { KotlinInt(int: Int32($0)) }
+        try await kotlinCall { done in KiteSwift.shared.setQueueOrder(player: self.kotlin, order: positions, done: done) }
+    }
+
     /// Removes every item but the one that plays.
     public func clearQueue() async throws {
         try await kotlinCall { done in KiteSwift.shared.clearQueue(player: self.kotlin, done: done) }

@@ -3,8 +3,10 @@
 package io.github.yuroyami.kiteplayer
 
 import kotlinx.coroutines.test.runTest
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -405,5 +407,114 @@ class ShuffleTest {
         harness.openWithRenderer()
         assertEquals(emptyList(), harness.order(), "a plain open is not a queue until it is edited")
         harness.close()
+    }
+
+    // ---- Rules and orders of the app's own (#1724) ----
+
+    /** Songs of the artists in [artists], one letter each. */
+    private fun songs(artists: String, album: (Int) -> String? = { null }) =
+        artists.mapIndexed { at, artist -> MediaItem("scripted://$at", artist = "Artist $artist".takeIf { artist != '-' }, album = album(at)) }
+
+    private fun neighbours(items: List<MediaItem>, order: List<Int>, key: (MediaItem) -> String?) =
+        order.zipWithNext().count { (one, two) -> key(items[one]) != null && key(items[one]) == key(items[two]) }
+
+    @Test
+    fun songsOfOneArtistNeverMeetWhenTheQueueAllowsIt() {
+        // The last ones allow it only just: every second song is by the largest artist.
+        for (artists in listOf("AAABBBCCCDDD", "AAAAABCDE", "AABBC-----", "ABABABABAB", "AAAABBB", "AAAABBCDEFGHIJKLM")) {
+            val items = songs(artists)
+            for (seed in 0L until 200) {
+                val first = ShuffleRule.SpreadArtists.order(items, 0, newLap = false, Random(seed))
+                assertEquals(items.indices.toList(), first.sorted())
+                assertEquals(0, first.first())
+                assertEquals(0, neighbours(items, first) { it.artist }, "$artists with $seed: $first")
+                val ended = first.last()
+                val lap = ShuffleRule.SpreadArtists.order(items, ended, newLap = true, Random(seed))
+                assertEquals(items.indices.toList(), lap.sorted())
+                assertEquals(0, neighbours(items, lap) { it.artist }, "a lap of $artists with $seed: $lap")
+                assertNotEquals(ended, lap.first())
+            }
+        }
+    }
+
+    @Test
+    fun aQueueWithTooManySongsOfOneArtistHasAsFewPairsAsItCan() {
+        val items = songs("AAAAAABC")
+        for (seed in 0L until 100) {
+            val order = ShuffleRule.SpreadArtists.order(items, 0, newLap = false, Random(seed))
+            assertEquals(3, neighbours(items, order) { it.artist }, "$order")
+        }
+        val alone = songs("AAA")
+        assertEquals(listOf(0, 1, 2), ShuffleRule.SpreadArtists.order(alone, 1, newLap = true, Random(1)).sorted())
+        assertEquals(listOf(0), ShuffleRule.SpreadArtists.order(songs("A"), 0, newLap = false, Random(1)))
+    }
+
+    @Test
+    fun theSongsOfAnArtistAreSpreadOverTheWholeQueueAndTheirAlbumsToo() {
+        val items = songs("A".repeat(10) + "-".repeat(90)) { at -> if (at < 5) "One" else if (at < 10) "Two" else null }
+        val orders = (0L until 100).map { ShuffleRule.SpreadArtists.order(items, 50, newLap = false, Random(it)) }
+        for (order in orders) {
+            val places = order.indices.filter { order[it] < 10 }
+            assertTrue(places.zipWithNext().all { (one, two) -> two - one in 2..30 }, "$places")
+            assertTrue(neighbours(items, order.filter { it < 10 }) { it.album } == 0, "the albums: $order")
+        }
+        assertEquals(100, orders.distinct().size, "each seed has an order of its own")
+        assertEquals(orders[7], ShuffleRule.SpreadArtists.order(items, 50, newLap = false, Random(7)))
+    }
+
+    @Test
+    fun theQueueFollowsTheRuleOfTheApp() = runTest {
+        val asked = mutableListOf<Pair<Int, Boolean>>()
+        val rule = ShuffleRule { items, current, newLap, _ ->
+            asked += current to newLap
+            items.indices.reversed().toList()
+        }
+        val harness = CoreHarness(this, config = PlayerConfig(queue = QueueConfig(reshuffleEachLap = true, shuffleRule = rule)))
+        openFive(harness)
+        harness.core.setLoop(LoopMode.All)
+        harness.core.setShuffle(true)
+        assertEquals(listOf(2, 4, 3, 1, 0), harness.order(), "the item that plays goes first")
+        repeat(5) { harness.core.queueNext() }
+        assertEquals(listOf(4, 3, 2, 1, 0), harness.order())
+        assertEquals("scripted://item4", harness.playing())
+        assertEquals(listOf(2 to false, 0 to true), asked)
+        harness.close()
+    }
+
+    @Test
+    fun aRuleThatFailsLeavesTheOrderToChance() = runTest {
+        for (rule in listOf(ShuffleRule { _, _, _, _ -> error("no") }, ShuffleRule { _, _, _, _ -> listOf(0, 0, 1, 2, 9) }, ShuffleRule { _, _, _, _ -> emptyList() })) {
+            val harness = CoreHarness(this, config = PlayerConfig(queue = QueueConfig(shuffleRule = rule)))
+            openFive(harness)
+            harness.core.setShuffle(true, seed = 42)
+            assertEquals(plain, harness.order().sorted())
+            assertEquals(2, harness.order().first())
+            harness.close()
+        }
+    }
+
+    @Test
+    fun anOrderOfTheAppsOwnIsPlayedAndSurvivesAMemento() = runTest {
+        val harness = CoreHarness(this)
+        val player = KitePlayer(harness.core)
+        assertFailsWith<IllegalStateException> { player.setQueueOrder(plain) }
+        openFive(harness)
+        val order = listOf(4, 2, 0, 3, 1)
+        player.setQueueOrder(order)
+        assertEquals(order, harness.order())
+        assertTrue(harness.core.snapshots.value.shuffle)
+        assertEquals("scripted://item2", harness.playing(), "the item that plays goes on")
+        for (wrong in listOf(listOf(0, 1), listOf(0, 1, 2, 3, 3), listOf(1, 2, 3, 4, 5))) {
+            assertFailsWith<IllegalArgumentException> { player.setQueueOrder(wrong) }
+        }
+        assertEquals(order, harness.order())
+        harness.core.queueNext()
+        assertEquals("scripted://item0", harness.playing())
+        val saved = player.memento()
+        harness.close()
+        val second = CoreHarness(this)
+        KitePlayer(second.core).restore(saved)
+        assertEquals(order, second.order())
+        second.close()
     }
 }

@@ -413,6 +413,7 @@ class WorkerProtocolTest {
             reshuffleEachLap = true,
             onItemFailure = QueueItemFailure.Skip,
             crossfade = 3.seconds,
+            shuffleRule = ShuffleRule.SpreadArtists,
         ),
         hdrPolicy = HdrPolicy.ToneMap,
         externalClock = ExternalClockPolicy(maxTrim = 0.01),
@@ -465,7 +466,7 @@ class WorkerProtocolTest {
             "recovery", "maxWait", "proxy", "address", "host", "port", "username", "password",
             "offline", "retryOpenFor",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
-            "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
+            "crossfade", "shuffleRule", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
             "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "maxBitrate", "maxVideoHeight",
             // The last is the option that the test's own config sets.
             "decoderTuning", "lowDelayDecode", "options", "skip_frame",
@@ -502,6 +503,7 @@ class WorkerProtocolTest {
             "network.recovery.status" to PlayerConfig(
                 network = NetworkConfig(recovery = NetworkRecovery(status = NetworkStatus { AutoCloseable {} })),
             ),
+            "queue.shuffleRule" to PlayerConfig(queue = QueueConfig(shuffleRule = ShuffleRule { items, _, _, _ -> items.indices.toList() })),
             "itemResolver" to PlayerConfig(itemResolver = MediaItemResolver { it }),
             "variantPolicy" to PlayerConfig(variantPolicy = VariantPolicy { it.playerChoice }),
             "audio.resampler" to PlayerConfig(audio = AudioConfig(resampler = AudioResamplerFactory { _, _, _ -> error("unused") })),
@@ -534,6 +536,7 @@ class WorkerProtocolTest {
             Command.AddToQueue(listOf(MediaItem("https://example.com/c.mp4")), 0),
             Command.RemoveFromQueue(2),
             Command.MoveInQueue(0, 3),
+            Command.SetQueueOrder(listOf(2, 0, 1)),
             Command.ClearQueue,
             Command.StepFrame(StepDirection.Backward),
             Command.SeekToChapter(4),
@@ -573,7 +576,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Call(id, command)
             assertEquals(message, message.roundTrip(), "the call ${command.member} changed on the way")
         }
-        assertEquals(35, commands.map { it.member }.distinct().size, "every command is here")
+        assertEquals(36, commands.map { it.member }.distinct().size, "every command is here")
     }
 
     @Test

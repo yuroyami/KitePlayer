@@ -147,8 +147,9 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         val reply: CompletableDeferred<Unit>,
     ) : CoreCommand("setShuffle", reply)
 
-    class RestoreQueueOrder(val order: List<Int>, val reply: CompletableDeferred<Unit>) :
-        CoreCommand("restoreQueueOrder", reply)
+    /** [strict] refuses an order that does not fit the queue, where a restored one falls back to a draw. */
+    class RestoreQueueOrder(val order: List<Int>, val strict: Boolean, val reply: CompletableDeferred<Unit>) :
+        CoreCommand(if (strict) "setQueueOrder" else "restoreQueueOrder", reply)
 
     class SetMarkers(val markers: List<Marker>, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setMarkers", reply)

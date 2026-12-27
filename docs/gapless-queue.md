@@ -30,6 +30,7 @@ public class QueueConfig(
     val reshuffleEachLap: Boolean = false,
     val onItemFailure: QueueItemFailure = QueueItemFailure.Stop,
     val crossfade: Duration = Duration.ZERO,
+    val shuffleRule: ShuffleRule = ShuffleRule.Chance,
 )
 ```
 
@@ -38,6 +39,7 @@ public class QueueConfig(
 - `gapless` turns the handoff on. False keeps the old path for every item: the device stops at
   the end of an item, and the next item opens from scratch. With `gapless` false the player
   preloads nothing.
+- `shuffleRule` makes the order of a shuffled queue. `SpreadArtists` keeps the songs of one artist apart.
 - `crossfade` overlaps the end of an item with the start of the next one, as
   [Crossfade](#crossfade) describes. Zero, the default, keeps the gapless join.
 - `onItemFailure` says what happens when the next item cannot be opened at all, from its
@@ -87,7 +89,7 @@ becomes the current one.
 These actions drop a preload and release everything it opened:
 
 - `stop`, `open`, `openQueue`, `previous` and `close`
-- every queue edit, `setShuffle` and `restoreQueueOrder`
+- every queue edit, `setShuffle` and `setQueueOrder`
 - `setLoop`, `setSleepTimer` and `setAbLoop`
 - a seek and `stepFrame`, and a change of speed or of the pitch law
 - a track selection, `setVideoEnabled` and a renderer attach or detach

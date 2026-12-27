@@ -240,6 +240,9 @@ public class KitePlayerJava(
     /** `KitePlayer.removeFromQueue`. */
     public fun removeFromQueueAsync(index: Int): CompletableFuture<Void?> = launchCall { player.removeFromQueue(index) }
 
+    /** `KitePlayer.setQueueOrder`: plays the queue in [order], the positions of its items, each one once. */
+    public fun setQueueOrderAsync(order: List<Int>): CompletableFuture<Void?> = launchCall { player.setQueueOrder(order) }
+
     /** `KitePlayer.moveInQueue`. */
     public fun moveInQueueAsync(from: Int, to: Int): CompletableFuture<Void?> = launchCall { player.moveInQueue(from, to) }
 

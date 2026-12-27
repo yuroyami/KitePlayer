@@ -70,6 +70,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   open, the next item's early one and an open after a lost network included. `validFor` says how long an
   address works, and a player paused for longer gets a new one when it plays on. Java makes one with
   `KitePlayerJava.itemResolver` (#1573).
+- `ShuffleRule.SpreadArtists` keeps two songs of one artist apart in a shuffled queue, and `QueueConfig.shuffleRule`
+  also takes a rule of your own. `KitePlayer.setQueueOrder` plays the queue in an order that you give (#1724).
 - `KitePlayer.readPlaylistContents` gives the length and the picture of each entry of a playlist file, and the title,
   the author, the picture and the TV guides of the list itself. `openPlaylist` shows the picture of the list until
   the file's own is read (#1881).
@@ -305,7 +307,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 38, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 39, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

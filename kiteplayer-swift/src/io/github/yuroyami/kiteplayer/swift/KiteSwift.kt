@@ -187,6 +187,9 @@ public object KiteSwift {
     public fun moveInQueue(player: KitePlayer, from: Int, to: Int, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.moveInQueue(from, to) }
 
+    public fun setQueueOrder(player: KitePlayer, order: List<Int>, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.setQueueOrder(order) }
+
     public fun clearQueue(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.clearQueue() }
 

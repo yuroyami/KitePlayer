@@ -214,6 +214,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Command.AddToQueue -> addToQueue(command.items, command.index)
             is Command.RemoveFromQueue -> removeFromQueue(command.index)
             is Command.MoveInQueue -> moveInQueue(command.from, command.to)
+            is Command.SetQueueOrder -> setQueueOrder(command.order)
             Command.ClearQueue -> clearQueue()
             is Command.StepFrame -> stepFrame(command.direction)
             is Command.SeekToChapter -> seekToChapter(command.index)

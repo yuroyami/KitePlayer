@@ -541,6 +541,9 @@ public class QueueConfigBuilder(from: QueueConfig = QueueConfig()) {
         get() = crossfade.inWholeMilliseconds
         set(value) { crossfade = value.milliseconds }
 
+    /** See [QueueConfig.shuffleRule]. */
+    public var shuffleRule: ShuffleRule = from.shuffleRule
+
     /** The [QueueConfig] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): QueueConfig = QueueConfig(
@@ -549,5 +552,6 @@ public class QueueConfigBuilder(from: QueueConfig = QueueConfig()) {
         reshuffleEachLap = reshuffleEachLap,
         onItemFailure = onItemFailure,
         crossfade = crossfade,
+        shuffleRule = shuffleRule,
     )
 }

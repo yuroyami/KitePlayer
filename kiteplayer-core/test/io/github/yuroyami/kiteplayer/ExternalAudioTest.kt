@@ -15,8 +15,11 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 
 /**
@@ -201,6 +204,37 @@ class ExternalAudioTest {
             harness.run(2.seconds)
             assertTrue(heardOnly(harness.sink.audibleValues, 0.5f), "playing $playing: heard ${harness.sink.audibleValues}")
             harness.close()
+        }
+    }
+
+    // A cancellation would end the caller's own coroutine with no word (#1839).
+    @Test
+    fun aCloseAnswersAnAddWithARefusalAndNoCancellation() = runTest {
+        for (sound in listOf(true, false)) for (seeking in listOf(true, false)) for (steps in (0..20) + (30..300 step 10)) {
+            val harness = harness(this, film())
+            harness.openItem(item())
+            harness.core.play()
+            harness.run(1.seconds)
+            var refused: Throwable? = null
+            val add = launch {
+                try {
+                    if (sound) {
+                        val _ = harness.core.addExternalAudio(AudioSource(dubUri))
+                    } else {
+                        val lines = MediaIo.ofBytes("1\n00:00:00,500 --> 00:00:03,000\nHello\n".encodeToByteArray())
+                        val _ = harness.core.addExternalSubtitle(SubtitleSource("scripted://lines.srt", io = lines))
+                    }
+                } catch (failure: Throwable) {
+                    refused = failure
+                }
+            }
+            if (seeking) launch { runCatching { harness.core.seek(Pts(20_000_000), SeekMode.Precise) } }
+            harness.run(steps.milliseconds)
+            harness.close()
+            harness.run(1.seconds)
+            assertTrue(add.isCompleted, "sound $sound, seeking $seeking, $steps ms: the add never answered")
+            val answer = refused
+            assertTrue(answer == null || answer is IllegalStateException && answer !is CancellationException, "sound $sound, seeking $seeking, $steps ms: $answer")
         }
     }
 

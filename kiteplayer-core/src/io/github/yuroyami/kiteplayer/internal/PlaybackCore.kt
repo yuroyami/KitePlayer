@@ -1353,12 +1353,16 @@ internal class PlaybackCore(
         rememberWantedStream(TrackKind.Audio, track)
         val selection = CompletableDeferred<TrackChange>()
         queueSelection(TrackKind.Audio, track, selection)
-        scope.launch(looseWork) {
+        // Started at once, so a close that comes before its first turn still has it answer.
+        scope.launch(looseWork, start = CoroutineStart.UNDISPATCHED) {
             val outcome = try {
                 selection.await()
+            } catch (cancellation: CancellationException) {
+                // The caller is not cancelled, and would end with no word on a cancellation (#1839).
+                reply.completeExceptionally(IllegalStateException("close() ended the player before the audio file was added", cancellation))
+                throw cancellation
             } catch (failure: Throwable) {
                 reply.completeExceptionally(failure)
-                if (failure is CancellationException) throw failure
                 return@launch
             }
             when (outcome) {
@@ -1567,11 +1571,11 @@ internal class PlaybackCore(
         selection: CompletableDeferred<TrackChange>,
         reply: CompletableDeferred<TrackId>,
     ) {
-        scope.launch(looseWork) {
+        scope.launch(looseWork, start = CoroutineStart.UNDISPATCHED) {
             val outcome = try {
                 selection.await()
             } catch (cancellation: CancellationException) {
-                reply.completeExceptionally(cancellation)
+                reply.completeExceptionally(IllegalStateException("close() ended the player before the subtitle file was added", cancellation))
                 throw cancellation
             } catch (failure: Throwable) {
                 withdrawOnActor(id, reply, failure)

@@ -851,6 +851,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An `addExternalAudio` or `addExternalSubtitle` that a close cut short throws `IllegalStateException`, as its page
+  says. It could throw a cancellation, which ended the coroutine of the caller with no word (#1839).
 - An audio file added to a silent film plays while the picture is off. The add failed after ten seconds,
   because the player read nothing (#1839).
 - A jump in a Matroska film of slides plays the sound of its place, where the file holds minutes of sound before the slide (#1921).

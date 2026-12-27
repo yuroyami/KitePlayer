@@ -133,6 +133,14 @@ public class DownloadConditions(
     override fun hashCode(): Int = ((online.hashCode() * 31 + unmetered.hashCode()) * 31 + charging.hashCode()) * 31 + freeBytes.hashCode()
 
     override fun toString(): String = "DownloadConditions(online=$online, unmetered=$unmetered, charging=$charging, freeBytes=$freeBytes)"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        online: Boolean? = this.online,
+        unmetered: Boolean? = this.unmetered,
+        charging: Boolean? = this.charging,
+        freeBytes: Long? = this.freeBytes,
+    ): DownloadConditions = DownloadConditions(online, unmetered, charging, freeBytes)
 }
 
 /** Answers what the device is like now. An app gives one to a [KiteDownloadManager] when it knows more than the library. */
@@ -203,7 +211,7 @@ public sealed interface DownloadStatus {
         override fun toString(): String = "Retrying(error=$error, attempt=$attempt)"
     }
 
-    /** It failed with [error], and only [KiteDownloadManager.resume] or a new process tries it again. */
+    /** It failed with [error], and only [KiteDownloadManager.resume], [KiteDownloadManager.add] or a new manager tries it again. */
     public class Failed(
         /** What it ended with. */
         public val error: PlaybackError,
@@ -336,6 +344,11 @@ internal class DownloadSpeed {
         while (seen.size > 2 && at - seen.first().first > WINDOW) seen.removeFirst()
     }
 
+    /** Notes that nothing more came by [at], so the speed of a download that stands still falls. */
+    fun tick(at: Duration) {
+        seen.lastOrNull()?.let { note(at, it.second) }
+    }
+
     val bytesPerSecond: Long?
         get() {
             val (from, before) = seen.firstOrNull() ?: return null
@@ -347,19 +360,18 @@ internal class DownloadSpeed {
     /** How long the rest of [progress] takes. A stream states more than it needs, so its size comes from what is there. */
     fun timeLeft(progress: DownloadProgress): Duration? {
         val speed = bytesPerSecond ?: return null
-        val whole = if (progress.resourcesDone >= ENOUGH) {
-            progress.bytesDone.toDouble() * progress.resourcesTotal / progress.resourcesDone
-        } else {
-            progress.bytesExpected?.toDouble() ?: return null
-        }
-        return ((whole - progress.bytesDone).coerceAtLeast(0.0) * 1_000 / speed).toLong().milliseconds
+        val whole = progress.measuredBytes() ?: progress.bytesExpected ?: return null
+        return ((whole - progress.bytesDone).coerceAtLeast(0) * 1_000.0 / speed).toLong().milliseconds
     }
 
     private companion object {
         val WINDOW = 10_000.milliseconds
-        const val ENOUGH = 10
     }
 }
+
+/** How many bytes a stream takes, by the part of it that is there, or null before ten of its files are. */
+internal fun DownloadProgress.measuredBytes(): Long? =
+    if (resourcesDone < 10) null else (bytesDone.toDouble() * resourcesTotal / resourcesDone).toLong()
 
 /** The conditions that this platform tells, with no free space, which the store tells. */
 internal expect fun platformDownloadConditions(): DownloadConditions

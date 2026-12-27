@@ -16,10 +16,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -70,8 +73,12 @@ public class KiteDownloadManager internal constructor(
      * [DownloadSelection.playsCodec] of every download, because a restart cannot keep the one of a request.
      *
      * [itemFor] makes the item of a request before each try, so it is the place to add headers or a fresh login,
-     * which are not kept. The item it answers keeps the address of the request.
+     * which are not kept. The item it answers keeps the address of the request. A failure of it is tried again like one
+     * of the network, and a [PlaybackException] that it throws ends as that error says.
+     *
+     * Throws when the list in [store] cannot be read.
      */
+    @Throws(Exception::class)
     public constructor(
         store: SegmentStore,
         rules: DownloadRules = DownloadRules(),
@@ -90,6 +97,9 @@ public class KiteDownloadManager internal constructor(
         var hold: DownloadHold? = null
         var failed: PlaybackError? = null
         var lastError: PlaybackError? = null
+
+        /** The most bytes that were ever stored. A server without ranges starts from nothing at each try, which is no progress. */
+        var most = -1L
         var attempts = 0
         var retryAt: TimeMark? = null
 
@@ -126,11 +136,13 @@ public class KiteDownloadManager internal constructor(
 
     init {
         val record = store.open(listName).use { it.record }
-        tasks = record?.let(KeptDownload::decode).orEmpty().map { kept ->
+        tasks = record?.let(KeptDownload::decode).orEmpty().mapNotNull { kept ->
             val task = Task(kept)
-            task.progress = runCatching { KiteDownloads.status(MediaItem(kept.request.uri), store) }.getOrNull()
-            // The app can have removed the files itself.
-            if (kept.finished && task.progress?.finished != true) task.kept = kept.with(finished = false)
+            val status = runCatching { KiteDownloads.status(MediaItem(kept.request.uri), store) }
+            // A finished one with no files was removed, by the app itself or on a disk too full to store the list after it.
+            if (kept.finished && !kept.removing && status.isSuccess && status.getOrNull() == null) return@mapNotNull null
+            task.progress = status.getOrNull()
+            if (kept.finished && status.isSuccess && task.progress?.finished != true) task.kept = kept.with(finished = false)
             task
         }
     }
@@ -147,13 +159,27 @@ public class KiteDownloadManager internal constructor(
      * Downloads until it is cancelled, which stops every download where it is. Call it once, in a scope that lives as
      * long as the app may download. A second call waits for the first to end.
      */
-    public suspend fun run(): Unit = work(untilDone = false)
+    public suspend fun run(): Unit = running.withLock { work(untilDone = false) }
 
     /**
      * As [run], but returns once each download is finished, paused or failed. For a worker of the system that has to
-     * end, such as one of WorkManager. It goes on waiting while a rule holds a download back.
+     * end, such as one of WorkManager. It goes on waiting while a rule holds a download back. While [run] works on
+     * the list already, this call only waits for that.
      */
-    public suspend fun runUntilDone(): Unit = work(untilDone = true)
+    public suspend fun runUntilDone() {
+        while (!running.tryLock()) {
+            // Another call downloads already, so this one waits for the list only.
+            val done = withTimeoutOrNull(1.seconds) {
+                list.first { all -> all.all { it.status is DownloadStatus.Finished || it.status is DownloadStatus.Paused || it.status is DownloadStatus.Failed } }
+            }
+            if (done != null) return
+        }
+        try {
+            work(untilDone = true)
+        } finally {
+            running.unlock()
+        }
+    }
 
     /** Looks at the conditions of the device at once, instead of within five seconds. */
     public fun refresh() {
@@ -162,7 +188,8 @@ public class KiteDownloadManager internal constructor(
 
     /**
      * Adds [request] at [position] in the list, or at its end. When the list has its id already, that download keeps
-     * its place unless [position] is given, and takes the new selection and data. Throws [IllegalArgumentException]
+     * its place unless [position] is given, and takes the new selection and data. One that failed is tried again.
+     * Throws [IllegalArgumentException]
      * when the id stands for another address, or the address for another id: remove that download first.
      */
     @Throws(PlaybackException::class, IllegalArgumentException::class, CancellationException::class)
@@ -172,11 +199,13 @@ public class KiteDownloadManager internal constructor(
             require(same == null || same.id == request.id && same.kept.request.uri == request.uri) {
                 "a download has the id ${same?.id} already, with the address or the id of this one"
             }
-            val added = Task(KeptDownload(request))
-            if (same != null) {
+            // The same request again, as from an app that adds a whole season each time, leaves a download that runs alone.
+            val added = same?.takeIf { it.kept.request == request && !it.kept.removing && it.failed == null } ?: Task(KeptDownload(request))
+            if (same != null && added !== same) {
                 added.progress = same.progress
-                val chosen = same.kept.request.selection.key() == request.selection.key()
-                added.kept = KeptDownload(request, same.kept.paused, same.kept.finished && chosen, same.kept.watchedAt)
+                val stays = !same.kept.removing
+                val chosen = stays && same.kept.request.selection.key() == request.selection.key()
+                added.kept = KeptDownload(request, same.kept.paused && stays, same.kept.finished && chosen, same.kept.watchedAt.takeIf { stays })
             }
             val others = tasks.toMutableList()
             val place = position ?: tasks.indexOf(same).takeIf { it >= 0 } ?: others.size
@@ -232,13 +261,16 @@ public class KiteDownloadManager internal constructor(
         refresh()
     }
 
+    /** The downloads that the change under way resumes. They forget their failures once it is stored. */
+    private val resumed = ArrayList<Task>()
+
     private fun Task.pause() {
         if (!kept.finished) kept = kept.with(paused = true)
     }
 
     private fun Task.resume() {
         kept = kept.with(paused = false)
-        forgetFailures()
+        resumed += this
     }
 
     private suspend fun change(id: String, block: (Task) -> Unit): Boolean {
@@ -252,32 +284,36 @@ public class KiteDownloadManager internal constructor(
     }
 
     /** Runs [block] on the list and stores it. A list that cannot be stored is left as it was. */
-    private suspend fun change(block: () -> Unit) = changes.withLock { edit(block) }
+    private suspend fun change(block: () -> Unit) = changes.withLock { edit(block = block) }
 
-    private suspend fun edit(block: () -> Unit) {
+    /** With [mustStore] off the change is made even if it cannot be stored, as on a full disk that a removal makes room on. */
+    private suspend fun edit(mustStore: Boolean = true, block: () -> Unit) {
         // A change that was begun is not left half made by a cancel.
         withContext(NonCancellable + dispatcher) {
             state.withLock {
-                val _ = runCatching { purge() }
+                ignoring { purge() }
                 val before = tasks.map { it to it.kept }
                 try {
                     block()
-                    save()
+                    if (mustStore) save() else ignoring { save() }
                 } catch (failure: Throwable) {
                     for ((task, kept) in before) task.kept = kept
                     tasks = before.map { it.first }
+                    resumed.clear()
                     throw failure
                 }
+                resumed.forEach { it.forgetFailures() }
+                resumed.clear()
                 publish()
             }
+            refresh()
         }
-        refresh()
     }
 
     private suspend fun removeWhere(wanted: (Task) -> Boolean): Boolean = changes.withLock {
         val jobs = ArrayList<Job>()
         var found = false
-        edit {
+        edit(mustStore = false) {
             for (task in tasks) if (wanted(task) && !task.kept.removing) {
                 found = true
                 task.kept = task.kept.with(removing = true)
@@ -291,19 +327,31 @@ public class KiteDownloadManager internal constructor(
         found
     }
 
-    /** Removes the files of the downloads that are marked for it and do not run. */
+    private inline fun ignoring(block: () -> Unit) {
+        val _ = runCatching(block)
+    }
+
+    /** Removes the files of the downloads that are marked for it and do not run. One that fails does not hold up the others. */
     private fun purge() {
         val gone = tasks.filter { it.kept.removing && it.id !in active }
         if (gone.isEmpty()) return
+        var failure: Throwable? = null
         for (task in gone) {
             val uri = task.kept.request.uri
-            KiteDownloads.remove(MediaItem(uri), ReportingStore(store, uri))
-            tasks = tasks - task
+            try {
+                KiteDownloads.remove(MediaItem(uri), ReportingStore(store, uri))
+                tasks = tasks - task
+            } catch (failed: Exception) {
+                failure = failed
+            }
         }
         save()
+        failure?.let { throw it }
     }
 
     private fun save() {
+        // This needs no space, unlike a list of none.
+        if (tasks.isEmpty()) return store.remove(listName)
         val uri = tasks.firstOrNull()?.kept?.request?.uri.orEmpty()
         ReportingStore(store, uri).open(listName).use { it.putRecord(KeptDownload.encode(tasks.map { task -> task.kept })) }
     }
@@ -330,7 +378,7 @@ public class KiteDownloadManager internal constructor(
         DownloadEntry(task.kept.request, status, task.progress, speed?.bytesPerSecond, task.progress?.let { speed?.timeLeft(it) }, task.kept.watchedAt != null)
     }
 
-    private suspend fun work(untilDone: Boolean) = running.withLock {
+    private suspend fun work(untilDone: Boolean) {
         withContext(dispatcher) {
             try {
                 coroutineScope {
@@ -354,7 +402,8 @@ public class KiteDownloadManager internal constructor(
     private fun pass(scope: CoroutineScope, untilDone: Boolean): Duration? {
         val watched = removeWatched()
         // Files that do not go now go at a later look.
-        val _ = runCatching { purge() }
+        active.values.forEach { it.task.speed.tick(started.elapsedNow()) }
+        val stuck = runCatching { purge() }.isFailure
         val open = tasks.filter { it.isOpen }
         if (open.isNotEmpty()) holdBack(open, conditions())
         val ready = open.filter { it.hold == null && it.retryAt?.hasPassedNow() != false }.take(ruled.maxAtOnce)
@@ -363,7 +412,7 @@ public class KiteDownloadManager internal constructor(
         publish()
         if (untilDone && open.isEmpty() && active.isEmpty()) return null
         val retry = open.mapNotNull { it.retryAt }.filter { !it.hasPassedNow() }.minOfOrNull { -it.elapsedNow() }
-        return listOfNotNull(watched, retry, CHECK_EVERY.takeIf { open.isNotEmpty() }).minOrNull() ?: Duration.INFINITE
+        return listOfNotNull(watched, retry, CHECK_EVERY.takeIf { open.isNotEmpty() || stuck }).minOrNull() ?: Duration.INFINITE
     }
 
     /** Marks what was watched long enough ago, and answers how long the next one still has. */
@@ -371,14 +420,18 @@ public class KiteDownloadManager internal constructor(
         val after = ruled.removeWatchedAfter ?: return null
         val now = wallMillis()
         var next: Duration? = null
+        var marked = false
         for (task in tasks) {
             val left = after - (now - (task.kept.watchedAt ?: continue)).milliseconds
             if (left <= Duration.ZERO) {
+                if (!task.kept.removing) marked = true
                 task.kept = task.kept.with(removing = true)
             } else {
                 next = minOf(next ?: left, left)
             }
         }
+        // Before the files go, or a process that dies then leaves a finished download with no files.
+        if (marked) ignoring { save() }
         return next
     }
 
@@ -401,14 +454,31 @@ public class KiteDownloadManager internal constructor(
         // The network is back, so what failed without it does not wait on.
         if (wasOffline && now.online != false) open.forEach { it.retryAt = null }
         wasOffline = now.online == false
-        for (task in open) task.hold = all ?: DownloadHold.LowSpace.takeIf { !fits(task, now.freeBytes) }
+        // Those that go first take their space first, or two that run together fill the disk and neither ends.
+        var free = now.freeBytes
+        var places = ruled.maxAtOnce
+        for (task in open) {
+            task.hold = all ?: DownloadHold.LowSpace.takeIf { !fits(task, free) }
+            if (task.hold == null && places > 0 && task.retryAt?.hasPassedNow() != false) {
+                places--
+                free = free?.minus(rest(task))
+            }
+        }
     }
 
     private fun fits(task: Task, freeBytes: Long?): Boolean {
         if (freeBytes == null) return true
-        // One that runs has its rest counted already, and a stream states more than it needs.
-        val rest = if (task.id in active) 0 else task.progress?.let { (it.bytesExpected ?: 0) - it.bytesDone }?.coerceAtLeast(0) ?: 0
-        return freeBytes - rest >= ruled.keepFreeBytes
+        return freeBytes - rest(task) >= ruled.keepFreeBytes
+    }
+
+    /** How many bytes the rest of [task] takes. A stream states more than it needs, so once a part of it is there, that part tells. */
+    private fun rest(task: Task): Long {
+        val progress = task.progress ?: return 0
+        val stated = ((progress.bytesExpected ?: 0) - progress.bytesDone).coerceAtLeast(0)
+        return when {
+            progress.resourcesTotal == 1 -> stated
+            else -> progress.measuredBytes()?.minus(progress.bytesDone)?.coerceAtLeast(0) ?: stated
+        }
     }
 
     private fun start(scope: CoroutineScope, task: Task) {
@@ -422,7 +492,9 @@ public class KiteDownloadManager internal constructor(
                 fetch(task)
                 whole = true
             } catch (cancelled: CancellationException) {
-                throw cancelled
+                // One of the app's own, as from a login with a time limit, is a failure.
+                currentCoroutineContext().ensureActive()
+                failure = PlaybackError.SourceUnavailable(task.kept.request.uri, cancelled, cancelled.message)
             } catch (failed: PlaybackException) {
                 failure = failed.error
             } catch (failed: Exception) {
@@ -438,12 +510,11 @@ public class KiteDownloadManager internal constructor(
     private suspend fun fetch(task: Task) {
         val request = task.kept.request
         val selection = request.selection.copy(playsCodec = playsCodec ?: request.selection.playsCodec)
-        var before: Long? = null
         download(itemFor(request).copy(uri = request.uri), selection, store).collect { progress ->
             state.withLock {
                 // Something came, so the network and the server are there again.
-                if (progress.bytesDone > (before ?: progress.bytesDone)) task.forgetFailures()
-                before = progress.bytesDone
+                if (task.most in 0..<progress.bytesDone) task.forgetFailures()
+                task.most = maxOf(task.most, progress.bytesDone)
                 task.progress = progress
                 task.speed.note(started.elapsedNow(), progress.bytesDone)
                 publish()
@@ -457,7 +528,7 @@ public class KiteDownloadManager internal constructor(
             task.forgetFailures()
             task.kept = task.kept.with(finished = true)
             // The next process reads from the files that it is finished, and stores it then.
-            val _ = runCatching { save() }
+            ignoring { save() }
         } else if (failure != null) {
             failed(task, failure)
         }

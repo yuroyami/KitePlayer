@@ -96,11 +96,13 @@ manager.downloads.collect { list -> for (entry in list) show(entry.request.data,
 ```
 
 - Nothing is downloaded before `run`, and cancelling it stops everything where it is. `runUntilDone` returns once
-  each download is finished, paused or failed, for a worker that has to end.
+  each download is finished, paused or failed, for a worker that has to end. While `run` works already, it only
+  waits for that.
 - The list runs from the top. A download that is moved above one that runs takes its turn, and the other goes on
   later from where it stopped.
 - `pause`, `resume` and `remove` take an id, and `pauseAll`, `resumeAll` and `removeAll` take the whole list.
-- The manager holds an id and an address once. `add` with a known id takes the new selection.
+- The manager holds an id and an address once. `add` with a known id takes the new selection, and the same request
+  again changes nothing.
 
 | `DownloadStatus` | What it means |
 | --- | --- |
@@ -109,7 +111,7 @@ manager.downloads.collect { list -> for (entry in list) show(entry.request.data,
 | `Waiting(hold)` | A rule holds it back: no network, a metered network, no charger, or too little space. It goes on by itself. |
 | `Retrying(error, attempt)` | It failed for a reason that may pass. |
 | `Paused` | The app paused it. |
-| `Failed(error)` | It is not tried again before `resume` or the next start of the app. |
+| `Failed(error)` | It is not tried again before `resume`, `add` or the next start of the app. |
 | `Finished` | All of it is stored. |
 
 A lost network, a silent server or a busy one is tried again after 5 seconds, then 10, 20 and so on up to
@@ -121,7 +123,8 @@ between them end in `Failed`. A network that comes back ends the wait. A missing
 - `unmeteredOnly` and `chargingOnly` for Wi-Fi and the charger. What the platform does not tell holds nothing
   back. The library knows the network on Android and Apple platforms, and the charger on Android. For the rest, give the
   manager a `DownloadDevice`, such as one that reads `UIDevice.batteryState` on an iPhone.
-- `keepFreeBytes` is the space that stays free, 200 MB unless you say otherwise.
+- `keepFreeBytes` is the space that stays free, 200 MB unless you say otherwise. A download whose rest does not fit
+  waits, and a smaller one behind it goes on.
 - `removeWatchedAfter` removes a download that long after `setWatched`. It is off by default.
 
 A manager does not keep an app alive. On Android, call `runUntilDone` in a WorkManager worker, with a foreground

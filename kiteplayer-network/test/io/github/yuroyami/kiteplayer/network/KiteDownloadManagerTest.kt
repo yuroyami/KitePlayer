@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SourceFailureReason
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -48,6 +50,8 @@ class KiteDownloadManagerTest {
         var most = 0
         val headers = ArrayList<Map<String, String>>()
         var conditions = DownloadConditions(online = true, unmetered = true, charging = true, freeBytes = Long.MAX_VALUE)
+        var fillsTheDisk = false
+        var step = 1.seconds
         var fails: (name: String, step: Int) -> PlaybackError? = { _, _ -> null }
 
         fun download(item: MediaItem, selection: DownloadSelection, store: SegmentStore): Flow<DownloadProgress> = flow {
@@ -65,9 +69,10 @@ class KiteDownloadManagerTest {
                     store.open(downloads.stateName).use { it.putRecord(state.encode()) }
                     emit(state.progress())
                     if (done == STEPS) return@flow
-                    delay(1.seconds)
+                    delay(step)
                     fails(name, done)?.let { throw PlaybackException(it) }
                     came[name] = done + 1
+                    if (fillsTheDisk) conditions = conditions.copy(freeBytes = checkNotNull(conditions.freeBytes) - 1_000)
                 }
             } finally {
                 now -= name
@@ -77,8 +82,11 @@ class KiteDownloadManagerTest {
 
     private val network = Network()
 
-    private fun TestScope.manager(rules: DownloadRules = DownloadRules()) = KiteDownloadManager(
-        store, rules, { network.conditions }, null, { MediaItem(it.uri, headers = mapOf("token" to it.id)) },
+    private fun TestScope.manager(
+        rules: DownloadRules = DownloadRules(),
+        itemFor: suspend (DownloadRequest) -> MediaItem = { MediaItem(it.uri, headers = mapOf("token" to it.id)) },
+    ) = KiteDownloadManager(
+        store, rules, { network.conditions }, null, itemFor,
         StandardTestDispatcher(testScheduler), testTimeSource, { testScheduler.currentTime }, network::download,
     )
 
@@ -382,6 +390,137 @@ class KiteDownloadManagerTest {
         files.failing = false
         assertTrue(manager.pause("0"))
         assertEquals(DownloadStatus.Paused, manager.status("0"))
+    }
+
+    @Test
+    fun twoThatDoNotFitTogetherGoOneAfterTheOther() = runTest {
+        network.fillsTheDisk = true
+        network.conditions = DownloadConditions(freeBytes = 16_000)
+        val manager = manager(DownloadRules(keepFreeBytes = 1_000))
+        manager.add(request("0"))
+        manager.add(request("1"))
+        val run = launch { manager.run() }
+        after(1.hours)
+        assertEquals(DownloadStatus.Finished, manager.status("0"))
+        assertEquals(DownloadStatus.Waiting(DownloadHold.LowSpace), manager.status("1"))
+        network.conditions = DownloadConditions(freeBytes = 30_000)
+        after(1.minutes)
+        assertEquals(DownloadStatus.Finished, manager.status("1"))
+        run.cancel()
+    }
+
+    @Test
+    fun oneThatCanNeverFitStopsOnceItsSizeIsKnown() = runTest {
+        network.fillsTheDisk = true
+        network.conditions = DownloadConditions(freeBytes = 9_000)
+        val manager = manager(DownloadRules(maxAtOnce = 1, keepFreeBytes = 0))
+        network.came["small"] = 9
+        manager.add(request("big"))
+        manager.add(request("small"))
+        val run = launch { manager.run() }
+        after(1.hours)
+        assertEquals(DownloadStatus.Waiting(DownloadHold.LowSpace), manager.status("big"))
+        assertEquals(DownloadStatus.Finished, manager.status("small"))
+        run.cancel()
+    }
+
+    /** A login with a time limit of its own throws a cancellation, which is no cancel of the download. */
+    @Test
+    fun aLoginThatTimesOutIsTriedAgainAsAnyFailure() = runTest {
+        var calls = 0
+        val manager = manager(DownloadRules(maxRetries = 2)) {
+            calls++
+            withTimeout(1.seconds) { awaitCancellation() }
+        }
+        manager.add(request("0"))
+        manager.runUntilDone()
+        assertEquals(3, calls)
+        assertIs<DownloadStatus.Failed>(manager.status("0"))
+    }
+
+    @Test
+    fun aDownloadIsRemovedOnAFullDisk() = runTest {
+        val manager = manager()
+        for (each in 0..1) manager.add(request("$each"))
+        manager.runUntilDone()
+        for (each in 0..1) {
+            files.room = 0
+            val _ = runCatching { manager.remove("$each") }
+            files.room = Long.MAX_VALUE
+            assertNull(KiteDownloads.status(MediaItem("https://cdn.test/$each"), store))
+            val left = listOf("1").drop(each)
+            assertEquals(left, manager.order)
+            assertEquals(left, manager().order, "after a restart")
+        }
+    }
+
+    /** Each try of a server without ranges starts from nothing, and coming as far as before is no progress. */
+    @Test
+    fun aServerThatStartsOverEachTimeIsNotAskedForEver() = runTest {
+        val manager = manager(DownloadRules(maxRetries = 3))
+        manager.add(request("0"))
+        network.fails = { name, step -> lost().takeIf { step == 5 }?.also { network.came[name] = 0 } }
+        manager.runUntilDone()
+        assertIs<DownloadStatus.Failed>(manager.status("0"))
+        assertEquals(4, network.begun.size)
+    }
+
+    @Test
+    fun theSameRequestAgainLeavesTheDownloadAlone() = runTest {
+        val manager = manager()
+        manager.add(request("0"))
+        val run = launch { manager.run() }
+        repeat(3) {
+            after(1500.milliseconds)
+            manager.add(request("0"))
+        }
+        assertEquals(1, network.begun.size)
+        run.cancel()
+    }
+
+    @Test
+    fun aWorkerWaitsForTheListWhileTheAppRunsIt() = runTest {
+        val manager = manager()
+        manager.add(request("0"))
+        val run = launch { manager.run() }
+        runCurrent()
+        val worker = launch { manager.runUntilDone() }
+        after(5.seconds)
+        assertFalse(worker.isCompleted)
+        after(6.seconds)
+        assertTrue(worker.isCompleted)
+        assertTrue(run.isActive)
+        run.cancel()
+    }
+
+    @Test
+    fun aDownloadThatStandsStillHasNoSpeed() = runTest {
+        val manager = manager()
+        manager.add(request("0"))
+        val run = launch { manager.run() }
+        after(5500.milliseconds)
+        assertNotNull(manager.downloads.value.single().bytesPerSecond)
+        network.step = 1.hours
+        after(1.minutes)
+        assertEquals(DownloadStatus.Running, manager.status("0"))
+        assertNull(manager.downloads.value.single().bytesPerSecond)
+        run.cancel()
+    }
+
+    @Test
+    fun aResumeThatCannotBeStoredDoesNotTryAgain() = runTest {
+        val manager = manager()
+        manager.add(request("0"))
+        network.fails = { _, _ -> lost(SourceFailureReason.NotFound) }
+        val run = launch { manager.run() }
+        after(5.seconds)
+        files.failing = true
+        assertFailsWith<PlaybackException> { manager.resume("0") }
+        files.failing = false
+        after(1.minutes)
+        assertEquals(1, network.begun.size)
+        assertIs<DownloadStatus.Failed>(manager.status("0"))
+        run.cancel()
     }
 
     private companion object {

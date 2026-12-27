@@ -69,13 +69,14 @@ classes:
   `Scte35Splice`, `InterstitialPlayback`, `PeriodStart`, `MediaEdition`, `MediaProgram`,
   `MediaInspection`, `InspectedRun`, `VideoProjection`, `Stereo3dLayout`, `AudioOutputDevice`, `SourceRefusal`, `ThumbnailSet`,
   `LoudnessResult`, `SubtitleLines`, `MediaSessionState`, `PlayerControlsSnapshot`, `PlayerControlsOption`,
-  `DownloadProgress` and `LibraryRequest`.
+  `DownloadProgress`, `DownloadEntry` and `LibraryRequest`.
 - What a caller passes in: `MediaItem`, `DrmConfig`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
   `ThumbnailSource`, `CoverSource`, `FileGrowth`, `PlayerControlsButton`,
   `PlayerControlsIcon`, `KitePlayerControlsButton`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
   `EqualizerSettings`, `AudioSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
   `NetworkConfig`, `NetworkRecovery`, `ExternalClockPolicy`, `DemuxPolicy`, `VariantFit`,
-  `HttpReaderPolicy`, `DownloadSelection`, `DashUrlPolicy`, `VideoAdjustments`, `VideoTransform`, `RenderQuality`,
+  `HttpReaderPolicy`, `DownloadSelection`, `DownloadRequest`,
+  `DownloadRules`, `DownloadConditions`, `DashUrlPolicy`, `VideoAdjustments`, `VideoTransform`, `RenderQuality`,
   `SphericalView`, `SubtitleStyleOverride`, `InterruptionPolicy`, `MediaNotificationOptions`,
   `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
   `FloatingWindowLabels`, `NetworkProxy`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,

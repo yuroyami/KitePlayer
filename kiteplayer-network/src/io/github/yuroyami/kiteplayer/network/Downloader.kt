@@ -18,6 +18,8 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * One run of [KiteDownloads.download] (#680). A file that is no playlist and no manifest is one
@@ -292,8 +294,13 @@ internal class Downloader(
      * is told how many bytes the store gained, or lost, after each part of a few megabytes; the
      * last part is the answer.
      */
-    private suspend fun fetch(root: KtorMediaIo, name: String, address: String, moved: suspend (Long) -> Unit): Long {
+    private suspend fun fetch(root: KtorMediaIo, name: String, address: String, moved: suspend (Long) -> Unit): Long =
+        SharedFetches.alone(name) { fetchAlone(root, name, address, moved) }
+
+    private suspend fun fetchAlone(root: KtorMediaIo, name: String, address: String, moved: suspend (Long) -> Unit): Long {
         var part = store.open(name).use(::partOf)
+        // Another download that shares it stored it meanwhile.
+        if (part != null && part.end >= part.record.size) return part.end
         while (true) {
             val from = part?.end ?: 0L
             val opened = try {
@@ -556,4 +563,24 @@ private class ByteArrayBuilder {
     }
 
     fun toByteArray(): ByteArray = bytes.copyOf(size)
+}
+
+/** Lets one download at a time fetch a resource, because the episodes of a show share some (#1277). */
+private object SharedFetches {
+    private class Turn {
+        val mutex = Mutex()
+        var users = 0
+    }
+
+    private val lock = StoreLock()
+    private val turns = HashMap<String, Turn>()
+
+    suspend fun <T> alone(name: String, block: suspend () -> T): T {
+        val turn = lock.withLock { turns.getOrPut(name) { Turn() }.also { it.users++ } }
+        try {
+            return turn.mutex.withLock { block() }
+        } finally {
+            lock.withLock { if (--turn.users == 0) turns.remove(name) }
+        }
+    }
 }

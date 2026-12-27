@@ -475,6 +475,22 @@ class KiteDownloadsTest {
         assertEquals(20, offline("/2.ts", item("/2.m3u8")).size)
     }
 
+    /** Two that run together ask for a shared segment once, or the later answer takes the stored one away. */
+    @Test
+    fun twoEpisodesAtOnceFetchTheirSharedSegmentOnce() = runBlocking {
+        for (episode in 1..2) {
+            server.put("/$episode.m3u8", playlist("intro.ts", "$episode.ts"))
+            server.put("/$episode.ts", ByteArray(10 * episode))
+        }
+        server.put("/intro.ts", ByteArray(5))
+        server.refusal = { request -> null.also { if (request.path == "/intro.ts") delay(500) } }
+        val manager = KiteDownloadManager(store, DownloadRules(keepFreeBytes = 0), { DownloadConditions(online = true) })
+        for (episode in 1..2) manager.add(DownloadRequest("$episode", server.root + "/$episode.m3u8"))
+        manager.runUntilDone()
+        assertEquals(1, server.take().count { it == "/intro.ts" }, "the shared segment was fetched twice")
+        for (episode in 1..2) assertEquals(5, offline("/intro.ts", item("/$episode.m3u8")).size)
+    }
+
     private val page = "\n<!DOCTYPE html>\n<html><body>Sign in to the hotel network</body></html>"
 
     private fun serveSegments(count: Int, missing: Set<Int> = emptySet()): MediaItem {

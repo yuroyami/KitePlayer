@@ -12,7 +12,7 @@
 #
 # KITEPLAYER_POM_REPOSITORY names another local Maven repository than ~/.m2/repository.
 #
-#   ./scripts/check-libass-jars.sh               # after ./kotlin publish mavenLocal: must PASS
+#   ./scripts/check-libass-jars.sh               # after scripts/publish-local.sh: must PASS
 #   ./scripts/check-libass-jars.sh --falsify     # a jar with one library taken out: must FAIL
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

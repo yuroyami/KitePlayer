@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Source this file before a local `./kotlin publish mavenLocal`. The library templates set
+# Source this file before a local publish. The library templates set
 # `signArtifacts: true`, and the Kotlin Toolchain then signs a Maven Local publish too, with the key
 # in KOTLIN_TOOLCHAIN_SIGNING_KEY. When that variable is empty, this file makes a throwaway key in a
 # temporary GnuPG home and exports it. Artifacts signed with it are for local checks only.

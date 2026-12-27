@@ -713,7 +713,7 @@ jobs:
     name: Publish to Maven Local, the ratchets and what ships (macOS)
     runs-on: macos-latest
     # A cold cache compiles every platform of every published module.
-    timeout-minutes: 150
+    timeout-minutes: 210
     outputs:
       staged: ${{ steps.stage.outputs.staged }}
     # Every publish here links every desktop and Android libass adapter or fails, as a release does,

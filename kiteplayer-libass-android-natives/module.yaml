@@ -44,10 +44,10 @@ settings:
         developerConnection: scm:git:ssh://git@github.com/yuroyami/KitePlayer.git
     signArtifacts: true
     publishSources: true
-    # The same release mode as library.module-template.yaml.
+    # scripts/central-bundle.py uploads a release, every module in one deployment (#1922). This is off so
+    # that `./kotlin publish mavenCentral` cannot upload the older format.
     mavenCentral:
-      enabled: true
-      publishingMode: auto
+      enabled: false
 
 plugins:
   publication-check:

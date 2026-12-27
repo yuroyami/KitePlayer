@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Publishes modules to Maven Local. Their Kotlin/Native code compiles one platform at a time first.
+# Publishes modules to Maven Local, as a release holds them: a Kotlin Archive (KAR) for each module
+# with a JS, Wasm or native platform (#1922). Their Kotlin/Native code compiles one platform at a time first.
 #
 # The Kotlin Toolchain (0.13.0) runs each Kotlin/Native compile in a JVM of its own that may use
 # 3 GB, and it sets no limit on how many run at once. One publish of every module started about 20
@@ -47,6 +48,17 @@ for platform in $platforms; do
     [ ${#compiles[@]} -eq 0 ] || kotlin task "${compiles[@]}"
 done
 
-flags=()
-for module in "$@"; do flags+=(-m "$module"); done
-kotlin publish mavenLocal --non-transitive "${flags[@]}"
+# A module that switches kar-publish off, or does not apply the library template, has nothing to put
+# into a KAR. It keeps the format of the toolchain.
+kar=()
+standard=()
+for module in "$@"; do
+    if grep -q '^  - //library.module-template.yaml' "$module/module.yaml" &&
+        ! grep -A1 '^  kar-publish:' "$module/module.yaml" | grep -q 'enabled: false'; then
+        kar+=(-m "$module")
+    else
+        standard+=(-m "$module")
+    fi
+done
+[ ${#standard[@]} -eq 0 ] || kotlin publish mavenLocal --non-transitive "${standard[@]}"
+[ ${#kar[@]} -eq 0 ] || kotlin do publishKarToMavenLocal "${kar[@]}"

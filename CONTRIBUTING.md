@@ -152,7 +152,8 @@ downloads the toolchain, its JDK and Kotlin/Native on first use. `project.yaml` 
 and each module describes itself in its `module.yaml`. Common settings live in the
 `*.module-template.yaml` files at the root, and dependency versions in `libs.versions.toml`.
 `build-plugins/` holds this repository's own build plugins, such as the C build of the audio ring
-(`kitert-c`) and the ABI check (`abi-check`).
+(`kitert-c`) and the ABI check (`abi-check`). `kar-publish` makes the Kotlin Archives of a release. It is a
+copy of [kar-publish](https://github.com/yuroyami/kar-publish) 0.1.0: do not edit the copy.
 
 ```bash
 ./kotlin build -m kiteplayer-core -p jvm      # one module, one platform

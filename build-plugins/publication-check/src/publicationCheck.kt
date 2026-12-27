@@ -10,7 +10,7 @@ import java.io.File
 
 /**
  * Reads the POMs of this module from the local Maven repository (`KITEPLAYER_POM_REPOSITORY`, else
- * `~/.m2/repository`), so run `./kotlin publish mavenLocal` first. With
+ * `~/.m2/repository`), so run `scripts/publish-local.sh` first. With
  * `KITEPLAYER_REQUIRE_SIGNING=true`, a run without `KOTLIN_TOOLCHAIN_SIGNING_KEY` fails.
  */
 @TaskAction

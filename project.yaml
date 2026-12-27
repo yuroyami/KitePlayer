@@ -4,6 +4,7 @@ modules:
   - build-plugins/build-support
   - build-plugins/dokka
   - build-plugins/kitert-c
+  - build-plugins/kar-publish
   - build-plugins/klib-abi-check
   - build-plugins/libass-android-natives
   - build-plugins/libass-native
@@ -50,6 +51,7 @@ plugins:
   - //build-plugins/abi-check
   - //build-plugins/dokka
   - //build-plugins/kitert-c
+  - //build-plugins/kar-publish
   - //build-plugins/klib-abi-check
   - //build-plugins/libass-native
   - //build-plugins/libass-android-natives

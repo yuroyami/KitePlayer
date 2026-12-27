@@ -476,6 +476,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The libraries are published in the Kotlin Archive format (KAR). One file holds the common code and every JS,
+  Wasm and native platform of a module, instead of one artifact for each platform. An app needs the Kotlin
+  Toolchain 0.15.0 or newer, or Gradle with Kotlin 2.5.0 or newer. An app for the JVM or Android alone can
+  use an older Kotlin when it names the platform's own artifact, such as `kiteplayer-jvm` or
+  `kiteplayer-android` (#1922).
 - The previous button of the ready made controls, and its keys, starts the item again more than three
   seconds in, as the one of the lock screen does. A second press goes back, and the button works for the
   first item too. A live channel goes back at the first press. `KitePlayer.previous()` still opens the item before (#1760).

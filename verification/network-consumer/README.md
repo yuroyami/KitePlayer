@@ -42,7 +42,7 @@ Stage only the core, network and native audio ring publications:
 scripts/verify-network-distribution.sh --stage
 ```
 
-`scripts/stage-verification-maven.sh` publishes these modules to Maven Local in one `./kotlin publish mavenLocal` call.
+`scripts/stage-verification-maven.sh` publishes these modules to Maven Local with `scripts/publish-local.sh`, as Kotlin Archives.
 Then it copies only this version of these modules from Maven Local into `build/verification-maven`. The consumer
 resolves the KitePlayer group only from that directory. A released artifact with the same version
 therefore cannot replace the bytes under test.

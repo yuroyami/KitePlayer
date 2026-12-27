@@ -4,6 +4,7 @@ This page lists what a project needs beside the install line of the [README](../
 A part marked *(not released yet)* is in the `main` branch only, and the next release brings it.
 
 You don't install FFmpeg, because it comes inside the artifacts. There is no Gradle plugin to apply.
+Which Kotlin and Gradle versions work is on the [Platforms](platforms.md) page.
 
 | If you build | You also need |
 | --- | --- |

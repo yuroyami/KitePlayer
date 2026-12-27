@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fails when a commit that is no release carries the version of a release (#1265).
 
-`./kotlin publish mavenLocal` gives a build the version of library.module-template.yaml. With the number of
+A publish to Maven Local gives a build the version of library.module-template.yaml. With the number of
 the last release there, an app on the same machine gets today's code under the released name. So:
 
   - right after a release, the template moves to the next version with a suffix, such as 0.5.0-dev,

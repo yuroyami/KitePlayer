@@ -1,26 +1,24 @@
-# Publishes every KitePlayer library module to Maven Central (Central Portal) with the Kotlin
-# Toolchain: `./kotlin publish mavenCentral`.
+# Publishes every KitePlayer library module to Maven Central (Central Portal), as Kotlin Archives (KAR,
+# #1922): one file for the common code and every JS, Wasm and native platform of a module. JVM and
+# Android keep their own artifacts, and so do the two modules with no other platform.
 #
 # ON DEMAND ONLY. workflow_dispatch is the single trigger; pushing a tag publishes nothing by
-# itself. Publishing from the maintainer's machine is equally valid with the same credentials in the
-# KOTLIN_TOOLCHAIN_* environment variables listed below:
-#   ./kotlin publish mavenCentral
+# itself. Publishing from the maintainer's machine is equally valid, with the same credentials in the
+# KOTLIN_TOOLCHAIN_* environment variables of the upload job:
+#   ./scripts/publish-local.sh
+#   ./scripts/attestation-subjects.sh maven > build/maven.sha256
+#   ./scripts/central-bundle.py pack build/central-bundle.zip --attested build/maven.sha256
+#   ./scripts/central-bundle.py upload build/central-bundle.zip
+#   ./scripts/central-bundle.py publish <the deployment id that the upload printed>
 #
-# By default the run releases what it uploads: publishingMode is auto in library.module-template.yaml,
-# so every deployment goes live on Maven Central once the portal has validated it, with no Publish
-# click (#998). The upload comes last, after the tests, the attestation and the check that this
-# runner built the attested bytes, so everything that can stop a release has already passed when it
-# starts. Central is immutable and a version cannot be withdrawn, so a run that should stop at the
-# portal for a look first sets the release input off. The upload job then switches publishingMode to
-# manual in its own checkout, and the deployments wait there, validated, for a Publish click on each
-# one. A publish from the maintainer's machine uses the committed auto and goes live too.
+# By default the run releases what it uploads, with no Publish click (#998). The upload comes last,
+# after the tests, the attestation and the check that this runner built the attested bytes, so
+# everything that can stop a release has already passed when it starts. Central is immutable and a
+# version cannot be withdrawn, so a run that should stop at the portal for a look first sets the
+# release input off. The deployment then waits there, validated, for one Publish click.
 #
-# THE ONE STEP THAT IS NOT ATOMIC is the release itself: the upload makes one deployment per
-# module, and each is released on its own once it validates. A deployment that fails validation is
-# not released and the others are, so a failed upload can leave a version partly on Central; fix
-# the cause and publish the missing modules under the same version. With the release input off,
-# nothing is public until the Publish clicks, so drop a failed or wrong deployment on the portal
-# instead of releasing it.
+# ONE DEPLOYMENT holds every module (scripts/central-bundle.py), and it is released only after Central
+# has validated all of it, so a version is on Central as a whole or not at all.
 #
 # TESTS FIRST. The whole of CI runs on the commit being published, and the upload waits for it. A
 # red test stops the run before anything reaches the portal.
@@ -43,16 +41,16 @@
 # the package once the release is public.
 #
 # BUILD ATTESTATION. The attest job signs a build provenance attestation (#684) of every file the
-# run hands out: each jar, klib, AAR, POM and module metadata file uploaded to Maven Central, the
+# run hands out: each KAR, jar, AAR, POM and module metadata file uploaded to Maven Central, the
 # web zips, the Swift framework and the bill of materials. It names this workflow file, the commit and the run. An app
 # author checks a file with
 #   gh attestation verify <file> --repo yuroyami/KitePlayer --signer-workflow yuroyami/KitePlayer/.github/workflows/publish.yml
 # and adds --source-ref refs/tags/v<version> or --source-digest <commit> to pin what was built.
 # Signatures are not subjects, because each one is made again for Central. The publish job lists
 # the files as checksums from its Maven Local publication, the attest job signs that list, and only
-# then does the upload job run (#777). It builds on a fresh runner, fails before the upload when any
-# listed byte differs, uploads, and compares once more after, so the attested list is the bytes that
-# went up and nothing is released before its attestation exists.
+# then does the upload job run (#777). It builds on a fresh runner, and central-bundle.py packs the
+# files of that build only when every one has the listed bytes, so the attested list is what goes up
+# and nothing is released before its attestation exists.
 # Only the attest job holds the attestations permission, and it reads only the list. The docs job is
 # the one other job with an id-token, which GitHub Pages asks for.
 # A publish from the maintainer's machine carries no attestation; the release notes say which
@@ -82,7 +80,7 @@ on:
         description: "Version to publish (must match settings.publishing.version in library.module-template.yaml), e.g. 0.3.0"
         required: true
       release:
-        description: "Release the deployments on Maven Central once validated. Off leaves them on the Central Portal for a human to publish."
+        description: "Release the deployment on Maven Central once validated. Off leaves it on the Central Portal for a human to publish."
         type: boolean
         default: true
 
@@ -157,7 +155,7 @@ jobs:
     name: build and list every publishing module
     needs: [check-version, tests]
     runs-on: macos-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
@@ -294,13 +292,14 @@ jobs:
 
   # The upload waits for the attestation, so nothing reaches Central, and nothing is released,
   # before the files it names are attested (#777). It builds on a fresh runner and compares its
-  # own Maven Local publication with the attested list before the upload, so a build that is not
-  # reproducible stops here, and compares again after it, from an emptied Maven Local.
+  # own Maven Local publication with the attested list, so a build that is not reproducible stops
+  # here. The upload is made from those same files.
   upload:
     name: the attested files → Maven Central
     needs: [check-version, attest]
     runs-on: macos-latest
-    timeout-minutes: 120
+    # The build, and at most an hour for Central to check the deployment and another to release it.
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
@@ -322,17 +321,6 @@ jobs:
           name: maven-list-${{ inputs.version }}
           path: ${{ runner.temp }}/attested
 
-      # Before anything builds, so that every publication of this job reads the same settings.
-      # Only in this runner's checkout: the committed default stays auto. The release input is on
-      # unless a run turns it off.
-      - name: Keep the deployment on the portal
-        if: ${{ !inputs.release }}
-        run: |
-          files="library.module-template.yaml kiteplayer-libass-android-natives/module.yaml"
-          # shellcheck disable=SC2086
-          sed -i '' 's/publishingMode: auto/publishingMode: manual/' $files
-          for f in $files; do grep -q 'publishingMode: manual' "$f"; done
-
       - name: This build gives the attested files
         env:
           KITEPLAYER_LIBASS_REQUIRE_ALL_HOST_JNI: "true"
@@ -347,36 +335,27 @@ jobs:
             exit 1
           fi
 
-      - name: Publish to Maven Central
+      - name: Sign and pack the attested files
         env:
-          KITEPLAYER_LIBASS_REQUIRE_ALL_HOST_JNI: "true"
-          KITEPLAYER_LIBASS_REQUIRE_ANDROID_JNI: "true"
-          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           KOTLIN_TOOLCHAIN_SIGNING_KEY: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
           KOTLIN_TOOLCHAIN_SIGNING_KEY_PASSPHRASE: ${{ secrets.SIGNING_IN_MEMORY_KEY_PASSWORD }}
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          ./kotlin publish mavenCentral
+        run: python3 scripts/central-bundle.py pack build/central-bundle.zip --attested "$RUNNER_TEMP/attested/maven.sha256"
 
-      # The same comparison once more, after the upload, from an emptied Maven Local. With the
-      # release input off, a failure here means: drop the deployment on the portal. With it on, the
-      # version is already live, so a failure here means the attestation does not name the bytes
-      # on Central: say so on the release page and publish a fixed version.
-      - name: The uploaded files are the attested ones
+      - name: Upload to Maven Central
+        id: central
         env:
-          KITEPLAYER_LIBASS_REQUIRE_ALL_HOST_JNI: "true"
-          KITEPLAYER_LIBASS_REQUIRE_ANDROID_JNI: "true"
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          . scripts/test-signing-key.sh
-          mv "$HOME/.m2/repository/io/github/yuroyami" "$RUNNER_TEMP/before-upload"
-          ./scripts/publish-local.sh
-          ./scripts/attestation-subjects.sh maven > "$RUNNER_TEMP/maven-again.sha256"
-          if ! diff -u "$RUNNER_TEMP/attested/maven.sha256" "$RUNNER_TEMP/maven-again.sha256"; then
-            echo "::error::the build gave other bytes after the upload than the attested ones" >&2
-            exit 1
-          fi
+          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: python3 scripts/central-bundle.py upload build/central-bundle.zip
+
+      # The release input is on unless a run turns it off. The deployment then waits on the portal.
+      - name: Release the checked deployment
+        if: ${{ inputs.release }}
+        env:
+          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          DEPLOYMENT: ${{ steps.central.outputs.deployment }}
+        run: python3 scripts/central-bundle.py publish "$DEPLOYMENT"
 
   # Central can take an hour to show a validated deployment, and the API reference must not name a
   # version that nobody can resolve yet (#1125).

@@ -66,7 +66,8 @@ fi
 # ---- 2. No dependency coordinate written inline ----
 # group:artifact:version as a list item of a module file or template, or inside a Gradle
 # dependency call. The version must start with a digit, so `$libs.x` and `//module` cannot match.
-inline=$(yaml_files | grep -v 'plugin.yaml$' | xargs grep -nE '^\s*-\s*"?[a-zA-Z0-9._-]+:[a-zA-Z0-9._-]+:[0-9]' /dev/null || true)
+# build-plugins/kar-publish is an unedited copy of another repository, with its own versions (#1922).
+inline=$(yaml_files | grep -v 'plugin.yaml$' | grep -v 'build-plugins/kar-publish/module.yaml$' | xargs grep -nE '^\s*-\s*"?[a-zA-Z0-9._-]+:[a-zA-Z0-9._-]+:[0-9]' /dev/null || true)
 inline+=$(build_files | grep '\.gradle\.kts$' | xargs grep -nE \
     '(implementation|api|compileOnly|runtimeOnly|testImplementation|classpath)\("[a-zA-Z0-9._-]+:[a-zA-Z0-9._-]+:[0-9]' /dev/null || true)
 if [ -n "$inline" ]; then

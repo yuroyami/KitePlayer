@@ -36,5 +36,8 @@ settings:
 plugins:
   publication-check:
     enabled: true
+  # An Android-only module has nothing to put into a Kotlin Archive (#1922).
+  kar-publish:
+    enabled: false
   # No abi-check: it dumps the JVM classes first, and this module has none. Its public API is the two
   # functions of Media3Player.kt and Mapping.kt.

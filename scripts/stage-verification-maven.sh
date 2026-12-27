@@ -2,7 +2,7 @@
 #
 # Stages the artifacts of this checkout for the Gradle builds under verification/.
 #
-# It publishes the named modules to Maven Local with one `./kotlin publish mavenLocal`. Then it copies
+# It publishes the named modules to Maven Local with scripts/publish-local.sh. Then it copies
 # only this version of those modules into build/verification-maven, so no other build in Maven
 # Local can leak into a check. The verification builds resolve KitePlayer from that folder only.
 #

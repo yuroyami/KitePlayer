@@ -10,7 +10,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 /**
  * Checks the POM metadata that Maven Central needs, and that no published module depends on a
  * module that is not published. It reads the POMs of a local publish, so it runs after
- * `./kotlin publish mavenLocal`.
+ * `scripts/publish-local.sh`.
  */
 object PublicationReadiness {
     data class PomSnapshot(
@@ -87,7 +87,7 @@ object PublicationReadiness {
                             field = "publication",
                             publications = emptyList(),
                             detail = "no generated Maven POM exists.",
-                            fix = "Enable publishing in its module.yaml, then run ./kotlin publish mavenLocal before this check.",
+                            fix = "Enable publishing in its module.yaml, then run scripts/publish-local.sh before this check.",
                         ),
                     )
                     continue
@@ -367,7 +367,10 @@ object PublicationReadiness {
         }
         val edges = own.flatMap { artifact ->
             val pom = groupDir.resolve("$artifact/$version/$artifact-$version.pom")
-            if (!pom.isFile) emptyList() else dependencyArtifacts(pom, group).mapNotNull { ownerOf(it, siblings) }
+            val metadata = groupDir.resolve("$artifact/$version/$artifact-$version.module")
+            val named = (if (pom.isFile) dependencyArtifacts(pom, group) else emptyList()) +
+                (if (metadata.isFile) metadataArtifacts(metadata, group) else emptyList())
+            named.mapNotNull { ownerOf(it, siblings) }
         }.filter { it != artifactId }.toSortedSet()
         val published = edges.filter { sibling -> groupDir.resolve("$sibling/$version/$sibling-$version.pom").isFile }.toSet()
         val report = evaluate(
@@ -390,6 +393,14 @@ object PublicationReadiness {
     /** The module that publishes [artifact]: the longest module name that is the artifact or its prefix. */
     private fun ownerOf(artifact: String, modules: Set<String>): String? =
         modules.filter { artifact == it || artifact.startsWith("$it-") }.maxByOrNull { it.length }
+
+    /**
+     * The modules of [group] that a Gradle metadata file names. The POM of a Kotlin Archive holds the JVM
+     * dependency alone, so a dependency of the native code stands only here (#1922).
+     */
+    private fun metadataArtifacts(metadata: File, group: String): List<String> =
+        Regex("\"group\":\\s*\"${Regex.escape(group)}\",\\s*\"module\":\\s*\"([^\"]+)\"")
+            .findAll(metadata.readText()).map { it.groupValues[1] }.distinct().toList()
 
     private fun dependencyArtifacts(pom: File, group: String): List<String> {
         val project = newDocumentBuilder().parse(pom).documentElement

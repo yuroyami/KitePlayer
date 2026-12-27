@@ -30,8 +30,10 @@ An empty cell means that the player tone maps HDR for a standard screen.
 
 These versions come from the build files and the published libraries. Nobody has run KitePlayer on each of them.
 
-An app for iOS, macOS, the web or another target that uses klibs (the library format of Kotlin/Native and Kotlin
-for the web) needs Kotlin 2.5.0 *(not released yet; 0.4.0 needs Kotlin 2.4)*.
+An app needs Gradle with Kotlin 2.5.0 or newer, or the Kotlin Toolchain 0.15.0 or newer *(not released yet; 0.4.0
+needs Kotlin 2.4)*. From 0.5.0 on, the libraries are Kotlin Archives (KAR), and older versions cannot read that format. An app
+for the JVM or Android alone can name the platform's own artifact instead, such as `kiteplayer-jvm` or
+`kiteplayer-android`, which is not a Kotlin Archive.
 
 ## Hardware decoding
 

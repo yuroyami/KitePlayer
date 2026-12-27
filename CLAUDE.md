@@ -95,15 +95,19 @@ Each line is something that bit someone. Delete a line when it stops being true.
   an input; it is compared against `settings.publishing.version` in
   `library.module-template.yaml` and a mismatch fails before any work. It then runs the whole of `ci.yml` on the same commit, and the upload waits for it, so a
   release run takes as long as CI plus the upload and one flaky test stops a release. The
-  `release` input is on by default, so a run's deployments go live on Central with no Publish click
-  (#998); set it off only to leave them validated on the portal and press Publish there yourself,
-  once per module. The attest job signs the file list before the upload job runs, and that job builds
+  `release` input is on by default, so a run's deployment goes live on Central with no Publish click
+  (#998); set it off only to leave it validated on the portal and press Publish there yourself.
+  The attest job signs the file list before the upload job runs, and that job builds
   again on a fresh runner and stops before the upload when one byte differs from the list (#777).
-  Publishing from the maintainer's machine is `./kotlin publish mavenCentral`, with the
+  Publishing from the maintainer's machine is the five commands in the header of `publish.yml`, with the
   credentials in the `KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_USERNAME`, `KOTLIN_TOOLCHAIN_MAVEN_CENTRAL_PASSWORD`,
   `KOTLIN_TOOLCHAIN_SIGNING_KEY` and `KOTLIN_TOOLCHAIN_SIGNING_KEY_PASSPHRASE` environment
-  variables, and runs no tests. It uses the committed `publishingMode: auto`, so each deployment
-  goes live once it validates.
+  variables, and runs no tests.
+- A release is a Kotlin Archive (KAR): one file for the common code and every JS, Wasm and native platform of
+  a module. `build-plugins/kar-publish` is an unedited copy of github.com/yuroyami/kar-publish, and
+  `scripts/publish-local.sh` calls it. `./kotlin publish mavenLocal` still writes the older format with one
+  artifact for each platform, and `./kotlin publish mavenCentral` is switched off. The Kotlin Toolchain does not
+  see that a KAR changed under the same version, so a second build of one version stays unseen there (#1922).
 
 - A published module needs at least one source file in its common `src/` folder. A target with no source makes
   no klib, and its publication then fails with `FileNotFoundException` naming the missing klib.

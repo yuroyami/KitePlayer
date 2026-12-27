@@ -4,17 +4,14 @@
 #
 # Nothing else in the build reports artifact sizes, so a dependency that doubles the Android
 # archive would land without a word. This script publishes each published module to Maven Local
-# with `./kotlin publish mavenLocal`, prints a table of module, target and bytes, and compares each
+# with scripts/publish-local.sh, prints a table of module, target and bytes, and compares each
 # line with the baseline file, artifact-size-baseline.txt. It measures the files that ship:
 #
 #   jvm         the JVM jar
 #   android     the Android archive (AAR), or the one archive of a module with no platform
 #               folder, such as kiteplayer-libass-android-natives
-#   macosArm64  the macOS klib
-#   iosArm64    the klib for iOS devices
-#
-# A cinterop klib is a published file of its own, and it embeds the static libraries that the
-# module links. Each one gets its own line, such as macosArm64-cinterop-libass.
+#   kar         the Kotlin Archive, one compressed file with the common code and every JS, Wasm and
+#               native platform, and the static libraries that the cinterop klibs embed (#1922)
 #
 # A published module is one that scripts/published-modules.sh lists. That rule drops the samples
 # and every unpublished module. A module with no such target has no line for it: kiteplayer-rt,
@@ -38,11 +35,11 @@
 #   ./scripts/check-artifact-size.sh --lines    # no build: every published target has a line (#1151)
 #
 # --lines compares the module.yaml files with the baseline, so a module or a target added without its
-# line fails before a push. It cannot see a cinterop klib, which only a build names.
+# line fails before a push.
 #
 # When GITHUB_STEP_SUMMARY is set, the table also goes into the summary of the CI run.
 #
-# Sizes depend on what the build embeds. The libass JVM jar, Android archive and cinterop klibs
+# Sizes depend on what the build embeds. The libass JVM jar, Android archive and Kotlin Archive
 # carry the text layout chain, and a chain from the sibling checkout can differ from the release
 # that CI downloads. Uncommitted work changes the numbers too. Measure a baseline from a clean copy
 # of the tree when either could differ.
@@ -65,8 +62,8 @@ VERSION=$(sed -n 's/^    version:[[:space:]]*//p' library.module-template.yaml |
 [ -n "$VERSION" ] || { echo "library.module-template.yaml has no publishing version" >&2; exit 2; }
 REPOSITORY="${KITEPLAYER_POM_REPOSITORY:-$HOME/.m2/repository}/io/github/yuroyami"
 
-# The measured targets: the artifact folder suffix, then the table name.
-TARGETS="jvm:jvm android:android macosarm64:macosArm64 iosarm64:iosArm64"
+# The targets with an artifact folder of their own.
+TARGETS="jvm android"
 
 # Says which target of which published module has no line in the baseline, and which line names a
 # module or a target that is not published. Reads files only.
@@ -77,7 +74,10 @@ check_lines() {
     python3 - "$BASELINE" $modules <<'EOF'
 import re, sys
 
-MEASURED = {"jvm", "android", "macosArm64", "iosArm64"}
+def targets(module):
+    """The lines of a module: its JVM jar, its Android archive, and one Kotlin Archive for all the rest."""
+    names = platforms(module)
+    return names & {"jvm", "android"} | ({"kar"} if names - {"jvm", "android"} else set())
 
 
 def platforms(module):
@@ -91,17 +91,13 @@ def platforms(module):
 
 
 baseline, modules = sys.argv[1], sys.argv[2:]
-expected = {(m, p) for m in modules for p in platforms(m) & MEASURED}
+expected = {(m, p) for m in modules for p in targets(m)}
 rows = [line.split() for line in open(baseline) if line.strip() and not line.startswith("#")]
-have = {(module, target) for module, target, _ in rows if "-cinterop-" not in target}
+have = {(module, target) for module, target, _ in rows}
 for module, target in sorted(expected - have):
     print(f"{baseline} has no line for {module} {target}")
 for module, target in sorted(have - expected):
     print(f"{baseline} has a line for {module} {target}, which is not published")
-for row in rows:
-    if "-cinterop-" in row[1] and (row[0], row[1].split("-cinterop-")[0]) not in expected:
-        print(f"{baseline} has a line for {row[0]} {row[1]}, which is not published")
-        have.add((row[0], row[1]))
 if expected != have:
     print("Take the size from the run's table, or run ./scripts/check-artifact-size.sh --update.")
     sys.exit(1)
@@ -116,7 +112,7 @@ fi
 
 # Publishes every published module and writes "<module> <target> <bytes>" lines to $1.
 measure() {
-    local out="$1" module target_pair suffix target folder file name interop
+    local out="$1" module target folder file
     local modules
     modules=$(scripts/published-modules.sh)
     [ -n "$modules" ] || { echo "scripts/published-modules.sh lists no module" >&2; exit 2; }
@@ -128,22 +124,14 @@ measure() {
     # shellcheck disable=SC2086 # one module name per word
     scripts/publish-local.sh $modules
     for module in $modules; do
-        for target_pair in $TARGETS; do
-            suffix="${target_pair%%:*}"
-            target="${target_pair#*:}"
-            folder="$REPOSITORY/$module-$suffix/$VERSION"
-            [ -d "$folder" ] || continue
-            for file in "$folder/$module-$suffix-$VERSION".jar "$folder/$module-$suffix-$VERSION".aar \
-                "$folder/$module-$suffix-$VERSION".klib; do
+        for target in $TARGETS; do
+            folder="$REPOSITORY/$module-$target/$VERSION"
+            for file in "$folder/$module-$target-$VERSION".jar "$folder/$module-$target-$VERSION".aar; do
                 [ -f "$file" ] && echo "$module $target $(( $(wc -c < "$file") ))" >> "$out"
             done
-            for file in "$folder/$module-$suffix-$VERSION"-cinterop-*.klib; do
-                [ -f "$file" ] || continue
-                name=$(basename "$file" .klib)
-                interop="${name#"$module-$suffix-$VERSION-cinterop-"}"
-                echo "$module $target-cinterop-$interop $(( $(wc -c < "$file") ))" >> "$out"
-            done
         done
+        file="$REPOSITORY/$module/$VERSION/$module-$VERSION.kar.xz"
+        [ -f "$file" ] && echo "$module kar $(( $(wc -c < "$file") ))" >> "$out"
         # A module with no platform folder ships one archive under its own name, such as the
         # Android JNI libraries of kiteplayer-libass-android-natives.
         if ! grep -q "^$module " "$out"; then

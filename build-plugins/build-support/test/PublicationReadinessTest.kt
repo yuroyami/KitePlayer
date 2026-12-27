@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.build
 
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -144,7 +145,7 @@ class PublicationReadinessTest {
         val failure = assertFailsWith<BuildFailure> { PublicationReadiness.requireReady(report) }
         assertContains(failure.message.orEmpty(), ":core")
         assertContains(failure.message.orEmpty(), "no generated Maven POM")
-        assertContains(failure.message.orEmpty(), "./kotlin publish mavenLocal")
+        assertContains(failure.message.orEmpty(), "scripts/publish-local.sh")
     }
 
     @Test
@@ -349,6 +350,24 @@ class PublicationReadinessTest {
         }
         assertContains(failure.message.orEmpty(), "unsigned")
         assertContains(failure.message.orEmpty(), "KOTLIN_TOOLCHAIN_SIGNING_KEY")
+    }
+
+    @Test
+    fun aNativeDependencyOfAKotlinArchiveCounts() {
+        val repository = createTempDirectory("readiness").toFile()
+        val folder = repository.resolve("g/core/1").apply { mkdirs() }
+        folder.resolve("core-1.pom").writeText("<project><groupId>g</groupId><version>1</version></project>")
+        folder.resolve("core-1.module").writeText(
+            """{ "component": { "group": "g", "module": "core" },
+                "variants": [ { "dependencies": [ { "group": "g", "module": "rt" } ] } ] }""",
+        )
+        val said = mutableListOf<String>()
+        val failure = assertFailsWith<BuildFailure> {
+            PublicationReadiness.checkLocalPublication(repository, "g", "core", "1", listOf("core", "rt"), true, false, said::add)
+        }
+        repository.deleteRecursively()
+        assertContains(said.single(), "core -> rt")
+        assertContains(failure.message.orEmpty(), "rt")
     }
 
     private fun completePom(modulePath: String): PublicationReadiness.PomSnapshot =

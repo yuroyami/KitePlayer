@@ -7,6 +7,6 @@ tasks:
       version: ${module.settings.publishing.version}
 
 checks:
-  # Run `./kotlin publish mavenLocal` first.
+  # Run `scripts/publish-local.sh` first.
   - name: publication
     performedBy: check

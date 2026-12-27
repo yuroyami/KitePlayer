@@ -10,11 +10,11 @@
 # its folder under build and its file name. Lines are sorted by name, so two listings compare
 # with diff.
 #
-# The Maven files are read from the local Maven repository that `./kotlin publish mavenLocal`
-# writes: every jar, klib, AAR, POM, module metadata and other file of each kiteplayer artifact at
+# The Maven files are read from the local Maven repository that scripts/publish-local.sh writes:
+# every KAR, jar, AAR, POM, module metadata and other file of each kiteplayer artifact at
 # the version in library.module-template.yaml. Signatures, checksum files and the local metadata
 # are left out, because a signature is made again for Maven Central with another key and the
-# rest are not artifacts.
+# rest are not artifacts. So is the unpacked KAR that the Kotlin Toolchain leaves beside the packed one.
 #
 # KITEPLAYER_POM_REPOSITORY names another local Maven repository than ~/.m2/repository.
 set -euo pipefail
@@ -44,9 +44,10 @@ case "$kind" in
         while IFS= read -r file; do
             found=$((found + 1))
             printf '%s  %s\n' "$(digest "$file")" "${file#"$repository"/}"
-        done < <(find "$group" -path "$group/kiteplayer*/$version/*" -type f \
+        done < <(find "$group" -path "$group/kiteplayer*/$version/*" ! -path "$group/kiteplayer*/$version/*/*" -type f \
             ! -name '*.asc' ! -name '*.md5' ! -name '*.sha1' ! -name '*.sha256' ! -name '*.sha512' \
-            ! -name 'maven-metadata*' ! -name '_remote.repositories' | LC_ALL=C sort)
+            ! -name 'maven-metadata*' ! -name '_remote.repositories' \
+            ! -name '*.kar' ! -name '*.kar.info' ! -name '*.kar.lock' | LC_ALL=C sort)
         if [ "$found" -eq 0 ]; then
             echo "attestation-subjects.sh: no kiteplayer file of version $version under $group" >&2
             exit 1

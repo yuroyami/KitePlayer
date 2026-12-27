@@ -143,6 +143,9 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.variantPolicy]. */
     public var variantPolicy: VariantPolicy? = from.variantPolicy
 
+    /** See [PlayerConfig.resumeRewind]. */
+    public var resumeRewind: List<ResumeRewind> = from.resumeRewind
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -203,6 +206,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         stillDuration = stillDuration,
         itemResolver = itemResolver,
         variantPolicy = variantPolicy,
+        resumeRewind = resumeRewind,
     )
 }
 

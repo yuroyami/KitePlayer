@@ -421,6 +421,7 @@ class WorkerProtocolTest {
         interstitials = false,
         interstitialWait = 9.seconds,
         stillDuration = 8.seconds,
+        resumeRewind = listOf(ResumeRewind(60.seconds, 5.seconds), ResumeRewind(kotlin.time.Duration.INFINITE, 9.seconds)),
         maxBitrate = 2_000_000,
         maxVideoHeight = 480,
         decoderTuning = DecoderTuning(lowDelayDecode = true, options = mapOf("skip_frame" to "nokey")),
@@ -465,7 +466,7 @@ class WorkerProtocolTest {
             "offline", "retryOpenFor",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
-            "interstitials", "interstitialWait", "stillDuration", "maxBitrate", "maxVideoHeight",
+            "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "maxBitrate", "maxVideoHeight",
             // The last is the option that the test's own config sets.
             "decoderTuning", "lowDelayDecode", "options", "skip_frame",
         )

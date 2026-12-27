@@ -1158,6 +1158,7 @@ private fun encodeConfig(config: PlayerConfig): JsAny = record {
     put("interstitials", config.interstitials)
     put("interstitialWait", config.interstitialWait)
     put("stillDuration", config.stillDuration)
+    put("resumeRewind", config.resumeRewind.encodeEach { step -> record { put("after", step.after); put("back", step.back) } })
     put("maxBitrate", config.maxBitrate)
     put("maxVideoHeight", config.maxVideoHeight)
     put("lowDelayDecode", config.decoderTuning.lowDelayDecode)
@@ -2546,6 +2547,7 @@ private fun decodeConfig(o: JsAny): PlayerConfig {
         interstitials = o.bool("interstitials") ?: default.interstitials,
         interstitialWait = o.micros("interstitialWait") ?: default.interstitialWait,
         stillDuration = o.micros("stillDuration") ?: default.stillDuration,
+        resumeRewind = o.list("resumeRewind") { ResumeRewind(it.micros("after") ?: missing("after"), it.micros("back") ?: missing("back")) } ?: default.resumeRewind,
         maxBitrate = o.long("maxBitrate"),
         maxVideoHeight = o.int("maxVideoHeight"),
         decoderTuning = DecoderTuning(

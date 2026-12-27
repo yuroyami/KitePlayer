@@ -149,6 +149,17 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * leaves it to the player. See [VariantPolicy].
      */
     public val variantPolicy: VariantPolicy? = null,
+    /**
+     * How far playback goes back by itself when it plays on after a long pause (#1809), for a listener who no longer
+     * knows the last sentence. Empty, the default, goes on at the exact place. [ResumeRewind.Speech] has steps for a
+     * podcast. The step with the longest [ResumeRewind.after] that the pause reached counts.
+     *
+     * Every pause counts: the viewer's, one that the system made for a call or a pulled headset, that of a
+     * [SleepTimer], and the time since a [PlayerMemento] was made. Playback never goes back past the start of the
+     * item, past the place of the last seek, or over an ad break that would play again. A live stream, a source that cannot seek, a
+     * recording and a player that follows an [ExternalClock] go on where they were.
+     */
+    public val resumeRewind: List<ResumeRewind> = emptyList(),
 ) {
     init {
         checkVariantLimits(maxBitrate, maxVideoHeight)
@@ -189,7 +200,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             interstitialWait == other.interstitialWait &&
             stillDuration == other.stillDuration &&
             itemResolver == other.itemResolver &&
-            variantPolicy == other.variantPolicy
+            variantPolicy == other.variantPolicy &&
+            resumeRewind == other.resumeRewind
     }
 
     override fun hashCode(): Int {
@@ -220,6 +232,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + stillDuration.hashCode()
         result = 31 * result + itemResolver.hashCode()
         result = 31 * result + variantPolicy.hashCode()
+        result = 31 * result + resumeRewind.hashCode()
         return result
     }
 
@@ -233,7 +246,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "flashGuard=$flashGuard, interstitials=$interstitials, " +
             "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration, itemResolver=$itemResolver, " +
-            "variantPolicy=$variantPolicy)"
+            "variantPolicy=$variantPolicy, resumeRewind=$resumeRewind)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -311,6 +324,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         stillDuration: Duration = this.stillDuration,
         itemResolver: MediaItemResolver? = this.itemResolver,
         variantPolicy: VariantPolicy? = this.variantPolicy,
+        resumeRewind: List<ResumeRewind> = this.resumeRewind,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -339,6 +353,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         stillDuration = stillDuration,
         itemResolver = itemResolver,
         variantPolicy = variantPolicy,
+        resumeRewind = resumeRewind,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -392,6 +407,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         stillDuration = stillDuration,
         itemResolver = itemResolver,
         variantPolicy = variantPolicy,
+        resumeRewind = resumeRewind,
     )
 }
 

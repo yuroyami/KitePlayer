@@ -1810,6 +1810,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             loop = snapshot.loop,
             shuffle = snapshot.shuffle,
             pauseAtItemEnd = snapshot.pauseAtItemEnd,
+            stoppedAtMillis = core.stoppedAtMillis(),
             subtitleDelay = snapshot.subtitleDelay,
             audioDelay = snapshot.audioDelay,
             audioLanguage = tracks.selectedAudio?.let { tracks.find(it) }?.language,
@@ -1973,6 +1974,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         // The item opened there (#1133), except at a place no open starts at, such as its very end.
         core.checkRestore(turn)
         if (resumeAt != null && state.value.seekable && (position() - resumeAt).absoluteValue > 1.seconds) seek(resumeAt)
+        core.checkRestore(turn)
+        memento.stoppedAtMillis?.let { core.restoreStoppedAt(it) }
 
         // First, because another picture opens the file again.
         memento.videoTrack?.let { saved ->

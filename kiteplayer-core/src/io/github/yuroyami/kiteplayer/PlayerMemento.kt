@@ -112,6 +112,11 @@ public class PlayerMemento(
     public val videoTrack: TrackMemento? = null,
     /** Whether the queue stopped at the end of each item (#1757). It belongs to the viewer, so it travels. */
     public val pauseAtItemEnd: Boolean = false,
+    /**
+     * When playback stopped, in milliseconds since 1970, or null when [PlayerConfig.resumeRewind] is empty or nothing
+     * played. For a player that played, it is the time of the memento (#1809).
+     */
+    public val stoppedAtMillis: Long? = null,
 ) {
     /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -218,6 +223,7 @@ public class PlayerMemento(
         subtitleLanguage?.let { put("subtitleLanguage", it) }
         putTrack("videoTrack.", videoTrack)
         put("pauseAtItemEnd", pauseAtItemEnd.toString())
+        stoppedAtMillis?.let { put("stoppedAtMillis", it.toString()) }
         putTrack("audioTrack.", audioTrack)
         putTrack("subtitleTrack.", subtitleTrack)
         putTrack("secondarySubtitleTrack.", secondarySubtitleTrack)
@@ -473,6 +479,7 @@ public class PlayerMemento(
                 secondarySubtitleLanguage = properties["secondarySubtitleLanguage"],
                 videoTrack = properties.track("videoTrack."),
                 pauseAtItemEnd = properties["pauseAtItemEnd"]?.toBooleanStrict() ?: false,
+                stoppedAtMillis = properties["stoppedAtMillis"]?.toLong(),
                 audioTrack = properties.track("audioTrack."),
                 subtitleTrack = properties.track("subtitleTrack."),
                 secondarySubtitleTrack = properties.track("secondarySubtitleTrack."),
@@ -582,6 +589,7 @@ public class PlayerMemento(
             audioTrack == other.audioTrack &&
             videoTrack == other.videoTrack &&
             pauseAtItemEnd == other.pauseAtItemEnd &&
+            stoppedAtMillis == other.stoppedAtMillis &&
             subtitleTrack == other.subtitleTrack &&
             secondarySubtitleTrack == other.secondarySubtitleTrack &&
             subtitleLanguage == other.subtitleLanguage &&
@@ -662,6 +670,7 @@ public class PlayerMemento(
         result = 31 * result + audioOutputDevice.hashCode()
         result = 31 * result + videoTrack.hashCode()
         result = 31 * result + pauseAtItemEnd.hashCode()
+        result = 31 * result + stoppedAtMillis.hashCode()
         return result
     }
 
@@ -681,7 +690,7 @@ public class PlayerMemento(
             "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB, " +
             "stereo3dMode=$stereo3dMode, audioTrack=$audioTrack, subtitleTrack=$subtitleTrack, " +
             "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
-            "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd)"
+            "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd, stoppedAtMillis=$stoppedAtMillis)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -731,6 +740,7 @@ public class PlayerMemento(
         audioOutputDevice: String? = this.audioOutputDevice,
         videoTrack: TrackMemento? = this.videoTrack,
         pauseAtItemEnd: Boolean = this.pauseAtItemEnd,
+        stoppedAtMillis: Long? = this.stoppedAtMillis,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -778,6 +788,7 @@ public class PlayerMemento(
         audioOutputDevice = audioOutputDevice,
         videoTrack = videoTrack,
         pauseAtItemEnd = pauseAtItemEnd,
+        stoppedAtMillis = stoppedAtMillis,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -836,6 +847,7 @@ public class PlayerMemento(
         audioOutputDevice = this.audioOutputDevice,
         videoTrack = this.videoTrack,
         pauseAtItemEnd = this.pauseAtItemEnd,
+        stoppedAtMillis = this.stoppedAtMillis,
     )
 }
 

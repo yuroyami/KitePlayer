@@ -153,6 +153,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
@@ -2084,6 +2085,25 @@ internal class PlaybackCore(
     /** Whether the silent stretches are shortened (#429). A player property; see [cutsSilence]. */
     private var skipSilence: Boolean = false
 
+    /** When the item stopped playing, for the step back of [PlayerConfig.resumeRewind], or null when it did not (#1809). */
+    private val stopped = atomic<StoppedAt?>(null)
+
+    /** Where the last seek of the viewer went, in the item's time. A step back never passes it. */
+    private var soughtToUs = 0L
+
+    /**
+     * [nanos] is null for a stop of an earlier run. Both clocks are asked, because the engine's own one stands still
+     * while an Android device sleeps, and the other one can be set back.
+     */
+    private class StoppedAt(val millis: Long, val nanos: Long?)
+
+    /** See [io.github.yuroyami.kiteplayer.PlayerMemento.stoppedAtMillis]. */
+    fun stoppedAtMillis(): Long? = when {
+        config.resumeRewind.isEmpty() || snapshotState.value.media == null -> null
+        snapshotState.value.playRequested -> Clock.System.now().toEpochMilliseconds()
+        else -> stopped.value?.millis
+    }
+
     /** Whether the queue waits at the end of each item for a play (#1757). */
     private var pauseAtItemEnd = false
 
@@ -3656,6 +3676,12 @@ internal class PlaybackCore(
         awaitReply(reply)
     }
 
+    suspend fun restoreStoppedAt(atMillis: Long) {
+        val reply = CompletableDeferred<Unit>()
+        send(CoreCommand.RestoreStoppedAt(atMillis, reply))
+        awaitReply(reply)
+    }
+
     suspend fun setExternalClock(clock: io.github.yuroyami.kiteplayer.ExternalClock?) {
         val reply = CompletableDeferred<Unit>()
         send(CoreCommand.SetExternalClock(clock, reply))
@@ -4720,9 +4746,13 @@ internal class PlaybackCore(
                 publishSnapshot()
                 command.reply.complete(Unit)
             }
-            is CoreCommand.StepFrame -> when (command.direction) {
-                StepDirection.Forward -> stepOneFrame(command.reply)
-                StepDirection.Backward -> stepOneFrameBack(command.reply)
+            is CoreCommand.StepFrame -> {
+                // The viewer looks for a place, and playback goes on from the one they found.
+                stopped.value = null
+                when (command.direction) {
+                    StepDirection.Forward -> stepOneFrame(command.reply)
+                    StepDirection.Backward -> stepOneFrameBack(command.reply)
+                }
             }
             is CoreCommand.StepIntoPartBefore -> stepBackTo(
                 SeekTarget.Absolute(Pts(command.itemUs), itemUs = command.itemUs), command.onScreenUs, command.reply,
@@ -4775,11 +4805,13 @@ internal class PlaybackCore(
                     // The time of the address went on while the item stood at its end (#1573).
                     if (session?.let { addressEnded(it) && !it.isPictureFile } == true) pendingRejoin = true
                 }
+                if (resumes) stepBackAfterPause()
                 // Waiting for the network, the player buffers until the item is back (#461).
                 if (reconnect != null) setStatus(PlaybackStatus.Buffering)
                 command.reply.complete(Unit)
             }
             is CoreCommand.Pause -> {
+                if (playRequested) stopped.value = StoppedAt(Clock.System.now().toEpochMilliseconds(), clock.nanos())
                 playRequested = false
                 if (reconnect != null) setStatus(PlaybackStatus.Paused) else applyPause()
                 command.reply.complete(Unit)
@@ -4794,6 +4826,7 @@ internal class PlaybackCore(
                 postRollDone = false
                 val wait = reconnect
                 if (wait != null && session == null) seekWhileReconnecting(wait, command.request, command.reply) else queueSeek(command.request, command.reply)
+                soughtToUs = position().inWholeMicroseconds
             }
             is CoreCommand.SeekToLiveEdge -> {
                 // Past the edge, which the live seek takes to the edge; the position shows no target meanwhile.
@@ -4817,6 +4850,7 @@ internal class PlaybackCore(
                     seekWhileReconnecting(wait, command.request, null)
                 } else if (session?.source?.let { it.seekable || liveWindowOf(it) != null } == true || pendingVideoRecovery != null) {
                     queueSeek(command.request, null)
+                    soughtToUs = position().inWholeMicroseconds
                 } else {
                     // Dropped: the mask it set on the caller's thread goes with it (#255).
                     clearSeekMaskUnlessPending()
@@ -5022,6 +5056,11 @@ internal class PlaybackCore(
                 pitchSemitones = command.semitones
                 session?.audio?.pitchSemitones = command.semitones
                 publishSnapshot()
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.RestoreStoppedAt -> {
+                stopped.value = StoppedAt(command.atMillis, null)
+                soughtToUs = 0L
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetPauseAtItemEnd -> {
@@ -5962,6 +6001,8 @@ internal class PlaybackCore(
      * alike (#1467): the quality steps, the tracks turned off and the renewed address.
      */
     private fun forgetItemChoices() {
+        stopped.value = null
+        soughtToUs = 0L
         lineBooks.end()
         variantChosenByPlayer = false
         wantedStreams.clear()
@@ -13588,6 +13629,7 @@ internal class PlaybackCore(
     /** Pauses, disarms, and gives the level back so the next play is not silent. */
     private suspend fun fireSleepTimer() {
         sleepTimer = null
+        if (playRequested) stopped.value = StoppedAt(Clock.System.now().toEpochMilliseconds(), clock.nanos())
         playRequested = false
         applyPause()
         // The level goes back BEFORE anything else can play: a timer that left the fade in place
@@ -13660,6 +13702,28 @@ internal class PlaybackCore(
             return
         }
         advanceQueue()
+    }
+
+    /**
+     * Goes back as [PlayerConfig.resumeRewind] says, before anything plays on after a pause (#1809). It is a precise
+     * seek of the engine's own, so no sound and no picture of the old place comes out first.
+     */
+    private fun stepBackAfterPause() {
+        val since = stopped.getAndSet(null) ?: return
+        val active = session ?: return
+        if (status != PlaybackStatus.Paused || pendingSeek != null || detour != null || coldWait != null || reconnect != null) return
+        val live = active.source.realTime || liveWindowOf(active.source) != null || active.timeline?.growing == true
+        if (live || !active.source.seekable || active.isPictureFile || isRecording(active) || externalClock != null) return
+        val slept = Clock.System.now().toEpochMilliseconds() - since.millis
+        val stood = maxOf(slept.milliseconds, since.nanos?.let { (clock.nanos() - it).nanoseconds } ?: Duration.ZERO)
+        val back = config.resumeRewind.filter { it.after <= stood }.maxByOrNull { it.after }?.back ?: return
+        val fromUs = position().inWholeMicroseconds
+        val breakUs = midRolls().map { it.position.inWholeMicroseconds }.filter { it <= fromUs }.maxOrNull() ?: 0L
+        val loopUs = abLoopA?.inWholeMicroseconds?.takeIf { it <= fromUs } ?: 0L
+        // A seek ahead that was followed by one back counts for nothing here.
+        val soughtUs = soughtToUs.takeIf { it <= fromUs } ?: 0L
+        val toUs = maxOf(fromUs - back.inWholeMicroseconds, breakUs, loopUs, soughtUs)
+        if (toUs < fromUs) queueSeek(SeekRequest(SeekTarget.Absolute(Pts(fileTime(toUs)), itemUs = toUs), SeekMode.Precise), null)
     }
 
     /** Whether a play at the end of the item goes to the next one, because the queue waited there for it (#1757). */
@@ -14002,6 +14066,7 @@ internal class PlaybackCore(
         media = item
         val from = queueIndex
         queueIndex = joined.index
+        soughtToUs = 0L
         queueMoved(from)
         lastChapterIndex = Int.MIN_VALUE
         if (joined.index != from) forgetInterstitialRecord()

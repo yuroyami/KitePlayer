@@ -21,7 +21,7 @@ import platform.Foundation.NSURLErrorInternationalRoamingOff
 import platform.Foundation.NSURLErrorNetworkConnectionLost
 import platform.Foundation.NSURLErrorNotConnectedToInternet
 import platform.Foundation.NSURLErrorSecureConnectionFailed
-import platform.Foundation.NSURLErrorTimedOut
+import platform.Foundation.NSURLErrorServerCertificateHasBadDate
 import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 
 internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
@@ -69,9 +69,10 @@ internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason
     return when (error.code.toLong()) {
         NSURLErrorNotConnectedToInternet.toLong(), NSURLErrorDataNotAllowed.toLong(), NSURLErrorInternationalRoamingOff.toLong() -> SourceFailureReason.NoNetwork
         NSURLErrorCannotFindHost.toLong(), NSURLErrorDNSLookupFailed.toLong() -> SourceFailureReason.UnknownHost
-        NSURLErrorTimedOut.toLong(), NSURLErrorCannotConnectToHost.toLong(), NSURLErrorNetworkConnectionLost.toLong() -> SourceFailureReason.NoAnswer
-        // From a failed secure connection to a certificate of the client that the server asks for.
-        in NSURLErrorClientCertificateRequired.toLong()..NSURLErrorSecureConnectionFailed.toLong() -> SourceFailureReason.CertificateNotTrusted
+        // A bad network can break a secure connection while it is made, with a code of its own.
+        NSURLErrorCannotConnectToHost.toLong(), NSURLErrorNetworkConnectionLost.toLong(), NSURLErrorSecureConnectionFailed.toLong() -> SourceFailureReason.NoAnswer
+        // From a certificate with a wrong date to a certificate of the client that the server asks for.
+        in NSURLErrorClientCertificateRequired.toLong()..NSURLErrorServerCertificateHasBadDate.toLong() -> SourceFailureReason.CertificateNotTrusted
         else -> null
     }
 }

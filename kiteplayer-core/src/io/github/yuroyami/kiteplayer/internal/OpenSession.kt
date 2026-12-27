@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.DemuxPolicy
 import io.github.yuroyami.kiteplayer.AudioContent
 import io.github.yuroyami.kiteplayer.AudioPlayback
 import io.github.yuroyami.kiteplayer.Chapter
@@ -468,6 +469,9 @@ internal class OpenSession(
 
     /** The item as it opened, with the address that the app's lookup answered (#1573). Actor only after the build. */
     lateinit var openedItem: MediaItem
+
+    /** The reading rules of the lookup's answer alone, for the next pass at the same address. */
+    var answeredRules: DemuxPolicy = DemuxPolicy()
 
     /** When the address of [openedItem] ends, or null when nobody said. */
     var addressEnds: AddressEnd? = null

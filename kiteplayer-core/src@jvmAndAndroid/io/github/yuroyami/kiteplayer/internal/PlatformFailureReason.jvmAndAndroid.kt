@@ -11,16 +11,18 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 // The java.nio types are named by text, because Android has them only from 8.0.
 internal actual fun platformFailureReason(failure: Throwable): SourceFailureReason? = when (failure) {
     is UnknownHostException -> SourceFailureReason.UnknownHost
     is CertificateException -> SourceFailureReason.CertificateNotTrusted
-    // A connection that breaks inside a secure one arrives in the same type, and its cause tells them apart.
-    is SSLException -> if (generateSequence(failure.cause) { it.cause }.take(8).any { it is SocketException || it is EOFException }) {
-        SourceFailureReason.NoAnswer
-    } else {
+    // A connection that breaks inside a secure one arrives in the same type, on Android often with no cause at
+    // all, so only a certificate in the causes says that the certificate is at fault.
+    is SSLException -> if (failure is SSLPeerUnverifiedException || generateSequence(failure.cause) { it.cause }.take(8).any { it is CertificateException }) {
         SourceFailureReason.CertificateNotTrusted
+    } else {
+        SourceFailureReason.NoAnswer
     }
     is ConnectException, is NoRouteToHostException, is SocketException -> {
         // The system says so when no network is there at all.

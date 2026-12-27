@@ -75,6 +75,12 @@ internal interface PlaybackDispatchers : AutoCloseable {
     val parse: CoroutineContext get() = session
 
     /**
+     * Where the app's subtitle line filter is called, up to four calls at once (#1638). A filter may block,
+     * so it holds up no file that is parsed. The default answers with the session lane, as for [release].
+     */
+    val lineFilter: CoroutineContext get() = session
+
+    /**
      * Where the seek bar pictures are read, one at a time (#1365). A lane of its own: an image is
      * read from a file or the network, which may block, and neither the caller's thread, the actor
      * nor the demux worker may wait for it. The default answers with the session lane, as for

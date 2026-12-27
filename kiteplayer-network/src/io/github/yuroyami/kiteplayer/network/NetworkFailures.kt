@@ -4,6 +4,8 @@ import io.github.yuroyami.kiteplayer.NetworkStatus
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SourceFailureReason
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.SendCountExceedException
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
@@ -22,14 +24,17 @@ internal fun named(status: HttpStatusCode): String = HttpStatusCode.fromValue(st
  * worth it, where the failure does not say otherwise.
  */
 internal fun Throwable.inOwnWords(shown: String, redirects: RedirectRule?, retryable: Boolean = true): Throwable {
-    if (this !is Exception || this is KtorMediaIoException || this is PlaybackException || this is CancellationException) return this
+    // In a browser the HTTP library throws a plain Error for a fetch that failed. The errors of the runtime are types of their own.
+    if (this !is Exception && this::class != Error::class) return this
+    if (this is KtorMediaIoException || this is PlaybackException || this is CancellationException) return this
     // A platform with no HTTP client says so itself.
     if (this is UnsupportedOperationException || redirects?.isRefusal(this) == true) return this
     if (this is SendCountExceedException) {
         return KtorMediaIoException("cannot open $shown: it was redirected too many times", retryable = false, cause = this)
     }
     // The error reads the reason out of the causes, by the rules of the platform.
-    val reason = engineFailureReason(this) ?: PlaybackError.SourceUnavailable("", this).reason
+    val reason = engineFailureReason(this) ?: SourceFailureReason.NoAnswer.takeIf { this is SocketTimeoutException || this is ConnectTimeoutException }
+        ?: PlaybackError.SourceUnavailable("", this).reason
     return KtorMediaIoException(
         "cannot reach the server of $shown: ${words(reason)}",
         retryable = retryable && reason != SourceFailureReason.CertificateNotTrusted,

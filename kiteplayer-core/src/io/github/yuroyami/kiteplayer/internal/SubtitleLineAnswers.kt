@@ -12,7 +12,7 @@ import kotlinx.coroutines.Job
  * actor asks and reads; an answer arrives from any thread.
  */
 internal class SubtitleLineAnswers(val filter: SubtitleLineFilter) {
-    private val questions = HashMap<TrackId, HashMap<SubtitleCue.Text, Question>>()
+    private val questions = HashMap<TrackId, LinkedHashMap<SubtitleCue.Text, Question>>()
 
     /** Goes up with each answer. */
     val revision = atomic(0)
@@ -27,9 +27,16 @@ internal class SubtitleLineAnswers(val filter: SubtitleLineFilter) {
         val answer = atomic<List<SubtitleCue.Text>?>(null)
     }
 
-    fun of(track: TrackId, line: SubtitleCue.Text): Question =
+    fun of(track: TrackId, line: SubtitleCue.Text): Question {
+        val known = questions.getOrPut(track) { LinkedHashMap() }
+        // The oldest lines of a channel that plays for days.
+        if (known.size > SubtitleLineBooks.MOST_LINES) {
+            val oldest = known.entries.iterator()
+            repeat(SubtitleLineBooks.MOST_LINES / 10) { oldest.next(); oldest.remove() }
+        }
         // An open line gets its end from the next one, and is the same line then.
-        questions.getOrPut(track) { HashMap() }.getOrPut(line.copy(endMicros = SubtitleCue.OPEN_END)) { Question(line) }
+        return known.getOrPut(line.copy(endMicros = SubtitleCue.OPEN_END)) { Question(line) }
+    }
 
     fun started(job: Job) {
         jobs.removeAll { it.isCompleted }

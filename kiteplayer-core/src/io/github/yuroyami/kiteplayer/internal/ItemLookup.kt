@@ -18,8 +18,11 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Instant
 
-/** An item as it opens: what the app's lookup answered for it, and when the address ends (#1573). */
-internal class LookedUpItem(val item: MediaItem, val ends: AddressEnd?)
+/**
+ * An item as it opens: what the app's lookup answered for it, and when the address ends (#1573). [rules] are
+ * the reading rules of the answer alone, because those of [item] hold the viewer's choices of that moment.
+ */
+internal class LookedUpItem(val item: MediaItem, val ends: AddressEnd?, val rules: DemuxPolicy = item.demux)
 
 /**
  * When an address ends. Two clocks tell it, because the player's own clock stands still while a phone
@@ -39,7 +42,7 @@ internal suspend fun MediaItemResolver.lookUp(item: MediaItem, nowNanos: () -> L
 private suspend fun MediaItemResolver.answerFor(asked: MediaItem, nowNanos: () -> Long): LookedUpItem = try {
     val answer = resolve(asked)
     val life = validFor(answer)?.takeIf { it.isFinite() }?.coerceAtLeast(Duration.ZERO)
-    LookedUpItem(answer.openedFor(asked), life?.let { AddressEnd(nowNanos() + it.inWholeNanoseconds, Clock.System.now() + it) })
+    LookedUpItem(answer.openedFor(asked), life?.let { AddressEnd(nowNanos() + it.inWholeNanoseconds, Clock.System.now() + it) }, answer.demux)
 } catch (failure: Throwable) {
     // A time limit in the app's own code is a cancellation too, and only a real one ends the open.
     if (failure is CancellationException && !currentCoroutineContext().isActive) throw failure
@@ -64,15 +67,6 @@ internal fun MediaItem.openedFor(asked: MediaItem): MediaItem {
     } else {
         sent.externalSubtitles + asked.externalSubtitles.filter { added -> added.isAdded && sent.externalSubtitles.none { it.uri == added.uri } }
     }
-    val demux = if (sent.demux == DemuxPolicy()) asked.demux else sent.demux.copy(
-        variant = asked.demux.variant ?: sent.demux.variant,
-        program = asked.demux.program ?: sent.demux.program,
-        edition = asked.demux.edition ?: sent.demux.edition,
-        liveStart = asked.demux.liveStart ?: sent.demux.liveStart,
-        streamRun = asked.demux.streamRun ?: sent.demux.streamRun,
-        // The player can lower the ceiling while the item plays, and an answer may only lower it further.
-        maxBitrate = listOfNotNull(asked.demux.maxBitrate, sent.demux.maxBitrate).minOrNull(),
-    )
     return asked.copy(
         uri = sent.uri,
         headers = sent.headers,
@@ -82,7 +76,7 @@ internal fun MediaItem.openedFor(asked: MediaItem): MediaItem {
         externalSubtitles = subtitles,
         externalAudio = sent.externalAudio.ifEmpty { asked.externalAudio },
         linkedFiles = sent.linkedFiles.ifEmpty { asked.linkedFiles },
-        demux = demux,
+        demux = sent.demux.openedFor(asked.demux),
         drm = sent.drm ?: asked.drm,
         growth = sent.growth ?: asked.growth,
         videoFilter = sent.videoFilter ?: asked.videoFilter,
@@ -99,6 +93,17 @@ internal fun MediaItem.openedFor(asked: MediaItem): MediaItem {
         thumbnails = asked.thumbnails ?: sent.thumbnails,
     )
 }
+
+/** These reading rules of an answer, with the choices of [asked], the item of the queue. */
+internal fun DemuxPolicy.openedFor(asked: DemuxPolicy): DemuxPolicy = if (this == DemuxPolicy()) asked else copy(
+    variant = asked.variant ?: variant,
+    program = asked.program ?: program,
+    edition = asked.edition ?: edition,
+    liveStart = asked.liveStart ?: liveStart,
+    streamRun = asked.streamRun ?: streamRun,
+    // The player can lower the ceiling while the item plays, and an answer may only lower it further.
+    maxBitrate = listOfNotNull(asked.maxBitrate, maxBitrate).minOrNull(),
+)
 
 /**
  * This item of the queue with the words and pictures that the lookup found for it, where the app gave none.

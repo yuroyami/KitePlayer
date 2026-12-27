@@ -325,6 +325,26 @@ class ItemResolverTest {
     }
 
     @Test
+    fun aLoopPlaysTheVariantOfNowAndNotTheOneItOpenedWith() = runTest {
+        val variants = listOf(
+            StreamVariant(index = 0, bitrate = 5_000_000, width = 1920, height = 1080),
+            StreamVariant(index = 1, bitrate = 800_000, width = 640, height = 360),
+        )
+        val script = MediaScript(durationUs = 12_000_000, variants = variants, variantsMovedInPlace = setOf(0, 1), variantMoveUs = 100_000)
+        val harness = CoreHarness(this, script = script, config = PlayerConfig(itemResolver = Service(life = 60.minutes)))
+        harness.attachRenderer()
+        harness.core.open(pages[0].copy(demux = DemuxPolicy(variant = 1)))
+        harness.core.setLoop(LoopMode.One)
+        harness.core.play()
+        harness.run(1.seconds)
+        harness.core.selectVariant(null)
+        harness.run(15.seconds)
+        assertEquals(null, harness.backend.lastOpenedItem?.demux?.variant)
+        assertEquals(0, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.close()
+    }
+
+    @Test
     fun anErrorNamesTheItemAndNotTheAddressThatWasLookedUp() = runTest {
         val harness = CoreHarness(this, script = long, config = PlayerConfig(itemResolver = Service()))
         val refused = PlaybackException(PlaybackError.NotMedia("https://cdn.test/0?token=1", "not a film"))

@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.network.KtorMediaIo
 import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoException
 import io.github.yuroyami.kiteplayer.network.inOwnWords
+import io.github.yuroyami.kiteplayer.network.orNoNetwork
 import io.github.yuroyami.kiteplayer.network.named
 import io.github.yuroyami.kiteplayer.network.RedirectRule
 import io.github.yuroyami.kiteplayer.network.mayPass
@@ -88,7 +89,11 @@ private suspend fun fetchBounded(
     reader: HttpReaderPolicy,
     redirects: RedirectRule,
     refusal: (HttpResponse) -> Exception,
-): ByteArray = fetchOnce(client, url, limit, what, reader, redirects, refusal).first
+): ByteArray = try {
+    fetchOnce(client, url, limit, what, reader, redirects, refusal).first
+} catch (failure: KtorMediaIoException) {
+    throw failure.orNoNetwork(url)
+}
 
 /**
  * [fetchBounded], with the address the response came from after its redirects, which a manifest's
@@ -110,7 +115,7 @@ private suspend fun fetchBoundedAt(
         val busy = try {
             return fetchOnce(client, url, limit, what, reader, redirects, refusal)
         } catch (failure: KtorMediaIoException) {
-            if (!failure.retryable || !reader.mayReconnect(attempts, started.elapsedNow())) throw failure
+            if (!failure.retryable || !reader.mayReconnect(attempts, started.elapsedNow())) throw failure.orNoNetwork(url)
             failure
         }
         attempts++
@@ -143,7 +148,8 @@ private suspend fun fetchOnce(
             }
         } catch (failure: Throwable) {
             answered.completeExceptionally(failure)
-            throw failure.inOwnWords(shownUri(url), redirects, retryable = false)
+            // An answer past the ceiling has a type of its own, which callers catch.
+            throw if (failure is DashResponseTooLargeException) failure else failure.inOwnWords(shownUri(url), redirects, retryable = false)
         }
     }
     if (withTimeoutOrNull(reader.connectTimeout) { answered.await() } == null) {
@@ -310,7 +316,7 @@ public object Dash {
                         open = { url -> KtorMediaIo.open(url, client, emptyMap(), readerPolicy, redirects, meter = meter) },
                         fetch = { url, limit, what ->
                             fetchBounded(client, url, limit, what, readerPolicy, redirects) { response ->
-                                IllegalArgumentException("segment fetch failed: ${shownUri(url)} is ${named(response.status)}")
+                                KtorMediaIoException("segment fetch failed: ${shownUri(url)} is ${named(response.status)}", retryable = false, status = response.status)
                             }
                         },
                         // One request: the playlists wait for it, and the next one that is due asks again.

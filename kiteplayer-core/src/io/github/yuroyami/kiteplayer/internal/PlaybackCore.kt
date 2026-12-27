@@ -6541,6 +6541,7 @@ internal class PlaybackCore(
             ).also { built ->
                 built.openedItem = item
                 built.addressEnds = found.ends
+                built.answeredRules = found.rules
                 built.applyClip(item)
                 built.stillFor = item.stillDuration ?: config.stillDuration
                 // A live stream's time counts from its window's start at the item's first open (#677).
@@ -11965,7 +11966,7 @@ internal class PlaybackCore(
         question.asked = true
         answers.running.incrementAndGet()
         answers.started(
-            scope.launch(dispatchers.parse, start = CoroutineStart.ATOMIC) {
+            scope.launch(dispatchers.lineFilter, start = CoroutineStart.ATOMIC) {
                 try {
                     val lines = withTimeout(LINE_ANSWER_LIMIT) { answers.filter.linesFor(track, question.line) }
                     question.answer.value = lines.filter { it.endMicros > it.startMicros }.take(SubtitleLineAnswers.MOST_LINES)
@@ -14652,7 +14653,10 @@ internal class PlaybackCore(
         // linked file of an ordered edition was open at that file's address, not at the item's.
         val known = active.takeIf {
             config.itemResolver != null && !addressEnded(it) && timeline?.isLinked(it.run) != true && timeline?.isLinked(run) != true
-        }?.let { LookedUpItem(it.openedItem.openedFor(item), it.addressEnds) }
+        }?.let {
+            // The rules of the opened item hold the variant and the ceiling of the pass before, which the viewer may have left.
+            LookedUpItem(it.openedItem.openedFor(item).copy(demux = it.answeredRules.openedFor(item.demux)), it.addressEnds, it.answeredRules)
+        }
         return scope.async(dispatchers.session) {
             try {
                 val built = buildSession(

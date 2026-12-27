@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoException
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.defaultRequest
@@ -269,8 +270,18 @@ class DashRedirectTest {
             readSegments("$trusted/list.mpd?seg=/nowhere.m4s", DashUrlPolicy.SameOrigin)
         }
         assertTrue("302" in failure.message.orEmpty(), failure.message)
-        assertFailsWith<KtorMediaIoException> { readSegments("$trusted/flv.mpd?seg=/nowhere.m4s", DashUrlPolicy.SameOrigin) }
+        val asOneStream = assertFailsWith<KtorMediaIoException> { readSegments("$trusted/flv.mpd?seg=/nowhere.m4s", DashUrlPolicy.SameOrigin) }
+        assertTrue("302" in asOneStream.message.orEmpty(), asOneStream.message)
         assertEquals(emptyList(), otherRequests.value)
+    }
+
+    @Test
+    fun aMissingSegmentAndAnEndlessManifestKeepTheirOwnAnswers() = runBlocking {
+        val gone = assertFailsWith<KtorMediaIoException> { readSegments("$trusted/flv.mpd?seg=/gone.m4s", DashUrlPolicy.Default) }
+        assertEquals(404, gone.httpStatus)
+        assertEquals(SourceFailureReason.NotFound, gone.reason)
+        assertFailsWith<DashResponseTooLargeException> { Dash.manifest("$trusted/list.mpd?seg=/a.m4s", client, maxManifestBytes = 20) }
+        Unit
     }
 
     @Test

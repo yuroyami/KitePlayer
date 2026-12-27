@@ -249,6 +249,7 @@ class SubtitleLineTrackTest {
             player.play()
             harness.run(500.milliseconds)
             player.requestSeek(20.seconds)
+            val before = player.state.value.tracks.selectedSubtitle
             val adding = launch { val _ = player.addSubtitleTrack("Mine") }
             repeat(turns) { yield() }
             adding.cancel()
@@ -256,6 +257,7 @@ class SubtitleLineTrackTest {
             if (adding.isCancelled) {
                 assertTrue(player.state.value.tracks.subtitles.none { it.title == "Mine" }, "after $turns turns it is listed")
                 assertEquals(0, player.state.value.media?.externalSubtitles?.size, "after $turns turns the item has it")
+                assertEquals(before, player.state.value.tracks.selectedSubtitle, "after $turns turns the film's own does not show")
             }
             harness.close()
         }

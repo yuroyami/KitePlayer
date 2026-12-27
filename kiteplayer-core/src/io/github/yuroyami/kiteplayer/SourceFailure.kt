@@ -25,10 +25,10 @@ public enum class SourceFailureReason {
     /** No server has the name in the address. */
     UnknownHost,
 
-    /** The server did not answer: a closed port, silence, or a connection that broke. */
+    /** The server did not answer: a closed port, silence, a connection that broke, or no secure connection. */
     NoAnswer,
 
-    /** The device does not trust the certificate of the server, or no secure connection could be made. */
+    /** The device does not trust the certificate of the server. */
     CertificateNotTrusted,
 
     /** The file is there, and the app may not read it. */

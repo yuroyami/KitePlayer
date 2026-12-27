@@ -80,8 +80,8 @@ log. The fields of the error, such as `uri`, hold the whole address.
 | `ServerBusy` | The server answered 408, 429 or 5xx, but not 501 or 505. | The service is busy. | Yes. `retryAfter` holds the wait when the server names one. |
 | `NoNetwork` | The device has no network. | You are offline. | Yes, once the network is back. |
 | `UnknownHost` | No server has the name in the address. | The service cannot be found. | Rarely. |
-| `NoAnswer` | The port is closed, the server is silent, or the connection broke. | The service does not answer. | Yes. |
-| `CertificateNotTrusted` | The device does not trust the certificate of the server, or no secure connection could be made. A wrong clock on the device does this too. | No secure connection to the service. | No. |
+| `NoAnswer` | The port is closed, the server is silent, the connection broke, or no secure connection could be made. | The service does not answer. | Yes. |
+| `CertificateNotTrusted` | The device does not trust the certificate of the server. A wrong clock on the device does this too. | No secure connection to the service. | No. |
 | `NoFileAccess` | The file is there and the app may not read it. | The app may not read this file. | After the app asked for the permission. |
 | `Other` | Anything else, and every failure that the platform hides. | The film cannot be reached. | Perhaps. |
 

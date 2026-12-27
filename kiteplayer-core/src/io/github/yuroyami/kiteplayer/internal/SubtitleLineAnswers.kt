@@ -32,7 +32,10 @@ internal class SubtitleLineAnswers(val filter: SubtitleLineFilter) {
         // The oldest lines of a channel that plays for days.
         if (known.size > SubtitleLineBooks.MOST_LINES) {
             val oldest = known.entries.iterator()
-            repeat(SubtitleLineBooks.MOST_LINES / 10) { oldest.next(); oldest.remove() }
+            repeat(SubtitleLineBooks.MOST_LINES / 10) {
+                val _ = oldest.next()
+                oldest.remove()
+            }
         }
         // An open line gets its end from the next one, and is the same line then.
         return known.getOrPut(line.copy(endMicros = SubtitleCue.OPEN_END)) { Question(line) }

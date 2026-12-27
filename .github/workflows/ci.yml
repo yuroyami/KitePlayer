@@ -1486,6 +1486,12 @@ jobs:
       - name: wasmJs tests, node and browser
         run: python3 scripts/web-tests/run.py --platform wasmJs --platform wasmJsBrowser
 
+      # The page rules in docs/web-page-rules.md are what the player needs, so anything the browser refuses
+      # under them fails here (#1785).
+      - name: The player under the content policy of the docs
+        if: ${{ !cancelled() }}
+        run: python3 scripts/web-tests/run.py --platform policy
+
       # The browser format matrix prints its conformance table into the test output. This copies the
       # table into the run summary, beside the macOS one.
       - name: The browser conformance report

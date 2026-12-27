@@ -27,6 +27,7 @@ import io.github.yuroyami.kiteplayer.audioviz.rememberAudioVizState
 import io.github.yuroyami.kiteplayer.compose.KitePlayerControls
 import io.github.yuroyami.kiteplayer.from
 import io.github.yuroyami.kiteplayer.ofBytes
+import kotlinx.coroutines.delay
 
 /**
  * The visualiser page, opened with `?viz` (#775): the song beside the page, `./song.mp3`, drawn by
@@ -57,6 +58,7 @@ internal fun VizPage() {
         created.open(MediaItem.from(MediaIo.ofBytes(song), "song.mp3"))
         player = created
         status = "ready, ${song.size / 1024} KiB: press play"
+        println("KiteAudioViz is ready to play")
     }
     DisposableEffect(Unit) {
         onDispose { player?.close() }
@@ -66,6 +68,13 @@ internal fun VizPage() {
         player?.let { opened ->
             val viz = rememberAudioVizState(opened)
             KiteAudioViz(viz, Modifier.fillMaxSize())
+            // The test under the page's content policy reads this line (#1785).
+            LaunchedEffect(viz) {
+                while (true) {
+                    delay(2_000)
+                    println("KiteAudioViz at ${opened.position()}, loudness ${viz.frame.level}")
+                }
+            }
         }
         BasicText(
             text = status,

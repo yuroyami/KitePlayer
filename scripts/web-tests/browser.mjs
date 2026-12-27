@@ -4,7 +4,10 @@
 // browser-runner.html, and prints what the page logs. Chrome is driven over the DevTools protocol.
 //
 // Usage: node browser.mjs --entry <file>_test.mjs [--mount /prefix=<path>]... [--config <json>]
-//                         [--chrome-flag <flag>]... [--probe] [--timeout-minutes <n>]
+//                         [--chrome-flag <flag>]... [--probe] [--timeout-minutes <n>] [--policy <page.md>]
+//
+// With --policy every answer carries the Content-Security-Policy that the given page of the docs shows, and
+// a violation that the browser reports fails the run (#1785).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -16,7 +19,7 @@ import { probeHandler } from "./probe.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 function parseArgs(argv) {
-  const args = { mounts: [], flags: [], config: null, probe: false, entry: null, timeoutMinutes: 45 };
+  const args = { mounts: [], flags: [], config: null, probe: false, entry: null, timeoutMinutes: 45, policy: null };
   for (let i = 0; i < argv.length; i++) {
     const value = () => argv[++i];
     switch (argv[i]) {
@@ -30,6 +33,7 @@ function parseArgs(argv) {
       case "--chrome-flag": args.flags.push(value()); break;
       case "--probe": args.probe = true; break;
       case "--timeout-minutes": args.timeoutMinutes = Number(value()); break;
+      case "--policy": args.policy = readPolicy(path.resolve(value())); break;
       default: throw new Error(`Unknown argument ${argv[i]}`);
     }
   }
@@ -37,6 +41,16 @@ function parseArgs(argv) {
   // The longest prefix wins.
   args.mounts.sort((a, b) => b.prefix.length - a.prefix.length);
   return args;
+}
+
+/** Where the browser reports what the policy refused. */
+const REPORTS = "/__policy-report";
+
+/** The content policy that [file], a page of the docs, shows in its first `http` block, as one header line. */
+export function readPolicy(file) {
+  const block = /```http\nContent-Security-Policy:([^`]*)```/.exec(fs.readFileSync(file, "utf8"));
+  if (!block) throw new Error(`${file} shows no Content-Security-Policy`);
+  return block[1].replace(/\s+/g, " ").trim().replace(/;$/, "");
 }
 
 const TYPES = {
@@ -62,7 +76,7 @@ function within(base, relative) {
 }
 
 /** Serves one file, with single byte ranges, as karma did. */
-function serveFile(request, response, file) {
+function serveFile(request, response, file, policy) {
   let stat;
   try {
     stat = fs.statSync(file);
@@ -78,6 +92,7 @@ function serveFile(request, response, file) {
     "Accept-Ranges": "bytes",
     "Cache-Control": "no-store",
   };
+  if (policy) headers["Content-Security-Policy"] = `${policy}; report-uri ${REPORTS}`;
   let start = 0;
   let end = stat.size - 1;
   let status = 200;
@@ -102,18 +117,34 @@ function serveFile(request, response, file) {
   fs.createReadStream(file, { start, end }).pipe(response);
 }
 
-/** Starts the server on 127.0.0.1 and, on the same port, on ::1, so that both loopback names answer. */
-async function startServer(args) {
+/**
+ * Starts the server on 127.0.0.1 and, on the same port, on ::1, so that both loopback names answer. With a
+ * policy, `violations` fills with one line for each thing the browser reported, on the page or in a worker.
+ */
+export async function startServer(args) {
+  const violations = [];
   const probe = args.probe ? probeHandler(ROOT) : null;
   const handle = (request, response) => {
     const urlPath = decodeURIComponent(new URL(request.url, "http://local").pathname);
+    if (args.policy && urlPath === REPORTS) {
+      let body = "";
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", () => {
+        const line = violationLine(body);
+        violations.push(line);
+        console.log(`Policy violation: ${line}`);
+        response.writeHead(204);
+        response.end();
+      });
+      return;
+    }
     if (probe && probe(request, response)) return;
     const file = resolveFile(urlPath, args.mounts);
     if (!file) {
       response.writeHead(403);
       return response.end();
     }
-    serveFile(request, response, file);
+    serveFile(request, response, file, args.policy);
   };
   const servers = [http.createServer(handle)];
   await new Promise((resolve, reject) => servers[0].once("error", reject).listen(0, "127.0.0.1", resolve));
@@ -125,11 +156,23 @@ async function startServer(args) {
   }));
   return {
     port,
+    violations,
     close: () => servers.forEach((server) => {
       server.close();
       server.closeAllConnections();
     }),
   };
+}
+
+/** One report of the browser as a line: which directive refused what, and where. */
+function violationLine(body) {
+  try {
+    const report = JSON.parse(body)["csp-report"];
+    const place = report["source-file"] ? ` at ${report["source-file"]}:${report["line-number"]}` : "";
+    return `${report["violated-directive"]} refused ${report["blocked-uri"]} on ${report["document-uri"]}${place}`;
+  } catch {
+    return body;
+  }
 }
 
 function findChrome() {
@@ -157,7 +200,7 @@ function findChrome() {
 }
 
 /** Starts headless Chrome and returns it with the address of its DevTools endpoint. */
-async function startChrome(flags) {
+export async function startChrome(flags) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kiteplayer-web-tests-"));
   const chromeArgs = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
     "--no-default-browser-check", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", ...flags];
@@ -184,7 +227,7 @@ async function startChrome(flags) {
 }
 
 /** A DevTools protocol connection to the first page of the browser. */
-async function connectToPage(endpoint) {
+export async function connectToPage(endpoint) {
   const base = new URL(endpoint);
   const targets = await (await fetch(`http://${base.host}/json/list`)).json();
   const page = targets.find((target) => target.type === "page");
@@ -217,7 +260,20 @@ async function connectToPage(endpoint) {
   };
 }
 
-function consoleText(argument) {
+/**
+ * Adds to the violations of [server] what only the log of the browser says. Chrome sends no report for an
+ * audio worklet that the policy refuses, so the sound would be missing in silence.
+ */
+export async function watchPolicy(page, server) {
+  page.onEvent(({ method, params }) => {
+    if (method !== "Log.entryAdded" || !/Content Security Policy/i.test(params.entry.text)) return;
+    server.violations.push(params.entry.text);
+    console.log(`Policy violation: ${params.entry.text}`);
+  });
+  await page.send("Log.enable");
+}
+
+export function consoleText(argument) {
   if ("value" in argument) return typeof argument.value === "string" ? argument.value : JSON.stringify(argument.value);
   return argument.description ?? argument.type;
 }
@@ -244,6 +300,7 @@ async function main() {
         }
       });
     });
+    if (args.policy) await watchPolicy(page, server);
     await page.send("Runtime.enable");
     await page.send("Inspector.enable");
     const relative = path.relative(ROOT, args.entry).split(path.sep).join("/");
@@ -259,7 +316,7 @@ async function main() {
     });
     const counts = await Promise.race([finished, timeout]);
     clearTimeout(timer);
-    process.exitCode = counts.failed > 0 || counts.passed === 0 ? 1 : 0;
+    process.exitCode = counts.failed > 0 || counts.passed === 0 || server.violations.length > 0 ? 1 : 0;
   } finally {
     page?.close();
     chrome.stop();
@@ -267,7 +324,10 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error?.stack ?? error);
-  process.exit(1);
-});
+// sample-pages.mjs takes the server and the browser from here.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error?.stack ?? error);
+    process.exit(1);
+  });
+}

@@ -9,6 +9,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
 
 - [Setup](setup.md): what an Android, iOS or web app needs beside the install line, and the optional
   modules.
+- [What a web page must allow](web-page-rules.md): the content security policy, the frame, the headers of a media
+  server, and caching for the web player.
 - [Platforms](platforms.md): what works on each platform, the oldest versions, and the limits.
 - [Showing the video](video-on-screen.md): Compose, the native views, and the default controls.
 - [Controlling the player](player-api.md): every call by area, the flows, seeking, audio devices

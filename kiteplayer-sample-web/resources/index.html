@@ -3,22 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <title>KitePlayer web sample</title>
-    <style>
-        html, body { margin: 0; padding: 0; height: 100%; background: #101014; }
-        canvas { display: block; }
-    </style>
+    <link rel="stylesheet" href="page.css">
 </head>
 <body>
-<script type="module">
-  // The codec is a SEPARATE wasm module with its own memory, so it is loaded here and published
-  // on globalThis; the Kotlin side reaches it through JS. A module script is deferred, so this
-  // resolves after the Kotlin bundle starts, which is why the Kotlin side waits rather than
-  // assuming it is present.
-  try {
-    const factory = (await import("./kite.mjs")).default;
-    globalThis.__kite = await factory();
-  } catch (e) { console.warn("codec module unavailable:", e.message); globalThis.__kiteFailed = true; }
-</script>
-{{kotlin.scripts}}
+<!-- A file and not a script in the page, so the page works under the policy of docs/web-page-rules.md (#1785). -->
+<script type="module" src="codec-module.mjs"></script>
+<!-- In the place of the toolchain's own scripts, whose import map is a script in the page and holds only a Node module. -->
+<script type="module" src="kiteplayer-sample-web.mjs"></script>
 </body>
 </html>

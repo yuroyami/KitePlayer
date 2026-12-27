@@ -30,6 +30,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   while the player plays. In a narrow player they move into the menu for more. `hiddenButtons` and
   `hiddenControlsButtons` leave out buttons of the player, and `topContent` and `bottomContent` put any Compose content
   into the rows (#1772).
+- [What a web page must allow](docs/web-page-rules.md) lists the content security policy that the web player needs,
+  what a frame has to allow, the headers of a media server, and how to compress and cache the modules. The browser
+  tests play media, ASS subtitles and the visualiser under exactly that policy (#1785).
 - `MediaItem.id` is the app's own name for an item, and `MediaItem.extras` holds more of its texts. Both
   come back in the state, in `PlayerEvent.Opened`, in a memento and from the web worker player. The media
   session gives the id to Android Auto and to a controller (#1559).

@@ -91,6 +91,10 @@ Serve `.mjs` as `text/javascript` and `.wasm` as `application/wasm`. All these m
 single-threaded, so the page needs no cross-origin isolation headers. A browser starts audio only
 after the user interacts with the page, and the position stays at zero until then.
 
+A page with a content security policy, a player in a frame, and media on another server each need a few
+permissions: [What a web page must allow](web-page-rules.md) lists them, and says how to compress and cache these
+files.
+
 ### On the page or in a worker
 
 A player on the page's main thread plays network media once `KiteWebModules.loadAsyncCodec()` has

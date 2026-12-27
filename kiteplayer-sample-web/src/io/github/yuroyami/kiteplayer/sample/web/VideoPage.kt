@@ -78,6 +78,7 @@ internal fun VideoPage() {
         created.attachRenderer(video.renderer)
         created.open(MediaItem.from(MediaIo.ofBytes(clip), "clip.mp4"))
         status = "ready, ${clip.size / 1024} KiB: press play"
+        println("KiteVideo is ready to play")
         while (true) {
             delay(2_000)
             val line = costReport(video.frameCost, video.presentedFrames, video.supersededFrames, video.failedFrames) +

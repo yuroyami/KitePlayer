@@ -6,8 +6,11 @@ This script links the tests of each module with the toolchain, then runs them: i
 and in Chrome through browser.mjs, which also serves the clips and test servers that some tests read.
 The output of each run is also written to build/web-tests/<module>-<platform>.log.
 
-Usage: python3 scripts/web-tests/run.py [--platform js|jsBrowser|wasmJs|wasmJsBrowser]... [--module <name>]...
-Set KITE_TEST_ONLY=<text> to run only the tests whose full name contains that text.
+The `policy` platform runs the worker player, ASS subtitles, playback on the page and the visualiser once more
+under the content policy of docs/web-page-rules.md, where a violation that Chrome reports is a failure (#1785).
+
+Usage: python3 scripts/web-tests/run.py [--platform js|jsBrowser|wasmJs|wasmJsBrowser|policy]... [--module <name>]...
+Set KITE_TEST_ONLY=<text> to run only the tests whose full name contains that text, or one of several with a | between.
 """
 import argparse
 import glob
@@ -83,6 +86,7 @@ def run_tests(module, platform, *args):
     narrowed = bool(os.environ.get("KITE_TEST_ONLY"))
     if platform == "wasmJsBrowser" and module in MUST_RUN_IN_BROWSER and int(result.group(3)) > 0 and not narrowed:
         raise RuntimeError(f"the {platform} tests of {module} ignored {result.group(3)}, and this browser half must run them all")
+    return int(result.group(1))
 
 
 def js_entry(module):
@@ -147,13 +151,33 @@ def wasm_browser_tests(module, executable):
     browser_tests(module, "wasmJsBrowser", wasm_entry(module), executable)
 
 
-def browser_tests(module, platform, entry, executable):
+# The page of the docs that shows the content policy, and the tests of the worker module that run under it.
+POLICY_PAGE = ROOT / "docs/web-page-rules.md"
+POLICY_TESTS = (
+    "aPagePlayerReadsTheNetworkThroughTheAsyncCodecModule",
+    "anHlsStreamPlaysSeeksAndChangesVariantInTheWorker",
+    "theRestOfThePlayerAnswersFromTheWorker",
+    "anAssTrackIsTypesetByLibassInTheWorker",
+    "pictureInPictureCarriesTheCanvasTheWorkerDrawsOn",
+)
+
+
+def policy_tests(module, executable):
+    if module == "kiteplayer-sample-web":
+        kotlin("task", f":{module}:buildWasmJsAppWasmJsDebug")
+        run_tests(module, "policy", executable, HERE / "sample-pages.mjs", "--policy", POLICY_PAGE,
+                  "--site", ROOT / f"build/tasks/_{module}_buildWasmJsAppWasmJsDebug")
+        return
+    browser_tests(module, "policy", wasm_entry(module), executable, POLICY_TESTS, "--policy", POLICY_PAGE)
+
+
+def browser_tests(module, platform, entry, executable, tests=(), *more):
     mounts, config, flags, probe = browser_setup(module)
     args = [executable, HERE / "browser.mjs", "--entry", entry]
     for prefix, target in mounts.items():
         args += ["--mount", f"{prefix}={target}"]
     # KITE_TEST_ONLY runs only the tests whose name holds it, in the browser as in Node.
-    only = os.environ.get("KITE_TEST_ONLY")
+    only = os.environ.get("KITE_TEST_ONLY") or "|".join(tests)
     if only:
         config = dict(config or {}, only=only)
     if config:
@@ -162,21 +186,25 @@ def browser_tests(module, platform, entry, executable):
         args += ["--chrome-flag", flag]
     if probe:
         args.append("--probe")
-    run_tests(module, platform, *args)
+    passed = run_tests(module, platform, *args, *more)
+    # A test that got another name would leave the list in silence.
+    if tests and passed != len(tests) and not os.environ.get("KITE_TEST_ONLY"):
+        raise RuntimeError(f"{passed} tests of {module} ran as {platform}, and the list names {len(tests)}")
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--platform", choices=("js", "jsBrowser", "wasmJs", "wasmJsBrowser"), action="append",
-                        help="run one platform; repeat it for more (default: all four)")
+    parser.add_argument("--platform", choices=("js", "jsBrowser", "wasmJs", "wasmJsBrowser", "policy"), action="append",
+                        help="run one platform; repeat it for more (default: all of them)")
     parser.add_argument("--module", action="append", help="run one module; repeat it for more (default: all)")
     args = parser.parse_args()
-    platforms = args.platform or ["js", "jsBrowser", "wasmJs", "wasmJsBrowser"]
+    platforms = args.platform or ["js", "jsBrowser", "wasmJs", "wasmJsBrowser", "policy"]
     chosen = set(args.module or [])
     executable = node()
     failures = []
     runs = (("js", JS_MODULES, js_tests), ("jsBrowser", JS_BROWSER_MODULES, js_browser_tests), ("wasmJs", WASM_NODE_MODULES, wasm_node_tests),
-            ("wasmJsBrowser", WASM_BROWSER_MODULES, wasm_browser_tests))
+            ("wasmJsBrowser", WASM_BROWSER_MODULES, wasm_browser_tests),
+            ("policy", ["kiteplayer-web-worker", "kiteplayer-sample-web"], policy_tests))
     for platform, modules, test in runs:
         if platform not in platforms:
             continue

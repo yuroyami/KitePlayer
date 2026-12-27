@@ -64,7 +64,8 @@ export function withTimeLimit(body, limitMs) {
 
 /**
  * The text a test's name must hold to run: the page config's `only`, else KITE_TEST_ONLY in Node,
- * else null, which runs every test. Every other test counts as ignored.
+ * else null, which runs every test. Several texts stand with a `|` between them. Every other test counts
+ * as ignored.
  */
 function onlyFilter() {
   const configured = globalThis.__karma__?.config?.only
@@ -81,7 +82,7 @@ export async function runTests(root, log, limitMs = testTimeoutMs(), only = only
       const name = path ? `${path}.${child.name}` : child.name;
       if (child.children) {
         await run(child, name);
-      } else if (child.skipped || (only !== null && !name.includes(only))) {
+      } else if (child.skipped || (only !== null && !only.split("|").some((text) => name.includes(text)))) {
         counts.ignored++;
       } else {
         try {

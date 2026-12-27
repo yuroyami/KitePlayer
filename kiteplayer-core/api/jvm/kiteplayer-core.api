@@ -6372,6 +6372,11 @@ public final class io/github/yuroyami/kiteplayer/spi/Vp9Profile : java/lang/Enum
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/spi/Vp9Profile;
 }
 
+public final class io/github/yuroyami/kiteplayer/spi/WantedBytesKt {
+	public static final synthetic fun currentWantedBytes (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final synthetic fun withWantedBytes (Ljava/lang/String;Lkotlin/ranges/LongRange;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/github/yuroyami/kiteplayer/subtitle/BitmapRegion {
 	public fun <init> (IIIIIILio/github/yuroyami/kiteplayer/subtitle/RgbaBitmap;Z)V
 	public synthetic fun <init> (IIIIIILio/github/yuroyami/kiteplayer/subtitle/RgbaBitmap;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V

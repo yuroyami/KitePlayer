@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 @JvmSynthetic
 public fun startsLikeMarkupList(head: ByteArray): Boolean {
     val text = head.decodeToString(0, minOf(head.size, WEB_PAGE_HEAD)).trimStart('\uFEFF', ' ', '\r', '\n', '\t')
-    if (text.startsWith("{")) return "\"playlist\"" in text
+    if (text.startsWith("{") || text.startsWith("[") && text.drop(1).trimStart().startsWith("{")) return "\"playlist\"" in text
     if (text.startsWith("[Reference]", ignoreCase = true)) return true
     if (!text.startsWith("<")) return false
     return LIST_MARKS.any { text.contains(it, ignoreCase = true) } && !isWebPage(head)
@@ -64,21 +64,35 @@ internal object OtherPlaylists {
         var listTitle: String? = null
         var listAuthor: String? = null
         var folder = base
+        // The folder that an entry names for itself alone.
+        var ownFolder: String? = null
         var inEntry = false
         var address: String? = null
         var title: String? = null
         var author: String? = null
         var length: Duration? = null
         var start: Duration? = null
-        // The tag whose text comes next.
+        // The tag whose text comes next, and that text, which a lone bracket or a CDATA part splits.
         var naming: String? = null
+        val words = StringBuilder()
+
+        fun named() {
+            val text = words.trim().toString().ifEmpty { null }
+            when (naming) {
+                "title" -> if (inEntry) title = title ?: text else listTitle = listTitle ?: text
+                "author" -> if (inEntry) author = author ?: text else listAuthor = listAuthor ?: text
+            }
+            naming = null
+            words.clear()
+        }
 
         fun finish() {
             address?.let {
                 val clip = start?.let { from -> MediaClip(from) }
-                entries += PlaylistEntry(MediaItem(playlistAddress(folder, it), title = title, artist = author, clip = clip), length = length)
+                entries += PlaylistEntry(MediaItem(playlistAddress(ownFolder ?: folder, it), title = title, artist = author, clip = clip), length = length)
             }
             inEntry = false
+            ownFolder = null
             address = null
             title = null
             author = null
@@ -88,7 +102,7 @@ internal object OtherPlaylists {
 
         while (tags.next()) when (tags.kind) {
             Kind.Open -> {
-                naming = null
+                named()
                 when (tags.name) {
                     "entry" -> {
                         // One that never closed ends where the next begins.
@@ -98,24 +112,24 @@ internal object OtherPlaylists {
                     // The others are the same item from other servers.
                     "ref" -> if (address == null) address = tags["href"]
                     // Another list, which the player reads when it gets there.
-                    "entryref" -> tags["href"]?.let { entries += PlaylistEntry(MediaItem(playlistAddress(folder, it))) }
-                    "base" -> tags["href"]?.let { folder = playlistAddress(base, it) }
+                    "entryref" -> {
+                        // An entry before it that never closed comes first.
+                        finish()
+                        tags["href"]?.let { entries += PlaylistEntry(MediaItem(playlistAddress(folder, it))) }
+                    }
+                    "base" -> tags["href"]?.let { if (inEntry) ownFolder = playlistAddress(folder, it) else folder = playlistAddress(base, it) }
                     "duration" -> if (inEntry) length = time(tags["value"])
                     "starttime" -> if (inEntry) start = time(tags["value"])
                     "title", "author" -> naming = tags.name
                 }
             }
             Kind.Close -> {
-                naming = null
+                named()
                 if (tags.name == "entry") finish()
             }
-            Kind.Text -> tags.value.trim().ifEmpty { null }?.let { text ->
-                when (naming) {
-                    "title" -> if (inEntry) title = title ?: text else listTitle = listTitle ?: text
-                    "author" -> if (inEntry) author = author ?: text else listAuthor = listAuthor ?: text
-                }
-            }
+            Kind.Text -> if (naming != null) words.append(tags.value)
         }
+        named()
         finish()
         return PlaylistContents(entries, title = listTitle, author = listAuthor)
     }
@@ -137,7 +151,7 @@ internal object OtherPlaylists {
         var ofWindows = tags.declared == "wpl" || tags.declared == "zpl"
         while (tags.next()) when (tags.kind) {
             Kind.Open -> {
-                titled = tags.name == "title"
+                titled = tags.name == "title" && title == null
                 if (tags.name == "media") tags["src"]?.let { src ->
                     ofWindows = true
                     entries += PlaylistEntry(
@@ -147,10 +161,10 @@ internal object OtherPlaylists {
                 }
             }
             Kind.Close -> titled = false
-            Kind.Text -> if (titled) title = title ?: tags.value.trim().ifEmpty { null }
+            Kind.Text -> if (titled) title = title.orEmpty() + tags.value
         }
         // SMIL is a language of its own, and a file without these is no list.
-        return if (ofWindows) PlaylistContents(entries, title = title) else null
+        return if (ofWindows) PlaylistContents(entries, title = title?.trim()?.ifEmpty { null }) else null
     }
 
     /**

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.parseBif
+import io.github.yuroyami.kiteplayer.spi.currentWantedBytes
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -13,6 +14,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 
 /** Seek pictures from a BIF file, the Base Index Frames of Roku and Plex (#1712). */
+@OptIn(KitePlayerInternalApi::class)
 class BifThumbnailsTest {
 
     private fun ByteArray.put(at: Int, value: Long) = repeat(4) { this[at + it] = (value shr (8 * it)).toByte() }
@@ -88,6 +90,44 @@ class BifThumbnailsTest {
         assertNull(harness.core.thumbnailAt(4.seconds))
         assertEquals(6.seconds to 20.seconds, harness.core.thumbnailAt(19.seconds)?.let { it.start to it.end })
         assertNull(harness.core.snapshots.value.tracks.thumbnails?.interval)
+        harness.close()
+    }
+
+    @Test
+    fun aResolverIsToldTheBytesOfAPicture() = runTest {
+        val file = MediaIo.ofBytes(bif(listOf(0L, 1L, 2L), unit = 10_000, size = 1_000))
+        val asked = mutableListOf<LongRange?>()
+        val resolver = MediaIoResolver { uri ->
+            if (!uri.endsWith(".bif")) return@MediaIoResolver null
+            asked += currentWantedBytes(uri)
+            file.open()
+        }
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(durationUs = 60_000_000),
+            config = PlayerConfig(network = NetworkConfig(ioResolver = resolver)),
+        )
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://media", thumbnails = ThumbnailSource("https://cdn.test/film.bif")))
+        harness.run(200.milliseconds)
+        assertContentEquals(picture(1, 1_000), harness.core.thumbnailAt(15.seconds)?.image)
+        val first = 64 + 8 * 4 + 1_000L
+        assertEquals(listOf(null, first until first + 1_000), asked)
+        harness.close()
+    }
+
+    @Test
+    fun aReaderThatOnlyReadsForwardIsRefusedAndPromisesNothing() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000))
+        harness.attachRenderer()
+        val file = MediaIoFactory {
+            val io = MediaIo.ofBytes(bif(listOf(0L, 1L), unit = 10_000, size = 100)).open()!!
+            object : MediaIo by io { override val seekable: Boolean get() = false }
+        }
+        harness.core.open(MediaItem("scripted://media", thumbnails = ThumbnailSource("https://cdn.test/film.bif", io = file)))
+        harness.run(200.milliseconds)
+        assertNull(harness.core.snapshots.value.tracks.thumbnails)
+        assertTrue(harness.core.warningHistory().any { it.warning is PlaybackWarning.ThumbnailsUnreadable })
         harness.close()
     }
 

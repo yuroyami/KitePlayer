@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.SourceRefusal
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.spi.currentItemKeys
+import io.github.yuroyami.kiteplayer.spi.currentWantedBytes
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
@@ -969,6 +970,8 @@ public class KtorMediaIo private constructor(
             downloads: Downloads? = null,
             /** Whether the server may still be writing the resource, see [copyMeasured] (#1406). */
             arriving: Boolean = false,
+            /** The only bytes that will be read, which the first request then asks for (#1712), or null for all. */
+            wanted: LongRange? = null,
         ): KtorMediaIo {
             // A user name and password in the address become its login, sent to the item's own
             // origin as the item's headers are, and the address is requested without them (#448).
@@ -978,7 +981,10 @@ public class KtorMediaIo private constructor(
             val related = RelatedRequests(requested, defaultHeaders, itemHeaders, downloads)
             val http = client ?: itemClient(proxy)
             keepHeadersOnServer(http)
-            return open(requested, http, ownsClient = client == null, itemHeaders, related, policy, redirects, meter, reuse, arriving = arriving)
+            return open(
+                requested, http, ownsClient = client == null, itemHeaders, related, policy, redirects, meter, reuse,
+                from = wanted?.first ?: 0L, until = wanted?.last, arriving = arriving,
+            )
         }
 
         /**
@@ -1651,12 +1657,12 @@ public class KtorMediaIoResolver(
         val itemNames = headers.keys.map { it.lowercase() }.toSet()
         val merged = this.headers.filterKeys { it.lowercase() !in itemNames } + headers
         return try {
-            playableReader(
-                whileServerIsBusy(policy, uri) {
-                    KtorMediaIo.open(uri, shared, merged, policy, redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) })
-                },
-                currentItemKeys(),
-            )
+            val wanted = currentWantedBytes(uri)
+            val io = whileServerIsBusy(policy, uri) {
+                KtorMediaIo.open(uri, shared, merged, policy, redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) }, wanted = wanted)
+            }
+            // A part of a file is no manifest.
+            if (wanted != null) io else playableReader(io, currentItemKeys())
         } catch (failure: Throwable) {
             if (failure is CancellationException) currentCoroutineContext().ensureActive()
             // A close in the middle of the open fails it with an error of the client's own.

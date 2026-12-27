@@ -104,7 +104,7 @@ import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
-import io.github.yuroyami.kiteplayer.spi.itemKeysOf
+import io.github.yuroyami.kiteplayer.spi.withWantedBytes
 import io.github.yuroyami.kiteplayer.subtitle.sameAs
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -851,7 +851,9 @@ internal class PlaybackCore(
         }
         val headers = if (parent != null && sameHttpOrigin(source.uri, parent.uri)) parent.headers else emptyMap()
         val opened = openSubtitleReader(stallLimit) {
-            resolveMediaIo(MediaItem(source.uri, headers = headers), config.network, openContext())
+            withWantedBytes(source.uri, part?.bytes) {
+                resolveMediaIo(MediaItem(source.uri, headers = headers), config.network, openContext())
+            }
         }
         val reader = when (opened) {
             is SubtitleReader.Opened -> opened.reader
@@ -977,7 +979,8 @@ internal class PlaybackCore(
             }
             waitingSinceNanos = null
             if (total + read > bytes.size) {
-                val known = declared?.takeIf { it <= most && it >= total + read }?.toInt()
+                // A part takes the room of the part, and not of the file it is in (#1712).
+                val known = (wanted?.toLong() ?: declared)?.takeIf { it <= most && it >= total + read }?.toInt()
                 bytes = bytes.copyOf(known ?: maxOf(total + read, bytes.size * 2))
             }
             chunk.copyInto(bytes, total, 0, read)
@@ -995,6 +998,10 @@ internal class PlaybackCore(
             }
         }
         if (total == 0) return@use SubtitleBytes.Refused("it is empty")
+        // The index alone would promise pictures that no later read can give.
+        if (part != null && !io.seekable && isBif(bytes, total)) {
+            return@use SubtitleBytes.Refused("its pictures are read from their places, and its reader only reads forward")
+        }
         if (total != bytes.size) bytes = bytes.copyOf(total)
         SubtitleBytes.Read(bytes)
     }
@@ -3356,7 +3363,7 @@ internal class PlaybackCore(
                     val file = if (isBif) {
                         parseBif(read.bytes)?.let { index ->
                             BifThumbnails(index) { from, length ->
-                                (readSubtitleBytes(source, item, CoverFileLimit, FilePart(from) { _, _ -> length }) as? SubtitleBytes.Read)?.bytes
+                                (readSubtitleBytes(source, item, CoverFileLimit, FilePart(from, length)) as? SubtitleBytes.Read)?.bytes
                             }
                         }
                     } else {
@@ -3925,7 +3932,7 @@ internal class PlaybackCore(
         return withContext(dispatchers.parse) {
             val contents = backend.listContents(bytes, uri, headers, config.subtitles.fallbackEncoding)
                 ?: throw playlistRefused(uri, "it is no playlist this player reads; an HLS playlist plays as one item, through open")
-            contents.withEntries(ListedFiles(uri, ::namesInFolder).match(contents.entries))
+            contents.withEntries(ListedFiles(uri, names = ::namesInFolder).match(contents.entries))
         }
     }
 

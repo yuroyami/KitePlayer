@@ -20,7 +20,7 @@ class ListedFilesTest {
             files.filter { it.substringBeforeLast(separator, "").ifEmpty { if (it.startsWith("/")) "/" else "." } == folder.trimEnd('\\') || it.substringBeforeLast(separator) == folder }
                 .map { it.substringAfterLast(separator) }.ifEmpty { null }
         }
-        return ListedFiles(list, names).match(entries.map { PlaylistEntry(MediaItem(it)) }).map { it.item.uri }
+        return ListedFiles(list, names = names).match(entries.map { PlaylistEntry(MediaItem(it)) }).map { it.item.uri }
     }
 
     @Test
@@ -63,6 +63,16 @@ class ListedFilesTest {
         assertEquals(listOf("/m/b.mp3"), match("https://e.test/l.m3u", listOf("/m/a.mp3"), "/m/b.mp3"))
         assertEquals(listOf("/m/b.mp3"), match("content://x/l.m3u", listOf("/m/a.mp3"), "/m/b.mp3"))
         assertEquals(emptyList(), asked)
+    }
+
+    @Test
+    fun aFileInAFolderThatShowsNoNamesIsKept() {
+        val tried = mutableListOf<String>()
+        val files = ListedFiles("/m/l.m3u", isThere = { tried += it; it == "/locked/a.mp3" }) { folder -> listOf("a.mp3", "b.mp3").takeIf { folder == "/m" } }
+        fun match(vararg entries: String) = files.match(entries.map { PlaylistEntry(MediaItem(it)) }).map { it.item.uri }
+        assertEquals(listOf("/locked/a.mp3", "/m/a.mp3", "/m/b.mp3", "/m/b.mp3"), match("/locked/a.mp3", "//nas/x/a.mp3", "//nas/x/b.mp3", "/m/b.mp3"))
+        // A share that is gone is asked once, and what is there as written not at all.
+        assertEquals(listOf("/locked/a.mp3", "//nas/x/a.mp3"), tried)
     }
 
     @Test

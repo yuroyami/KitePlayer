@@ -48,6 +48,19 @@ class OtherPlaylistsTest {
     }
 
     @Test
+    fun anAsxListKeepsItsOrderAndItsWholeTitles() {
+        val asx = """<asx><title>I <3 radio</title>
+            <entry><title>Rock <![CDATA[& roll]]></title><base href="http://one.test/"/><ref href="1.mp3">
+            <entryref href="2.asx"/>
+            <entry><ref href="3.mp3"/></entry></asx>"""
+        val list = Playlists.contents(asx, "http://radio.test/listen.asx")!!
+        assertEquals("I <3 radio", list.title)
+        assertEquals("Rock & roll", list.entries[0].item.title)
+        assertEquals(listOf("http://one.test/1.mp3", "http://radio.test/2.asx", "http://radio.test/3.mp3"), list.entries.map { it.item.uri })
+        assertEquals("A <3 B", Playlists.contents("<?wpl version=\"1.0\"?><smil><head><title>A <3 B</title></head></smil>", "/m/x.wpl")?.title)
+    }
+
+    @Test
     fun theOlderFormOfAsx() {
         val text = "[Reference]\r\nRef1=http://a.test/live?MSWMExt=.asf\r\nRef2=http://b.test/live\r\n"
         assertEquals(listOf("http://a.test/live?MSWMExt=.asf", "http://b.test/live"), Playlists.parse(text, "http://a.test/x")?.map { it.uri })
@@ -151,7 +164,7 @@ class OtherPlaylistsTest {
     fun theFirstBytesOfAListAreKnown() {
         for (text in listOf(
             "\uFEFF<ASX version=\"3.0\">", "<?wpl version=\"1.0\"?>\n<smil>", "<?xml version=\"1.0\"?>\n<playlist version=\"1\" xmlns=\"http://xspf.org/ns/0/\">",
-            "{\"playlist\": {", "[Reference]\nRef1=http://a.test/",
+            "{\"playlist\": {", "[ {\"playlist\": {", "[Reference]\nRef1=http://a.test/",
         )) assertTrue(startsLikeMarkupList(text.encodeToByteArray()), text)
         for (text in listOf("<!DOCTYPE html><p>an <asx> tag", "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\">", "{\"a\":1}", "#EXTM3U", "", "0&²u")) {
             assertFalse(startsLikeMarkupList(text.encodeToByteArray()), text)

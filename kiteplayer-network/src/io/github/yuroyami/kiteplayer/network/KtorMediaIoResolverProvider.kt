@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.network.dash.Dash
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
 import io.github.yuroyami.kiteplayer.spi.OpenContext
+import io.github.yuroyami.kiteplayer.spi.currentWantedBytes
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -47,12 +48,12 @@ internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
             // What was downloaded answers first, and an offline player asks nothing else (#680).
             val downloads = if (downloadStore != null || offline) Downloads(downloadStore ?: NoDownloads, offline, uri) else null
             // Each session owns its reader and private client, including failed-open cleanup.
-            return playableReader(
-                whileServerIsBusy(policy, uri) {
-                    KtorMediaIo.open(uri, null, headers, policy, redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy, downloads = downloads)
-                },
-                itemKeys,
-            )
+            val wanted = currentWantedBytes(uri)
+            val io = whileServerIsBusy(policy, uri) {
+                KtorMediaIo.open(uri, null, headers, policy, redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy, downloads = downloads, wanted = wanted)
+            }
+            // A part of a file is no manifest.
+            return if (wanted != null) io else playableReader(io, itemKeys)
         }
     }
 

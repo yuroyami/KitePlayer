@@ -12,9 +12,14 @@ import io.github.yuroyami.kiteplayer.uri.FileUri
  * from Windows, or a program wrote its names as an address. An entry whose file is there as written is never
  * changed, and one with no match stays, so that it fails with its own name when it opens.
  *
- * [names] gives the names in a folder, or null for one that cannot be read. Each folder is read once.
+ * [names] gives the names in a folder, or null for one that cannot be read. Each folder is read once. [isThere] opens
+ * a file, which is asked only before an entry changes: a folder that does not show its names can still hold the file.
  */
-internal class ListedFiles(list: String, private val names: (String) -> List<String>?) {
+internal class ListedFiles(
+    list: String,
+    private val isThere: (String) -> Boolean = { readExternalRange(it, 0, 0) != null },
+    private val names: (String) -> List<String>?,
+) {
 
     private class Folder(names: List<String>) {
         val exact = names.toHashSet()
@@ -30,15 +35,24 @@ internal class ListedFiles(list: String, private val names: (String) -> List<Str
     private val isSheet = path?.endsWith(".cue", ignoreCase = true) == true
     private val folders = HashMap<String, Folder?>()
     private val found = HashMap<String, String>()
+    /** Folders that show no names and did not hold the first file asked for, such as those of another computer. */
+    private val gone = HashSet<String>()
 
     fun match(entries: List<PlaylistEntry>): List<PlaylistEntry> {
         if (path == null) return entries
         return entries.map { entry ->
             val written = FileUri.localPath(entry.item.uri) ?: return@map entry
             // The tracks of a sheet share one address, and they join only when it stays one.
-            val file = found.getOrPut(written) { matchOf(written) ?: written }
+            val file = found.getOrPut(written) { matchOf(written)?.takeUnless { opens(written) } ?: written }
             if (file == written) entry else entry.copy(item = entry.item.copy(uri = file))
         }
+    }
+
+    private fun opens(written: String): Boolean {
+        val folder = folderOf(written)
+        // A server that is gone answers each of these only after a long wait.
+        if (folder in gone) return false
+        return isThere(written).also { if (!it && folder(folder) == null) gone += folder }
     }
 
     private fun matchOf(written: String): String? {

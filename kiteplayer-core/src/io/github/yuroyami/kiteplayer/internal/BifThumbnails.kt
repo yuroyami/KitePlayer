@@ -10,9 +10,11 @@ import kotlin.time.Duration.Companion.microseconds
 
 /**
  * A part of a file (#1712). [wanted] says how many bytes from [from] on it has, given the ones read so far and
- * their number, or null for all that is there.
+ * their number, or null for all that is there. [bytes] are its places in the file when they are known before a read.
  */
-internal class FilePart(val from: Long, val wanted: (ByteArray, Int) -> Int?)
+internal class FilePart(val from: Long, val bytes: LongRange? = null, val wanted: (ByteArray, Int) -> Int?) {
+    constructor(from: Long, length: Int) : this(from, from until from + length, { _, _ -> length })
+}
 
 /**
  * The index of a BIF file, the Base Index Frames of Roku and Plex (#1712): where each picture is in the file, and

@@ -1316,13 +1316,14 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * item before. So the first press starts a song again and a second one right after goes back (#1760).
      *
      * With no item before, the item starts again at any position. An item that cannot seek only goes back,
-     * and with nothing before it this does nothing. [previous] always opens the item before.
+     * and with nothing before it this does nothing. In a list of live channels every press goes to the
+     * channel before, because a live stream has no start. [previous] always opens the item before.
      */
     @OptIn(KitePlayerInternalApi::class)
     @Throws(Exception::class)
     public suspend fun previousOrRestart() {
         val snapshot = state.value
-        when (previousPress(position(), snapshot.seekable, snapshot.hasPrevious)) {
+        when (previousPress(position(), snapshot.seekable, snapshot.hasPrevious, isLive = progress.value.liveWindow != null)) {
             PreviousPress.Restart -> seek(Duration.ZERO)
             PreviousPress.GoBack -> previous()
             PreviousPress.Nothing -> Unit

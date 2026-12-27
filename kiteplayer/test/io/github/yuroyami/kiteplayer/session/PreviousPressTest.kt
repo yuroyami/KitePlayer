@@ -17,27 +17,27 @@ class PreviousPressTest {
 
     @Test
     fun tenSecondsIntoTheSecondItemStartsItAgain() {
-        assertEquals(PreviousPress.Restart, previousPress(10.seconds, canSeek = true, hasPrevious = true))
+        assertEquals(PreviousPress.Restart, previousPress(10.seconds, canSeek = true, hasPrevious = true, isLive = false))
     }
 
     @Test
     fun oneSecondIntoTheSecondItemGoesBackOne() {
-        assertEquals(PreviousPress.GoBack, previousPress(1.seconds, canSeek = true, hasPrevious = true))
-        assertEquals(PreviousPress.GoBack, previousPress(2999.milliseconds, canSeek = true, hasPrevious = true))
-        assertEquals(PreviousPress.Restart, previousPress(3.seconds, canSeek = true, hasPrevious = true))
+        assertEquals(PreviousPress.GoBack, previousPress(1.seconds, canSeek = true, hasPrevious = true, isLive = false))
+        assertEquals(PreviousPress.GoBack, previousPress(2999.milliseconds, canSeek = true, hasPrevious = true, isLive = false))
+        assertEquals(PreviousPress.Restart, previousPress(3.seconds, canSeek = true, hasPrevious = true, isLive = false))
     }
 
     @Test
     fun theFirstItemOrASingleFileStartsAgainAtAnyPosition() {
         for (position in listOf(Duration.ZERO, 1.seconds, 10.seconds)) {
-            assertEquals(PreviousPress.Restart, previousPress(position, canSeek = true, hasPrevious = false), "at $position")
+            assertEquals(PreviousPress.Restart, previousPress(position, canSeek = true, hasPrevious = false, isLive = false), "at $position")
         }
     }
 
     @Test
     fun anItemThatCannotSeekCanOnlyGoBack() {
-        assertEquals(PreviousPress.GoBack, previousPress(10.seconds, canSeek = false, hasPrevious = true))
-        assertEquals(PreviousPress.Nothing, previousPress(10.seconds, canSeek = false, hasPrevious = false))
+        assertEquals(PreviousPress.GoBack, previousPress(10.seconds, canSeek = false, hasPrevious = true, isLive = false))
+        assertEquals(PreviousPress.Nothing, previousPress(10.seconds, canSeek = false, hasPrevious = false, isLive = false))
     }
 
     @Test
@@ -69,4 +69,10 @@ class PreviousPressTest {
         hasNext = hasNext,
         hasPrevious = hasPrevious,
     )
+
+    @Test
+    fun aLiveChannelAlwaysGoesBackAndTheFirstOneStartsAgain() {
+        assertEquals(PreviousPress.GoBack, previousPress(25.seconds, canSeek = true, hasPrevious = true, isLive = true))
+        assertEquals(PreviousPress.Restart, previousPress(25.seconds, canSeek = true, hasPrevious = false, isLive = true))
+    }
 }

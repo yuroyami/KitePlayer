@@ -222,7 +222,7 @@ public class KitePlayerWorker private constructor(
     /** What a previous button does, as `KitePlayer.previousOrRestart` says it. */
     public suspend fun previousOrRestart() {
         val snapshot = state.value
-        when (previousPress(position(), snapshot.seekable, snapshot.hasPrevious)) {
+        when (previousPress(position(), snapshot.seekable, snapshot.hasPrevious, isLive = progress.value.liveWindow != null)) {
             PreviousPress.Restart -> seek(Duration.ZERO)
             PreviousPress.GoBack -> previous()
             PreviousPress.Nothing -> Unit

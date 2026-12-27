@@ -478,7 +478,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 - The previous button of the ready made controls, and its keys, starts the item again more than three
   seconds in, as the one of the lock screen does. A second press goes back, and the button works for the
-  first item too. `KitePlayer.previous()` still opens the item before (#1760).
+  first item too. A live channel goes back at the first press. `KitePlayer.previous()` still opens the item before (#1760).
 - Ogg damaged from some point to its end plays up to the damage and ends. It failed with an error
   there (#1897).
 - `PlaybackWarning.SourceDamaged` also comes for pictures and sounds that FFmpeg could repair, and for

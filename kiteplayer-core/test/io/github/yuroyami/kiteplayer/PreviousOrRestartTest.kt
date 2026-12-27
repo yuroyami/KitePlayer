@@ -61,4 +61,17 @@ class PreviousOrRestartTest {
         assertTrue(player.position() < 1.seconds, "at ${player.position()}")
         harness.close()
     }
+
+    @Test
+    fun aLiveChannelGoesBackAtTheFirstPress() = runTest {
+        val live = MediaScript(durationUs = 30_000_000, seekable = false, liveWindow = LiveWindow(0.seconds, 28.seconds))
+        val harness = CoreHarness(this, script = live)
+        val player = KitePlayer(harness.core)
+        harness.playFrom(player, index = 1)
+        harness.run(10.seconds)
+        assertTrue(player.progress.value.liveWindow != null)
+        player.previousOrRestart()
+        assertEquals(0, player.state.value.queueIndex)
+        harness.close()
+    }
 }

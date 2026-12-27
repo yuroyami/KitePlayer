@@ -102,6 +102,7 @@ check_ffmpeg
 # - The fragmented TTML-in-MP4 clip. ffmpeg 8 and earlier refuse to fragment TTML in MP4, so that
 #   one clip cannot be made, and nothing else can stand in for it. The step is skipped with the
 #   reason, the skip is listed in the MANIFEST, and the test that reads the clip skips naming it.
+# - The fragmented encrypted MP4. ffmpeg 6.1 writes one that does not open, so it is skipped alike.
 if ffmpeg -hide_banner -h filter=setparams 2>/dev/null | grep -q chroma_location; then
     siting_on_frame=1
 else
@@ -1342,6 +1343,11 @@ ffmpeg -v error -y -i protected-clear.mp4 -map 0 -c copy \
 ffmpeg -v error -y -i protected-clear.mp4 -map 0:v -c copy -movflags +frag_keyframe+empty_moov+default_base_moof \
   -encryption_scheme cenc-aes-ctr -encryption_kid 9eb4050de44b4802932e27d75083e266 \
   -encryption_key 166634c675823c235a4a9446fad52e4d protected-fragmented.mp4
+# ffmpeg 6.1 writes this file so that no FFmpeg can open it, itself included.
+if ! ffmpeg -v error -decryption_key 166634c675823c235a4a9446fad52e4d -i protected-fragmented.mp4 -f null - 2>/dev/null; then
+    rm -f protected-fragmented.mp4
+    skip_fixture protected-fragmented.mp4 "ffmpeg $(ffmpeg_series) cannot write a fragmented encrypted MP4 that opens; ffmpeg 9 can"
+fi
 
 echo "stereo 3D video in stereo/: side by side half and full packed, an untagged twin and a top and bottom 360 degree clip"
 # ffmpeg writes Matroska's StereoMode from the stream tag stereo_mode, and an MP4 st3d box when a

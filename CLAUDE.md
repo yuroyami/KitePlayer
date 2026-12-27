@@ -33,8 +33,8 @@ Each line is something that bit someone. Delete a line when it stops being true.
   run the variant's build script first, every time.
 - `scripts/testmedia.sh` asks the ffmpeg on PATH what it can do rather than reading its version
   (#418). FFmpeg 6.1, which Ubuntu 24.04 and a cloud container ship, makes every clip but the
-  fragmented TTML one, which it lists as skipped in `MANIFEST.txt`; the stpp DASH test then skips
-  with that reason, so one skip there is expected and not a regression. Its colour clips take their
+  fragmented TTML one and the fragmented encrypted MP4, which it lists as skipped in `MANIFEST.txt`; the
+  tests that read them then skip, so those skips there are expected and not a regression. Its colour clips take their
   chroma siting from the encoder there instead of from `setparams`, and each one is read back.
 - `./kotlin build` and `./kotlin test` compile each platform on its own. Only `./kotlin publish`
   compiles the shared folders such as `src@native` and `src@apple`, so an error there shows up at

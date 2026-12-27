@@ -12,6 +12,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PlayerSnapshot.hasNext` and `hasPrevious` say whether the queue has an item to go to (#1841).
 - `PlaybackError.DownloadRefused` says why an address cannot be downloaded: it is a live stream, a list
   of items or Smooth Streaming (#1874).
 - An MP4 file under Common Encryption plays when the app has its keys and sets them in
@@ -798,6 +799,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The status is `Ended` only when nothing follows. Between two items of a queue it goes from `Playing` to
+  `Opening` or `Buffering`, and around an ad it stays `Playing` or `Buffering`. The short `Ended` in between gave
+  the audio focus back on Android and closed player pages after the first song (#1841).
+- `SleepTimer.EndOfItem` stops a queue at the end of the item. The next item started at once (#1841).
 - `captureFrame` answers at once with the picture on the screen while a film with few pictures plays, such
   as a recorded lecture. It waited for the next picture (#1836).
 - A seek in a film with no sound playing arrives while its picture is turned off, where it failed after

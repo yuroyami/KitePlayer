@@ -1645,6 +1645,33 @@ internal class PlaybackCore(
     /** True while an interstitial's asset opens in place of the item, which announces no open (#1010). */
     private var openQuietly = false
 
+    /** True while the main content opens again after an interstitial's asset, which announces no open either. */
+    private var returnsFromAsset = false
+
+    /** True from the end of an item until the pass has decided what follows it, if anything does (#1841). */
+    private var endUndecided = false
+
+    /** True from an open that goes on into playback until that playback starts (#1841). */
+    private var opensIntoPlay = false
+
+    /**
+     * [PlayerSnapshot.status], where [status] is the engine's own. An app and the system read Ended as the
+     * end of everything, so it is told only when nothing follows (#1841): an item with another behind it goes
+     * from Playing to Opening or Buffering, and an interstitial from Playing to Buffering.
+     */
+    private fun publishedStatus(): PlaybackStatus = when (status) {
+        PlaybackStatus.Ended -> when {
+            !endUndecided -> status
+            // A post-roll follows, and its assets are still looked up (#1471).
+            coldWait != null -> PlaybackStatus.Buffering
+            else -> snapshotState.value.status
+        }
+        PlaybackStatus.Opening ->
+            if ((openQuietly || returnsFromAsset) && publishedPlayIntent()) PlaybackStatus.Buffering else status
+        PlaybackStatus.Paused -> if (opensIntoPlay && publishedPlayIntent()) PlaybackStatus.Buffering else status
+        else -> status
+    }
+
     /** [PlayerSnapshot.playRequested]: playing, buffering, or opening with play carried over. */
     private fun publishedPlayIntent(): Boolean = when (status) {
         PlaybackStatus.Playing, PlaybackStatus.Buffering -> true
@@ -1654,6 +1681,7 @@ internal class PlaybackCore(
                 ?: openCarriesPlay
         // The item has opened and the play that goes on is given back in the next step.
         PlaybackStatus.Paused -> openCarriesPlay || playRequested
+        PlaybackStatus.Ended -> endUndecided
         else -> false
     }
     private var loop: LoopMode = LoopMode.Off
@@ -2321,6 +2349,10 @@ internal class PlaybackCore(
         Handler("handleQueueAdvance") {
             val before = session
             handleQueueAdvance()
+            if (endUndecided && coldWait == null) {
+                endUndecided = false
+                snapshotDirty = true
+            }
             settleOutputHold()
             // The next item starts in handlePlaybackRestart, so in the next pass (#1819).
             if (session !== before) wakeIn(Duration.ZERO)
@@ -5500,6 +5532,7 @@ internal class PlaybackCore(
             }
             // The item before it may have left a picture, and this one has none to replace it.
             if (built.videoStream == null) clearRendererPicture()
+            opensIntoPlay = openCarriesPlay
             setStatus(PlaybackStatus.Paused)
             // An interstitial's asset is not the item (#1010).
             if (!openQuietly) {
@@ -11992,6 +12025,7 @@ internal class PlaybackCore(
         )
         // An asset's end is not the item's, and the item's own waits for its post-roll (#1010).
         if (detour == null && !postRollAhead()) emitEvent(PlayerEvent.Ended)
+        endUndecided = true
         setStatus(PlaybackStatus.Ended)
     }
 
@@ -12365,6 +12399,8 @@ internal class PlaybackCore(
             snapshotDirty = true
             return
         }
+        // The timer stopped the queue here in an earlier pass, and it stays stopped (#1841).
+        if (!playRequested) return
         if (loop == LoopMode.One) return
         if (queueItems.size <= 1) return
         val next = neighbourInOrder(1) ?: return
@@ -14242,6 +14278,7 @@ internal class PlaybackCore(
             selectPreferredSecondarySubtitle()
             refreshTypesetting()
             if (incoming.videoStream == null) clearRendererPicture()
+            opensIntoPlay = openCarriesPlay
             setStatus(PlaybackStatus.Paused)
             emitEvent(PlayerEvent.Opened(next.item, tracks))
             readItemThumbnails()
@@ -15341,6 +15378,7 @@ internal class PlaybackCore(
         heldPositionMicros.value = if (playing.mainSeekable) targetUs else playing.heldItemUs
         keepingInterstitialRecord {
             openCarriesPlay = wasPlaying
+            returnsFromAsset = true
             try {
                 // A live stream that cannot seek comes back at its live edge, with no start to refuse (#1111).
                 val item = if (playing.mainSeekable) playing.mainItem.copy(startPosition = targetUs.microseconds) else playing.mainItem
@@ -15348,6 +15386,7 @@ internal class PlaybackCore(
             } finally {
                 heldPositionMicros.value = NO_POSITION
                 openCarriesPlay = false
+                returnsFromAsset = false
                 keptLiveOrigin = null
             }
         }
@@ -18158,6 +18197,7 @@ internal class PlaybackCore(
         if (status == next) return
         recordTransition(status, next)
         status = next
+        if (next != PlaybackStatus.Paused) opensIntoPlay = false
         // A picture is on screen again once an item shows one (#598).
         if (session?.videoStream != null && (next == PlaybackStatus.Paused || next == PlaybackStatus.Playing || next == PlaybackStatus.Buffering)) {
             rendererPictureCleared = false
@@ -18200,7 +18240,7 @@ internal class PlaybackCore(
         val session = session
         val playing = detour
         return PlayerSnapshot(
-            status = status,
+            status = publishedStatus(),
             media = media,
             // A wait for the network keeps what the item had (#461), and an interstitial's asset
             // the main content's (#1010).

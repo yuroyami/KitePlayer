@@ -11,7 +11,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 
 /**
@@ -255,7 +254,7 @@ class RedrawTest {
             videoTimestampsUs = listOf(0L, 10_000_000L, 18_000_000L),
             videoKeyframesUs = setOf(0L, 10_000_000L, 18_000_000L),
         )
-        for (how in listOf("capture", "capture then pause", "redraw")) {
+        for (how in listOf("capture", "play then redraw", "redraw")) {
             val harness = CoreHarness(this, script = slides)
             val player = KitePlayer(harness.core)
             val heard = HeardFrom()
@@ -269,11 +268,10 @@ class RedrawTest {
                 else -> {
                     player.play()
                     harness.run(1.seconds)
-                    val capture = async { player.captureFrame() }
-                    harness.run(20.milliseconds)
                     player.pause()
-                    assertEquals(Duration.ZERO, capture.await().pts.micros.microseconds)
+                    harness.run(100.milliseconds)
                     from = player.position()
+                    player.redrawPicture()
                     assertTrue(from in 5.5.seconds..6.2.seconds, "it paused at $from")
                 }
             }

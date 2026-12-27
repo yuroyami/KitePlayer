@@ -318,6 +318,20 @@ public class PlayerSnapshot(
     )
 
     /**
+     * True when an item follows the current one in the play order, which `next` goes to. [LoopMode.All]
+     * makes the ends of the queue meet, so there it is always true. False without a queue.
+     */
+    public val hasNext: Boolean get() = hasNeighbour(1)
+
+    /** True when an item comes before the current one in the play order, which `previous` goes to. As [hasNext]. */
+    public val hasPrevious: Boolean get() = hasNeighbour(-1)
+
+    private fun hasNeighbour(delta: Int): Boolean {
+        val at = queueOrder.indexOf(queueIndex)
+        return at >= 0 && (at + delta in queueOrder.indices || loop == LoopMode.All)
+    }
+
+    /**
      * [duration] in milliseconds, or null when it is unknown. For Java, which cannot read a
      * [Duration] (#394).
      */
@@ -773,6 +787,10 @@ public sealed interface SleepTimer {
  * shows a spinner for it and every application gets the flag version wrong. The player is
  * [Buffering] when the user asked for playback and the engine cannot supply it. It is [Paused]
  * when the user asked for that. The two are never confused.
+ *
+ * [Ended] means that nothing follows: the last item is over, or a [SleepTimer.EndOfItem] stopped the queue.
+ * Between two items of a queue the player goes from [Playing] to [Opening] or [Buffering], and a repeat and an
+ * ad go through [Buffering] at most. [PlayerEvent.Ended] fires for each item.
  */
 public enum class PlaybackStatus {
     Idle,

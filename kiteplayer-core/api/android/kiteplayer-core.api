@@ -3120,6 +3120,8 @@ public final class io/github/yuroyami/kiteplayer/PlayerSnapshot {
 	public final fun getFlashGuard ()Lio/github/yuroyami/kiteplayer/FlashGuard;
 	public final fun getForcedPicturesOnly ()Z
 	public final fun getGeneration-exH1Oj8 ()J
+	public final fun getHasNext ()Z
+	public final fun getHasPrevious ()Z
 	public final fun getHdrPolicy ()Lio/github/yuroyami/kiteplayer/HdrPolicy;
 	public final fun getLoop ()Lio/github/yuroyami/kiteplayer/LoopMode;
 	public final fun getLyrics ()Ljava/lang/String;

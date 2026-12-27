@@ -173,7 +173,7 @@ item. `next` on a repeating queue of one opens the item afresh rather than from 
 because the preload carries none of its external subtitle files.
 
 When the next pass cannot follow this way, the repeat falls back to the old path: the item ends,
-the status goes through `Ended` and `Buffering`, and the player seeks back to the start. It warns
+the status goes to `Buffering`, and the player seeks back to the start. It warns
 `GaplessFallback` for the reasons below, with the current item's own queue position, or -1 outside
 queue playback. A source that cannot seek repeats in neither way.
 
@@ -332,7 +332,8 @@ start position of its own.
 
 When the handoff cannot run, the player warns `PlaybackWarning.GaplessFallback` with the queue
 position of the next item and the reason. It then plays the old way: the device drains and
-stops, `Ended` fires, and the next item opens with a device of its own. These are the reasons:
+stops, `PlayerEvent.Ended` fires, and the next item opens with a device of its own. The status goes from
+`Playing` to `Opening` and never to `Ended`, which means that nothing follows. These are the reasons:
 
 - The preload failed to open, or a worker of the preload failed.
 - The preload was still opening or priming when the current item had written all its sound and

@@ -1,7 +1,6 @@
 package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.KitePlayer
-import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
@@ -181,8 +180,8 @@ public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionS
             media?.artist ?: metadata.tag("artist") ?: metadata.tag("album_artist")
         },
         album = media?.album ?: metadata.tag("album"),
-        hasNext = hasNeighbourInPlayOrder(1),
-        hasPrevious = hasNeighbourInPlayOrder(-1),
+        hasNext = hasNext,
+        hasPrevious = hasPrevious,
         live = duration == null && (progress.liveWindow != null || !seekable) && when (status) {
             PlaybackStatus.Playing, PlaybackStatus.Paused, PlaybackStatus.Buffering -> true
             PlaybackStatus.Opening, PlaybackStatus.Idle, PlaybackStatus.Ended, PlaybackStatus.Failed -> false
@@ -246,17 +245,9 @@ internal suspend fun KitePlayer.pressPrevious() {
 
 /** [previousPress] for the item and the queue of this snapshot. */
 internal fun PlayerSnapshot.previousPressAt(position: Duration): PreviousPress =
-    previousPress(position, seekable, hasNeighbourInPlayOrder(-1))
+    previousPress(position, seekable, hasPrevious)
 
 private val PREVIOUS_RESTART_WINDOW: Duration = 3.seconds
-
-/** The same step the engine's own next and previous take, so the buttons never lie. */
-private fun PlayerSnapshot.hasNeighbourInPlayOrder(delta: Int): Boolean {
-    if (queueOrder.isEmpty()) return false
-    val at = queueOrder.indexOf(queueIndex)
-    if (at < 0) return false
-    return (at + delta) in queueOrder.indices || loop == LoopMode.All
-}
 
 /**
  * The part of the state a platform's metadata carries.

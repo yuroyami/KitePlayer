@@ -4,7 +4,7 @@
  *
  * The tables are the index files of the WHATWG Encoding Standard, https://encoding.spec.whatwg.org/,
  * taken from https://github.com/whatwg/encoding at commit a985b62a9b45c17da3e17a9f0a0b4e30c34c4a8a.
- * Each pointer table is packed as the script describes, and EastAsianText.kt reads it back.
+ * Each pointer table is packed as the script describes, and EastAsianDecoders.kt reads it back.
  *
  * Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
  *

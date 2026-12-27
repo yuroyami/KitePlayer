@@ -291,8 +291,10 @@ falling back to a guess the application asked not to have.
 
 `EastAsianText` in `kiteplayer-subtitles` is the one implementation, and the FFmpeg backend's
 parser hands `decode` to it. It follows the standard's decoder algorithms, with tables that
-`scripts/generate-east-asian-tables.py` writes from the standard's index files, so a file reads
-the same on every target.
+`scripts/generate-east-asian-tables.py` writes from the standard's index files. On the web it asks
+the browser's own decoder, which the standard describes, so the tables are not part of the download.
+A file therefore reads the same on every target. Node is the exception: its decoders of Big5 and
+EUC-KR lack some codes.
 
 ```kotlin
 override fun decode(bytes: ByteArray, encoding: String): String? =

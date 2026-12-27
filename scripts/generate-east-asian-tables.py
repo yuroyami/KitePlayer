@@ -58,7 +58,7 @@ ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 LINE = 100
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUTPUT = os.path.join(ROOT, "kiteplayer-subtitles", "src", "io", "github", "yuroyami",
+OUTPUT = os.path.join(ROOT, "kiteplayer-subtitles", "src@notWeb", "io", "github", "yuroyami",
                       "kiteplayer", "subtitle", "EastAsianTables.kt")
 
 
@@ -210,7 +210,7 @@ HEADER = f"""/*
  *
  * The tables are the index files of the WHATWG Encoding Standard, https://encoding.spec.whatwg.org/,
  * taken from https://github.com/whatwg/encoding at commit {COMMIT}.
- * Each pointer table is packed as the script describes, and EastAsianText.kt reads it back.
+ * Each pointer table is packed as the script describes, and EastAsianDecoders.kt reads it back.
  *
  * Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
  *

@@ -508,6 +508,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The web worker file is 81 KB smaller to download. On the web, the browser's own decoder now reads subtitles
+  and song titles in Shift_JIS, EUC-JP, GBK, Big5 and EUC-KR, so the player no longer brings tables for
+  them (#1923).
 - The libraries are published in the Kotlin Archive format (KAR). One file holds the common code and every JS,
   Wasm and native platform of a module, instead of one artifact for each platform. An app needs the Kotlin
   Toolchain 0.15.0 or newer, or Gradle with Kotlin 2.5.0 or newer. An app for the JVM or Android alone can

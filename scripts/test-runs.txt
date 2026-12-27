@@ -205,6 +205,7 @@ web-js             js                     kiteplayer-libass            all
 web-js             js                     kiteplayer-view              all
 
 # What only a browser does to the requests, such as hiding headers (#1782).
+web-jsBrowser      js                     kiteplayer-subtitles         all
 web-jsBrowser      js                     kiteplayer-network           all
 
 web-wasmJs         wasmJs                 kiteplayer-core              all

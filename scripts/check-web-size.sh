@@ -149,6 +149,13 @@
 # 132,598 over the budget of 1,153,434 from the features that landed since the last raise, and
 # 1,299,576 with 0.9.0, 13,544 more. It leaves 10,486 bytes to its ceiling.
 #
+# The worker budget is now 1.22 MiB, lower than before for the first time. The worker had grown from the
+# 1,299,580 bytes of the commit that set the last budget to 1,342,577, which is 31,857 over its ceiling.
+# About 37,000 of the 42,997 more are code: the engine, live HLS that goes on after a gap or an encoder
+# restart, and the DASH reader. The packed tables of the five East Asian encodings then left the
+# web build, because every browser has a decoder with the same tables (#1923), which took the worker to
+# 1,261,488 bytes. It leaves 31,458 bytes from the budget to the ceiling.
+#
 # The budgets record growth, and nothing in them says stop, so each module also has a ceiling
 # (#1236). A budget above its ceiling fails. Raising a ceiling is a decision of its own, with its
 # own issue and its own commit: it answers what a web page may cost, not what a feature happened to
@@ -168,8 +175,8 @@ cd "$ROOT"
 
 # 2.09 MiB.
 BUDGET_BYTES=2191523
-# 1.24 MiB.
-WORKER_BUDGET_BYTES=1300234
+# 1.22 MiB.
+WORKER_BUDGET_BYTES=1279262
 # 2.10 MiB and 1.25 MiB, a little over a tenth above the budgets of the day they were set.
 CEILING_BYTES=2202009
 WORKER_CEILING_BYTES=1310720

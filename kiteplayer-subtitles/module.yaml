@@ -24,6 +24,10 @@ product:
     - js
     - wasmJs
 
+aliases:
+  # Every platform but the two of the web, whose browser reads the East Asian encodings itself (#1923).
+  - notWeb: [ jvm, android, iosArm64, iosSimulatorArm64, iosX64, macosArm64, tvosArm64, tvosSimulatorArm64, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64, androidNativeArm32, androidNativeArm64, androidNativeX64, androidNativeX86, linuxX64, linuxArm64, mingwX64 ]
+
 apply:
   - //kiteplayer.module-template.yaml
   - //android.module-template.yaml

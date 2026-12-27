@@ -127,7 +127,10 @@ val config = PlayerConfig(
 - The state also has the variant that plays, the measured speed of the network, the media that is ready, the
   playback speed, the size of the view and the pictures dropped in the last ten seconds. As a stream opens,
   the speed is the last one this player measured, in an earlier item too.
-- `state.variants` leaves out what the device cannot decode and what passes `maxBitrate` or `maxVideoHeight`.
+- `state.variants` leaves out what the device cannot decode, what passes `maxBitrate` or `maxVideoHeight`, and,
+  while a picture is shown, a variant of sound alone.
+- A stream whose variants differ in codec, sound or segment boundaries opens again for a change, which holds it for
+  a moment. The player then waits ten seconds before it asks the rule again, so change such a stream rarely.
 - The rule must answer at once, because playback waits for it. When it throws, or names a variant that is not
   offered, the player's own choice plays and it warns once.
 - A variant that `selectVariant` or `DemuxPolicy.variant` named stays, and the rule is not asked.

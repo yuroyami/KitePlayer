@@ -187,12 +187,14 @@ private fun HlsVariant.asStreamVariant(index: Int): StreamVariant = StreamVarian
 
 /** Keeps the variant that a stream starts on: the one [item] names, or the one the app's rule [asks] for (#1579), or our own choice. */
 private class FirstVariant(private val item: MediaItem, private val asks: FirstVariantChoice?) {
+    private val mayAsk = asks != null && item.demux.variant == null
     private var wanted = item.demux.variant
-    private var asked = asks == null || wanted != null
+    private var asked = false
 
     fun keep(master: String, refused: Set<Int>): HlsMaster? {
         val own = kept(master, refused) ?: return null
-        if (asked || own.variants.size < 2) return own
+        // Asked once more when the one it named cannot play, for a missing key or sound.
+        if (!mayAsk || asked && wanted !in refused || own.variants.size < 2) return own
         asked = true
         val there = own.variants.withIndex().filter { (index, _) -> index !in refused }
         val plays = there.filter { (_, variant) -> variant.codecs.all(::hlsCodecDecodable) }.ifEmpty { there }

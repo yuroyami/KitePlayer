@@ -15,7 +15,9 @@ import kotlin.time.Duration
  * )
  * ```
  *
- * The player asks once as a stream opens, and about twice a second while it plays. It does not ask while a
+ * The player asks as a stream opens, and about twice a second while it plays. Most streams change variant with no
+ * gap. One whose variants differ in codec, sound or segment boundaries opens again for a change, which holds it for
+ * a moment and starts with nothing ready, so the player then waits ten seconds before it asks again. It does not ask while a
  * variant that [KitePlayer.selectVariant] or [DemuxPolicy.variant] named plays. Set it with
  * [PlayerConfig.variantPolicy].
  */
@@ -50,7 +52,8 @@ public class VariantChoice(
 public class VariantState(
     /**
      * The variants to choose from: those this device decodes, within the bitrate and height limits of the item
-     * and the player. One that could not be opened is missing for a minute.
+     * and the player. One that could not be opened is missing for a minute, and one of sound alone while a picture
+     * is shown.
      */
     public val variants: List<StreamVariant>,
     /** What the player's own rule answers now, which is the variant that plays when it wants no change. */

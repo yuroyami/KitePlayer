@@ -878,6 +878,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A change of quality that opens the stream again keeps the audio track or the added file that the viewer chose, and so
+  does the open after a wait for the network (#1926).
 - An interstitial in the middle of a stream whose codec changes along it plays with gapless playback on too. The
   item played on without it (#1637).
 - A subtitle track added during an interstitial belongs to the film: it is listed and shows when the film

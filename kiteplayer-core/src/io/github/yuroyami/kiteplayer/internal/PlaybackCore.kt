@@ -4581,6 +4581,12 @@ internal class PlaybackCore(
             return
         }
         configCell.value = wanted
+        // Another rule is told of its own mistakes, and asked at once.
+        if (before.variantPolicy != wanted.variantPolicy) {
+            variantPolicyTold.value = false
+            variantPolicyAskedNanos = NO_POSITION
+            variantPolicyRefused = null
+        }
         if (before.audio.resampler != wanted.audio.resampler) resamplerRefused.value = false
         // A new decoder choice is tried afresh, also on an item whose hardware decoder failed before.
         if (before.hardwareDecode != wanted.hardwareDecode) {
@@ -8809,7 +8815,7 @@ internal class PlaybackCore(
         val atUs = if (session.source.seekable) currentPosition().micros else null
         val duration = publishedDuration(session)
         val video = choice(session.videoStream?.index)
-        val audio = choice(session.audioStream?.index)
+        val audio = session.audioStream?.let { soundChoice(session, it.index) } ?: StreamChoice.None
         val subtitle = choice(session.selectedSubtitleStream?.index)
         val secondary = tracks.selectedSecondarySubtitle
         // A live stream in runs opens again at its live edge, with no run asked for (#706).
@@ -10174,6 +10180,9 @@ internal class PlaybackCore(
         }
         val opened = media
         if (detour == null) media = item
+        // The new open starts with nothing ready, which says nothing about the network. A rule that goes by what
+        // is ready would take the stream back at once, and open it again and again.
+        if (variantRequest != null) variantPolicyAskedNanos = clock.nanos() + VARIANT_POLICY_AFTER_OPEN.inWholeNanoseconds
         val at = currentPosition()
         val wasPlaying = playRequested
         val secondaryBefore = tracks.selectedSecondarySubtitle
@@ -10183,10 +10192,13 @@ internal class PlaybackCore(
         // A live sender cannot be sought back, so a programme change joins it where it is now.
         val seekBack = current.source.seekable
         // Another variant numbers its streams its own way, and another programme has tracks of its
-        // own, so what was not asked for is chosen again.
+        // own, so what was not asked for is chosen again. A file of the item plays in any of them, and
+        // what the viewer chose is found again in another variant.
         fun keptOrChosen(kind: TrackKind, index: Int?): StreamChoice = when {
             !reopening || requested.any { it.kind == kind } -> choiceFor(requested, kind, index)
             index == null -> StreamChoice.None
+            index >= EXTERNAL_AUDIO_STREAM_BASE -> soundChoice(current, index)
+            programRequest == null && kind != TrackKind.Video -> wantedStreams[kind] ?: StreamChoice.Auto
             else -> StreamChoice.Auto
         }
         // A request names a track of the main file, which in a linked file of an ordered edition is
@@ -11546,6 +11558,7 @@ internal class PlaybackCore(
         droppedBefore.addLast(now to dropped)
         while ((now - droppedBefore.first().first).nanoseconds > DROPPED_PICTURES_OVER) droppedBefore.removeFirst()
         val offered = decodableVariants().let { all -> all.filter { withinLimits(it, item.demux) }.ifEmpty { listOf(all.minByOrNull { it.bitrate } ?: current) } }
+            .let { all -> if (session.videoParked.value) all else withPictureLike(tracks.variants.firstOrNull { it.index == own?.index } ?: current, all) }
         // A limit is an order of the app too, so the step down to it is not asked about.
         if (current !in offered && !withinLimits(current, item.demux) && own != null) return
         val state = io.github.yuroyami.kiteplayer.VariantState(
@@ -11573,6 +11586,8 @@ internal class PlaybackCore(
         lastStepWasUp = false
         variantBeforePark = null
         val lowered = if (target.bitrate < current.bitrate) PlaybackWarning.VariantLowered(current.index, target.index, why) else null
+        // The player's own rule climbs again only after the same wait as after a step down of its own.
+        if (lowered != null) stepUpNotBeforeNanos = now + stepUpWait.inWholeNanoseconds
         pendingVariant = ownVariantRequest(target.index, why, lowered)
     }
 
@@ -11600,7 +11615,8 @@ internal class PlaybackCore(
         val policy = config.variantPolicy ?: return null
         if (item.demux.variant != null) return null
         return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { variants, chosen ->
-            val offered = variants.filter { withinLimits(it, item.demux) || it.index == chosen }
+            val within = variants.filter { withinLimits(it, item.demux) || it.index == chosen }
+            val offered = if (videoEnabled) withPictureLike(variants.firstOrNull { it.index == chosen }, within) else within
             val state = io.github.yuroyami.kiteplayer.VariantState(
                 variants = offered,
                 playerChoice = io.github.yuroyami.kiteplayer.VariantChoice(chosen),
@@ -11617,6 +11633,13 @@ internal class PlaybackCore(
             choice.variant
         }
     }
+
+    /** [variants] without those that are sound alone, when [plays] has a picture, which a cheaper choice must not lose. */
+    private fun withPictureLike(plays: StreamVariant?, variants: List<StreamVariant>): List<StreamVariant> =
+        if (plays == null || !namesPicture(plays)) variants else variants.filter(::namesPicture)
+
+    private fun namesPicture(variant: StreamVariant): Boolean =
+        variant.height != null || variant.codecs.orEmpty().split(',').any { codec -> PICTURE_CODECS.any { codec.trim().startsWith(it) } }
 
     private fun viewSize(): VideoSize? = pendingRenderer?.outputSize?.takeIf { it.width > 0 && it.height > 0 }
 
@@ -14741,7 +14764,7 @@ internal class PlaybackCore(
         val behind = atUs?.let { (edgeUs - it).coerceAtLeast(0L).microseconds }
         fun choice(index: Int?) = index?.let { StreamChoice.At(it) } ?: StreamChoice.None
         val video = choice(active.videoStream?.index)
-        val audio = choice(active.audioStream?.index)
+        val audio = active.audioStream?.let { soundChoice(active, it.index) } ?: StreamChoice.None
         val subtitle = choice(active.selectedSubtitleStream?.index)
         val wasPlaying = playRequested
         val secondaryBefore = tracks.selectedSecondarySubtitle
@@ -20643,6 +20666,12 @@ internal class PlaybackCore(
 
         /** How often the app's policy for the variant is asked, and over how long it hears of dropped pictures (#1579). */
         val VARIANT_POLICY_EVERY: Duration = 500.milliseconds
+
+        /** How long the app's rule is not asked after a change that opened the stream again. */
+        val VARIANT_POLICY_AFTER_OPEN = 10.seconds
+
+        /** How the codecs of a picture begin in a playlist or a manifest. */
+        val PICTURE_CODECS = listOf("avc", "hvc", "hev", "dvh", "dva", "dav1", "av01", "vp8", "vp08", "vp9", "vp09", "mp4v", "vvc", "vvi", "theora")
         val DROPPED_PICTURES_OVER: Duration = 10.seconds
 
         /** How far past the place of a take-back its seek can land: one picture of a slow film. */

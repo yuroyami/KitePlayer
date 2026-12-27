@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -170,5 +171,73 @@ class VariantPolicyTest {
         }
         assertEquals(listOf("none" to "2", "2" to "1"), seen.take(2).map { it["from"] to it["to"] })
         assertTrue(seen.all { it["reason"] == "by the buffer" })
+    }
+
+    /** A change by a new open empties the buffer, which a rule must not take for a slow network. */
+    @Test
+    fun aRuleThatGoesByTheBufferDoesNotOpenTheStreamAgainAndAgain() = runTest {
+        val apart = MediaScript(durationUs = 120_000_000, variants = ladder, readDelayUsByVariant = mapOf(0 to 3_000L, 1 to 3_000L, 2 to 3_000L), linkBitsPerSecond = { 50_000_000 })
+        val rules = listOf(
+            VariantPolicy { state -> VariantChoice(if (state.bufferedAhead < 2.seconds) 2 else 0) },
+            VariantPolicy { state -> if (state.bufferedAhead < 1.seconds) VariantChoice(2) else state.playerChoice },
+        )
+        for ((number, rule) in rules.withIndex()) {
+            val harness = playing(rule, apart)
+            harness.run(60.seconds)
+            assertTrue(harness.backend.openCalls <= 8, "rule $number opened the stream ${harness.backend.openCalls} times")
+            assertTrue(harness.core.position() > 50.seconds, "rule $number played ${harness.core.position()} of a minute")
+            harness.close()
+        }
+    }
+
+    @Test
+    fun aVariantOfSoundAloneIsOfferedOnlyWithNoPicture() = runTest {
+        val withSound = ladder.map { StreamVariant(it.index, it.bitrate, it.width, it.height, codecs = "avc1.64001f,mp4a.40.2") } +
+            StreamVariant(index = 3, bitrate = 64_000, codecs = "mp4a.40.2")
+        val asked = mutableListOf<VariantState>()
+        val film = MediaScript(durationUs = 120_000_000, variants = withSound, variantsMovedInPlace = setOf(0, 1, 2, 3), linkBitsPerSecond = { 9_000_000 })
+        val harness = playing({ state -> asked += state; VariantChoice(state.variants.minBy { it.bitrate }.index) }, film)
+        harness.run(3.seconds)
+        assertEquals(2, harness.plays)
+        assertTrue(asked.all { state -> state.variants.none { it.index == 3 } })
+        harness.core.post(io.github.yuroyami.kiteplayer.internal.CoreCommand.SetVideoEnabled(false, kotlinx.coroutines.CompletableDeferred()))
+        harness.run(3.seconds)
+        assertEquals(3, harness.plays)
+        harness.close()
+    }
+
+    @Test
+    fun aSecondRuleIsToldOfItsOwnMistake() = runTest {
+        val harness = playing({ error("no answer") })
+        harness.run(2.seconds)
+        harness.core.reconfigure { variantPolicy = VariantPolicy { VariantChoice(99) } }
+        harness.run(2.seconds)
+        assertEquals(2, harness.core.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.CommandRefused>().size)
+        harness.close()
+    }
+
+    /** The sound that the viewer chose, of the stream or of a file, plays in the other variant too. */
+    @Test
+    fun aChangeByANewOpenKeepsTheSoundThatPlays() = runTest {
+        val apart = MediaScript(durationUs = 120_000_000, variants = ladder, additionalAudioTracks = listOf(ScriptedAudioTrack(index = 5, marker = 0.5f, language = "fr")))
+        for (file in listOf(true, false)) {
+            val harness = CoreHarness(this, script = apart)
+            harness.attachRenderer()
+            harness.core.open(MediaItem("scripted://film"))
+            harness.core.play()
+            harness.run(2.seconds)
+            val chosen = if (file) {
+                val adding = async { harness.core.addExternalAudio(AudioSource("scripted://dub", title = "dub")) }
+                harness.run(1.seconds)
+                adding.await()
+            } else {
+                harness.core.snapshots.value.tracks.audio[1].id.also { val _ = harness.core.selectTrack(TrackKind.Audio, it) }
+            }
+            harness.core.selectVariant(1)
+            harness.run(2.seconds)
+            assertEquals(1, harness.plays)
+            assertEquals(chosen, harness.core.snapshots.value.tracks.selectedAudio, "file $file")
+            harness.close()
+        }
     }
 }

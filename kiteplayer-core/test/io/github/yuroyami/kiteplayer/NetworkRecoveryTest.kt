@@ -120,6 +120,35 @@ class NetworkRecoveryTest {
         assertEquals(0, harness.ledger.liveCount, "nothing leaked")
     }
 
+    /** The files of an item are numbered by their place, which a resolver can change at each open. */
+    @Test
+    fun theSoundOfAFilePlaysAgainWhenTheResolverListsAnotherFileFirst() = runTest {
+        val faults = FaultPlan()
+        val network = FakeNetwork()
+        val own = AudioSource("https://cdn.test/own", title = "own")
+        var opens = 0
+        val resolver = MediaItemResolver { item ->
+            item.copy(externalAudio = if (opens++ == 0) item.externalAudio + own else listOf(own) + item.externalAudio)
+        }
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000), faults = faults, config = config(network).copy(itemResolver = resolver))
+        harness.attachRenderer()
+        harness.core.open(MediaItem(address, externalAudio = listOf(AudioSource("https://cdn.test/dub", title = "dub"))))
+        harness.core.play()
+        harness.run(1.seconds)
+        fun playing() = harness.snapshot().tracks.let { tracks -> tracks.audio.first { it.id == tracks.selectedAudio }.title }
+        val dub = harness.snapshot().tracks.audio.first { it.title == "dub" }.id
+        val _ = harness.core.selectTrack(TrackKind.Audio, dub)
+        harness.run(1.seconds)
+        assertEquals("dub", playing())
+        harness.goOffline(faults, network)
+        assertTrue(harness.runUntil(40.seconds) { harness.snapshot().reconnecting })
+        harness.goOnline(faults, network)
+        assertTrue(harness.runUntil(5.seconds) { harness.snapshot().status == PlaybackStatus.Playing })
+        assertEquals(2, opens)
+        assertEquals("dub", playing())
+        harness.close()
+    }
+
     @Test
     fun withRecoveryOffTheItemFailsAtOnce() = runTest {
         val faults = FaultPlan()

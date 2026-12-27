@@ -168,8 +168,9 @@ internal class TvosControlsOverlayView(
         retryButton.hidden = shown.errorText == null
         retryButton.setTitle(strings.retry, forState = UIControlStateNormal)
         setNeedsLayout()
-        // The bar came or went, so the view that has the focus may be gone.
-        if (moved) setNeedsFocusUpdate()
+        // The bar came or went, so the view that has the focus may be gone. Outside a window there is no focus,
+        // and the request would keep this view until one is given.
+        if (moved && window != null) setNeedsFocusUpdate()
     }
 
     override fun canBecomeFocused(): Boolean = bar.hidden && retryButton.hidden

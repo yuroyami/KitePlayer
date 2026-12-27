@@ -157,12 +157,14 @@ private class SharedStore(
     override val namespace: String,
     override val privateToOneAccount: Boolean,
     private val leave: () -> Unit,
-) : SegmentStore {
+) : SegmentStore, FreeSpace {
     private val closed = AtomicBoolean(false)
 
     private fun checkOpen() = check(!closed.load()) { "the segment store is closed" }
 
     override val sizeBytes: Long get() = files.sizeBytes
+
+    override fun freeBytes(): Long? = files.freeBytes()
 
     override fun open(name: String): SegmentStoreEntry {
         checkOpen()
@@ -227,6 +229,9 @@ internal interface StoreFiles {
 
     /** Removes the file or the empty directory [path]. One that does not exist is left alone. */
     fun delete(path: String)
+
+    /** How many bytes this app can still store where the directory [path] is, or null when that is not known. */
+    fun freeBytes(path: String): Long? = null
 }
 
 /** A file open for reading, as [StoreFiles.openReader] gives it. */
@@ -329,6 +334,8 @@ internal class DirectorySegmentStore(
             }
         }
     }
+
+    fun freeBytes(): Long? = files.freeBytes(base)
 
     val sizeBytes: Long get() = lock.withLock {
         readAllEntries()

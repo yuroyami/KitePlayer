@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KiteDownloadManager` works through a list of downloads (#1526). It takes them in an order that can change, a few
+  at a time, with pause, resume and remove for one or for all, and the list is there after a restart.
+  `DownloadRules` hold downloads back on a metered network, without a charger or with too little space, a failure
+  that may pass is tried again after longer and longer waits, and what was watched can go by itself.
 - `PlayerEvent.InterstitialProgressed` says when 25, 50, 75 and 100 percent of an ad really played. An ad can be
   skipped after a time, with `Interstitial.skipAfter`, and `InterstitialPlayback.skippableFrom` says when.
   `Interstitial.links` gives each ad the address that a click on its picture opens (#1594).

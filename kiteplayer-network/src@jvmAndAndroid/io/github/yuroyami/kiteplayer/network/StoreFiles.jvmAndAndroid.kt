@@ -14,6 +14,8 @@ internal actual fun platformStoreFiles(): StoreFiles? = JavaStoreFiles
 
 /** The store's files through `java.io` and `java.nio`. */
 private object JavaStoreFiles : StoreFiles {
+    override fun freeBytes(path: String): Long? = File(path).takeIf { it.exists() }?.usableSpace
+
     override fun lock(path: String): AutoCloseable? {
         val file = RandomAccessFile(path, "rw")
         val lock = try {

@@ -619,4 +619,26 @@ class KiteDownloadsTest {
         val asked = server.take()
         assertTrue("/t-fr.vtt" in asked && "/t-en.vtt" !in asked, "asked for $asked")
     }
+
+    /** Ten real downloads through [KiteDownloadManager], one of which the server does not have (#1526). */
+    @Test
+    fun aManagerDownloadsTenFilesAndPlaysThemOffline() = runBlocking {
+        for (each in 0..9) if (each != 4) server.put("/film-$each.mp4", film(each))
+        val manager = KiteDownloadManager(store, DownloadRules(maxAtOnce = 3, keepFreeBytes = 0), { DownloadConditions(online = true) })
+        for (each in 0..9) manager.add(DownloadRequest("$each", server.root + "/film-$each.mp4"))
+        manager.runUntilDone()
+        for (entry in manager.downloads.value) {
+            if (entry.request.id == "4") {
+                assertIs<DownloadStatus.Failed>(entry.status)
+            } else {
+                assertEquals(DownloadStatus.Finished, entry.status, entry.request.id)
+                val path = "/film-${entry.request.id}.mp4"
+                assertContentEquals(film(entry.request.id.toInt()), offline(path, item(path)))
+            }
+        }
+        manager.removeAll()
+        assertEquals(emptyList(), KiteDownloads.items(store))
+    }
+
+    private fun film(seed: Int) = bytes(50_000, seed)
 }

@@ -75,6 +75,58 @@ old choice stay until the new ones are whole, and are removed then.
 takes it out of the store. A segment that two downloads share stays until the last of them is
 removed. `KiteDownloads.items` lists the addresses of the items that a store holds.
 
+## Many downloads
+
+`KiteDownloadManager` works through a list, a few at a time, and keeps the list in the store, so it is there
+after a restart (#1526).
+
+```kotlin
+// Once for the whole app, off the main thread.
+val manager = KiteDownloadManager(downloads, DownloadRules(maxAtOnce = 2, unmeteredOnly = true)) { request ->
+    // The headers are not kept, so they are asked for before each try.
+    MediaItem(request.uri, headers = mapOf("Authorization" to "Bearer ${session.token()}"))
+}
+appScope.launch { manager.run() }
+
+for (episode in season) manager.add(DownloadRequest(episode.id, episode.address, data = episode.title))
+manager.move(tonight.id, 0) // this one first
+manager.pauseAll()
+
+manager.downloads.collect { list -> for (entry in list) show(entry.request.data, entry.status, entry.timeLeft) }
+```
+
+- Nothing is downloaded before `run`, and cancelling it stops everything where it is. `runUntilDone` returns once
+  each download is finished, paused or failed, for a worker that has to end.
+- The list runs from the top. A download that is moved above one that runs takes its turn, and the other goes on
+  later from where it stopped.
+- `pause`, `resume` and `remove` take an id, and `pauseAll`, `resumeAll` and `removeAll` take the whole list.
+- The manager holds an id and an address once. `add` with a known id takes the new selection.
+
+| `DownloadStatus` | What it means |
+| --- | --- |
+| `Queued` | It waits for its turn, or for `run`. |
+| `Running` | It is being downloaded. `bytesPerSecond` and `timeLeft` are told after a second or so. |
+| `Waiting(hold)` | A rule holds it back: no network, a metered network, no charger, or too little space. It goes on by itself. |
+| `Retrying(error, attempt)` | It failed for a reason that may pass. |
+| `Paused` | The app paused it. |
+| `Failed(error)` | It is not tried again before `resume` or the next start of the app. |
+| `Finished` | All of it is stored. |
+
+A lost network, a silent server or a busy one is tried again after 5 seconds, then 10, 20 and so on up to
+10 minutes, or after the time that the server asks for. `DownloadRules.maxRetries` such failures with no progress
+between them end in `Failed`. A network that comes back ends the wait. A missing file or a refused login fails at once.
+
+`DownloadRules` says when it may download:
+
+- `unmeteredOnly` and `chargingOnly` for Wi-Fi and the charger. What the platform does not tell holds nothing
+  back. The library knows the network on Android and Apple platforms, and the charger on Android. For the rest, give the
+  manager a `DownloadDevice`, such as one that reads `UIDevice.batteryState` on an iPhone.
+- `keepFreeBytes` is the space that stays free, 200 MB unless you say otherwise.
+- `removeWatchedAfter` removes a download that long after `setWatched`. It is off by default.
+
+A manager does not keep an app alive. On Android, call `runUntilDone` in a WorkManager worker, with a foreground
+service for long downloads. On Apple platforms, call it in a background processing task.
+
 ## Space and failures
 
 `DownloadProgress.bytesExpected` says about how much the whole download takes, from the first

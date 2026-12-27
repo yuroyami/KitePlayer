@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.BatteryManager
 import io.github.yuroyami.kiteplayer.NetworkStatus
 import io.github.yuroyami.kiteplayer.internal.AndroidApplicationContext
 import kotlinx.atomicfu.atomic
@@ -68,4 +69,17 @@ internal class KiteNetworkContextProvider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+}
+
+/** What Android tells of the network and the charger (#1526). Without the application context it tells nothing. */
+internal actual fun platformDownloadConditions(): DownloadConditions {
+    val context = AndroidApplicationContext.current ?: return DownloadConditions()
+    val network = context.getSystemService(ConnectivityManager::class.java)
+    val battery = context.getSystemService(BatteryManager::class.java)
+    return DownloadConditions(
+        // Without ACCESS_NETWORK_STATE in the manifest both answer with an exception.
+        online = runCatching { network?.let { it.activeNetwork != null } }.getOrNull(),
+        unmetered = runCatching { network?.let { !it.isActiveNetworkMetered } }.getOrNull(),
+        charging = runCatching { battery?.isCharging }.getOrNull(),
+    )
 }

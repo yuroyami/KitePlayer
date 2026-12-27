@@ -23,3 +23,6 @@ private object OnlineEventsNetworkStatus : NetworkStatus {
         }
     }
 }
+
+/** Nothing, because the web has no store for a download. */
+internal actual fun platformDownloadConditions(): DownloadConditions = DownloadConditions()

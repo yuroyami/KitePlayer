@@ -9,6 +9,9 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileSystemFreeSize
+import platform.Foundation.NSNumber
 import platform.posix.EEXIST
 import platform.posix.ENOENT
 import platform.posix.LOCK_EX
@@ -37,6 +40,11 @@ internal actual fun platformStoreFiles(): StoreFiles? = PosixStoreFiles
 
 /** The store's files through POSIX. */
 private object PosixStoreFiles : StoreFiles {
+    override fun freeBytes(path: String): Long? {
+        val told = NSFileManager.defaultManager.attributesOfFileSystemForPath(path, null) ?: return null
+        return (told[NSFileSystemFreeSize] as? NSNumber)?.longLongValue
+    }
+
     override fun lock(path: String): AutoCloseable? {
         val descriptor = open(path, O_CREAT or O_RDWR, FILE_MODE)
         if (descriptor < 0) throw failure("open", path)

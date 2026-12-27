@@ -36,3 +36,6 @@ private fun listenOnline(onChange: (Boolean) -> Unit): JsAny = js(
 )
 
 private fun callJs(stop: JsAny): Unit = js("stop()")
+
+/** Nothing, because the web has no store for a download. */
+internal actual fun platformDownloadConditions(): DownloadConditions = DownloadConditions()

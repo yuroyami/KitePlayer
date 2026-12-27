@@ -1,0 +1,496 @@
+package io.github.yuroyami.kiteplayer.network
+
+import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.SourceFailureReason
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+/**
+ * Works through a list of downloads (#1526): in their order, a few at a time, by the [DownloadRules], and again
+ * after a failure that may pass. [KiteDownloads] does the downloading, so a player plays the result in the same way.
+ *
+ * ```kotlin
+ * val manager = KiteDownloadManager(store, DownloadRules(unmeteredOnly = true))
+ * scope.launch { manager.run() }
+ * for (episode in season) manager.add(DownloadRequest(episode.id, episode.address, data = episode.title))
+ * manager.downloads.collect { list -> show(list) }
+ * ```
+ *
+ * The list is kept in [store], so it is there after a restart, with its order and what was paused. Make one manager
+ * for a store, off the main thread, because it reads the list. Nothing is downloaded before [run] or [runUntilDone].
+ *
+ * Every function here can be called from any thread, and does its files elsewhere. One that changes the list
+ * returns when the change is stored, and throws a [PlaybackException] with [PlaybackError.StoreFailed] when it
+ * cannot be.
+ */
+public class KiteDownloadManager internal constructor(
+    private val store: SegmentStore,
+    rules: DownloadRules,
+    private val device: DownloadDevice?,
+    private val playsCodec: ((String) -> Boolean)?,
+    private val itemFor: suspend (DownloadRequest) -> MediaItem,
+    private val dispatcher: CoroutineDispatcher,
+    private val time: TimeSource,
+    private val wallMillis: () -> Long,
+    private val download: (MediaItem, DownloadSelection, SegmentStore) -> Flow<DownloadProgress>,
+) {
+    /**
+     * A manager of the downloads in [store].
+     *
+     * [device] answers what the library cannot know, such as whether an iPhone charges. [playsCodec] is the
+     * [DownloadSelection.playsCodec] of every download, because a restart cannot keep the one of a request.
+     *
+     * [itemFor] makes the item of a request before each try, so it is the place to add headers or a fresh login,
+     * which are not kept. The item it answers keeps the address of the request.
+     */
+    public constructor(
+        store: SegmentStore,
+        rules: DownloadRules = DownloadRules(),
+        device: DownloadDevice? = null,
+        playsCodec: ((String) -> Boolean)? = null,
+        itemFor: suspend (DownloadRequest) -> MediaItem = { MediaItem(it.uri) },
+    ) : this(
+        store, rules, device, playsCodec, itemFor, Dispatchers.Default, TimeSource.Monotonic,
+        { Clock.System.now().toEpochMilliseconds() }, KiteDownloads::download,
+    )
+
+    private class Task(var kept: KeptDownload) {
+        val id: String get() = kept.request.id
+        var progress: DownloadProgress? = null
+        var speed = DownloadSpeed()
+        var hold: DownloadHold? = null
+        var failed: PlaybackError? = null
+        var lastError: PlaybackError? = null
+        var attempts = 0
+        var retryAt: TimeMark? = null
+
+        val isOpen: Boolean get() = !kept.paused && !kept.finished && !kept.removing && failed == null
+
+        fun forgetFailures() {
+            failed = null
+            lastError = null
+            attempts = 0
+            retryAt = null
+        }
+    }
+
+    private class Run(val task: Task, val job: Job)
+
+    /** Held by one change of the list at a time, also while it waits for a download to stop. */
+    private val changes = Mutex()
+
+    /** Guards everything below. */
+    private val state = Mutex()
+    private var tasks: List<Task> = emptyList()
+
+    /** The downloads that run now, by their id, those that are being stopped included. */
+    private val active = HashMap<String, Run>()
+
+    @Volatile
+    private var ruled = rules
+    private var wasOffline = false
+
+    private val running = Mutex()
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val started = time.markNow()
+    private val listName = sha256Hex(listOf("download queue", store.namespace).joinToString("\u0000").encodeToByteArray())
+
+    init {
+        val record = store.open(listName).use { it.record }
+        tasks = record?.let(KeptDownload::decode).orEmpty().map { kept ->
+            val task = Task(kept)
+            task.progress = runCatching { KiteDownloads.status(MediaItem(kept.request.uri), store) }.getOrNull()
+            // The app can have removed the files itself.
+            if (kept.finished && task.progress?.finished != true) task.kept = kept.with(finished = false)
+            task
+        }
+    }
+
+    private val list = MutableStateFlow(entries())
+
+    /** The downloads in their order, the first to run first, each time that one of them changes. */
+    public val downloads: StateFlow<List<DownloadEntry>> = list.asStateFlow()
+
+    /** The rules now. See [setRules]. */
+    public val rules: DownloadRules get() = ruled
+
+    /**
+     * Downloads until it is cancelled, which stops every download where it is. Call it once, in a scope that lives as
+     * long as the app may download. A second call waits for the first to end.
+     */
+    public suspend fun run(): Unit = work(untilDone = false)
+
+    /**
+     * As [run], but returns once each download is finished, paused or failed. For a worker of the system that has to
+     * end, such as one of WorkManager. It goes on waiting while a rule holds a download back.
+     */
+    public suspend fun runUntilDone(): Unit = work(untilDone = true)
+
+    /** Looks at the conditions of the device at once, instead of within five seconds. */
+    public fun refresh() {
+        val _ = wake.trySend(Unit)
+    }
+
+    /**
+     * Adds [request] at [position] in the list, or at its end. When the list has its id already, that download keeps
+     * its place unless [position] is given, and takes the new selection and data. Throws [IllegalArgumentException]
+     * when the id stands for another address, or the address for another id: remove that download first.
+     */
+    @Throws(PlaybackException::class, IllegalArgumentException::class, CancellationException::class)
+    public suspend fun add(request: DownloadRequest, position: Int? = null) {
+        change {
+            val same = tasks.firstOrNull { it.id == request.id || it.kept.request.uri == request.uri }
+            require(same == null || same.id == request.id && same.kept.request.uri == request.uri) {
+                "a download has the id ${same?.id} already, with the address or the id of this one"
+            }
+            val added = Task(KeptDownload(request))
+            if (same != null) {
+                added.progress = same.progress
+                val chosen = same.kept.request.selection.key() == request.selection.key()
+                added.kept = KeptDownload(request, same.kept.paused, same.kept.finished && chosen, same.kept.watchedAt)
+            }
+            val others = tasks.toMutableList()
+            val place = position ?: tasks.indexOf(same).takeIf { it >= 0 } ?: others.size
+            others.remove(same)
+            others.add(place.coerceIn(0, others.size), added)
+            tasks = others
+        }
+    }
+
+    /** Moves the download [id] to [position] in the list. One that runs stops when others now go before it. False when there is none. */
+    @Throws(PlaybackException::class, CancellationException::class)
+    public suspend fun move(id: String, position: Int): Boolean = change(id) { task ->
+        val others = tasks - task
+        val place = position.coerceIn(0, others.size)
+        tasks = others.take(place) + task + others.drop(place)
+    }
+
+    /** Stops the download [id] until [resume]. What it stored stays. False when there is none. */
+    @Throws(PlaybackException::class, CancellationException::class)
+    public suspend fun pause(id: String): Boolean = change(id) { it.pause() }
+
+    /** Lets the download [id] go on after [pause], or tries it again after a failure. False when there is none. */
+    @Throws(PlaybackException::class, CancellationException::class)
+    public suspend fun resume(id: String): Boolean = change(id) { it.resume() }
+
+    /** [pause] for every download of the list. One that is added later runs. */
+    @Throws(PlaybackException::class, CancellationException::class)
+    public suspend fun pauseAll(): Unit = change { tasks.forEach { it.pause() } }
+
+    /** [resume] for every download of the list. */
+    @Throws(PlaybackException::class, CancellationException::class)
+    public suspend fun resumeAll(): Unit = change { tasks.forEach { it.resume() } }
+
+    /** Takes the download [id] off the list and removes its files, and returns when they are gone. False when there is none. */
+    @Throws(PlaybackException::class, CancellationException::class)
+    public suspend fun remove(id: String): Boolean = removeWhere { it.id == id }
+
+    /** [remove] for every download of the list. */
+    @Throws(PlaybackException::class, CancellationException::class)
+    public suspend fun removeAll() {
+        val _ = removeWhere { true }
+    }
+
+    /** Says that the viewer watched the download [id], or did not. See [DownloadRules.removeWatchedAfter]. False when there is none. */
+    @Throws(PlaybackException::class, CancellationException::class)
+    public suspend fun setWatched(id: String, watched: Boolean = true): Boolean = change(id) {
+        it.kept = it.kept.with(watchedAt = if (watched) it.kept.watchedAt ?: wallMillis() else null)
+    }
+
+    /** Replaces the rules. They are not kept in the store, so give them to the next manager too. */
+    public suspend fun setRules(rules: DownloadRules) {
+        state.withLock { ruled = rules }
+        refresh()
+    }
+
+    private fun Task.pause() {
+        if (!kept.finished) kept = kept.with(paused = true)
+    }
+
+    private fun Task.resume() {
+        kept = kept.with(paused = false)
+        forgetFailures()
+    }
+
+    private suspend fun change(id: String, block: (Task) -> Unit): Boolean {
+        var found = false
+        change {
+            val task = tasks.firstOrNull { it.id == id && !it.kept.removing } ?: return@change
+            found = true
+            block(task)
+        }
+        return found
+    }
+
+    /** Runs [block] on the list and stores it. A list that cannot be stored is left as it was. */
+    private suspend fun change(block: () -> Unit) = changes.withLock { edit(block) }
+
+    private suspend fun edit(block: () -> Unit) {
+        // A change that was begun is not left half made by a cancel.
+        withContext(NonCancellable + dispatcher) {
+            state.withLock {
+                val _ = runCatching { purge() }
+                val before = tasks.map { it to it.kept }
+                try {
+                    block()
+                    save()
+                } catch (failure: Throwable) {
+                    for ((task, kept) in before) task.kept = kept
+                    tasks = before.map { it.first }
+                    throw failure
+                }
+                publish()
+            }
+        }
+        refresh()
+    }
+
+    private suspend fun removeWhere(wanted: (Task) -> Boolean): Boolean = changes.withLock {
+        val jobs = ArrayList<Job>()
+        var found = false
+        edit {
+            for (task in tasks) if (wanted(task) && !task.kept.removing) {
+                found = true
+                task.kept = task.kept.with(removing = true)
+                active[task.id]?.let { jobs += it.job }
+            }
+        }
+        if (found) withContext(NonCancellable + dispatcher) {
+            for (job in jobs) job.cancelAndJoin()
+            state.withLock { purge() }
+        }
+        found
+    }
+
+    /** Removes the files of the downloads that are marked for it and do not run. */
+    private fun purge() {
+        val gone = tasks.filter { it.kept.removing && it.id !in active }
+        if (gone.isEmpty()) return
+        for (task in gone) {
+            val uri = task.kept.request.uri
+            KiteDownloads.remove(MediaItem(uri), ReportingStore(store, uri))
+            tasks = tasks - task
+        }
+        save()
+    }
+
+    private fun save() {
+        val uri = tasks.firstOrNull()?.kept?.request?.uri.orEmpty()
+        ReportingStore(store, uri).open(listName).use { it.putRecord(KeptDownload.encode(tasks.map { task -> task.kept })) }
+    }
+
+    private fun publish() {
+        list.value = entries()
+    }
+
+    private fun entries(): List<DownloadEntry> = tasks.filter { !it.kept.removing }.map { task ->
+        val hold = task.hold
+        val error = task.lastError
+        val failed = task.failed
+        val runs = active[task.id]?.task === task
+        val status = when {
+            task.kept.finished -> DownloadStatus.Finished
+            failed != null -> DownloadStatus.Failed(failed)
+            task.kept.paused -> DownloadStatus.Paused
+            hold != null -> DownloadStatus.Waiting(hold)
+            runs -> DownloadStatus.Running
+            error != null -> DownloadStatus.Retrying(error, task.attempts)
+            else -> DownloadStatus.Queued
+        }
+        val speed = task.speed.takeIf { status == DownloadStatus.Running }
+        DownloadEntry(task.kept.request, status, task.progress, speed?.bytesPerSecond, task.progress?.let { speed?.timeLeft(it) }, task.kept.watchedAt != null)
+    }
+
+    private suspend fun work(untilDone: Boolean) = running.withLock {
+        withContext(dispatcher) {
+            try {
+                coroutineScope {
+                    while (true) {
+                        val wait = state.withLock { pass(this, untilDone) } ?: break
+                        withTimeoutOrNull(wait) { wake.receive() }
+                    }
+                }
+            } finally {
+                withContext(NonCancellable) {
+                    state.withLock {
+                        tasks.forEach { it.hold = null }
+                        publish()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Starts and stops what the list, the rules and the device ask for. Answers how long to wait for the next look, or null when all is done. */
+    private fun pass(scope: CoroutineScope, untilDone: Boolean): Duration? {
+        val watched = removeWatched()
+        // Files that do not go now go at a later look.
+        val _ = runCatching { purge() }
+        val open = tasks.filter { it.isOpen }
+        if (open.isNotEmpty()) holdBack(open, conditions())
+        val ready = open.filter { it.hold == null && it.retryAt?.hasPassedNow() != false }.take(ruled.maxAtOnce)
+        for (run in active.values) if (run.task !in ready) run.job.cancel()
+        for (task in ready) if (task.id !in active && active.size < ruled.maxAtOnce) start(scope, task)
+        publish()
+        if (untilDone && open.isEmpty() && active.isEmpty()) return null
+        val retry = open.mapNotNull { it.retryAt }.filter { !it.hasPassedNow() }.minOfOrNull { -it.elapsedNow() }
+        return listOfNotNull(watched, retry, CHECK_EVERY.takeIf { open.isNotEmpty() }).minOrNull() ?: Duration.INFINITE
+    }
+
+    /** Marks what was watched long enough ago, and answers how long the next one still has. */
+    private fun removeWatched(): Duration? {
+        val after = ruled.removeWatchedAfter ?: return null
+        val now = wallMillis()
+        var next: Duration? = null
+        for (task in tasks) {
+            val left = after - (now - (task.kept.watchedAt ?: continue)).milliseconds
+            if (left <= Duration.ZERO) {
+                task.kept = task.kept.with(removing = true)
+            } else {
+                next = minOf(next ?: left, left)
+            }
+        }
+        return next
+    }
+
+    private fun conditions(): DownloadConditions {
+        val told = runCatching { device?.conditions() }.getOrNull() ?: DownloadConditions()
+        val own = runCatching { platformDownloadConditions() }.getOrNull() ?: DownloadConditions()
+        return DownloadConditions(
+            told.online ?: own.online, told.unmetered ?: own.unmetered, told.charging ?: own.charging,
+            told.freeBytes ?: runCatching { (store as? FreeSpace)?.freeBytes() }.getOrNull(),
+        )
+    }
+
+    private fun holdBack(open: List<Task>, now: DownloadConditions) {
+        val all = when {
+            now.online == false -> DownloadHold.NoNetwork
+            ruled.unmeteredOnly && now.unmetered == false -> DownloadHold.MeteredNetwork
+            ruled.chargingOnly && now.charging == false -> DownloadHold.NotCharging
+            else -> null
+        }
+        // The network is back, so what failed without it does not wait on.
+        if (wasOffline && now.online != false) open.forEach { it.retryAt = null }
+        wasOffline = now.online == false
+        for (task in open) task.hold = all ?: DownloadHold.LowSpace.takeIf { !fits(task, now.freeBytes) }
+    }
+
+    private fun fits(task: Task, freeBytes: Long?): Boolean {
+        if (freeBytes == null) return true
+        // One that runs has its rest counted already, and a stream states more than it needs.
+        val rest = if (task.id in active) 0 else task.progress?.let { (it.bytesExpected ?: 0) - it.bytesDone }?.coerceAtLeast(0) ?: 0
+        return freeBytes - rest >= ruled.keepFreeBytes
+    }
+
+    private fun start(scope: CoroutineScope, task: Task) {
+        task.speed = DownloadSpeed()
+        // Atomic, so that a download which is stopped before it began still takes itself off the active ones.
+        @OptIn(DelicateCoroutinesApi::class)
+        val job = scope.launch(start = CoroutineStart.ATOMIC) {
+            var whole = false
+            var failure: PlaybackError? = null
+            try {
+                fetch(task)
+                whole = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failed: PlaybackException) {
+                failure = failed.error
+            } catch (failed: Exception) {
+                failure = PlaybackError.SourceUnavailable(task.kept.request.uri, failed, failed.message)
+            } finally {
+                withContext(NonCancellable) { state.withLock { ended(task, whole, failure) } }
+                refresh()
+            }
+        }
+        active[task.id] = Run(task, job)
+    }
+
+    private suspend fun fetch(task: Task) {
+        val request = task.kept.request
+        val selection = request.selection.copy(playsCodec = playsCodec ?: request.selection.playsCodec)
+        var before: Long? = null
+        download(itemFor(request).copy(uri = request.uri), selection, store).collect { progress ->
+            state.withLock {
+                // Something came, so the network and the server are there again.
+                if (progress.bytesDone > (before ?: progress.bytesDone)) task.forgetFailures()
+                before = progress.bytesDone
+                task.progress = progress
+                task.speed.note(started.elapsedNow(), progress.bytesDone)
+                publish()
+            }
+        }
+    }
+
+    private fun ended(task: Task, whole: Boolean, failure: PlaybackError?) {
+        val _ = active.remove(task.id)
+        if (whole) {
+            task.forgetFailures()
+            task.kept = task.kept.with(finished = true)
+            // The next process reads from the files that it is finished, and stores it then.
+            val _ = runCatching { save() }
+        } else if (failure != null) {
+            failed(task, failure)
+        }
+        publish()
+    }
+
+    private fun failed(task: Task, error: PlaybackError) {
+        // With too little space the next look holds it back, and it goes on once there is more.
+        if (error is PlaybackError.StoreFailed && !fits(task, conditions().freeBytes)) return
+        task.lastError = error
+        task.attempts++
+        if (!mayPass(error) || task.attempts > ruled.maxRetries) {
+            task.failed = error
+            return
+        }
+        val wait = (RETRY_FIRST * (1 shl (task.attempts - 1).coerceAtMost(10))).coerceAtMost(RETRY_LAST)
+        val asked = (error as? PlaybackError.SourceUnavailable)?.retryAfter ?: Duration.ZERO
+        task.retryAt = time.markNow() + maxOf(wait, asked)
+    }
+
+    private fun mayPass(error: PlaybackError): Boolean = error is PlaybackError.SourceUnavailable && when (error.reason) {
+        SourceFailureReason.NotFound, SourceFailureReason.NotAllowed, SourceFailureReason.CertificateNotTrusted,
+        SourceFailureReason.NoFileAccess,
+        -> false
+        else -> true
+    }
+
+    private companion object {
+        /** How often the conditions of the device are looked at while there is something to download. */
+        val CHECK_EVERY = 5.seconds
+
+        /** The wait before the first new try. Each one after it is twice as long, up to [RETRY_LAST]. */
+        val RETRY_FIRST = 5.seconds
+        val RETRY_LAST = 10.minutes
+    }
+}

@@ -43,3 +43,6 @@ internal class InterfaceNetworkStatus(
 internal fun anInterfaceIsUp(): Boolean =
     NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty()
         .any { it.isUp && !it.isLoopback && it.inetAddresses.hasMoreElements() }
+
+/** The desktop tells whether there is a network, and not what it costs. */
+internal actual fun platformDownloadConditions(): DownloadConditions = DownloadConditions(online = anInterfaceIsUp())

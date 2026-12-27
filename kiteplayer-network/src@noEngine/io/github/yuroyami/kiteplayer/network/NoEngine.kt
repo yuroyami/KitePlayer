@@ -38,3 +38,5 @@ internal actual fun brokeOff(failure: Throwable): Boolean = false
 internal actual val headersMayBeHidden: Boolean = false
 
 internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason? = null
+
+internal actual fun platformDownloadConditions(): DownloadConditions = DownloadConditions()

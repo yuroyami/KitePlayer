@@ -31,7 +31,8 @@ import kotlinx.coroutines.flow.flowOn
  * says, because the app chose what goes into it. Two accounts of one app take two stores with
  * different [SegmentStore.namespace] values, which can share a directory.
  *
- * Scheduling stays in the app. On Android, run the collection in a WorkManager worker with a
+ * [KiteDownloadManager] works through a list of downloads, with an order, a pause and rules (#1526). Here, scheduling
+ * stays in the app. On Android, run the collection in a WorkManager worker with a
  * network constraint; on Apple platforms, in a task the app keeps alive in the background. A worker
  * that is stopped cancels the collection, and the next run collects again and resumes.
  */

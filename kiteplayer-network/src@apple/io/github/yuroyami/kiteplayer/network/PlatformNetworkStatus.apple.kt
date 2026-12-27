@@ -2,6 +2,8 @@ package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.NetworkStatus
 import platform.Network.nw_path_get_status
+import platform.Network.nw_path_is_constrained
+import platform.Network.nw_path_is_expensive
 import platform.Network.nw_path_monitor_cancel
 import platform.Network.nw_path_monitor_create
 import platform.Network.nw_path_monitor_set_queue
@@ -11,7 +13,9 @@ import platform.Network.nw_path_status_satisfiable
 import platform.Network.nw_path_status_satisfied
 import platform.Network.nw_path_status_t
 import platform.darwin.dispatch_queue_create
+import platform.posix.usleep
 import kotlin.concurrent.AtomicInt
+import kotlin.concurrent.AtomicReference
 
 internal actual fun platformNetworkStatus(): NetworkStatus? = PathMonitorNetworkStatus
 
@@ -52,5 +56,36 @@ internal class PathReports(private val onChange: (online: Boolean) -> Unit) {
 
     fun close() {
         closed.value = 1
+    }
+}
+
+/** What Apple's path monitor tells of the network (#1526). The charger is asked of the main thread only, so the app tells that. */
+internal actual fun platformDownloadConditions(): DownloadConditions = DownloadPath.conditions()
+
+/** One path monitor for the process, started by the first question. */
+private object DownloadPath {
+    private val last = AtomicReference<DownloadConditions?>(null)
+    private val monitor = nw_path_monitor_create()
+
+    init {
+        nw_path_monitor_set_queue(monitor, dispatch_queue_create("kiteplayer-download-path", null))
+        nw_path_monitor_set_update_handler(monitor) { path ->
+            val status = nw_path_get_status(path)
+            last.value = DownloadConditions(
+                online = status == nw_path_status_satisfied || status == nw_path_status_satisfiable,
+                unmetered = !nw_path_is_expensive(path) && !nw_path_is_constrained(path),
+            )
+        }
+        nw_path_monitor_start(monitor)
+    }
+
+    fun conditions(): DownloadConditions {
+        // The monitor reports within a few milliseconds, and a download must not start on a costly network before that.
+        var waited = 0
+        while (last.value == null && waited < 1_000) {
+            val _ = usleep(5_000u)
+            waited += 5
+        }
+        return last.value ?: DownloadConditions()
     }
 }

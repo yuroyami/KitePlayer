@@ -35,7 +35,9 @@ ads that came by then play. One load asks at most 100 times. Only `http` and `ht
 `AdOptions.headers` go to the first server only, and a redirect to another server does not carry them. The requests do
 not use the proxy of the player: give it as `AdOptions.proxy` too, or the ad servers see the viewer's own address.
 
-The player plays one interstitial at each place. An ad at the place of one that the item has already does not play.
+The player plays one interstitial at each place. An ad at the place of one that the item has already does not play. A
+player that is restored from a memento in a new process has the ads of the old load on its item, and `track` does not know them.
+Take them off before you add new ones: `ads.addTo(item.copy(interstitials = emptyList()))`.
 
 Overlays, companion pictures and ads that run code, which are VPAID and SIMID, do not play. VAST 1 is not read.
 

@@ -187,6 +187,15 @@ class MediaSessionStateTest {
     }
 
     @Test
+    fun aQueueThatWaitsAtAnItemsEndIsPaused() {
+        val items = listOf(MediaItem("one.mkv"), MediaItem("two.mkv"))
+        fun phaseAt(index: Int) = snapshot().copy(status = PlaybackStatus.Ended, queue = items, queueOrder = listOf(0, 1), queueIndex = index, pauseAtItemEnd = true)
+            .toMediaSessionState(Progress()).phase
+        assertEquals(MediaSessionPhase.Paused, phaseAt(0))
+        assertEquals(MediaSessionPhase.Stopped, phaseAt(1))
+    }
+
+    @Test
     fun `a file with a picture says so and a song does not`() {
         assertFalse(snapshot().toMediaSessionState(Progress()).hasVideo)
         val film = snapshot().copy(videoSize = VideoSize(1920, 1080))

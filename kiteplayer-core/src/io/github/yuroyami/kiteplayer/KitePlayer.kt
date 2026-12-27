@@ -854,8 +854,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * With [on], an item that another one follows ends with its last picture on the screen, and the player
      * waits there: [PlayerSnapshot.status] is [PlaybackStatus.Ended] and [PlayerSnapshot.playRequested]
-     * is false, as after [SleepTimer.EndOfItem]. [play] then starts the next item, which is open already, so it
-     * starts without a wait. [next] goes on too, and a seek goes back into the item that ended.
+     * is false, as after [SleepTimer.EndOfItem]. [play] then starts the next item. That one opens ahead, so it starts
+     * without a wait, except after a photo and with [QueueConfig.gapless] off. [next] opens it paused, and a seek
+     * goes back into the item that ended. The media controls of the system show a paused player.
      * At the end of the queue, [play] starts the last item again, as without this.
      *
      * It can change while an item plays, in its last second too. Off, the default, plays the queue through. A

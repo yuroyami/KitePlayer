@@ -93,13 +93,18 @@ internal class Media3Adapter(
         val progress = door.progress.value
         val window = progress.liveWindow
         val start = window?.start ?: Duration.ZERO
-        val playbackState = if (queue.isEmpty() && snapshot.status != PlaybackStatus.Ended) Player.STATE_IDLE else playbackStateOf(snapshot.status)
+        val waits = waitsAtItemEnd(snapshot)
+        val playbackState = when {
+            queue.isEmpty() && snapshot.status != PlaybackStatus.Ended -> Player.STATE_IDLE
+            waits -> Player.STATE_READY
+            else -> playbackStateOf(snapshot.status)
+        }
         val commands = commandsFor(snapshot, live = window != null)
         val builder = State.Builder()
             .setAvailableCommands(commands)
             .setPlayWhenReady(
                 if (queue.isEmpty()) playWhenOpen else snapshot.playRequested,
-                Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+                if (waits) Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM else Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
             )
             .setPlaybackState(playbackState)
             .setPlayerError(snapshot.error?.takeIf { snapshot.status == PlaybackStatus.Failed }?.let(::media3ExceptionOf))

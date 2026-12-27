@@ -13686,6 +13686,7 @@ internal class PlaybackCore(
         // "finish this one and stop" means.
         if (sleepTimer == SleepTimer.EndOfItem) {
             sleepTimer = null
+            waitsAtItemEnd = pauseAtItemEnd
             playRequested = false
             session?.audio?.setFadeLevel(1f)
             snapshotDirty = true
@@ -13730,8 +13731,17 @@ internal class PlaybackCore(
 
     /** Whether a play at the end of the item goes to the next one, because the queue waited there for it (#1757). */
     private fun goesOnFromItemEnd(): Boolean =
-        status == PlaybackStatus.Ended && waitsAtItemEnd && loop != LoopMode.One && abLoopA == null &&
+        (status == PlaybackStatus.Ended && waitsAtItemEnd || standsPausedAtEnd()) && loop != LoopMode.One && abLoopA == null &&
             queueItems.size > 1 && neighbourInOrder(1) != null
+
+    /** A seek or a restored player can stand at the end with nothing left to play before the wait. */
+    private fun standsPausedAtEnd(): Boolean {
+        if (status != PlaybackStatus.Paused || !pauseAtItemEnd || detour != null || postRollAhead()) return false
+        if (pendingSeek != null || seekPhase.isRunning) return false
+        val active = session?.takeIf { !it.itemEndIsEstimate } ?: return false
+        val endUs = active.itemEndUs?.takeIf { it > active.clipStartUs } ?: return false
+        return currentPosition().micros >= endUs
+    }
 
     /** Opens the next item in the play order and plays it. */
     private suspend fun advanceQueue() {
@@ -14993,7 +15003,9 @@ internal class PlaybackCore(
      * inside the item, or else the item's end.
      */
     private fun maybeStartPreload(active: OpenSession) {
-        if (status != PlaybackStatus.Playing && status != PlaybackStatus.Paused) return
+        // While the queue waits at the end of an item, the next one opens for the play that asks for it (#1757).
+        val waits = goesOnFromItemEnd()
+        if (status != PlaybackStatus.Playing && status != PlaybackStatus.Paused && !waits) return
         if (pendingSeek != null || seekPhase.isRunning || pendingVideoRecovery != null) return
         if (pendingSelections.isNotEmpty()) return
         // A new output opens only while no next item waits, and a pass shorter than the preload
@@ -15020,7 +15032,7 @@ internal class PlaybackCore(
         )
         if (wrapUs != null) {
             if (!passBeforeBDue(active, wrapUs, leadUs)) return
-        } else if (!passAtEndDue(active, durationUs, leadUs)) {
+        } else if (!waits && !passAtEndDue(active, durationUs, leadUs)) {
             return
         }
         // An A at or past the end would start the pass on the end itself, which handleLoop treats
@@ -15029,7 +15041,7 @@ internal class PlaybackCore(
         val item = if (repeat) media ?: return else queueItems[index]
         // A repeat starts in whichever file of an ordered edition plays the start or A (#501).
         val passItem = active.timeline?.let { it.itemFor(it.runAt(loopA ?: 0L), item) } ?: item
-        val refusal = when {
+        val refusal = if ((pauseAtItemEnd || waits) && !repeat) null else when {
             // A silent item's join is timed by its picture (#524), so it needs one.
             active.audioLane == null && (active.video == null || active.videoParked.value) ->
                 "the current item has no selected audio track and no picture"
@@ -15089,7 +15101,7 @@ internal class PlaybackCore(
                 Result.failure(failure)
             }
         }
-        pendingNext = PendingNext(index, item, active.token, build, job)
+        pendingNext = PendingNext(index, item, active.token, build, job).also { it.coldOnly = pauseAtItemEnd || waits }
         wakeIn(WORKER_POLL)
     }
 
@@ -15234,7 +15246,10 @@ internal class PlaybackCore(
      */
     private suspend fun adoptPreload(next: PendingNext, active: OpenSession): PreparedNext? {
         if (!next.job.isCompleted) {
-            if (active.audioLane == null) {
+            if (next.coldOnly) {
+                // Nothing follows on its own, so the current item ends while this one still opens.
+                wakeIn(WORKER_POLL)
+            } else if (active.audioLane == null) {
                 val runsOutAt = pictureRunsOutAt(active)
                 if (runsOutAt != null && status == PlaybackStatus.Playing && clock.nanos() >= runsOutAt) {
                     dropPending("the next item was still opening when the current one ran out of pictures")
@@ -15256,7 +15271,7 @@ internal class PlaybackCore(
         // Set first, so that every drop from here on releases the opened item.
         next.prepared = prepared
         val incoming = prepared.session
-        handoffRefusal(active, incoming)?.let { refusal ->
+        if (!next.coldOnly) handoffRefusal(active, incoming)?.let { refusal ->
             // A repeat's old path seeks back rather than opening anything, so the pass goes.
             if (next.repeat) {
                 dropPending(refusal)
@@ -15268,8 +15283,6 @@ internal class PlaybackCore(
             warn(PlaybackWarning.GaplessFallback(next.index, refusal))
             next.coldOnly = true
         }
-        // It is open for the play that asks for it, and takes no ring from the item that ends (#1757).
-        if (pauseAtItemEnd && !next.repeat && next.detour == null) next.coldOnly = true
         // Aligned to the epoch the player is at, as a rebuild is: fresh decoders stamp the first
         // epoch, and the workers would drop everything they produced.
         incoming.videoParked.value = !videoEnabled

@@ -174,7 +174,8 @@ public enum class MediaSessionPhase { Playing, Paused, Buffering, Stopped }
  * the container's tags in [PlayerSnapshot.metadata], and the file name stands in when neither names
  * a title. Next and previous follow the play order, so they answer for what the listener is
  * actually hearing rather than for the list order, and looping the whole queue makes both true.
- * Opening counts as buffering, and idle, ended and failed all count as stopped. An open item is live
+ * Opening counts as buffering, and idle, ended and failed all count as stopped, except a queue that waits at the end
+ * of an item for a play ([PlayerSnapshot.pauseAtItemEnd]), which counts as paused. An open item is live
  * when it has no length and either a window of the past or nothing to seek in, so a file that states
  * no length is not (#1319).
  */
@@ -187,7 +188,9 @@ public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionS
             PlaybackStatus.Playing -> MediaSessionPhase.Playing
             PlaybackStatus.Paused -> MediaSessionPhase.Paused
             PlaybackStatus.Opening, PlaybackStatus.Buffering -> MediaSessionPhase.Buffering
-            PlaybackStatus.Idle, PlaybackStatus.Ended, PlaybackStatus.Failed -> MediaSessionPhase.Stopped
+            // A queue that waits at the end of an item goes on with a play, as a paused one does (#1757).
+            PlaybackStatus.Ended -> if (pauseAtItemEnd && hasNext) MediaSessionPhase.Paused else MediaSessionPhase.Stopped
+            PlaybackStatus.Idle, PlaybackStatus.Failed -> MediaSessionPhase.Stopped
         },
         position = progress.position,
         duration = duration,

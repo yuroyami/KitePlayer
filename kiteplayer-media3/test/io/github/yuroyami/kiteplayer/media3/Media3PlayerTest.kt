@@ -163,6 +163,19 @@ class Media3PlayerTest {
         assertEquals(listOf("open 0", "seek 5s"), door.calls.takeLast(2))
     }
 
+    /** The play button of Media3 would start an ended item again (#1757). */
+    @Test
+    fun aQueueThatWaitsAtAnItemsEndIsPausedAndGoesOn() {
+        open("one", "two")
+        door.state.value = door.state.value.copy(status = PlaybackStatus.Ended, playRequested = false, pauseAtItemEnd = true)
+        until("the wait") { player.playbackState == Player.STATE_READY && !player.playWhenReady }
+        val _ = androidx.media3.common.util.Util.handlePlayButtonAction(player)
+        until("the play") { "play" in door.calls }
+        assertTrue(door.calls.none { it.startsWith("seek") }, "${door.calls}")
+        door.state.value = door.state.value.copy(status = PlaybackStatus.Ended, playRequested = false, queueIndex = 1)
+        until("the end of the queue") { player.playbackState == Player.STATE_ENDED }
+    }
+
     @Test
     fun aShuffledQueueGoesInThePlayersOrder() {
         open("one", "two", "three")

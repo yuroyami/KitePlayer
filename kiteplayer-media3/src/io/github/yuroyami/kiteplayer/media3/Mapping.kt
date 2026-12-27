@@ -183,6 +183,13 @@ private fun codeOf(error: PlaybackError.SourceUnavailable): Int = when {
     else -> PlaybackException.ERROR_CODE_IO_UNSPECIFIED
 }
 
+/**
+ * Whether the queue waits at the end of an item for a play that opens the next one (#1757). Media3 has to see a
+ * paused player there: its own play button seeks an ended one back to the start first.
+ */
+internal fun waitsAtItemEnd(snapshot: PlayerSnapshot): Boolean =
+    snapshot.status == PlaybackStatus.Ended && snapshot.pauseAtItemEnd && snapshot.hasNext
+
 /** The images of [overlay] as cues, each at its place in the picture. */
 internal fun cuesOf(overlay: SubtitleOverlay?): List<Cue> {
     if (overlay == null || overlay.viewportWidth <= 0 || overlay.viewportHeight <= 0) return emptyList()

@@ -108,31 +108,42 @@ def command(run, binaries=None):
 MOST_CLASSES_AGAIN = 15
 
 
-def failed_classes(run, since):
-    """The JVM test classes of [run] that failed, from the reports written after [since], or None when there is no telling."""
-    found = set()
+def outcomes(run, since):
+    """The JVM tests of [run] as (class, name) that failed and that passed, from the reports written after [since]."""
+    failed, passed = set(), set()
     reports = [p for p in (ROOT / "build/reports" / run.module / run.platform).glob("TEST-*.xml") if p.stat().st_mtime >= since]
     for report in reports:
         try:
             suite = ElementTree.parse(report).getroot()
         except ElementTree.ParseError:
-            return None
+            return set(), set()
         for case in suite.iter("testcase"):
+            test = (case.get("classname"), case.get("name"))
             if case.find("failure") is not None or case.find("error") is not None:
-                found.add(case.get("classname"))
-    return sorted(found) or None
+                failed.add(test)
+            elif case.find("skipped") is None:
+                passed.add(test)
+    return failed, passed
 
 
-def again(run, since, log, env):
-    """Runs the failed classes of a `media` line once more, alone. Returns them when they passed, or None."""
+def again(run, since, first, log, env):
+    """Runs the failed classes of a `media` line once more, alone. Returns them when each failed test passed, or None."""
     if run.platform != "jvm" or ("media", []) not in parts(run):
         return None
-    classes = failed_classes(run, since)
+    # A test machine that crashes at its end has another exit code, and a run of a few classes would not show it.
+    if not re.search(r"JVM tests failed for module .* with exit code 1\b", first.read_text(errors="replace")):
+        return None
+    failed, _ = outcomes(run, since)
+    classes = sorted({name for name, _ in failed})
     if not classes or len(classes) > MOST_CLASSES_AGAIN:
         return None
     print("Once more, alone: " + ", ".join(classes), flush=True)
     words = [KOTLIN, "test", "-m", run.module, "-p", run.platform] + [f"--include-classes={name}" for name in classes]
-    return classes if execute(words, log, env=env) == 0 else None
+    second = time.time() - 1
+    if execute(words, log, env=env) != 0:
+        return None
+    _, passed = outcomes(run, second)
+    return classes if failed <= passed else None
 
 
 def counts(text):
@@ -186,7 +197,7 @@ def run_set(name, link_first=False, binaries=None):
         log = logs / f"{run.module}-{run.platform}.log"
         started, since = time.monotonic(), time.time() - 1
         code = execute(command(run, binaries), log, cwd=ROOT / run.module if binaries else ROOT, env=env)
-        alone = again(run, since, logs / f"{run.module}-{run.platform}-again.log", env) if code else None
+        alone = again(run, since, log, logs / f"{run.module}-{run.platform}-again.log", env) if code else None
         seconds = round(time.monotonic() - started)
         if actions:
             print("::endgroup::", flush=True)

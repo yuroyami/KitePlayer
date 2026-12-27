@@ -209,4 +209,77 @@ class PauseAtItemEndTest {
         assertEquals(PlaybackStatus.Playing, harness.now.status)
         harness.close()
     }
+
+    @Test
+    fun anItemThatOpensSlowlyGoesOnOpeningWhileTheQueueWaits() = runTest {
+        val harness = CoreHarness(this, script = song)
+        harness.core.openQueue(items, 0)
+        harness.pauseAtItemEnd(true)
+        harness.backend.openDelay = 14.seconds
+        harness.core.play()
+        harness.run(30.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.now.status)
+        assertEquals(1, harness.now.preloadedIndex)
+        assertEquals(emptyList(), harness.core.warningHistory())
+        harness.core.play()
+        assertTrue(harness.runUntil(200.milliseconds) { harness.now.status == PlaybackStatus.Playing }, "${harness.now.status}")
+        assertEquals(2, harness.backend.openCalls)
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    @Test
+    fun aQueueThatChangesWhileItWaitsOpensItsNewNextItem() = runTest {
+        for (off in listOf(true, false)) {
+            val harness = queue()
+            harness.pauseAtItemEnd(true)
+            harness.core.play()
+            harness.run(10.seconds)
+            harness.core.removeFromQueue(1)
+            harness.run(1.seconds)
+            if (off) harness.pauseAtItemEnd(false)
+            harness.run(1.seconds)
+            assertEquals(1, harness.now.preloadedIndex)
+            assertEquals(emptyList(), harness.core.warningHistory())
+            harness.core.play()
+            harness.run(1.seconds)
+            assertEquals("scripted://third", harness.now.media?.uri)
+            assertEquals(PlaybackStatus.Playing, harness.now.status)
+            harness.close()
+            assertEquals(0, harness.ledger.liveCount)
+        }
+    }
+
+    @Test
+    fun aSleepTimerForTheEndOfTheItemKeepsTheWait() = runTest {
+        val harness = queue()
+        harness.pauseAtItemEnd(true)
+        KitePlayer(harness.core).setSleepTimer(SleepTimer.EndOfItem)
+        harness.core.play()
+        harness.run(10.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.now.status)
+        harness.core.play()
+        harness.run(1.seconds)
+        assertEquals(1, harness.now.queueIndex)
+        harness.close()
+    }
+
+    @Test
+    fun aPlayerRestoredAtTheWaitGoesOnWithOnePlay() = runTest {
+        val first = queue()
+        first.pauseAtItemEnd(true)
+        first.core.play()
+        first.run(10.seconds)
+        val saved = KitePlayer(first.core).memento()
+        first.close()
+        val second = CoreHarness(this, script = song)
+        KitePlayer(second.core).restore(saved)
+        second.run(1.seconds)
+        assertEquals(0, second.now.queueIndex)
+        second.core.play()
+        second.run(1.seconds)
+        assertEquals(1, second.now.queueIndex)
+        assertEquals(PlaybackStatus.Playing, second.now.status)
+        second.close()
+    }
 }

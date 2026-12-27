@@ -808,6 +808,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A desktop app that ProGuard shrinks, as the release tasks of Compose Desktop do, can open `https`
+  addresses and draw ASS subtitles with libass. The desktop jars carry their keep rules, and
+  `docs/desktop-proguard.md` has the list to copy, because Compose Desktop reads no rules from a jar (#1740).
 - In a browser, a file or a stream of another server opens when that server hides `Content-Range` from the
   page, and a server that answers with the whole file can be jumped in when it proves that it serves
   ranges. Many servers send only `Access-Control-Allow-Origin` (#1782).

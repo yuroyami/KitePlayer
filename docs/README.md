@@ -33,6 +33,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
 - [KitePlayer behind Media3](media3.md): `PlayerView`, a `MediaSession` and a `Player.Listener` of
   AndroidX Media3 on a KitePlayer, and what has no equal there.
 - [The audio visualizer](audio-visualizer.md): pictures from the music of media with no video.
+- [A desktop app that ProGuard shrinks](desktop-proguard.md): the keep rules for the release tasks of
+  Compose Desktop.
 - [KitePlayer from Java](java.md): the Java wrapper, with listeners and futures.
 - [KitePlayer in Swift](swift.md): the Swift package for iOS and macOS, with no Kotlin in the app.
 - [Media library for cars](media-library.md): one browse tree for Android Auto, Android

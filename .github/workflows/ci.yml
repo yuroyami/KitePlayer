@@ -528,6 +528,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/check-hidden-shapes.py
 
+      # Compose Desktop reads no keep rules out of a jar, so an app copies them from the page (#1740).
+      - name: The ProGuard page holds the rules of the desktop jars
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-proguard-rules.py
+
       # A local build with the version of a release stands in for that release (#1265).
       - name: The version is not one that is released
         if: ${{ !cancelled() }}
@@ -617,6 +622,11 @@ jobs:
         run: |
           . scripts/test-env.sh
           python3 scripts/test_runs.py run linux-jvm-timing
+
+      # A small app, shrunk as Compose Desktop does it, plays an https film with an ASS track (#1740).
+      - name: A desktop app that ProGuard shrinks
+        if: ${{ !cancelled() }}
+        run: JAVA_HOME="$JAVA_HOME_21_X64" python3 scripts/verify-desktop-proguard.py
 
       - name: The hot path numbers
         if: always()

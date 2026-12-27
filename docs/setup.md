@@ -12,7 +12,7 @@ You don't install FFmpeg, because it comes inside the artifacts. There is no Gra
 | An iOS app | Two entries in the privacy manifest ([iOS](#ios)) |
 | An iOS app with a static framework (`isStatic = true`) | Linker flags in Xcode ([iOS](#ios)) |
 | A web app (`wasmJs`) | FFmpeg and libass as WebAssembly modules next to the page ([Web](#web)) |
-| A desktop app | Nothing. To make it smaller, see [App size](app-size-and-licensing.md) |
+| A desktop app | Nothing, until ProGuard shrinks it, as the release tasks of Compose Desktop do: see [A desktop app that ProGuard shrinks](desktop-proguard.md). To make it smaller, see [App size](app-size-and-licensing.md) |
 
 ## Android
 

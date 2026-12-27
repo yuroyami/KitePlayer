@@ -2605,7 +2605,7 @@ public class KiteFFmpegVideoFrame internal constructor(
     private val shownSize: VideoSize? = null,
     /** Runs when this hardware frame's download twin is made, so its decoder can say it downloads (#846). */
     private val onDownload: (() -> Unit)? = null,
-) : VideoFrame, SoftwareReadableFrame {
+) : SoftwareReadableFrame {
 
     private val info = frame.info
 

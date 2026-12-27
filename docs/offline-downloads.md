@@ -125,6 +125,8 @@ between them end in `Failed`. A network that comes back ends the wait. A missing
   manager a `DownloadDevice`, such as one that reads `UIDevice.batteryState` on an iPhone.
 - `keepFreeBytes` is the space that stays free, 200 MB unless you say otherwise. A download whose rest does not fit
   waits, and a smaller one behind it goes on.
+  A stream states more than it takes, so the first one in the list starts all the same, and is held once ten of its
+  files show that the rest does not fit.
 - `removeWatchedAfter` removes a download that long after `setWatched`. It is off by default.
 
 A manager does not keep an app alive. On Android, call `runUntilDone` in a WorkManager worker, with a foreground

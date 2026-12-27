@@ -94,14 +94,19 @@ internal class Downloader(
             // Every resource is looked up before the first request, so a status in between never
             // tells of fewer than are stored.
             val missing = LinkedHashMap<String, String>()
+            val counted = HashMap<String, Long>()
             for ((name, address) in plan.addresses) {
                 val part = store.open(name).use { entry ->
                     // An older version stored a login page like any segment, so it is asked for again (#1872).
                     if (!plan.file && isWebPage(headOf(entry))) null else partOf(entry)
                 }
-                if (part == null) store.remove(name)
                 bytes += part?.end ?: 0
-                if (part != null && part.end >= part.record.size) done++ else missing[name] = address
+                if (part != null && part.end >= part.record.size) {
+                    done++
+                } else {
+                    missing[name] = address
+                    counted[name] = part?.end ?: 0L
+                }
             }
             if (!changes) stored = if (plan.file) FILE else key
             fun finishWhenWhole() {
@@ -120,7 +125,7 @@ internal class Downloader(
             report(progress)
             val segments = plan.tracks.flatten().toSet()
             fetchAll(missing, { name, address, moved ->
-                if (plan.file) fetchFile(root, name, moved) else fetch(root, name, address, moved)
+                if (plan.file) fetchFile(root, name, moved) else fetch(root, name, address, counted[name] ?: 0L, moved)
             }, { name, failure -> name in segments && failure.cause is ResourceGone }) { step ->
                 bytes += step.bytes
                 if (step.last) {
@@ -292,15 +297,18 @@ internal class Downloader(
     /**
      * Fetches [address] into the entry [name], from the end of what is stored of it (#1100). [moved]
      * is told how many bytes the store gained, or lost, after each part of a few megabytes; the
-     * last part is the answer.
+     * last part is the answer. [counted] is how many bytes of it the caller has counted already.
      */
-    private suspend fun fetch(root: KtorMediaIo, name: String, address: String, moved: suspend (Long) -> Unit): Long =
-        SharedFetches.alone(name) { fetchAlone(root, name, address, moved) }
+    private suspend fun fetch(root: KtorMediaIo, name: String, address: String, counted: Long, moved: suspend (Long) -> Unit): Long =
+        SharedFetches.alone(name) { fetchAlone(root, name, address, counted, moved) }
 
-    private suspend fun fetchAlone(root: KtorMediaIo, name: String, address: String, moved: suspend (Long) -> Unit): Long {
+    private suspend fun fetchAlone(root: KtorMediaIo, name: String, address: String, counted: Long, moved: suspend (Long) -> Unit): Long {
+        // Nothing is removed before this turn, because another download may be storing it.
+        if (store.open(name).use { isWebPage(headOf(it)) }) store.remove(name)
         var part = store.open(name).use(::partOf)
         // Another download that shares it stored it meanwhile.
-        if (part != null && part.end >= part.record.size) return part.end
+        if (part != null && part.end >= part.record.size) return part.end - counted
+        if ((part?.end ?: 0L) != counted) moved((part?.end ?: 0L) - counted)
         while (true) {
             val from = part?.end ?: 0L
             val opened = try {

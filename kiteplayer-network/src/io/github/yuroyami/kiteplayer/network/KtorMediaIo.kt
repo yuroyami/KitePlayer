@@ -1120,7 +1120,7 @@ public class KtorMediaIo private constructor(
                                 // Asked for plain bytes, and answered with the only copy the server
                                 // has. Its size and its ranges count the coded bytes, so the reader
                                 // takes neither from it, and reads it from its start (#1104).
-                                suspend fun readWhole(answer: HttpResponse, coding: String) {
+                                suspend fun readWhole(answer: HttpResponse, coding: BodyCoding?) {
                                     val plain = decodedWhole(answer, coding, from, shown)
                                     plan?.let { storeAnswer(it, answer, headers, location, null, ranged = false, type, plain = false, requestSeconds) }
                                     handOver(Probe(null, seekable = false, null, location, type, date, stationTags = station))
@@ -1142,7 +1142,7 @@ public class KtorMediaIo private constructor(
                                     if (whole.status != HttpStatusCode.OK) {
                                         throw refusedOpen(shown, whole)
                                     }
-                                    readWhole(whole, contentCoding(whole) ?: PLAIN_BYTES)
+                                    readWhole(whole, contentCoding(whole))
                                 }
                                 return@execute
                             }
@@ -1290,41 +1290,53 @@ private fun io.ktor.client.request.HttpRequestBuilder.askForTitles(headers: Map<
  * itself and ignores this one.
  */
 private fun io.ktor.client.request.HttpRequestBuilder.askForPlainBytes(headers: Map<String, String>) {
+    attributes.put(READS_CODINGS, Unit)
     if (headers.keys.none { it.equals(HttpHeaders.AcceptEncoding, ignoreCase = true) }) header(HttpHeaders.AcceptEncoding, PLAIN_BYTES)
 }
 
 private const val PLAIN_BYTES = "identity"
 
+/** How the body of an answer is compressed, such as `gzip`. [unpacked] when the client below has undone it already. */
+internal class BodyCoding(val name: String, val unpacked: Boolean) {
+    override fun toString(): String = name
+}
+
 /** The compression of [response]'s body, such as `gzip`, or null for plain bytes. */
-private fun contentCoding(response: HttpResponse): String? = contentCoding(response.headers, response.call.attributes)
+private fun contentCoding(response: HttpResponse): BodyCoding? = contentCoding(response.headers, response.call.attributes)
 
 /**
- * The compression that [headers] name. Where the system decodes the body itself, as on Apple, Ktor takes the coding
- * and the length out of the headers and lists the coding in [attributes], while the range still counts the packed
- * bytes (#1916). The list also holds the coding of an answer before a redirect, so it counts only with no length.
+ * The compression that [headers] name. Where the system or a plugin of the app's client decodes the body itself, Ktor
+ * takes the coding and the length out of the headers and lists the coding in [attributes], while the range still
+ * counts the packed bytes (#1916).
  */
-internal fun contentCoding(headers: io.ktor.http.Headers, attributes: Attributes): String? {
-    val named = headers[HttpHeaders.ContentEncoding] ?: if (headers[HttpHeaders.ContentLength] != null) {
-        null
-    } else {
-        attributes.allKeys.firstOrNull { it.name == TAKEN_CODINGS }?.let { key ->
-            @Suppress("UNCHECKED_CAST")
-            (attributes.getOrNull(key as AttributeKey<Any>) as? List<*>)?.lastOrNull() as? String
-        }
-    }
-    return named?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != PLAIN_BYTES }
+internal fun contentCoding(headers: io.ktor.http.Headers, attributes: Attributes): BodyCoding? {
+    val named = headers[HttpHeaders.ContentEncoding]
+    val taken = if (named != null || headers[HttpHeaders.ContentLength] != null) null else takenCodings(attributes)?.let { attributes.getOrNull(it) as? List<*> }?.lastOrNull() as? String
+    val name = (named ?: taken)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != PLAIN_BYTES } ?: return null
+    return BodyCoding(name, unpacked = named == null)
+}
+
+/** The key of the list in [attributes] of the codings that Ktor took out of the headers, or null when it took none. */
+private fun takenCodings(attributes: Attributes): AttributeKey<Any>? {
+    @Suppress("UNCHECKED_CAST")
+    return attributes.allKeys.firstOrNull { it.name == TAKEN_CODINGS } as AttributeKey<Any>?
+}
+
+/** Takes out of [attributes] what an answer before a redirect was packed with. Ktor hands the list on to the next request. */
+internal fun forgetTakenCodings(attributes: Attributes) {
+    takenCodings(attributes)?.let { attributes.remove(it) }
 }
 
 /** The name Ktor gives its list of the codings it took out of the headers. */
 private const val TAKEN_CODINGS = "DecompressionListAttribute"
 
 /** The decoded body of [response], which [coding] compressed as a whole, so only its start can be read. */
-private suspend fun decodedWhole(response: HttpResponse, coding: String, from: Long, shown: String): ByteReadChannel {
-    if (from != 0L) {
+private suspend fun decodedWhole(response: HttpResponse, coding: BodyCoding?, from: Long, shown: String): ByteReadChannel {
+    if (from != 0L && coding != null) {
         throw KtorMediaIoException("the server sends $shown only compressed with $coding, which cannot be read from byte $from")
     }
-    if (coding == PLAIN_BYTES) return response.bodyAsChannel()
-    return decodedBody(coding, response.bodyAsChannel())
+    if (coding == null || coding.unpacked) return response.bodyAsChannel()
+    return decodedBody(coding.name, response.bodyAsChannel())
         ?: throw KtorMediaIoException("the server sends $shown only compressed with $coding, which this player does not read")
 }
 

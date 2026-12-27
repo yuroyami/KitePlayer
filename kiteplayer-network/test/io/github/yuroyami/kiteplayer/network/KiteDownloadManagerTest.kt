@@ -52,6 +52,11 @@ class KiteDownloadManagerTest {
         var conditions = DownloadConditions(online = true, unmetered = true, charging = true, freeBytes = Long.MAX_VALUE)
         var fillsTheDisk = false
         var step = 1.seconds
+
+        /** A film is one file whose size is known. A stream only states one. */
+        var film = false
+        var states = STEPS * 1_000L
+        var knowsItsSizeAt = 0
         var fails: (name: String, step: Int) -> PlaybackError? = { _, _ -> null }
 
         fun download(item: MediaItem, selection: DownloadSelection, store: SegmentStore): Flow<DownloadProgress> = flow {
@@ -64,7 +69,8 @@ class KiteDownloadManagerTest {
                 while (true) {
                     val done = came[name] ?: 0
                     val downloads = Downloads(store, offline = false, item.uri)
-                    val state = DownloadState(done, STEPS, done * 1_000L, selection.key(), STEPS * 1_000L)
+                    val stated = states.takeIf { done >= knowsItsSizeAt }
+                    val state = if (film) DownloadState(done / STEPS, 1, done * 1_000L, selection.key(), stated) else DownloadState(done, STEPS, done * 1_000L, selection.key(), stated)
                     downloads.list(listOf(name))
                     store.open(downloads.stateName).use { it.putRecord(state.encode()) }
                     emit(state.progress())
@@ -230,6 +236,7 @@ class KiteDownloadManagerTest {
 
     @Test
     fun aDownloadThatDoesNotFitWaitsAndASmallerOneGoesOn() = runTest {
+        network.film = true
         val manager = manager(DownloadRules(maxAtOnce = 1, keepFreeBytes = 1_000))
         manager.add(request("big"))
         manager.add(request("small"))
@@ -394,6 +401,7 @@ class KiteDownloadManagerTest {
 
     @Test
     fun twoThatDoNotFitTogetherGoOneAfterTheOther() = runTest {
+        network.film = true
         network.fillsTheDisk = true
         network.conditions = DownloadConditions(freeBytes = 16_000)
         val manager = manager(DownloadRules(keepFreeBytes = 1_000))
@@ -411,6 +419,7 @@ class KiteDownloadManagerTest {
 
     @Test
     fun oneThatCanNeverFitStopsOnceItsSizeIsKnown() = runTest {
+        network.film = true
         network.fillsTheDisk = true
         network.conditions = DownloadConditions(freeBytes = 9_000)
         val manager = manager(DownloadRules(maxAtOnce = 1, keepFreeBytes = 0))
@@ -422,6 +431,104 @@ class KiteDownloadManagerTest {
         assertEquals(DownloadStatus.Waiting(DownloadHold.LowSpace), manager.status("big"))
         assertEquals(DownloadStatus.Finished, manager.status("small"))
         run.cancel()
+    }
+
+    /** A stream states its size from its highest bandwidth, which is more than it takes. */
+    @Test
+    fun aStreamThatFitsIsNotHeldForTheSizeItStates() = runTest {
+        network.fillsTheDisk = true
+        network.states = 30_000
+        network.conditions = DownloadConditions(freeBytes = 16_000)
+        val manager = manager(DownloadRules(keepFreeBytes = 1_000))
+        manager.add(request("0"))
+        manager.add(request("1"))
+        val run = launch { manager.run() }
+        after(1.hours)
+        assertEquals(DownloadStatus.Finished, manager.status("0"))
+        run.cancel()
+    }
+
+    /** A stream that filled the disk waits for the size it states, and does not fill it again and again. */
+    @Test
+    fun aStreamThatFilledTheDiskWaitsForItsWholeSize() = runTest {
+        val manager = manager(DownloadRules(keepFreeBytes = 0))
+        manager.add(request("0"))
+        network.conditions = DownloadConditions(freeBytes = 3_000)
+        network.fails = { _, step -> PlaybackError.StoreFailed("https://cdn.test/0", null, "disk full").takeIf { step == 3 } }
+        val run = launch { manager.run() }
+        after(1.hours)
+        assertEquals(DownloadStatus.Waiting(DownloadHold.LowSpace), manager.status("0"))
+        assertEquals(1, network.begun.size)
+        network.fails = { _, _ -> null }
+        network.conditions = DownloadConditions(freeBytes = 8_000)
+        after(1.minutes)
+        assertEquals(DownloadStatus.Finished, manager.status("0"))
+        run.cancel()
+    }
+
+    @Test
+    fun manyThatStartWithNoKnownSizeDoNotFillTheDiskTogether() = runTest {
+        network.fillsTheDisk = true
+        network.film = true
+        network.knowsItsSizeAt = 1
+        network.conditions = DownloadConditions(freeBytes = 17_000)
+        val manager = manager(DownloadRules(maxAtOnce = 6, keepFreeBytes = 0))
+        for (each in 0..5) manager.add(request("$each"))
+        val run = launch { manager.run() }
+        after(1.hours)
+        assertEquals(DownloadStatus.Finished, manager.status("0"))
+        run.cancel()
+    }
+
+    @Test
+    fun aSlowDownloadKeepsItsSpeedBetweenItsParts() = runTest {
+        network.step = 20.seconds
+        val manager = manager()
+        manager.add(request("0"))
+        val run = launch { manager.run() }
+        after(41.seconds)
+        repeat(120) {
+            val speed = assertNotNull(manager.downloads.value.single().bytesPerSecond, "after ${41 + it} s")
+            assertTrue(speed in 24..51, "$speed after ${41 + it} s")
+            after(1.seconds)
+        }
+        run.cancel()
+    }
+
+    /** An app that writes the codec question in place makes a new object of it each time. */
+    @Test
+    fun theSameRequestWithItsOwnCodecQuestionLeavesTheDownloadAlone() = runTest {
+        val manager = manager()
+        fun again(answer: Boolean) = request("0").copy(selection = DownloadSelection(playsCodec = { answer }))
+        manager.add(again(true))
+        val run = launch { manager.run() }
+        repeat(3) {
+            after(1500.milliseconds)
+            manager.add(again(it > 5))
+        }
+        assertEquals(1, network.begun.size)
+        run.cancel()
+    }
+
+    @Test
+    fun aStoreThatFailsOnAnEmptyListSaysSoAsAnyFailure() = runTest {
+        val whole = store
+        store = object : SegmentStore by whole {
+            override fun remove(name: String) = throw IllegalStateException("the disk is gone")
+        }
+        val manager = manager()
+        assertIs<PlaybackError.StoreFailed>(assertFailsWith<PlaybackException> { manager.pauseAll() }.error)
+    }
+
+    @Test
+    fun aFinishedDownloadWhoseStateIsLostStaysInTheList() = runTest {
+        val manager = manager()
+        manager.add(request("0"))
+        manager.runUntilDone()
+        store.open(Downloads(store, offline = false, "https://cdn.test/0").stateName).use { it.putRecord(ByteArray(0)) }
+        assertNull(KiteDownloads.status(MediaItem("https://cdn.test/0"), store))
+        assertEquals(listOf("0"), manager().order)
+        assertEquals(DownloadStatus.Queued, manager().status("0"), "it is looked at again")
     }
 
     /** A login with a time limit of its own throws a cancellation, which is no cancel of the download. */

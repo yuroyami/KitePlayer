@@ -103,6 +103,9 @@ public class KiteDownloadManager internal constructor(
         var attempts = 0
         var retryAt: TimeMark? = null
 
+        /** The disk was full once, so from then on it runs only when all that its stream states fits. */
+        var ranOut = false
+
         val isOpen: Boolean get() = !kept.paused && !kept.finished && !kept.removing && failed == null
 
         fun forgetFailures() {
@@ -140,7 +143,8 @@ public class KiteDownloadManager internal constructor(
             val task = Task(kept)
             val status = runCatching { KiteDownloads.status(MediaItem(kept.request.uri), store) }
             // A finished one with no files was removed, by the app itself or on a disk too full to store the list after it.
-            if (kept.finished && !kept.removing && status.isSuccess && status.getOrNull() == null) return@mapNotNull null
+            val gone = status.isSuccess && status.getOrNull() == null && runCatching { Downloads(store, offline = false, kept.request.uri).listed().isEmpty() }.getOrDefault(false)
+            if (kept.finished && !kept.removing && gone) return@mapNotNull null
             task.progress = status.getOrNull()
             if (kept.finished && status.isSuccess && task.progress?.finished != true) task.kept = kept.with(finished = false)
             task
@@ -200,7 +204,9 @@ public class KiteDownloadManager internal constructor(
                 "a download has the id ${same?.id} already, with the address or the id of this one"
             }
             // The same request again, as from an app that adds a whole season each time, leaves a download that runs alone.
-            val added = same?.takeIf { it.kept.request == request && !it.kept.removing && it.failed == null } ?: Task(KeptDownload(request))
+            // Its codec question can be another object each time, and is asked from now on.
+            val added = same?.takeIf { !it.kept.removing && it.failed == null && it.kept.request.asksFor(request) }?.also { it.kept = it.kept.with(request = request) }
+                ?: Task(KeptDownload(request))
             if (same != null && added !== same) {
                 added.progress = same.progress
                 val stays = !same.kept.removing
@@ -351,7 +357,7 @@ public class KiteDownloadManager internal constructor(
 
     private fun save() {
         // This needs no space, unlike a list of none.
-        if (tasks.isEmpty()) return store.remove(listName)
+        if (tasks.isEmpty()) return ReportingStore(store, "").remove(listName)
         val uri = tasks.firstOrNull()?.kept?.request?.uri.orEmpty()
         ReportingStore(store, uri).open(listName).use { it.putRecord(KeptDownload.encode(tasks.map { task -> task.kept })) }
     }
@@ -458,7 +464,7 @@ public class KiteDownloadManager internal constructor(
         var free = now.freeBytes
         var places = ruled.maxAtOnce
         for (task in open) {
-            task.hold = all ?: DownloadHold.LowSpace.takeIf { !fits(task, free) }
+            task.hold = all ?: DownloadHold.LowSpace.takeIf { !fits(task, free, first = places == ruled.maxAtOnce) }
             if (task.hold == null && places > 0 && task.retryAt?.hasPassedNow() != false) {
                 places--
                 free = free?.minus(rest(task))
@@ -466,9 +472,14 @@ public class KiteDownloadManager internal constructor(
         }
     }
 
-    private fun fits(task: Task, freeBytes: Long?): Boolean {
+    /**
+     * Whether [task] has the space it needs. A stream states up to several times what it takes, so the [first] in line
+     * is not held for that: it runs until ten of its files tell how much it really takes, or the disk is full.
+     */
+    private fun fits(task: Task, freeBytes: Long?, first: Boolean): Boolean {
         if (freeBytes == null) return true
-        return freeBytes - rest(task) >= ruled.keepFreeBytes
+        val unsure = first && !task.ranOut && task.progress?.let { it.resourcesTotal != 1 && it.measuredBytes() == null } == true
+        return freeBytes - (if (unsure) 0 else rest(task)) >= ruled.keepFreeBytes
     }
 
     /** How many bytes the rest of [task] takes. A stream states more than it needs, so once a part of it is there, that part tells. */
@@ -515,6 +526,8 @@ public class KiteDownloadManager internal constructor(
                 // Something came, so the network and the server are there again.
                 if (task.most in 0..<progress.bytesDone) task.forgetFailures()
                 task.most = maxOf(task.most, progress.bytesDone)
+                // How much it takes is known from now on, so the space is shared out again at once.
+                if (task.progress?.bytesExpected != progress.bytesExpected || (task.progress?.measuredBytes() == null) != (progress.measuredBytes() == null)) refresh()
                 task.progress = progress
                 task.speed.note(started.elapsedNow(), progress.bytesDone)
                 publish()
@@ -537,7 +550,10 @@ public class KiteDownloadManager internal constructor(
 
     private fun failed(task: Task, error: PlaybackError) {
         // With too little space the next look holds it back, and it goes on once there is more.
-        if (error is PlaybackError.StoreFailed && !fits(task, conditions().freeBytes)) return
+        if (error is PlaybackError.StoreFailed && !fits(task, conditions().freeBytes, first = false)) {
+            task.ranOut = true
+            return
+        }
         task.lastError = error
         task.attempts++
         if (!mayPass(error) || task.attempts > ruled.maxRetries) {

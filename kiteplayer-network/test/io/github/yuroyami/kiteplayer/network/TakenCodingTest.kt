@@ -26,7 +26,11 @@ class TakenCodingTest {
             dropCompressionHeaders(HttpMethod.Get, attributes)
         }.build()
         assertNull(headers[HttpHeaders.ContentEncoding])
-        assertEquals("gzip", contentCoding(headers, attributes))
+        val coding = contentCoding(headers, attributes)
+        assertEquals("gzip", coding?.name)
+        assertEquals(true, coding?.unpacked, "the client below undid it, so it is not undone again")
+        val named = contentCoding(headersOf(HttpHeaders.ContentEncoding, "GZIP"), Attributes())
+        assertEquals(listOf<Any?>("gzip", false), listOf(named?.name, named?.unpacked))
     }
 
     /** A redirect with a packed page shares its attributes with the film behind it. */

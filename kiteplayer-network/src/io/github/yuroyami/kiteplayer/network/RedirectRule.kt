@@ -162,6 +162,9 @@ private class ServerHeaders(val address: Url, val names: Set<String>)
 
 private val SERVER_HEADERS = AttributeKey<ServerHeaders>("io.github.yuroyami.kiteplayer.network.ServerHeaders")
 
+/** On a request of the player whose answer is asked for its compression, which must be that of the last answer of a redirect. */
+internal val READS_CODINGS: AttributeKey<Unit> = AttributeKey("io.github.yuroyami.kiteplayer.network.ReadsCodings")
+
 private val KEEPS_HEADERS_ON_SERVER = AttributeKey<Unit>("io.github.yuroyami.kiteplayer.network.KeepsHeadersOnServer")
 
 /** Keeps the headers [names] of this request, whose address is set, on the server of that address. */
@@ -179,13 +182,14 @@ internal fun HttpRequestBuilder.stayOnServer(names: Set<String>) {
  * off stays off, even if the chain comes back: the other server chose that address.
  *
  * Ktor cannot take a step off a client, so a client keeps this one, and it acts only on a request
- * that [stayOnServer] tagged. The caller's own requests on a shared client are left alone. A
+ * that [stayOnServer] or [READS_CODINGS] tagged. The caller's own requests on a shared client are left alone. A
  * browser follows a redirect by itself and shows nothing of it, so there its own rules apply.
  */
 internal fun keepHeadersOnServer(client: HttpClient) {
     val send = client.plugin(HttpSend)
     client.attributes.computeIfAbsent(KEEPS_HEADERS_ON_SERVER) {
         send.intercept { request ->
+            if (READS_CODINGS in request.attributes) forgetTakenCodings(request.attributes)
             request.attributes.getOrNull(SERVER_HEADERS)?.let { own ->
                 if (!sameServer(own.address, request.url.build())) own.names.forEach { request.headers.remove(it) }
             }

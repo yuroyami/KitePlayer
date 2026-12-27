@@ -11,6 +11,9 @@ import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.github.yuroyami.kiteplayer.network.dash.DashManifestParser
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -19,7 +22,9 @@ import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -489,6 +494,40 @@ class KiteDownloadsTest {
         manager.runUntilDone()
         assertEquals(1, server.take().count { it == "/intro.ts" }, "the shared segment was fetched twice")
         for (episode in 1..2) assertEquals(5, offline("/intro.ts", item("/$episode.m3u8")).size)
+    }
+
+    /** The second looks for the shared segment while the first stores it, and is paused then. */
+    @Test
+    fun oneThatIsPausedLeavesTheSharedSegmentOfTheOther() = runBlocking {
+        for (sent in listOf(100_000, 4_500_000)) {
+            for (episode in 1..2) {
+                server.put("/$episode.m3u8", playlist("intro.ts", "$episode.ts"))
+                server.put("/$episode.ts", ByteArray(10))
+            }
+            server.put("/intro.ts", ByteArray(6_000_000) { 0x47 })
+            val goOn = CompletableDeferred<Unit>()
+            val stands = CompletableDeferred<Unit>()
+            server.pace = { path, at -> if (path == "/intro.ts" && at > sent) { stands.complete(Unit); goOn.await() } }
+            val manager = KiteDownloadManager(store, DownloadRules(keepFreeBytes = 0), { DownloadConditions(online = true) })
+            val run = launch(Dispatchers.Default) { manager.run() }
+            suspend fun entry(id: String, what: (DownloadEntry) -> Boolean) = withTimeout(20.seconds) {
+                manager.downloads.first { all -> all.any { it.request.id == id && what(it) } }.first { it.request.id == id }
+            }
+            manager.add(DownloadRequest("1", server.root + "/1.m3u8"))
+            stands.await()
+            manager.add(DownloadRequest("2", server.root + "/2.m3u8"))
+            val _ = entry("2") { it.progress != null }
+            if (sent < 1_000_000) assertTrue(manager.pause("2"))
+            goOn.complete(Unit)
+            val _ = entry("1") { it.status == DownloadStatus.Finished }
+            assertEquals(6_000_000, offline("/intro.ts", item("/1.m3u8")).size, "held after $sent")
+            if (sent >= 1_000_000) {
+                val both = listOf("1", "2").map { id -> entry(id) { it.status == DownloadStatus.Finished }.progress?.bytesDone }
+                assertEquals(both[0], both[1], "a part that was there counted twice")
+            }
+            manager.removeAll()
+            run.cancelAndJoin()
+        }
     }
 
     private val page = "\n<!DOCTYPE html>\n<html><body>Sign in to the hotel network</body></html>"

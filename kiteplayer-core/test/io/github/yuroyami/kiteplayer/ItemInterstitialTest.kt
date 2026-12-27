@@ -366,6 +366,26 @@ class ItemInterstitialTest {
         harness.close()
     }
 
+    /** The film is open behind a short ad already, and the end that the file states is near. */
+    @Test
+    fun aShortAssetThatEndsEarlyTellsOnlyWhatPlayed() = runTest {
+        val told = listOf(
+            Triple(200, 2_000, emptyList<String>()), Triple(1_200, 4_000, listOf("25")), Triple(4_000, 6_000, listOf("25", "50")),
+            Triple(28_000, 30_000, listOf("25", "50", "75")), Triple(2_000, 2_000, listOf("25", "50", "75", "100")),
+        )
+        for ((holds, states, quarters) in told) for (gapless in listOf(true, false)) {
+            val harness = open(this, Interstitial(3.seconds, listOf(adItem)), config = PlayerConfig(queue = QueueConfig(gapless = gapless)))
+            harness.backend.scriptFor = { item ->
+                if (item.uri.startsWith("scripted://ad")) MediaScript(durationUs = holds * 1_000L, declaredDurationUs = states * 1_000L, hasVideo = false) else null
+            }
+            val seen = told(harness)
+            harness.core.play()
+            assertTrue(harness.runUntil(40.seconds) { seen.lastOrNull() == "Finished" })
+            assertEquals(listOf("start 0") + quarters + "Finished", seen, "$holds of $states ms, gapless: $gapless")
+            harness.close()
+        }
+    }
+
     @Test
     fun aSkipAndAPlayoutLimitLeaveOutWhatDidNotPlay() = runTest {
         val skipped = open(this, Interstitial(3.seconds, listOf(adItem)))

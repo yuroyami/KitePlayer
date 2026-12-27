@@ -269,6 +269,7 @@ internal class KeptDownload(
     val removing: Boolean = false,
 ) {
     fun with(
+        request: DownloadRequest = this.request,
         paused: Boolean = this.paused,
         finished: Boolean = this.finished,
         watchedAt: Long? = this.watchedAt,
@@ -334,27 +335,36 @@ internal class KeptDownload(
     }
 }
 
-/** The speed of a download over the last ten seconds, and how long the rest takes. */
+/** True when [other] is this request again. The codec question of its selection is code, which nothing can compare. */
+internal fun DownloadRequest.asksFor(other: DownloadRequest): Boolean =
+    selection.key() == other.selection.key() && copy(selection = other.selection) == other
+
+/** The speed of a download over the last ten seconds, or longer when parts come further apart, and how long the rest takes. */
 internal class DownloadSpeed {
+    /** When bytes came, and how many were there then. */
     private val seen = ArrayDeque<Pair<Duration, Long>>()
+    private var now = Duration.ZERO
 
     /** Notes that [bytes] are stored at [at], a time on any steady clock. */
     fun note(at: Duration, bytes: Long) {
-        seen.addLast(at to bytes)
-        while (seen.size > 2 && at - seen.first().first > WINDOW) seen.removeFirst()
+        if (seen.lastOrNull()?.second != bytes) seen.addLast(at to bytes)
+        tick(at)
     }
 
     /** Notes that nothing more came by [at], so the speed of a download that stands still falls. */
     fun tick(at: Duration) {
-        seen.lastOrNull()?.let { note(at, it.second) }
+        now = at
+        while (seen.size > 2 && at - seen[1].first > WINDOW) seen.removeFirst()
     }
 
     val bytesPerSecond: Long?
         get() {
             val (from, before) = seen.firstOrNull() ?: return null
             val (to, after) = seen.last()
-            val took = (to - from).inWholeMilliseconds
-            return if (took < 1_000 || after <= before) null else (after - before) * 1_000 / took
+            if (to - from < 1_000.milliseconds || after <= before) return null
+            // Nothing for twice as long as the parts are apart is a standstill.
+            if (now - to > maxOf(WINDOW, (to - from) * 2 / (seen.size - 1))) return null
+            return (after - before) * 1_000 / (now - from).inWholeMilliseconds
         }
 
     /** How long the rest of [progress] takes. A stream states more than it needs, so its size comes from what is there. */

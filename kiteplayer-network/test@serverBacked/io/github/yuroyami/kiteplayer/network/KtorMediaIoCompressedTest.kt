@@ -1,6 +1,12 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
+import io.ktor.client.utils.dropCompressionHeaders
+import io.ktor.http.HeadersBuilder
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.cio.CIO
@@ -8,8 +14,10 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
@@ -122,5 +130,38 @@ class KtorMediaIoCompressedTest {
         } finally {
             io.close()
         }
+    }
+
+    /** Ktor keeps what a redirect was packed with in a list that the next request shares. */
+    @OptIn(io.ktor.utils.io.InternalAPI::class)
+    @Test
+    fun aPackedRedirectLeavesThePlainFileSeekable() {
+        val server = embeddedServer(CIO, port = 0) {
+            routing {
+                get("/first") {
+                    call.response.header(HttpHeaders.Location, "/list.m3u8")
+                    call.respondBytes(ByteArray(0), status = HttpStatusCode.Found)
+                }
+                get("/list.m3u8") {
+                    call.response.header(HttpHeaders.ContentRange, "bytes 0-${plain.size - 1}/${plain.size}")
+                    call.respondBytesWriter(status = HttpStatusCode.PartialContent) { writeFully(plain) }
+                }
+            }
+        }.start(wait = false)
+        servers += server
+        val client = HttpClient()
+        // As an engine that unpacks does it.
+        client.plugin(HttpSend).intercept { request ->
+            execute(request).also {
+                if (request.url.build().encodedPath == "/first") {
+                    HeadersBuilder().apply { append(HttpHeaders.ContentEncoding, "gzip") }.dropCompressionHeaders(HttpMethod.Get, request.attributes)
+                }
+            }
+        }
+        val io = runBlocking { KtorMediaIo.open("http://127.0.0.1:${server.engine.resolvedConnectors().first().port}/first", client) }
+        assertEquals(plain.size.toLong(), io.size)
+        assertTrue(io.seekable)
+        io.close()
+        client.close()
     }
 }

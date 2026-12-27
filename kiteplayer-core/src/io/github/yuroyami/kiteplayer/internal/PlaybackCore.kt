@@ -16385,7 +16385,7 @@ internal class PlaybackCore(
             if (step.planned.once) playedInterstitials = playedInterstitials + step.planned.id
         } else {
             // The asset before ends where its pass stopped: at its end, or at the playout limit.
-            val playedUs = ((next.wrapUs ?: outgoing.itemEndUs ?: publishedPositionMicros.value) - outgoing.clipStartUs).coerceAtLeast(0L)
+            val playedUs = ((next.wrapUs ?: heardUpToUs(outgoing)) - outgoing.clipStartUs).coerceAtLeast(0L)
             assetEnded(previous, playedUs, io.github.yuroyami.kiteplayer.InterstitialEnd.Finished)
             previous.playedBeforeUs += playedUs
             playing = previous
@@ -16417,13 +16417,19 @@ internal class PlaybackCore(
         snapshotDirty = true
     }
 
+    /** Where [session] ended. The end that its file states counts only when the clock came near it, because a file can hold less. */
+    private fun heardUpToUs(session: OpenSession): Long {
+        val at = publishedPositionMicros.value
+        return session.itemEndUs?.takeIf { it - at < QUARTER_SLACK_US / 2 } ?: at
+    }
+
     /** Makes the main content the current session again, after the last asset (#1010). */
     private suspend fun swapOutOfInterstitial(next: PendingNext, prepared: PreparedNext, step: DetourStep.Out) {
         val incoming = prepared.session
         pendingNext = null
         val playing = detour ?: return
         val outgoing = session
-        val playedUs = outgoing?.let { ((next.wrapUs ?: it.itemEndUs ?: publishedPositionMicros.value) - it.clipStartUs).coerceAtLeast(0L) }
+        val playedUs = outgoing?.let { ((next.wrapUs ?: heardUpToUs(it)) - it.clipStartUs).coerceAtLeast(0L) }
         val endedUs = playedUs ?: (playing.playback.duration ?: playing.playback.position).inWholeMicroseconds
         detachSession(forHandoff = true)?.let { releaseWithinDeadline(it) }
         endDetourState()
@@ -16915,9 +16921,9 @@ internal class PlaybackCore(
         // An asset that the playout limit cut did not play to its end, unless the limit falls on it.
         val cut = playing.limitReached(playing.playedBeforeUs + playedUs) && (lengthUs == null || playedUs < lengthUs - PLAYOUT_LIMIT_SLACK_US)
         // A file can hold less than it states, and then only what played is told, but for a little at the end.
-        val reachedUs = lengthUs?.let { playedUs + maxOf(QUARTER_SLACK_US, it / 20) }
-        if (reason == io.github.yuroyami.kiteplayer.InterstitialEnd.Finished && !cut) {
-            while (playing.quarters < 4 && (reachedUs == null || reachedUs * 4 >= lengthUs * (playing.quarters + 1))) emitEvent(PlayerEvent.InterstitialProgressed(ended, ++playing.quarters * 25))
+        val whole = lengthUs == null || playedUs + maxOf(QUARTER_SLACK_US, lengthUs / 20).coerceAtMost(lengthUs / 8) >= lengthUs
+        if (reason == io.github.yuroyami.kiteplayer.InterstitialEnd.Finished && !cut && whole) {
+            while (playing.quarters < 4) emitEvent(PlayerEvent.InterstitialProgressed(ended, ++playing.quarters * 25))
         }
         emitEvent(PlayerEvent.InterstitialEnded(ended, reason))
     }

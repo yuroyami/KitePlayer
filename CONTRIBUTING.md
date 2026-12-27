@@ -268,6 +268,9 @@ path or the ring handoff.
 - `scripts/random-buttons.sh 1-500` presses random buttons of a player on the clips of `testmedia/`, for
   as many seeds as you give. Tier 2 runs eight seeds of it. A failure names the seed and the shortest list of
   calls found that still fails (#1839).
+- `scripts/memory-level.sh 480` plays the clips of `testmedia/` one after another for eight hours, and fails when
+  the second half of the run holds clearly more memory, open files or threads than the first. Each minute writes one
+  line. Tier 2 plays 240 items (#1817). There is no form for an Android phone yet.
 
 ### Reading a gate result honestly
 

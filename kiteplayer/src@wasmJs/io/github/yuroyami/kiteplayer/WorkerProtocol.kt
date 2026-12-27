@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 26
+internal const val WORKER_PROTOCOL: Int = 27
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1080,6 +1080,7 @@ private fun encodeConfig(config: PlayerConfig): JsAny = record {
     put("keyframeChoice", config.keyframeChoice)
     put("flashGuard", config.flashGuard)
     put("interstitials", config.interstitials)
+    put("interstitialWait", config.interstitialWait)
     put("maxBitrate", config.maxBitrate)
     put("maxVideoHeight", config.maxVideoHeight)
     put("lowDelayDecode", config.decoderTuning.lowDelayDecode)
@@ -2398,6 +2399,7 @@ private fun decodeConfig(o: JsAny): PlayerConfig {
         keyframeChoice = o.enum<KeyframeChoice>("keyframeChoice") ?: default.keyframeChoice,
         flashGuard = o.enum<FlashGuard>("flashGuard") ?: default.flashGuard,
         interstitials = o.bool("interstitials") ?: default.interstitials,
+        interstitialWait = o.micros("interstitialWait") ?: default.interstitialWait,
         maxBitrate = o.long("maxBitrate"),
         maxVideoHeight = o.int("maxVideoHeight"),
         decoderTuning = DecoderTuning(

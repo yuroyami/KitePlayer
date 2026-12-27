@@ -3606,7 +3606,7 @@ internal class PlaybackCore(
     }
 
     /**
-     * True when a stop or a close is waiting.
+     * True when a stop or a close is waiting, or the time of an interstitial's asset that opens is over.
      *
      * Both preempt whatever the actor is in the middle of, which is why the long steps inside an open
      * and a seek ask. Everything taken off the channel to answer the question is held, so the next
@@ -3618,8 +3618,14 @@ internal class PlaybackCore(
             heldCommands.addLast(command)
         }
         if (status == PlaybackStatus.Opening && publishedPlayIntent() != snapshotState.value.playRequested) publishSnapshot()
-        return heldCommands.any { (it is CoreCommand.Stop && stopApplies(it)) || it is CoreCommand.Close }
+        return heldCommands.any { (it is CoreCommand.Stop && stopApplies(it)) || it is CoreCommand.Close } || assetIsLate()
     }
+
+    /** When the interstitial's asset that opens now has kept the viewer waiting too long, or null (#1877). Actor only. */
+    private var assetDeadlineNanos: Long? = null
+
+    /** True once the open of an interstitial's asset ran out of time, which ends it as a stop does (#1877). */
+    private fun assetIsLate(): Boolean = assetDeadlineNanos?.let { clock.nanos() >= it } == true
 
     /**
      * Whether [stop] is for the session that is open or being built: a plain stop always is, and a
@@ -14615,6 +14621,17 @@ internal class PlaybackCore(
         /** How long the assets before the one that plays played, in all. */
         var playedBeforeUs: Long = 0L
 
+        /** How long the asset that plays has stood still in all, and since when it does now (#1877). */
+        var stoodStill: Duration = Duration.ZERO
+        var standsStillSinceNanos: Long = NO_POSITION
+
+        /** The asset at [next] plays now. */
+        fun moveTo(next: Int) {
+            index = next
+            stoodStill = Duration.ZERO
+            standsStillSinceNanos = NO_POSITION
+        }
+
         fun limitReached(playedUs: Long): Boolean = limitUs != null && playedUs >= limitUs
     }
 
@@ -15079,7 +15096,7 @@ internal class PlaybackCore(
             previous.playedBeforeUs += playedUs
             playing = previous
         }
-        playing.index = step.index
+        playing.moveTo(step.index)
         playing.playback = assetPlayback(playing, step.index, incoming.itemEndUs?.let { (it - incoming.clipStartUs).coerceAtLeast(0L) })
         detour = playing
         heldPositionMicros.value = playing.heldItemUs
@@ -15306,6 +15323,7 @@ internal class PlaybackCore(
             openQuietly = true
             openCarriesPlay = wasPlaying
             openingInterstitial = playing.planned
+            assetDeadlineNanos = config.interstitialWait.takeIf { it.isFinite() }?.let { clock.nanos() + it.inWholeNanoseconds }
             try {
                 runOpen(CoreCommand.Open(asset.item, CompletableDeferred())) { error ->
                     refused = error
@@ -15315,19 +15333,20 @@ internal class PlaybackCore(
                 openQuietly = false
                 openCarriesPlay = false
                 openingInterstitial = null
+                assetDeadlineNanos = null
             }
         }
         playRequested = wasPlaying
         // The item stays the one the caller opened.
         media = playing.mainItem
         val opened = session
-        playing.index = index
+        playing.moveTo(index)
         playing.playback = assetPlayback(playing, index, opened?.itemEndUs?.let { (it - opened.clipStartUs).coerceAtLeast(0L) })
         detour = playing
         heldPositionMicros.value = playing.heldItemUs
         snapshotDirty = true
         emitEvent(PlayerEvent.InterstitialStarted(playing.playback))
-        if (refused == null && opened == null) {
+        if (refused == null && opened == null && preempted()) {
             // Nothing refused the asset: a stop or a close came first, and it is next in the
             // mailbox. The break ends here once, and nothing more opens (#1232).
             interstitialStopped()
@@ -15336,7 +15355,7 @@ internal class PlaybackCore(
         if (refused != null || opened == null) {
             io.github.yuroyami.kiteplayer.KiteLog.log(
                 "kiteplayer",
-                "the interstitial asset ${asset.uri} did not open: ${refused?.message ?: "nothing opened"}",
+                "the interstitial asset ${asset.uri} did not open: ${refused?.message ?: "it did not come within ${config.interstitialWait}"}",
             )
             afterAsset(io.github.yuroyami.kiteplayer.InterstitialEnd.Failed, playedUs = 0L)
             return
@@ -15430,7 +15449,28 @@ internal class PlaybackCore(
             }
             else -> Unit
         }
+        if (detour === playing) endAssetThatStandsStill(playing)
         return true
+    }
+
+    /**
+     * Ends the asset that plays once its waits for data took [PlayerConfig.interstitialWait] in all (#1877). The
+     * reader connects again and again, which is right for the item, and nobody waits that long for an ad.
+     */
+    private suspend fun endAssetThatStandsStill(playing: Detour) {
+        val now = clock.nanos()
+        val since = playing.standsStillSinceNanos
+        if (since != NO_POSITION) playing.stoodStill += (now - since).nanoseconds
+        val waits = playRequested && status == PlaybackStatus.Buffering
+        playing.standsStillSinceNanos = if (waits) now else NO_POSITION
+        if (!waits) return
+        val left = config.interstitialWait - playing.stoodStill
+        if (left > Duration.ZERO) {
+            wakeIn(left)
+            return
+        }
+        io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the interstitial asset ${playing.playback.assetUri} stood still for ${playing.stoodStill}")
+        afterAsset(io.github.yuroyami.kiteplayer.InterstitialEnd.Failed, assetPlayedUs(playing))
     }
 
     /** Plays the interstitial that playback reached and the handoff could not, or the post-roll. */
@@ -15645,11 +15685,11 @@ internal class PlaybackCore(
             // The asset that plays goes on to its end, and the next one then opens afresh.
             detour?.passRefused = true
             io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the next interstitial asset follows by a new open: $reason")
-        } else if (reason != null && step is DetourStep.Into && broken) {
+        } else if (reason != null && step is DetourStep.Into && broken && step.assets.size <= 1) {
             // The main content's turn goes on past the range's start, with the sound it held.
             interstitialFailed(step.planned, reason)
         } else if (reason != null && step is DetourStep.Into) {
-            // The asset is fine and only the handoff cannot take it: it plays by a new open once
+            // The asset is fine and only the handoff cannot take it, or others of its list follow it: it plays by a new open once
             // playback reaches its start, or at once when it already has.
             coldInterstitials = coldInterstitials + step.planned.id
             io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the interstitial ${step.planned.id} plays by a new open: $reason")

@@ -799,6 +799,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An ad whose server hangs no longer stops the film for a minute. An asset of an interstitial that keeps the viewer
+  waiting for more than `PlayerConfig.interstitialWait`, 5 seconds, ends with `Failed`, and the next asset or the
+  film plays. The status is `Buffering` meanwhile (#1877).
 - The sound of an MP3, Opus, AAC or Vorbis song has its full level from the first sample after a jump. An MP3 of
   a low or a variable bit rate was silent for up to 190 ms. A round of an A-B loop holds all of its sound, also in
   a film with a keyframe exactly on A (#1849).

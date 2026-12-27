@@ -121,6 +121,14 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.decoderTuning]. */
     public var decoderTuning: DecoderTuning = from.decoderTuning
 
+    /** See [PlayerConfig.interstitialWait]. */
+    public var interstitialWait: Duration = from.interstitialWait
+
+    /** [PlayerConfig.interstitialWait] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var interstitialWaitMillis: Long
+        get() = interstitialWait.inWholeMilliseconds
+        set(value) { interstitialWait = value.milliseconds }
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -177,6 +185,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         maxBitrate = maxBitrate,
         maxVideoHeight = maxVideoHeight,
         decoderTuning = decoderTuning,
+        interstitialWait = interstitialWait,
     )
 }
 

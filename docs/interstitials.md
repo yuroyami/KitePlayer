@@ -59,6 +59,7 @@ A tag with neither `X-ASSET-URI` nor `X-ASSET-LIST` plays nothing and stays a pl
 ```kotlin
 // PlayerConfig
 val interstitials: Boolean = true
+val interstitialWait: Duration = 5.seconds
 
 // KitePlayer
 val interstitial: StateFlow<InterstitialPlayback?>
@@ -210,6 +211,12 @@ That is no failure: no event fires for the interstitial, and its `X-RESUME-OFFSE
 still moves the main content on to the date range's position plus that offset (#1481).
 
 ## Failure
+
+An asset that comes too slowly fails too (#1877). `PlayerConfig.interstitialWait`, five seconds, is how long an
+asset may take to its first picture or sound, counted from its place in the main content, and how long
+all waits in the middle of it may take together. `Duration.INFINITE` turns both limits off. The status is
+`Buffering` during such a wait. The reader's own reconnects and `BufferPolicy.stallTimeout` stay as they are
+for the main content.
 
 An asset or an asset list that cannot be opened or played ends with `Failed`, and the next asset
 of the list plays. After the last, the main content resumes by the resume rule, a failed asset

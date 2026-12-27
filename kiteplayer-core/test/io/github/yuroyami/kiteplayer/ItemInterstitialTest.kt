@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.SeekResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -176,5 +177,68 @@ class ItemInterstitialTest {
         )
         assertEquals(memento, PlayerMemento.fromProperties(memento.asProperties()))
         assertTrue(memento.asProperties(includeSecrets = false).values.none { "Bearer" in it || "token" in it || it == "a.header.b" })
+    }
+
+    /** An ad server that takes the request and never answers (#1877). */
+    @Test
+    fun anAssetThatNeverOpensEndsInTimeAndTheNextOnePlays() = runTest {
+        for (at in listOf(3.seconds, Duration.ZERO, Duration.INFINITE)) {
+            val harness = open(this, Interstitial(at, listOf(MediaItem("scripted://hangs"), adItem)), config = PlayerConfig(interstitialWait = 2.seconds))
+            harness.backend.openGateFor = { item -> if (item.uri == "scripted://hangs") CompletableDeferred() else null }
+            val seen = watch(harness)
+            harness.core.play()
+            val asked = "at $at"
+            assertTrue(harness.runUntil(10.seconds) { harness.backend.lastOpenedItem?.uri == "scripted://hangs" }, asked)
+            if (at == 3.seconds) assertTrue(harness.runUntil(5.seconds) { harness.core.position() >= 3.seconds }, asked)
+            if (at.isInfinite()) assertTrue(harness.runUntil(9.seconds) { harness.core.position() >= 7.9.seconds }, asked)
+            harness.run(200.milliseconds)
+            assertEquals(PlaybackStatus.Buffering, harness.core.snapshots.value.status, asked)
+            assertTrue(harness.runUntil(2.5.seconds) { harness.core.interstitial.value?.assetUri == "scripted://ad" }, "$asked the next asset plays: $seen")
+            assertEquals(InterstitialEnd.Failed, seen.firstNotNullOf { it.first as? PlayerEvent.InterstitialEnded }.reason, asked)
+            assertTrue(harness.runUntil(12.seconds) { seen.lastOrNull()?.first is PlayerEvent.Ended }, "$asked the item ends: $seen")
+            harness.close()
+            assertEquals(0, harness.ledger.liveCount, "$asked nothing leaked")
+        }
+    }
+
+    @Test
+    fun anAssetThatStopsInTheMiddleEndsInTimeAndTheItemGoesOn() = runTest {
+        // Little is read ahead, so the asset runs dry long before the read of a film would be given up.
+        val config = PlayerConfig(interstitialWait = 2.seconds, buffer = BufferPolicy(softTarget = 500.milliseconds, totalDuration = 1.seconds))
+        val harness = open(this, Interstitial(3.seconds, listOf(adItem)), config = config)
+        var hangs = false
+        harness.backend.scriptFor = { item ->
+            if (item.uri != "scripted://ad") null else {
+                MediaScript(durationUs = 60_000_000, hasVideo = false, readDelayAt = { if (hangs) 1_000_000L else 0L })
+            }
+        }
+        val seen = watch(harness)
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the asset started")
+        hangs = true
+        assertTrue(harness.runUntil(60.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Buffering }, "the asset ran dry")
+        // A pause is no wait for the server.
+        harness.core.pause()
+        harness.run(5.seconds)
+        assertNotNull(harness.core.interstitial.value)
+        harness.core.play()
+        assertTrue(harness.runUntil(2.5.seconds) { harness.core.interstitial.value == null }, "the asset ended")
+        assertEquals(InterstitialEnd.Failed, seen.firstNotNullOf { it.first as? PlayerEvent.InterstitialEnded }.reason)
+        assertTrue(harness.runUntil(3.seconds) { harness.core.position() > 3.5.seconds }, "the item goes on: ${harness.core.position()}")
+        harness.close()
+    }
+
+    /** The first ad is gone, and the second of the same break still plays. */
+    @Test
+    fun aBrokenFirstAssetLeavesTheNextItsTurn() = runTest {
+        val harness = open(this, Interstitial(3.seconds, listOf(MediaItem("scripted://gone"), adItem)))
+        harness.backend.openFailureFor = { item -> if (item.uri == "scripted://gone") IllegalStateException("404") else null }
+        val seen = watch(harness)
+        harness.core.play()
+        assertTrue(harness.runUntil(14.seconds) { seen.lastOrNull()?.first is PlayerEvent.Ended }, "the item ends: $seen")
+        val ends = seen.mapNotNull { it.first as? PlayerEvent.InterstitialEnded }
+        assertEquals(listOf(InterstitialEnd.Failed, InterstitialEnd.Finished), ends.map { it.reason })
+        assertEquals("scripted://ad", ends.last().playback.assetUri)
+        harness.close()
     }
 }

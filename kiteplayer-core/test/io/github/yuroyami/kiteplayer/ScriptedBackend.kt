@@ -968,6 +968,9 @@ internal class ScriptedBackend(
     /** Completed by a test to let a suspended [open] finish. Null means open does not wait. */
     var openGate: CompletableDeferred<Unit>? = null
 
+    /** What the open of one item waits for, or null for an item that opens at once. */
+    var openGateFor: ((MediaItem) -> CompletableDeferred<Unit>?)? = null
+
     /** How long each [open] takes on the test's clock, as a source slow to open does. */
     var openDelay: Duration = Duration.ZERO
 
@@ -1078,6 +1081,7 @@ internal class ScriptedBackend(
         openCalls++
         lastOpenedItem = media
         openGate?.await()
+        openGateFor?.invoke(media)?.await()
         if (openDelay > Duration.ZERO) delay(openDelay)
         openFailure?.let { throw it }
         openFailureFor?.invoke(media)?.let { throw it }

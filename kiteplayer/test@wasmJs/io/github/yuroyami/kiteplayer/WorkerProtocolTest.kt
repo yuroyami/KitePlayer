@@ -398,6 +398,7 @@ class WorkerProtocolTest {
         keyframeChoice = KeyframeChoice.Closest,
         flashGuard = FlashGuard.On,
         interstitials = false,
+        interstitialWait = 9.seconds,
         maxBitrate = 2_000_000,
         maxVideoHeight = 480,
         decoderTuning = DecoderTuning(lowDelayDecode = true, options = mapOf("skip_frame" to "nokey")),
@@ -442,7 +443,7 @@ class WorkerProtocolTest {
             "offline",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
-            "interstitials", "maxBitrate", "maxVideoHeight",
+            "interstitials", "interstitialWait", "maxBitrate", "maxVideoHeight",
             // The last is the option that the test's own config sets.
             "decoderTuning", "lowDelayDecode", "options", "skip_frame",
         )

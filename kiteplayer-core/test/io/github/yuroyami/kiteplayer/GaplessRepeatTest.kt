@@ -498,6 +498,23 @@ class GaplessRepeatTest {
         assertEquals(0, harness.ledger.liveCount, "nothing leaked")
     }
 
+    /** FLV keeps its times in milliseconds, so the sound ended a little past B and the loop went back by a seek (#1852). */
+    @Test
+    fun aLoopOverRoundedTimesWrapsWithNoGap() = runTest {
+        for (b in 2..14) {
+            val end = 2.seconds + (b * 10).milliseconds
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 4_000_000, audioTimesInMilliseconds = true))
+            harness.open()
+            harness.setAbLoop(1.seconds, end)
+            harness.core.play()
+            assertTrue(harness.wrapsOver(10.seconds, drop = 500.milliseconds) >= 7, "it loops with B at $end")
+            assertEquals(listOf("open", "resume", "start"), harness.sink.calls, "one start, with B at $end")
+            assertEquals(emptyList(), harness.statusesAfterPlay().filter { it != PlaybackStatus.Playing }, "with B at $end")
+            harness.close()
+            assertEquals(0, harness.ledger.liveCount, "nothing leaked")
+        }
+    }
+
     @Test
     fun anAbLoopWithNoBWrapsFromTheEndToAWithNoGap() = runTest { wrapsFromTheEnd(this, b = null) }
 

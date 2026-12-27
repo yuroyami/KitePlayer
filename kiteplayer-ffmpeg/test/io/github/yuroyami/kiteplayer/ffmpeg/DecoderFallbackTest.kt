@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.HwdecKind
 import io.github.yuroyami.kiteplayer.HwdecStatus
+import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Pts
@@ -54,6 +55,58 @@ class DecoderFallbackTest {
         continuity.resetEpoch()
         assertEquals(Pts.Zero, continuity.timestamp(null, Pts(1), null, isKeyframe = true))
         assertFalse(continuity.claimColorWarning())
+    }
+
+    /** A loop opens its item for each turn, and the hardware is asked once (#1852). */
+    @Test
+    fun hardwareThatRefusedAnItemIsNotAskedAgainWhileItPlays() = runTest {
+        var now = 0L
+        val kept = RefusedHardware { now }
+        val item = MediaItem("film.mkv")
+        for (atOpen in listOf(true, false)) {
+            now += 60_000_000
+            val first = Harness().apply {
+                refusals = kept.begin(item)
+                hardwareFactory = { if (atOpen) error("no such device") else ScriptDecoder(ledger, hardwareStatus, failSendAt = 1) }
+            }
+            assertDelivered(requireNotNull(first.open(autoSelection())), first.packet(1, keyframe = true), 1)
+            assertEquals(listOf(DecoderId.H264MediaCodec, null), first.opens)
+            // The next turn opens before this one closes, and the one after it a moment later.
+            val second = Harness().apply { refusals = kept.begin(item) }
+            assertEquals(HwdecStatus.Software, requireNotNull(second.open(autoSelection())).hardware)
+            assertEquals(listOf<DecoderId?>(null), second.opens)
+            assertEquals(emptyList(), second.warnings)
+            first.refusals?.close()
+            second.refusals?.close()
+            now += 1_000_000
+            val third = Harness().apply { refusals = kept.begin(item) }
+            val _ = third.open(autoSelection())
+            assertEquals(listOf<DecoderId?>(null), third.opens)
+            third.refusals?.close()
+            // Another film, and this one after a while, ask again.
+            now += 60_000_000
+            for (other in listOf(MediaItem("other.mkv"), item)) {
+                val asks = Harness().apply { refusals = kept.begin(other) }
+                assertEquals(asks.hardwareStatus, requireNotNull(asks.open(autoSelection())).hardware, other.uri)
+                asks.refusals?.close()
+            }
+        }
+    }
+
+    /** A decoder that gave pictures and then failed may be asked again. */
+    @Test
+    fun hardwareThatFailedLaterIsAskedAgain() = runTest {
+        val kept = RefusedHardware { 0L }
+        val first = Harness().apply {
+            refusals = kept.begin(MediaItem("film.mkv"))
+            hardwareFactory = { ScriptDecoder(ledger, hardwareStatus, failSendAt = 2) }
+        }
+        val decoder = requireNotNull(first.open(autoSelection()))
+        assertDelivered(decoder, first.packet(1, keyframe = true), 1)
+        assertTrue(decoder.send(first.packet(2)))
+        assertEquals(HwdecStatus.Software, decoder.hardware)
+        val second = Harness().apply { refusals = kept.begin(MediaItem("film.mkv")) }
+        assertEquals(second.hardwareStatus, requireNotNull(second.open(autoSelection())).hardware)
     }
 
     /**
@@ -792,6 +845,7 @@ class DecoderFallbackTest {
 }
 
 private class Harness {
+    private val stream = PlayerStreamInfo(index = 0, kind = TrackKind.Video, codec = "h264")
     val ledger = OwnershipLedger()
     val opens = mutableListOf<DecoderId?>()
     val warnings = mutableListOf<PlaybackWarning>()
@@ -808,8 +862,11 @@ private class Harness {
     private val openedHardware = mutableListOf<ScriptDecoder>()
     private val openedSoftware = mutableListOf<ScriptDecoder>()
 
+    /** What the item keeps between its opens (#1852). */
+    var refusals: RefusedHardware.Opened? = null
+
     suspend fun open(selection: DecoderSelection): VideoDecoder? = openDecoderWithFallback(
-        stream = PlayerStreamInfo(index = 0, kind = TrackKind.Video, codec = "h264"),
+        stream = stream,
         selection = selection,
         open = { route ->
             // The ledger of opens stays decoder-name shaped: every route this suite drives is
@@ -823,6 +880,8 @@ private class Harness {
             TestPacket(packet.id, packet.isKeyframe, packet.sizeBytes, ledger)
         },
         isKeyframe = { (it as TestFrame).keyframe },
+        refuses = { route -> refusals?.refuses(stream, route) == true },
+        refused = { route -> refusals?.refused(stream, route) },
         warn = { warning ->
             warnings += warning
             warningSink(warning)

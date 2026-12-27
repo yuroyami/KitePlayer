@@ -10476,7 +10476,13 @@ internal class PlaybackCore(
             // Times of the run that plays, so a B in a later run of an ordered edition is not
             // reached in this one, and an A in another run is found by the seek (#501).
             val bUs = session.originUs + loopB.inWholeMicroseconds
-            if (positionUs >= bUs) {
+            // The times of some files are rounded, to a millisecond in FLV, so the last sample before B can
+            // read as B while the pass that follows it waits to be heard (#1852). Sound further past B was
+            // written before the loop was armed, and only a seek brings it back.
+            val passFollows = positionUs < bUs + ROUNDED_TIMES_US && session.passEnd.value?.us == bUs && pendingNext?.wrapUs == bUs
+            if (positionUs >= bUs && passFollows) {
+                wakeIn(HANDOFF_POLL)
+            } else if (positionUs >= bUs) {
                 queueSeek(
                     SeekRequest(
                         SeekTarget.Absolute(Pts(session.originUs + loopA.inWholeMicroseconds), itemUs = loopA.inWholeMicroseconds),
@@ -19101,6 +19107,9 @@ internal class PlaybackCore(
 
         /** The least of the current item the ring must hold while the handoff waits for the next one. */
         val HANDOFF_MARGIN: Duration = 40.milliseconds
+
+        /** How far past the B of a loop the last sample before it can read, in a file that rounds its times (#1852). */
+        const val ROUNDED_TIMES_US = 5_000L
 
         /** How long before a crossfade's start the next item opens, to be primed in time (#434). */
         const val CROSSFADE_PRIME_US: Long = 2_000_000L

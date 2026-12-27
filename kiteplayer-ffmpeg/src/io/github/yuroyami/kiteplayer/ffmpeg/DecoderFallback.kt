@@ -26,6 +26,9 @@ internal const val DECODER_REPLAY_LIMIT_BYTES: Int = 16 * 1024 * 1024
  * route or software is tried. A required selection whose last route refuses returns null. Once a
  * route opens, a later failure falls back to software, never to the next route.
  *
+ * A route that [refuses] says refused this item before is passed over without a word, where another way
+ * stays (#1852). [refused] is told of each that refuses now, also at its first packet.
+ *
  * [open] is deliberately the whole platform seam. Tests can make either decoder refuse, or return
  * a decoder whose send/receive schedule fails, without loading a codec process.
  */
@@ -36,15 +39,19 @@ internal suspend fun openDecoderWithFallback(
     copyPacket: (PlayerPacket) -> PlayerPacket,
     isKeyframe: (VideoFrame) -> Boolean,
     prepareReplay: () -> Unit = {},
+    refuses: (HardwareRoute) -> Boolean = { false },
+    refused: (HardwareRoute) -> Unit = {},
     warn: (PlaybackWarning) -> Unit,
 ): VideoDecoder? {
-    val routes = selection.routes
+    val routes = if (selection.mayFallback) selection.routes.filterNot(refuses) else selection.routes
+    var opened: HardwareRoute? = null
     var hardware: VideoDecoder? = null
     for ((index, route) in routes.withIndex()) {
         hardware = try {
-            open(route)
+            open(route).also { opened = route }
         } catch (failure: Throwable) {
             failure.rethrowCancellation()
+            refused(route)
             if (index == routes.lastIndex && !selection.mayFallback) return null
             warn(
                 PlaybackWarning.HardwareDecodeUnavailable(
@@ -66,6 +73,7 @@ internal suspend fun openDecoderWithFallback(
         copyPacket = copyPacket,
         isKeyframe = isKeyframe,
         prepareReplay = prepareReplay,
+        refused = { opened?.let(refused) },
         warn = warn,
     )
 }
@@ -86,6 +94,8 @@ private class ReplayFallbackDecoder(
     private val copyPacket: (PlayerPacket) -> PlayerPacket,
     private val isKeyframe: (VideoFrame) -> Boolean,
     private val prepareReplay: () -> Unit,
+    /** Told when the hardware gives up before it gave one picture. */
+    private val refused: () -> Unit,
     private val warn: (PlaybackWarning) -> Unit,
 ) : VideoDecoder {
 
@@ -123,6 +133,9 @@ private class ReplayFallbackDecoder(
      * the COMPLETE history since open or flush, so software replay from the head loses nothing.
      */
     private var deliveredThisEpoch: Long = 0
+
+    /** True once the hardware gave a picture, so a later failure is no refusal of the stream (#1852). */
+    private var gaveAPicture: Boolean = false
 
     /** Outputs still to discard when replay needs later packets before reproducing the old output. */
     private var replaySuppressRemaining: Long = 0
@@ -307,6 +320,7 @@ private class ReplayFallbackDecoder(
 
     private fun accountHardwareOutput(frame: VideoFrame) {
         deliveredThisEpoch += 1
+        gaveAPicture = true
         val boundary = pendingBoundary
         if (boundary != null && confirmsBoundary(frame, retained.getOrNull(boundary))) {
             // The decoded keyframe, not merely its accepted packet, makes the candidate safe. Delayed
@@ -370,6 +384,7 @@ private class ReplayFallbackDecoder(
         closeActiveQuietly()
         usingHardware = false
         demoted.value = true
+        if (!gaveAPicture) refused()
 
         // Frames pulled only to satisfy hardware drain backpressure have never crossed the decoder
         // boundary. Drop those owners before replay recreates their ordinals; exposing both copies

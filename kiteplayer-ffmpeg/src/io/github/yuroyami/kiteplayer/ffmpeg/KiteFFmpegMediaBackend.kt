@@ -52,6 +52,8 @@ public class KiteFFmpegMediaBackend(
     /** How an item's own reader is opened: blocking when null, through the async runtime in the web worker (#568). */
     internal var readerOpener: ReaderOpener? = null
 
+    private val refusedHardware = RefusedHardware()
+
     /** FFmpeg's version and where its build came from. */
     override val version: String
         get() = io.github.yuroyami.kiteffmpeg.FFmpeg.identity.let { "FFmpeg ${it.runtimeVersionInfo} (${it.provisioning}, ${it.buildLicenseFlavour})" }
@@ -135,6 +137,7 @@ public class KiteFFmpegMediaBackend(
         early.forEach(onWarning)
         source.videoDecoderOptions = decoderOptions + tuning.options
         source.videoLowDelay = lowDelayDecode || tuning.lowDelayDecode
+        source.refusedHardware = refusedHardware.begin(media)
         return KiteFFmpegBackendSession(source, early)
     }
 }

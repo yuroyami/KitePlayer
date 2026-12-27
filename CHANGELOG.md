@@ -799,6 +799,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An A-B loop over an FLV file has no pause between its rounds. Such a file rounds its times, so a round could
+  seem to pass B a moment before its end. A hardware decoder that refused a film is not asked again at each round
+  of its loop, which broke the sound for a moment on some computers (#1852).
 - An ad whose server hangs no longer stops the film for a minute. An asset of an interstitial that keeps the viewer
   waiting for more than `PlayerConfig.interstitialWait`, 5 seconds, ends with `Failed`, and the next asset or the
   film plays. The status is `Buffering` meanwhile (#1877).

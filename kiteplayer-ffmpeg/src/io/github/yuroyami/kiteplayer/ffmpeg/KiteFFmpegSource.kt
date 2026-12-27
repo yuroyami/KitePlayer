@@ -284,6 +284,9 @@ public class KiteFFmpegSource internal constructor(
             hls?.attach(value)
         }
 
+    /** The hardware decoders that refused this item, kept over its opens by the backend (#1852). */
+    internal var refusedHardware: RefusedHardware.Opened? = null
+
     /** Reads [onWarning] when it warns, because the engine replaces that listener after construction. */
     private val recorder: SourceRecorder? = source.blocking?.let { blocking -> SourceRecorder(blocking) { onWarning(it) } }
 
@@ -1068,6 +1071,7 @@ public class KiteFFmpegSource internal constructor(
             { dropReadAhead() },
             { reader?.close() },
             { reader = null },
+            { refusedHardware?.close() },
             source::close,
         )
     }
@@ -1762,6 +1766,8 @@ public class KiteFFmpegVideoDecoderFactory internal constructor(
             copyPacket = { packet -> (packet as KiteFFmpegPacket).copyForReplay() },
             isKeyframe = { frame -> (frame as? KiteFFmpegVideoFrame)?.isKeyframe == true },
             prepareReplay = continuity::beginReplay,
+            refuses = { route -> source.refusedHardware?.refuses(stream, route) == true },
+            refused = { route -> source.refusedHardware?.refused(stream, route) },
             warn = { source.onWarning(it) },
         )
     }

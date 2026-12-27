@@ -331,6 +331,8 @@ internal class MediaScript(
      * [audioIndexSample] writes it, so the device names every buffer it played (#800).
      */
     val audioIndexInSamples: Boolean = false,
+    /** True rounds the time of each audio buffer to a millisecond, as FLV and Matroska store it (#1852). */
+    val audioTimesInMilliseconds: Boolean = false,
     /**
      * Stretches of the test's clock, in microseconds from the source's creation, in which nothing
      * arrives. The packets due inside one arrive together at its end, as they do from a network that
@@ -2082,7 +2084,7 @@ internal class ScriptedAudioDecoder(
         if (faults.emptyDecode()) return true
         pending.addLast(
             ScriptedAudioBuffer(
-                pts = packet.pts ?: Pts.Zero,
+                pts = (packet.pts ?: Pts.Zero).let { if (script.audioTimesInMilliseconds) Pts((it.micros + 500) / 1_000 * 1_000) else it },
                 format = outputFormat,
                 frameCount = script.audioBufferFrames,
                 generation = generation,

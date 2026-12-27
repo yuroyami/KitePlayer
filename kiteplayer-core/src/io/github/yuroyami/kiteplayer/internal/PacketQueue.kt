@@ -37,6 +37,7 @@ internal class PacketQueue(
     private var generation = Generation.Initial
     private var closed = false
     private var endOfStream = false
+    private var overForNow = false
     private var newestEnd: Long? = null
 
     /** Conflated, so a signal sent before the consumer waits is kept rather than lost. */
@@ -56,6 +57,12 @@ internal class PacketQueue(
     val bytesBuffered: Long get() = synchronized(lock) { bytes }
     val bufferedUs: Long get() = synchronized(lock) { durationUs }
     val isEndOfStream: Boolean get() = synchronized(lock) { endOfStream }
+
+    /** The epoch whose packets the queue takes. */
+    val epoch: Generation get() = synchronized(lock) { generation }
+
+    /** True when the stream ended only because it has given nothing for a long time (#570). */
+    val isOverForNow: Boolean get() = synchronized(lock) { endOfStream && overForNow }
 
     /** True when this stream holds enough to start, or has nothing more to give. */
     fun isReady(readyUs: Long, readyPackets: Int): Boolean = synchronized(lock) {
@@ -111,11 +118,14 @@ internal class PacketQueue(
      * The consumer sees this as a null packet from [receive], which is exactly the in-band drain
      * signal libavcodec expects. An in-band signal cannot overtake real data and needs no side
      * channel.
+     *
+     * @param forNow true for a stream that only gives nothing for a long time, and may come back (#570).
      */
-    fun signalEndOfStream(generation: Generation) {
+    fun signalEndOfStream(generation: Generation, forNow: Boolean = false) {
         synchronized(lock) {
             if (generation != this.generation) return
             endOfStream = true
+            overForNow = forNow
         }
         notEmpty.trySend(Unit)
     }

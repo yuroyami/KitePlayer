@@ -110,6 +110,7 @@ class EarlyStreamEndTest {
             durationUs = 60_000_000,
             videoTimestampsUs = before + after,
             videoKeyframesUs = (before + after).filterIndexed { index, _ -> index % 10 == 0 }.toSet() + 50_000_000L,
+            videoPacketUs = 40_000,
         )
         val harness = CoreHarness(this, script = media)
         harness.openWithRenderer()
@@ -157,6 +158,7 @@ class EarlyStreamEndTest {
             durationUs = 60_000_000,
             videoTimestampsUs = before + after,
             videoKeyframesUs = (before + after).filterIndexed { index, _ -> index % 10 == 0 }.toSet() + 50_000_000L,
+            videoPacketUs = 40_000,
             videoCaptions = { pts ->
                 when (pts) {
                     1_000_000L -> "HELLO"
@@ -179,8 +181,8 @@ class EarlyStreamEndTest {
         assertEquals(listOf("AGAIN"), harness.shownCaptions(), "at ${harness.core.position()}")
         harness.run(2.seconds)
         assertEquals(listOf("MORE"), harness.shownCaptions(), "at ${harness.core.position()}")
-        // One flush for the return. A caption decoder remembers its screen from packet to packet.
-        assertEquals(1, ScriptedCaptionDecoderFactory.flushes - flushes, "flushes of the caption decoder")
+        // No flush for the return. A caption decoder remembers its screen from packet to packet.
+        assertEquals(0, ScriptedCaptionDecoderFactory.flushes - flushes, "flushes of the caption decoder")
         harness.close()
     }
 
@@ -298,5 +300,61 @@ class EarlyStreamEndTest {
             assertTrue(ahead > 5.seconds, "nothing is shown as buffered: $ahead")
             harness.close()
         }
+    }
+
+    /** FFmpeg can write all the sound of a slide film before its first slide (#1920). */
+    @Test
+    fun aFilmWithItsPicturesBehindItsSoundPlaysWhole() = runTest {
+        val slides = List(4) { it * 40_000_000L }
+        val media = MediaScript(
+            durationUs = 160_000_000, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), videoPacketUs = 40_000,
+            soundBeforePictures = true,
+        )
+        val harness = CoreHarness(this, script = media)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(165.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+        assertEquals(slides, harness.renderer!!.timestamps.map { it.micros })
+        assertTrue(harness.heardFrames() >= 159L * 48_000, "heard ${harness.heardFrames()} frames")
+        assertTrue(harness.cuts().isEmpty(), "${harness.cuts()}")
+        harness.close()
+    }
+
+    /** The sound fills the read-ahead before the next slide is read. */
+    @Test
+    fun aJumpIntoASlidePlaysOnAtOnce() = runTest {
+        val slides = listOf(0L, 60_000_000L) + List(12) { 70_000_000L + it * 10_000_000L }
+        for (at in listOf(20, 45, 58, 65)) {
+            val media = MediaScript(durationUs = 200_000_000, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), videoPacketUs = 40_000)
+            val harness = CoreHarness(this, script = media)
+            val began = testScheduler.currentTime
+            harness.openWithRenderer()
+            assertTrue(testScheduler.currentTime - began < 1_000, "the open took ${testScheduler.currentTime - began} ms")
+            harness.core.seek(Pts(at * 1_000_000L), SeekMode.Precise)
+            harness.core.play()
+            harness.run(3.seconds)
+            assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status, "at $at s: ${harness.core.debugState}")
+            assertTrue(harness.core.position() > (at + 2).seconds, "at $at s: ${harness.core.position()}")
+            harness.run(20.seconds)
+            assertTrue(harness.core.position() > (at + 22).seconds, "at $at s: ${harness.core.position()}")
+            assertTrue(harness.renderer!!.timestamps.last().micros == slides.last { it <= harness.core.position().inWholeMicroseconds }, "at $at s: ${harness.renderer.timestamps}")
+            harness.close()
+        }
+    }
+
+    /** A film of slides may have one keyframe in all, so the decoder has to go on where it was (#1920). */
+    @Test
+    fun aSlideThatIsNoKeyframeShowsAfterALongOne() = runTest {
+        val slides = List(4) { it * 60_000_000L }
+        val media = MediaScript(durationUs = 200_000_000, videoTimestampsUs = slides, videoKeyframesUs = setOf(0L), videoPacketUs = 40_000)
+        val harness = CoreHarness(this, script = media)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(205.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+        assertEquals(slides, harness.renderer!!.timestamps.map { it.micros })
+        assertTrue(harness.cuts().isEmpty(), "${harness.cuts()}")
+        harness.close()
     }
 }

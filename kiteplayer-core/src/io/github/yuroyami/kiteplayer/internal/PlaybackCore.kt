@@ -11865,7 +11865,7 @@ internal class PlaybackCore(
         endOfStream.demuxerEnded = session.selectedQueues().filter { it !== lostSound }
             .let { queues -> queues.isNotEmpty() && queues.all { it.isEndOfStream } }
         endOfStream.audioDecoderDrained = session.audioDecoder?.isDrained ?: true
-        endOfStream.videoDecoderDrained = session.videoDecoder?.isDrained ?: true
+        endOfStream.videoDecoderDrained = session.videoDrained
 
         // A preload owns this item's end: the next item's sound follows its last sample, and a
         // fallback hands the end back to the lines below. See handleQueueHandoff.
@@ -12925,7 +12925,7 @@ internal class PlaybackCore(
         if (video.queuedFrames > 0) return null
         val atB = active.passEnd.value?.reached?.value == true
         val queue = active.videoQueue ?: return null
-        val atEnd = queue.isEndOfStream && queue.count == 0 && (active.videoDecoder?.isDrained ?: true) &&
+        val atEnd = queue.isEndOfStream && queue.count == 0 && active.videoDrained &&
             active.videoInFlight.value == 0
         if (!atB && !atEnd) return null
         val slot = active.shownSlot.value ?: return null
@@ -18828,13 +18828,13 @@ internal class PlaybackCore(
     private fun queuesReady(session: OpenSession): Boolean {
         val readyUs = readyUs(session)
         val packets = readyPackets(session)
-        if (session.selectedQueues().all { it.isReady(readyUs, packets) }) return true
+        if (session.selectedQueues().all { session.isReady(it, readyUs, packets, publishedPositionMicros.value) }) return true
         return config.buffer.liveDelay != null && session.source.realTime && workers.overBudget(session)
     }
 
     /** [queuesReady] for one queue, so the stream statuses agree with the gate. */
     private fun queueReady(session: OpenSession, queue: PacketQueue): Boolean =
-        queue.isReady(readyUs(session), readyPackets(session)) ||
+        session.isReady(queue, readyUs(session), readyPackets(session), publishedPositionMicros.value) ||
             (config.buffer.liveDelay != null && session.source.realTime && workers.overBudget(session))
 
     private fun everySelectedStreamReady(session: OpenSession): Boolean {
@@ -18874,7 +18874,7 @@ internal class PlaybackCore(
         session.videoQueue?.let { queue ->
             session.videoStatus = streamStatusOf(
                 queueReady(session, queue),
-                session.videoDecoder?.isDrained == true && queue.count == 0,
+                session.videoDecoder != null && session.videoDrained && queue.count == 0,
             )
         }
         session.audioQueue?.let { queue ->
@@ -18968,6 +18968,12 @@ internal class PlaybackCore(
          * nothing for this long is not merely stored late.
          */
         const val INTERLEAVE_REACH_US = 10_000_000L
+
+        /**
+         * How far the reads go past a slide that waits in the decoder for its next packets (#1920). Slides stay
+         * for a minute or two, and the sound between them is small.
+         */
+        const val SLIDE_REACH_US = 300_000_000L
 
         /**
          * How far the reads must have gone past the end of a sound's last packet before that sound

@@ -1013,6 +1013,19 @@ internal class OpenSession(
         io.github.yuroyami.kiteplayer.subtitle.CueIndex()
 
     /**
+     * Whether [queue] is full enough to play from [positionUs]. A picture whose packets already reach [readyUs]
+     * past it is, however few they are: the slides of a lecture stand a minute apart, and waiting for a second
+     * of them held the sound (#1920). A live stream has no position to measure from at its start.
+     */
+    fun isReady(queue: PacketQueue, readyUs: Long, readyPackets: Int, positionUs: Long): Boolean {
+        if (queue.isReady(readyUs, readyPackets)) return true
+        if (queue !== videoQueue || preloading.value || source.realTime) return false
+        // Before the first picture the decoder may hold it back until it has more packets.
+        if (video == null || firstVideo.of(queue.epoch) == null) return false
+        return (queue.newestEndUs ?: return false) >= maxOf(positionUs, originUs) + readyUs
+    }
+
+    /**
      * A subtitle packet the decoder refused because its output side was full, retained so the
      * next pass retries it instead of losing the cue. Session thread only; closed on flush
      * and teardown like any other queued packet.
@@ -1088,15 +1101,26 @@ internal class OpenSession(
         get() = videoStream != null && !videoParked.value &&
             !(videoStream?.isCoverArt == true && audioStream != null && pictureArrived.value)
 
+    /**
+     * True while the picture is over for now and its decoder holds nothing back. That decoder is not drained,
+     * because a drained one starts again only on a keyframe, and a film of slides may have one in all (#1920).
+     */
+    val pictureRests = atomic(false)
+
+    /** Packets the picture's decoder took since its last flush, less the pictures it gave. Video lane only. */
+    var videoInDecoder = 0
+
+    val videoDrained: Boolean get() = videoDecoder?.isDrained != false || pictureRests.value
+
     /** True when the video track alone has ended and shown everything, while the sound may go on. */
     fun pictureIsOver(): Boolean {
         val queue = videoQueue ?: return true
-        return queue.isEndOfStream && queue.count == 0 && videoDecoder?.isDrained != false &&
+        return queue.isEndOfStream && queue.count == 0 && videoDrained &&
             videoInFlight.value == 0 && (video?.queuedFrames ?: 0) == 0
     }
 
     fun decodersDrained(): Boolean =
-        (videoDecoder?.isDrained ?: true) && (audioDecoder?.isDrained ?: true)
+        videoDrained && (audioDecoder?.isDrained ?: true)
 
     fun anyWorkerFinished(): Boolean = workers.any { it.isFinished }
 

@@ -26,6 +26,7 @@ import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.DEMUX_WORKE
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.HANDOFF_POLL
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.HANDOVER_RETRY
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.INTERLEAVE_REACH_US
+import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.SLIDE_REACH_US
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.KEPT_PICTURE_GAP_US
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.LANDING_GRACE
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.LATE_BEFORE_DECODE_US
@@ -299,6 +300,9 @@ internal class SessionWorkers(
         // that, which are over until they give a packet again (#570).
         val everRead = HashSet<Int>()
         val overForNow = HashSet<Int>()
+        // How far any stream had read when each gave its last packet. That is past its own time where a file
+        // holds its streams apart (#1920).
+        val readUpToWhenGiven = HashMap<Int, Long>()
         // The time of the first packet read since the reads last moved.
         var readsFromUs = NO_POSITION
         // Where each stream had read when a seek cut a read short (#713).
@@ -363,7 +367,7 @@ internal class SessionWorkers(
                 // Waiting for room is the normal answer. It is the wrong answer when the reason there is no
                 // room is that one stream has read far ahead of another, because then the starved stream's
                 // decoder is what everything is waiting for and more reading is the only way to reach it.
-                when (relieveInterleaving(session, epoch, everRead, overForNow, lastRead, readsFromUs)) {
+                when (relieveInterleaving(session, epoch, everRead, overForNow, lastRead, readUpToWhenGiven, readsFromUs)) {
                     Relief.None -> {
                         // Woken by whichever consumer takes something, rather than by a timer, so read-ahead
                         // resumes the moment there is room. Nothing is taken here, so the bounded wait can lose
@@ -436,6 +440,7 @@ internal class SessionWorkers(
             }
             if (readAtUs != null) {
                 lastRead[readIndex] = readAtUs
+                readUpToWhenGiven[readIndex] = lastRead.values.max()
                 if (readsFromUs == NO_POSITION) readsFromUs = readAtUs
             }
             lines.packetRead(readIndex, readAtUs, packet.sizeBytes)
@@ -750,6 +755,7 @@ internal class SessionWorkers(
         everRead: Set<Int>,
         overForNow: MutableSet<Int>,
         lastRead: Map<Int, Long>,
+        readUpToWhenGiven: Map<Int, Long>,
         readsFromUs: Long,
     ): Relief {
         val queues = session.selectedQueues()
@@ -759,21 +765,33 @@ internal class SessionWorkers(
         // A selected queue held UNDER readiness by the budget is the deadlock: playback cannot
         // start, so nothing will ever drain, so the budget can never free itself.
         val readyUs = host.readyUs(session)
-        if (queues.none { !it.isReady(readyUs, host.readyPackets(session)) }) return Relief.None
+        if (queues.all { session.isReady(it, readyUs, host.readyPackets(session), host.positionUs) }) return Relief.None
         queues.firstOrNull { it.count == 0 && !it.isEndOfStream && it.streamIndex in everRead }?.let { over ->
             // How much of the other streams was read since this one last gave a packet. A stream
             // with no packet since the reads moved counts from where they started.
             val newest = lastRead.values.maxOrNull()
-            val last = lastRead[over.streamIndex] ?: readsFromUs.takeIf { it != NO_POSITION }
+            val last = lastRead[over.streamIndex]?.let { maxOf(it, readUpToWhenGiven[over.streamIndex] ?: it) } ?: readsFromUs.takeIf { it != NO_POSITION }
             val behindUs = if (newest != null && last != null) newest - last else Long.MAX_VALUE
             val held = session.allPacketQueues.sumOf { it.bytesBuffered }
             if (behindUs < INTERLEAVE_REACH_US && held < 2 * config.buffer.totalBytes) return Relief.ReadOn
+            // A slide that is still to come can wait in the decoder for a packet stored a minute later (#1920).
+            val toCome = over === session.videoQueue && (over.newestEndUs ?: Long.MIN_VALUE) > maxOf(host.positionUs, session.discardBeforeUs.value)
+            if (toCome && behindUs < SLIDE_REACH_US && held < config.buffer.totalBytes) return Relief.ReadOn
             // Before the end, so the actor never sees an ended queue without the gap that explains it.
             if (session.audioLane?.queue === over) session.soundGap.value = SoundGap(over.streamIndex, returned = false)
             overForNow += over.streamIndex
-            over.signalEndOfStream(epoch)
+            over.signalEndOfStream(epoch, forNow = true)
             return Relief.Freed
         }
+        // Sound for minutes can stand before the first picture, as in a slide film that FFmpeg wrote. It is
+        // small, so it is all kept and read past while there is memory for it (#1920). A stream whose first
+        // packets came that late still needs the reads as much.
+        val readyPackets = host.readyPackets(session)
+        val starved = queues.firstOrNull { it.count == 0 && !it.isEndOfStream } ?: queues.firstOrNull { queue ->
+            val at = lastRead[queue.streamIndex]
+            !session.isReady(queue, readyUs, readyPackets, host.positionUs) && at != null && (readUpToWhenGiven[queue.streamIndex] ?: at) - at > readyUs
+        }
+        if (starved != null && session.allPacketQueues.sumOf { it.bytesBuffered } < config.buffer.totalBytes) return Relief.ReadOn
         // An inactive switch cache is sacrificed first. It counts against the same byte cap, and a
         // lane whose packets carry no timestamps cannot be pruned by position, so it can hold the
         // whole cap on its own. Cutting it cannot gap what is on screen; the only
@@ -793,7 +811,7 @@ internal class SessionWorkers(
             return Relief.Freed
         }
         // Cutting the media being played needs true starvation, not mere unreadiness.
-        val starved = queues.firstOrNull { it.count == 0 && !it.isEndOfStream } ?: return Relief.None
+        if (starved == null) return Relief.None
         val hoarding = queues.maxByOrNull { it.bytesBuffered } ?: return Relief.None
         if (hoarding === starved || hoarding.count == 0) return Relief.None
 
@@ -835,6 +853,11 @@ internal class SessionWorkers(
                 worker.checkpoint { held.drop(session) }
                 if (worker.releases != restarts) {
                     restarts = worker.releases
+                    // A park that keeps the epoch may leave packets in the decoder, so the count goes on.
+                    if (epoch != worker.epoch) {
+                        session.videoInDecoder = 0
+                        session.pictureRests.value = false
+                    }
                     epoch = worker.epoch
                     // The flush cleared the decoder, so its drain signal has to be sent again.
                     ending = false
@@ -853,6 +876,7 @@ internal class SessionWorkers(
                     if (current !== decoder) {
                         skippingNonReference = false
                         toldSpeed = 1.0
+                        session.videoInDecoder = 0
                         captions = PacketCaptions.forLane(session.videoStream, current)
                     }
                     decoder = current
@@ -880,11 +904,29 @@ internal class SessionWorkers(
                         throw VideoDecoderRuntimeFailure("flush", failure)
                     }
                     ending = false
+                    session.videoInDecoder = 0
                     session.videoWaitingForKeyframe.value = true
                     // Its captions ended with it, and come back with it.
                     session.videoStream?.let { session.captionQueuesOf(it.index) }?.forEach { it.reopen(epoch) }
                 }
+                if (session.pictureRests.value && !queue.isEndOfStream) {
+                    // The decoder was left as it was, so it goes on with the next packet, keyframe or not.
+                    session.pictureRests.value = false
+                    session.videoStream?.let { session.captionQueuesOf(it.index) }?.forEach { it.reopen(epoch) }
+                }
                 if (queue.isEndOfStream && queue.count == 0) {
+                    if (!ending && queue.isOverForNow && session.videoInDecoder == 0) {
+                        if (held.isHolding) {
+                            handOverHeld(session, worker, video, epoch, held)
+                            continue
+                        }
+                        if (!session.pictureRests.value) {
+                            session.pictureRests.value = true
+                            session.videoStream?.let { session.captionQueuesOf(it.index) }?.forEach { it.signalEndOfStream(epoch) }
+                        }
+                        worker.napUntil(WORKER_POLL, queue.dataSignal, video.departure)
+                        continue
+                    }
                     if (!ending) {
                         // The drain signal travels in band, as a null packet, exactly as libavcodec expects.
                         // The decoder contract lets send refuse while its output side is full, so the signal
@@ -997,7 +1039,12 @@ internal class SessionWorkers(
         var kept = false
         try {
             if (readCaptions) captions?.read(packet, epoch)
-            while (!videoDecoderSend(decoder, packet).also { taken -> if (taken) session.decoderWatch.worked() }) {
+            while (!videoDecoderSend(decoder, packet).also { taken ->
+                    if (taken) {
+                        session.decoderWatch.worked()
+                        session.videoInDecoder++
+                    }
+                }) {
                 // False means the decoder did NOT take this packet. A synchronous codec usually
                 // has output immediately, but Android's asynchronous internals can transiently
                 // expose neither an input slot nor an output frame. Retry in bounded steps so
@@ -1096,6 +1143,7 @@ internal class SessionWorkers(
         val startedNanos = clock.nanos()
         val frame = videoDecoderReceive(decoder)
         if (frame != null) {
+            session.videoInDecoder--
             session.decoderWatch.worked()
             noteUnfittedCrop(session, frame)
             val endedNanos = clock.nanos()

@@ -241,6 +241,8 @@ internal class MediaScript(
      * because that deadlock has to be provably answered.
      */
     val badlyInterleaved: Boolean = false,
+    /** True puts every sound packet before the first picture (#1920). */
+    val soundBeforePictures: Boolean = false,
     /** Scripted subtitle cues. Non-empty adds a subtitle stream whose packets carry them. */
     val subtitleCues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> = emptyList(),
     val subtitleLanguage: String = "eng",
@@ -1761,6 +1763,7 @@ internal class ScriptedSource(
             video == null -> false
             audio == null -> true
             script.badlyInterleaved -> true
+            script.soundBeforePictures -> false
             else -> videoAtUs <= audioCursorsUs.getValue(audio.index)
         }
         return when {

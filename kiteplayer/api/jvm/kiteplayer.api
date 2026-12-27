@@ -77,6 +77,9 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun readPlaylistAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public final fun readPlaylistAsync (Ljava/lang/String;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun readPlaylistAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+	public final fun readPlaylistContentsAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+	public final fun readPlaylistContentsAsync (Ljava/lang/String;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun readPlaylistContentsAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public final fun readPlaylistEntriesAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public final fun readPlaylistEntriesAsync (Ljava/lang/String;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun readPlaylistEntriesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;

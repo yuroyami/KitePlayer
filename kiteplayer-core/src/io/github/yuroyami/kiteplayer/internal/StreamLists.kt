@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.MediaIoFactory
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.PlaylistContents
 import io.github.yuroyami.kiteplayer.PlaylistEntry
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.spi.BackendSession
@@ -39,21 +40,34 @@ internal fun MediaBackend.listEntries(
     base: String,
     headers: Map<String, String>,
     fallbackEncoding: String?,
-): List<PlaylistEntry>? {
+): List<PlaylistEntry>? = listContents(bytes, base, headers, fallbackEncoding)?.entries
+
+/** [listEntries], with what the list says about itself. */
+internal fun MediaBackend.listContents(
+    bytes: ByteArray,
+    base: String,
+    headers: Map<String, String>,
+    fallbackEncoding: String?,
+): PlaylistContents? {
     val parser = subtitleFileParser()
     val text = decodeSubtitleBytes(
         bytes,
         fallback = fallbackEncoding,
         eastAsian = { data, encoding -> parser?.decode(data, encoding) },
     ).text
-    val parsed = Playlists.entries(text, base) ?: return null
+    val parsed = Playlists.contents(text, base) ?: return null
     if (headers.isEmpty()) return parsed
     // The list's own headers go only to its own server, as for an external subtitle.
-    return parsed.map { entry ->
-        val item = entry.item
-        if (sameHttpOrigin(item.uri, base)) PlaylistEntry(item.copy(headers = headers + item.headers), entry.attributes) else entry
-    }
+    return parsed.withEntries(
+        parsed.entries.map { entry ->
+            val item = entry.item
+            if (!sameHttpOrigin(item.uri, base)) return@map entry
+            PlaylistEntry(item.copy(headers = headers + item.headers), entry.attributes, entry.length, entry.artwork)
+        },
+    )
 }
+
+internal fun PlaylistContents.withEntries(entries: List<PlaylistEntry>) = PlaylistContents(entries, title, author, artwork, guides)
 
 /**
  * Opens [item] through [backend], or the first entry that opens when it is a list of streams, whose

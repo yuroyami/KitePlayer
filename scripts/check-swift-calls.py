@@ -14,6 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UNWRAPPED = {
     "attachRendererAndAwait",  # The views attach.
     "awaitClose",  # close() waits.
+    "readPlaylistContents",
     "readPlaylistEntries",
     "scanAudio",
 }

@@ -3,7 +3,10 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaylistContents
+import io.github.yuroyami.kiteplayer.PlaylistEntry
 import io.github.yuroyami.kiteplayer.uri.FileUri
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The tracks of an XSPF playlist, read as XML (#490).
@@ -27,28 +30,41 @@ internal object XspfReader {
     private const val XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
     private const val MAX_DEPTH = 64
 
-    /** The items of [text], read against [base], the list's own address, or null when [text] is no XSPF playlist. */
-    fun read(text: String, base: String): List<MediaItem>? {
+    /** Ten years, far past any track. */
+    private const val MAX_DURATION_MILLIS = 315_360_000_000L
+
+    /** What [text] says, read against [base], the list's own address, or null when [text] is no XSPF playlist. */
+    fun read(text: String, base: String): PlaylistContents? {
         val root = runCatching { Parser(text).document() }.getOrNull() ?: return null
         if (!root.isXspf("playlist")) return null
         val documentBase = baseUriOf(base)
         val playlistBase = root.baseAgainst(documentBase)
-        val items = mutableListOf<MediaItem>()
+        val entries = mutableListOf<PlaylistEntry>()
         for (list in root.children.filter { it.isXspf("trackList") }) {
             val listBase = list.baseAgainst(playlistBase)
             for (track in list.children.filter { it.isXspf("track") }) {
                 val trackBase = track.baseAgainst(listBase)
                 val location = track.children.firstOrNull { it.isXspf("location") && it.text().isNotBlank() } ?: continue
-                items += MediaItem(
-                    uri = address(location.baseAgainst(trackBase), location.text().trim()),
-                    title = track.textOf("title"),
-                    artist = track.textOf("creator"),
-                    album = track.textOf("album"),
+                entries += PlaylistText.entry(
+                    MediaItem(
+                        uri = address(location.baseAgainst(trackBase), location.text().trim()),
+                        title = track.textOf("title"),
+                        artist = track.textOf("creator"),
+                        album = track.textOf("album"),
+                    ),
+                    track.textOf("annotation")?.let { mapOf("annotation" to it) }.orEmpty(),
+                    // Whole milliseconds. Zero stands for a length that is not known.
+                    track.textOf("duration")?.toLongOrNull()?.takeIf { it in 1..MAX_DURATION_MILLIS }?.milliseconds,
+                    track.addressOf("image", trackBase),
                 )
             }
         }
-        return items
+        return PlaylistContents(entries, root.textOf("title"), root.textOf("creator"), root.addressOf("image", playlistBase))
     }
+
+    /** The address in this element's first [name] that has one, against [base], or null. */
+    private fun Element.addressOf(name: String, base: String): String? =
+        children.firstOrNull { it.isXspf(name) && it.text().isNotBlank() }?.let { address(it.baseAgainst(base), it.text().trim()) }
 
     /**
      * What [reference] names against [base]: a URI, or for a `file:` URI the path it names, its

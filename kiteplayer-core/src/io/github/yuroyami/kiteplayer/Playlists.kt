@@ -1,5 +1,8 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.redactUri
+import kotlin.time.Duration
+
 /**
  * Playlist files read into queue items (#490): the M3U lists people keep their music in and other
  * players export, PLS lists, XSPF lists, and cue sheets.
@@ -9,7 +12,7 @@ package io.github.yuroyami.kiteplayer
  *   its artist and album, and `#EXTVLCOPT` lines for `http-referrer` and `http-user-agent` its
  *   `Referer` and `User-Agent` headers, as IPTV lists write them. Headers written behind a bar in
  *   the address, `https://host/a.m3u8|User-Agent=Box&Referer=...`, are read as headers too.
- *   [entries] also gives the logo, the group and the other attributes of each channel.
+ *   [entries] also gives the length, the picture, the group and the other attributes of each item.
  * - PLS: the `FileN` entries in their number order, with their `TitleN`.
  * - XSPF: each `<track>`'s first `<location>`, with its `<title>`, `<creator>` and `<album>`.
  * - A cue sheet (#456): each audio track as an item of its file with a [MediaClip], from its
@@ -35,10 +38,18 @@ public object Playlists {
     /**
      * [parse], with what an IPTV list says about each channel (#1258): the attributes of its
      * `#EXTINF` line, such as `tvg-id`, `tvg-logo` and `group-title`, the group of an `#EXTGRP` line
-     * as `group-title`, and each `#KODIPROP` line under its own name.
+     * as `group-title`, and each `#KODIPROP` line under its own name. An XSPF track's `<annotation>` is there
+     * as `annotation`.
+     *
+     * The picture that a list names for an item is also the [MediaItem.cover] of the item here, with
+     * [CoverSource.preferFile], so it shows until the file's own is read. [parse] leaves it out.
      */
     public fun entries(text: String, base: String): List<PlaylistEntry>? =
-        io.github.yuroyami.kiteplayer.internal.PlaylistText.entries(text, base)
+        io.github.yuroyami.kiteplayer.internal.PlaylistText.contents(text, base)?.entries
+
+    /** [entries], with what the list says about itself (#1881). */
+    public fun contents(text: String, base: String): PlaylistContents? =
+        io.github.yuroyami.kiteplayer.internal.PlaylistText.contents(text, base)
 
     /**
      * Where [entry], an address a playlist at [base] names, points: an address beside a list on a
@@ -56,13 +67,61 @@ public class PlaylistEntry(
     public val item: MediaItem,
     /** The attributes by their names in lower case, or an empty map for a list that gives none. */
     public val attributes: Map<String, String> = emptyMap(),
+    /**
+     * How long the item is, as the list states it (#1881), or null when it does not say, which a length of zero or
+     * less means too. The file itself can be longer or shorter.
+     */
+    public val length: Duration? = null,
+    /** The address of the picture that the list names for the item, resolved as the item's own is, or null. */
+    public val artwork: String? = null,
+) {
+    /** [length] in milliseconds, or -1 when the list does not say. For Java, which cannot read a [Duration] (#1241). */
+    public val lengthMillis: Long get() = length?.inWholeMilliseconds ?: -1L
+
+    override fun equals(other: Any?): Boolean =
+        this === other || other is PlaylistEntry && item == other.item && attributes == other.attributes &&
+            length == other.length && artwork == other.artwork
+
+    override fun hashCode(): Int = 31 * (31 * (31 * item.hashCode() + attributes.hashCode()) + length.hashCode()) + artwork.hashCode()
+
+    override fun toString(): String =
+        "PlaylistEntry(item=$item, attributes=$attributes, length=$length, artwork=${artwork?.let(::redactUri)})"
+}
+
+/**
+ * A whole playlist: its entries, and what it says about itself (#1881). See [Playlists.contents] and
+ * [KitePlayer.readPlaylistContents].
+ *
+ * @property entries what the list names, in its order.
+ * @property title the list's own title: `#PLAYLIST` in M3U, `<title>` in XSPF, and the album of a cue sheet.
+ * @property author who made it: `<creator>` in XSPF, and the performer of a cue sheet.
+ * @property artwork the address of its picture: `<image>` in XSPF, and an `#EXTIMG` before the first item in M3U.
+ * @property guides the addresses of the TV guides that an IPTV list names in its first line, as `url-tvg` or
+ *   `x-tvg-url`. The player reads none of them.
+ */
+public class PlaylistContents(
+    public val entries: List<PlaylistEntry>,
+    public val title: String? = null,
+    public val author: String? = null,
+    public val artwork: String? = null,
+    public val guides: List<String> = emptyList(),
 ) {
     override fun equals(other: Any?): Boolean =
-        this === other || other is PlaylistEntry && item == other.item && attributes == other.attributes
+        this === other || other is PlaylistContents && entries == other.entries && title == other.title &&
+            author == other.author && artwork == other.artwork && guides == other.guides
 
-    override fun hashCode(): Int = 31 * item.hashCode() + attributes.hashCode()
+    override fun hashCode(): Int {
+        var result = entries.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + author.hashCode()
+        result = 31 * result + artwork.hashCode()
+        result = 31 * result + guides.hashCode()
+        return result
+    }
 
-    override fun toString(): String = "PlaylistEntry(item=$item, attributes=$attributes)"
+    override fun toString(): String =
+        "PlaylistContents(entries=$entries, title=$title, author=$author, artwork=${artwork?.let(::redactUri)}, " +
+            "guides=${guides.map(::redactUri)})"
 }
 
 /**

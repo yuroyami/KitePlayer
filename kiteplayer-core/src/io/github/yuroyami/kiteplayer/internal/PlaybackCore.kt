@@ -43,6 +43,7 @@ import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlaybackSummary
 import io.github.yuroyami.kiteplayer.SummaryEnd
 import io.github.yuroyami.kiteplayer.PlaybackWarning
+import io.github.yuroyami.kiteplayer.PlaylistContents
 import io.github.yuroyami.kiteplayer.PlaylistEntry
 import io.github.yuroyami.kiteplayer.QueueItemFailure
 import io.github.yuroyami.kiteplayer.TimedWarning
@@ -3738,12 +3739,13 @@ internal class PlaybackCore(
      * reading, as an external subtitle's bytes are, and touches no player state.
      */
     suspend fun readPlaylist(uri: String, headers: Map<String, String>): List<MediaItem> =
-        readPlaylistEntries(uri, headers).map { it.item }
+        readPlaylistContents(uri, headers).entries.map { it.bareItem() }
 
-    /** [readPlaylist] with what the list says about each item (#1258). */
-    suspend fun readPlaylistEntries(uri: String, headers: Map<String, String>): List<PlaylistEntry> {
+    /** [readPlaylist] with what the list says about each item and about itself (#1258, #1881). */
+    suspend fun readPlaylistContents(uri: String, headers: Map<String, String>): PlaylistContents {
+        val contents = contentsOf(uri, headers)
         val entries = mutableListOf<PlaylistEntry>()
-        for (entry in entriesOf(uri, headers)) {
+        for (entry in contents.entries) {
             val item = entry.item
             if (!namesPlaylist(item.uri)) {
                 entries += entry
@@ -3752,7 +3754,7 @@ internal class PlaybackCore(
             if (item.uri == uri) throw playlistRefused(uri, "the playlist names itself")
             // One level deep. A list that cannot be read is kept as an item, which FFmpeg may still open.
             val nested = try {
-                entriesOf(item.uri, item.headers)
+                contentsOf(item.uri, item.headers).entries
             } catch (refused: PlaybackException) {
                 if (refused.error !is PlaybackError.SourceUnavailable && refused.error !is PlaybackError.NotMedia) throw refused
                 null
@@ -3767,7 +3769,7 @@ internal class PlaybackCore(
             entries += nested
         }
         if (entries.isEmpty()) throw playlistRefused(uri, "the playlist names nothing")
-        return entries
+        return contents.withEntries(entries)
     }
 
     /** A list that was read and cannot become a queue, as the typed error every call throws (#654). */
@@ -3775,10 +3777,10 @@ internal class PlaybackCore(
         PlaybackException(PlaybackError.NotMedia(uri, detail))
 
     /**
-     * The entries of the one list at [uri], its own server's entries carrying [headers]. The caller's
+     * What the one list at [uri] says, its own server's entries carrying [headers]. The caller's
      * thread is an app's main one, so the parse lane reads, decodes and parses the list (#1254).
      */
-    private suspend fun entriesOf(uri: String, headers: Map<String, String>): List<PlaylistEntry> {
+    private suspend fun contentsOf(uri: String, headers: Map<String, String>): PlaylistContents {
         val parent = MediaItem(uri, headers = headers)
         val bytes = when (val read = readSubtitleBytes(SubtitleSource(uri = uri), parent, PLAYLIST_LIMIT)) {
             is SubtitleBytes.Read -> read.bytes
@@ -3787,7 +3789,7 @@ internal class PlaybackCore(
             )
         }
         return withContext(dispatchers.parse) {
-            backend.listEntries(bytes, uri, headers, config.subtitles.fallbackEncoding)
+            backend.listContents(bytes, uri, headers, config.subtitles.fallbackEncoding)
                 ?: throw playlistRefused(uri, "it is no playlist this player reads; an HLS playlist plays as one item, through open")
         }
     }

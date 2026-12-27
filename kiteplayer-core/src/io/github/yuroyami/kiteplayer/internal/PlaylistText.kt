@@ -2,26 +2,30 @@
 
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.CoverSource
 import io.github.yuroyami.kiteplayer.MediaClip
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaylistContents
 import io.github.yuroyami.kiteplayer.PlaylistEntry
 import io.github.yuroyami.kiteplayer.uri.FileUri
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** The text work of [io.github.yuroyami.kiteplayer.Playlists] (#490), with no I/O. */
 internal object PlaylistText {
 
-    fun parse(text: String, base: String): List<MediaItem>? = entries(text, base)?.map { it.item }
+    fun parse(text: String, base: String): List<MediaItem>? = contents(text, base)?.entries?.map { it.bareItem() }
 
-    /** [parse] with the attributes an M3U list gives each item (#1258). No other list has any. */
-    fun entries(text: String, base: String): List<PlaylistEntry>? {
+    /** Everything the list says of its items and of itself (#1258, #1881). */
+    fun contents(text: String, base: String): PlaylistContents? {
         val body = text.removePrefix("\uFEFF")
         val start = body.trimStart()
         return when {
-            start.startsWith("[playlist]", ignoreCase = true) -> pls(body, base).map { PlaylistEntry(it) }
+            start.startsWith("[playlist]", ignoreCase = true) -> PlaylistContents(pls(body, base))
             // Markup is XSPF or nothing, whatever prefix its elements carry (#490).
-            start.startsWith("<") -> XspfReader.read(body, base)?.map { PlaylistEntry(it) }
-            isCueSheet(body) -> cueSheet(body, base).map { PlaylistEntry(it) }
+            start.startsWith("<") -> XspfReader.read(body, base)
+            isCueSheet(body) -> cueSheet(body, base)
             else -> m3u(body, base)
         }
     }
@@ -30,11 +34,17 @@ internal object PlaylistText {
      * An M3U list, or null for an HLS playlist, which always carries `#EXT-X-` tags, and for text
      * that is no list, such as a page of markup.
      */
-    private fun m3u(text: String, base: String): List<PlaylistEntry>? {
+    private fun m3u(text: String, base: String): PlaylistContents? {
         val entries = mutableListOf<PlaylistEntry>()
         var title: String? = null
         var artist: String? = null
         var album: String? = null
+        var length: Duration? = null
+        var image: String? = null
+        // The picture and the title of the list itself, and the guides it names.
+        var listTitle: String? = null
+        var listImage: String? = null
+        val listAttributes = LinkedHashMap<String, String>()
         val headers = mutableMapOf<String, String>()
         val attributes = LinkedHashMap<String, String>()
         for (raw in text.lineSequence()) {
@@ -44,10 +54,17 @@ internal object PlaylistText {
                 line.startsWith("#EXT-X-", ignoreCase = true) -> return null
                 line.startsWith("#EXTINF:", ignoreCase = true) -> {
                     title = extinfTitle(line)
-                    extinfAttributes(line, attributes)
+                    length = extinfLength(line)
+                    attributesOf(line, line.indexOf(':') + 1, attributes)
                 }
                 line.startsWith("#EXTART:", ignoreCase = true) -> artist = line.substringAfter(':').trim().ifEmpty { null }
                 line.startsWith("#EXTALB:", ignoreCase = true) -> album = line.substringAfter(':').trim().ifEmpty { null }
+                line.startsWith("#EXTM3U", ignoreCase = true) -> attributesOf(line, "#EXTM3U".length, listAttributes)
+                line.startsWith("#PLAYLIST:", ignoreCase = true) -> listTitle = line.substringAfter(':').trim().ifEmpty { null } ?: listTitle
+                line.startsWith("#EXTIMG:", ignoreCase = true) -> line.substringAfter(':').trim().takeIf(::namesPicture)?.let {
+                    // Before anything of the first item, it is the picture of the list.
+                    if (entries.isEmpty() && title == null && length == null && attributes.isEmpty()) listImage = it else image = it
+                }
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> vlcOption(line.substringAfter(':'))?.let { (key, value) -> headers[key] = value }
                 line.startsWith("#EXTGRP:", ignoreCase = true) ->
                     line.substringAfter(':').trim().takeIf { it.isNotEmpty() && "group-title" !in attributes }?.let { attributes["group-title"] = it }
@@ -59,7 +76,7 @@ internal object PlaylistText {
                 line.startsWith("<") -> return null
                 else -> {
                     val (address, barred) = splitAtBar(line, base)
-                    entries += PlaylistEntry(
+                    entries += entry(
                         MediaItem(
                             uri = playlistAddress(base, address),
                             title = title,
@@ -68,8 +85,12 @@ internal object PlaylistText {
                             headers = headers + barred,
                         ),
                         attributes.toMap(),
+                        length,
+                        (image ?: attributes["tvg-logo"])?.trim()?.ifEmpty { null }?.let { playlistAddress(base, it) },
                     )
                     attributes.clear()
+                    length = null
+                    image = null
                     title = null
                     artist = null
                     album = null
@@ -77,8 +98,31 @@ internal object PlaylistText {
                 }
             }
         }
-        return entries.takeIf { it.isNotEmpty() }
+        if (entries.isEmpty()) return null
+        return PlaylistContents(
+            entries,
+            title = listTitle,
+            artwork = listImage?.let { playlistAddress(base, it) },
+            guides = listOf("url-tvg", "x-tvg-url", "tvg-url").flatMap { listAttributes[it].orEmpty().split(',') }
+                .map { it.trim() }.filter { it.isNotEmpty() }.map { playlistAddress(base, it) }.distinct(),
+        )
     }
+
+    /** One entry, with the picture that the list names as the cover of its item (#1881). */
+    fun entry(item: MediaItem, attributes: Map<String, String>, length: Duration?, artwork: String?): PlaylistEntry =
+        PlaylistEntry(if (artwork == null) item else item.copy(cover = CoverSource(artwork, preferFile = true)), attributes, length, artwork)
+
+    /** The seconds of an `#EXTINF` line, which can have a fraction, or null for none and for "not known". */
+    private fun extinfLength(line: String): Duration? =
+        seconds(line.substringAfter(':').trimStart().takeWhile { it.isDigit() || it == '.' || it == '-' })
+
+    /** [text] as a length in seconds, or null when it is none. A list writes 0 or -1 for a length it does not know. */
+    private fun seconds(text: String): Duration? =
+        text.trim().toDoubleOrNull()?.takeIf { it > 0.0 && it <= MAX_LENGTH_SECONDS }?.seconds
+
+    /** Whether the text of an `#EXTIMG` line is an address. Some lists have a word there, such as `front cover`. */
+    private fun namesPicture(text: String): Boolean =
+        "://" in text || text.substringAfterLast('.', "").lowercase() in PICTURE_ENDINGS
 
     /**
      * [line] as its address and the request headers behind a bar, `address|Name=value&Name=value`
@@ -123,17 +167,17 @@ internal object PlaylistText {
         return into.decodeToString(0, length)
     }
 
-    /** Adds the `name="value"` attributes of an `#EXTINF` line, before its title, to [into]. */
-    private fun extinfAttributes(line: String, into: MutableMap<String, String>) {
-        var at = line.indexOf(':') + 1
+    /** Adds the `name="value"` attributes of a line, from [start] to the comma before its title, to [into]. */
+    private fun attributesOf(line: String, start: Int, into: MutableMap<String, String>) {
+        var at = start
         while (at < line.length && line[at] != ',') {
             if (!line[at].isLetter()) {
                 at++
                 continue
             }
-            val start = at
+            val named = at
             while (at < line.length && (line[at].isLetterOrDigit() || line[at] == '-' || line[at] == '_')) at++
-            val name = line.substring(start, at).lowercase()
+            val name = line.substring(named, at).lowercase()
             if (at >= line.length || line[at] != '=') continue
             at++
             val quoted = at < line.length && line[at] == '"'
@@ -168,10 +212,11 @@ internal object PlaylistText {
         }
     }
 
-    /** The `FileN` entries of a PLS list in their number order, with their `TitleN`, keys read without regard to case. */
-    private fun pls(text: String, base: String): List<MediaItem> {
+    /** The `FileN` entries of a PLS list in their number order, with their `TitleN` and `LengthN`, keys read without regard to case. */
+    private fun pls(text: String, base: String): List<PlaylistEntry> {
         val files = mutableMapOf<Int, String>()
         val titles = mutableMapOf<Int, String>()
+        val lengths = mutableMapOf<Int, String>()
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             val equals = line.indexOf('=')
@@ -182,9 +227,12 @@ internal object PlaylistText {
             when {
                 key.startsWith("file") -> key.removePrefix("file").toIntOrNull()?.let { files[it] = value }
                 key.startsWith("title") -> key.removePrefix("title").toIntOrNull()?.let { titles[it] = value }
+                key.startsWith("length") -> key.removePrefix("length").toIntOrNull()?.let { lengths[it] = value }
             }
         }
-        return files.keys.sorted().map { n -> MediaItem(uri = playlistAddress(base, files.getValue(n)), title = titles[n]) }
+        return files.keys.sorted().map { n ->
+            PlaylistEntry(MediaItem(uri = playlistAddress(base, files.getValue(n)), title = titles[n]), length = lengths[n]?.let(::seconds))
+        }
     }
 
     /** A cue sheet names a file, and a track in it, on lines of their own. */
@@ -211,7 +259,7 @@ internal object PlaylistText {
      * sheet's `PERFORMER` when it names none, and the sheet's `TITLE` as its album. Times are
      * minutes, seconds and frames of a compact disc, 75 to the second.
      */
-    private fun cueSheet(text: String, base: String): List<MediaItem> {
+    private fun cueSheet(text: String, base: String): PlaylistContents {
         class Track(var file: String, var title: String? = null, var performer: String? = null, var start: Long? = null)
         var albumTitle: String? = null
         var albumPerformer: String? = null
@@ -250,19 +298,21 @@ internal object PlaylistText {
             }
         }
         val playable = tracks.filter { it.start != null }
-        return playable.mapIndexed { index, track ->
+        val entries = playable.mapIndexed { index, track ->
             val next = playable.getOrNull(index + 1)?.takeIf { it.file == track.file }
             val start = track.start!!
             // The next track's pregap is this track's end, so no second of the file is left out.
             val end = next?.start?.takeIf { it > start }
-            MediaItem(
+            val item = MediaItem(
                 uri = playlistAddress(base, track.file),
                 clip = MediaClip(start = start.microseconds, end = end?.microseconds),
                 title = track.title,
                 artist = track.performer ?: albumPerformer,
                 album = albumTitle,
             )
+            PlaylistEntry(item, length = end?.let { (it - start).microseconds })
         }
+        return PlaylistContents(entries, title = albumTitle, author = albumPerformer)
     }
 
     /** A cue sheet's value: inside its quotes when it has them, as written otherwise. */
@@ -289,7 +339,15 @@ internal object PlaylistText {
 
     /** About 69 days: far past any disc, and far below what a microsecond count can hold. */
     private const val MAX_CUE_MINUTES = 100_000L
+
+    /** Ten years, far past any item. */
+    private const val MAX_LENGTH_SECONDS = 315_360_000.0
+
+    private val PICTURE_ENDINGS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "heic", "tif", "tiff")
 }
+
+/** The item as [io.github.yuroyami.kiteplayer.Playlists.parse] gives it: without the picture that the list names. */
+internal fun PlaylistEntry.bareItem(): MediaItem = if (item.cover == null) item else item.copy(cover = null)
 
 /**
  * [entry] as an address to open, resolved against [base], the address of the list naming it (#490).

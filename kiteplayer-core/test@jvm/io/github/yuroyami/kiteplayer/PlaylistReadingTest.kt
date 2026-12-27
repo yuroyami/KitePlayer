@@ -142,4 +142,18 @@ class PlaylistReadingTest {
         assertTrue(harness.core.readPlaylist(list.absolutePath, emptyMap()).size > 90_000)
         harness.close()
     }
+
+    @Test
+    fun thePictureOfTheListIsTheCoverOfAnOpenedQueue() = runTest {
+        val list = file("covers.m3u", "#EXTM3U\n#PLAYLIST:Mine\n#EXTINF:12,One\n#EXTIMG:one.png\na.mp3\n")
+        val harness = CoreHarness(this)
+        val player = KitePlayer(harness.core)
+        val contents = player.readPlaylistContents(list.absolutePath)
+        assertEquals("Mine", contents.title)
+        assertEquals("${folder.absolutePath}/one.png", contents.entries.single().artwork)
+        assertEquals(listOf(null), player.readPlaylist(list.absolutePath).map { it.cover })
+        player.openPlaylist(list.absolutePath)
+        assertEquals(CoverSource("${folder.absolutePath}/one.png", preferFile = true), harness.core.snapshots.value.queue.single().cover)
+        harness.close()
+    }
 }

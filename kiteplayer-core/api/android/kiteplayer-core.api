@@ -1061,6 +1061,8 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun previousOrRestart (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readPlaylist (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readPlaylist$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun readPlaylistContents (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readPlaylistContents$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun readPlaylistEntries (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readPlaylistEntries$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun readSubtitleLines-u3zM3e0 (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -3408,12 +3410,28 @@ public final class io/github/yuroyami/kiteplayer/PlayerSnapshot {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteplayer/PlaylistEntry {
-	public fun <init> (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class io/github/yuroyami/kiteplayer/PlaylistContents {
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArtwork ()Ljava/lang/String;
+	public final fun getAuthor ()Ljava/lang/String;
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getGuides ()Ljava/util/List;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/PlaylistEntry {
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;Lkotlin/time/Duration;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;Lkotlin/time/Duration;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArtwork ()Ljava/lang/String;
 	public final fun getAttributes ()Ljava/util/Map;
 	public final fun getItem ()Lio/github/yuroyami/kiteplayer/MediaItem;
+	public final fun getLength-FghU774 ()Lkotlin/time/Duration;
+	public final fun getLengthMillis ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3425,6 +3443,7 @@ public final class io/github/yuroyami/kiteplayer/PlaylistException : java/lang/E
 
 public final class io/github/yuroyami/kiteplayer/Playlists {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/Playlists;
+	public final fun contents (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaylistContents;
 	public final fun entries (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 	public final fun parse (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 	public final fun resolve (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;

@@ -69,7 +69,7 @@ classes:
   `Scte35Splice`, `InterstitialPlayback`, `PeriodStart`, `MediaEdition`, `MediaProgram`,
   `MediaInspection`, `InspectedRun`, `VideoProjection`, `Stereo3dLayout`, `AudioOutputDevice`, `SourceRefusal`, `ThumbnailSet`,
   `LoudnessResult`, `SubtitleLines`, `MediaSessionState`, `PlayerControlsSnapshot`, `PlayerControlsOption`,
-  `DownloadProgress`, `DownloadEntry` and `LibraryRequest`.
+  `DownloadProgress`, `DownloadEntry`, `PlaylistEntry`, `PlaylistContents` and `LibraryRequest`.
 - What a caller passes in: `MediaItem`, `DrmConfig`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
   `ThumbnailSource`, `CoverSource`, `FileGrowth`, `PlayerControlsButton`,
   `PlayerControlsIcon`, `KitePlayerControlsButton`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,

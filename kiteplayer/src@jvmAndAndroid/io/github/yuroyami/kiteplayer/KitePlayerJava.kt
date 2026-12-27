@@ -303,6 +303,11 @@ public class KitePlayerJava(
     public fun readPlaylistEntriesAsync(uri: String, headers: Map<String, String> = emptyMap()): CompletableFuture<List<PlaylistEntry>> =
         calls.future { player.readPlaylistEntries(uri, headers) }
 
+    /** `KitePlayer.readPlaylistContents`: the playlist file at [uri] with its entries and what it says of itself. */
+    @JvmOverloads
+    public fun readPlaylistContentsAsync(uri: String, headers: Map<String, String> = emptyMap()): CompletableFuture<PlaylistContents> =
+        calls.future { player.readPlaylistContents(uri, headers) }
+
     /**
      * `KitePlayer.reconfigure`: changes the settings of a player that plays (#1246). [change] runs on
      * the player's own thread and must only set fields of the builder it is given.

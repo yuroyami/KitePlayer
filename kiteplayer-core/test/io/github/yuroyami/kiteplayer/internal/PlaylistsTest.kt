@@ -5,9 +5,11 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.Playlists
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Playlist files as queue items (#490): M3U, PLS and XSPF, and the addresses they name. */
@@ -326,5 +328,57 @@ class PlaylistsTest {
         assertEquals(mapOf("group-title" to "Sport", "inputstream.adaptive.manifest_type" to "mpd"), entries[1].attributes)
         assertEquals(emptyMap(), entries[2].attributes)
         assertEquals("/lists/a|b=c.mp3", io.github.yuroyami.kiteplayer.Playlists.parse("a|b=c.mp3", "/lists/x.m3u")!!.single().uri)
+    }
+
+    private fun contents(text: String, base: String) = assertNotNull(Playlists.contents(text, base))
+
+    @Test
+    fun anM3uListSaysHowLongEachItemIsAndHowItLooks() {
+        val list = "#EXTM3U url-tvg=\"https://guide.test/a.xml,guide/b.xml.gz\" x-tvg-url=\"https://guide.test/a.xml\"\n#PLAYLIST: Evening songs \n#EXTIMG:front.jpg\n" +
+            "#EXTINF:215,Artist - One\n#EXTIMG:covers/one.png\none.mp3\n" +
+            "#EXTINF:61.5 tvg-logo=\"/logos/two.png\",Two\ntwo.mp3\n" +
+            "#EXTINF:-1,Three\n#EXTIMG:front cover\nthree.mp3\n#EXTINF:0,Four\nfour.mp3\nfive.mp3\n#EXTINF:1e999,Six\nsix.mp3\n"
+        val read = contents(list, "https://lists.test/m/a.m3u")
+        assertEquals("Evening songs", read.title)
+        assertEquals("https://lists.test/m/front.jpg", read.artwork)
+        assertEquals(listOf("https://guide.test/a.xml", "https://lists.test/m/guide/b.xml.gz"), read.guides)
+        assertNull(read.author)
+        assertEquals(listOf(215.seconds, 61.5.seconds, null, null, null, 1.seconds), read.entries.map { it.length })
+        assertEquals(listOf(215_000L, 61_500L, -1L, -1L, -1L, 1_000L), read.entries.map { it.lengthMillis })
+        val pictures = listOf("https://lists.test/m/covers/one.png", "https://lists.test/logos/two.png", null, null, null, null)
+        assertEquals(pictures, read.entries.map { it.artwork })
+        assertEquals(pictures, read.entries.map { it.item.cover?.uri })
+        assertTrue(read.entries.mapNotNull { it.item.cover }.all { it.preferFile }, "the picture in the file wins")
+        assertEquals("Artist - One", read.entries.first().item.title)
+        assertNull(read.entries.first().item.artist)
+        assertEquals(read.entries, Playlists.entries(list, "https://lists.test/m/a.m3u"))
+        assertTrue(Playlists.parse(list, "https://lists.test/m/a.m3u").orEmpty().all { it.cover == null })
+    }
+
+    @Test
+    fun aPlsListSaysHowLongEachItemIs() {
+        val read = contents("[playlist]\nFile1=a.mp3\nTitle1=A\nLength1=215\nFile2=b.mp3\nLength2=-1\nFile3=c.mp3\n", "/m/a.pls")
+        assertEquals(listOf(215.seconds, null, null), read.entries.map { it.length })
+    }
+
+    @Test
+    fun anXspfListSaysAllThatItHas() {
+        val xspf = """<playlist xmlns="http://xspf.org/ns/0/"><title>Mix</title><creator>Somebody</creator><image>mix%20a.jpg</image><trackList>
+            <track><location>a.flac</location><duration>271066</duration><image>a.png</image><annotation>Live</annotation></track>
+            <track xml:base="https://cdn.test/x/"><location>b.flac</location><duration>0</duration><image>b.png</image></track>
+            <track><location>c.flac</location><duration>long</duration></track></trackList></playlist>"""
+        val read = contents(xspf, "/m/list.xspf")
+        assertEquals(listOf<String?>("Mix", "Somebody", "/m/mix a.jpg"), listOf(read.title, read.author, read.artwork))
+        assertEquals(listOf(271_066.milliseconds, null, null), read.entries.map { it.length })
+        assertEquals(listOf("/m/a.png", "https://cdn.test/x/b.png", null), read.entries.map { it.artwork })
+        assertEquals(mapOf("annotation" to "Live"), read.entries.first().attributes)
+    }
+
+    @Test
+    fun aCueSheetSaysItsAlbumAndTheLengthsItKnows() {
+        val cue = "PERFORMER \"Band\"\nTITLE \"Album\"\nFILE \"a.wav\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nTRACK 02 AUDIO\nINDEX 01 03:00:00\n"
+        val read = contents(cue, "/m/a.cue")
+        assertEquals(listOf<String?>("Album", "Band"), listOf(read.title, read.author))
+        assertEquals(listOf(180.seconds, null), read.entries.map { it.length })
     }
 }

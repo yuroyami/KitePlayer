@@ -70,6 +70,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   open, the next item's early one and an open after a lost network included. `validFor` says how long an
   address works, and a player paused for longer gets a new one when it plays on. Java makes one with
   `KitePlayerJava.itemResolver` (#1573).
+- `KitePlayer.readPlaylistContents` gives the length and the picture of each entry of a playlist file, and the title,
+  the author, the picture and the TV guides of the list itself. `openPlaylist` shows the picture of the list until
+  the file's own is read (#1881).
 - `PlayerConfig.resumeRewind` goes back some seconds when playback goes on after a long pause, as podcast apps do.
   `ResumeRewind.Speech` has ready steps (#1809).
 - `KitePlayer.setPauseAtItemEnd` stops the queue at the end of each item, for a viewer who does not want the next

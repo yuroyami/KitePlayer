@@ -394,7 +394,7 @@ class ItemResolverTest {
         harness.core.open(pages[0])
         harness.core.play()
         harness.runUntil(10.seconds) { harness.state.status == PlaybackStatus.Ended }
-        harness.run(2.hours)
+        harness.run(10.minutes)
         harness.core.play()
         harness.run(1.seconds)
         assertEquals(2, service.asked.size)

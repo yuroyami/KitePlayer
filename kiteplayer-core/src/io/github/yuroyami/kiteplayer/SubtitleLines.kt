@@ -8,7 +8,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * The lines of one subtitle track as a list, for a transcript, a search or a study screen (#1636).
  *
  * The times of the lines are times of the item, as [KitePlayer.position] gives them, without the
- * viewer's subtitle delay. A line that states no end stops at the start of the next one, and the last
+ * viewer's subtitle delay and stretch. A line that states no end stops at the start of the next one, and the last
  * such line ends at [SubtitleCue.OPEN_END].
  *
  * [KitePlayer.subtitleLines] gives a new value each time the player knows more, and
@@ -29,8 +29,12 @@ public class SubtitleLines(
      * [delay] is the subtitle delay, [PlayerSnapshot.subtitleDelay], with which a line shows that much
      * later than its time.
      */
-    public fun indexAt(position: Duration, delay: Duration = Duration.ZERO): Int {
-        val at = (position - delay).inWholeMicroseconds
+    public fun indexAt(position: Duration, delay: Duration = Duration.ZERO): Int = indexOf((position - delay).inWholeMicroseconds)
+
+    /** [indexAt] with the whole timing of the viewer, [PlayerSnapshot.subtitleTiming] (#1762). */
+    public fun indexAt(position: Duration, timing: SubtitleTiming): Int = indexOf(timing.lineAtMicros(position.inWholeMicroseconds))
+
+    private fun indexOf(at: Long): Int {
         var low = 0
         var high = lines.size
         while (low < high) {
@@ -42,6 +46,9 @@ public class SubtitleLines(
 
     /** [indexAt] in milliseconds, for Java, which cannot call one that takes a [Duration]. */
     public fun indexAtMillis(positionMillis: Long, delayMillis: Long): Int = indexAt(positionMillis.milliseconds, delayMillis.milliseconds)
+
+    /** [indexAt] in milliseconds, for Java, which cannot call one that takes a [Duration]. */
+    public fun indexAtMillis(positionMillis: Long, timing: SubtitleTiming): Int = indexAt(positionMillis.milliseconds, timing)
 
     /**
      * The lines whose text holds [text], in order, with upper and lower case taken as the same. A line

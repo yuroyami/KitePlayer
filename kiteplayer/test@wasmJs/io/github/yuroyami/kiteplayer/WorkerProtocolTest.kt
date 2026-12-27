@@ -187,6 +187,8 @@ class WorkerProtocolTest {
         videoTransform = VideoTransform(2.39f, 1.5f, -0.25f, 0.5f, rotationDegrees = 270, mirrorHorizontal = true, mirrorVertical = true),
         sphericalView = SphericalView(yaw = -135.5f, pitch = 45.25f, roll = 10f, fieldOfView = 100f, projected = false),
         subtitleDelay = (-1500).milliseconds,
+        subtitleStretch = 1.0427,
+        secondarySubtitleStretch = 0.96,
         subtitleScale = 1.25f,
         subtitleStyle = style,
         subtitlePosition = 0.9f,
@@ -559,7 +561,7 @@ class WorkerProtocolTest {
             Command.SelectProgram(null),
             Command.AddExternalSubtitle(SubtitleSource("https://example.com/c.srt", "Commentary", "en", true)),
             Command.AddExternalAudio(AudioSource("https://example.com/dub.ac3", "Dub", "fr")),
-            Command.AddExternalSubtitle(SubtitleSource("https://example.com/d.srt", encoding = "windows-1250")),
+            Command.AddExternalSubtitle(SubtitleSource("https://example.com/d.srt", encoding = "windows-1250", timing = SubtitleTiming((-2).seconds, 1.0427))),
             Command.ReloadExternalSubtitle(TrackId(-2), "windows-874"),
             Command.ReloadExternalSubtitle(TrackId(-1), null),
             Command.DiagnosticsDump,
@@ -631,6 +633,8 @@ class WorkerProtocolTest {
             Control.SetHdrPolicy(HdrPolicy.ToneMap),
             Control.SetFlashGuard(FlashGuard.On),
             Control.SetSubtitleDelay((-250).milliseconds),
+            Control.SetSubtitleStretch(1.0427, secondary = false),
+            Control.SetSubtitleStretch(0.96, secondary = true),
             Control.SetSubtitleScale(1.25f),
             Control.SetSubtitleStyle(style),
             Control.SetSubtitleStyle(SubtitleStyleOverride(bold = false)),
@@ -654,7 +658,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(44, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(45, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

@@ -85,7 +85,7 @@ download. `player.subtitleLines(track)` is a flow of what the player knows so fa
 val track = player.state.value.tracks.selectedSubtitle ?: return
 player.subtitleLines(track).collect { list ->
     transcript.show(list.lines)                          // SubtitleCue.Text: startMicros, endMicros, spans
-    val now = list.indexAt(player.position(), player.state.value.subtitleDelay)
+    val now = list.indexAt(player.position(), player.state.value.subtitleTiming)
     transcript.scrollTo(now)                             // -1 before the first line
 }
 ```
@@ -93,9 +93,36 @@ player.subtitleLines(track).collect { list ->
 - An external file gives all its lines at once. A track inside the film gives the lines that the player
   read while the track was selected, and `isComplete` is false until the whole track was read.
 - `search("text")` gives the lines that hold a text, with their times. Upper and lower case are the same.
-- Times are times of the item, as `position()` gives them, without the subtitle delay.
+- Times are times of the item, as `position()` gives them, without the subtitle delay and stretch.
 - A live stream has no end to read to, and the captions inside a picture cannot be read ahead, so for
   those the flow grows and `readSubtitleLines` refuses. A track of pictures has no text, and both refuse.
+
+## Subtitles made for another version of the film
+
+A film runs at 23.976 pictures a second on most discs and streams, and at 25 on much of television. Subtitles made for the
+one drift away from the other, by two and a half minutes an hour. `setSubtitleStretch` multiplies the times of the lines
+(#1762), and `setSubtitleDelay` then moves them all:
+
+```kotlin
+player.setSubtitleStretch(SubtitleRates.From25To23976.stretch)   // made for 25, the film plays at 23.976
+```
+
+With unknown rates, two lines are enough. Let the viewer mark when a line near the start is spoken and when one near the
+end is:
+
+```kotlin
+val timing = SubtitleTiming.fromTwoLines(firstLine, firstHeard, lastLine, lastHeard)
+player.setSubtitleStretch(timing.stretch)
+player.setSubtitleDelay(timing.delay)
+```
+
+- The times of the lines come from `subtitleLines`. The two moments are positions of the player.
+- `SubtitleSource(uri, timing = timing)` fits one file for good, wherever it shows. What the setters say comes on top.
+- `setSecondarySubtitleStretch` is the same for the second track. The delay moves both.
+- A memento keeps all of it. Both stay for the next item, as the delay always did.
+- Text, ASS and picture subtitles all follow. The length of a line is multiplied as well.
+- A file beside the film is read whole. Of a track inside the film, the player has only the lines near the place it reads,
+  so with a stretch, lines far into the film can be missing for a while after a jump, and below 1 they can stay away.
 
 ## Lines of your own
 

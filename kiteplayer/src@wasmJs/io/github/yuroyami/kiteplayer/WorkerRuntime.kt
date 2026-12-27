@@ -289,6 +289,8 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Control.SetVariantLimits -> setVariantLimits(control.maxBitrate, control.maxVideoHeight)
             is Control.SetFlashGuard -> setFlashGuard(control.value)
             is Control.SetSubtitleDelay -> setSubtitleDelay(control.value)
+            is Control.SetSubtitleStretch ->
+                if (control.secondary) setSecondarySubtitleStretch(control.value) else setSubtitleStretch(control.value)
             is Control.SetSubtitleScale -> setSubtitleScale(control.value)
             is Control.SetSubtitleStyle -> setSubtitleStyle(control.value)
             is Control.SetSubtitlePosition -> setSubtitlePosition(control.value)

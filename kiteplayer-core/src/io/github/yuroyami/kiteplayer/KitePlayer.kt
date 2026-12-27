@@ -1155,6 +1155,31 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Shows the subtitle lines at their own times multiplied by [value], and then the delay later (#1762), for subtitles that
+     * were made for a version of the film with another picture rate. [SubtitleRates] has the usual values, and
+     * [SubtitleTiming.fromTwoLines] finds one from two lines. It applies at once, also to the lines on the screen, and
+     * stays for the next item as the delay does.
+     *
+     * A file beside the film is read whole, so all of its lines show. Of a track inside the film, the player knows only the lines
+     * near the place it reads, so far from the start some of them can be missing for a while after a jump, and with a
+     * value below 1 they can stay away.
+     *
+     * @throws IllegalArgumentException when [value] is not within [SubtitleTiming.STRETCH_MIN]..[SubtitleTiming.STRETCH_MAX].
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setSubtitleStretch(value: Double) {
+        SubtitleTiming.checkStretch(value)
+        core.post(CoreCommand.SetSubtitleStretch(value, secondary = false, CompletableDeferred()))
+    }
+
+    /** [setSubtitleStretch] for the second subtitle track, that of [selectSecondarySubtitle] (#1762). */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setSecondarySubtitleStretch(value: Double) {
+        SubtitleTiming.checkStretch(value)
+        core.post(CoreCommand.SetSubtitleStretch(value, secondary = true, CompletableDeferred()))
+    }
+
+    /**
      * Scales subtitle text over the authored size. The active cues re-rasterise at the new size
      * immediately; 1.0 is the authored size.
      *
@@ -1909,6 +1934,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             pauseAtItemEnd = snapshot.pauseAtItemEnd,
             stoppedAtMillis = core.stoppedAtMillis(),
             subtitleDelay = snapshot.subtitleDelay,
+            subtitleStretch = snapshot.subtitleStretch,
+            secondarySubtitleStretch = snapshot.secondarySubtitleStretch,
             audioDelay = snapshot.audioDelay,
             audioLanguage = tracks.selectedAudio?.let { tracks.find(it) }?.language,
             subtitleLanguage = tracks.selectedSubtitle?.let { tracks.find(it) }?.language,
@@ -1994,6 +2021,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         require(memento.pitchSemitones.isFinite()) { "the pitch must be finite, was ${memento.pitchSemitones}" }
         checkDelay("subtitle delay", memento.subtitleDelay)
         checkDelay("audio delay", memento.audioDelay)
+        SubtitleTiming.checkStretch(memento.subtitleStretch)
+        SubtitleTiming.checkStretch(memento.secondarySubtitleStretch)
         checkSubtitleScale(memento.subtitleScale)
         checkSubtitlePosition(memento.subtitlePosition)
         require(memento.queueOrder.isEmpty() || memento.queueOrder.sorted() == memento.queue.indices.toList()) {
@@ -2026,6 +2055,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             { setVolume(memento.volume.coerceAtMost(core.volumeCeiling)) },
             { setMuted(memento.muted) },
             { setSubtitleDelay(memento.subtitleDelay) },
+            { setSubtitleStretch(memento.subtitleStretch) },
+            { setSecondarySubtitleStretch(memento.secondarySubtitleStretch) },
             { setAudioDelay(memento.audioDelay) },
             { setBalance(memento.balance) },
             { setStereoMode(memento.stereoMode) },

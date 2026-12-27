@@ -1962,7 +1962,7 @@ internal class PlaybackCore(
         track: ExternalSubtitleTrack,
     ): MutableList<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> {
         val cues = track.cues
-        val shiftUs = if (track.source.lines != null) target.originUs else target.timeline?.runs?.getOrNull(target.run)?.takeIf { it.key != null }?.originUs ?: 0L
+        val shiftUs = externalShiftUs(target, track.source)
         if (shiftUs == 0L) return cues.toMutableList()
         return cues.mapTo(ArrayList(cues.size)) { cue ->
             val start = cue.startMicros + shiftUs
@@ -1973,6 +1973,10 @@ internal class PlaybackCore(
             }
         }
     }
+
+    /** Where the times of the lines of [source] start in [target]'s file, see [externalCuesIn]. */
+    private fun externalShiftUs(target: OpenSession, source: SubtitleSource): Long =
+        if (source.lines != null) target.originUs else target.timeline?.runs?.getOrNull(target.run)?.takeIf { it.key != null }?.originUs ?: 0L
 
     /**
      * The session that plays. Each one it becomes moves [itemOriginMicros] to where the item's time
@@ -2333,6 +2337,42 @@ internal class PlaybackCore(
 
     /** Runtime subtitle timing shift, seeded from config. Positive shows cues later. */
     private var subtitleDelay: Duration = config.subtitles.delay
+
+    /** What the line times of the first and of the second track are multiplied by (#1762). */
+    private var subtitleStretch: Double = 1.0
+    private var secondarySubtitleStretch: Double = 1.0
+
+    /**
+     * When the lines of one subtitle lane show (#1762): at their own time as [file] places it, for a file that was made
+     * for another version, and then as the viewer's [stretch] and [delayUs] move that. All of it counts from
+     * [originUs], the place in the open file where the times of the lines start.
+     */
+    private class LineClock(
+        private val originUs: Long,
+        private val file: io.github.yuroyami.kiteplayer.SubtitleTiming,
+        stretch: Double,
+        private val delayUs: Long,
+    ) {
+        private val viewer = io.github.yuroyami.kiteplayer.SubtitleTiming(stretch = stretch)
+
+        fun shownAt(lineUs: Long): Long = originUs + viewer.shownAtMicros(file.shownAtMicros(lineUs - originUs)) + delayUs
+
+        fun lineAt(filmUs: Long): Long = originUs + file.lineAtMicros(viewer.lineAtMicros(filmUs - originUs - delayUs))
+    }
+
+    private fun lineClock(active: OpenSession?, external: TrackId?, stretch: Double): LineClock {
+        val source = external?.let { id -> externalSubtitleTracks.firstOrNull { it.id == id } }?.source
+        return LineClock(
+            originUs = if (active == null || source == null) 0L else externalShiftUs(active, source),
+            file = source?.timing ?: NO_TIMING,
+            stretch = stretch,
+            delayUs = subtitleDelay.inWholeMicroseconds,
+        )
+    }
+
+    private fun primaryClock(active: OpenSession): LineClock = lineClock(active, selectedExternalSubtitle, subtitleStretch)
+
+    private fun secondaryClock(active: OpenSession): LineClock = lineClock(active, selectedExternalSubtitle2, secondarySubtitleStretch)
 
     /** Runtime subtitle size, seeded from config, applied at the next rasterisation. */
     private var appSubtitleScale: Float = config.subtitles.fontScale
@@ -2901,7 +2941,7 @@ internal class PlaybackCore(
         if (width <= 0 || height <= 0) return null
         val images = withContext(dispatchers.raster) {
             val typesetImages = typeset?.captureNow(
-                timeMillis = (captured.pts.micros - moment.subtitleDelayUs).coerceAtLeast(0L) / 1000,
+                timeMillis = moment.lineClock.lineAt(captured.pts.micros).coerceAtLeast(0L) / 1000,
                 frame = io.github.yuroyami.kiteplayer.spi.TypesetFrame(
                     width = width,
                     height = height,
@@ -2944,7 +2984,7 @@ internal class PlaybackCore(
         val style: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?,
         val scale: Float,
         val position: Float,
-        val subtitleDelayUs: Long,
+        val lineClock: LineClock,
         /** The lane that typeset the subtitles on the screen, or null, and the cues drawn beside it (#1349). */
         val typeset: TypesetLane?,
         val typesetOthers: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
@@ -2963,7 +3003,7 @@ internal class PlaybackCore(
         style = subtitleStyle,
         scale = subtitleScale,
         position = subtitlePosition,
-        subtitleDelayUs = subtitleDelay.inWholeMicroseconds,
+        lineClock = lineClock(session, selectedExternalSubtitle, subtitleStretch),
         typeset = session?.typeset,
         typesetOthers = session?.typeset?.lastRequestOthers.orEmpty(),
     )
@@ -3012,7 +3052,7 @@ internal class PlaybackCore(
         val file = kept.externals.firstOrNull { it.id == track }?.let { onVideoFrameRate(it, playing.mainFrameRate) } ?: return null
         if (file.reading != null || playing.mainTimeline != null) return null
         val from = playing.heldFileUs - playing.heldItemUs
-        val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>()
+        val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>().map { it.timedBy(file.source.timing) }
         val placed = if (file.source.lines != null) lines else lines.mapNotNull { it.onItemTime(from, playing.mainClipEndUs) }
         return io.github.yuroyami.kiteplayer.SubtitleLines(track, closedLines(placed), isComplete = file.source.lines == null)
     }
@@ -3025,7 +3065,7 @@ internal class PlaybackCore(
             val book = lineBooks.of(track)
             return io.github.yuroyami.kiteplayer.SubtitleLines(track, book.snapshot(), book.isComplete)
         }
-        val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>()
+        val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>().map { it.timedBy(file.source.timing) }
         val timeline = active.timeline
         val placed = when {
             file.source.lines != null -> lines
@@ -5533,6 +5573,12 @@ internal class PlaybackCore(
                 subtitleDelay = command.value
                 // Retimed on the very next pass: dropping the published key forces the selector
                 // to answer again and the overlay to republish at the shifted timing.
+                session?.publishedCueKey = null
+                redrawOnOverlay = status == PlaybackStatus.Paused || status == PlaybackStatus.Ended
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetSubtitleStretch -> {
+                if (command.secondary) secondarySubtitleStretch = command.value else subtitleStretch = command.value
                 session?.publishedCueKey = null
                 redrawOnOverlay = status == PlaybackStatus.Paused || status == PlaybackStatus.Ended
                 command.reply.complete(Unit)
@@ -11350,7 +11396,7 @@ internal class PlaybackCore(
         }
         val delayUs = subtitleDelay.inWholeMicroseconds
         val remembered = active.subtitleStream?.let { active.subtitleLineStarts[it.index] }.orEmpty()
-        val starts = (active.subtitleCues.map { it.startMicros } + remembered).distinct().map { it + delayUs }.sorted()
+        val starts = (active.subtitleCues.map { it.startMicros } + remembered).distinct().map(primaryClock(active)::shownAt).sorted()
         val nowUs = maskedSeekTargetMicros.value.takeIf { it != NO_SEEK_MASK } ?: currentPosition().micros
         val showing = starts.indexOfLast { it <= nowUs + LINE_LANDING_SLACK_US }
         val wanted = showing + command.offset
@@ -12542,7 +12588,7 @@ internal class PlaybackCore(
     /** The lane-2 pruning cursor, the same policy as [pruneCueHistory]. */
     private fun pruneSecondaryCueHistory(session: OpenSession) {
         if (session.subtitle2Decoder == null) return
-        val cutoff = currentPosition().micros - subtitleDelay.inWholeMicroseconds - CUE_PRUNE_BEHIND_MICROS
+        val cutoff = secondaryClock(session).lineAt(currentPosition().micros) - CUE_PRUNE_BEHIND_MICROS
         if (cutoff <= 0) return
         if (
             session.lastSubtitle2PruneCutoffUs != Long.MIN_VALUE &&
@@ -12563,16 +12609,15 @@ internal class PlaybackCore(
      * ends (#236).
      */
     private fun subtitleTailOverrun(session: OpenSession): Duration {
-        val positionUs = currentPosition().micros - subtitleDelay.inWholeMicroseconds
         val stated = { cue: io.github.yuroyami.kiteplayer.subtitle.SubtitleCue ->
             cue.endMicros.takeUnless { it == io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.OPEN_END } ?: Long.MIN_VALUE
         }
-        val primary = session.subtitleCues.maxOfOrNull(stated)
-        val secondary = session.subtitle2Cues.maxOfOrNull(stated)
+        val latestShown = listOfNotNull(
+            session.subtitleCues.maxOfOrNull(stated)?.takeIf { it != Long.MIN_VALUE }?.let(primaryClock(session)::shownAt),
+            session.subtitle2Cues.maxOfOrNull(stated)?.takeIf { it != Long.MIN_VALUE }?.let(secondaryClock(session)::shownAt),
+        ).maxOrNull() ?: return Duration.ZERO
         // A cue that runs past the item's clip end is cut there (#456).
-        val latestEnd = minOf(maxOf(primary ?: Long.MIN_VALUE, secondary ?: Long.MIN_VALUE), session.clipEndUs)
-        if (latestEnd == Long.MIN_VALUE) return Duration.ZERO
-        val remainingUs = latestEnd - positionUs
+        val remainingUs = minOf(latestShown, session.clipEndUs) - currentPosition().micros
         return if (remainingUs <= 0) Duration.ZERO else remainingUs.microseconds
     }
 
@@ -12598,7 +12643,11 @@ internal class PlaybackCore(
             if (session.publishedCueKey != null || session.typeset?.published?.value == true) withdrawSubtitleOverlay(session)
             return
         }
-        val positionUs = currentPosition().micros - subtitleDelay.inWholeMicroseconds
+        val filmUs = currentPosition().micros
+        val primaryClock = primaryClock(session)
+        val secondaryClock = secondaryClock(session)
+        val positionUs = primaryClock.lineAt(filmUs)
+        val position2Us = secondaryClock.lineAt(filmUs)
         // The index is a derived cache over the very same list; it extends on an append and
         // rebuilds after a prune, a merge or a clear. Syncing here rather than at every mutation
         // site keeps the cue table's own code unchanged and costs one size compare per pass.
@@ -12614,7 +12663,7 @@ internal class PlaybackCore(
         // The secondary lane rides the same clock and the same delay. Its text leaves where its
         // author put it for the place the configuration gives it, so the two tracks can never sit
         // on each other (#494).
-        val secondaryIndex = shownIndex(session, session.cue2Index, session.subtitle2Cues, session.filteredLines2, positionUs) {
+        val secondaryIndex = shownIndex(session, session.cue2Index, session.subtitle2Cues, session.filteredLines2, position2Us) {
             session.subtitle2Stream?.let { TrackId(it.index) } ?: selectedExternalSubtitle2
         }
         // The typesetter draws the primary's text where the rasterizer cannot see it, so nothing
@@ -12625,7 +12674,7 @@ internal class PlaybackCore(
         } else {
             placeSecondaryCues(
                 forcedPicturesOf(
-                    secondaryIndex.activeAt(positionUs),
+                    secondaryIndex.activeAt(position2Us),
                     forcedOnly = forcedPicturesOnly && session.subtitle2Stream?.isForced != true,
                 ),
                 primaryActive,
@@ -12674,10 +12723,11 @@ internal class PlaybackCore(
         // Sleep exactly to the next cue edge instead of polling for it, whichever lane's comes
         // first.
         listOfNotNull(
-            primaryIndex.nextChangeAfter(positionUs),
-            secondaryIndex.nextChangeAfter(positionUs),
+            primaryIndex.nextChangeAfter(positionUs)?.let(primaryClock::shownAt),
+            secondaryIndex.nextChangeAfter(position2Us)?.let(secondaryClock::shownAt),
         ).minOrNull()?.let { nextUs ->
-            val untilNext = (nextUs - positionUs).microseconds
+            // A time that was multiplied can round to now, while its line is a microsecond away.
+            val untilNext = (nextUs - filmUs).coerceAtLeast(1L).microseconds
             if (untilNext > Duration.ZERO) wakeIn(minOf(untilNext, WORKER_POLL))
         }
         // A line far ahead is asked about in time too.
@@ -12863,7 +12913,7 @@ internal class PlaybackCore(
      */
     private fun pruneCueHistory(session: OpenSession) {
         if (session.subtitleDecoder == null) return
-        val cutoff = currentPosition().micros - subtitleDelay.inWholeMicroseconds - CUE_PRUNE_BEHIND_MICROS
+        val cutoff = primaryClock(session).lineAt(currentPosition().micros) - CUE_PRUNE_BEHIND_MICROS
         if (cutoff <= 0) return
         if (
             session.lastSubtitlePruneCutoffUs != Long.MIN_VALUE &&
@@ -13120,7 +13170,7 @@ internal class PlaybackCore(
     /** One container event for the lane: its bytes and its timing in the typesetter's milliseconds. */
     private fun stageTypesetEvent(session: OpenSession, lane: TypesetLane, event: TypesetOp.Event) {
         session.assEvents?.let { table ->
-            table.prune((currentPosition().micros - subtitleDelay.inWholeMicroseconds - CUE_PRUNE_BEHIND_MICROS) / 1000)
+            table.prune((primaryClock(session).lineAt(currentPosition().micros) - CUE_PRUNE_BEHIND_MICROS) / 1000)
             table.add(AssEvent(event.payload, event.startMillis, event.durationMillis))
         }
         if (lane.held == null) lane.stage(event)
@@ -18837,7 +18887,7 @@ internal class PlaybackCore(
             // 4
             flushDecoders(session, epoch)
             // 5
-            clearBuffers(session, epoch, keepLinesAroundUs = target.micros - subtitleDelay.inWholeMicroseconds)
+            clearBuffers(session, epoch, keepLinesAroundUs = primaryClock(session).lineAt(target.micros))
             // A blocking native call, so it is bounded, and it gives way to a stop, a close and a
             // newer seek. A source that was cut is not a broken one: it reads again after its next
             // seek (#1152).
@@ -20517,6 +20567,8 @@ internal class PlaybackCore(
                 videoTransform.shownAspect(shownVideoSize(active), stream?.rotationDegrees ?: 0, stream?.mirrored ?: false)
             },
             subtitleDelay = subtitleDelay,
+            subtitleStretch = subtitleStretch,
+            secondarySubtitleStretch = secondarySubtitleStretch,
             subtitleScale = subtitleScale,
             subtitleStyle = subtitleStyle,
             subtitlePosition = subtitlePosition,
@@ -21149,6 +21201,9 @@ internal class PlaybackCore(
 
         /** How soon after a seek the next one counts as part of the same drag (#1248). */
         val SEEK_FOLLOWS_WITHIN = 1.seconds
+        /** A file whose lines show at their own times (#1762). */
+        private val NO_TIMING = io.github.yuroyami.kiteplayer.SubtitleTiming()
+
         /** How far past a seek's target the lines already read are kept: a seek can land on the keyframe after it (#1387). */
         const val LINES_KEPT_AHEAD_MICROS = 10_000_000L
 

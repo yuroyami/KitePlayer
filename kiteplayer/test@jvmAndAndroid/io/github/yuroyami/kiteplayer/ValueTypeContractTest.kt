@@ -106,6 +106,7 @@ class ValueTypeContractTest {
         HlsSessionData("com.example.title", "A film"),
         SubtitleConfig(),
         SubtitleSource("file:///a.srt"),
+        SubtitleTiming(),
         ThumbnailSet(),
         ThumbnailSource("file:///a.vtt"),
         CoverSource("file:///a.png"),
@@ -180,6 +181,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(88, samples.size)
+        assertEquals(89, samples.size)
     }
 }

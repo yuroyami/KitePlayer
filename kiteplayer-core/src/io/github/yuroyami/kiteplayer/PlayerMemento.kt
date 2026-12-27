@@ -117,6 +117,10 @@ public class PlayerMemento(
      * played. For a player that played, it is the time of the memento (#1809).
      */
     public val stoppedAtMillis: Long? = null,
+    /** What the times of the subtitle lines were multiplied by (#1762). It travels with [subtitleDelay]. */
+    public val subtitleStretch: Double = 1.0,
+    /** The same for the second subtitle track. */
+    public val secondarySubtitleStretch: Double = 1.0,
 ) {
     /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -179,8 +183,8 @@ public class PlayerMemento(
      * `queue.N.drm.key.<key id>` for each key of [DrmConfig.keys],
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
      * `queue.N.externalAudio.M.uri`, `.title` and `.language`, for each external subtitle
-     * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding`, `.selectImmediately` and
-     * `.added` for one that was added while the item played,
+     * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding`, `.delay`, `.stretch`,
+     * `.selectImmediately` and `.added` for one that was added while the item played,
      * for each linked file `queue.N.linkedFile.M.uri`, `queue.N.thumbnails.uri` and
      * `queue.N.thumbnailsFromVideo`, `queue.N.cover.uri`, `queue.N.cover.preferFile`, `queue.N.keepsFileChapters`,
      * `queue.N.stillDuration`,
@@ -218,6 +222,8 @@ public class PlayerMemento(
         put("loop", loop.name)
         put("shuffle", shuffle.toString())
         put("subtitleDelay", subtitleDelay.inWholeMicroseconds.toString())
+        put("subtitleStretch", subtitleStretch.toString())
+        put("secondarySubtitleStretch", secondarySubtitleStretch.toString())
         put("audioDelay", audioDelay.inWholeMicroseconds.toString())
         audioLanguage?.let { put("audioLanguage", it) }
         subtitleLanguage?.let { put("subtitleLanguage", it) }
@@ -390,6 +396,10 @@ public class PlayerMemento(
                             language = properties["${prefix}language"],
                             selectImmediately = properties["${prefix}selectImmediately"]?.toBooleanStrict() ?: false,
                             encoding = properties["${prefix}encoding"],
+                            timing = SubtitleTiming(
+                                delay = properties["${prefix}delay"]?.toLong()?.microseconds ?: Duration.ZERO,
+                                stretch = properties["${prefix}stretch"]?.toDouble() ?: 1.0,
+                            ),
                         ).let { if (properties["${prefix}added"] == "true") it.asAdded(it.selectImmediately) else it }
                     }
                     .toList(),
@@ -472,6 +482,8 @@ public class PlayerMemento(
                 loop = LoopMode.valueOf(need("loop")),
                 shuffle = need("shuffle").toBooleanStrict(),
                 subtitleDelay = need("subtitleDelay").toLong().microseconds,
+                subtitleStretch = properties["subtitleStretch"]?.toDouble() ?: 1.0,
+                secondarySubtitleStretch = properties["secondarySubtitleStretch"]?.toDouble() ?: 1.0,
                 audioDelay = need("audioDelay").toLong().microseconds,
                 audioLanguage = properties["audioLanguage"],
                 subtitleLanguage = properties["subtitleLanguage"],
@@ -584,6 +596,8 @@ public class PlayerMemento(
             loop == other.loop &&
             shuffle == other.shuffle &&
             subtitleDelay == other.subtitleDelay &&
+            subtitleStretch == other.subtitleStretch &&
+            secondarySubtitleStretch == other.secondarySubtitleStretch &&
             audioDelay == other.audioDelay &&
             audioLanguage == other.audioLanguage &&
             audioTrack == other.audioTrack &&
@@ -634,6 +648,8 @@ public class PlayerMemento(
         result = 31 * result + loop.hashCode()
         result = 31 * result + shuffle.hashCode()
         result = 31 * result + subtitleDelay.hashCode()
+        result = 31 * result + subtitleStretch.hashCode()
+        result = 31 * result + secondarySubtitleStretch.hashCode()
         result = 31 * result + audioDelay.hashCode()
         result = 31 * result + audioLanguage.hashCode()
         result = 31 * result + audioTrack.hashCode()
@@ -690,7 +706,8 @@ public class PlayerMemento(
             "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB, " +
             "stereo3dMode=$stereo3dMode, audioTrack=$audioTrack, subtitleTrack=$subtitleTrack, " +
             "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
-            "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd, stoppedAtMillis=$stoppedAtMillis)"
+            "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd, stoppedAtMillis=$stoppedAtMillis, " +
+            "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -741,6 +758,8 @@ public class PlayerMemento(
         videoTrack: TrackMemento? = this.videoTrack,
         pauseAtItemEnd: Boolean = this.pauseAtItemEnd,
         stoppedAtMillis: Long? = this.stoppedAtMillis,
+        subtitleStretch: Double = this.subtitleStretch,
+        secondarySubtitleStretch: Double = this.secondarySubtitleStretch,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -789,6 +808,8 @@ public class PlayerMemento(
         videoTrack = videoTrack,
         pauseAtItemEnd = pauseAtItemEnd,
         stoppedAtMillis = stoppedAtMillis,
+        subtitleStretch = subtitleStretch,
+        secondarySubtitleStretch = secondarySubtitleStretch,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -848,6 +869,8 @@ public class PlayerMemento(
         videoTrack = this.videoTrack,
         pauseAtItemEnd = this.pauseAtItemEnd,
         stoppedAtMillis = this.stoppedAtMillis,
+        subtitleStretch = this.subtitleStretch,
+        secondarySubtitleStretch = this.secondarySubtitleStretch,
     )
 }
 
@@ -993,6 +1016,8 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         subtitle.title?.let { put("${at}externalSubtitle.$m.title", it) }
         subtitle.language?.let { put("${at}externalSubtitle.$m.language", it) }
         subtitle.encoding?.let { put("${at}externalSubtitle.$m.encoding", it) }
+        if (subtitle.timing.delay != Duration.ZERO) put("${at}externalSubtitle.$m.delay", subtitle.timing.delay.inWholeMicroseconds.toString())
+        if (subtitle.timing.stretch != 1.0) put("${at}externalSubtitle.$m.stretch", subtitle.timing.stretch.toString())
         if (subtitle.selectImmediately) put("${at}externalSubtitle.$m.selectImmediately", "true")
         if (subtitle.isAdded) put("${at}externalSubtitle.$m.added", "true")
     }

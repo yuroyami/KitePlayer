@@ -273,6 +273,9 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         CoreCommand("setSphericalView", reply), LatestValueSetting
     class SetStereo3dMode(val value: io.github.yuroyami.kiteplayer.Stereo3dMode, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setStereo3dMode", reply)
+    class SetSubtitleStretch(val value: Double, val secondary: Boolean, val reply: CompletableDeferred<Unit>) :
+        CoreCommand("setSubtitleStretch", reply)
+
     class SetSubtitleDelay(val value: Duration, val reply: CompletableDeferred<Unit>) : CoreCommand("setSubtitleDelay", reply)
 
     /**

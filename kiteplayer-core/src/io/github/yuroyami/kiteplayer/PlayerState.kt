@@ -274,6 +274,10 @@ public class PlayerSnapshot(
     public val resumesByItself: Boolean = false,
     /** What an HLS stream carries for the app (#1590), in the order of its main playlist. See [HlsSessionData]. */
     public val sessionData: List<HlsSessionData> = emptyList(),
+    /** What the times of the subtitle lines are multiplied by, see [KitePlayer.setSubtitleStretch] (#1762). */
+    public val subtitleStretch: Double = 1.0,
+    /** The same for the second subtitle track, see [KitePlayer.setSecondarySubtitleStretch]. */
+    public val secondarySubtitleStretch: Double = 1.0,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -391,6 +395,9 @@ public class PlayerSnapshot(
     /** [subtitleDelay] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
     public val subtitleDelayMillis: Long get() = subtitleDelay.inWholeMilliseconds
 
+    /** [subtitleDelay] and [subtitleStretch] together, for [SubtitleLines.indexAt] (#1762). */
+    public val subtitleTiming: SubtitleTiming get() = SubtitleTiming(subtitleDelay, subtitleStretch)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is PlayerSnapshot) return false
@@ -461,7 +468,9 @@ public class PlayerSnapshot(
             loopRound == other.loopRound &&
             pauseReason == other.pauseReason &&
             resumesByItself == other.resumesByItself &&
-            sessionData == other.sessionData
+            sessionData == other.sessionData &&
+            subtitleStretch == other.subtitleStretch &&
+            secondarySubtitleStretch == other.secondarySubtitleStretch
     }
 
     override fun hashCode(): Int {
@@ -533,6 +542,8 @@ public class PlayerSnapshot(
         result = 31 * result + pauseReason.hashCode()
         result = 31 * result + resumesByItself.hashCode()
         result = 31 * result + sessionData.hashCode()
+        result = 31 * result + subtitleStretch.hashCode()
+        result = 31 * result + secondarySubtitleStretch.hashCode()
         return result
     }
 
@@ -560,7 +571,8 @@ public class PlayerSnapshot(
             "shownAspect=$shownAspect, audioOutput=$audioOutput, stereo3dMode=$stereo3dMode, " +
             "audioSettings=$audioSettings, protectedFrom=$protectedFrom, pauseAtItemEnd=$pauseAtItemEnd, " +
             "stoppedAtMarker=$stoppedAtMarker, loopRounds=$loopRounds, loopRound=$loopRound, " +
-            "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData)"
+            "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData, " +
+            "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -632,6 +644,8 @@ public class PlayerSnapshot(
         pauseReason: PauseReason? = this.pauseReason,
         resumesByItself: Boolean = this.resumesByItself,
         sessionData: List<HlsSessionData> = this.sessionData,
+        subtitleStretch: Double = this.subtitleStretch,
+        secondarySubtitleStretch: Double = this.secondarySubtitleStretch,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -701,6 +715,8 @@ public class PlayerSnapshot(
         pauseReason = pauseReason,
         resumesByItself = resumesByItself,
         sessionData = sessionData,
+        subtitleStretch = subtitleStretch,
+        secondarySubtitleStretch = secondarySubtitleStretch,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

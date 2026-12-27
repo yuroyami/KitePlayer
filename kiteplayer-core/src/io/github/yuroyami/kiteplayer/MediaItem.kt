@@ -1055,7 +1055,24 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
      * backend supplies; with a backend that has no table for the one named, the file does not load.
      */
     public val encoding: String? = null,
+    /**
+     * When the lines of this file show (#1762), for one that was made for another version of the film. It goes with
+     * the file wherever it shows. [KitePlayer.setSubtitleDelay] and [KitePlayer.setSubtitleStretch] come on top of it.
+     */
+    public val timing: SubtitleTiming = SubtitleTiming(),
 ) {
+    /** The constructor from before [timing], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        uri: String,
+        title: String? = null,
+        language: String? = null,
+        selectImmediately: Boolean = false,
+        io: MediaIoFactory? = null,
+        encoding: String? = null,
+    ) : this(uri, title, language, selectImmediately, io, encoding, SubtitleTiming())
+
     init {
         require(encoding == null || SubtitleEncodings.canonical(encoding) != null) {
             "$encoding is not an encoding a subtitle file can be read in; the names are ${ENCODINGS.joinToString()}"
@@ -1107,7 +1124,8 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
             language == other.language &&
             selectImmediately == other.selectImmediately &&
             io == other.io &&
-            encoding == other.encoding
+            encoding == other.encoding &&
+            timing == other.timing
     }
 
     override fun hashCode(): Int {
@@ -1117,12 +1135,13 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
         result = 31 * result + selectImmediately.hashCode()
         result = 31 * result + io.hashCode()
         result = 31 * result + encoding.hashCode()
+        result = 31 * result + timing.hashCode()
         return result
     }
 
     override fun toString(): String =
         "SubtitleSource(uri=$uri, title=$title, language=$language, " +
-            "selectImmediately=$selectImmediately, io=$io, encoding=$encoding)"
+            "selectImmediately=$selectImmediately, io=$io, encoding=$encoding, timing=$timing)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1133,6 +1152,7 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
         selectImmediately: Boolean = this.selectImmediately,
         io: MediaIoFactory? = this.io,
         encoding: String? = this.encoding,
+        timing: SubtitleTiming = this.timing,
     ): SubtitleSource = SubtitleSource(
         uri = uri,
         title = title,
@@ -1140,12 +1160,26 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
         selectImmediately = selectImmediately,
         io = io,
         encoding = encoding,
+        timing = timing,
     ).also {
         it.isAdded = isAdded
         // Another address is another subtitle.
         if (uri == this.uri) it.lines = lines
     }
+
+    /** The copy from before [timing], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        uri: String = this.uri,
+        title: String? = this.title,
+        language: String? = this.language,
+        selectImmediately: Boolean = this.selectImmediately,
+        io: MediaIoFactory? = this.io,
+        encoding: String? = this.encoding,
+    ): SubtitleSource = copy(uri, title, language, selectImmediately, io, encoding, timing = this.timing)
 }
+
 
 /**
  * An audio file or stream that plays beside a media item (#392), named in [MediaItem.externalAudio].

@@ -134,6 +134,12 @@ internal fun SubtitleCue.Text.onItemTime(originUs: Long, untilUs: Long = NO_CLIP
     )
 }
 
+/** The line where the timing that the app gave its file puts it (#1762). */
+internal fun SubtitleCue.Text.timedBy(timing: io.github.yuroyami.kiteplayer.SubtitleTiming): SubtitleCue.Text = if (timing.isNone) this else copy(
+    startMicros = timing.shownAtMicros(startMicros),
+    endMicros = if (endMicros == SubtitleCue.OPEN_END) endMicros else timing.shownAtMicros(endMicros),
+)
+
 /** The lines of an item's main file that [timeline] plays, each at its place on it (#501). */
 internal fun linesOnTimeline(lines: List<SubtitleCue.Text>, timeline: EditionTimeline): List<SubtitleCue.Text> =
     timeline.runs.filter { it.segmentUid == null }.flatMap { run ->

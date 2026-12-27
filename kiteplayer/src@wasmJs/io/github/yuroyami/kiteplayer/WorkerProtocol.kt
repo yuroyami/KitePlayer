@@ -172,6 +172,8 @@ internal sealed class Control(val member: String) {
     data class SetHdrPolicy(val value: HdrPolicy) : Control("setHdrPolicy")
     data class SetVariantLimits(val maxBitrate: Long?, val maxVideoHeight: Int?) : Control("setVariantLimits")
     data class SetFlashGuard(val value: FlashGuard) : Control("setFlashGuard")
+    data class SetSubtitleStretch(val value: Double, val secondary: Boolean) : Control("setSubtitleStretch")
+
     data class SetSubtitleDelay(val value: Duration) : Control("setSubtitleDelay")
     data class SetSubtitleScale(val value: Float) : Control("setSubtitleScale")
     data class SetSubtitleStyle(val value: SubtitleStyleOverride?) : Control("setSubtitleStyle")
@@ -248,7 +250,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 44
+internal const val WORKER_PROTOCOL: Int = 45
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -557,6 +559,10 @@ private fun encodeControl(control: Control): JsAny = record {
         }
         is Control.SetFlashGuard -> put("value", control.value)
         is Control.SetSubtitleDelay -> put("value", control.value)
+        is Control.SetSubtitleStretch -> {
+            put("value", control.value)
+            put("secondary", control.secondary)
+        }
         is Control.SetSubtitleScale -> put("value", control.value)
         is Control.SetSubtitleStyle -> put("value", control.value?.let(::encodeStyle))
         is Control.SetSubtitlePosition -> put("value", control.value)
@@ -715,6 +721,8 @@ private fun encodeSubtitle(source: SubtitleSource): JsAny = record {
     put("title", source.title)
     put("language", source.language)
     put("selectImmediately", source.selectImmediately)
+    put("delay", source.timing.delay)
+    put("stretch", source.timing.stretch)
     put("encoding", source.encoding)
 }
 
@@ -782,6 +790,8 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("videoTransform", encodeTransform(snapshot.videoTransform))
     put("sphericalView", encodeView(snapshot.sphericalView))
     put("subtitleDelay", snapshot.subtitleDelay)
+    put("subtitleStretch", snapshot.subtitleStretch)
+    put("secondarySubtitleStretch", snapshot.secondarySubtitleStretch)
     put("subtitleScale", snapshot.subtitleScale)
     put("subtitleStyle", snapshot.subtitleStyle?.let(::encodeStyle))
     put("subtitlePosition", snapshot.subtitlePosition)
@@ -2075,6 +2085,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "setHdrPolicy" -> Control.SetHdrPolicy(o.enum<HdrPolicy>("value") ?: missing("value"))
     "setVariantLimits" -> Control.SetVariantLimits(o.long("maxBitrate"), o.int("maxVideoHeight"))
     "setFlashGuard" -> Control.SetFlashGuard(o.enum<FlashGuard>("value") ?: missing("value"))
+    "setSubtitleStretch" -> Control.SetSubtitleStretch(o.num("value") ?: missing("value"), o.flag("secondary"))
     "setSubtitleDelay" -> Control.SetSubtitleDelay(o.micros("value") ?: missing("value"))
     "setSubtitleScale" -> Control.SetSubtitleScale(o.float("value") ?: missing("value"))
     "setSubtitleStyle" -> Control.SetSubtitleStyle(o.child("value")?.let(::decodeStyle))
@@ -2177,6 +2188,7 @@ private fun decodeSubtitle(o: JsAny): SubtitleSource = SubtitleSource(
     title = o.str("title"),
     language = o.str("language"),
     selectImmediately = o.flag("selectImmediately"),
+    timing = SubtitleTiming(o.micros("delay") ?: Duration.ZERO, o.num("stretch") ?: 1.0),
     encoding = o.str("encoding"),
 )
 
@@ -2232,6 +2244,8 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         videoTransform = o.child("videoTransform")?.let(::decodeTransform) ?: default.videoTransform,
         sphericalView = o.child("sphericalView")?.let(::decodeView) ?: default.sphericalView,
         subtitleDelay = o.micros("subtitleDelay") ?: default.subtitleDelay,
+        subtitleStretch = o.num("subtitleStretch") ?: default.subtitleStretch,
+        secondarySubtitleStretch = o.num("secondarySubtitleStretch") ?: default.secondarySubtitleStretch,
         subtitleScale = o.float("subtitleScale") ?: default.subtitleScale,
         subtitleStyle = o.child("subtitleStyle")?.let(::decodeStyle),
         subtitlePosition = o.float("subtitlePosition") ?: default.subtitlePosition,

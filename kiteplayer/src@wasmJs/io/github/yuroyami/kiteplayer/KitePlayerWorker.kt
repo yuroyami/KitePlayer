@@ -595,6 +595,12 @@ public class KitePlayerWorker private constructor(
     /** Shifts subtitle timing. Positive shows cues later. */
     public fun setSubtitleDelay(value: Duration): Unit = send(Control.SetSubtitleDelay(value))
 
+    /** Multiplies the times of the subtitle lines, as `KitePlayer.setSubtitleStretch` does. */
+    public fun setSubtitleStretch(value: Double): Unit = send(Control.SetSubtitleStretch(value, secondary = false))
+
+    /** [setSubtitleStretch] for the second subtitle track. */
+    public fun setSecondarySubtitleStretch(value: Double): Unit = send(Control.SetSubtitleStretch(value, secondary = true))
+
     /** Scales subtitle text over the authored size. */
     public fun setSubtitleScale(value: Float): Unit = send(Control.SetSubtitleScale(value))
 

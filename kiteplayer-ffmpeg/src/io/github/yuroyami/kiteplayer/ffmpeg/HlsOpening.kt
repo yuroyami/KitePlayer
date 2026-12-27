@@ -187,22 +187,22 @@ private fun HlsVariant.asStreamVariant(index: Int): StreamVariant = StreamVarian
 
 /** Keeps the variant that a stream starts on: the one [item] names, or the one the app's rule [asks] for (#1579), or our own choice. */
 private class FirstVariant(private val item: MediaItem, private val asks: FirstVariantChoice?) {
-    private val mayAsk = asks != null && item.demux.variant == null
-    private var wanted = item.demux.variant
-    private var asked = false
+    /** What the app's rule answered. A later one stands in for one that cannot play, for a missing key or sound. */
+    private val answers = ArrayList<Int>()
 
     fun keep(master: String, refused: Set<Int>): HlsMaster? {
-        val own = kept(master, refused) ?: return null
-        // Asked once more when the one it named cannot play, for a missing key or sound.
-        if (!mayAsk || asked && wanted !in refused || own.variants.size < 2) return own
-        asked = true
+        if (asks == null || item.demux.variant != null) return kept(master, refused, item.demux.variant)
+        answers.firstOrNull { it !in refused }?.let { return kept(master, refused, it) }
+        val own = kept(master, refused, null) ?: return null
         val there = own.variants.withIndex().filter { (index, _) -> index !in refused }
+        if (own.variants.size < 2 || there.isEmpty()) return own
         val plays = there.filter { (_, variant) -> variant.codecs.all(::hlsCodecDecodable) }.ifEmpty { there }
-        wanted = asks?.choose(plays.map { (index, variant) -> variant.asStreamVariant(index) }, own.chosen)
-        return if (wanted == own.chosen) own else kept(master, refused)
+        val answer = asks.choose(plays.map { (index, variant) -> variant.asStreamVariant(index) }, own.chosen)
+        answers += answer
+        return if (answer == own.chosen) own else kept(master, refused, answer)
     }
 
-    private fun kept(master: String, refused: Set<Int>): HlsMaster? =
+    private fun kept(master: String, refused: Set<Int>, wanted: Int?): HlsMaster? =
         keepOneHlsVariant(master, item.demux.maxBitrate, item.demux.maxVideoHeight, wanted, item.demux.fit, ::hlsCodecDecodable, refused)
 }
 

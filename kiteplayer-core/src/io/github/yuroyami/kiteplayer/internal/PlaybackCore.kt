@@ -10198,7 +10198,9 @@ internal class PlaybackCore(
             !reopening || requested.any { it.kind == kind } -> choiceFor(requested, kind, index)
             index == null -> StreamChoice.None
             index >= EXTERNAL_AUDIO_STREAM_BASE -> soundChoice(current, index)
-            programRequest == null && kind != TrackKind.Video -> wantedStreams[kind] ?: StreamChoice.Auto
+            // What the viewer chose, unless something else plays now, as after a programme change or in an ad.
+            programRequest == null && kind != TrackKind.Video -> wantedStreams[kind]
+                ?.takeIf { it is StreamChoice.Like && matchingStream(it, current.source.streams)?.index == index } ?: StreamChoice.Auto
             else -> StreamChoice.Auto
         }
         // A request names a track of the main file, which in a linked file of an ordered edition is
@@ -11493,6 +11495,9 @@ internal class PlaybackCore(
         private val beforePark = variantBeforePark
         private val starvedSince = starvedSinceNanos
 
+        /** Whether a step since then brings back the variant from before the picture was turned off. */
+        val pictureIsBack: Boolean get() = beforePark != null && variantBeforePark == null
+
         fun restore() {
             pendingVariant = null
             variantChosenByPlayer = chosen
@@ -11537,7 +11542,11 @@ internal class PlaybackCore(
         val now = clock.nanos()
         val left = VARIANT_POLICY_EVERY - (now - variantPolicyAskedNanos).nanoseconds
         val refused = own != null && own.index == variantPolicyRefused
-        if (variantPolicyAskedNanos != NO_POSITION && left > Duration.ZERO && (own == null || refused)) {
+        // After a new open even a new step of the player waits, but for a slow network, the picture going off or
+        // coming back, and a limit of the app.
+        val settling = left > VARIANT_POLICY_EVERY && own?.lowered == null && !session.videoParked.value && !before.pictureIsBack &&
+            tracks.variants.firstOrNull { it.index == tracks.selectedVariant }?.let { withinLimits(it, sessionItem()?.demux ?: DemuxPolicy()) } != false
+        if (variantPolicyAskedNanos != NO_POSITION && left > Duration.ZERO && (own == null || refused || settling)) {
             // A step that was refused stands again at the next question. A new one is asked about at once.
             if (own != null) {
                 before.restore()
@@ -11553,7 +11562,7 @@ internal class PlaybackCore(
             (status == PlaybackStatus.Playing || status == PlaybackStatus.Buffering) &&
             (item.demux.variant == null || variantChosenByPlayer) && mayChangeVariant(session)
         if (!asks || tracks.variants.size < 2) return
-        variantPolicyAskedNanos = now
+        variantPolicyAskedNanos = maxOf(variantPolicyAskedNanos, now)
         val dropped = showing.droppedPictures()
         droppedBefore.addLast(now to dropped)
         while ((now - droppedBefore.first().first).nanoseconds > DROPPED_PICTURES_OVER) droppedBefore.removeFirst()
@@ -16904,8 +16913,10 @@ internal class PlaybackCore(
         val lengthUs = playing.playback.duration?.inWholeMicroseconds
         // An asset that the playout limit cut did not play to its end, unless the limit falls on it.
         val cut = playing.limitReached(playing.playedBeforeUs + playedUs) && (lengthUs == null || playedUs < lengthUs - PLAYOUT_LIMIT_SLACK_US)
+        // A file can hold less than it states, and then only what played is told, but for a little at the end.
+        val reachedUs = lengthUs?.let { playedUs + maxOf(QUARTER_SLACK_US, it / 20) }
         if (reason == io.github.yuroyami.kiteplayer.InterstitialEnd.Finished && !cut) {
-            while (playing.quarters < 4) emitEvent(PlayerEvent.InterstitialProgressed(ended, ++playing.quarters * 25))
+            while (playing.quarters < 4 && (reachedUs == null || reachedUs * 4 >= lengthUs * (playing.quarters + 1))) emitEvent(PlayerEvent.InterstitialProgressed(ended, ++playing.quarters * 25))
         }
         emitEvent(PlayerEvent.InterstitialEnded(ended, reason))
     }
@@ -20642,6 +20653,9 @@ internal class PlaybackCore(
 
         /** How far an asset may play past its playout limit before a new open ends it (#1010). */
         const val PLAYOUT_LIMIT_SLACK_US = 100_000L
+
+        /** How much of an ad may be missing at its end, or a twentieth of it, for it to count as played. */
+        const val QUARTER_SLACK_US = 1_000_000L
 
         /** How near its cut the position of an asset ends, for the rounding of its sound to whole samples. */
         const val PLAYOUT_CUT_REACHED_US = 5_000L

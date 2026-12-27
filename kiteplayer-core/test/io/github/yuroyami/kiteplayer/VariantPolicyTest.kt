@@ -181,8 +181,10 @@ class VariantPolicyTest {
             VariantPolicy { state -> VariantChoice(if (state.bufferedAhead < 2.seconds) 2 else 0) },
             VariantPolicy { state -> if (state.bufferedAhead < 1.seconds) VariantChoice(2) else state.playerChoice },
         )
-        for ((number, rule) in rules.withIndex()) {
+        // A view that is smaller than the variant makes the player want a step of its own at once.
+        for (view in listOf(null, VideoSize(1080, 608))) for ((number, rule) in rules.withIndex()) {
             val harness = playing(rule, apart)
+            checkNotNull(harness.renderer).outputSizeOverride = view
             harness.run(60.seconds)
             assertTrue(harness.backend.openCalls <= 8, "rule $number opened the stream ${harness.backend.openCalls} times")
             assertTrue(harness.core.position() > 50.seconds, "rule $number played ${harness.core.position()} of a minute")
@@ -240,4 +242,31 @@ class VariantPolicyTest {
             harness.close()
         }
     }
+
+    /** An ad has sounds of its own, and what the viewer chose for the film says nothing about them. */
+    @Test
+    fun aChangeInAnAdKeepsTheSoundOfTheAd() = runTest {
+        fun script(language: String) = MediaScript(durationUs = 60_000_000, variants = ladder, additionalAudioTracks = listOf(ScriptedAudioTrack(index = 5, marker = 0.5f, language = language)))
+        var wanted = 0
+        val harness = CoreHarness(this, script = script("fr"), config = PlayerConfig(variantPolicy = { VariantChoice(wanted) }, queue = QueueConfig(gapless = true)))
+        harness.backend.scriptFor = { item -> if (item.uri == "scripted://ad") script("de") else null }
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://film", interstitials = listOf(Interstitial(3.seconds, listOf(MediaItem("scripted://ad"))))))
+        harness.core.play()
+        harness.run(500.milliseconds)
+        val _ = harness.core.selectTrack(TrackKind.Audio, harness.core.snapshots.value.tracks.audio[1].id)
+        harness.run(4.seconds)
+        assertEquals("scripted://ad", harness.core.interstitial.value?.assetUri)
+        val before = harness.decodedSound()
+        assertEquals(1, before)
+        val opens = harness.backend.openCalls
+        wanted = 1
+        harness.run(2.seconds)
+        assertEquals(opens + 1, harness.backend.openCalls, "the rule changed the variant of the ad")
+        assertEquals(before, harness.decodedSound())
+        harness.close()
+    }
+
+    /** The stream of sound that the newest decoder is for. */
+    private fun CoreHarness.decodedSound() = backend.sessions.last().audioDecoderInstances.last().track.index
 }

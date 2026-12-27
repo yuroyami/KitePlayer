@@ -354,6 +354,18 @@ class ItemInterstitialTest {
         }
     }
 
+    /** A file can state more than it holds, and nobody saw the rest. */
+    @Test
+    fun anAssetThatEndsEarlyTellsOnlyWhatPlayed() = runTest {
+        val harness = open(this, Interstitial(3.seconds, listOf(adItem)))
+        harness.backend.scriptFor = { item -> if (item.uri.startsWith("scripted://ad")) MediaScript(durationUs = 3_000_000, declaredDurationUs = 10_000_000, hasVideo = false) else null }
+        val seen = told(harness)
+        harness.core.play()
+        assertTrue(harness.runUntil(20.seconds) { seen.lastOrNull() == "Finished" })
+        assertEquals(listOf("start 0", "25", "Finished"), seen)
+        harness.close()
+    }
+
     @Test
     fun aSkipAndAPlayoutLimitLeaveOutWhatDidNotPlay() = runTest {
         val skipped = open(this, Interstitial(3.seconds, listOf(adItem)))

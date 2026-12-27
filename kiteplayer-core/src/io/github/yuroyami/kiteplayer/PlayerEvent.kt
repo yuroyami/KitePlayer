@@ -147,7 +147,9 @@ public sealed interface PlayerEvent {
      * The interstitial asset of [playback] played as far as [percent] of its length: 25, 50, 75 and 100, each once
      * and in order (#1594). Only what played counts, so a stall and a pause fire none, and a skip leaves out the
      * rest. 100 fires just before [InterstitialEnded] with [InterstitialEnd.Finished], and so do those that an asset
-     * of an unknown length still owes. An asset that its playout limit cuts fires those that it reached.
+     * of an unknown length still owes. An asset that ends before the length it states, or that its playout limit
+     * cuts, fires only those that it reached. The player looks at each [PlayerConfig.progressInterval], so one can
+     * come that much late.
      */
     public data class InterstitialProgressed(val playback: InterstitialPlayback, val percent: Int) : PlayerEvent
 

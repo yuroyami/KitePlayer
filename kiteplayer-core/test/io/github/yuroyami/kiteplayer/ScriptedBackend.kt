@@ -1512,7 +1512,8 @@ internal class ScriptedSource(
     override val attachments: List<io.github.yuroyami.kiteplayer.spi.MediaAttachment> = script.attachments
     override val timestampsMayJump: Boolean = false
 
-    private var selected: Set<Int> = emptySet()
+    var selected: Set<Int> = emptySet()
+        private set
     private var videoCursorUs = script.firstVideoAtOrAfter(script.videoAppearsAtUs ?: script.firstVideoPtsUs)
     private var movedVideoCursorUs = script.videoEndUs?.let(script::firstVideoAtOrAfter) ?: Long.MAX_VALUE
     private val audioCursorsUs: MutableMap<Int, Long> =
@@ -2089,7 +2090,7 @@ private class ScriptedAudioDecoderFactory(
 
 internal class ScriptedAudioDecoder(
     private val script: MediaScript,
-    private val track: ScriptedAudioTrack,
+    val track: ScriptedAudioTrack,
     private val ledger: LeakLedger,
     private val faults: FaultPlan,
     private val trace: ScriptTrace = ScriptTrace(),

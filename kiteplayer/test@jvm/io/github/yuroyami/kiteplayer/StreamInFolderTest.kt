@@ -58,6 +58,16 @@ class StreamInFolderTest {
         assertEquals(2, tracksOf(MediaItem(File(folder, "separate.mpd").path)).variants.size)
     }
 
+    @Test
+    fun aFolderWhoseNameHasTheMarksOfAnAddressGivesEveryTrack() {
+        val named = File(folder, "is it #1? 50%25").apply { mkdir() }
+        for ((from, name) in listOf("hls" to "alt.m3u8", "hls" to "tiers.m3u8", "dash" to "separate.mpd")) {
+            File(media, from).listFiles().orEmpty().filter { it.name.startsWith(name.substringBefore('.')) }.forEach { it.copyTo(File(named, it.name)) }
+            val whole = shown(tracksOf(MediaItem(File(media, "$from/$name").path)))
+            for (item in waysTo(File(named, name))) assertEquals(whole, shown(tracksOf(item)), "$item")
+        }
+    }
+
     /** A playlist from anywhere must not read the other files of the disk. */
     @Test
     fun aFileOutsideOfTheFolderIsRefused() {

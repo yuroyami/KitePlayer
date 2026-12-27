@@ -419,7 +419,8 @@ private class SoundsThere(
 /**
  * The master [text] without the sounds of its kept variant that [lost] gives a reason for, because FFmpeg
  * opens no stream that names a sound with no header (#1834). A variant that loses every sound gives way to
- * another one with a sound of its own, and with none, it plays silent.
+ * another one with a sound of its own, and with none, it plays silent. A film does not give way to a variant
+ * that is sound alone.
  */
 private suspend fun soundsThere(
     master: HlsMaster,
@@ -434,6 +435,11 @@ private suspend fun soundsThere(
     val passedOver = LinkedHashMap<Int, String>()
     var kept = master
     var out = text
+    val first = master.variants[master.chosen]
+    val noFilm = master.variants.indices.filterTo(HashSet()) { index ->
+        val variant = master.variants[index]
+        !first.audioOnly && (variant.audioOnly || first.height != null && variant.height == null && variant.codecs.isEmpty())
+    }
     while (true) {
         val sounds = soundsOf(kept.playlist).associateBy { Playlists.resolve(base, it.getValue("URI")) }
         val asked = sounds.keys.filter { it !in known }
@@ -446,8 +452,9 @@ private suspend fun soundsThere(
         val gone = sounds.filterKeys { known[it] != null }
         if (gone.isEmpty()) return SoundsThere(kept, out, refused + passedOver.keys, known.reasons(), passedOver)
         if (gone.size == sounds.size && mayChange) {
-            val next = keep(text, refused + passedOver.keys + kept.chosen)
-            if (next != null && next.chosen != kept.chosen && next.chosen !in refused && next.chosen !in passedOver) {
+            val passed = refused + passedOver.keys + kept.chosen + noFilm
+            val next = keep(text, passed)
+            if (next != null && next.chosen !in passed) {
                 passedOver[kept.chosen] = known.getValue(gone.keys.first()).orEmpty()
                 kept = next
                 continue

@@ -251,4 +251,46 @@ class HlsContinuityTest {
         val other = continuity.read("https://cdn.test/low.m3u8", list(100, 5, name = "c"))
         assertEquals(first(newest) + segments(newest).size + 1, first(other) + segments(other).size)
     }
+
+    /** The numbers of a sound and its picture can be far apart after days. None of them may fall. */
+    @Test
+    fun aSoundFarFromItsPictureGoesOnAfterItsOwnLastToo() {
+        for (own in listOf(0, 60, 90, 96, 110, 540)) {
+            for (soundFirst in listOf(false, true)) {
+                val continuity = HlsContinuity { now }.also { it.renditions = setOf(sound) }
+                val _ = continuity.read(address, list(100, 5))
+                val _ = continuity.read(sound, list(own + 20, 5, name = "s"))
+                val case = "$own, sound first $soundFirst"
+                val order = listOf(sound to "t", address to "b").let { if (soundFirst) it else it.reversed() }
+                val served = order.associate { (where, name) -> where to continuity.read(where, list(0, 5, name = name)) }
+                assertEquals((own + 20..own + 24).map { "s$it.ts" } + listOf("t2.ts", "t3.ts", "t4.ts"), segments(served.getValue(sound)), case)
+                assertEquals(own + 20, first(served.getValue(sound)), case)
+                assertEquals((100..104).map { "a$it.ts" } + listOf("b2.ts", "b3.ts", "b4.ts"), segments(served.getValue(address)), case)
+                assertEquals(100, first(served.getValue(address)), case)
+            }
+        }
+    }
+
+    @Test
+    fun aListThatNeverStartedAgainIsNotMovedLongAfterAnotherDid() {
+        val other = "https://cdn.test/low.m3u8"
+        continuity.renditions = setOf(sound)
+        val _ = continuity.read(address, list(100, 5))
+        val _ = continuity.read(sound, list(5_000, 5, name = "s"))
+        for (n in 0..50) {
+            val _ = continuity.read(address, list(n, 5, name = "b"))
+            now += 2_000_000
+        }
+        assertEquals(list(5_051, 5, name = "s"), continuity.read(sound, list(5_051, 5, name = "s")))
+        assertEquals(list(151, 5, name = "c"), continuity.read(other, list(151, 5, name = "c")))
+    }
+
+    @Test
+    fun aShorterListTakesTheRealLengthOfWhatItLacks() {
+        continuity.renditions = setOf(sound)
+        val _ = continuity.read(address, list(100, 5).replace("2.0,\na104", "0.3,\na104"))
+        val _ = continuity.read(sound, list(100, 6, name = "s"))
+        val served = continuity.read(address, list(0, 5, name = "b"))
+        assertEquals(1, lines(served, "#EXTINF:2.300000,").size, served)
+    }
 }

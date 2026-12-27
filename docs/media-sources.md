@@ -73,7 +73,9 @@ and errors as behind a web server.
 - An HLS playlist on disk that names addresses on a server needs `openOptions` with a `protocol_whitelist`, such as
   `file,http,https,tcp,tls,crypto`. FFmpeg then reads the stream by itself.
 - With `NetworkConfig.autoResolve` off, or with an `ioResolver`, a path stays with FFmpeg, which gives an HLS
-  stream without its list of qualities and opens no DASH.
+  stream without its list of qualities and opens no DASH. FFmpeg does not keep to the folder, so a playlist
+  from someone else can then read any file that the app can. A Kotlin/Native program for Windows or Android has no
+  file reader here, and the same is true for them.
 
 ### Files on a network share
 

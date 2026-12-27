@@ -853,6 +853,7 @@ private fun MutableMap<String, String>.putDemux(prefix: String, demux: DemuxPoli
     demux.program?.let { put("${prefix}program", it.toString()) }
     demux.edition?.let { put("${prefix}edition", it.toString()) }
     if (!demux.orderedEditions) put("${prefix}orderedEditions", "false")
+    demux.tagEncoding?.let { put("${prefix}tagEncoding", it) }
 }
 
 /** What the keys of the queue's items start with, before the item's number. */
@@ -880,6 +881,7 @@ private fun demuxFrom(properties: Map<String, String>, prefix: String): DemuxPol
         program = properties["${prefix}program"]?.toInt(),
         edition = properties["${prefix}edition"]?.toInt(),
         orderedEditions = properties["${prefix}orderedEditions"]?.toBooleanStrict() ?: true,
+        tagEncoding = properties["${prefix}tagEncoding"],
     )
 }
 

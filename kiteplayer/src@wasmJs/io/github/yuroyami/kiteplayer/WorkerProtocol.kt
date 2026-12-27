@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 27
+internal const val WORKER_PROTOCOL: Int = 28
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -695,6 +695,7 @@ private fun encodeDemux(demux: DemuxPolicy): JsAny = record {
     put("program", demux.program)
     put("edition", demux.edition)
     put("streamRun", demux.streamRun)
+    put("tagEncoding", demux.tagEncoding)
     if (!demux.orderedEditions) put("orderedEditions", false)
     // The page's own choice of variant, which went missing here and left the worker on its canvas's fit (#599).
     put(
@@ -2036,6 +2037,7 @@ private fun decodeDemux(o: JsAny): DemuxPolicy = DemuxPolicy(
     edition = o.int("edition"),
     orderedEditions = o.bool("orderedEditions") ?: true,
     streamRun = o.str("streamRun"),
+    tagEncoding = o.str("tagEncoding"),
     liveStart = o.micros("liveStart"),
     fit = o.child("fit")?.let { fit ->
         VariantFit(drawnWidth = fit.int("drawnWidth"), drawnHeight = fit.int("drawnHeight"), showsHdr = fit.flag("showsHdr"))

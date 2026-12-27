@@ -58,6 +58,7 @@ class WorkerProtocolTest {
             edition = 1,
             orderedEditions = false,
             streamRun = "p20000000",
+            tagEncoding = "windows-1251",
             liveStart = 10.minutes,
             // The page's own fit, which the protocol lost (#599).
             fit = VariantFit(1280, 720, showsHdr = true),

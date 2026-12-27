@@ -46,6 +46,8 @@ import io.github.yuroyami.kiteplayer.spi.frameSize
 import io.github.yuroyami.kiteplayer.spi.SourceEdition
 import io.github.yuroyami.kiteplayer.spi.SourceEditionPart
 import io.github.yuroyami.kiteplayer.spi.RecordingCapable
+import io.github.yuroyami.kiteplayer.spi.tagLettersOf
+import io.github.yuroyami.kiteplayer.subtitle.EastAsianText
 import io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame
 import io.github.yuroyami.kiteplayer.spi.SampleFormat
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
@@ -95,9 +97,9 @@ import kotlin.time.TimeSource
  * The source of this opened item, with everything the open learned. A part left out here is a part
  * the player never hears of: without the variants it lists no quality to choose or step to (#543).
  */
-internal suspend fun OpenedItem.toSource(): KiteFFmpegSource {
+internal suspend fun OpenedItem.toSource(tagEncoding: String? = null): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -159,6 +161,8 @@ public class KiteFFmpegSource internal constructor(
     private val window: HlsLiveWindow? = null,
     /** The protected part that follows what plays (#1522). */
     private val followedBy: () -> io.github.yuroyami.kiteplayer.spi.ProtectedPart? = { null },
+    /** The encoding the item names for its tags, or null to decide it from their letters (#1822). */
+    private val tagEncoding: String? = null,
 ) : PlayerMediaSource, RecordingCapable {
 
     /**
@@ -317,13 +321,27 @@ public class KiteFFmpegSource internal constructor(
     /** Moves a stream that a resume dated again from zero back onto its own timeline (#996). */
     private val resumeShift = ResumeShift(mapper)
 
+    /** Gives the names of the file's chapters and tracks their right letters, or null when they have them (#1822). */
+    private val nameLetters: ((String) -> String)? = lettersOf(source.metadata)
+
+    /** Reads [tags] and the names in the file in the encoding they are in together, or null when nothing changes. */
+    private fun lettersOf(tags: Map<String, String>): ((String) -> String)? {
+        if (source.formatName !in FORMATS_WITH_ID3) return null
+        val texts = tags.values + source.chapters.mapNotNull { it.title } + source.streams.flatMap { it.metadata.values }
+        return tagLettersOf(texts, tagEncoding, tags["language"], EastAsianText::decode)
+    }
+
+    /** The container's tags [tags], each value in its right letters. */
+    private fun inTheirLetters(tags: Map<String, String>): Map<String, String> =
+        lettersOf(tags)?.let { read -> tags.mapValues { (_, value) -> read(value) } } ?: tags
+
     /**
      * One canonical table for the public track list, every reader selection and every decoder, with
      * the programmes over it. The demux lane replaces it whole when a read finds the container's
      * streams or programmes changed (#509), and every other caller reads whichever table is current.
      */
     @Volatile
-    private var layout: Layout = Layout.of(source.streams, source.programs, mapper, renditionNames = source.formatName == "hls", picture = source.isPictureFile)
+    private var layout: Layout = Layout.of(source.streams, source.programs, mapper, renditionNames = source.formatName == "hls", picture = source.isPictureFile, nameLetters)
 
     /** The packets [lookForAFilm] read, which [readPacket] gives before it reads on. */
     private val readAhead = ArrayDeque<SourcePacket>()
@@ -350,7 +368,7 @@ public class KiteFFmpegSource internal constructor(
         }
         if (readAhead.size < 2) return
         filmOfPictures = true
-        layout = Layout.of(source.streams, source.programs, mapper, renditionNames = false, picture = false)
+        layout = Layout.of(source.streams, source.programs, mapper, renditionNames = false, picture = false, nameLetters)
         announced = layout
     }
 
@@ -456,7 +474,7 @@ public class KiteFFmpegSource internal constructor(
         if (source.formatName == "ogg") source.streams.firstOrNull { it.type == io.github.yuroyami.kiteffmpeg.MediaType.Audio }?.index else null
 
     /** The container's own tags and the comment stream's, as they last stood. */
-    private var containerTags: Map<String, String> = source.metadata
+    private var containerTags: Map<String, String> = inTheirLetters(source.metadata)
     private var commentTags: Map<String, String> =
         commentStream?.let { index -> source.streams.firstOrNull { it.index == index }?.metadata }.orEmpty()
 
@@ -491,7 +509,7 @@ public class KiteFFmpegSource internal constructor(
             index = index,
             start = (mapper.mapTimestamp(chapter.startMicros) ?: Pts(0)).coerceAtLeast(Pts(0)).asDuration,
             end = mapper.mapTimestamp(chapter.endMicros)?.coerceAtLeast(Pts(0))?.asDuration,
-            title = chapter.title,
+            title = chapter.title?.let { nameLetters?.invoke(it) ?: it },
             skipType = skipTypeAt(chapter.startMicros),
         )
     }
@@ -818,7 +836,7 @@ public class KiteFFmpegSource internal constructor(
         recorder?.copy((packet as BlockingPacket).native)
         absorbLayout(packet)
         // The whole new set, from this packet on (#423), with an Ogg's comments over its container's.
-        packet.newContainerTags?.let { containerTags = it }
+        packet.newContainerTags?.let { containerTags = inTheirLetters(it) }
         val comments = packet.newStreamTags?.takeIf { packet.streamIndex == commentStream }
         if (comments != null) commentTags = comments
         val newTags = if (packet.newContainerTags != null || comments != null) containerTags + commentTags else null
@@ -975,6 +993,7 @@ public class KiteFFmpegSource internal constructor(
             mapper,
             renditionNames = source.formatName == "hls",
             picture = isPicture,
+            nameLetters,
         )
     }
 
@@ -1605,6 +1624,13 @@ private fun SphericalMapping.toProjection(): VideoProjection? {
 }
 
 /**
+ * What FFmpeg calls the formats whose tags are ID3 ones, which an old tagger marked as Latin-1 whatever they were
+ * (#1822). An ID3v1 tag and the INFO list of a WAV file lose their bytes in KiteFFmpeg 0.9.0, and need the
+ * `tagDecoder` of its next release (yuroyami/KiteFFmpeg#582).
+ */
+private val FORMATS_WITH_ID3 = setOf("mp3", "aac", "ac3", "eac3", "dts", "tta", "dsf", "wav", "w64", "aiff")
+
+/**
  * The source's selectable streams as the engine sees them, keyed back to KiteFFmpeg's own entries,
  * and the programmes over them. A teletext stream is one entry for each subtitle page it carries,
  * all keyed back to the one stream (#510).
@@ -1621,9 +1647,13 @@ private class Layout(
             mapper: TimestampMapper,
             renditionNames: Boolean,
             picture: Boolean,
+            letters: ((String) -> String)?,
         ): Layout {
             val selectable = raw.flatMap { stream ->
-                val exposed = stream.toPlayerStream(mapper, renditionNames, picture) ?: return@flatMap emptyList()
+                val asWritten = stream.toPlayerStream(mapper, renditionNames, picture) ?: return@flatMap emptyList()
+                val exposed = if (letters == null) asWritten else {
+                    asWritten.copy(title = asWritten.title?.let(letters), metadata = asWritten.metadata.mapValues { letters(it.value) })
+                }
                 if (exposed.codec == TELETEXT) teletextPages(exposed).map { stream to it } else listOf(stream to exposed)
             }
             val byIndex = selectable.associate { (stream, exposed) -> exposed.index to stream }

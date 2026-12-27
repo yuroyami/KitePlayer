@@ -217,6 +217,11 @@ public class MediaItemBuilder(private val uri: String) {
         demux = demux.copy(orderedEditions = enabled)
     }
 
+    /** See [DemuxPolicy.tagEncoding]. Null, the default, decides from the letters. */
+    public fun tagEncoding(encoding: String?): MediaItemBuilder = apply {
+        demux = demux.copy(tagEncoding = encoding)
+    }
+
     /** See [DemuxPolicy.liveStart]. Null, the default, starts where the stream asks to. */
     public fun liveStart(behindEdge: Duration?): MediaItemBuilder = apply {
         demux = demux.copy(liveStart = behindEdge)

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.SubtitleEncodings
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -200,6 +201,17 @@ public class DemuxPolicy(
      * to the exact moment. Media that is not live ignores it. [PlayerMemento] does not save it.
      */
     public val liveStart: Duration? = null,
+    /**
+     * The encoding of a song's title, artist and other tags that say nothing true about their encoding, or null, the
+     * default, to decide it from the letters (#1822). An old tagger wrote such tags in the code page of
+     * its computer and marked them as Latin-1. A guess that is not certain leaves them as they are, and
+     * this names the encoding then, as mpv's `metadata-codepage` does.
+     *
+     * The names are [SubtitleSource.ENCODINGS] and the labels for them. A tag that is UTF-8, or that
+     * holds a letter Latin-1 has not, is read as it is all the same. It counts for the formats that hold
+     * ID3 tags, such as MP3, AAC, WAV and AIFF.
+     */
+    public val tagEncoding: String? = null,
 ) {
     /** The constructor from before [streamRun], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -218,7 +230,7 @@ public class DemuxPolicy(
         orderedEditions: Boolean = true,
     ) : this(
         probe, corruptPackets, generateTimestamps, lowLatency, skipInitialBytes, maxBitrate,
-        maxVideoHeight, variant, program, fit, edition, orderedEditions, streamRun = null, liveStart = null,
+        maxVideoHeight, variant, program, fit, edition, orderedEditions, streamRun = null, liveStart = null, tagEncoding = null,
     )
 
     init {
@@ -230,6 +242,9 @@ public class DemuxPolicy(
         require(streamRun == null || streamRun.isNotEmpty()) { "streamRun must not be empty" }
         require(liveStart == null || (liveStart.isFinite() && liveStart >= Duration.ZERO)) {
             "liveStart must be finite and not negative, was $liveStart"
+        }
+        require(tagEncoding == null || SubtitleEncodings.canonical(tagEncoding) != null) {
+            "$tagEncoding is not an encoding tags can be read in; the names are ${SubtitleSource.ENCODINGS.joinToString()}"
         }
     }
 
@@ -252,7 +267,8 @@ public class DemuxPolicy(
             edition == other.edition &&
             orderedEditions == other.orderedEditions &&
             streamRun == other.streamRun &&
-            liveStart == other.liveStart
+            liveStart == other.liveStart &&
+            tagEncoding == other.tagEncoding
     }
 
     override fun hashCode(): Int {
@@ -270,6 +286,7 @@ public class DemuxPolicy(
         result = 31 * result + orderedEditions.hashCode()
         result = 31 * result + streamRun.hashCode()
         result = 31 * result + liveStart.hashCode()
+        result = 31 * result + tagEncoding.hashCode()
         return result
     }
 
@@ -278,7 +295,8 @@ public class DemuxPolicy(
             "generateTimestamps=$generateTimestamps, lowLatency=$lowLatency, " +
             "skipInitialBytes=$skipInitialBytes, maxBitrate=$maxBitrate, " +
             "maxVideoHeight=$maxVideoHeight, variant=$variant, program=$program, fit=$fit, " +
-            "edition=$edition, orderedEditions=$orderedEditions, streamRun=$streamRun, liveStart=$liveStart)"
+            "edition=$edition, orderedEditions=$orderedEditions, streamRun=$streamRun, liveStart=$liveStart, " +
+            "tagEncoding=$tagEncoding)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -296,6 +314,7 @@ public class DemuxPolicy(
         orderedEditions: Boolean = this.orderedEditions,
         streamRun: String? = this.streamRun,
         liveStart: Duration? = this.liveStart,
+        tagEncoding: String? = this.tagEncoding,
     ): DemuxPolicy = DemuxPolicy(
         probe = probe,
         corruptPackets = corruptPackets,
@@ -311,6 +330,7 @@ public class DemuxPolicy(
         orderedEditions = orderedEditions,
         streamRun = streamRun,
         liveStart = liveStart,
+        tagEncoding = tagEncoding,
     )
 
     /** The copy from before [streamRun], kept for compiled callers. */
@@ -343,5 +363,6 @@ public class DemuxPolicy(
         orderedEditions = orderedEditions,
         streamRun = streamRun,
         liveStart = liveStart,
+        tagEncoding = tagEncoding,
     )
 }

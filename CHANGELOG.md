@@ -809,6 +809,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The sound plays on without a pause when the picture comes back with `setVideoEnabled(true)`, for example
   as an app returns from the background. It broke off for about 200 ms each time. A change to another video track of
   the same file took 400 ms of it and takes none now (#1859).
+- The title, artist and other ID3v2 tags of an old song show their letters, such as Russian, Greek or Japanese ones, when a
+  tagger wrote them in the code page of its computer and marked them as Latin-1. `DemuxPolicy.tagEncoding` names the
+  encoding for an item, for a tag too short to tell (#1822).
 - `startRecording` records what the viewer watches, from the last keyframe before it to the picture on the
   screen at the stop. The file held a part up to 30 seconds later, and a film shorter than that gave an empty
   file. A recording that holds nothing leaves no file. A live stream records as before (#1842).

@@ -542,6 +542,7 @@ class MementoTest {
                         maxVideoHeight = 720,
                         program = 202,
                         edition = 1,
+                        tagEncoding = "windows-1251",
                         orderedEditions = false,
                     ),
                 ),

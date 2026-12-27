@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.spi
 import io.github.yuroyami.kiteplayer.DecoderTuning
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.StreamVariant
 import kotlin.time.Duration
 
 /**
@@ -55,6 +56,13 @@ public class OpenContext(
      * [io.github.yuroyami.kiteplayer.NetworkConfig.retryOpenFor]. [Duration.ZERO] fails at the first such answer.
      */
     public val retryOpenFor: Duration = Duration.ZERO,
+    /**
+     * Asks the app which variant an adaptive stream starts on, from
+     * [io.github.yuroyami.kiteplayer.PlayerConfig.variantPolicy], or null to leave it to the backend (#1579).
+     * A backend that has read which variants there are, and that the item names none of, calls it once with
+     * those it can play and its own choice among them.
+     */
+    public val firstVariant: FirstVariantChoice? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -67,7 +75,8 @@ public class OpenContext(
             decoderTuning == other.decoderTuning &&
             itemKeys == other.itemKeys &&
             readsPackets == other.readsPackets &&
-            retryOpenFor == other.retryOpenFor
+            retryOpenFor == other.retryOpenFor &&
+            firstVariant == other.firstVariant
     }
 
     override fun hashCode(): Int {
@@ -80,13 +89,14 @@ public class OpenContext(
         result = 31 * result + itemKeys.hashCode()
         result = 31 * result + readsPackets.hashCode()
         result = 31 * result + retryOpenFor.hashCode()
+        result = 31 * result + firstVariant.hashCode()
         return result
     }
 
     override fun toString(): String =
         "OpenContext(stallTimeout=$stallTimeout, proxy=$proxy, segmentStore=$segmentStore, " +
             "downloadStore=$downloadStore, offline=$offline, decoderTuning=$decoderTuning, itemKeys=$itemKeys, " +
-            "readsPackets=$readsPackets, retryOpenFor=$retryOpenFor)"
+            "readsPackets=$readsPackets, retryOpenFor=$retryOpenFor, firstVariant=${if (firstVariant == null) "none" else "set"})"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -99,6 +109,7 @@ public class OpenContext(
         itemKeys: ItemKeys? = this.itemKeys,
         readsPackets: Boolean = this.readsPackets,
         retryOpenFor: Duration = this.retryOpenFor,
+        firstVariant: FirstVariantChoice? = this.firstVariant,
     ): OpenContext = OpenContext(
         stallTimeout = stallTimeout,
         proxy = proxy,
@@ -109,5 +120,12 @@ public class OpenContext(
         itemKeys = itemKeys,
         readsPackets = readsPackets,
         retryOpenFor = retryOpenFor,
+        firstVariant = firstVariant,
     )
+}
+
+/** Which variant an adaptive stream starts on. See [OpenContext.firstVariant]. */
+public fun interface FirstVariantChoice {
+    /** The [StreamVariant.index] to start on: one of [variants], or [chosen], which is the backend's own choice. */
+    public fun choose(variants: List<StreamVariant>, chosen: Int): Int
 }

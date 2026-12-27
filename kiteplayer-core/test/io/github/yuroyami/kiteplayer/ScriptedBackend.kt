@@ -980,6 +980,8 @@ internal class ScriptedBackend(
     /** Completed by a test to let a suspended [open] finish. Null means open does not wait. */
     var openGate: CompletableDeferred<Unit>? = null
 
+    private var firstVariant: io.github.yuroyami.kiteplayer.spi.FirstVariantChoice? = null
+
     /** What the open of one item waits for, or null for an item that opens at once. */
     var openGateFor: ((MediaItem) -> CompletableDeferred<Unit>?)? = null
 
@@ -1086,6 +1088,7 @@ internal class ScriptedBackend(
 
     override suspend fun open(media: MediaItem, context: io.github.yuroyami.kiteplayer.spi.OpenContext): BackendSession {
         openContexts += context
+        firstVariant = context.firstVariant
         return open(media)
     }
 
@@ -1120,8 +1123,8 @@ internal class ScriptedBackend(
                         (media.demux.maxVideoHeight?.let { cap -> candidate.height?.let { it <= cap } ?: true } ?: true) &&
                         (pixelCap == null || candidate.width == null || candidate.height == null ||
                             candidate.width.toLong() * candidate.height <= pixelCap)
-                }.maxByOrNull { it.bitrate }?.index
-                ?: 0
+                }.maxByOrNull { it.bitrate }.let { it?.index ?: 0 }
+                    .let { chosen -> firstVariant?.choose(itemScript.variants, chosen) ?: chosen }
         }
         return ScriptedSession(itemScript, ledger, faults, trace, videoDecoderStatus, io, clock, variant)
             .also { sessions += it }

@@ -144,6 +144,11 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * minutes (#1573). Null, the default, opens each item as it is. See [MediaItemResolver].
      */
     public val itemResolver: MediaItemResolver? = null,
+    /**
+     * Chooses the quality of an adaptive stream in place of the player's own rule (#1579). Null, the default,
+     * leaves it to the player. See [VariantPolicy].
+     */
+    public val variantPolicy: VariantPolicy? = null,
 ) {
     init {
         checkVariantLimits(maxBitrate, maxVideoHeight)
@@ -183,7 +188,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             decoderTuning == other.decoderTuning &&
             interstitialWait == other.interstitialWait &&
             stillDuration == other.stillDuration &&
-            itemResolver == other.itemResolver
+            itemResolver == other.itemResolver &&
+            variantPolicy == other.variantPolicy
     }
 
     override fun hashCode(): Int {
@@ -213,6 +219,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + interstitialWait.hashCode()
         result = 31 * result + stillDuration.hashCode()
         result = 31 * result + itemResolver.hashCode()
+        result = 31 * result + variantPolicy.hashCode()
         return result
     }
 
@@ -225,7 +232,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "hdrPolicy=$hdrPolicy, externalClock=$externalClock, keyframeChoice=$keyframeChoice, " +
             "flashGuard=$flashGuard, interstitials=$interstitials, " +
             "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
-            "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration, itemResolver=$itemResolver)"
+            "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration, itemResolver=$itemResolver, " +
+            "variantPolicy=$variantPolicy)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -302,6 +310,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         interstitialWait: Duration = this.interstitialWait,
         stillDuration: Duration = this.stillDuration,
         itemResolver: MediaItemResolver? = this.itemResolver,
+        variantPolicy: VariantPolicy? = this.variantPolicy,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -329,6 +338,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         interstitialWait = interstitialWait,
         stillDuration = stillDuration,
         itemResolver = itemResolver,
+        variantPolicy = variantPolicy,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -381,6 +391,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         interstitialWait = interstitialWait,
         stillDuration = stillDuration,
         itemResolver = itemResolver,
+        variantPolicy = variantPolicy,
     )
 }
 

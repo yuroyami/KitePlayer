@@ -2306,11 +2306,13 @@ internal class PlaybackCore(
         val lowered: PlaybackWarning.VariantLowered? = null,
         /** Whether the variant that plays was the player's own choice, which stands again when this one fails (#1459). */
         val chosenBefore: Boolean = false,
+        /** Why, for the trace. */
+        val why: String = "",
     )
 
-    /** A variant the player chose. Nobody waits on its reply. */
-    private fun ownVariantRequest(index: Int?, lowered: PlaybackWarning.VariantLowered? = null) =
-        VariantRequest(index, CompletableDeferred(), lowered, chosenBefore = true)
+    /** A variant the player chose, for the reason [why]. Nobody waits on its reply. */
+    private fun ownVariantRequest(index: Int?, why: String, lowered: PlaybackWarning.VariantLowered? = null) =
+        VariantRequest(index, CompletableDeferred(), lowered, chosenBefore = true, why = why)
 
     /** The variant choice the source is asked to make in place, with no new open, or null (#464). */
     private var variantInPlace: VariantRequest? = null
@@ -7487,7 +7489,7 @@ internal class PlaybackCore(
             ) {
                 try {
                     openWithExternalAudio(
-                        backend, item, openContext(item),
+                        backend, item, openContext(item).copy(firstVariant = firstVariantOf(item)),
                         StreamListRules(ownReader, config.subtitles.fallbackEncoding),
                     ) { input ->
                         resolveMediaIo(input, config.network, openContext(input))?.let { reader ->
@@ -11406,9 +11408,7 @@ internal class PlaybackCore(
     private suspend fun handleBuffering() {
         val session = session ?: return
         if (endStalledSession(session)) return
-        stepDownWhenStarved(session)
-        stepDownWhenLinkTooSlow(session)
-        stepUpWhenFast(session)
+        chooseVariant(session)
         if (demuxerRanShort(session)) demuxUnderrunSeen = true else if (wellBuffered(session)) demuxUnderrunSeen = false
         if (!playRequested || status != PlaybackStatus.Playing) return
         if (endOfStream.demuxerEnded) return
@@ -11470,6 +11470,161 @@ internal class PlaybackCore(
         liveKeptUs = 0L
         liveDryStops = 0
         liveDryAtNanos = NO_POSITION
+    }
+
+    /** What the rules below remember, to take a step back that the app's policy did not want. */
+    private inner class VariantSteps {
+        private val chosen = variantChosenByPlayer
+        private val wasUp = lastStepWasUp
+        private val wait = stepUpWait
+        private val notBefore = stepUpNotBeforeNanos
+        private val beforePark = variantBeforePark
+        private val starvedSince = starvedSinceNanos
+
+        fun restore() {
+            pendingVariant = null
+            variantChosenByPlayer = chosen
+            lastStepWasUp = wasUp
+            stepUpWait = wait
+            stepUpNotBeforeNanos = notBefore
+            variantBeforePark = beforePark
+            starvedSinceNanos = starvedSince
+        }
+    }
+
+    private var variantPolicyAskedNanos = NO_POSITION
+
+    /** The step of the player that the policy last answered with another one, or null. */
+    private var variantPolicyRefused: Int? = null
+    private val variantPolicyTold = atomic(false)
+
+    /** The last speed the network was measured at, for the first choice of a later item. Read by an open on its own lane. */
+    private val lastNetworkBits = atomic(NO_POSITION)
+
+    /** The dropped pictures counted at each of the last questions, by when. */
+    private val droppedBefore = ArrayDeque<Pair<Long, Long>>()
+
+    /** Runs the player's own rule for the variant, and asks the app's policy what it makes of the answer (#1579). */
+    private fun chooseVariant(session: OpenSession) {
+        val waiting = pendingVariant
+        val before = VariantSteps()
+        stepDownWhenStarved(session)
+        stepDownWhenLinkTooSlow(session)
+        stepUpWhenFast(session)
+        val policy = config.variantPolicy
+        if (policy != null && waiting == null) askVariantPolicy(session, policy, before)
+        val change = pendingVariant?.takeIf { it !== waiting } ?: return
+        if (KiteTrace.enabled) {
+            val args = mapOf("from" to tracks.selectedVariant.toString(), "to" to change.index.toString(), "reason" to change.why)
+            KiteTrace.instant("network", "variant", clock.nanos(), args)
+        }
+    }
+
+    private fun askVariantPolicy(session: OpenSession, policy: io.github.yuroyami.kiteplayer.VariantPolicy, before: VariantSteps) {
+        val own = pendingVariant
+        val now = clock.nanos()
+        val left = VARIANT_POLICY_EVERY - (now - variantPolicyAskedNanos).nanoseconds
+        val refused = own != null && own.index == variantPolicyRefused
+        if (variantPolicyAskedNanos != NO_POSITION && left > Duration.ZERO && (own == null || refused)) {
+            // A step that was refused stands again at the next question. A new one is asked about at once.
+            if (own != null) {
+                before.restore()
+                wakeIn(left)
+            }
+            return
+        }
+        val measured = session.networkIo?.networkBitsPerSecond()
+        if (measured != null) lastNetworkBits.value = measured
+        val item = sessionItem() ?: return
+        val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return
+        val asks = own != null || playRequested && pendingSeek == null && !reopenPending && coldWait == null &&
+            (status == PlaybackStatus.Playing || status == PlaybackStatus.Buffering) &&
+            (item.demux.variant == null || variantChosenByPlayer) && mayChangeVariant(session)
+        if (!asks || tracks.variants.size < 2) return
+        variantPolicyAskedNanos = now
+        val dropped = showing.droppedPictures()
+        droppedBefore.addLast(now to dropped)
+        while ((now - droppedBefore.first().first).nanoseconds > DROPPED_PICTURES_OVER) droppedBefore.removeFirst()
+        val offered = decodableVariants().let { all -> all.filter { withinLimits(it, item.demux) }.ifEmpty { listOf(all.minByOrNull { it.bitrate } ?: current) } }
+        // A limit is an order of the app too, so the step down to it is not asked about.
+        if (current !in offered && !withinLimits(current, item.demux) && own != null) return
+        val state = io.github.yuroyami.kiteplayer.VariantState(
+            variants = offered,
+            playerChoice = io.github.yuroyami.kiteplayer.VariantChoice(own?.index ?: current.index, own?.why),
+            current = current,
+            networkBitsPerSecond = measured,
+            bufferedAhead = bufferedAhead(session),
+            speed = speed,
+            viewSize = viewSize(),
+            droppedPictures = (dropped - droppedBefore.first().second).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+            showsPicture = !session.videoParked.value,
+        )
+        val choice = answerOf(policy, state) ?: return
+        if (choice.variant == own?.index) {
+            pendingVariant = ownVariantRequest(own.index, choice.reason ?: own.why, own.lowered)
+            return
+        }
+        variantPolicyRefused = own?.index
+        if (own != null) before.restore()
+        if (choice.variant == current.index) return
+        val target = offered.first { it.index == choice.variant }
+        val why = choice.reason ?: "the app's own rule chose it"
+        variantChosenByPlayer = true
+        lastStepWasUp = false
+        variantBeforePark = null
+        val lowered = if (target.bitrate < current.bitrate) PlaybackWarning.VariantLowered(current.index, target.index, why) else null
+        pendingVariant = ownVariantRequest(target.index, why, lowered)
+    }
+
+    /** What [policy] answers to [state], or null when it failed or named a variant that is not there, which is told once. */
+    private fun answerOf(
+        policy: io.github.yuroyami.kiteplayer.VariantPolicy,
+        state: io.github.yuroyami.kiteplayer.VariantState,
+    ): io.github.yuroyami.kiteplayer.VariantChoice? {
+        val problem = try {
+            val choice = policy.choose(state)
+            val there = choice == state.playerChoice || choice.variant == state.current?.index || state.variants.any { it.index == choice.variant }
+            if (there) return choice
+            "it chose variant ${choice.variant}, which is not one of ${state.variants.map { it.index }}"
+        } catch (failure: Throwable) {
+            "it threw ${failure::class.simpleName}: ${failure.message}"
+        }
+        if (variantPolicyTold.compareAndSet(expect = false, update = true)) {
+            reportWarning(PlaybackWarning.CommandRefused("PlayerConfig.variantPolicy", "$problem, so the player's own choice plays"))
+        }
+        return null
+    }
+
+    /** Asks the app's policy which variant of [item] an open starts on. Called on the lane of the open. */
+    private fun firstVariantOf(item: MediaItem): io.github.yuroyami.kiteplayer.spi.FirstVariantChoice? {
+        val policy = config.variantPolicy ?: return null
+        if (item.demux.variant != null) return null
+        return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { variants, chosen ->
+            val offered = variants.filter { withinLimits(it, item.demux) || it.index == chosen }
+            val state = io.github.yuroyami.kiteplayer.VariantState(
+                variants = offered,
+                playerChoice = io.github.yuroyami.kiteplayer.VariantChoice(chosen),
+                networkBitsPerSecond = lastNetworkBits.value.takeIf { it != NO_POSITION },
+                speed = speed,
+                viewSize = viewSize(),
+                showsPicture = videoEnabled,
+            )
+            val choice = answerOf(policy, state) ?: return@FirstVariantChoice chosen
+            if (KiteTrace.enabled) {
+                val args = mapOf("from" to "none", "to" to choice.variant.toString(), "reason" to (choice.reason ?: "the stream opens"))
+                KiteTrace.instant("network", "variant", clock.nanos(), args)
+            }
+            choice.variant
+        }
+    }
+
+    private fun viewSize(): VideoSize? = pendingRenderer?.outputSize?.takeIf { it.width > 0 && it.height > 0 }
+
+    /** True when [variant] is within the bitrate and the height that the item and the player allow. */
+    private fun withinLimits(variant: StreamVariant, itemDemux: DemuxPolicy): Boolean {
+        val demux = limited(itemDemux)
+        return (demux.maxBitrate?.let { variant.bitrate <= it } ?: true) &&
+            (demux.maxVideoHeight?.let { limit -> variant.height?.let { it <= limit } } ?: true)
     }
 
     /**
@@ -11588,7 +11743,7 @@ internal class PlaybackCore(
         lastStepWasUp = false
         stepUpNotBeforeNanos = clock.nanos() + stepUpWait.inWholeNanoseconds
         // Nobody waits on this reply: the variant change is the player's own.
-        pendingVariant = ownVariantRequest(target.index, PlaybackWarning.VariantLowered(current.index, target.index, detail))
+        pendingVariant = ownVariantRequest(target.index, detail, PlaybackWarning.VariantLowered(current.index, target.index, detail))
     }
 
     /**
@@ -11619,7 +11774,7 @@ internal class PlaybackCore(
                 if (variantBeforePark == null) variantBeforePark = current.index
                 variantChosenByPlayer = true
                 lastStepWasUp = false
-                pendingVariant = ownVariantRequest(cheapest.index)
+                pendingVariant = ownVariantRequest(cheapest.index, "the picture is off")
             }
             return
         }
@@ -11629,7 +11784,7 @@ internal class PlaybackCore(
             variantBeforePark = null
             if (before != current.index && !isLeftOut(before) && tracks.variants.any { it.index == before }) {
                 variantChosenByPlayer = true
-                pendingVariant = ownVariantRequest(before)
+                pendingVariant = ownVariantRequest(before, "the picture is back")
                 return
             }
         }
@@ -11644,7 +11799,7 @@ internal class PlaybackCore(
                 ?: lower.minByOrNull { it.bitrate } ?: return
             variantChosenByPlayer = true
             lastStepWasUp = false
-            pendingVariant = ownVariantRequest(inside.index)
+            pendingVariant = ownVariantRequest(inside.index, "the one before passes the limits or the view")
             return
         }
         // The range the display shows now, as when the view described an HDR display after the
@@ -11658,7 +11813,7 @@ internal class PlaybackCore(
             if (other != null) {
                 variantChosenByPlayer = true
                 lastStepWasUp = false
-                pendingVariant = ownVariantRequest(other.index)
+                pendingVariant = ownVariantRequest(other.index, "the dynamic range of the display")
                 return
             }
         }
@@ -11673,7 +11828,7 @@ internal class PlaybackCore(
         variantChosenByPlayer = true
         lastStepWasUp = true
         // Nobody waits on this reply either.
-        pendingVariant = ownVariantRequest(higher.index)
+        pendingVariant = ownVariantRequest(higher.index, "the network carries $linkBits bits per second")
     }
 
     /**
@@ -19831,10 +19986,10 @@ internal class PlaybackCore(
         showing.begin(item.id, queueIndex, openedAhead)
     }
 
-    /** Tells the meter what the player does now. The end of a showing and the begin of the next are told apart. */
     /** True while a seek opens another run of the item, before it can seek there. For the summary (#1539). */
     private var seekOpensRun = false
 
+    /** Tells the meter what the player does now. The end of a showing and the begin of the next are told apart. */
     private fun followShowing() {
         // The close ended the last showing.
         if (closed) return
@@ -19965,7 +20120,7 @@ internal class PlaybackCore(
         // By whether each is set: a resolver, a store or a proxy can name a server or carry a password.
         val network = config.network
         fun set(value: Any?) = if (value == null) "none" else "set"
-        appendLine("  network           resolver=${set(network.ioResolver)} itemResolver=${set(config.itemResolver)} autoResolve=${network.autoResolve} " +
+        appendLine("  network           resolver=${set(network.ioResolver)} itemResolver=${set(config.itemResolver)} variantPolicy=${set(config.variantPolicy)} autoResolve=${network.autoResolve} " +
             "recovery=${network.recovery?.maxWait ?: "none"} retryOpenFor=${network.retryOpenFor} proxy=${set(network.proxy)} segmentStore=${set(network.segmentStore)} " +
             "downloadStore=${set(network.downloadStore)} offline=${network.offline} cache=${network.ioCache}")
         appendLine("  queue             ${config.queue}")
@@ -20436,6 +20591,10 @@ internal class PlaybackCore(
          * open refuses a start at the end itself.
          */
         const val POST_ROLL_RETURN_US = 1_000L
+
+        /** How often the app's policy for the variant is asked, and over how long it hears of dropped pictures (#1579). */
+        val VARIANT_POLICY_EVERY: Duration = 500.milliseconds
+        val DROPPED_PICTURES_OVER: Duration = 10.seconds
 
         /** How far past the place of a take-back its seek can land: one picture of a slow film. */
         const val TAKE_BACK_LANDING_US = 200_000L

@@ -69,6 +69,7 @@ as [Interstitials](interstitials.md) describes (#1010).
   warns `VariantUnavailable`, and it leaves that variant out for 60 s. `selectVariant` throws then.
 - A variant that you selected stays. A step up never passes `DemuxPolicy.maxBitrate`,
   `maxVideoHeight` or the fit, and never moves between SDR and HDR.
+- `PlayerConfig.variantPolicy` puts a rule of your own in place of the player's, as below.
 - MPEG-TS and fMP4 segments, byte ranges, AES-128 keys, separate audio and subtitle renditions, and
   live playlists play. A finished playlist can seek, and a live one seeks inside the window of
   segments it lists ([Seeking back in a live stream](live-window.md)). A rendition's `NAME` is its track's title,
@@ -102,6 +103,36 @@ as [Interstitials](interstitials.md) describes (#1010).
 - Your own `MediaIo` can serve HLS too: open the addresses the playlist names in `openRelated`, and
   report the address it read in `location` when it was redirected. Without a `location`, the item's
   own address is the base of relative addresses.
+
+### Choosing the quality by your own rule
+
+An app can know more than the measured speed: what the data costs, or what the viewer paid for. Set
+`PlayerConfig.variantPolicy`, and the player asks it as a stream opens and about twice a second while it plays:
+
+```kotlin
+val config = PlayerConfig(
+    variantPolicy = VariantPolicy { state ->
+        val cheapest = state.variants.minBy { it.bitrate }
+        when {
+            onMobileData() -> VariantChoice(cheapest.index, "mobile data")
+            state.droppedPictures > 20 -> VariantChoice(cheapest.index, "a slow device")
+            else -> state.playerChoice
+        }
+    },
+)
+```
+
+- `state.playerChoice` is what the player's own rule answers at that moment, with its reason, so a rule can
+  change only the cases it cares about.
+- The state also has the variant that plays, the measured speed of the network, the media that is ready, the
+  playback speed, the size of the view and the pictures dropped in the last ten seconds. As a stream opens,
+  the speed is the last one this player measured, in an earlier item too.
+- `state.variants` leaves out what the device cannot decode and what passes `maxBitrate` or `maxVideoHeight`.
+- The rule must answer at once, because playback waits for it. When it throws, or names a variant that is not
+  offered, the player's own choice plays and it warns once.
+- A variant that `selectVariant` or `DemuxPolicy.variant` named stays, and the rule is not asked.
+- `KiteTrace` gets an instant event `variant` for each change, the player's own included, with the reason.
+- A player in a web worker cannot take a rule, because code does not cross to the worker.
 
 ### How a stream changes variant
 

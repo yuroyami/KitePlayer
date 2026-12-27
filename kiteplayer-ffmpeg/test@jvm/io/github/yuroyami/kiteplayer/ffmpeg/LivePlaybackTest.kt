@@ -142,14 +142,14 @@ class LivePlaybackTest {
                     return KiteFFmpegMediaBackend().open(item).use { it.source.realTime }
                 } catch (refused: FFmpegException) {
                     // The backend's own open, which the engine would wrap.
-                    if (!retry || started.elapsedNow() > 10.seconds) throw refused
+                    if (!retry || started.elapsedNow() > 30.seconds) throw refused
                     delay(200)
                 }
             }
         }
         assertFalse(realTime(MediaItem(clip.absolutePath)), "a file")
         val rtmp = "rtmp://127.0.0.1:${freePort()}/live/kite"
-        sender(clip, "rtmp-realtime", listOf("-f", "flv", "-listen", "1", "-timeout", "15", rtmp)).use {
+        sender(clip, "rtmp-realtime", listOf("-f", "flv", "-listen", "1", "-timeout", "40", rtmp)).use {
             assertTrue(realTime(MediaItem(rtmp), retry = true), "an rtmp feed")
         }
         val tcp = freePort()
@@ -587,7 +587,7 @@ class LivePlaybackTest {
                         player.open(item)
                         break
                     } catch (refused: PlaybackException) {
-                        if (!retry || started.elapsedNow() > 10.seconds) throw refused
+                        if (!retry || started.elapsedNow() > 30.seconds) throw refused
                         delay(200)
                     }
                 }

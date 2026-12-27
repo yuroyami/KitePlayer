@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PlayerConfig.variantPolicy` lets an app choose the quality of an adaptive stream by its own rule. The rule hears
+  the variants, the measured network speed, the media that is ready, the view and the dropped pictures, and what
+  the player itself would choose, which it can keep or change. `KiteTrace` shows each change of quality with its
+  reason (#1579).
 - `kiteplayer-test`, a new module for the tests of an app. `TestPlayer` is a real player on made-up media and on
   the virtual time of a test: the test says which tracks there are, how long the media is, and when it waits or
   fails. It needs no file, no sound device and no native library. In the preview of an IDE, `rememberKitePlayer`

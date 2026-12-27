@@ -140,6 +140,9 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.itemResolver]. */
     public var itemResolver: MediaItemResolver? = from.itemResolver
 
+    /** See [PlayerConfig.variantPolicy]. */
+    public var variantPolicy: VariantPolicy? = from.variantPolicy
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -199,6 +202,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         interstitialWait = interstitialWait,
         stillDuration = stillDuration,
         itemResolver = itemResolver,
+        variantPolicy = variantPolicy,
     )
 }
 

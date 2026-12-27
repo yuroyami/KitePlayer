@@ -22,6 +22,9 @@ internal class ShowingTotals(val droppedPictures: Long, val bytes: Long)
  * any thread, so what it holds is one immutable value that each change replaces.
  */
 internal class ShowingMeter(private val nanos: () -> Long, private val totals: () -> ShowingTotals) {
+    /** The pictures dropped since the player was made. */
+    fun droppedPictures(): Long = totals().droppedPictures
+
 
     private class Showing(
         val itemId: String?,

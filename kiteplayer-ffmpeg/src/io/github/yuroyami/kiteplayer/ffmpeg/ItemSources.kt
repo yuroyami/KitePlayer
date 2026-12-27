@@ -16,6 +16,7 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.StreamListFound
+import io.github.yuroyami.kiteplayer.spi.FirstVariantChoice
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -141,6 +142,7 @@ internal suspend fun openItem(
     itemKeys: ItemKeys? = itemKeysOf(item.drm),
     typesLostSegments: Boolean = false,
     readsPackets: Boolean = true,
+    firstVariant: FirstVariantChoice? = null,
 ): OpenedItem {
     // Before anything native: a refused item never loads the codec library (#637).
     val asked = preOpenOptions(item)
@@ -214,7 +216,7 @@ internal suspend fun openItem(
                 (io is SniffedMediaIo && startsLikeHls(io.head))
             val hls = if (playlist) {
                 try {
-                    openHls(item, io, lifetime, playlistText, readerCuts = runs != null, itemKeys = itemKeys, patience = readTimeout ?: Duration.INFINITE)
+                    openHls(item, io, lifetime, playlistText, readerCuts = runs != null, itemKeys = itemKeys, patience = readTimeout ?: Duration.INFINITE, firstVariant = firstVariant)
                 } catch (failure: Throwable) {
                     io.close()
                     throw failure

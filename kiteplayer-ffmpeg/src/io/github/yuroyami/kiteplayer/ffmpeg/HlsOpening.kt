@@ -32,6 +32,7 @@ import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
 import io.github.yuroyami.kiteplayer.network.hlsSuggestedStartUs
 import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
+import io.github.yuroyami.kiteplayer.spi.FirstVariantChoice
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.ProtectedPart
 import io.github.yuroyami.kiteplayer.spi.itemKeysOf
@@ -42,6 +43,7 @@ import kotlinx.atomicfu.update
 import kotlinx.coroutines.CancellationException
 import io.github.yuroyami.kiteplayer.network.HlsInit
 import io.github.yuroyami.kiteplayer.network.HlsMaster
+import io.github.yuroyami.kiteplayer.network.HlsVariant
 import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -155,6 +157,7 @@ internal suspend fun openHls(
     readerCuts: Boolean = false,
     itemKeys: ItemKeys? = itemKeysOf(item.drm),
     patience: Duration = URL_FALLBACK_READ_TIMEOUT,
+    firstVariant: FirstVariantChoice? = null,
 ): HlsOpen {
     // Every address of the stream opens through it, which takes the protection the keys open off its playlists.
     // What is asked for ahead goes through it too, so nothing behind a protected part is asked for.
@@ -165,11 +168,40 @@ internal suspend fun openHls(
         if (offset == 0L && length == null) io.openRelated(address) else io.openRelated(address, offset, length)
     }
     return try {
-        openHls(item, io, lifetime, ahead, read, readerCuts, downloaded = (reader as? DownloadedMedia)?.isDownloaded == true, patience, continuity)
+        openHls(item, io, lifetime, ahead, read, readerCuts, downloaded = (reader as? DownloadedMedia)?.isDownloaded == true, patience, continuity, FirstVariant(item, firstVariant))
     } catch (failure: Throwable) {
         ahead.close()
         throw failure
     }
+}
+
+private fun HlsVariant.asStreamVariant(index: Int): StreamVariant = StreamVariant(
+    index = index,
+    bitrate = bandwidth,
+    width = width,
+    height = height,
+    frameRate = frameRate,
+    codecs = attributes["CODECS"],
+    hdr = hdr,
+)
+
+/** Keeps the variant that a stream starts on: the one [item] names, or the one the app's rule [asks] for (#1579), or our own choice. */
+private class FirstVariant(private val item: MediaItem, private val asks: FirstVariantChoice?) {
+    private var wanted = item.demux.variant
+    private var asked = asks == null || wanted != null
+
+    fun keep(master: String, refused: Set<Int>): HlsMaster? {
+        val own = kept(master, refused) ?: return null
+        if (asked || own.variants.size < 2) return own
+        asked = true
+        val there = own.variants.withIndex().filter { (index, _) -> index !in refused }
+        val plays = there.filter { (_, variant) -> variant.codecs.all(::hlsCodecDecodable) }.ifEmpty { there }
+        wanted = asks?.choose(plays.map { (index, variant) -> variant.asStreamVariant(index) }, own.chosen)
+        return if (wanted == own.chosen) own else kept(master, refused)
+    }
+
+    private fun kept(master: String, refused: Set<Int>): HlsMaster? =
+        keepOneHlsVariant(master, item.demux.maxBitrate, item.demux.maxVideoHeight, wanted, item.demux.fit, ::hlsCodecDecodable, refused)
 }
 
 /** [openHls], with every address of the stream opened through [ahead]. */
@@ -183,6 +215,7 @@ private suspend fun openHls(
     downloaded: Boolean,
     patience: Duration,
     continuity: HlsContinuity?,
+    first: FirstVariant,
 ): HlsOpen {
     val base = io.location ?: item.uri
     val whole = read ?: readPlaylist(io, item.uri).decodeToString()
@@ -194,9 +227,7 @@ private suspend fun openHls(
     val steered = hlsSteering(whole)
     // The variables of a stream and its networks decide its addresses, so those are read when FFmpeg asks.
     val readsAhead = steered == null && "#EXT-X-DEFINE:" !in whole
-    val offer = io.offer(steered?.master ?: whole, base, readsAhead) { text, refused ->
-        keepOneHlsVariant(text, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.variant, item.demux.fit, ::hlsCodecDecodable, refused)
-    }
+    val offer = io.offer(steered?.master ?: whole, base, readsAhead, first::keep)
     continuity?.renditions = renditionsOf(offer.text, base).keys
     // An item that asks for a later stream run, or for a place behind the live edge, opens elsewhere, and
     // a steered stream opens on the network its service names.
@@ -211,9 +242,7 @@ private suspend fun openHls(
         SoundsThere(offer.master, offer.text, offer.refused)
     } else {
         val backups = HlsFailover(offer.master.backups, base)
-        soundsThere(offer.master, offer.text, offer.refused, mayChange = item.demux.variant == null, base, { address -> lostTrack(address, ahead, backups) }) { text, refused ->
-            keepOneHlsVariant(text, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.variant, item.demux.fit, ::hlsCodecDecodable, refused)
-        }
+        soundsThere(offer.master, offer.text, offer.refused, mayChange = item.demux.variant == null, base, { address -> lostTrack(address, ahead, backups) }, first::keep)
     }
     val master = sounds.master
     val text = if (master == null) io.accept(sounds.text, base) else sounds.text
@@ -364,15 +393,7 @@ private suspend fun openHls(
     val variants = master?.variants.orEmpty().mapIndexedNotNull { index, variant ->
         // A variant that no key opens is not offered (#1514).
         if (index in offer.refused) return@mapIndexedNotNull null
-        StreamVariant(
-            index = index,
-            bitrate = variant.bandwidth,
-            width = variant.width,
-            height = variant.height,
-            frameRate = variant.frameRate,
-            codecs = variant.attributes["CODECS"],
-            hdr = variant.hdr,
-        )
+        variant.asStreamVariant(index)
     }
     // An open behind the live edge counts its segments in the media playlist that plays (#677):
     // the text read here, or the kept variant's playlist, read once more for it.

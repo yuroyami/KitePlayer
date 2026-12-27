@@ -106,15 +106,16 @@ internal class ShowingMeter(private val nanos: () -> Long, private val totals: (
 
     /**
      * What plays now is a [part] of the showing in [quality]. A wait is told as [ShowingPart.Loading] and
-     * counts as the start until the item has played, and as the seek when it follows one.
+     * counts as the start until the item has played, and as the seek when it follows one. With
+     * [networkIsAway] a break is over: its asset ended with the network.
      */
-    fun follow(part: ShowingPart, quality: ShownQuality?) {
+    fun follow(part: ShowingPart, quality: ShownQuality?, networkIsAway: Boolean = false) {
         val now = showing.value ?: return
         lastTotals.value = totals()
         val counted = when {
             part != ShowingPart.Loading && part != ShowingPart.Seeking -> part
             // The item comes back from its break, and the break lasts until it does.
-            now.part == ShowingPart.AdBreak -> ShowingPart.AdBreak
+            now.part == ShowingPart.AdBreak && !networkIsAway -> ShowingPart.AdBreak
             !now.hasPlayed -> ShowingPart.Starting
             part == ShowingPart.Loading && now.sought -> ShowingPart.Seeking
             else -> part

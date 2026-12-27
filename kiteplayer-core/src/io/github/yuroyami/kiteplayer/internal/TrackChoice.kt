@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.AudioSource
 import io.github.yuroyami.kiteplayer.MatchingAudioSubtitles
 import io.github.yuroyami.kiteplayer.MediaProgram
 import io.github.yuroyami.kiteplayer.PlaybackWarning
@@ -34,17 +35,24 @@ import kotlinx.coroutines.selects.select
  * @param auto what to pick when the choice is [StreamChoice.Auto]. Its own empty answer stays
  *   silent: media with no stream of a kind is ordinary, and warning about it would fire on most
  *   files.
+ * @param files the audio files of the item, which [StreamChoice.Added] finds its own among.
  */
 internal fun resolveStreamChoice(
     choice: StreamChoice,
     streams: List<PlayerStreamInfo>,
     kind: TrackKind,
     warn: (PlaybackWarning) -> Unit,
+    files: List<AudioSource> = emptyList(),
     auto: () -> PlayerStreamInfo?,
 ): PlayerStreamInfo? = when (choice) {
     StreamChoice.None -> null
     StreamChoice.Auto -> auto()
     is StreamChoice.Like -> matchingStream(choice, streams)
+    is StreamChoice.Added -> {
+        val number = files.lastIndexOf(choice.source)
+        val from = if (number < 0) choice.index else externalAudioStreamIndex(number, 0)
+        streams.firstOrNull { it.kind == kind && it.index in from until from + EXTERNAL_AUDIO_STREAM_SPAN } ?: resolveStreamChoice(choice.otherwise, streams, kind, warn, files, auto)
+    }
     is StreamChoice.At -> streams.firstOrNull { it.index == choice.index }
         ?: run {
             warn(
@@ -73,6 +81,12 @@ internal sealed interface StreamChoice {
     data object None : StreamChoice
 
     data class At(val index: Int) : StreamChoice
+
+    /**
+     * The first sound of [source], a file added while something else had the item's place (#1637). Its stream
+     * was [index] by the item as it stood then. When the file cannot be opened again, [otherwise] plays.
+     */
+    data class Added(val source: AudioSource, val index: Int, val otherwise: StreamChoice) : StreamChoice
 
     /**
      * The stream of a linked file of an ordered edition that plays for [stream] of the main file,

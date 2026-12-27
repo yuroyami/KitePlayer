@@ -26,6 +26,14 @@ class PlaybackSummaryTest {
 
     private fun PlaybackSummary.whole(): Duration = starting + playing + paused + loading + seeking + adBreaks
 
+    private suspend fun CoreHarness.runUntil(limit: Duration, done: () -> Boolean): Boolean {
+        repeat((limit.inWholeMilliseconds / 10).toInt()) {
+            if (done()) return true
+            run(10.milliseconds)
+        }
+        return done()
+    }
+
     private suspend fun TestScope.film(durationUs: Long = 10_000_000, readDelayUs: Long = 0): CoreHarness =
         CoreHarness(this, script = MediaScript(durationUs = durationUs, readDelayUs = readDelayUs)).also { it.attachRenderer() }
 
@@ -201,6 +209,48 @@ class PlaybackSummaryTest {
         assertNotNull(harness.core.interstitial.value)
         KitePlayer(harness.core).seek(5.seconds, SeekMode.Precise)
         harness.run(1.seconds)
+        assertEquals(1, harness.core.playbackSummary()?.seeks)
+        harness.close()
+    }
+
+    @Test
+    fun aNetworkLostDuringAnAdIsAWait() = runTest {
+        val config = PlayerConfig(
+            interstitialWait = 5.seconds, network = NetworkConfig(autoResolve = false, recovery = NetworkRecovery(60.seconds, null)),
+            buffer = BufferPolicy(softTarget = 500.milliseconds, totalDuration = 1.seconds),
+        )
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000, hasVideo = false), config = config)
+        var hangs = false
+        harness.backend.scriptFor = { item ->
+            if ("ad" !in item.uri) null else MediaScript(durationUs = 60_000_000, hasVideo = false, readDelayAt = { if (hangs) 12_000L else 0L })
+        }
+        harness.core.open(MediaItem("https://cdn.test/film", interstitials = listOf(Interstitial(3.seconds, listOf(MediaItem("https://cdn.test/ad"))))))
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the asset started")
+        hangs = true
+        harness.backend.openFailureFor = { IllegalStateException("no route to host") }
+        assertTrue(harness.runUntil(30.seconds) { harness.core.snapshots.value.reconnecting }, "it waits for the network")
+        val before = checkNotNull(harness.core.playbackSummary())
+        harness.run(10.seconds)
+        val after = checkNotNull(harness.core.playbackSummary())
+        assertNear(before.adBreaks, after.adBreaks, "the break")
+        assertNear(before.loading + 10.seconds, after.loading, "the wait")
+        assertEquals(1, after.stops)
+        harness.close()
+    }
+
+    @Test
+    fun aSeekOverAnAdThatStopsItIsOneSeek() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
+        harness.backend.scriptFor = { item -> if (item.uri.startsWith("scripted://ad")) MediaScript(durationUs = 3_000_000) else null }
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://film", interstitials = listOf(Interstitial(5.seconds, listOf(MediaItem("scripted://ad")), skippable = false))))
+        harness.core.play()
+        harness.run(1.seconds)
+        KitePlayer(harness.core).seek(10.seconds, SeekMode.Precise)
+        harness.run(6.seconds)
+        assertNull(harness.core.interstitial.value)
+        assertTrue(harness.core.position() > 10.seconds)
         assertEquals(1, harness.core.playbackSummary()?.seeks)
         harness.close()
     }

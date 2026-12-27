@@ -650,7 +650,7 @@ internal class PlaybackCore(
         adoptForReturn(listed, parsed)
         val at = externalSubtitleTracks.indexOfFirst { it === listed }
         // With an interstitial the film's tracks can still stand here, and its return takes the kept ones.
-        if (at < 0 || detour != null) return
+        if (at < 0 || detour != null || reconnect?.choices != null) return
         when (parsed) {
             is ExternalSubtitleParse.Failed -> {
                 warn(PlaybackWarning.SubtitleSourceUnreadable(listed.source.uri, parsed.reason))
@@ -664,18 +664,22 @@ internal class PlaybackCore(
         }
     }
 
-    /** [adoptListedSubtitle] while an interstitial plays, when the item's tracks wait for its return. */
+    /** [adoptListedSubtitle] while an interstitial plays, or the network is away after one, when the item's tracks wait for its return. */
     private fun adoptForReturn(listed: ExternalSubtitleTrack, parsed: ExternalSubtitleParse) {
-        val kept = detour?.choices?.takeIf { choices -> choices.externals.any { it === listed } } ?: return
+        val kept = listOfNotNull(detour?.choices, reconnect?.choices).firstOrNull { choices -> choices.externals.any { it === listed } } ?: return
         when (parsed) {
             is ExternalSubtitleParse.Failed -> {
                 warn(PlaybackWarning.SubtitleSourceUnreadable(listed.source.uri, parsed.reason))
                 kept.externals -= listed
+                kept.lines.forget(listed.id)
                 if (kept.external == listed.id) kept.external = null
                 if (kept.secondary == listed.id) kept.secondary = null
             }
             // The film's frame rate is applied when it returns.
-            is ExternalSubtitleParse.Loaded -> kept.externals = kept.externals.map { if (it === listed) parsed.track else it }
+            is ExternalSubtitleParse.Loaded -> {
+                kept.externals = kept.externals.map { if (it === listed) parsed.track else it }
+                kept.lines.changed(listed.id)
+            }
         }
     }
 
@@ -1353,7 +1357,8 @@ internal class PlaybackCore(
             input.close()
             dropPending(null)
             changeItem(queueIndex, item) { it.copy(externalAudio = it.externalAudio + acquisition.source) }
-            playing.audio = StreamChoice.At(first.value)
+            // It opens again at the return, which can fail, and a lookup can give it another place there.
+            playing.audio = StreamChoice.Added(acquisition.source, first.value, otherwise = playing.audio)
             playing.choices.wantedStreams -= TrackKind.Audio
             playing.choices.soundOffByViewer = false
             acquisition.reply.complete(first)
@@ -1375,23 +1380,38 @@ internal class PlaybackCore(
         val place = active.externalAudioPlace()
         active.inputsToJoin.update { it + JoiningAudio(input, place?.first, place?.second) }
         // Another add may be waiting on the same pass; each has its own answer below.
-        joiningAudio += JoinedAudioReply(active, input, acquisition.reply)
+        joiningAudio += JoinedAudioReply(active, acquisition.source, input, acquisition.reply)
     }
 
     /** An added audio file on its way into the source, and the caller it answers. */
-    private class JoinedAudioReply(val session: OpenSession, val input: ExternalAudioInput, val reply: CompletableDeferred<TrackId>)
+    private class JoinedAudioReply(
+        val session: OpenSession,
+        val source: io.github.yuroyami.kiteplayer.AudioSource,
+        val input: ExternalAudioInput,
+        val reply: CompletableDeferred<TrackId>,
+    )
 
     /** The added files the demux lane has not joined yet. Actor-confined. */
     private val joiningAudio = mutableListOf<JoinedAudioReply>()
 
     /** Lists the tracks of the files the demux lane has joined, and selects the first of each (#1297). */
-    private fun adoptJoinedAudio() {
+    private suspend fun adoptJoinedAudio() {
         if (joiningAudio.isEmpty()) return
         for (joining in joiningAudio.toList()) {
             val active = session
             val first = TrackId(joining.input.streams.first().index)
             if (active !== joining.session) {
                 joiningAudio -= joining
+                val playing = detour
+                if (playing != null && playing.mainOpened === joining.session.openedItem) {
+                    // An interstitial took the item's place, and the file plays when the item returns. A pass back that
+                    // was made ready without it does not count.
+                    dropPending(null)
+                    playing.audio = StreamChoice.Added(joining.source, first.value, otherwise = playing.audio)
+                    playing.choices.soundOffByViewer = false
+                    joining.reply.complete(first)
+                    continue
+                }
                 // Opened again meanwhile, with the file among the item's own.
                 if (active != null && tracks.find(first) != null) selectAdded(first, joining.reply) else {
                     joining.reply.completeExceptionally(IllegalStateException("the media changed before the audio file was added"))
@@ -1533,6 +1553,7 @@ internal class PlaybackCore(
             queueSelection(TrackKind.Subtitle, id, selection)
             awaitSubtitleAdd(adding, selection, reply)
         } else {
+            supersedeSubtitleSelection(id)
             applyExternalSubtitle(id)
             reply.complete(id)
         }
@@ -1727,7 +1748,8 @@ internal class PlaybackCore(
             }
         }
         externalSubtitleTracks.firstOrNull(::isAdded)?.let { track ->
-            val showed = selectedExternalSubtitle == track.id || pendingSelections[TrackKind.Subtitle]?.track == track.id
+            val waiting = pendingSelections[TrackKind.Subtitle]
+            val showed = if (waiting != null) waiting.track == track.id else selectedExternalSubtitle == track.id
             withdrawExternalSubtitle(track.id)
             val before = added.before
             // The film's own subtitle comes back, unless the viewer chose since.
@@ -2817,6 +2839,23 @@ internal class PlaybackCore(
         if (lines.isNotEmpty()) lineBooks.of(TrackId(stream.index)).add(lines)
     }
 
+    /**
+     * What is known now of the lines of [track], which [books] belong to: the open item's, or those of the
+     * item that an interstitial or a lost network keeps away. Null once the item is gone.
+     */
+    private fun linesIn(books: SubtitleLineBooks, track: TrackId): io.github.yuroyami.kiteplayer.SubtitleLines? {
+        if (lineBooks === books) return knownLines(track)
+        val kept = listOfNotNull(detour?.choices, reconnect?.choices).firstOrNull { it.lines === books } ?: return null
+        // Placed on the item's timeline once the item is back; until then only what no timeline changes is told.
+        val file = kept.externals.firstOrNull { it.id == track } ?: return null
+        val playing = detour
+        if (file.reading != null || playing == null || playing.mainTimeline != null) return null
+        val from = playing.heldFileUs - playing.heldItemUs
+        val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>()
+        val placed = if (file.source.lines != null) lines else lines.mapNotNull { it.onItemTime(from, playing.mainClipEndUs) }
+        return io.github.yuroyami.kiteplayer.SubtitleLines(track, closedLines(placed), isComplete = file.source.lines == null)
+    }
+
     /** What is known now of the lines of [track], which is a subtitle track of the open item. */
     private fun knownLines(track: TrackId): io.github.yuroyami.kiteplayer.SubtitleLines {
         val file = externalSubtitleTracks.firstOrNull { it.id == track }
@@ -2867,7 +2906,7 @@ internal class PlaybackCore(
                 .takeWhile { it != SubtitleLineBooks.ENDED }
                 .transform {
                     val known = try {
-                        ask("subtitleLines") { if (lineBooks === books) knownLines(track) else null }
+                        ask("subtitleLines") { linesIn(books, track) }
                     } catch (failure: IllegalStateException) {
                         throwIfOwnCancellation(failure)
                         // The player closed under the question.
@@ -4849,6 +4888,7 @@ internal class PlaybackCore(
                     } else {
                         // No container stream involved: the swap is a cue-table replacement, in
                         // place, with no reopen and no seek.
+                        supersedeSubtitleSelection(externalTarget)
                         applyExternalSubtitle(externalTarget)
                         command.reply.complete(TrackChange.Applied(command.kind, externalTarget))
                     }
@@ -5939,7 +5979,17 @@ internal class PlaybackCore(
         val lines: SubtitleLineBooks,
         /** The listed subtitle files still on their way, which go on while an asset plays. */
         val reads: Job?,
-    )
+    ) {
+        /** True once the item came back and took them over. */
+        var taken = false
+
+        /** The item does not come back: nothing is read for it any more, and whoever waits for its lines is told. */
+        fun end() {
+            if (taken) return
+            lines.end()
+            reads?.cancel()
+        }
+    }
 
     private fun itemChoices() = ItemChoices(
         variantChosenByPlayer, wantedStreams.toMap(), runVariantCap, soundOffByViewer, pictureOffByViewer,
@@ -5973,7 +6023,9 @@ internal class PlaybackCore(
         tagLyricsText = kept.lyrics
         lineBooks.end()
         lineBooks = kept.lines
+        listedSubtitleReads?.cancel()
         listedSubtitleReads = kept.reads
+        kept.taken = true
     }
 
     /**
@@ -6415,7 +6467,7 @@ internal class PlaybackCore(
                         ?: candidates.firstOrNull { it.kind == TrackKind.Video }
                 }
             val audioCandidate =
-                resolveStreamChoice(audioChoice, source.streams, TrackKind.Audio, report) {
+                resolveStreamChoice(audioChoice, source.streams, TrackKind.Audio, report, item.externalAudio) {
                     pickAudio(candidates)
                 }
             var preferredExternal: TrackId? = null
@@ -8830,6 +8882,7 @@ internal class PlaybackCore(
     private fun endReconnect() {
         val wait = reconnect ?: return
         reconnect = null
+        wait.choices?.end()
         val _ = runCatching { wait.watch?.close() }
         snapshotDirty = true
     }
@@ -8892,8 +8945,8 @@ internal class PlaybackCore(
                     pendingSeek = SeekRequest(SeekTarget.Absolute(Pts(at)), SeekMode.Precise)
                 }
             }
-            endReconnect()
             wait.choices?.let(::restoreItemChoices)
+            endReconnect()
             restoreSubtitleState(wait.secondary)
             refreshTypesetting()
             if (rebuilt.videoStream == null) clearRendererPicture()
@@ -9164,6 +9217,11 @@ internal class PlaybackCore(
     private fun queueSelection(kind: TrackKind, track: TrackId?, reply: CompletableDeferred<TrackChange>) {
         pendingSelections.put(kind, SelectionRequest(kind, track, reply))
             ?.reply?.complete(TrackChange.Superseded(kind, track))
+    }
+
+    /** Ends the selection of a container subtitle that waits, as behind a seek, for [by], which shows at once. */
+    private fun supersedeSubtitleSelection(by: TrackId?) {
+        pendingSelections.remove(TrackKind.Subtitle)?.reply?.complete(TrackChange.Superseded(TrackKind.Subtitle, by))
     }
 
     /** Ends every waiting selection without applying it: a stop, a close, or no media left. */
@@ -9484,6 +9542,11 @@ internal class PlaybackCore(
             }
         }
 
+        val asked = request.track
+        if (asked != null && targetStream == null && tracks.find(asked) == null) {
+            discardSelection(TrackKind.Audio, "$asked is not a track of what plays now")
+            return true
+        }
         val same = targetStream?.index == currentLane?.stream?.index || targetStream == null && currentLane == null
         // A sound that gives packets again plays on the same stream, with a decoder that starts over.
         if (same && !request.returned) {
@@ -10660,7 +10723,7 @@ internal class PlaybackCore(
             StreamChoice.None -> index == null
             is StreamChoice.At -> choice.index == index
             // A recovery keeps the streams of the file it plays, which a match never names.
-            is StreamChoice.Like -> true
+            is StreamChoice.Like, is StreamChoice.Added -> true
         }
         check(restored(recovery.video, rebuilt.videoStream?.index)) { "the software decoder refused the selected video track" }
         check(restored(recovery.audio, rebuilt.audioStream?.index)) { "the recovered session lost the selected audio track" }
@@ -11120,6 +11183,18 @@ internal class PlaybackCore(
     /** True when every mask a caller wrote belongs to a request the actor has taken. */
     private fun seekMasksHandled(): Boolean = seekMaskTaken.value >= seekMaskWrites.value
 
+    /** Where the sound stood when it was taken back from a pass, in the item's time, and the epoch of the seek back to it. */
+    private var takenBackItemUs = NO_POSITION
+    private var takenBackEpoch: Generation? = null
+
+    /**
+     * Where a cursor starts after a seek that landed at [itemPositionUs]. The seek back after a take-back lands
+     * on the next picture, which can lie on an interstitial or a marker that playback has not reached yet, so its
+     * cursor starts where the sound stood.
+     */
+    private fun cursorAfterSeek(itemPositionUs: Long): Long =
+        if (takenBackEpoch == requestedEpoch && itemPositionUs - takenBackItemUs in 0..TAKE_BACK_LANDING_US) takenBackItemUs else itemPositionUs
+
     /** Empties the item's timed events and re-arms their cursor, for a new item or none (#702). */
     private fun forgetTimedEvents() {
         coldEntryDue = null
@@ -11172,7 +11247,7 @@ internal class PlaybackCore(
             // event at the start fires as playback leaves it, and a seek keeps its landing out.
             val opened = timedCursorUs == NO_POSITION && timedCursorEpoch == null
             timedCursorEpoch = requestedEpoch
-            timedCursorUs = if (opened) itemPositionUs - 1 else itemPositionUs
+            timedCursorUs = if (opened) itemPositionUs - 1 else cursorAfterSeek(itemPositionUs)
             // The main content opened again after an interstitial starts past what played (#1010).
             if (timedResumeUs != NO_POSITION) {
                 timedCursorUs = maxOf(timedCursorUs, timedResumeUs)
@@ -11262,7 +11337,7 @@ internal class PlaybackCore(
                 // (#810). Seeded by a seek, the landing stays excluded.
                 val opened = markerCursorUs == NO_POSITION && markerCursorEpoch == null
                 markerCursorEpoch = requestedEpoch
-                markerCursorUs = if (opened) positionUs - 1 else positionUs
+                markerCursorUs = if (opened) positionUs - 1 else cursorAfterSeek(positionUs)
             } else if (status == PlaybackStatus.Playing && positionUs > markerCursorUs) {
                 for (marker in markers) {
                     val markerUs = marker.position.inWholeMicroseconds
@@ -13888,6 +13963,8 @@ internal class PlaybackCore(
         active.resumeAfterTakeBackUs = NO_POSITION
         if (pendingSeek != null || seekPhase.isRunning) return
         queueSeek(SeekRequest(SeekTarget.Absolute(Pts(resumeUs)), SeekMode.Precise), null)
+        takenBackItemUs = resumeUs - active.originUs
+        takenBackEpoch = requestedEpoch.next()
     }
 
     /**
@@ -15587,6 +15664,8 @@ internal class PlaybackCore(
         /** The ordered edition the main content plays as a timeline, or null (#501). */
         val mainTimeline: EditionTimeline?,
         val mainDuration: Duration?,
+        /** Where the item's clip ends in its file, for the lines of its subtitle files (#1636). */
+        val mainClipEndUs: Long,
         val mainProtectedFrom: Duration?,
         val mainSeekable: Boolean,
         /** True for a live stream that seeks inside its window by opening again there (#677). */
@@ -16032,20 +16111,28 @@ internal class PlaybackCore(
         val placeholder = io.github.yuroyami.kiteplayer.InterstitialPlayback(
             planned.dateRange, assets.firstOrNull()?.uri ?: "", 0, assets.size, null, Duration.ZERO, planned.skippable, planned.interstitial,
         )
+        val choices = itemChoices()
+        var audio = main.audioStream?.let { StreamChoice.At(it.index) } ?: StreamChoice.None
+        // A sound chosen just before the break plays when the item returns: the assets have no such track.
+        pendingSelections.remove(TrackKind.Audio)?.let { asked ->
+            audio = asked.track?.let { StreamChoice.At(it.value) } ?: StreamChoice.None
+            asked.reply.complete(TrackChange.Applied(TrackKind.Audio, asked.track))
+        }
         return Detour(
             planned = planned,
             mainItem = mainItem,
             mainOpened = main.openedItem,
-            choices = itemChoices(),
+            choices = choices,
             heldItemUs = heldItemUs,
             heldFileUs = main.originUs + heldItemUs,
             mainTimeline = main.timeline,
             mainDuration = publishedDuration(main),
+            mainClipEndUs = main.clipEndUs,
             mainProtectedFrom = publishedProtectedFrom(main),
             mainSeekable = main.goesBack,
             mainHasWindow = liveWindowOf(main.source) != null,
             video = main.videoStream?.let { StreamChoice.At(it.index) } ?: StreamChoice.None,
-            audio = main.audioStream?.let { StreamChoice.At(it.index) } ?: StreamChoice.None,
+            audio = audio,
             subtitle = main.selectedSubtitleStream
                 ?.takeIf { selectedExternalSubtitle == null }
                 ?.let { StreamChoice.At(it.index) }
@@ -16422,6 +16509,8 @@ internal class PlaybackCore(
         // The item stays the one the caller opened, without the start the resume gave it.
         media = playing.mainItem
         snapshotDirty = true
+        // A stop came meanwhile, or the return failed.
+        if (unreachable == null) playing.choices.end()
         unreachable?.let { error ->
             timedResumeUs = targetUs
             val maxWait = config.network.recovery?.maxWait ?: (config.buffer.stallTimeout + READER_RECONNECT_MORE)
@@ -16549,7 +16638,7 @@ internal class PlaybackCore(
         if (targetUs <= fromUs) return false
         val jumped = midRolls().lastOrNull { it.stopsSeeks && it.position.inWholeMicroseconds in (fromUs + 1)..targetUs } ?: return false
         val atUs = jumped.position.inWholeMicroseconds
-        return enterInterstitialCold(ColdEntry(jumped, atUs, targetUs, post = false), request, reply)
+        return enterInterstitialCold(ColdEntry(jumped, atUs, targetUs, post = false), request, reply).also { jumps -> if (jumps) noteLanded() }
     }
 
     /** The answer to [CoreCommand.SkipInterstitial]. */
@@ -16599,8 +16688,7 @@ internal class PlaybackCore(
     private fun interstitialStopped(quiet: Boolean = false) {
         val playing = detour ?: return
         endDetourState()
-        playing.choices.lines.end()
-        playing.choices.reads?.cancel()
+        playing.choices.end()
         if (!quiet) emitEvent(PlayerEvent.InterstitialEnded(playing.playback, io.github.yuroyami.kiteplayer.InterstitialEnd.Stopped))
     }
 
@@ -17560,6 +17648,7 @@ internal class PlaybackCore(
     }
 
     private fun queueSeek(request: SeekRequest, reply: CompletableDeferred<SeekResult>?) {
+        takenBackEpoch = null
         if (pendingSeek != null) {
             // Everything waiting on the request this one absorbs is answered now, once, as superseded.
             // Leaving those callers to infer it from a position that is no longer theirs is how a
@@ -17652,7 +17741,12 @@ internal class PlaybackCore(
         // A target in a run of another file of the ordered edition opens that file there (#501).
         val timeline = session.timeline
         if (timeline != null && targetRun != null && !timeline.sameOpen(targetRun, session.run)) {
-            reopenOnRun(targetRun, target.micros - timeline.runs[targetRun].originUs, request.mode, request.landing)
+            seekOpensRun = true
+            try {
+                reopenOnRun(targetRun, target.micros - timeline.runs[targetRun].originUs, request.mode, request.landing)
+            } finally {
+                seekOpensRun = false
+            }
             return
         }
         var landsBefore = request.landing == SeekLanding.Before
@@ -19738,10 +19832,13 @@ internal class PlaybackCore(
     }
 
     /** Tells the meter what the player does now. The end of a showing and the begin of the next are told apart. */
+    /** True while a seek opens another run of the item, before it can seek there. For the summary (#1539). */
+    private var seekOpensRun = false
+
     private fun followShowing() {
         // The close ended the last showing.
         if (closed) return
-        val seeks = seekPhase != SeekPhase.Idle || pendingSeek != null
+        val seeks = seekPhase != SeekPhase.Idle || pendingSeek != null || seekOpensRun
         // The status itself and not the published one, which holds back an end that a repeat may follow.
         val adBreak = detour != null || openingInterstitial != null || returnsFromAsset
         val part = if (adBreak) ShowingPart.AdBreak else when (status) {
@@ -19758,7 +19855,8 @@ internal class PlaybackCore(
         val active = session?.takeIf { it.videoStream != null && videoEnabled && detour == null }
         val variant = tracks.variants.firstOrNull { it.index == tracks.selectedVariant }
         val size = active?.let(::shownVideoSize)
-        showing.follow(part, if (active == null) null else ShownQuality(variant?.width ?: size?.width, variant?.height ?: size?.height, variant?.bitrate))
+        val quality = if (active == null) null else ShownQuality(variant?.width ?: size?.width, variant?.height ?: size?.height, variant?.bitrate)
+        showing.follow(part, quality, networkIsAway = reconnect != null)
     }
 
     /** Events the buffer could not take. Published as a stat and printed in the dump. */
@@ -20338,6 +20436,9 @@ internal class PlaybackCore(
          * open refuses a start at the end itself.
          */
         const val POST_ROLL_RETURN_US = 1_000L
+
+        /** How far past the place of a take-back its seek can land: one picture of a slow film. */
+        const val TAKE_BACK_LANDING_US = 200_000L
 
         /** The commands an interstitial's asset refuses, because they would take it for the item (#1010). */
         val REFUSED_DURING_INTERSTITIAL: Set<String> = setOf(

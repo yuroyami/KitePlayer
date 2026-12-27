@@ -31,7 +31,7 @@ import kotlin.time.TimeSource
  * Plays one item after another and checks that the player gives everything back (#1817).
  *
  * The short form belongs to the normal tests. `KITEPLAYER_LEVEL_MINUTES=480` plays for as long as it says
- * and writes a line each minute; `scripts/memory-level.sh` sets it.
+ * and writes a line each minute; `scripts/memory-level.sh` sets it. No item here has other qualities to change to.
  */
 class MemoryStaysLevelTest {
 
@@ -57,6 +57,13 @@ class MemoryStaysLevelTest {
         assertEquals(emptyList(), growth(samples), "the second half needs more than the first:\n${samples.joinToString("\n")}")
     }
 
+    /** The test above makes few players, so what each one leaves shows here. */
+    @Test
+    fun manyPlayersLeaveNothingBehind() = runBlocking {
+        val samples = play(9, opensPerPlayer = 1) { it % 8 == 0 }
+        assertEquals(emptyList(), growth(samples), "the later players need more than the first:\n${samples.joinToString("\n")}")
+    }
+
     /** The check sees a leak of each kind, so a green run means something. */
     @Test
     fun aLeakOfEachKindIsSeen() = runBlocking {
@@ -69,7 +76,9 @@ class MemoryStaysLevelTest {
                 kept += RandomAccessFile(media, "r")
                 kept += Thread { runCatching { Thread.sleep(Long.MAX_VALUE) } }.apply { isDaemon = true; start() }
             }) { it % 8 == 0 }
-            assertEquals(setOf("heap", "native", "files", "threads"), growth(samples).map { it.substringBefore(' ') }.toSet(), samples.joinToString("\n"))
+            // Windows counts neither the open files nor the memory of native code.
+            val counted = setOfNotNull("heap", "threads", "native".takeIf { samples.last().native > 0 }, "files".takeIf { samples.last().files > 0 })
+            assertEquals(counted, growth(samples).map { it.substringBefore(' ') }.toSet(), samples.joinToString("\n"))
         } finally {
             kept.forEach { if (it is RandomAccessFile) it.close() else if (it is Thread) it.interrupt() }
         }
@@ -94,7 +103,7 @@ class MemoryStaysLevelTest {
         }
     }
 
-    private suspend fun play(samples: Int, leak: () -> Unit = {}, due: (opens: Int) -> Boolean): List<Held> {
+    private suspend fun play(samples: Int, opensPerPlayer: Int = OPENS_PER_PLAYER, leak: () -> Unit = {}, due: (opens: Int) -> Boolean): List<Held> {
         val media = MEDIA.map { File(directory, it) }.onEach { assertTrue(it.exists(), "$it is missing: run scripts/testmedia.sh") }
         val held = ArrayList<Held>()
         var opens = 0
@@ -102,7 +111,7 @@ class MemoryStaysLevelTest {
             // An app that plays for weeks makes a new player now and then.
             val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput())))
             try {
-                repeat(OPENS_PER_PLAYER) {
+                repeat(opensPerPlayer) {
                     playOne(player, media, opens)
                     leak()
                     opens++

@@ -156,6 +156,10 @@
 # web build, because every browser has a decoder with the same tables (#1923), which took the worker to
 # 1,261,488 bytes. It leaves 31,458 bytes from the budget to the ceiling.
 #
+# The worker budget is now 1.28 MiB. The worker measured 1,311,185 bytes, 31,923 over the budget of 1,279,262,
+# from the engine: sounds over a film, loops with rounds, stops at markers, the reasons of a pause, and the
+# worker's copies of each. It leaves 99,614 bytes to the ceiling.
+#
 # The budgets record growth, and nothing in them says stop, so each module also has a ceiling
 # (#1236). A budget above its ceiling fails. Raising a ceiling is a decision of its own, with its
 # own issue and its own commit: it answers what a web page may cost, not what a feature happened to
@@ -175,8 +179,8 @@ cd "$ROOT"
 
 # 2.09 MiB.
 BUDGET_BYTES=2191523
-# 1.22 MiB.
-WORKER_BUDGET_BYTES=1279262
+# 1.28 MiB.
+WORKER_BUDGET_BYTES=1342178
 # 2.10 MiB and 1.38 MiB. The worker ceiling was 1.25 MiB until the features of 0.5.0 filled it (#1928).
 CEILING_BYTES=2202009
 WORKER_CEILING_BYTES=1441792

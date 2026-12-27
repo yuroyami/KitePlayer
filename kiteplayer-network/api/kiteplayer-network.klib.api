@@ -192,7 +192,7 @@ final class io.github.yuroyami.kiteplayer.network/AdFailure { // io.github.yuroy
 }
 
 final class io.github.yuroyami.kiteplayer.network/AdOptions { // io.github.yuroyami.kiteplayer.network/AdOptions|null[0]
-    constructor <init>(kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin/Int? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer.network/AdReporter? = ...) // io.github.yuroyami.kiteplayer.network/AdOptions.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Int;kotlin.time.Duration;kotlin.Int?;kotlin.Long?;io.github.yuroyami.kiteplayer.network.AdReporter?){}[0]
+    constructor <init>(kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Int? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer.network/AdReporter? = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ...) // io.github.yuroyami.kiteplayer.network/AdOptions.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration;kotlin.Int?;kotlin.Long?;io.github.yuroyami.kiteplayer.network.AdReporter?;io.github.yuroyami.kiteplayer.NetworkProxy?){}[0]
 
     final val at // io.github.yuroyami.kiteplayer.network/AdOptions.at|{}at[0]
         final fun <get-at>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/AdOptions.at.<get-at>|<get-at>(){}[0]
@@ -200,24 +200,28 @@ final class io.github.yuroyami.kiteplayer.network/AdOptions { // io.github.yuroy
         final fun <get-filmLength>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.network/AdOptions.filmLength.<get-filmLength>|<get-filmLength>(){}[0]
     final val headers // io.github.yuroyami.kiteplayer.network/AdOptions.headers|{}headers[0]
         final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer.network/AdOptions.headers.<get-headers>|<get-headers>(){}[0]
+    final val loadTimeout // io.github.yuroyami.kiteplayer.network/AdOptions.loadTimeout|{}loadTimeout[0]
+        final fun <get-loadTimeout>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/AdOptions.loadTimeout.<get-loadTimeout>|<get-loadTimeout>(){}[0]
     final val maxBitrate // io.github.yuroyami.kiteplayer.network/AdOptions.maxBitrate|{}maxBitrate[0]
         final fun <get-maxBitrate>(): kotlin/Long? // io.github.yuroyami.kiteplayer.network/AdOptions.maxBitrate.<get-maxBitrate>|<get-maxBitrate>(){}[0]
     final val maxVideoHeight // io.github.yuroyami.kiteplayer.network/AdOptions.maxVideoHeight|{}maxVideoHeight[0]
         final fun <get-maxVideoHeight>(): kotlin/Int? // io.github.yuroyami.kiteplayer.network/AdOptions.maxVideoHeight.<get-maxVideoHeight>|<get-maxVideoHeight>(){}[0]
     final val maxWrappers // io.github.yuroyami.kiteplayer.network/AdOptions.maxWrappers|{}maxWrappers[0]
         final fun <get-maxWrappers>(): kotlin/Int // io.github.yuroyami.kiteplayer.network/AdOptions.maxWrappers.<get-maxWrappers>|<get-maxWrappers>(){}[0]
+    final val proxy // io.github.yuroyami.kiteplayer.network/AdOptions.proxy|{}proxy[0]
+        final fun <get-proxy>(): io.github.yuroyami.kiteplayer/NetworkProxy? // io.github.yuroyami.kiteplayer.network/AdOptions.proxy.<get-proxy>|<get-proxy>(){}[0]
     final val reporter // io.github.yuroyami.kiteplayer.network/AdOptions.reporter|{}reporter[0]
         final fun <get-reporter>(): io.github.yuroyami.kiteplayer.network/AdReporter? // io.github.yuroyami.kiteplayer.network/AdOptions.reporter.<get-reporter>|<get-reporter>(){}[0]
     final val timeout // io.github.yuroyami.kiteplayer.network/AdOptions.timeout|{}timeout[0]
         final fun <get-timeout>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.network/AdOptions.timeout.<get-timeout>|<get-timeout>(){}[0]
 
-    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin/Int? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer.network/AdReporter? = ...): io.github.yuroyami.kiteplayer.network/AdOptions // io.github.yuroyami.kiteplayer.network/AdOptions.copy|copy(kotlin.time.Duration;kotlin.time.Duration?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Int;kotlin.time.Duration;kotlin.Int?;kotlin.Long?;io.github.yuroyami.kiteplayer.network.AdReporter?){}[0]
+    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Int = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Int? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer.network/AdReporter? = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ...): io.github.yuroyami.kiteplayer.network/AdOptions // io.github.yuroyami.kiteplayer.network/AdOptions.copy|copy(kotlin.time.Duration;kotlin.time.Duration?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Int;kotlin.time.Duration;kotlin.time.Duration;kotlin.Int?;kotlin.Long?;io.github.yuroyami.kiteplayer.network.AdReporter?;io.github.yuroyami.kiteplayer.NetworkProxy?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/AdOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.network/AdOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.network/AdOptions.toString|toString(){}[0]
 
     final object Companion { // io.github.yuroyami.kiteplayer.network/AdOptions.Companion|null[0]
-        final fun ofMillis(kotlin/Long = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Int? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer.network/AdReporter? = ...): io.github.yuroyami.kiteplayer.network/AdOptions // io.github.yuroyami.kiteplayer.network/AdOptions.Companion.ofMillis|ofMillis(kotlin.Long;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Int;kotlin.Long;kotlin.Int?;kotlin.Long?;io.github.yuroyami.kiteplayer.network.AdReporter?){}[0]
+        final fun ofMillis(kotlin/Long = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Int? = ..., kotlin/Long? = ..., io.github.yuroyami.kiteplayer.network/AdReporter? = ..., io.github.yuroyami.kiteplayer/NetworkProxy? = ...): io.github.yuroyami.kiteplayer.network/AdOptions // io.github.yuroyami.kiteplayer.network/AdOptions.Companion.ofMillis|ofMillis(kotlin.Long;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Int;kotlin.Long;kotlin.Long;kotlin.Int?;kotlin.Long?;io.github.yuroyami.kiteplayer.network.AdReporter?;io.github.yuroyami.kiteplayer.NetworkProxy?){}[0]
     }
 }
 

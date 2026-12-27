@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -112,6 +114,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -126,11 +130,14 @@ import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.view.ControlsCommand
 import io.github.yuroyami.kiteplayer.view.PictureDrag
+import io.github.yuroyami.kiteplayer.view.PlayerControlsPlace
+import io.github.yuroyami.kiteplayer.view.PlayerControlsStandardButton
 import io.github.yuroyami.kiteplayer.view.SideButton
 import io.github.yuroyami.kiteplayer.view.countsAsLive
 import io.github.yuroyami.kiteplayer.view.pictureDrag
 import io.github.yuroyami.kiteplayer.view.pictureScrubShare
-import io.github.yuroyami.kiteplayer.view.placeSideButtons
+import io.github.yuroyami.kiteplayer.view.placeControls
+import io.github.yuroyami.kiteplayer.view.standard
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -178,6 +185,12 @@ import kotlinx.coroutines.withContext
  * Set [isFullScreen] while your application shows the player full screen, so the button of
  * [onFullScreen] offers the way back.
  *
+ * [buttons] are buttons of your own, each with an icon, a name and an action, in the row at the bottom
+ * or in one at the top. [hiddenButtons] leaves out buttons of the player, for example the speed for a
+ * live channel. [topContent] and [bottomContent] put anything else into the two rows, before your buttons
+ * there. Such content takes up to half of the row, and it does not move into the menu for more, so keep it
+ * small.
+ *
  * Nothing is drawn while [player] is null.
  */
 @Composable
@@ -191,9 +204,35 @@ public fun KitePlayerControls(
     onPictureInPicture: (() -> Unit)? = null,
     windowInsets: WindowInsets = WindowInsets.safeDrawing,
     isFullScreen: Boolean = false,
+    buttons: List<KitePlayerControlsButton> = emptyList(),
+    hiddenButtons: Set<PlayerControlsStandardButton> = emptySet(),
+    topContent: (@Composable RowScope.() -> Unit)? = null,
+    bottomContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     if (player == null) return
-    Controls(rememberControlsSource(player), modifier, visibility, style, labels, onFullScreen, onPictureInPicture, windowInsets, isFullScreen)
+    Controls(
+        rememberControlsSource(player), modifier, visibility, style, labels, onFullScreen, onPictureInPicture, windowInsets, isFullScreen,
+        ControlsAdditions(buttons.distinctBy { it.id }, hiddenButtons, topContent, bottomContent),
+    )
+}
+
+/** The controls from before the buttons of the application, kept for compiled callers. */
+@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun KitePlayerControls(
+    player: KitePlayer?,
+    modifier: Modifier = Modifier,
+    visibility: ControlsVisibility = rememberControlsVisibility(player),
+    style: KitePlayerControlsStyle = DefaultControlsStyle,
+    labels: KitePlayerControlsLabels = DefaultControlsLabels,
+    onFullScreen: (() -> Unit)? = null,
+    onPictureInPicture: (() -> Unit)? = null,
+    windowInsets: WindowInsets = WindowInsets.safeDrawing,
+    isFullScreen: Boolean = false,
+) {
+    KitePlayerControls(
+        player, modifier, visibility, style, labels, onFullScreen, onPictureInPicture, windowInsets, isFullScreen, buttons = emptyList(),
+    )
 }
 
 /** The controls from before their full screen state, kept for compiled callers. */
@@ -244,6 +283,7 @@ internal fun Controls(
     onPictureInPicture: (() -> Unit)?,
     windowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
     isFullScreen: Boolean = false,
+    additions: ControlsAdditions = ControlsAdditions(),
 ) {
     val transport = rememberTransportState(source)
     val seekBar = rememberSeekBarState(source)
@@ -263,6 +303,9 @@ internal fun Controls(
     var focusPlay by remember { mutableStateOf(false) }
     var focusInside by remember { mutableStateOf(false) }
     var inMore by remember { mutableStateOf(emptyList<SideButton>()) }
+    var moreShown by remember { mutableStateOf(false) }
+    var topContentWidth by remember { mutableIntStateOf(0) }
+    var bottomContentWidth by remember { mutableIntStateOf(0) }
     // Where the bar stands, in the coordinates of the controls.
     var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var height by remember { mutableIntStateOf(0) }
@@ -270,6 +313,7 @@ internal fun Controls(
     var barHeight by remember { mutableIntStateOf(0) }
     val keys = remember { ControlsKeys() }
     val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
 
     // Whether each menu's button is shown. A menu's focus requester is attached only while its
     // button is, so focus may return only to a shown one: asking a requester that is not attached
@@ -279,11 +323,11 @@ internal fun Controls(
         ControlsMenu.Subtitles -> subtitles.options.isNotEmpty()
         ControlsMenu.Quality -> quality.options.size > 2
         ControlsMenu.Speed -> speed.options.isNotEmpty()
-        ControlsMenu.More -> inMore.isNotEmpty()
-    }
+        ControlsMenu.More -> moreShown
+    } && menu.button?.standard !in additions.hiddenButtons
 
     fun shows(button: SideButton): Boolean = when (button) {
-        SideButton.Mute -> true
+        SideButton.Mute -> PlayerControlsStandardButton.Volume !in additions.hiddenButtons
         SideButton.PictureInPicture -> onPictureInPicture != null
         SideButton.FullScreen -> onFullScreen != null
         else -> buttonShown(ControlsMenu.entries.first { it.button == button })
@@ -450,24 +494,47 @@ internal fun Controls(
                 val tallest = maxHeight
                 val textHeight = with(LocalDensity.current) { (style.textSize * 1.4f).toDp() }
                 // Too low for a play button above the bar, so it goes into the row of buttons (#1493).
-                val joined = tallest < SeekBarHeight + textHeight + style.buttonSize + style.playButtonSize + 4.dp
-                val transportCount = if (!joined) 0 else if (source.snapshot.queue.size > 1) 3 else 1
-                val room = maxWidth - 16.dp - style.buttonSize * transportCount - if (wide) VolumeWidth else 0.dp
-                val row = placeSideButtons(SideButton.entries.filter(::shows), room.value, style.buttonSize.value)
-                SideEffect { inMore = row.inMore }
+                val own = additions.buttons
+                val hasTopRow = additions.topContent != null || own.any { it.place == PlayerControlsPlace.Top }
+                val topRowHeight = if (hasTopRow) style.buttonSize + 4.dp else 0.dp
+                val joined = tallest < SeekBarHeight + textHeight + style.buttonSize + style.playButtonSize + 4.dp + topRowHeight
+                val queue = source.snapshot.queue.size > 1 && PlayerControlsStandardButton.PreviousAndNext !in additions.hiddenButtons
+                val transportCount = if (!joined) 0 else if (queue) 3 else 1
+                val shownSide = SideButton.entries.filter(::shows)
+                val volumeBar = wide && SideButton.Mute in shownSide
+                fun roomBeside(content: Int) = maxWidth - 16.dp - with(density) { content.toDp() }
+                val room = roomBeside(if (additions.bottomContent != null) bottomContentWidth else 0) -
+                    style.buttonSize * transportCount - if (volumeBar) VolumeWidth else 0.dp
+                val topRoom = roomBeside(if (additions.topContent != null) topContentWidth else 0)
+                val places = placeControls(shownSide, own.map { it.place }, room.value, topRoom.value, style.buttonSize.value)
+                val row = places.side
+                SideEffect {
+                    inMore = row.inMore
+                    moreShown = places.hasMore
+                }
+                if (hasTopRow) {
+                    Row(
+                        Modifier.align(Alignment.TopEnd).padding(horizontal = 8.dp).padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OwnContent(additions.topContent, this@BoxWithConstraints.maxWidth / 2) { topContentWidth = it }
+                        places.top.forEach { OwnButton(own[it], style, visibility) }
+                    }
+                }
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         // In the middle of the picture while that is clear of the bar, else in the middle above it.
                         val place = Alignment { size, space, _ ->
                             val free = (space.height - size.height).coerceAtLeast(0)
-                            IntOffset((space.width - size.width) / 2, ((space.height + barHeight - size.height) / 2).coerceIn(0, free))
+                            val least = with(density) { topRowHeight.roundToPx() }.coerceAtMost(free)
+                            IntOffset((space.width - size.width) / 2, ((space.height + barHeight - size.height) / 2).coerceIn(least, free))
                         }
                         val error = status.error
                         when {
-                            error != null -> FailedItem(source, transport, status, error, visibility, style, labels, Modifier.align(Alignment.Center))
+                            error != null -> FailedItem(queue, transport, status, error, visibility, style, labels, Modifier.align(Alignment.Center))
                             joined -> if (status.loading) LoadingMark(style, labels, Modifier.align(Alignment.Center))
                             else -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                TransportRow(source, transport, status.loading, visibility, style, labels, playFocus, Modifier.align(place))
+                                TransportRow(queue, transport, status.loading, visibility, style, labels, playFocus, Modifier.align(place))
                             }
                         }
                     }
@@ -491,16 +558,16 @@ internal fun Controls(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             if (joined) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    Row { TransportButtons(source, transport, visibility, style, labels, playFocus, style.buttonSize, style.iconSize) }
+                                    Row { TransportButtons(queue, transport, visibility, style, labels, playFocus, style.buttonSize, style.iconSize) }
                                 }
                             }
-                            var spaced = false
+                            // The mute button and the volume stand on the left, and the others on the right.
+                            val halfWidth = this@BoxWithConstraints.maxWidth / 2
+                            val ownAtBottom = places.bottom.map { own[it] }
+                            if (row.shown.firstOrNull() != SideButton.Mute) {
+                                OwnPart(additions.bottomContent, ownAtBottom, halfWidth, style, visibility) { bottomContentWidth = it }
+                            }
                             for (button in row.shown) {
-                                // The mute button and the volume stand on the left, and the others on the right.
-                                if (button != SideButton.Mute && !spaced) {
-                                    Spacer(Modifier.weight(1f))
-                                    spaced = true
-                                }
                                 val icon = when (button) {
                                     SideButton.Mute -> if (volume.muted) ControlIcons.Muted else ControlIcons.Volume
                                     SideButton.Audio -> ControlIcons.Audio
@@ -512,10 +579,12 @@ internal fun Controls(
                                 }
                                 val menu = ControlsMenu.entries.firstOrNull { it.button == button }
                                 SideControl(icon, label(button), menu?.let(menuButtons::getValue), style, visibility) { press(button, it) }
-                                if (button == SideButton.Mute && wide) VolumeSlider(volume, visibility, style, labels)
+                                if (button == SideButton.Mute) {
+                                    if (wide) VolumeSlider(volume, visibility, style, labels)
+                                    OwnPart(additions.bottomContent, ownAtBottom, halfWidth, style, visibility) { bottomContentWidth = it }
+                                }
                             }
-                            if (row.inMore.isNotEmpty()) {
-                                if (!spaced) Spacer(Modifier.weight(1f))
+                            if (places.hasMore) {
                                 SideControl(ControlIcons.More, labels.more, menuButtons.getValue(ControlsMenu.More), style, visibility) {
                                     menuByKey = it
                                     openMenu = if (openMenu == null) ControlsMenu.More else null
@@ -550,6 +619,11 @@ internal fun Controls(
                                 val byKey = menuByKey
                                 if (ControlsMenu.entries.none { it.button == button }) closeMenu()
                                 press(button, byKey)
+                            }
+                        } + places.inMore.map { own[it] }.map { button ->
+                            MenuLine("own ${button.id}", button.name, button.isOn, isSwitch = true, enabled = button.isEnabled) {
+                                closeMenu()
+                                button.onPress()
                             }
                         }
                     // Over a low bar a menu covers it, as there is no room for one above it.
@@ -637,9 +711,37 @@ internal fun moveFocus(event: KeyEvent, move: (FocusDirection) -> Boolean): Bool
     return move(direction)
 }
 
+/** What the application puts into a row, as wide as it asks up to [most]. [onWidth] learns its width in pixels. */
+@Composable
+private fun OwnContent(content: (@Composable RowScope.() -> Unit)?, most: Dp, onWidth: (Int) -> Unit) {
+    if (content == null) return
+    Row(Modifier.widthIn(max = most).onSizeChanged { onWidth(it.width) }, verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+/** The free middle of the bottom row, and after it what the application puts there (#1772). */
+@Composable
+private fun RowScope.OwnPart(
+    content: (@Composable RowScope.() -> Unit)?,
+    buttons: List<KitePlayerControlsButton>,
+    most: Dp,
+    style: KitePlayerControlsStyle,
+    visibility: ControlsVisibility,
+    onWidth: (Int) -> Unit,
+) {
+    Spacer(Modifier.weight(1f))
+    OwnContent(content, most, onWidth)
+    buttons.forEach { OwnButton(it, style, visibility) }
+}
+
+/** A button of the application in one of the rows (#1772). */
+@Composable
+private fun OwnButton(button: KitePlayerControlsButton, style: KitePlayerControlsStyle, visibility: ControlsVisibility) = key(button.id) {
+    ControlButton(button.icon, button.name, style, visibility, button.onPress, enabled = button.isEnabled, isOn = button.isOn)
+}
+
 @Composable
 private fun TransportRow(
-    source: ControlsSource,
+    queue: Boolean,
     transport: TransportState,
     loading: Boolean,
     visibility: ControlsVisibility,
@@ -649,14 +751,14 @@ private fun TransportRow(
     modifier: Modifier,
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        TransportButtons(source, transport, visibility, style, labels, playFocus, style.playButtonSize, style.iconSize * 1.5f, loading)
+        TransportButtons(queue, transport, visibility, style, labels, playFocus, style.playButtonSize, style.iconSize * 1.5f, loading)
     }
 }
 
 /** Play and pause between the moves through a queue, with the mark of a wait round the play button. */
 @Composable
 private fun TransportButtons(
-    source: ControlsSource,
+    queue: Boolean,
     transport: TransportState,
     visibility: ControlsVisibility,
     style: KitePlayerControlsStyle,
@@ -666,7 +768,6 @@ private fun TransportButtons(
     playIconSize: Dp,
     loading: Boolean = false,
 ) {
-    val queue = source.snapshot.queue.size > 1
     if (queue) {
         ControlButton(ControlIcons.Previous, labels.previous, style, visibility, transport::previous, enabled = transport.canGoPrevious)
     }
@@ -714,7 +815,7 @@ private fun LoadingMark(style: KitePlayerControlsStyle, labels: KitePlayerContro
 /** What went wrong with an item that cannot play, and the buttons that try it again or leave it (#1375). */
 @Composable
 private fun FailedItem(
-    source: ControlsSource,
+    queue: Boolean,
     transport: TransportState,
     status: PlaybackStatusState,
     error: PlaybackError,
@@ -723,7 +824,6 @@ private fun FailedItem(
     labels: KitePlayerControlsLabels,
     modifier: Modifier,
 ) {
-    val queue = source.snapshot.queue.size > 1
     val text = TextStyle(color = style.contentColor, fontSize = style.textSize, textAlign = TextAlign.Center)
     Column(modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         BasicText(
@@ -798,6 +898,7 @@ private fun ControlButton(
     size: Dp = style.buttonSize,
     iconSize: Dp = style.iconSize,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
+    isOn: Boolean? = null,
 ) {
     val focused by interaction.collectIsFocusedAsState()
     Box(
@@ -805,11 +906,15 @@ private fun ControlButton(
             .size(size)
             .border(2.dp, if (focused) style.focusColor else Color.Transparent, CircleShape)
             .clip(CircleShape)
+            .background(if (isOn == true) style.contentColor.copy(alpha = 0.24f) else Color.Transparent)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, role = Role.Button) {
                 visibility.show()
                 onClick()
             }
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                if (isOn != null) toggleableState = ToggleableState(isOn)
+            },
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -1003,8 +1108,18 @@ private fun VolumeSlider(
     }
 }
 
-/** A line of a menu: a choice, selected or not, or a button that has no place in the row, for which that is null. */
-private class MenuLine(val key: String, val label: String, val selected: Boolean?, val onPick: () -> Unit)
+/**
+ * A line of a menu: a choice, selected or not, or a button that has no place in the row, for which that is
+ * null. With [isSwitch] it is a button that is on or off, and not one of several choices.
+ */
+private class MenuLine(
+    val key: String,
+    val label: String,
+    val selected: Boolean?,
+    val isSwitch: Boolean = false,
+    val enabled: Boolean = true,
+    val onPick: () -> Unit,
+)
 
 @Composable
 private fun MenuPanel(
@@ -1016,7 +1131,7 @@ private fun MenuPanel(
     modifier: Modifier,
 ) {
     val first = remember { FocusRequester() }
-    val firstIndex = lines.indexOfFirst { it.selected == true }.coerceAtLeast(0)
+    val firstIndex = lines.indexOfFirst { it.selected == true && !it.isSwitch }.coerceAtLeast(0)
     val text = TextStyle(color = style.contentColor, fontSize = style.textSize)
     Column(
         modifier
@@ -1042,10 +1157,10 @@ private fun MenuPanel(
         lines.forEachIndexed { index, line -> key(line.key) {
             val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
-            val press = if (line.selected != null) {
-                Modifier.selectable(line.selected, interaction, LocalIndication.current, role = Role.RadioButton, onClick = line.onPick)
-            } else {
-                Modifier.clickable(interaction, LocalIndication.current, role = Role.Button, onClick = line.onPick)
+            val press = when {
+                line.selected == null -> Modifier.clickable(interaction, LocalIndication.current, line.enabled, role = Role.Button, onClick = line.onPick)
+                line.isSwitch -> Modifier.toggleable(line.selected, interaction, LocalIndication.current, line.enabled, Role.Switch) { line.onPick() }
+                else -> Modifier.selectable(line.selected, interaction, LocalIndication.current, role = Role.RadioButton, onClick = line.onPick)
             }
             Row(
                 Modifier
@@ -1064,7 +1179,7 @@ private fun MenuPanel(
                     drawLine(style.accentColor, Offset(w * 0.15f, w * 0.55f), Offset(w * 0.4f, w * 0.8f), stroke, StrokeCap.Round)
                     drawLine(style.accentColor, Offset(w * 0.4f, w * 0.8f), Offset(w * 0.85f, w * 0.25f), stroke, StrokeCap.Round)
                 }
-                BasicText(line.label, Modifier.padding(start = 12.dp), style = text)
+                BasicText(line.label, Modifier.padding(start = 12.dp), style = if (line.enabled) text else text.copy(color = style.disabledColor))
             }
         } }
     }

@@ -385,19 +385,82 @@ public class SideButtons(public val shown: List<SideButton>, public val inMore: 
  */
 @KitePlayerInternalApi
 @HiddenFromObjC
-public fun placeSideButtons(wanted: Collection<SideButton>, room: Float, size: Float): SideButtons {
-    // A little over, so a width that is exactly enough does not lose a button to rounding.
-    val places = ((room + 0.5f) / size).toInt()
-    val ordered = wanted.sorted()
-    if (ordered.size <= places) return SideButtons(ordered, emptyList())
-    val kept = ordered.sortedBy(SideButtonRank::indexOf).take((places - 1).coerceAtLeast(0))
-    return SideButtons(ordered.filter { it in kept }, ordered.filterNot { it in kept })
+public fun placeSideButtons(wanted: Collection<SideButton>, room: Float, size: Float): SideButtons =
+    placeControls(wanted, emptyList(), room, topRoom = 0f, size).side
+
+/**
+ * What [placeControls] answers. The buttons of the application are named by their place in the list it
+ * was given.
+ */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public class ControlsPlaces(
+    /** The buttons of the player. */
+    public val side: SideButtons,
+    /** The application's buttons in the top row, in order. */
+    public val top: List<Int>,
+    /** The application's buttons in the bottom row, in order. */
+    public val bottom: List<Int>,
+    /** The application's buttons in the menu for more, from both rows. */
+    public val inMore: List<Int>,
+) {
+    /** True when the menu for more holds something, so its button has a place. */
+    public val hasMore: Boolean get() = side.inMore.isNotEmpty() || inMore.isNotEmpty()
 }
 
-private val SideButtonRank = listOf(
-    SideButton.FullScreen, SideButton.Subtitles, SideButton.Audio, SideButton.Quality,
-    SideButton.Speed, SideButton.PictureInPicture, SideButton.Mute,
-)
+/**
+ * [placeSideButtons] with the buttons of the application among them, which stand in the rows [own]
+ * names (#1772). The bottom row has [room] and the top row [topRoom]. An own button of the bottom row
+ * keeps its place longer than the quality and the speed, and not as long as the audio, the subtitles
+ * and full screen. One of the top row with no place there goes to the menu too.
+ */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun placeControls(
+    wanted: Collection<SideButton>,
+    own: List<PlayerControlsPlace>,
+    room: Float,
+    topRoom: Float,
+    size: Float,
+): ControlsPlaces {
+    // A little over, so a width that is exactly enough does not lose a button to rounding.
+    fun placesIn(width: Float) = ((width + 0.5f) / size).toInt().coerceAtLeast(0)
+    val ordered = wanted.sorted()
+    val (top, bottom) = own.indices.partition { own[it] == PlayerControlsPlace.Top }
+    val onTop = top.take(placesIn(topRoom))
+    val places = placesIn(room)
+    if (ordered.size + bottom.size <= places && onTop.size == top.size) {
+        return ControlsPlaces(SideButtons(ordered, emptyList()), onTop, bottom, emptyList())
+    }
+    // The menu for more takes one place of its own.
+    var left = (places - 1).coerceAtLeast(0)
+    val first = SideButtonsBeforeOwn.filter(ordered::contains).take(left).also { left -= it.size }
+    val ownKept = bottom.take(left).also { left -= it.size }
+    val kept = first + SideButtonsAfterOwn.filter(ordered::contains).take(left)
+    return ControlsPlaces(
+        SideButtons(ordered.filter { it in kept }, ordered.filterNot { it in kept }),
+        onTop,
+        ownKept,
+        own.indices.filterNot { it in onTop || it in ownKept },
+    )
+}
+
+/** Which buttons keep their place longest, before and after the application's own. */
+private val SideButtonsBeforeOwn = listOf(SideButton.FullScreen, SideButton.Subtitles, SideButton.Audio)
+private val SideButtonsAfterOwn = listOf(SideButton.Quality, SideButton.Speed, SideButton.PictureInPicture, SideButton.Mute)
+
+/** The entry an application leaves this button out by, or null for one that shows only with an action. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public val SideButton.standard: PlayerControlsStandardButton?
+    get() = when (this) {
+        SideButton.Mute -> PlayerControlsStandardButton.Volume
+        SideButton.Audio -> PlayerControlsStandardButton.Audio
+        SideButton.Subtitles -> PlayerControlsStandardButton.Subtitles
+        SideButton.Quality -> PlayerControlsStandardButton.Quality
+        SideButton.Speed -> PlayerControlsStandardButton.Speed
+        SideButton.PictureInPicture, SideButton.FullScreen -> null
+    }
 
 /** What a key of a keyboard, a remote or a headset asks of the controls wherever the focus is (#1377). */
 @KitePlayerInternalApi

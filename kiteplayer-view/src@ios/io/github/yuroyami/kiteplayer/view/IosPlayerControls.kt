@@ -52,6 +52,8 @@ import platform.UIKit.UIKey
 import platform.UIKit.UIKeyModifierAlternate
 import platform.UIKit.UIKeyModifierCommand
 import platform.UIKit.UIKeyModifierControl
+import platform.UIKit.UIKeyboardHIDUsageKeyboard1
+import platform.UIKit.UIKeyboardHIDUsageKeyboard9
 import platform.UIKit.UIKeyboardHIDUsageKeyboardA
 import platform.UIKit.UIKeyboardHIDUsageKeyboardB
 import platform.UIKit.UIKeyboardHIDUsageKeyboardC
@@ -105,6 +107,12 @@ internal class ControlsOverlayView(
     }
     val moreButton = menuButton(ControlIconShapes.More)
 
+    /** The strip of the top row, which shows only while a button of the application stands in it (#1772). */
+    val topBar = UIView(frame = CGRectZero.readValue())
+
+    /** The application's buttons that have a place, by their id. */
+    val ownButtons = LinkedHashMap<String, UIButton>()
+
     /** The time of a live stream, which goes back to the live edge when pressed. */
     val liveButton = textButton { model.goLive() }
     val spinner = UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)
@@ -128,6 +136,9 @@ internal class ControlsOverlayView(
     private val sideIcons = mutableMapOf<SideButton, List<IconLayer>>()
     private var inMore: List<SideButton> = emptyList()
     private var moreShown: List<Pair<SideButton, List<PlayerControlsOption>>>? = null
+    private var ownInMoreShown: List<PlayerControlsButton> = emptyList()
+    private var ownShown: Map<String, PlayerControlsButton> = emptyMap()
+    private var places: ControlsPlaces? = null
     private var panFrom = 0f
     private var seekLeft = 0.0
     private var seekWidth = 0.0
@@ -136,7 +147,10 @@ internal class ControlsOverlayView(
     init {
         addSubview(picture)
         addSubview(bar)
+        addSubview(topBar)
         addSubview(scrubLabel)
+        topBar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.55)
+        topBar.hidden = true
         bar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.55)
         bar.layer.addSublayer(trackLayer)
         trackLayer.backgroundColor = UIColor.whiteColor.colorWithAlphaComponent(0.24).CGColor
@@ -311,13 +325,16 @@ internal class ControlsOverlayView(
             UIKeyboardHIDUsageKeyboardB -> if (shown.canGoPrevious) model.previous() else return false
             UIKeyboardHIDUsageKeyboardL -> if (shown.behindLive != null) model.goLive() else return false
             UIKeyboardHIDUsageKeyboardR -> if (shown.errorText != null) model.retry() else return false
-            UIKeyboardHIDUsageKeyboardM -> model.toggleMute()
+            UIKeyboardHIDUsageKeyboardM -> if (SideButton.Mute in shown.sideButtons()) model.toggleMute() else return false
             UIKeyboardHIDUsageKeyboardF -> if (shown.canFullScreen) model.toggleFullScreen() else return false
             UIKeyboardHIDUsageKeyboardP -> if (shown.canPictureInPicture) model.enterPictureInPicture() else return false
             UIKeyboardHIDUsageKeyboardA -> return openMenu(SideButton.Audio)
             UIKeyboardHIDUsageKeyboardC -> return openMenu(SideButton.Subtitles)
             UIKeyboardHIDUsageKeyboardQ -> return openMenu(SideButton.Quality)
             UIKeyboardHIDUsageKeyboardS -> return openMenu(SideButton.Speed)
+            // 1 presses the first of the application's buttons, and so on.
+            in UIKeyboardHIDUsageKeyboard1..UIKeyboardHIDUsageKeyboard9 ->
+                return shown.buttons.getOrNull((code - UIKeyboardHIDUsageKeyboard1).toInt())?.let { model.press(it.id) } ?: false
             else -> return false
         }
         return true
@@ -335,7 +352,7 @@ internal class ControlsOverlayView(
     private fun render(now: PlayerControlsSnapshot) {
         val words = model.strings
         val layoutChanged = now.visible != shown.visible || now.seekable != shown.seekable || now.hasQueue != shown.hasQueue ||
-            now.sideButtons() != shown.sideButtons() || now.timesText.length != shown.timesText.length ||
+            now.sideButtons() != shown.sideButtons() || !now.buttons.lookLike(shown.buttons) || now.timesText.length != shown.timesText.length ||
             (now.behindLive == null) != (shown.behindLive == null) || now.errorText != shown.errorText
         shown = now
         bar.hidden = !now.visible
@@ -400,13 +417,24 @@ internal class ControlsOverlayView(
         val wanted = shown.sideButtons()
         val width = bounds.useContents { size.width } - safeAreaInsets.useContents { left + right } - 2 * MARGIN
         val transport = if (shown.hasQueue) 3 else 1
-        val row = if (width <= 0.0) SideButtons(wanted, emptyList()) else placeSideButtons(wanted, (width - transport * BUTTON).toFloat(), BUTTON.toFloat())
+        val unmeasured = width <= 0.0
+        val places = shown.places(
+            if (unmeasured) Float.MAX_VALUE else (width - transport * BUTTON).toFloat(),
+            if (unmeasured) Float.MAX_VALUE else width.toFloat(),
+            BUTTON.toFloat(),
+            wanted,
+        )
+        this.places = places
+        showOwn(places)
+        val row = places.side
         inMore = row.inMore
         sideButtons.forEach { (side, button) -> button.hidden = side !in row.shown }
-        moreButton.hidden = row.inMore.isEmpty()
+        moreButton.hidden = !places.hasMore
         val held = row.inMore.map { side -> side to side.menu?.let(shown::options).orEmpty() }
-        if (held == moreShown) return
+        val ownHeld = places.inMore.map(shown.buttons::get)
+        if (held == moreShown && ownHeld.lookLike(ownInMoreShown)) return
         moreShown = held
+        ownInMoreShown = ownHeld
         val model = model
         val words = model.strings
         moreButton.menu = UIMenu.menuWithTitle(
@@ -415,8 +443,37 @@ internal class ControlsOverlayView(
                 val title = side.label(shown, words)
                 side.menu?.let { controlsMenu(model, it, title, options) }
                     ?: UIAction.actionWithTitle(title, image = null, identifier = null) { _ -> side.act(model) }
-            },
+            } + ownHeld.map { button -> ownAction(model, button) },
         )
+    }
+
+    /** Makes, changes and takes away the application's buttons so that they are the ones of [places]. */
+    private fun showOwn(places: ControlsPlaces) {
+        val onTop = places.top.map(shown.buttons::get)
+        val atBottom = places.bottom.map(shown.buttons::get)
+        val wanted = (onTop + atBottom).associateBy { it.id }
+        for (id in ownButtons.keys.filterNot { it in wanted }) ownButtons.remove(id)?.removeFromSuperview()
+        val model = model
+        for ((id, now) in wanted) {
+            val made = id !in ownButtons
+            val button = ownButtons.getOrPut(id) { iconButton(now.icon.layers) { val _ = model.press(id) } }
+            val before = ownShown[id]
+            if (made || before == null || !now.looksLike(before)) showOwn(button, now)
+            val row = if (now.place == PlayerControlsPlace.Top) topBar else bar
+            if (button.superview != row) row.addSubview(button)
+        }
+        ownShown = wanted
+        topBar.hidden = !shown.visible || onTop.isEmpty()
+    }
+
+    private fun showOwn(button: UIButton, now: PlayerControlsButton) {
+        button.setImage(iconImage(now.icon.layers), forState = UIControlStateNormal)
+        button.setAccessibilityLabel(now.name)
+        button.enabled = now.isEnabled
+        // VoiceOver says that a selected button is selected.
+        button.selected = now.isOn == true
+        button.layer.cornerRadius = BUTTON / 2
+        button.backgroundColor = if (now.isOn == true) UIColor.whiteColor.colorWithAlphaComponent(0.24) else UIColor.clearColor
     }
 
     override fun layoutSubviews() {
@@ -449,9 +506,19 @@ internal class ControlsOverlayView(
         }
         var right = width - safeRight - MARGIN
         placeSideButtons()
-        (listOf(moreButton) + SideButton.entries.reversed().map(sideButtons::getValue)).filterNot { it.hidden }.forEach { button ->
+        val own = places
+        val ownAtBottom = own?.bottom.orEmpty().mapNotNull { ownButtons[shown.buttons[it].id] }.reversed()
+        val sides = SideButton.entries.reversed().filterNot { it == SideButton.Mute }.map(sideButtons::getValue)
+        (listOf(moreButton) + sides + ownAtBottom + sideButtons.getValue(SideButton.Mute)).filterNot { it.hidden }.forEach { button ->
             right -= BUTTON
             button.setFrame(CGRectMake(right, rowTop, BUTTON, BUTTON))
+        }
+        val safeTop = safeAreaInsets.useContents { top }
+        topBar.setFrame(CGRectMake(0.0, 0.0, width, safeTop + BUTTON + MARGIN))
+        var topRight = width - safeRight - MARGIN
+        own?.top.orEmpty().mapNotNull { ownButtons[shown.buttons[it].id] }.reversed().forEach { button ->
+            topRight -= BUTTON
+            button.setFrame(CGRectMake(topRight, safeTop + MARGIN / 2, BUTTON, BUTTON))
         }
         val middle = (if (shown.visible) barTop else height) / 2
         spinner.setFrame(CGRectMake(width / 2 - 24, middle - 24, 48.0, 48.0))

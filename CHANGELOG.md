@@ -21,6 +21,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   spoken directions. On Android the track, the audio focus and the volume keys follow it, and on iOS the
   category of the audio session. `KitePlayer.setAudioPurpose` changes it while the player runs, which moves a
   voice message between the ear and the loudspeaker (#1808).
+- An app adds its own buttons to the ready made controls. `KitePlayerControls` takes `buttons`, and the native views
+  take `controlsButtons`: an icon, a name and an action, in the row at the top or at the bottom, on or off, and changed
+  while the player plays. In a narrow player they move into the menu for more. `hiddenButtons` and
+  `hiddenControlsButtons` leave out buttons of the player, and `topContent` and `bottomContent` put any Compose content
+  into the rows (#1772).
 - `MediaItem.id` is the app's own name for an item, and `MediaItem.extras` holds more of its texts. Both
   come back in the state, in `PlayerEvent.Opened`, in a memento and from the web worker player. The media
   session gives the id to Android Auto and to a controller (#1559).

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.TextView
 import io.github.yuroyami.kiteplayer.HwdecPolicy
+import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackStatus
@@ -14,6 +15,8 @@ import io.github.yuroyami.kiteplayer.io.ofAsset
 import io.github.yuroyami.kiteplayer.io.ofUri
 import io.github.yuroyami.kiteplayer.mobile.installMobileRenderer
 import io.github.yuroyami.kiteplayer.view.KitePlayerView
+import io.github.yuroyami.kiteplayer.view.PlayerControlsButton
+import io.github.yuroyami.kiteplayer.view.PlayerControlsIcon
 import io.github.yuroyami.kiteplayer.view.enterPictureInPicture
 import io.github.yuroyami.kiteplayer.view.keepPictureInPictureParamsCurrent
 
@@ -53,6 +56,7 @@ internal class MainActivity : Activity() {
         // The view's own controls play, pause, seek and pick tracks. The scripted run shows none.
         playerView.showsControls = !smoke
         playerView.onPictureInPicture = { playerView.enterPictureInPicture(this) }
+        showRepeatButton(on = false)
 
         perfOverlay.visibility = if (!smoke && showPerfOverlay) View.VISIBLE else View.GONE
         if (perfOverlay.visibility == View.VISIBLE) {
@@ -81,6 +85,12 @@ internal class MainActivity : Activity() {
         SOURCE_ASSET -> MediaItem(uri = BUNDLED_CLIP, io = MediaIo.ofAsset(assets, BUNDLED_CLIP))
         SOURCE_PATH -> intent.getStringExtra(EXTRA_PATH)?.let { MediaItem(it) }
         else -> null
+    }
+
+    /** A button of the sample's own in the view's controls: it repeats the clip, and shows whether it does. */
+    private fun showRepeatButton(on: Boolean) {
+        playerView.player?.setLoop(if (on) LoopMode.One else LoopMode.Off)
+        playerView.controlsButtons = listOf(PlayerControlsButton("repeat", "Repeat", RepeatIcon, isOn = on) { showRepeatButton(!on) })
     }
 
     override fun onUserLeaveHint() {
@@ -131,3 +141,5 @@ internal class MainActivity : Activity() {
         const val EXTRA_PATH = "kite_path"
     }
 }
+
+private val RepeatIcon = PlayerControlsIcon("M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z")

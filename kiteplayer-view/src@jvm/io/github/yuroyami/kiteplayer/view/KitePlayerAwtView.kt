@@ -193,6 +193,25 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             awtControls?.model?.onPictureInPicture = value
         }
 
+    /**
+     * Buttons of your own in the controls, in the order they stand in: an icon, a name and an action each,
+     * in the row at the top or in the one at the bottom. Assign a new list to change one while the player
+     * plays. In a narrow player the ones with no place stand in the menu for more. The keys 1 to 9 press them
+     * in the order of the list.
+     */
+    public var controlsButtons: List<PlayerControlsButton> = emptyList()
+        set(value) {
+            field = value
+            awtControls?.model?.buttons = value
+        }
+
+    /** The player's own buttons to leave out of the controls, for example the speed for a live channel. */
+    public var hiddenControlsButtons: Set<PlayerControlsStandardButton> = emptySet()
+        set(value) {
+            field = value
+            awtControls?.model?.hiddenButtons = value
+        }
+
     /** The model behind the controls, to show or hide them from code, or null while [showsControls] is false or no player is set. */
     public val controls: PlayerControlsModel? get() = awtControls?.model
 
@@ -200,6 +219,7 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
         private set
     private var controlsScope: CoroutineScope? = null
     private val accessibleControls = EnumMap<AwtControl, AccessibleControl>(AwtControl::class.java)
+    private val accessibleOwnButtons = mutableMapOf<String, AccessibleOwnButton>()
 
     /** Builds the controls for the player and the switch as they stand now, and drops the old ones. */
     private fun rebuildControls() {
@@ -208,6 +228,7 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
         awtControls = null
         controlsScope = null
         accessibleControls.clear()
+        accessibleOwnButtons.clear()
         val paired = player
         if (showsControls && paired != null) {
             val scope = CoroutineScope(SupervisorJob() + AwtEventThread)
@@ -216,6 +237,8 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             model.isFullScreen = isFullScreen
             model.screenReaderRuns = ::accessibilityClientRuns
             model.onPictureInPicture = onPictureInPicture
+            model.buttons = controlsButtons
+            model.hiddenButtons = hiddenControlsButtons
             controlsScope = scope
             awtControls = AwtPlayerControls(this, model, scope, ::repaintControls).also { it.paintsHere = floatingCanvas == null }
         }
@@ -304,13 +327,18 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
         // The controls are painted, so each part is listed here for a screen reader to reach.
         override fun getAccessibleChildrenCount(): Int {
             accessibilityAsked()
-            return awtControls?.reachable()?.size ?: 0
+            return awtControls?.let { it.reachable().size + it.reachableOwn().size } ?: 0
         }
 
         override fun getAccessibleChild(i: Int): Accessible? {
             accessibilityAsked()
             val painted = awtControls ?: return null
-            val control = painted.reachable().getOrNull(i) ?: return null
+            val controls = painted.reachable()
+            val control = controls.getOrNull(i) ?: return painted.reachableOwn().getOrNull(i - controls.size)?.let { id ->
+                accessibleOwnButtons.getOrPut(id) {
+                    AccessibleOwnButton(painted, this@KitePlayerAwtView, id).also { it.setAccessibleParent(this@KitePlayerAwtView) }
+                }
+            }
             return accessibleControls.getOrPut(control) {
                 AccessibleControl(painted, this@KitePlayerAwtView, control).also { it.setAccessibleParent(this@KitePlayerAwtView) }
             }

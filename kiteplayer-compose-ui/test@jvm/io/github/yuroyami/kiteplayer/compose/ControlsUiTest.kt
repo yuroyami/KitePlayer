@@ -49,6 +49,13 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.state.ToggleableState
 import io.github.yuroyami.kiteplayer.LiveWindow
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
@@ -60,6 +67,8 @@ import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.Tracks
+import io.github.yuroyami.kiteplayer.view.PlayerControlsPlace
+import io.github.yuroyami.kiteplayer.view.PlayerControlsStandardButton
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -106,6 +115,99 @@ class ControlsUiTest {
                 Controls(source, Modifier.size(size), shown, DefaultControlsStyle, DefaultControlsLabels, onFullScreen = {}, onPictureInPicture = {})
             }
         }
+    }
+
+    private fun ComposeUiTest.showWithOwn(target: ScriptedTarget, size: () -> DpSize, additions: () -> ControlsAdditions) {
+        setContent {
+            val source = remember { target.source() }
+            val shown = remember { ControlsVisibility() }
+            Controls(
+                source, Modifier.size(size()), shown, DefaultControlsStyle, DefaultControlsLabels,
+                onFullScreen = {}, onPictureInPicture = {}, additions = additions(),
+            )
+        }
+    }
+
+    private fun own(id: String, place: PlayerControlsPlace = PlayerControlsPlace.Bottom, isOn: Boolean? = null, onPress: () -> Unit) =
+        KitePlayerControlsButton(id, id, ControlIcons.Next, place, isOn, onPress = onPress)
+
+    @Test
+    fun ownButtonsAreThereInAWideAndInANarrowPlayerAndEveryoneIsPressedWithTheKeyboard() = runComposeUiTest {
+        val pressed = mutableListOf<String>()
+        val buttons = listOf(own("Share", PlayerControlsPlace.Top) { pressed += "Share" }) +
+            listOf("Like", "Chapters", "Report").map { id -> own(id) { pressed += id } }
+        var size by mutableStateOf(DpSize(960.dp, 540.dp))
+        showWithOwn(ScriptedTarget(everything), { size }) { ControlsAdditions(buttons) }
+        for (button in buttons) {
+            onNodeWithContentDescription(button.name).requestFocus().assert(isFocused())
+            onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        }
+        onNodeWithContentDescription("More").assertDoesNotExist()
+        assertEquals(buttons.map { it.id }, pressed)
+
+        // Six places: full screen, the subtitles, the audio, the menu and two of the own buttons.
+        pressed.clear()
+        size = DpSize(320.dp, 300.dp)
+        waitForIdle()
+        for (id in listOf("Share", "Like", "Chapters")) {
+            onNodeWithContentDescription(id).requestFocus().assert(isFocused())
+            onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        }
+        onNodeWithContentDescription("Report").assertDoesNotExist()
+        onNodeWithContentDescription("More").requestFocus().assert(isFocused())
+        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithText("Report").requestFocus().assert(isFocused())
+        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        assertEquals(listOf("Share", "Like", "Chapters", "Report"), pressed)
+        waitForIdle()
+        onNodeWithContentDescription("More").assert(isFocused())
+    }
+
+    @Test
+    fun anOwnButtonChangesDuringPlaybackAndTheTabKeyReachesIt() = runComposeUiTest {
+        var on by mutableStateOf(false)
+        val target = ScriptedTarget(everything.copy(status = PlaybackStatus.Playing, playRequested = true))
+        showWithOwn(target, { DpSize(960.dp, 540.dp) }) {
+            ControlsAdditions(listOf(own("Like", PlayerControlsPlace.Top, on) { on = !on }))
+        }
+        onNodeWithContentDescription("Pause").requestFocus().assert(isFocused())
+        var tabs = 0
+        while (focusedLabel() != "Like" && tabs++ < 20) onNode(isFocused()).performKeyInput { pressKey(Key.Tab) }
+        onNodeWithContentDescription("Like").assert(isFocused())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithContentDescription("Like").assert(isFocused())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+    }
+
+    @Test
+    fun contentOfTheApplicationStandsInBothRowsAndTakesItsRoom() = runComposeUiTest {
+        showWithOwn(ScriptedTarget(everything), { DpSize(520.dp, 300.dp) }) {
+            ControlsAdditions(
+                topContent = { BasicText("Now live") },
+                bottomContent = { Box(Modifier.width(150.dp).height(20.dp)) { BasicText("Chat 12") } },
+            )
+        }
+        waitForIdle()
+        onNodeWithText("Now live").assertExists()
+        val chat = onNodeWithText("Chat 12").fetchSemanticsNode().boundsInRoot
+        val more = onNodeWithContentDescription("More").fetchSemanticsNode().boundsInRoot
+        val fullScreen = onNodeWithContentDescription("Full screen").fetchSemanticsNode().boundsInRoot
+        assertTrue(chat.left >= 0f && chat.right <= fullScreen.left && fullScreen.right <= more.left, "$chat $fullScreen $more")
+        assertTrue(more.right <= 520f, "the menu for more left the player: $more")
+        assertEquals(48f, more.width)
+    }
+
+    @Test
+    fun aButtonLeftOutIsNowhere() = runComposeUiTest {
+        showWithOwn(ScriptedTarget(everything), { DpSize(960.dp, 540.dp) }) {
+            ControlsAdditions(hiddenButtons = PlayerControlsStandardButton.entries.toSet())
+        }
+        listOf("Previous", "Next", "Mute", "Volume", "Audio", "Subtitles", "Quality", "Speed", "More")
+            .forEach { onNodeWithContentDescription(it).assertDoesNotExist() }
+        listOf("Play", "Seek", "Full screen", "Picture in picture").forEach { onNodeWithContentDescription(it).assertExists() }
     }
 
     /** What the controls asked of the player, leaving out the subtitle lift that showing them makes. */

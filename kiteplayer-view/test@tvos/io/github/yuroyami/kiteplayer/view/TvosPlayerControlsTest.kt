@@ -73,6 +73,22 @@ class TvosPlayerControlsTest {
         overlay.close()
     }
 
+    @Test
+    fun theRemotePressesEveryOwnButtonAndNoneIsWithoutAPlace() {
+        val overlay = overlay(ScriptedControlsPlayer(playingSnapshot(), Progress(position = 40.seconds)))
+        val pressed = mutableListOf<String>()
+        overlay.model.buttons = List(16) { at -> PlayerControlsButton("b$at", "b$at", HeartIcon) { pressed += "b$at" } }
+        overlay.layoutIfNeeded()
+        assertFalse(overlay.topBar.hidden, "the ones with no place at the bottom stand at the top")
+        val frames = overlay.ownButtons.values.map { button -> (button.superview == overlay.bar) to button.frame.useContents { origin.x } }
+        assertEquals(16, frames.toSet().size, "$frames")
+        overlay.ownButtons.values.forEach { it.sendActionsForControlEvents(UIControlEventPrimaryActionTriggered) }
+        assertEquals(List(16) { "b$it" }, pressed)
+        overlay.model.buttons = emptyList()
+        assertTrue(overlay.topBar.hidden)
+        overlay.close()
+    }
+
     /** Every button has an icon and words of its own, and subtitles stand above the bar (#1369). */
     @Test
     fun noTwoButtonsLookOrSoundTheSame() {

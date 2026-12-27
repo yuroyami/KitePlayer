@@ -17,9 +17,28 @@ public final class io/github/yuroyami/kiteplayer/compose/ControlsVisibility {
 	public final fun toggle ()V
 }
 
+public final class io/github/yuroyami/kiteplayer/compose/KitePlayerControlsButton {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/graphics/vector/ImageVector;Lio/github/yuroyami/kiteplayer/view/PlayerControlsPlace;Ljava/lang/Boolean;ZLkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/graphics/vector/ImageVector;Lio/github/yuroyami/kiteplayer/view/PlayerControlsPlace;Ljava/lang/Boolean;ZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/graphics/vector/ImageVector;Lio/github/yuroyami/kiteplayer/view/PlayerControlsPlace;Ljava/lang/Boolean;ZLkotlin/jvm/functions/Function0;)Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsButton;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsButton;Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/graphics/vector/ImageVector;Lio/github/yuroyami/kiteplayer/view/PlayerControlsPlace;Ljava/lang/Boolean;ZLkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsButton;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIcon ()Landroidx/compose/ui/graphics/vector/ImageVector;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getOnPress ()Lkotlin/jvm/functions/Function0;
+	public final fun getPlace ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsPlace;
+	public fun hashCode ()I
+	public final fun isEnabled ()Z
+	public final fun isOn ()Ljava/lang/Boolean;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/compose/KitePlayerControlsKt {
 	public static final synthetic fun KitePlayerControls (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/compose/ControlsVisibility;Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsStyle;Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsLabels;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/foundation/layout/WindowInsets;Landroidx/compose/runtime/Composer;II)V
-	public static final fun KitePlayerControls (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/compose/ControlsVisibility;Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsStyle;Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsLabels;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/foundation/layout/WindowInsets;ZLandroidx/compose/runtime/Composer;II)V
+	public static final synthetic fun KitePlayerControls (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/compose/ControlsVisibility;Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsStyle;Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsLabels;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/foundation/layout/WindowInsets;ZLandroidx/compose/runtime/Composer;II)V
+	public static final fun KitePlayerControls (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/compose/ControlsVisibility;Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsStyle;Lio/github/yuroyami/kiteplayer/compose/KitePlayerControlsLabels;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/foundation/layout/WindowInsets;ZLjava/util/List;Ljava/util/Set;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
 }
 
 public final class io/github/yuroyami/kiteplayer/compose/KitePlayerControlsLabels {

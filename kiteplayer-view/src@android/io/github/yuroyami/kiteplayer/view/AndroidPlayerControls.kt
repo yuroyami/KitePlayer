@@ -18,6 +18,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
@@ -108,6 +109,21 @@ internal class ControlsOverlay(
         }
     }
     private val more = ControlIconButton(context).apply { setOnClickListener { openMore(this) } }
+
+    /** The application's buttons that have a place, by their id (#1772). */
+    private val ownButtons = LinkedHashMap<String, ControlIconButton>()
+    private val ownRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val topBar = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.END
+        setBackgroundColor(SCRIM_COLOR)
+        setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
+        // A tap between two buttons does not hide the controls, as in the bar at the bottom.
+        isClickable = true
+        isFocusable = false
+        visibility = GONE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
     private val seekBar = ControlsSeekBar(context, model)
     private val time = whiteText()
     private val live = whiteText().apply { asButton { model.goLive() } }
@@ -159,6 +175,7 @@ internal class ControlsOverlay(
     /** True once the finger went up or down, or left another one behind, so the touch is neither a scrub nor a tap. */
     private var notOurs = false
     private var inMore: List<SideButton> = emptyList()
+    private var ownInMore: List<PlayerControlsButton> = emptyList()
 
     private val watch: Job
 
@@ -176,7 +193,9 @@ internal class ControlsOverlay(
             gravity = Gravity.CENTER_VERTICAL
             addView(transport, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
-            sideButtons.values.forEach { addView(it, square()) }
+            addView(sideButtons.getValue(SideButton.Mute), square())
+            addView(ownRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            sideButtons.forEach { (side, button) -> if (side != SideButton.Mute) addView(button, square()) }
             addView(more, square())
         }
         // The times stand beside the seek bar, so the row of buttons has its whole width for them (#1497).
@@ -192,6 +211,7 @@ internal class ControlsOverlay(
         bar.addView(seekRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, wrap))
         bar.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
         addView(scrubTarget, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         addView(loading, LayoutParams(dp(48f), dp(48f), Gravity.CENTER))
         error.addView(errorText, LinearLayout.LayoutParams(wrap, wrap))
@@ -215,33 +235,38 @@ internal class ControlsOverlay(
     @Suppress("DEPRECATION")
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
         val left: Int
+        val top: Int
         val right: Int
         val bottom: Int
         if (Build.VERSION.SDK_INT >= 30) {
             val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             left = safe.left
+            top = safe.top
             right = safe.right
             bottom = safe.bottom
         } else {
             // The pre-30 form, which API 26 to 29 have.
             left = insets.systemWindowInsetLeft
+            top = insets.systemWindowInsetTop
             right = insets.systemWindowInsetRight
             bottom = insets.systemWindowInsetBottom
         }
-        systemInsets.set(left, 0, right, bottom)
+        systemInsets.set(left, top, right, bottom)
         placeBar()
         return insets
     }
 
-    /** Gives the bar the margins that keep it clear of [systemInsets], as far as this view meets them. */
+    /** Gives both rows the margins that keep them clear of [systemInsets], as far as this view meets them. */
     private fun placeBar() {
         val window = rootView
         var left = systemInsets.left
+        var top = systemInsets.top
         var right = systemInsets.right
         var bottom = systemInsets.bottom
         if (width > 0 && height > 0 && window.width > 0 && window.height > 0) {
             getLocationInWindow(place)
             left = insetInside(left, place[0])
+            top = insetInside(top, place[1])
             right = insetInside(right, window.width - (place[0] + width))
             bottom = insetInside(bottom, window.height - (place[1] + height))
         }
@@ -249,6 +274,11 @@ internal class ControlsOverlay(
         if (params != null && (params.leftMargin != left || params.rightMargin != right || params.bottomMargin != bottom)) {
             params.setMargins(left, 0, right, bottom)
             bar.layoutParams = params
+        }
+        val topParams = topBar.layoutParams as? LayoutParams
+        if (topParams != null && (topParams.leftMargin != left || topParams.rightMargin != right || topParams.topMargin != top)) {
+            topParams.setMargins(left, top, right, 0)
+            topBar.layoutParams = topParams
         }
     }
 
@@ -305,7 +335,7 @@ internal class ControlsOverlay(
         val wasVisible = shown.visible
         shown = now
         contentDescription = if (now.visible) words.hideControls else words.showControls
-        if (!now.visible && wasVisible && bar.hasFocus()) requestFocus()
+        if (!now.visible && wasVisible && (bar.hasFocus() || topBar.hasFocus())) requestFocus()
         bar.visibility = if (now.visible) VISIBLE else GONE
 
         previous.show(now.hasQueue, ControlIconShapes.Previous, words.previous, now.canGoPrevious)
@@ -337,10 +367,42 @@ internal class ControlsOverlay(
         val margins = (bar.layoutParams as? LayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
         val room = width - margins - bar.paddingLeft - bar.paddingRight - transport * dp(BUTTON_DP)
         // Before the first layout every button shows, and the layout asks again.
-        val row = if (width == 0) SideButtons(now.sideButtons(), emptyList()) else placeSideButtons(now.sideButtons(), room.toFloat(), dp(BUTTON_DP).toFloat())
+        val topRoom = width - margins - topBar.paddingLeft - topBar.paddingRight
+        val places = if (width == 0) {
+            now.places(Float.MAX_VALUE, Float.MAX_VALUE, dp(BUTTON_DP).toFloat())
+        } else {
+            now.places(room.toFloat(), topRoom.toFloat(), dp(BUTTON_DP).toFloat())
+        }
+        val row = places.side
         inMore = row.inMore
+        ownInMore = places.inMore.map(now.buttons::get)
+        val onTop = places.top.map(now.buttons::get)
+        val atBottom = places.bottom.map(now.buttons::get)
+        ownButtons.keys.retainAll((onTop + atBottom).map { it.id }.toSet())
+        showOwn(topBar, onTop)
+        showOwn(ownRow, atBottom)
+        topBar.visibility = if (now.visible && onTop.isNotEmpty()) VISIBLE else GONE
         sideButtons.forEach { (side, button) -> button.show(side in row.shown, side.icon(now), side.label(now, model.strings)) }
-        more.show(row.inMore.isNotEmpty(), ControlIconShapes.More, model.strings.more)
+        more.show(places.hasMore, ControlIconShapes.More, model.strings.more)
+    }
+
+    /** Puts [buttons] into [row]. A button that stays keeps its view, and with it the focus. */
+    private fun showOwn(row: LinearLayout, buttons: List<PlayerControlsButton>) {
+        val views = buttons.map { button ->
+            ownButtons.getOrPut(button.id) {
+                ControlIconButton(context).apply { setOnClickListener { val _ = model.press(button.id) } }
+            }.apply {
+                show(true, button.icon.layers, button.name, button.isEnabled)
+                isOn = button.isOn
+            }
+        }
+        if (views.size == row.childCount && views.indices.all { views[it] === row.getChildAt(it) }) return
+        row.removeAllViews()
+        for (view in views) {
+            // One that moved from the other row leaves it first.
+            (view.parent as? ViewGroup)?.removeView(view)
+            row.addView(view, square())
+        }
     }
 
     private fun openMenu(menu: PlayerControlsMenu, anchor: View) {
@@ -358,6 +420,14 @@ internal class ControlsOverlay(
                 addChoices(popup.menu.addSubMenu(label), menu)
             } else {
                 popup.menu.add(label).setOnMenuItemClickListener { side.act(model); true }
+            }
+        }
+        for (button in ownInMore) {
+            popup.menu.add(button.name).apply {
+                isCheckable = button.isOn != null
+                isChecked = button.isOn == true
+                isEnabled = button.isEnabled
+                setOnMenuItemClickListener { model.press(button); true }
             }
         }
         show(popup)
@@ -503,7 +573,17 @@ internal class ControlIconButton(context: Context) : View(context) {
             invalidate()
         }
 
+    /** Whether the button is on, for one that is on or off, and null for one that only acts. */
+    var isOn: Boolean? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        }
+
     private val density = resources.displayMetrics.density
+    private val onPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ON_COLOR }
     private val focusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = FOCUS_COLOR
@@ -525,7 +605,14 @@ internal class ControlIconButton(context: Context) : View(context) {
         }
     }
 
-    override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
+    override fun getAccessibilityClassName(): CharSequence = if (isOn != null) "android.widget.ToggleButton" else "android.widget.Button"
+
+    @Suppress("DEPRECATION")
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.isCheckable = isOn != null
+        info.isChecked = isOn == true
+    }
 
     override fun drawableStateChanged() {
         super.drawableStateChanged()
@@ -533,6 +620,7 @@ internal class ControlIconButton(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (isOn == true) canvas.drawCircle(width / 2f, height / 2f, minOf(width, height) / 2f - 2 * density, onPaint)
         if (isFocused) {
             focusPaint.strokeWidth = 2 * density
             canvas.drawCircle(width / 2f, height / 2f, minOf(width, height) / 2f - 2 * density, focusPaint)
@@ -549,6 +637,7 @@ internal class ControlIconButton(context: Context) : View(context) {
         const val CONTENT_COLOR = 0xFFFFFFFF.toInt()
         const val PRESSED_COLOR = 0xB3FFFFFF.toInt()
         const val DISABLED_COLOR = 0x61FFFFFF
+        const val ON_COLOR = 0x3DFFFFFF
         const val FOCUS_COLOR = 0xFF8AB4F8.toInt()
 
         /** The drawn icons as bitmaps, shared by every button on the main thread. */

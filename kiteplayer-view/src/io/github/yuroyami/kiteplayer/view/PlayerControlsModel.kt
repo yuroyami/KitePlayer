@@ -99,7 +99,7 @@ public class PlayerControlsSnapshot(
     public val visible: Boolean = true,
     /** True when the play button offers play, and false when it offers pause. */
     public val showsPlay: Boolean = true,
-    /** True when a queue with more than one item is open, so previous and next have a place. */
+    /** True when a queue with more than one item is open and its buttons are not left out, so previous and next have a place. */
     public val hasQueue: Boolean = false,
     /** True when the previous button does something: it goes back, or starts the item again. */
     public val canGoPrevious: Boolean = false,
@@ -157,6 +157,10 @@ public class PlayerControlsSnapshot(
      * [PlayerControlsModel.isFullScreen] says.
      */
     public val fullScreen: Boolean = false,
+    /** The buttons of the application, as [PlayerControlsModel.buttons] says. */
+    public val buttons: List<PlayerControlsButton> = emptyList(),
+    /** The buttons the application left out, as [PlayerControlsModel.hiddenButtons] says. */
+    public val hiddenButtons: Set<PlayerControlsStandardButton> = emptySet(),
 ) {
     /** The constructor from before [behindLive], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -200,13 +204,13 @@ public class PlayerControlsSnapshot(
         PlayerControlsMenu.Speed -> speeds
     }
 
-    /** True when [menu] leaves something to choose, so its button has a place. */
+    /** True when [menu] leaves something to choose and its button is not left out, so it has a place. */
     public fun offers(menu: PlayerControlsMenu): Boolean = when (menu) {
-        PlayerControlsMenu.Audio -> audioTracks.size > 1
-        PlayerControlsMenu.Subtitles -> subtitleTracks.isNotEmpty()
+        PlayerControlsMenu.Audio -> audioTracks.size > 1 && PlayerControlsStandardButton.Audio !in hiddenButtons
+        PlayerControlsMenu.Subtitles -> subtitleTracks.isNotEmpty() && PlayerControlsStandardButton.Subtitles !in hiddenButtons
         // The automatic option and one variant leave nothing to choose.
-        PlayerControlsMenu.Quality -> qualities.size > 2
-        PlayerControlsMenu.Speed -> speeds.isNotEmpty()
+        PlayerControlsMenu.Quality -> qualities.size > 2 && PlayerControlsStandardButton.Quality !in hiddenButtons
+        PlayerControlsMenu.Speed -> speeds.isNotEmpty() && PlayerControlsStandardButton.Speed !in hiddenButtons
     }
 
     override fun equals(other: Any?): Boolean {
@@ -240,7 +244,9 @@ public class PlayerControlsSnapshot(
             seekLength == other.seekLength &&
             loading == other.loading &&
             errorText == other.errorText &&
-            fullScreen == other.fullScreen
+            fullScreen == other.fullScreen &&
+            buttons == other.buttons &&
+            hiddenButtons == other.hiddenButtons
     }
 
     override fun hashCode(): Int {
@@ -273,6 +279,8 @@ public class PlayerControlsSnapshot(
         result = 31 * result + loading.hashCode()
         result = 31 * result + errorText.hashCode()
         result = 31 * result + fullScreen.hashCode()
+        result = 31 * result + buttons.hashCode()
+        result = 31 * result + hiddenButtons.hashCode()
         return result
     }
 
@@ -286,7 +294,7 @@ public class PlayerControlsSnapshot(
             "subtitleTracks=$subtitleTracks, qualities=$qualities, speeds=$speeds, " +
             "canFullScreen=$canFullScreen, canPictureInPicture=$canPictureInPicture, " +
             "behindLive=$behindLive, seekLength=$seekLength, loading=$loading, " +
-            "errorText=$errorText, fullScreen=$fullScreen)"
+            "errorText=$errorText, fullScreen=$fullScreen, buttons=$buttons, hiddenButtons=$hiddenButtons)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -319,6 +327,8 @@ public class PlayerControlsSnapshot(
         loading: Boolean = this.loading,
         errorText: String? = this.errorText,
         fullScreen: Boolean = this.fullScreen,
+        buttons: List<PlayerControlsButton> = this.buttons,
+        hiddenButtons: Set<PlayerControlsStandardButton> = this.hiddenButtons,
     ): PlayerControlsSnapshot = PlayerControlsSnapshot(
         visible = visible,
         showsPlay = showsPlay,
@@ -349,6 +359,8 @@ public class PlayerControlsSnapshot(
         loading = loading,
         errorText = errorText,
         fullScreen = fullScreen,
+        buttons = buttons,
+        hiddenButtons = hiddenButtons,
     )
 
     /** The copy from before [behindLive], kept for compiled callers. */
@@ -389,12 +401,16 @@ public class PlayerControlsSnapshot(
 /** The side buttons that have something to do, for [placeSideButtons]. */
 internal fun PlayerControlsSnapshot.sideButtons(): List<SideButton> = SideButton.entries.filter { button ->
     when (button) {
-        SideButton.Mute -> true
+        SideButton.Mute -> PlayerControlsStandardButton.Volume !in hiddenButtons
         SideButton.PictureInPicture -> canPictureInPicture
         SideButton.FullScreen -> canFullScreen
         else -> offers(button.menu!!)
     }
 }
+
+/** Where each button goes in rows with [room] and [topRoom], each button [size] wide. */
+internal fun PlayerControlsSnapshot.places(room: Float, topRoom: Float, size: Float, side: List<SideButton> = sideButtons()): ControlsPlaces =
+    placeControls(side, buttons.map { it.place }, room, topRoom, size)
 
 /** The menu that this button opens, or null for one that acts at once. */
 internal val SideButton.menu: PlayerControlsMenu?
@@ -602,6 +618,23 @@ public class PlayerControlsModel internal constructor(
             publish()
         }
 
+    /**
+     * The buttons of the application, in the order they stand in. Assign a new list to change one while
+     * the player plays. Of two buttons with the same [PlayerControlsButton.id] the first one shows.
+     */
+    public var buttons: List<PlayerControlsButton> = emptyList()
+        set(value) {
+            field = value.distinctBy { it.id }
+            publish()
+        }
+
+    /** The buttons of the player to leave out, for example the speed for a live channel. */
+    public var hiddenButtons: Set<PlayerControlsStandardButton> = emptySet()
+        set(value) {
+            field = value.toSet()
+            publish()
+        }
+
     private val snapshots = MutableStateFlow(build())
 
     /** What the controls show now. */
@@ -787,6 +820,22 @@ public class PlayerControlsModel internal constructor(
         ControlsCommand.Back -> stepBy(-SeekStep)
     }
 
+    /**
+     * Does what a press on [button] of [buttons] does. The button is found by its id, so the action is the
+     * one it has now, and one that is gone or cannot be pressed does nothing.
+     */
+    public fun press(button: PlayerControlsButton) {
+        press(button.id)
+    }
+
+    /** [press] by the id of the button, and false when there is no such button to press. */
+    internal fun press(id: String): Boolean {
+        poke()
+        val button = buttons.firstOrNull { it.id == id && it.isEnabled } ?: return false
+        button.onPress()
+        return true
+    }
+
     /** Calls [onFullScreen]. */
     public fun toggleFullScreen() {
         poke()
@@ -932,7 +981,7 @@ public class PlayerControlsModel internal constructor(
         return PlayerControlsSnapshot(
             visible = visible,
             showsPlay = showsPlay(player),
-            hasQueue = player.queue.size > 1,
+            hasQueue = player.queue.size > 1 && PlayerControlsStandardButton.PreviousAndNext !in hiddenButtons,
             canGoPrevious = player.seekable || queueStep(player, -1),
             canGoNext = queueStep(player, 1),
             position = progress.position,
@@ -961,6 +1010,8 @@ public class PlayerControlsModel internal constructor(
             loading = loading,
             errorText = player.error?.takeIf { player.status == PlaybackStatus.Failed }?.let(words.failed),
             fullScreen = isFullScreen,
+            buttons = buttons,
+            hiddenButtons = hiddenButtons,
         )
     }
 

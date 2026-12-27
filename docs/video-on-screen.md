@@ -69,6 +69,33 @@ A rotation recreates the activity, which closes a player that `rememberKitePlaye
 holds. To keep playing through a rotation, keep the player in a `ViewModel` instead, and close it
 in `onCleared`.
 
+### Your own buttons in the controls
+
+An app adds its own buttons to the default controls, each with an icon, a name and an action. They stand in the row at
+the bottom or in one at the top:
+
+```kotlin
+var liked by remember { mutableStateOf(false) }
+
+KitePlayerControls(
+    player,
+    buttons = listOf(
+        KitePlayerControlsButton("like", "Like", HeartIcon, isOn = liked) { liked = !liked },
+        KitePlayerControlsButton("share", "Share", ShareIcon, place = PlayerControlsPlace.Top) { share() },
+    ),
+    hiddenButtons = setOf(PlayerControlsStandardButton.Speed),
+    topContent = { BasicText("Channel 4") },
+)
+```
+
+- `isOn` makes a button that is on or off. Give the controls a new list to change a button while the player plays.
+- In a narrow player, a button with no place moves into the menu for more, as the buttons of the player do. Full screen,
+  the subtitles and the audio keep their place longer than your buttons, and the quality and the speed do not.
+- The keyboard, a D-pad and a screen reader reach your buttons like all the others.
+- `hiddenButtons` leaves out buttons of the player, for example the speed for a live channel.
+- `topContent` and `bottomContent` put any content of your own into the rows. It takes up to half of the row and does
+  not move into the menu.
+
 ### Your own controls
 
 The building blocks of `KitePlayerControls` are public too. You can build your own controls from
@@ -86,6 +113,20 @@ default controls with its own toolkit:
 view.player = player
 view.showsControls = true
 ```
+
+These controls take your own buttons too. The icon is the path of an SVG file on a grid of 24 by 24 units:
+
+```kotlin
+val heart = PlayerControlsIcon("M12 21l-1.5-1.3C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1C13.1 3.8 14.8 3 16.5 3 19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5z")
+
+fun showLike(liked: Boolean) {
+    view.controlsButtons = listOf(PlayerControlsButton("like", "Like", heart, isOn = liked) { showLike(!liked) })
+}
+view.hiddenControlsButtons = setOf(PlayerControlsStandardButton.Speed)
+```
+
+On the desktop and with a hardware keyboard on iOS, the keys 1 to 9 press your buttons in the order of the list. On an
+Apple TV, a button with no place in the row at the bottom stands in the one at the top.
 
 A native macOS program with no window of its own can draw into an `AppKitWindow`, as the sample in
 `kiteplayer-sample` does. A web page without Compose draws on a `<canvas>`, as the

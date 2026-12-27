@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer.sample
 
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackStatus
@@ -18,6 +19,8 @@ import io.github.yuroyami.kiteplayer.mobile.mobileBackends
 import io.github.yuroyami.kiteplayer.mobile.installMobileRenderer
 import io.github.yuroyami.kiteplayer.sample.shared.visualizerViewController
 import io.github.yuroyami.kiteplayer.view.KitePlayerUIView
+import io.github.yuroyami.kiteplayer.view.PlayerControlsButton
+import io.github.yuroyami.kiteplayer.view.PlayerControlsIcon
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCAction
@@ -124,10 +127,17 @@ private class SampleController : UIViewController(nibName = null, bundle = null)
         if (!smokeMode && !scenarioMode) {
             // The view's own controls play, pause, seek and pick tracks. A scripted run shows none.
             playerView.showsControls = true
+            showRepeatButton(on = false)
             installOpenFile()
         }
         // A scripted run outlives the auto-lock timer, and a locked phone suspends the app.
         if (scenarioMode) UIApplication.sharedApplication.idleTimerDisabled = true
+    }
+
+    /** A button of the sample's own in the view's controls: it repeats the clip, and shows whether it does. */
+    private fun showRepeatButton(on: Boolean) {
+        playerView.player?.setLoop(if (on) LoopMode.One else LoopMode.Off)
+        playerView.controlsButtons = listOf(PlayerControlsButton("repeat", "Repeat", RepeatIcon, isOn = on) { showRepeatButton(!on) })
     }
 
     override fun viewDidLayoutSubviews() {
@@ -689,3 +699,5 @@ private const val CONTROL_MARGIN = 16.0
 private const val OPEN_FILE_WIDTH = 112.0
 private const val CONTROL_HEIGHT = 44.0
 private const val CONTROL_CORNER_RADIUS = 8.0
+
+private val RepeatIcon = PlayerControlsIcon("M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z")

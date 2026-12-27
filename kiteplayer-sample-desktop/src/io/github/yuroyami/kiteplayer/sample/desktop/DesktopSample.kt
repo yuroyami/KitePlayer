@@ -47,6 +47,7 @@ import io.github.yuroyami.kiteplayer.compose.KitePlayerControls
 import io.github.yuroyami.kiteplayer.compose.KiteVideo
 import io.github.yuroyami.kiteplayer.compose.KiteVideoState
 import io.github.yuroyami.kiteplayer.compose.rememberKiteVideoState
+import io.github.yuroyami.kiteplayer.sample.shared.repeatButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -92,7 +93,9 @@ internal fun DesktopSample(options: SampleOptions, onMeasurementDone: () -> Unit
         ) {
             VideoStage(video, modifiersOn, drawCost)
             // A measurement counts what the video costs to draw, so nothing is drawn over it then.
-            if (opened && !options.measure) KitePlayerControls(player, Modifier.matchParentSize())
+            if (opened && !options.measure) {
+                KitePlayerControls(player, Modifier.matchParentSize(), buttons = listOf(repeatButton(player)))
+            }
         }
         Panel(
             player = player,

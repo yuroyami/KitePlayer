@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yuroyami.kiteplayer.compose.KitePlayerControls
+import io.github.yuroyami.kiteplayer.sample.shared.repeatButton
 import java.util.Locale
 
 /**
@@ -66,7 +67,7 @@ internal fun SampleComposeScreen(
                 .background(Color.Black),
         ) {
             video()
-            KitePlayerControls(controller.player, Modifier.matchParentSize())
+            KitePlayerControls(controller.player, Modifier.matchParentSize(), buttons = listOf(repeatButton(controller.player)))
         }
         BasicText(
             text = engineStats,

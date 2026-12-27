@@ -111,7 +111,7 @@ internal fun VideoPage() {
                 .background(Color(0x99000000))
                 .padding(8.dp),
         )
-        KitePlayerControls(player, Modifier.fillMaxSize())
+        KitePlayerControls(player, Modifier.fillMaxSize(), buttons = listOfNotNull(player?.let { repeatButton(it) }))
     }
 }
 

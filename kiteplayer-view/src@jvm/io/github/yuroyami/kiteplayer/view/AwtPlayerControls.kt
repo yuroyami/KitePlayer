@@ -89,8 +89,17 @@ internal class AwtControlsLayout(
     val timeBaseline: Int,
     /** The buttons the menu behind [AwtControl.More] holds, because the canvas is too narrow for them. */
     val inMore: List<SideButton> = emptyList(),
+    /** The buttons of the application that have a place, by their id, the top row first. */
+    val own: Map<String, Rectangle> = emptyMap(),
+    /** The buttons of the application that the menu behind [AwtControl.More] holds. */
+    val ownInMore: List<PlayerControlsButton> = emptyList(),
+    /** The bottom of the darkened strip of the top row, or 0 while nothing stands there. */
+    val topRowEnd: Int = 0,
 ) {
     fun hit(x: Int, y: Int): AwtControl? = parts.entries.firstOrNull { it.value.contains(x, y) }?.key
+
+    /** The id of the application's button at a point, or null. */
+    fun hitOwn(x: Int, y: Int): String? = own.entries.firstOrNull { it.value.contains(x, y) }?.key
 
     /** The part of the height the controls cover, which subtitles stay above. */
     val barShare: Float get() = if (height <= 0) 0f else ((height - barTop).toFloat() / height).coerceIn(0f, 1f)
@@ -140,7 +149,8 @@ internal class AwtControlsLayout(
             if (shown.hasQueue) onLeft(AwtControl.Previous)
             onLeft(AwtControl.Play)
             if (shown.hasQueue) onLeft(AwtControl.Next)
-            if (wide) {
+            val sideButtons = shown.sideButtons()
+            if (wide && SideButton.Mute in sideButtons) {
                 onLeft(AwtControl.Mute)
                 onLeft(AwtControl.Volume, VOLUME_WIDTH)
             }
@@ -161,16 +171,28 @@ internal class AwtControlsLayout(
             }
 
             val start = left + if (wide) MARGIN + timesWidth else 0
-            val wanted = shown.sideButtons().filterNot { wide && it == SideButton.Mute }
-            val row = placeSideButtons(wanted, (width - MARGIN - start).toFloat(), BUTTON.toFloat())
-            val onRight = row.shown.map { AwtControl.valueOf(it.name) } + listOfNotNull(AwtControl.More.takeIf { row.inMore.isNotEmpty() })
-            var x = width - MARGIN - onRight.size * BUTTON
+            val wanted = sideButtons.filterNot { wide && it == SideButton.Mute }
+            val places = shown.places((width - MARGIN - start).toFloat(), (width - 2 * MARGIN).toFloat(), BUTTON.toFloat(), wanted)
+            val row = places.side
+            val own = LinkedHashMap<String, Rectangle>()
+            places.top.forEachIndexed { at, button ->
+                own[shown.buttons[button].id] = Rectangle(width - MARGIN - (places.top.size - at) * BUTTON, MARGIN, BUTTON, BUTTON)
+            }
+            val onRight = row.shown.map { AwtControl.valueOf(it.name) } + listOfNotNull(AwtControl.More.takeIf { places.hasMore })
+            var x = width - MARGIN - (places.bottom.size + onRight.size) * BUTTON
+            for (button in places.bottom) {
+                own[shown.buttons[button].id] = Rectangle(x, rowTop, BUTTON, BUTTON)
+                x += BUTTON
+            }
             for (control in onRight) {
                 parts[control] = Rectangle(x, rowTop, BUTTON, BUTTON)
                 x += BUTTON
             }
             val baseline = timeTop + (if (besideSeek) SEEK_HEIGHT else BUTTON) / 2 + 5
-            return AwtControlsLayout(parts, top - MARGIN, height, timeX, baseline, row.inMore)
+            return AwtControlsLayout(
+                parts, top - MARGIN, height, timeX, baseline, row.inMore,
+                own, places.inMore.map(shown.buttons::get), if (places.top.isEmpty()) 0 else BUTTON + 2 * MARGIN,
+            )
         }
     }
 }
@@ -202,6 +224,7 @@ internal class AwtPlayerControls(
     var openMore: (List<SideButton>, x: Int, y: Int) -> Unit = ::showMore
 
     private var pressed: AwtControl? = null
+    private var pressedOwn: String? = null
     private var pressedOnPicture = false
     private var popup: PopupMenu? = null
     private var turning: Job? = null
@@ -330,6 +353,12 @@ internal class AwtPlayerControls(
         return layout().parts.entries.filter { takesPresses(it.key) }.sortedWith(compareBy({ it.value.y }, { it.value.x })).map { it.key }
     }
 
+    /** The ids of the application's buttons that a screen reader can reach now, the top row first. */
+    fun reachableOwn(): List<String> = if (shown.visible) layout().own.keys.toList() else emptyList()
+
+    /** The application's button [id] as it is now, or null once it is gone. */
+    fun ownButton(id: String): PlayerControlsButton? = shown.buttons.firstOrNull { it.id == id }
+
     /** Hidden controls take no press; the button of a failed item always shows. */
     private fun takesPresses(control: AwtControl): Boolean = shown.visible || control == AwtControl.Retry
 
@@ -385,6 +414,15 @@ internal class AwtPlayerControls(
             val label = button.label(shown, model.strings)
             choices.add(if (menu != null) Menu(label).also { addChoices(it, menu) } else MenuItem(label).apply { addActionListener { button.act(model) } })
         }
+        for (button in layout().ownInMore) {
+            val isOn = button.isOn
+            val item = if (isOn != null) {
+                CheckboxMenuItem(button.name, isOn).apply { addItemListener { model.press(button) } }
+            } else {
+                MenuItem(button.name).apply { addActionListener { model.press(button) } }
+            }
+            choices.add(item.apply { isEnabled = button.isEnabled })
+        }
         show(choices, x, y)
     }
 
@@ -408,7 +446,9 @@ internal class AwtPlayerControls(
         val layout = layout()
         val hit = layout.hit(x, y)?.takeIf(::takesPresses)
         pressed = hit
-        pressedOnPicture = hit == null && (!shown.visible || y < layout.barTop)
+        pressedOwn = layout.hitOwn(x, y)?.takeIf { shown.visible }
+        val onBar = shown.visible && (y >= layout.barTop || y < layout.topRowEnd)
+        pressedOnPicture = hit == null && pressedOwn == null && !onBar
         when (hit) {
             AwtControl.Seek -> model.beginScrub(layout.fractionAt(AwtControl.Seek, x))
             AwtControl.Volume -> model.setVolumeLevel(layout.fractionAt(AwtControl.Volume, x))
@@ -427,8 +467,11 @@ internal class AwtPlayerControls(
 
     fun release(x: Int, y: Int) {
         val was = pressed
+        val own = pressedOwn
         pressed = null
+        pressedOwn = null
         when {
+            own != null -> if (layout().hitOwn(x, y) == own) model.press(own)
             was == AwtControl.Seek -> model.endScrub()
             was == AwtControl.Volume -> model.poke()
             was != null -> if (layout().hit(x, y) == was) activate(was)
@@ -443,7 +486,7 @@ internal class AwtPlayerControls(
      * bar and the volume on, and does nothing more to what it switches.
      */
     fun key(code: Int, repeated: Boolean = false): Boolean {
-        if (repeated && code !in StepKeys) return code == KeyEvent.VK_SPACE || code in Letters
+        if (repeated && code !in StepKeys) return code == KeyEvent.VK_SPACE || code in Letters || ownOf(code) != null
         // The first arrow or Enter while the controls are hidden only shows them.
         if (code in WakeKeys && model.wake()) return true
         when (code) {
@@ -452,9 +495,16 @@ internal class AwtPlayerControls(
             KeyEvent.VK_RIGHT -> model.stepBy(PlayerControlsModel.SeekStep)
             KeyEvent.VK_UP -> model.setVolumeLevel(shown.volumeLevel + PlayerControlsModel.VOLUME_STEP)
             KeyEvent.VK_DOWN -> model.setVolumeLevel(shown.volumeLevel - PlayerControlsModel.VOLUME_STEP)
-            else -> return press(Letters[code] ?: return false)
+            else -> return ownOf(code)?.let { model.press(it.id) } ?: press(Letters[code] ?: return false)
         }
         return true
+    }
+
+    /** The application's button that the number key [code] presses: 1 the first of its list, up to 9. */
+    private fun ownOf(code: Int): PlayerControlsButton? = when (code) {
+        in KeyEvent.VK_1..KeyEvent.VK_9 -> shown.buttons.getOrNull(code - KeyEvent.VK_1)
+        in KeyEvent.VK_NUMPAD1..KeyEvent.VK_NUMPAD9 -> shown.buttons.getOrNull(code - KeyEvent.VK_NUMPAD1)
+        else -> null
     }
 
     /** Does what the button [control] does, or answers false when it has nothing to do now. */
@@ -480,6 +530,15 @@ internal class AwtPlayerControls(
         if (!now.visible) return
         g.color = Scrim
         g.fillRect(0, layout.barTop, width, height - layout.barTop)
+        if (layout.topRowEnd > 0) g.fillRect(0, 0, width, layout.topRowEnd)
+        for (button in now.buttons) {
+            val at = layout.own[button.id] ?: continue
+            if (button.isOn == true) {
+                g.color = Track
+                g.fill(Ellipse2D.Float(at.x + 2f, at.y + 2f, at.width - 4f, at.height - 4f))
+            }
+            paintIcon(g, button.icon.layers, at, if (button.isEnabled) Content else Disabled)
+        }
 
         for ((control, at) in layout.parts) {
             when (control) {
@@ -492,7 +551,7 @@ internal class AwtPlayerControls(
 
         g.color = Content
         val timesEnd = layout.timeX + g.fontMetrics.stringWidth(now.timesText)
-        val free = layout.parts.values.none { it.y <= layout.timeBaseline && it.y + it.height > layout.timeBaseline && it.x > layout.timeX && it.x < timesEnd }
+        val free = (layout.parts.values + layout.own.values).none { it.y <= layout.timeBaseline && it.y + it.height > layout.timeBaseline && it.x > layout.timeX && it.x < timesEnd }
         if (free && timesEnd <= width) g.drawString(now.timesText, layout.timeX, layout.timeBaseline)
 
         val target = now.scrubText
@@ -620,24 +679,19 @@ internal class AwtPlayerControls(
  */
 internal class AccessibleControl(
     private val controls: AwtPlayerControls,
-    private val view: Component,
+    view: Component,
     val control: AwtControl,
-) : AccessibleContext(), Accessible, AccessibleAction, AccessibleValue, AccessibleComponent {
+) : AccessiblePart(view), AccessibleAction, AccessibleValue {
 
     private val isBar: Boolean get() = control == AwtControl.Seek || control == AwtControl.Volume
-    private fun place(): Rectangle = controls.layout().parts[control] ?: Rectangle()
+    override fun place(): Rectangle = controls.layout().parts[control] ?: Rectangle()
 
-    override fun getAccessibleContext(): AccessibleContext = this
     override fun getAccessibleName(): String = controls.name(control)
     override fun getAccessibleDescription(): String? = controls.valueText(control)
     override fun getAccessibleRole(): AccessibleRole = if (isBar) AccessibleRole.SLIDER else AccessibleRole.PUSH_BUTTON
     override fun getAccessibleIndexInParent(): Int = controls.reachable().indexOf(control)
-    override fun getAccessibleChildrenCount(): Int = 0
-    override fun getAccessibleChild(i: Int): Accessible? = null
-    override fun getLocale(): Locale = view.locale
     override fun getAccessibleAction(): AccessibleAction = this
     override fun getAccessibleValue(): AccessibleValue? = if (isBar) this else null
-    override fun getAccessibleComponent(): AccessibleComponent = this
 
     override fun getAccessibleStateSet(): AccessibleStateSet = AccessibleStateSet().apply {
         if (controls.enabled(control)) add(AccessibleState.ENABLED)
@@ -672,6 +726,53 @@ internal class AccessibleControl(
         return true
     }
 
+    override fun isEnabled(): Boolean = controls.enabled(control)
+    override fun isVisible(): Boolean = control in controls.reachable()
+}
+
+/** The application's button [id] as a screen reader meets it: a button, or a switch for one that is on or off (#1772). */
+internal class AccessibleOwnButton(
+    private val controls: AwtPlayerControls,
+    view: Component,
+    val id: String,
+) : AccessiblePart(view), AccessibleAction {
+
+    override fun place(): Rectangle = controls.layout().own[id] ?: Rectangle()
+    override fun getAccessibleName(): String = controls.ownButton(id)?.name.orEmpty()
+    override fun getAccessibleRole(): AccessibleRole =
+        if (controls.ownButton(id)?.isOn != null) AccessibleRole.TOGGLE_BUTTON else AccessibleRole.PUSH_BUTTON
+
+    override fun getAccessibleIndexInParent(): Int = controls.reachableOwn().indexOf(id).let { if (it < 0) it else controls.reachable().size + it }
+    override fun getAccessibleAction(): AccessibleAction = this
+
+    override fun getAccessibleStateSet(): AccessibleStateSet = AccessibleStateSet().apply {
+        if (isEnabled) add(AccessibleState.ENABLED)
+        if (controls.ownButton(id)?.isOn == true) add(AccessibleState.CHECKED)
+        if (isVisible) {
+            add(AccessibleState.VISIBLE)
+            if (view.isShowing) add(AccessibleState.SHOWING)
+        }
+    }
+
+    override fun getAccessibleActionCount(): Int = 1
+    override fun getAccessibleActionDescription(i: Int): String? = AccessibleAction.CLICK.takeIf { i == 0 }
+    override fun doAccessibleAction(i: Int): Boolean = i == 0 && controls.model.press(id)
+
+    override fun isEnabled(): Boolean = controls.ownButton(id)?.isEnabled == true
+    override fun isVisible(): Boolean = id in controls.reachableOwn()
+}
+
+/** What every painted part has in common for a screen reader: a place in [view], and nothing inside it. */
+internal abstract class AccessiblePart(protected val view: Component) : AccessibleContext(), Accessible, AccessibleComponent {
+
+    /** Where the part stands in [view] now. */
+    protected abstract fun place(): Rectangle
+
+    override fun getAccessibleContext(): AccessibleContext = this
+    override fun getAccessibleChildrenCount(): Int = 0
+    override fun getAccessibleChild(i: Int): Accessible? = null
+    override fun getLocale(): Locale = view.locale
+    override fun getAccessibleComponent(): AccessibleComponent = this
     override fun getBounds(): Rectangle = place()
     override fun getLocation(): Point = place().location
     override fun getSize(): Dimension = place().size
@@ -682,8 +783,6 @@ internal class AccessibleControl(
         val at = place()
         return Point(origin.x + at.x, origin.y + at.y)
     }
-    override fun isEnabled(): Boolean = controls.enabled(control)
-    override fun isVisible(): Boolean = control in controls.reachable()
     override fun isShowing(): Boolean = isVisible && view.isShowing
     override fun isFocusTraversable(): Boolean = false
     override fun getAccessibleAt(p: Point): Accessible? = null

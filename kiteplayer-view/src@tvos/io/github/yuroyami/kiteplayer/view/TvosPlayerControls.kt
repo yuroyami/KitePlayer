@@ -95,6 +95,16 @@ internal class TvosControlsOverlayView(
         backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.6)
         hidden = true
     }
+
+    /** The strip of the top row, which shows only while a button of the application stands in it (#1772). */
+    internal val topBar = UIView(frame = CGRectZero.readValue())
+
+    /** The application's buttons, by their id. */
+    internal val ownButtons = LinkedHashMap<String, UIButton>()
+    private var ownShown: List<PlayerControlsButton> = emptyList()
+
+    /** How many of the application's buttons the bar has room for beside the others and the times. */
+    private var ownRoom = Int.MAX_VALUE
     private var stepShown: Job? = null
     private var menusShown: Map<SideButton, List<PlayerControlsOption>> = emptyMap()
     private val buttons = listOf(previousButton, backButton, playButton, forwardButton, nextButton, liveButton)
@@ -106,6 +116,9 @@ internal class TvosControlsOverlayView(
         addSubview(picture)
         bar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.6)
         addSubview(bar)
+        topBar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.6)
+        topBar.hidden = true
+        addSubview(topBar)
         buttons.forEach { bar.addSubview(it) }
         menuButtons.values.forEach { bar.addSubview(it) }
         bar.addSubview(progress)
@@ -159,6 +172,8 @@ internal class TvosControlsOverlayView(
             if (menusShown[side] != options) button.menu = controlsMenu(model, menu, side.label(shown, strings), options)
         }
         menusShown = menuButtons.keys.associateWith { side -> side.menu?.let(shown::options).orEmpty() }
+        showOwn(shown.buttons)
+        topBar.hidden = !shown.visible || topBar.subviews.isEmpty()
         liveButton.hidden = shown.behindLive == null
         liveButton.setTitle(strings.live, forState = UIControlStateNormal)
         spinner.setAccessibilityLabel(strings.loading)
@@ -171,6 +186,37 @@ internal class TvosControlsOverlayView(
         // The bar came or went, so the view that has the focus may be gone. Outside a window there is no focus,
         // and the request would keep this view until one is given.
         if (moved && window != null) setNeedsFocusUpdate()
+    }
+
+    /** Makes, changes and takes away the application's buttons. [layoutSubviews] puts each into its row. */
+    private fun showOwn(wanted: List<PlayerControlsButton>) {
+        if (wanted.lookLike(ownShown)) return
+        val ids = wanted.map { it.id }
+        for (id in ownButtons.keys.filterNot { it in ids }) ownButtons.remove(id)?.removeFromSuperview()
+        val model = model
+        for (now in wanted) {
+            val button = ownButtons.getOrPut(now.id) { button(null) { val _ = model.press(now.id) } }
+            button.setImage(iconImage(now.icon.layers, BUTTON_ICON), forState = UIControlStateNormal)
+            button.setAccessibilityLabel(now.name)
+            button.enabled = now.isEnabled
+            // VoiceOver says that a selected button is selected.
+            button.selected = now.isOn == true
+            button.layer.cornerRadius = BUTTON / 2
+            button.backgroundColor = if (now.isOn == true) UIColor.whiteColor.colorWithAlphaComponent(0.24) else UIColor.clearColor
+        }
+        ownShown = wanted
+        placeOwn()
+    }
+
+    /** Puts the application's buttons into the two rows. One with no place at the bottom stands at the top. */
+    private fun placeOwn() {
+        val atBottom = ownShown.filter { it.place == PlayerControlsPlace.Bottom }.take(ownRoom).map { it.id }
+        for (id in ownShown.map { it.id }) {
+            val button = ownButtons.getValue(id)
+            val row = if (id in atBottom) bar else topBar
+            if (button.superview != row) row.addSubview(button)
+        }
+        topBar.hidden = bar.hidden || topBar.subviews.isEmpty()
     }
 
     override fun canBecomeFocused(): Boolean = bar.hidden && retryButton.hidden
@@ -206,8 +252,20 @@ internal class TvosControlsOverlayView(
             // Subtitles stand above the bar while it shows.
             if (height > 0.0) model.barShare = (barHeight / height).toFloat().coerceIn(0f, 1f)
             var x = left
-            for (button in buttons + menuButtons.values) {
-                if (button.hidden) continue
+            val standard = (buttons + menuButtons.values).filterNot { it.hidden }
+            val taken = standard.sumOf { (if (it === liveButton) LIVE_WIDTH else BUTTON) + MARGIN }
+            ownRoom = ((right - TIME_WIDTH - LEAST_PROGRESS - left - taken) / (BUTTON + MARGIN)).toInt().coerceAtLeast(0)
+            placeOwn()
+            val own = ownShown.map { ownButtons.getValue(it.id) }
+            val safeTop = safeAreaInsets.useContents { top }
+            topBar.setFrame(CGRectMake(0.0, 0.0, width, safeTop + BUTTON + 2 * MARGIN))
+            var topX = right
+            for (button in own.filter { it.superview == topBar }.reversed()) {
+                topX -= BUTTON
+                button.setFrame(CGRectMake(topX, safeTop + MARGIN, BUTTON, BUTTON))
+                topX -= MARGIN
+            }
+            for (button in standard + own.filter { it.superview == bar }) {
                 val buttonWidth = if (button === liveButton) LIVE_WIDTH else BUTTON
                 button.setFrame(CGRectMake(x, MARGIN, buttonWidth, BUTTON))
                 x += buttonWidth + MARGIN
@@ -282,6 +340,9 @@ private const val MARGIN = 16.0
 private const val BUTTON = 66.0
 private const val BUTTON_ICON = 40.0
 private const val TIME_WIDTH = 340.0
+
+/** The least length of the progress bar that the application's buttons leave it. */
+private const val LEAST_PROGRESS = 240.0
 private const val LIVE_WIDTH = 160.0
 private const val RETRY_WIDTH = 320.0
 

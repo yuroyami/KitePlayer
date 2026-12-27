@@ -211,6 +211,26 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         }
 
     /**
+     * Buttons of your own in the controls, in the order they stand in: an icon, a name and an action each,
+     * in the row at the top or in the one at the bottom. Assign a new list to change one while the player
+     * plays. In a narrow player the ones with no place stand in the menu for more. On iOS the keys 1 to 9 of
+     * a hardware keyboard press them in the order of the list. On tvOS a button with no place in the row at
+     * the bottom stands in the one at the top.
+     */
+    public var controlsButtons: List<PlayerControlsButton> = emptyList()
+        set(value) {
+            field = value
+            controlsOverlay?.model?.buttons = value
+        }
+
+    /** The player's own buttons to leave out of the controls, for example the speed for a live channel. */
+    public var hiddenControlsButtons: Set<PlayerControlsStandardButton> = emptySet()
+        set(value) {
+            field = value
+            controlsOverlay?.model?.hiddenButtons = value
+        }
+
+    /**
      * The model behind the controls, to show or hide them from code, or null while [showsControls]
      * is false, no player is set, or the view has left its window. Leaving the window stops the
      * controls following the player, and coming back builds them again (#941).
@@ -246,6 +266,8 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         model.onFullScreen = onFullScreen
         model.isFullScreen = isFullScreen
         model.onPictureInPicture = onPictureInPicture
+        model.buttons = controlsButtons
+        model.hiddenButtons = hiddenControlsButtons
         controlsScope = scope
         controlsOverlay = playerControlsOverlay(model, scope).also { overlay ->
             addSubview(overlay.view)

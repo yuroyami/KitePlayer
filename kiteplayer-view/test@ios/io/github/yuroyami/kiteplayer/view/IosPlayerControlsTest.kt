@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.Tracks
+import platform.UIKit.UIKeyboardHIDUsageKeyboard1
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CoroutineScope
@@ -200,6 +201,32 @@ class IosPlayerControlsTest {
             assertFalse(overlay.sideButtons.getValue(SideButton.FullScreen).hidden)
             assertFalse(overlay.moreButton.hidden)
         }
+        overlay.close()
+    }
+
+    @Test
+    fun ownButtonsAreInTheRowsOrInTheMenuAndAKeyPressesEach() {
+        val overlay = overlay(ScriptedControlsPlayer(playingSnapshot(), Progress(position = 30.seconds)))
+        val pressed = mutableListOf<String>()
+        val own = listOf("like", "share", "chapters", "cast", "report").mapIndexed { at, id ->
+            PlayerControlsButton(id, id, HeartIcon, if (at == 1) PlayerControlsPlace.Top else PlayerControlsPlace.Bottom) { pressed += id }
+        }
+        overlay.model.buttons = own
+        for ((width, inRows) in listOf(800.0 to 5, 260.0 to 4)) {
+            overlay.setFrame(CGRectMake(0.0, 0.0, width, 300.0))
+            overlay.layoutIfNeeded()
+            assertEquals(inRows, overlay.ownButtons.size, "at $width")
+            assertEquals(inRows == own.size, overlay.moreButton.hidden, "at $width")
+            assertFalse(overlay.topBar.hidden)
+            pressed.clear()
+            for (at in 0L..4L) assertTrue(overlay.keyPressed(UIKeyboardHIDUsageKeyboard1 + at))
+            assertFalse(overlay.keyPressed(UIKeyboardHIDUsageKeyboard1 + 5L))
+            assertEquals(own.map { it.id }, pressed)
+        }
+        overlay.model.buttons = own.take(1).map { it.copy(name = "Unlike", isOn = true) }
+        assertEquals("Unlike", overlay.ownButtons.values.single().accessibilityLabel)
+        assertTrue(overlay.ownButtons.values.single().selected)
+        assertTrue(overlay.topBar.hidden)
         overlay.close()
     }
 

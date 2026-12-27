@@ -31,7 +31,7 @@ class ControlsValueTypeTest {
                 "visible", "showsPlay", "hasQueue", "canGoPrevious", "canGoNext", "position", "duration",
                 "seekable", "scrubTarget", "fraction", "buffered", "positionText", "durationText", "scrubText",
                 "seekBarValueText", "volumeLevel", "muted", "volumeText", "audioTracks", "subtitleTracks",
-                "qualities", "speeds", "canFullScreen", "canPictureInPicture",
+                "qualities", "speeds", "canFullScreen", "canPictureInPicture", "buttons", "hiddenButtons",
             ),
             listOf(
                 base.copy(visible = false), base.copy(showsPlay = false), base.copy(hasQueue = true),
@@ -43,6 +43,8 @@ class ControlsValueTypeTest {
                 base.copy(audioTracks = listOf(option)), base.copy(subtitleTracks = listOf(option)),
                 base.copy(qualities = listOf(option)), base.copy(speeds = listOf(option)),
                 base.copy(canFullScreen = true), base.copy(canPictureInPicture = true),
+                base.copy(buttons = listOf(PlayerControlsButton("a", "A", PlayerControlsIcon("M0 0h1v1z")) {})),
+                base.copy(hiddenButtons = setOf(PlayerControlsStandardButton.Speed)),
             ),
         )
     }

@@ -19,7 +19,8 @@ dependencies:
   - $compose.foundation: exported
   - //kiteplayer-compose-interop
   - //kiteplayer-compose-video
-  - //kiteplayer-view
+  # Exported, because the controls name its rows and buttons (#1772).
+  - //kiteplayer-view: exported
 
 dependencies@wasmJs:
   - //kiteplayer-output

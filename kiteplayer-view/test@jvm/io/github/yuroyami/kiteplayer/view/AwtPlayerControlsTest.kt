@@ -265,6 +265,76 @@ class AwtPlayerControlsTest {
     }
 
     @Test
+    fun ownButtonsAreThereInAWideAndInANarrowCanvasAndEveryoneIsPressedWithAKey() {
+        val pressed = mutableListOf<String>()
+        val own = listOf("like", "share", "chapters", "cast", "report").mapIndexed { at, id ->
+            PlayerControlsButton(id, id, HeartIcon, if (at == 1) PlayerControlsPlace.Top else PlayerControlsPlace.Bottom) { pressed += id }
+        }
+        val controls = controls(ScriptedControlsPlayer(everything, Progress(position = 10.seconds)))
+        controls.model.onFullScreen = {}
+        controls.model.buttons = own
+        for ((width, inRows) in listOf(960 to 5, 320 to 2)) {
+            canvas.setSize(width, 300)
+            val layout = controls.layout()
+            assertEquals(inRows, layout.own.size, "at $width")
+            assertEquals(own.size, layout.own.size + layout.ownInMore.size, "at $width")
+            assertEquals(layout.ownInMore.isNotEmpty() || layout.inMore.isNotEmpty(), AwtControl.More in layout.parts)
+            val every = layout.own.values + layout.parts.values
+            for (place in every) {
+                assertTrue(Rectangle(0, 0, width, 300).contains(place), "$place at $width")
+                assertTrue(every.all { it === place || !it.intersects(place) }, "$place is covered at $width")
+            }
+            pressed.clear()
+            for (key in KeyEvent.VK_1..KeyEvent.VK_5) assertTrue(press(key))
+            assertFalse(press(KeyEvent.VK_6))
+            assertEquals(own.map { it.id }, pressed, "at $width")
+            pressed.clear()
+            layout.own.values.forEach(::click)
+            assertEquals(layout.own.keys.toList(), pressed)
+        }
+        controls.close()
+    }
+
+    @Test
+    fun anOwnButtonChangesDuringPlayback() {
+        val controls = controls(ScriptedControlsPlayer(playingSnapshot(), Progress(position = 10.seconds)))
+        var on = false
+        fun show() {
+            controls.model.buttons = listOf(PlayerControlsButton("like", if (on) "Unlike" else "Like", HeartIcon, isOn = on) { on = !on; show() })
+        }
+        fun picture() = BufferedImage(640, 360, BufferedImage.TYPE_INT_ARGB).also { image ->
+            image.createGraphics().also { controls.paint(it, 640, 360) }.dispose()
+        }
+        show()
+        val at = controls.layout().own.getValue("like")
+        val reader = AccessibleOwnButton(controls, canvas, "like")
+        assertEquals("Like", reader.accessibleName)
+        assertFalse(javax.accessibility.AccessibleState.CHECKED in reader.accessibleStateSet)
+        val before = picture().getRGB(at.x + 5, at.centerY.toInt())
+        assertTrue(press(KeyEvent.VK_1))
+        assertEquals("Unlike", reader.accessibleName)
+        assertTrue(javax.accessibility.AccessibleState.CHECKED in reader.accessibleStateSet)
+        assertTrue(picture().getRGB(at.x + 5, at.centerY.toInt()) != before, "a button that is on looks as one that is off")
+        assertTrue(reader.doAccessibleAction(0))
+        assertEquals("Like", reader.accessibleName)
+        controls.model.hide()
+        assertEquals(emptyList(), controls.reachableOwn())
+        controls.close()
+    }
+
+    @Test
+    fun aButtonLeftOutIsNowhere() {
+        val controls = controls(ScriptedControlsPlayer(everything, Progress(position = 10.seconds)))
+        canvas.setSize(960, 300)
+        assertTrue(AwtControl.Speed in controls.layout().parts && AwtControl.Volume in controls.layout().parts)
+        controls.model.hiddenButtons = PlayerControlsStandardButton.entries.toSet()
+        assertEquals(setOf(AwtControl.Play, AwtControl.Seek), controls.layout().parts.keys)
+        assertFalse(press(KeyEvent.VK_S))
+        assertFalse(press(KeyEvent.VK_M))
+        controls.close()
+    }
+
+    @Test
     fun aLiveStreamHasItsWindowAsABarAndAButtonToItsEdge() {
         val window = io.github.yuroyami.kiteplayer.LiveWindow(100.seconds, 200.seconds)
         val player = ScriptedControlsPlayer(playingSnapshot().copy(duration = null), Progress(position = 140.seconds, liveWindow = window))

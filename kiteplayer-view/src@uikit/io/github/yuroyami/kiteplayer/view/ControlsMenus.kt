@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.view
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.UIKit.UIAction
 import platform.UIKit.UIMenu
+import platform.UIKit.UIMenuElementAttributesDisabled
 import platform.UIKit.UIMenuElementState
 
 /**
@@ -21,3 +22,10 @@ internal fun controlsMenu(model: PlayerControlsModel, menu: PlayerControlsMenu, 
     }
     return UIMenu.menuWithTitle(title, children = actions)
 }
+
+/** The application's [button] as an entry of the menu for more, with a check mark while it is on (#1772). */
+internal fun ownAction(model: PlayerControlsModel, button: PlayerControlsButton): UIAction =
+    UIAction.actionWithTitle(button.name, image = null, identifier = null) { _ -> model.press(button) }.apply {
+        state = if (button.isOn == true) UIMenuElementState.UIMenuElementStateOn else UIMenuElementState.UIMenuElementStateOff
+        if (!button.isEnabled) attributes = UIMenuElementAttributesDisabled
+    }

@@ -444,7 +444,8 @@ its own look builds it from these; the default controls use nothing else.
   TalkBack and VoiceOver they stay (#1367).
 
 **The default controls.** `KitePlayerControls(player, modifier, visibility, style, labels,
-onFullScreen, onPictureInPicture, windowInsets, isFullScreen)` draws play and pause, previous and next for a queue, the seek
+onFullScreen, onPictureInPicture, windowInsets, isFullScreen, buttons, hiddenButtons, topContent,
+bottomContent)` draws play and pause, previous and next for a queue, the seek
 bar with its buffered ranges and the times, the volume, menus for audio, subtitles, quality and
 speed, a button to the live edge of a live stream, a mark while the player waits, the reason of a
 failure with a button that tries again, and full screen and picture-in-picture buttons when their
@@ -469,7 +470,8 @@ only from the state holders above, from Compose Foundation and `compose.ui`.
   track, two qualities. Below 480 dp of width the volume shows as its mute button alone.
 - Every button keeps its size. In a narrow player the ones with no place go into one more menu:
   full screen keeps its place longest, then the subtitles, the audio, the quality, the speed,
-  picture in picture and the mute button (#1497). The play button stands above the bar, and in a
+  picture in picture and the mute button (#1497). The application's own `buttons` stand between the
+  audio and the quality in that order (#1772). The play button stands above the bar, and in a
   player with too little height for that, in the row of buttons (#1493).
 - Every control has a role and a label. The seek bar and the volume, which Compose has no slider
   role for, carry `progressBarRangeInfo` and a `setProgress` action, as the visualiser's panel
@@ -510,7 +512,7 @@ The second half of #469, for an application without Compose. Everything lives in
 `kiteplayer-view`, in the `io.github.yuroyami.kiteplayer.view` package. No module gains a
 dependency.
 
-**The switch.** `KitePlayerView`, `KitePlayerUIView` and `KitePlayerAwtView` each have the same six
+**The switch.** `KitePlayerView`, `KitePlayerUIView` and `KitePlayerAwtView` each have the same eight
 members, and the controls are off until the application asks:
 
 - `showsControls: Boolean`, false by default. Android has no XML attribute for it.
@@ -519,6 +521,8 @@ members, and the controls are off until the application asks:
   while its callback is set, because the window belongs to the application.
 - `isFullScreen: Boolean`, which the application sets while it shows the player full screen, so the
   button offers the way back.
+- `controlsButtons: List<PlayerControlsButton>`, buttons of the application's own, and
+  `hiddenControlsButtons: Set<PlayerControlsStandardButton>`, buttons of the player to leave out (#1772).
 - `controls: PlayerControlsModel?`, the model behind the controls, or null while they are off or
   the view has no player.
 
@@ -526,10 +530,10 @@ members, and the controls are off until the application asks:
 in it. Its `state` is a `StateFlow` of `PlayerControlsSnapshot`, one immutable value with all a
 set of controls draws: `visible`, `showsPlay`, the queue flags, `position`, `duration`,
 `seekable`, `scrubTarget`, `fraction`, `buffered`, the texts of the times, `volumeLevel`,
-`muted`, `behindLive`, `loading`, `errorText`, `fullScreen`, and the choices of the four menus of
+`muted`, `behindLive`, `loading`, `errorText`, `fullScreen`, `buttons`, `hiddenButtons`, and the choices of the four menus of
 `PlayerControlsMenu` as `PlayerControlsOption` values. Its commands are `togglePlay`, `play`,
 `pause`, `retry`, `previous`, `next`, `goLive`, `beginScrub`, `moveScrub`, `endScrub`,
-`cancelScrub`, `stepBy`, `setVolumeLevel`, `toggleMute`, `select(menu, option)`, `toggleFullScreen`,
+`cancelScrub`, `stepBy`, `setVolumeLevel`, `toggleMute`, `select(menu, option)`, `press(button)`, `toggleFullScreen`,
 `enterPictureInPicture`, `poke`, `wake`, `hide`, `toggleVisible`, `hold` and `close`. An
 application that draws its own controls in a native toolkit builds them from this model.
 

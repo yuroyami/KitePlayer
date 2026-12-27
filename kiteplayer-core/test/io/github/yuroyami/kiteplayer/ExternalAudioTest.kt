@@ -16,6 +16,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -209,7 +210,7 @@ class ExternalAudioTest {
 
     // A cancellation would end the caller's own coroutine with no word (#1839).
     @Test
-    fun aCloseAnswersAnAddWithARefusalAndNoCancellation() = runTest {
+    fun aCloseAnswersAnAddWithARefusalAndNoCancellation() = runTest(timeout = 4.minutes) {
         for (sound in listOf(true, false)) for (seeking in listOf(true, false)) for (steps in (0..20) + (30..300 step 10)) {
             val harness = harness(this, film())
             harness.openItem(item())

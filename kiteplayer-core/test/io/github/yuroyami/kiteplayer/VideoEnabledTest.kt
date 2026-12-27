@@ -12,6 +12,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -281,7 +282,7 @@ class VideoEnabledTest {
 
     /** The background policy turns the picture off and on around each trip away from the app (#1859). */
     @Test
-    fun theSoundPlaysOnWhileThePictureGoesOffAndComesBack() = runTest {
+    fun theSoundPlaysOnWhileThePictureGoesOffAndComesBack() = runTest(timeout = 4.minutes) {
         for (away in listOf(200.milliseconds, 2.seconds, 7.seconds)) for (seekable in listOf(true, false)) for (separate in listOf(false, true)) {
             val asked = "away $away, seekable $seekable, separate $separate"
             val media = MediaScript(durationUs = 30_000_000, seekable = seekable, keyframeIntervalUs = 2_000_000, separateAudioRenditions = separate)

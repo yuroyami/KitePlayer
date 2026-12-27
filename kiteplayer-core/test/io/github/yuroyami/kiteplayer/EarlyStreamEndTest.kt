@@ -9,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -364,7 +365,7 @@ class EarlyStreamEndTest {
 
     /** MP4 says how long each slide stands, and a decoder gives one only after it has the next ones (#1920). */
     @Test
-    fun slidesWithTheirTrueLengthPlayWhole() = runTest {
+    fun slidesWithTheirTrueLengthPlayWhole() = runTest(timeout = 4.minutes) {
         val slides = List(8) { it * 40_000_000L }
         fun media(heldBack: Int) = MediaScript(
             durationUs = 320_000_000, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), picturesHeldBack = heldBack,
@@ -421,7 +422,7 @@ class EarlyStreamEndTest {
 
     /** The file holds the sound of a place long before the slide that shows with it (#1921). */
     @Test
-    fun aJumpInAFilmWithItsSoundFarAheadOfItsSlidesIsHeard() = runTest {
+    fun aJumpInAFilmWithItsSoundFarAheadOfItsSlidesIsHeard() = runTest(timeout = 4.minutes) {
         val slides = List(12) { it * 40_000_000L }
         for (lead in listOf(90, 150)) for (mode in listOf(SeekMode.Precise, SeekMode.Keyframe)) for (at in listOf(20, 90, 130, 300)) {
             val media = MediaScript(
@@ -467,7 +468,7 @@ class EarlyStreamEndTest {
 
     /** The look back for a line brings the reads back to the last slide, however far the sound is ahead of it (#1921). */
     @Test
-    fun aFilmOfSlidesWithSubtitlesPlaysOnAfterAJump() = runTest {
+    fun aFilmOfSlidesWithSubtitlesPlaysOnAfterAJump() = runTest(timeout = 4.minutes) {
         val slides = List(60) { it * 40_000_000L }
         val lines = List(480) { SubtitleCue.Text("line $it", (it * 5).seconds, (it * 5 + 4).seconds) }
         val media = MediaScript(

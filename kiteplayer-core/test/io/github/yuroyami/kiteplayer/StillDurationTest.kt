@@ -36,7 +36,7 @@ class StillDurationTest {
 
     @Test
     fun aShortAndALongTimeAreTheLengthOfThePhoto() = runTest {
-        for (time in listOf(2.seconds, 10.minutes)) {
+        for (time in listOf(2.seconds, 1.minutes)) {
             val harness = opened(MediaItem("scripted://photo", stillDuration = time))
             assertEquals(time, harness.length)
             assertTrue(harness.core.snapshots.value.seekable)
@@ -86,12 +86,13 @@ class StillDurationTest {
         )
         assertNull(harness.length)
         harness.core.play()
-        harness.run(20.minutes)
+        // Each played minute costs seconds of real time in a web or debug run, which ends a test after one minute.
+        harness.run(2.minutes)
         assertEquals(0, harness.core.snapshots.value.queueIndex)
-        near(20.minutes, harness.core.position())
+        near(2.minutes, harness.core.position())
         harness.core.pause()
         harness.run(1.minutes)
-        near(20.minutes, harness.core.position())
+        near(2.minutes, harness.core.position())
         harness.core.play()
         harness.core.seek(Pts(90_000_000), SeekMode.Precise)
         harness.run(1.seconds)

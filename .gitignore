@@ -33,6 +33,8 @@ __pycache__/
 # module, the libass module and the test clip. The web-assets plugin writes them.
 /kiteplayer-sample-web/resources/*
 !/kiteplayer-sample-web/resources/index.html
+!/kiteplayer-sample-web/resources/page.css
+!/kiteplayer-sample-web/resources/codec-module.mjs
 /kiteplayer-libass/testResources@wasmJs/
 /kiteplayer-ffmpeg/testResources@wasmJs/
 /kiteplayer-web-worker/testResources@wasmJs/

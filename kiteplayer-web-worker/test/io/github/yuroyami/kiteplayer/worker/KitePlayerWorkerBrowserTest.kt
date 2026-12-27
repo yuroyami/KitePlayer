@@ -405,15 +405,19 @@ class KitePlayerWorkerBrowserTest {
 
                 val probe = probeOf(media)
                 fetchText("$probe/reset").await<JsString>()
+                val before = player.progress.value.position
                 player.seek(60.seconds)
                 val after = withTimeout(60.seconds) { player.progress.first { it.position >= 61.seconds } }
                 assertTrue(after.position < 66.seconds, "the position after the seek is on the presentation's own timeline, not ${after.position}")
                 assertNull(player.state.value.error, "the presentation plays on after the seek")
-                // 60 s is in segment 31. The read-ahead of the start was at segment 7 at most, so a
-                // number between that and the target means the seek read its way there.
+                // 60 s is in segment 31. The read-ahead still asks for segments until the seek reaches it, and it
+                // holds up to 30 s, so it can be at segment 16 from a position of 1 s. The segments after that are
+                // asked for only by a seek that reads its way to the target. Two more allow for a late position.
+                val readAhead = ((before + 30.seconds) / 2.seconds).toInt() + 1 + 2
+                assertTrue(readAhead < 26, "the start took so long that the read-ahead from $before reaches the target")
                 val numbers = asked(probe).requests.mapNotNull { Regex("dash/separate-\\d-(\\d+)\\.m4s").matchEntire(it.clip)?.groupValues?.get(1)?.toInt() }
                 assertTrue(numbers.any { it >= 30 }, "the segment of the target was read: $numbers")
-                assertTrue(numbers.none { it in 8..28 }, "the seek read segments before its target: $numbers")
+                assertTrue(numbers.none { it in readAhead + 1..28 }, "the seek from $before read segments before its target: $numbers")
             } finally {
                 collector.cancel()
                 player.closeAndAwait()

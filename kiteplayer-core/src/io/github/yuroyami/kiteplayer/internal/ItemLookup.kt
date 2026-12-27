@@ -42,7 +42,7 @@ internal suspend fun MediaItemResolver.lookUp(item: MediaItem, nowNanos: () -> L
 private suspend fun MediaItemResolver.answerFor(asked: MediaItem, nowNanos: () -> Long): LookedUpItem = try {
     val answer = resolve(asked)
     val life = validFor(answer)?.takeIf { it.isFinite() }?.coerceAtLeast(Duration.ZERO)
-    LookedUpItem(answer.openedFor(asked), life?.let { AddressEnd(nowNanos() + it.inWholeNanoseconds, Clock.System.now() + it) }, answer.demux)
+    LookedUpItem(answer.openedFor(asked), life?.let { AddressEnd(nowNanos() + it.inWholeNanoseconds, Clock.System.now() + it) }, answer.demux.without(asked.demux))
 } catch (failure: Throwable) {
     // A time limit in the app's own code is a cancellation too, and only a real one ends the open.
     if (failure is CancellationException && !currentCoroutineContext().isActive) throw failure
@@ -93,6 +93,16 @@ internal fun MediaItem.openedFor(asked: MediaItem): MediaItem {
         thumbnails = asked.thumbnails ?: sent.thumbnails,
     )
 }
+
+/** These reading rules of an answer, without the choices it only handed back from [asked]. */
+private fun DemuxPolicy.without(asked: DemuxPolicy): DemuxPolicy = copy(
+    variant = variant.takeIf { it != asked.variant },
+    program = program.takeIf { it != asked.program },
+    edition = edition.takeIf { it != asked.edition },
+    liveStart = liveStart.takeIf { it != asked.liveStart },
+    streamRun = streamRun.takeIf { it != asked.streamRun },
+    maxBitrate = maxBitrate.takeIf { it != asked.maxBitrate },
+)
 
 /** These reading rules of an answer, with the choices of [asked], the item of the queue. */
 internal fun DemuxPolicy.openedFor(asked: DemuxPolicy): DemuxPolicy = if (this == DemuxPolicy()) asked else copy(

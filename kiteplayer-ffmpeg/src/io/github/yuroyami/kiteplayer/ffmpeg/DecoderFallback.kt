@@ -27,7 +27,8 @@ internal const val DECODER_REPLAY_LIMIT_BYTES: Int = 16 * 1024 * 1024
  * route opens, a later failure falls back to software, never to the next route.
  *
  * A route that [refuses] says refused this item before is passed over without a word, where another way
- * stays (#1852). [refused] is told of each that refuses now, also at its first packet.
+ * stays (#1852). [refused] is told of each that refuses now, also at its first packet, and [worked]
+ * of the one that gives its first picture.
  *
  * [open] is deliberately the whole platform seam. Tests can make either decoder refuse, or return
  * a decoder whose send/receive schedule fails, without loading a codec process.
@@ -41,6 +42,7 @@ internal suspend fun openDecoderWithFallback(
     prepareReplay: () -> Unit = {},
     refuses: (HardwareRoute) -> Boolean = { false },
     refused: (HardwareRoute) -> Unit = {},
+    worked: (HardwareRoute) -> Unit = {},
     warn: (PlaybackWarning) -> Unit,
 ): VideoDecoder? {
     val routes = if (selection.mayFallback) selection.routes.filterNot(refuses) else selection.routes
@@ -74,6 +76,7 @@ internal suspend fun openDecoderWithFallback(
         isKeyframe = isKeyframe,
         prepareReplay = prepareReplay,
         refused = { opened?.let(refused) },
+        worked = { opened?.let(worked) },
         warn = warn,
     )
 }
@@ -96,6 +99,8 @@ private class ReplayFallbackDecoder(
     private val prepareReplay: () -> Unit,
     /** Told when the hardware gives up before it gave one picture. */
     private val refused: () -> Unit,
+    /** Told when the hardware gave its first picture. */
+    private val worked: () -> Unit,
     private val warn: (PlaybackWarning) -> Unit,
 ) : VideoDecoder {
 
@@ -320,6 +325,7 @@ private class ReplayFallbackDecoder(
 
     private fun accountHardwareOutput(frame: VideoFrame) {
         deliveredThisEpoch += 1
+        if (!gaveAPicture) worked()
         gaveAPicture = true
         val boundary = pendingBoundary
         if (boundary != null && confirmsBoundary(frame, retained.getOrNull(boundary))) {

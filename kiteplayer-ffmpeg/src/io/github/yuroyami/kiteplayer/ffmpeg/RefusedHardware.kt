@@ -13,16 +13,18 @@ import kotlin.time.TimeSource
  * Each pass of a loop, each return from an advertisement and each change of quality opens the item again.
  * A decoder that refused it a moment ago refuses it again, and on some computers that takes long enough to
  * be heard. A refusal can also have a passing reason, such as a decoder in use elsewhere, so an item that
- * was closed for [KEPT_FOR] asks the hardware again.
+ * was closed for [KEPT_FOR] asks the hardware again, and a decoder that already gave a picture of the item is
+ * always asked: one that serves a single stream refuses the next pass only while this one still plays.
  */
 internal class RefusedHardware(private val elapsedMicros: () -> Long = TimeSource.Monotonic.markNow().let { began -> { began.elapsedNow().inWholeMicroseconds } }) {
 
-    internal data class Shape(val codec: String, val width: Int?, val height: Int?, val route: HardwareRoute)
+    internal data class Shape(val codec: String, val width: Int?, val height: Int?, val profile: Int?, val setup: Int, val route: HardwareRoute)
 
     internal class Item {
         var open = 0
         var closedAt = 0L
         internal val refused = HashSet<Shape>()
+        internal val worked = HashSet<Shape>()
     }
 
     private val lock = SynchronizedObject()
@@ -42,7 +44,15 @@ internal class RefusedHardware(private val elapsedMicros: () -> Long = TimeSourc
             synchronized(lock) { shapeOf(stream, route) in item.refused }
 
         fun refused(stream: PlayerStreamInfo, route: HardwareRoute) {
-            val _ = synchronized(lock) { item.refused.add(shapeOf(stream, route)) }
+            synchronized(lock) {
+                val shape = shapeOf(stream, route)
+                if (shape !in item.worked) item.refused += shape
+            }
+        }
+
+        /** [route] gave a picture of [stream]. */
+        fun worked(stream: PlayerStreamInfo, route: HardwareRoute) {
+            val _ = synchronized(lock) { item.worked.add(shapeOf(stream, route)) }
         }
 
         fun close(): Unit = synchronized(lock) {
@@ -53,7 +63,10 @@ internal class RefusedHardware(private val elapsedMicros: () -> Long = TimeSourc
         }
     }
 
-    private fun shapeOf(stream: PlayerStreamInfo, route: HardwareRoute) = Shape(stream.codec, stream.videoSize?.width, stream.videoSize?.height, route)
+    /** The profile and the setup data tell a stream of 10 bits from one of 8 with the same size. */
+    private fun shapeOf(stream: PlayerStreamInfo, route: HardwareRoute) = Shape(
+        stream.codec, stream.videoSize?.width, stream.videoSize?.height, stream.codecProfile, stream.codecExtradata.contentHashCode(), route,
+    )
 
     private companion object {
         val KEPT_FOR = 10.seconds

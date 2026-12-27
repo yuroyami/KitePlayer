@@ -109,6 +109,19 @@ class DecoderFallbackTest {
         assertEquals(second.hardwareStatus, requireNotNull(second.open(autoSelection())).hardware)
     }
 
+    /** Hardware with one decoder refuses the second turn of a loop while the first still holds it. */
+    @Test
+    fun hardwareThatIsTakenByTheTurnBeforeIsAskedAgain() = runTest {
+        val kept = RefusedHardware { 0L }
+        val turns = List(3) { Harness().apply { refusals = kept.begin(MediaItem("film.mkv")) } }
+        val playing = requireNotNull(turns[0].open(autoSelection()))
+        assertDelivered(playing, turns[0].packet(1, keyframe = true), 1)
+        turns[1].hardwareFactory = { error("taken") }
+        assertEquals(HwdecStatus.Software, requireNotNull(turns[1].open(autoSelection())).hardware)
+        turns[0].refusals?.close()
+        assertEquals(turns[2].hardwareStatus, requireNotNull(turns[2].open(autoSelection())).hardware)
+    }
+
     /**
      * The head-replay arm, found red by the first VideoToolbox matrix run (tsoffset1400.ts): an hwaccel
      * attach succeeds cheaply and the hardware then refuses the very FIRST send, before any
@@ -882,6 +895,7 @@ private class Harness {
         isKeyframe = { (it as TestFrame).keyframe },
         refuses = { route -> refusals?.refuses(stream, route) == true },
         refused = { route -> refusals?.refused(stream, route) },
+        worked = { route -> refusals?.worked(stream, route) },
         warn = { warning ->
             warnings += warning
             warningSink(warning)

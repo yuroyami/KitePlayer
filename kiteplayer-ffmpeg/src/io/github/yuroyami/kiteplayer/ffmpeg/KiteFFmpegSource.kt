@@ -1768,6 +1768,7 @@ public class KiteFFmpegVideoDecoderFactory internal constructor(
             prepareReplay = continuity::beginReplay,
             refuses = { route -> source.refusedHardware?.refuses(stream, route) == true },
             refused = { route -> source.refusedHardware?.refused(stream, route) },
+            worked = { route -> source.refusedHardware?.worked(stream, route) },
             warn = { source.onWarning(it) },
         )
     }

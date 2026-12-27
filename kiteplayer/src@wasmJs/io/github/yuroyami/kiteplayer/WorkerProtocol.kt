@@ -952,7 +952,6 @@ private fun encodeMarker(marker: Marker): JsAny = record {
     put("id", marker.id)
 }
 
-/** An interstitial asset that plays (#1010), with what asked for it: a date range or an [Interstitial]. */
 private fun encodeSummary(summary: PlaybackSummary): JsAny = record {
     put("itemId", summary.itemId)
     put("queueIndex", summary.queueIndex)
@@ -984,6 +983,7 @@ private fun encodeSummary(summary: PlaybackSummary): JsAny = record {
     put("bytes", summary.bytes)
 }
 
+/** An interstitial asset that plays (#1010), with what asked for it: a date range or an [Interstitial]. */
 private fun encodeInterstitial(playback: InterstitialPlayback): JsAny = record {
     playback.dateRange?.let { put("dateRange", encodeTimedEvent(it)) }
     playback.interstitial?.let { put("interstitial", encodeBreak(it)) }
@@ -2344,7 +2344,6 @@ private fun decodeEdition(o: JsAny): MediaEdition = MediaEdition(
 
 private fun decodeMarker(o: JsAny): Marker = Marker(o.micros("position") ?: missing("position"), o.str("id") ?: missing("id"))
 
-/** The timed event in [o], or null for a kind this side does not know. */
 private fun decodeSummary(o: JsAny): PlaybackSummary = PlaybackSummary(
     itemId = o.str("itemId"),
     queueIndex = o.int("queueIndex") ?: missing("queueIndex"),
@@ -2379,6 +2378,7 @@ private fun decodeInterstitial(o: JsAny): InterstitialPlayback = InterstitialPla
     interstitial = o.child("interstitial")?.let(::decodeBreak),
 )
 
+/** The timed event in [o], or null for a kind this side does not know. */
 private fun decodeTimedEvent(o: JsAny): TimedEvent? {
     val position = o.micros("position") ?: missing("position")
     val duration = o.micros("duration")

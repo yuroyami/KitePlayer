@@ -4607,6 +4607,7 @@ internal class PlaybackCore(
             // The caller's thread set the mask before this refusal. With no session, no pass will
             // clear it, and position() would answer the refused target (#255).
             if (command is CoreCommand.Seek) clearSeekMaskUnlessPending()
+            seekAskedFor = false
             command.fail(it)
             return
         }
@@ -15474,7 +15475,11 @@ internal class PlaybackCore(
         val incoming = prepared.session
         pendingNext = null
         // The next run of an ordered edition goes on with the item, so nothing ended (#501).
-        if (next.wrapUs == null && !next.nextRun) emitEvent(PlayerEvent.Ended)
+        if (next.wrapUs == null && !next.nextRun) {
+            emitEvent(PlayerEvent.Ended)
+            // Before the new pass is the session, so what it read ahead counts for this turn.
+            media?.let { showing.begin(it.id, queueIndex, openedAhead = false, ShowingPart.Playing) }
+        }
         // Read before the new pass's table replaces the one they live in.
         val secondaryBefore = tracks.selectedSecondarySubtitle
         // The real length of an item whose length was a guess is how far it played, which a new
@@ -16563,6 +16568,7 @@ internal class PlaybackCore(
         val playing = detour ?: return
         if (!playing.playback.skippable) {
             clearSeekMaskUnlessPending()
+            seekAskedFor = false
             reply?.completeExceptionally(
                 IllegalStateException("the interstitial ${playing.planned.id} that plays cannot be sought out of or skipped"),
             )
@@ -16585,6 +16591,7 @@ internal class PlaybackCore(
             queueSeek(SeekRequest(SeekTarget.Absolute(Pts(active.originUs + targetUs), targetUs), request.mode), reply)
             return
         }
+        if (session != null) noteLanded()
         reply?.complete(SeekResult.Applied(if (playing.mainSeekable) Pts(targetUs) else Pts(publishedPositionMicros.value)))
     }
 
@@ -16682,10 +16689,7 @@ internal class PlaybackCore(
         pendingNext = null
         snapshotDirty = true
         next.build.warnings.discard()
-        if (!next.repeat && next.detour == null) {
-            tellUnseen(unless = next.item)
-            unseen += UnseenItem(next.item, next.index, next.prepared?.session?.let(::ioBytesOf) ?: 0L)
-        }
+        noteUnseen(next)
         val active = session
         val step = next.detour
         // The sound goes back to what plays, at the speed that allows (#1481).
@@ -17150,6 +17154,7 @@ internal class PlaybackCore(
             }
             failedQueueIndices = failedQueueIndices + target
             failedInARow++
+            finishShowing(SummaryEnd.Failed, error)
             warn(PlaybackWarning.QueueItemSkipped(target, queueItems[target].uri, error))
             val following = if (failedInARow < queueItems.size) neighbourInOrder(step) else null
             if (following == null) {
@@ -18516,6 +18521,8 @@ internal class PlaybackCore(
         // builds still unwinding all run inside it. Each used to run on the actor first, outside
         // any deadline, and the builds each had a deadline of their own (#473).
         val preload = takePreloadForClose()
+        // The viewer's playback ends here, whatever the release below takes (#1539).
+        finishShowing(SummaryEnd.Stopped)
         // The sessions come off the actor FIRST, so that everything below is about a graph nothing
         // else can reach, and the release can then run somewhere this coroutine is able to stop
         // waiting for. The close is the caller's own end of a recording, so it warns nothing.
@@ -18680,6 +18687,7 @@ internal class PlaybackCore(
         pendingNext = null
         snapshotDirty = true
         next.build.warnings.discard()
+        noteUnseen(next)
         val prepared = next.prepared
         return when {
             prepared != null -> ClosingPreload(session = prepared.session)
@@ -18831,6 +18839,7 @@ internal class PlaybackCore(
             audioUnderruns = retiredUnderruns,
             audioLimitedFrames = retiredLimited,
             droppedEvents = droppedEvents.value,
+            ioBytesTotal = retiredIoBytes,
             rebuffers = rebuffers,
             syncMode = config.syncMode,
         )
@@ -18889,7 +18898,9 @@ internal class PlaybackCore(
             forgetItemMedia()
         }
         dropPending(null)
-        releaseWithinDeadline(detachSession() ?: return)
+        val detached = detachSession() ?: return
+        if (rebuilds) followShowing()
+        releaseWithinDeadline(detached)
     }
 
     /** Lets go of the item's cover picture and its timed events, which nothing open owns any more. */
@@ -19514,6 +19525,7 @@ internal class PlaybackCore(
         if (force || (now - lastStatsAtNanos).nanoseconds >= config.statsInterval) {
             val elapsed = (now - lastStatsAtNanos).nanoseconds
             lastStatsAtNanos = now
+            showing.count()
             val decoded = retiredDecodedVideo + (session?.decodedVideoFrames?.value ?: 0)
             // The total is monotonic by construction now that retired sessions are folded in, so
             // the difference cannot go negative. The coercion stays as a floor rather than as the
@@ -19662,14 +19674,17 @@ internal class PlaybackCore(
         if (!eventSink.tryEmit(event)) droppedEvents.incrementAndGet()
         when (event) {
             is PlayerEvent.Ended -> finishShowing(SummaryEnd.Ended)
-            is PlayerEvent.Failed -> finishShowing(SummaryEnd.Failed, event.error)
-            is PlayerEvent.FirstFrameRendered -> if (detour == null) showing.firstPicture(event.latency)
-            is PlayerEvent.SeekCompleted -> if (seekAskedFor) {
-                seekAskedFor = false
-                showing.landed()
-            }
+            // An asset that breaks fails its break only, and the film plays on.
+            is PlayerEvent.Failed -> if (detour == null) finishShowing(SummaryEnd.Failed, event.error)
+            is PlayerEvent.FirstFrameRendered -> if (detour == null && openingInterstitial == null) showing.firstPicture(event.latency)
+            is PlayerEvent.SeekCompleted -> noteLanded()
             else -> Unit
         }
+    }
+
+    private fun noteLanded() {
+        if (seekAskedFor) showing.landed()
+        seekAskedFor = false
     }
 
     /** How the item that plays now goes (#1539). Only the actor changes it. */
@@ -19691,6 +19706,12 @@ internal class PlaybackCore(
 
     /** The drops of one item, which are told once another item shows. The same item can still open afresh. */
     private val unseen = ArrayList<UnseenItem>()
+
+    private fun noteUnseen(next: PendingNext) {
+        if (next.repeat || next.detour != null) return
+        tellUnseen(unless = next.item)
+        unseen += UnseenItem(next.item, next.index, next.prepared?.session?.let(::ioBytesOf) ?: 0L)
+    }
 
     private fun tellUnseen(unless: MediaItem? = null) {
         val first = unseen.firstOrNull() ?: return
@@ -19716,11 +19737,15 @@ internal class PlaybackCore(
 
     /** Tells the meter what the player does now. The end of a showing and the begin of the next are told apart. */
     private fun followShowing() {
+        // The close ended the last showing.
+        if (closed) return
         val seeks = seekPhase != SeekPhase.Idle || pendingSeek != null
         // The status itself and not the published one, which holds back an end that a repeat may follow.
-        val part = if (detour != null) ShowingPart.AdBreak else when (status) {
+        val adBreak = detour != null || openingInterstitial != null || returnsFromAsset
+        val part = if (adBreak) ShowingPart.AdBreak else when (status) {
             PlaybackStatus.Opening -> ShowingPart.Loading
-            PlaybackStatus.Playing -> if (seeks) ShowingPart.Seeking else ShowingPart.Playing
+            // The status stays Playing while the item opens again for another quality or track.
+            PlaybackStatus.Playing -> if (seeks) ShowingPart.Seeking else if (session == null) ShowingPart.Loading else ShowingPart.Playing
             PlaybackStatus.Buffering -> if (seeks) ShowingPart.Seeking else ShowingPart.Loading
             PlaybackStatus.Paused -> if (opensIntoPlay && publishedPlayIntent()) ShowingPart.Loading else ShowingPart.Paused
             else -> return

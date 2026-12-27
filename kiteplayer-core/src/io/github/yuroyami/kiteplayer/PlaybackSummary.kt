@@ -30,7 +30,10 @@ public class PlaybackSummary(
     public val errorReason: SourceFailureReason? = null,
     /** True when the player opened the item while the one before it still played. */
     public val openedAhead: Boolean = false,
-    /** From the open to the first picture, or null when none showed, as for sound alone. */
+    /**
+     * From the open to the first picture, or null when none showed, as for sound alone. Null too for an item
+     * that goes on without an open: a turn of a repeat, or a clip of the file that already plays.
+     */
     public val timeToFirstPicture: Duration? = null,
     /** The time until the item first played: the open, and the first wait for data. */
     public val starting: Duration = ZERO,

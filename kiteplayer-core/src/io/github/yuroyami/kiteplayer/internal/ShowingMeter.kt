@@ -37,6 +37,8 @@ internal class ShowingMeter(private val nanos: () -> Long, private val totals: (
         val firstPicture: Duration? = null,
         val stops: Int = 0,
         val seeks: Int = 0,
+        /** Whether a seek came since it last played, so a wait is that seek's. */
+        val sought: Boolean = false,
     ) {
         /** Whether it has played, after which a wait is a stop and no longer part of the start. */
         val hasPlayed: Boolean get() = part == ShowingPart.Playing || ShowingPart.Playing in times
@@ -48,6 +50,7 @@ internal class ShowingMeter(private val nanos: () -> Long, private val totals: (
             firstPicture: Duration? = this.firstPicture,
             stops: Int = this.stops,
             seeks: Int = this.seeks,
+            sought: Boolean = this.sought,
         ): Showing {
             val spent = (atNanos - sinceNanos).coerceAtLeast(0)
             val known = this.quality
@@ -58,6 +61,7 @@ internal class ShowingMeter(private val nanos: () -> Long, private val totals: (
                 firstPicture = firstPicture,
                 stops = stops,
                 seeks = seeks,
+                sought = sought,
             )
         }
 
@@ -109,13 +113,20 @@ internal class ShowingMeter(private val nanos: () -> Long, private val totals: (
         lastTotals.value = totals()
         val counted = when {
             part != ShowingPart.Loading && part != ShowingPart.Seeking -> part
+            // The item comes back from its break, and the break lasts until it does.
+            now.part == ShowingPart.AdBreak -> ShowingPart.AdBreak
             !now.hasPlayed -> ShowingPart.Starting
-            part == ShowingPart.Loading && now.part == ShowingPart.Seeking -> ShowingPart.Seeking
+            part == ShowingPart.Loading && now.sought -> ShowingPart.Seeking
             else -> part
         }
         if (counted == now.part && quality == now.quality) return
         val stops = if (counted == ShowingPart.Loading && now.part != ShowingPart.Loading) now.stops + 1 else now.stops
-        showing.value = now.with(nanos(), part = counted, quality = quality, stops = stops)
+        val sought = when (counted) {
+            ShowingPart.Playing -> false
+            ShowingPart.Seeking -> true
+            else -> now.sought
+        }
+        showing.value = now.with(nanos(), part = counted, quality = quality, stops = stops, sought = sought)
     }
 
     fun firstPicture(after: Duration) {
@@ -125,7 +136,12 @@ internal class ShowingMeter(private val nanos: () -> Long, private val totals: (
 
     fun landed() {
         val now = showing.value ?: return
-        showing.value = now.with(nanos(), seeks = now.seeks + 1)
+        showing.value = now.with(nanos(), seeks = now.seeks + 1, sought = now.part != ShowingPart.Playing)
+    }
+
+    /** Reads the counters again, for [now]. */
+    fun count() {
+        if (runs) lastTotals.value = totals()
     }
 
     /** Ends the showing, or null when none runs. */

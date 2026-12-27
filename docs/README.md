@@ -1,12 +1,16 @@
 # KitePlayer documentation
 
-The [README](../README.md) covers installation and everyday use. The guides under "Using
-KitePlayer" go into more detail, and the other guides describe contracts that the code implements
+The [README](../README.md) shows how to install KitePlayer and play a first video. The guides under "Using
+KitePlayer" cover everyday use, and the other guides describe contracts that the code implements
 today. The API reference is the KDoc. `./kotlin do dokka` writes each module's pages, then
 `./kotlin do dokkaSite` merges them into `build/dokka/html`.
 
 ## Using KitePlayer
 
+- [Setup](setup.md): what an Android, iOS or web app needs beside the install line, and the optional
+  modules.
+- [Platforms](platforms.md): what works on each platform, the oldest versions, and the limits.
+- [Showing the video](video-on-screen.md): Compose, the native views, and the default controls.
 - [Controlling the player](player-api.md): every call by area, the flows, seeking, audio devices
   and screen readers.
 - [Errors](errors.md): what each error means, what to show for it, and whether a new try can help.
@@ -28,9 +32,15 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   other platform does in the background.
 - [KitePlayer behind Media3](media3.md): `PlayerView`, a `MediaSession` and a `Player.Listener` of
   AndroidX Media3 on a KitePlayer, and what has no equal there.
+- [The audio visualizer](audio-visualizer.md): pictures from the music of media with no video.
+- [KitePlayer from Java](java.md): the Java wrapper, with listeners and futures.
 - [KitePlayer in Swift](swift.md): the Swift package for iOS and macOS, with no Kotlin in the app.
 - [Media library for cars](media-library.md): one browse tree for Android Auto, Android
   Automotive and CarPlay, and how a pick from the car plays.
+
+- [App size and licensing](app-size-and-licensing.md): what KitePlayer adds to an app, and what the
+  LGPL asks of an app that ships it.
+- [Sample apps](samples.md): how to run each one.
 
 ## Building on KitePlayer
 

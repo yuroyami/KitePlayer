@@ -29,7 +29,7 @@ reads HTTP, HLS, DASH, radio and SRT streams, and how it recovers when the netwo
 - In a browser, a player on the page's own thread plays network media once
   `KiteWebModules.loadAsyncCodec()` has loaded an async codec module, whose reads wait without
   blocking the page. `KitePlayerWorker` plays it from a web worker (see the
-  [web setup](../README.md#web-setup)). It reads a single file with range requests, and it plays
+  [web setup](setup.md#web)). It reads a single file with range requests, and it plays
   HLS and DASH too. The worker reads through the async codec module as well, so a live stream that
   waits for its next segment leaves the worker free to decode and draw. `WorkerOptions.config` gives it a `PlayerConfig`, so the preferred
   languages, the buffering and the network recovery reach the worker's player. On the page's

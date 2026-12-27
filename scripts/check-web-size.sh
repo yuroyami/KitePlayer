@@ -3,7 +3,7 @@
 # Holds the web modules to their size budgets.
 #
 # A web page downloads the codec module that the player pins: kite.wasm and kite.mjs from the
-# KiteFFmpeg web zip (see the README's Web section). A page that runs the player in a worker also
+# KiteFFmpeg web zip (see docs/setup.md). A page that runs the player in a worker also
 # downloads the worker binary, from kiteplayer's own web zip (#58), which scripts/web-zips.sh
 # builds. This script measures the files of each gzipped at level 9, and fails when either sum is
 # over its budget below.

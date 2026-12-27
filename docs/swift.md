@@ -17,7 +17,7 @@ In Xcode, choose **File > Add Package Dependencies** and enter
 `https://github.com/yuroyami/KitePlayer`. The package needs iOS 15 or macOS 12.
 
 The framework is dynamic, so the app needs no linker flags. It carries a privacy manifest with the
-two entries that the [iOS setup](../README.md#ios-setup) lists, so the app does not have to declare
+two entries that the [iOS setup](setup.md#privacy-manifest) lists, so the app does not have to declare
 them again.
 
 ### Intel Macs
@@ -97,7 +97,7 @@ Swift cannot import a Kotlin subclass of a UIKit or AppKit class, so the Kotlin 
 
 KitePlayer is Apache-2.0. The framework also holds FFmpeg, LAME and FriBidi, which use the LGPL, and
 other libraries whose licenses ask for their text. An app that ships the framework has the duties
-that [App size and licensing](../README.md#app-size-and-licensing) lists.
+that [App size and licensing](app-size-and-licensing.md) lists.
 
 The texts are in the `Licenses` folder of each framework, which is `Resources/Licenses` on macOS.
 [NOTICE](../NOTICE) lists each component.

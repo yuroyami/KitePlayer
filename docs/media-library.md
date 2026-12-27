@@ -132,8 +132,8 @@ On Android, a few more rules apply:
    </automotiveApp>
    ```
 
-4. Declare `KitePlayerMediaService` and its permissions, as the README shows under "Background
-   playback".
+4. Declare `KitePlayerMediaService` and its permissions, as
+   [Background playback](background-playback.md#set-up-android) shows.
 
 Rules for `player()`:
 

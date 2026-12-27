@@ -1,7 +1,7 @@
 # Capabilities
 
 Built from the code by `scripts/capabilities.py`; do not edit by hand. CI fails when it
-differs from the module files and the renderers (#926). The README's platform section says
+differs from the module files and the renderers (#926). docs/platforms.md says
 what each platform means for an app, and links here for the full picture.
 
 ## Modules and platforms

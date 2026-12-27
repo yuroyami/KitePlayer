@@ -1,0 +1,55 @@
+# Using KitePlayer from Java
+
+On Android and the desktop JVM, `KitePlayerJava` wraps the player for Java code. Listeners run on
+an executor that you choose, every suspending call returns a `CompletableFuture`, and times are in
+milliseconds where Kotlin takes a `Duration`:
+
+```java
+KitePlayerJava player;
+try {
+    player = KitePlayerJava.create();
+} catch (PlaybackException noPlayerHere) {
+    statusView.setText(noPlayerHere.getMessage());
+    return;
+}
+player.addListener(new KitePlayerListener() {
+    @Override
+    public void onState(PlayerSnapshot state) {
+        statusView.setText(state.getStatus().name());
+    }
+
+    @Override
+    public void onProgress(Progress progress) {
+        seekBar.setProgress((int) progress.getPositionMillis());
+    }
+}, ContextCompat.getMainExecutor(context));
+
+player.openAsync(new MediaItemBuilder("https://example.com/movie.mkv").build())
+        .thenRun(() -> player.getPlayer().play())
+        .exceptionally(failure -> {
+            // The cause is the PlaybackException, whose getError() says what failed
+            String reason = failure.getCause().getMessage();
+            ContextCompat.getMainExecutor(context).execute(() -> statusView.setText(reason));
+            return null;
+        });
+
+// When the screen goes away:
+player.close();
+```
+
+Canceling a future cancels its call. The other calls, such as `play()`, `pause()` and
+`setVolume(float)`, are on `getPlayer()`. A listener only receives the events that happen after you
+add it.
+
+On Android, Java attaches the media session and its notification with builders of their own:
+
+```java
+MediaNotificationOptions options = new MediaNotificationOptionsBuilder(R.drawable.ic_notification)
+        .pausedForegroundTimeoutMillis(600_000)
+        .build();
+KitePlayerMediaSession.attach(player.getPlayer(), context, options);
+```
+
+Do not use a type marked `@KitePlayerInternalApi` from Java. Those types are shared between
+KitePlayer's own modules and can change in any release. Java sees the types, but not the marked
+functions and properties.

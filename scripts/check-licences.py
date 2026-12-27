@@ -2,7 +2,7 @@
 """Checks the licence texts of this repository (#1198).
 
   - LICENSE is the Apache 2.0 text and nothing else, so GitHub and other scanners name it;
-  - every LGPL component that NOTICE names is named in the licence section of the README, which is
+  - every LGPL component that NOTICE names is named in docs/app-size-and-licensing.md, which is
     where an app author reads what to ship;
   - a file under META-INF/licenses/ that is an Apache copy is the same text.
 
@@ -46,8 +46,8 @@ def main() -> int:
     if digest(ROOT / "LICENSE") != APACHE:
         wrong.append("LICENSE is not the text of https://www.apache.org/licenses/LICENSE-2.0.txt")
     wrong += [f"{path} is not the Apache 2.0 text" for path in APACHE_COPIES if digest(ROOT / path) != APACHE]
-    readme = (ROOT / "README.md").read_text()
-    section = re.search(r"^## App size and licensing\n(.*?)(?=^## )", readme, re.M | re.S)
+    guide = (ROOT / "docs/app-size-and-licensing.md").read_text()
+    section = re.search(r"^## Licensing\n(.*?)(?=^## |\Z)", guide, re.M | re.S)
     components = lgpl_components((ROOT / "NOTICE").read_text())
     if len(components) < 4:
         wrong.append(f"NOTICE names only these LGPL components, so its form changed: {sorted(components)}")
@@ -55,11 +55,11 @@ def main() -> int:
     for component in sorted(components):
         # The last word is the name that a reader searches for, as libiconv in "GNU libiconv".
         if component.split()[-1] not in said:
-            wrong.append(f"README.md, App size and licensing: does not name {component}, which NOTICE lists under the LGPL")
+            wrong.append(f"docs/app-size-and-licensing.md, Licensing: does not name {component}, which NOTICE lists under the LGPL")
     if wrong:
         print("\n".join(wrong))
         return 1
-    print(f"LICENSE is the Apache 2.0 text, and the README names each LGPL component of NOTICE: {', '.join(sorted(components))}")
+    print(f"LICENSE is the Apache 2.0 text, and docs/app-size-and-licensing.md names each LGPL component of NOTICE: {', '.join(sorted(components))}")
     return 0
 
 

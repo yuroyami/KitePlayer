@@ -124,7 +124,7 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   script places itself. libass changes a whole group at once: with one color set, the other colors
   come from the default style of the script. Scale and position apply too. Only the primary track is typeset. A secondary track uses the built-in styling at the top of the
   picture.
-- On the web, libass is a separate module (see the [web setup](../README.md#web-setup)). A browser
+- On the web, libass is a separate module (see the [web setup](setup.md#web)). A browser
   has no system font, so supply fonts as attachments or through `SubtitleConfig.fonts`.
 - The web decodes image subtitles (PGS, DVB, DVD and XSUB) and the CEA-608 captions (CC1 to CC4) too.
   The browser tests decode a PGS track and a CEA-608 track. DVB, DVD and XSUB have a decoder in the web

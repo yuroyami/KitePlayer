@@ -40,7 +40,7 @@ EXPORTED = ["kiteplayer-swift", "kiteplayer", "kiteplayer-core", "kiteplayer-vie
 # What only the test binary needs.
 TEST_ONLY = ("kotlinx-coroutines-test", "_test.klib")
 
-# The entries the README asks every app to declare (ITMS-91053), carried by the framework.
+# The entries docs/setup.md asks every app to declare (ITMS-91053), carried by the framework.
 PRIVACY = {
     "NSPrivacyTracking": False,
     "NSPrivacyTrackingDomains": [],

@@ -7,6 +7,22 @@ return with the player paused on the first frame, so call `play()` after them. E
 while media plays. The
 [API reference](https://yuroyami.github.io/KitePlayer/) has the full signatures.
 
+Calls such as `open`, `seek` and `selectTrack` suspend until they are done. `play`, `pause` and the setters
+return at once:
+
+```kotlin
+import io.github.yuroyami.kiteplayer.TrackKind
+import kotlin.time.Duration.Companion.seconds
+
+player.seek(90.seconds)
+player.setSpeed(1.5)
+player.setVolume(0.8f)
+
+// isLanguage("fr") also matches the fra and fre spellings that a container may use
+val french = player.state.value.tracks.audio.firstOrNull { it.isLanguage("fr") }
+if (french != null) player.selectTrack(TrackKind.Audio, french.id)
+```
+
 | Area | What to call |
 | --- | --- |
 | **Playback** | `open`, `play`, `pause`, `stop`, `seek`, `requestSeek`, `stepFrame`, `close`, `closeAndAwait` |

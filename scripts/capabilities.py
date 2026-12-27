@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds docs/capabilities.md from the code, and fails when the committed copy differs (#926).
 
-The README's platform tables were written by hand and drifted from the module files. This reads
+The platform tables were written by hand and drifted from the module files. This reads
 two things that are facts of the code, and one that only a run shows:
 
   - the platforms each published module's module.yaml declares, and
@@ -225,7 +225,7 @@ def build(web):
         "# Capabilities",
         "",
         "Built from the code by `scripts/capabilities.py`; do not edit by hand. CI fails when it",
-        "differs from the module files and the renderers (#926). The README's platform section says",
+        "differs from the module files and the renderers (#926). docs/platforms.md says",
         "what each platform means for an app, and links here for the full picture.",
         "",
         "## Modules and platforms",

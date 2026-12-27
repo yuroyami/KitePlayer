@@ -126,6 +126,7 @@ io.github.yuroyami.kiteplayer.PlayerEvent.FirstFrameRendered
 io.github.yuroyami.kiteplayer.PlayerEvent.FramePresented
 io.github.yuroyami.kiteplayer.PlayerEvent.InterstitialEnded
 io.github.yuroyami.kiteplayer.PlayerEvent.InterstitialStarted
+io.github.yuroyami.kiteplayer.PlayerEvent.ItemFinished
 io.github.yuroyami.kiteplayer.PlayerEvent.MarkerReached
 io.github.yuroyami.kiteplayer.PlayerEvent.Opened
 io.github.yuroyami.kiteplayer.PlayerEvent.SeekCompleted

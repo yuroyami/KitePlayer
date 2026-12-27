@@ -40,6 +40,8 @@ import io.github.yuroyami.kiteplayer.AudioOutputDevice
 import io.github.yuroyami.kiteplayer.spi.AudioSinkFactory
 import io.github.yuroyami.kiteplayer.PlaybackStats
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.PlaybackSummary
+import io.github.yuroyami.kiteplayer.SummaryEnd
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.PlaylistEntry
 import io.github.yuroyami.kiteplayer.QueueItemFailure
@@ -4522,8 +4524,15 @@ internal class PlaybackCore(
     private suspend fun execute(command: CoreCommand) {
         // The newest mask a caller wrote is the actor's to clear only once its request is here (#786).
         when (command) {
-            is CoreCommand.Seek -> seekMaskHandled(command.maskWrite)
-            is CoreCommand.SeekLater -> seekMaskHandled(command.maskWrite)
+            is CoreCommand.Seek -> {
+                seekAskedFor = true
+                seekMaskHandled(command.maskWrite)
+            }
+            is CoreCommand.SeekLater -> {
+                seekAskedFor = true
+                seekMaskHandled(command.maskWrite)
+            }
+            is CoreCommand.SeekToLiveEdge -> seekAskedFor = true
             else -> Unit
         }
         rejectionFor(command)?.let {
@@ -5899,7 +5908,7 @@ internal class PlaybackCore(
      * Opening. [epoch] is the epoch the new session's queues and decoders carry: the first one for
      * a fresh open, and the player's own for a preload that was aligned to it (#306).
      */
-    private fun resetForOpen(item: MediaItem, epoch: Generation) {
+    private fun resetForOpen(item: MediaItem, epoch: Generation, openedAhead: Boolean = false) {
         // An open ends a wait for the network, as it ends any item (#461).
         endReconnect()
         media = item
@@ -5964,6 +5973,8 @@ internal class PlaybackCore(
         demuxUnderrunSeen = false
         resetStillImage()
         openedAtNanos = clock.nanos()
+        // An ad, and the film that comes back after it, belong to the film's own showing.
+        if (openingInterstitial == null && !returnsFromAsset) beginShowing(item, openedAhead)
         setStatus(PlaybackStatus.Opening)
     }
 
@@ -13624,6 +13635,7 @@ internal class PlaybackCore(
         queueMoved(from)
         lastChapterIndex = Int.MIN_VALUE
         if (joined.index != from) forgetInterstitialRecord()
+        beginShowing(item, openedAhead = true)
         forgetTimedEvents()
         loopRefusalWarned = false
         active.clipStartUs = joined.item.clip.startUs
@@ -15153,7 +15165,7 @@ internal class PlaybackCore(
         pendingNext = null
         if (session != null) teardownSession()
         // The preload's queues and decoders carry the epoch the player is at, so the open keeps it.
-        resetForOpen(next.item, requestedEpoch)
+        resetForOpen(next.item, requestedEpoch, openedAhead = true)
         describeItem(prepared.opened)
         try {
             session = incoming
@@ -15346,6 +15358,7 @@ internal class PlaybackCore(
         demuxUnderrunSeen = false
         resetStillImage()
         openedAtNanos = clock.nanos()
+        beginShowing(next.item, openedAhead = true)
         tracks = next.build.tracks
         session = incoming
         incoming.preloading.value = false
@@ -16596,6 +16609,10 @@ internal class PlaybackCore(
         pendingNext = null
         snapshotDirty = true
         next.build.warnings.discard()
+        if (!next.repeat && next.detour == null) {
+            tellUnseen(unless = next.item)
+            unseen += UnseenItem(next.item, next.index, next.prepared?.session?.let(::ioBytesOf) ?: 0L)
+        }
         val active = session
         val step = next.detour
         // The sound goes back to what plays, at the speed that allows (#1481).
@@ -18368,6 +18385,7 @@ internal class PlaybackCore(
     // ---------------------------------------------------------------------------------------------
 
     private suspend fun runStop() {
+        finishShowing(SummaryEnd.Stopped)
         interstitialStopped()
         sessionOwner = null
         endReconnect()
@@ -18711,6 +18729,7 @@ internal class PlaybackCore(
             lastError = error
             emitEvent(PlayerEvent.Failed(error))
         }
+        finishShowing(SummaryEnd.Stopped)
         if (status != PlaybackStatus.Idle) {
             recordTransition(status, PlaybackStatus.Idle)
             status = PlaybackStatus.Idle
@@ -19257,6 +19276,7 @@ internal class PlaybackCore(
         renderedStreamIndex.value = session?.videoStream?.index ?: -1
         if (session != null) itemHadLength = publishedDuration(session) != null
         snapshotState.value = projectSnapshot()
+        followShowing()
         publishProgressAndStats()
     }
 
@@ -19567,6 +19587,78 @@ internal class PlaybackCore(
         // An unlimited queue refuses only once its collector has gone, and then it is being removed.
         for (tap in eventTaps.value) tap.trySend(event)
         if (!eventSink.tryEmit(event)) droppedEvents.incrementAndGet()
+        when (event) {
+            is PlayerEvent.Ended -> finishShowing(SummaryEnd.Ended)
+            is PlayerEvent.Failed -> finishShowing(SummaryEnd.Failed, event.error)
+            is PlayerEvent.FirstFrameRendered -> if (detour == null) showing.firstPicture(event.latency)
+            is PlayerEvent.SeekCompleted -> if (seekAskedFor) {
+                seekAskedFor = false
+                showing.landed()
+            }
+            else -> Unit
+        }
+    }
+
+    /** How the item that plays now goes (#1539). Only the actor changes it. */
+    private val showing = ShowingMeter(clock::nanos) {
+        ShowingTotals(
+            droppedPictures = retiredDroppedLate + (session?.video?.droppedFrames ?: 0) +
+                retiredDroppedDecode + (session?.droppedVideoBeforeDecode?.value ?: 0),
+            bytes = retiredIoBytes + ioBytesOf(session),
+        )
+    }
+
+    fun playbackSummary(): PlaybackSummary? = showing.now()
+
+    /** Set by a seek that the app asked for, so that the engine's own, as at a repeat, count for nothing. */
+    private var seekAskedFor = false
+
+    /** An item that the player opened ahead and dropped, with the bytes it read (#1539). */
+    private class UnseenItem(val item: MediaItem, val index: Int, val bytes: Long)
+
+    /** The drops of one item, which are told once another item shows. The same item can still open afresh. */
+    private val unseen = ArrayList<UnseenItem>()
+
+    private fun tellUnseen(unless: MediaItem? = null) {
+        val first = unseen.firstOrNull() ?: return
+        if (unless != null && unless.uri == first.item.uri && unless.id == first.item.id) return
+        val read = unseen.sumOf { it.bytes }
+        unseen.clear()
+        emitEvent(PlayerEvent.ItemFinished(PlaybackSummary(first.item.id, first.index, SummaryEnd.NeverShown, openedAhead = true, bytes = read)))
+    }
+
+    private fun finishShowing(end: SummaryEnd, error: PlaybackError? = null) {
+        if (end == SummaryEnd.Stopped) tellUnseen()
+        showing.finish(end, error)?.let { emitEvent(PlayerEvent.ItemFinished(it)) }
+    }
+
+    /** [item] begins, in the place of whatever played. */
+    private fun beginShowing(item: MediaItem, openedAhead: Boolean) {
+        finishShowing(SummaryEnd.Replaced)
+        tellUnseen(unless = item)
+        unseen.clear()
+        seekAskedFor = false
+        showing.begin(item.id, queueIndex, openedAhead)
+    }
+
+    /** Tells the meter what the player does now. The end of a showing and the begin of the next are told apart. */
+    private fun followShowing() {
+        val seeks = seekPhase != SeekPhase.Idle || pendingSeek != null
+        // The status itself and not the published one, which holds back an end that a repeat may follow.
+        val part = if (detour != null) ShowingPart.AdBreak else when (status) {
+            PlaybackStatus.Opening -> ShowingPart.Loading
+            PlaybackStatus.Playing -> if (seeks) ShowingPart.Seeking else ShowingPart.Playing
+            PlaybackStatus.Buffering -> if (seeks) ShowingPart.Seeking else ShowingPart.Loading
+            PlaybackStatus.Paused -> if (opensIntoPlay && publishedPlayIntent()) ShowingPart.Loading else ShowingPart.Paused
+            else -> return
+        }
+        // A repeat, or a seek back from the end: the item shows again, with nothing left to open.
+        val item = media ?: return
+        if (!showing.runs) showing.begin(item.id, queueIndex, openedAhead = false, part)
+        val active = session?.takeIf { it.videoStream != null && videoEnabled && detour == null }
+        val variant = tracks.variants.firstOrNull { it.index == tracks.selectedVariant }
+        val size = active?.let(::shownVideoSize)
+        showing.follow(part, if (active == null) null else ShownQuality(variant?.width ?: size?.width, variant?.height ?: size?.height, variant?.bitrate))
     }
 
     /** Events the buffer could not take. Published as a stat and printed in the dump. */

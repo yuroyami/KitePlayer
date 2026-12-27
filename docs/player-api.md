@@ -95,6 +95,20 @@ and the renderer cannot mix frames. The Smooth motion column of the
 [renderer table](capabilities.md#video-renderers) says which ones do. Two
 players in one process work.
 
+## How an item went
+
+`PlayerEvent.ItemFinished` comes once for each showing of an item, with a `PlaybackSummary`: the time to the
+first picture, the time it played, was paused, loaded, sought and gave way to ad breaks, the number of stops
+and seeks, how long each quality played, the dropped pictures, the bytes read, and why it ended.
+`playbackSummary()` reads the same for the item that plays now.
+
+```kotlin
+player.losslessEvents.filterIsInstance<PlayerEvent.ItemFinished>().collect { sendToMyService(it.summary.toJson()) }
+```
+
+A summary holds no address, no title and no login. `itemId` is the `MediaItem.id` that you gave. An item that
+the player opened ahead and threw away has `SummaryEnd.NeverShown`, and its `bytes` were read for nothing.
+
 ## Seeking
 
 `seek` suspends until the seek has landed. `requestSeek` returns at once, which suits a seek bar

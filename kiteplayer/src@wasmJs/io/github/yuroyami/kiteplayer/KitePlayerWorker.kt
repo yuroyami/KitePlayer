@@ -375,6 +375,9 @@ public class KitePlayerWorker private constructor(
     /** The worker player's last warnings, oldest first. */
     public suspend fun warningHistory(): List<TimedWarning> = ask<Answer.Warnings>(Command.WarningHistory).warnings
 
+    /** How the item that plays now goes so far, as `KitePlayer.playbackSummary` (#1539). It asks the worker, so it suspends. */
+    public suspend fun playbackSummary(): PlaybackSummary? = ask<Answer.Summary>(Command.Summary).summary
+
     /**
      * Where the worker player is, as `KitePlayer.memento` gives it (#902). It asks the worker, so
      * it suspends. The settings cross as the text of [PlayerMemento.asProperties], and the queue

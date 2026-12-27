@@ -229,6 +229,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Command.ReloadExternalSubtitle -> reloadExternalSubtitle(command.track, command.encoding)
             Command.DiagnosticsDump -> return Answer.Text(diagnosticsDump())
             Command.SupportBundle -> return Answer.Text(supportBundle())
+            Command.Summary -> return Answer.Summary(playbackSummary())
             Command.WarningHistory -> return Answer.Warnings(warningHistory())
             is Command.ReadPlaylist -> return Answer.Items(readPlaylist(command.uri, command.headers))
             is Command.SeekToSubtitleLine -> return Answer.Time(seekToSubtitleLine(command.offset))

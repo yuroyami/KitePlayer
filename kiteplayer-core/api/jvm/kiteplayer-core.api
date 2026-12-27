@@ -1030,6 +1030,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public static synthetic fun openQueue$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/util/List;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun pause ()V
 	public final fun play ()V
+	public final fun playbackSummary ()Lio/github/yuroyami/kiteplayer/PlaybackSummary;
 	public final fun position-UwyO8pc ()J
 	public final fun positionAtTimeOfDay-LV8wdWc (J)Lkotlin/time/Duration;
 	public final fun previous (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2041,6 +2042,41 @@ public final class io/github/yuroyami/kiteplayer/PlaybackStatus : java/lang/Enum
 	public final fun isActive ()Z
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackStatus;
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/PlaybackStatus;
+}
+
+public final class io/github/yuroyami/kiteplayer/PlaybackSummary {
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/lang/String;ILio/github/yuroyami/kiteplayer/SummaryEnd;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/SourceFailureReason;ZLkotlin/time/Duration;JJJJIJIJLjava/util/List;JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;ILio/github/yuroyami/kiteplayer/SummaryEnd;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/SourceFailureReason;ZLkotlin/time/Duration;JJJJIJIJLjava/util/List;JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdBreaks-UwyO8pc ()J
+	public final fun getAdBreaksMillis ()J
+	public final fun getBytes ()J
+	public final fun getDroppedPictures ()J
+	public final fun getEnd ()Lio/github/yuroyami/kiteplayer/SummaryEnd;
+	public final fun getError ()Ljava/lang/String;
+	public final fun getErrorReason ()Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public final fun getItemId ()Ljava/lang/String;
+	public final fun getLoading-UwyO8pc ()J
+	public final fun getLoadingMillis ()J
+	public final fun getOpenedAhead ()Z
+	public final fun getPaused-UwyO8pc ()J
+	public final fun getPausedMillis ()J
+	public final fun getPlaying-UwyO8pc ()J
+	public final fun getPlayingMillis ()J
+	public final fun getQualities ()Ljava/util/List;
+	public final fun getQueueIndex ()I
+	public final fun getSeeking-UwyO8pc ()J
+	public final fun getSeekingMillis ()J
+	public final fun getSeeks ()I
+	public final fun getStarting-UwyO8pc ()J
+	public final fun getStartingMillis ()J
+	public final fun getStops ()I
+	public final fun getTimeToFirstPicture-FghU774 ()Lkotlin/time/Duration;
+	public final fun getTimeToFirstPictureMillis ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public final fun toJson ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class io/github/yuroyami/kiteplayer/PlaybackWarning {
@@ -3063,6 +3099,17 @@ public final class io/github/yuroyami/kiteplayer/PlayerEvent$InterstitialStarted
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/PlayerEvent$ItemFinished : io/github/yuroyami/kiteplayer/PlayerEvent {
+	public fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackSummary;)V
+	public final fun component1 ()Lio/github/yuroyami/kiteplayer/PlaybackSummary;
+	public final fun copy (Lio/github/yuroyami/kiteplayer/PlaybackSummary;)Lio/github/yuroyami/kiteplayer/PlayerEvent$ItemFinished;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlayerEvent$ItemFinished;Lio/github/yuroyami/kiteplayer/PlaybackSummary;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlayerEvent$ItemFinished;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSummary ()Lio/github/yuroyami/kiteplayer/PlaybackSummary;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/PlayerEvent$MarkerReached : io/github/yuroyami/kiteplayer/PlayerEvent {
 	public fun <init> (Lio/github/yuroyami/kiteplayer/Marker;)V
 	public final fun component1 ()Lio/github/yuroyami/kiteplayer/Marker;
@@ -3489,6 +3536,18 @@ public final class io/github/yuroyami/kiteplayer/Pts : java/lang/Comparable {
 public final class io/github/yuroyami/kiteplayer/Pts$Companion {
 	public final fun getZero-BBkgT00 ()J
 	public final fun ofDuration-34vh-tU (J)J
+}
+
+public final class io/github/yuroyami/kiteplayer/QualityTime {
+	public synthetic fun <init> (Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Long;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBitrate ()Ljava/lang/Long;
+	public final fun getHeight ()Ljava/lang/Integer;
+	public final fun getPlaying-UwyO8pc ()J
+	public final fun getPlayingMillis ()J
+	public final fun getWidth ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/QueueConfig {
@@ -3965,6 +4024,17 @@ public final class io/github/yuroyami/kiteplayer/SubtitleSource {
 
 public final class io/github/yuroyami/kiteplayer/SubtitleSource$Companion {
 	public final fun getENCODINGS ()Ljava/util/List;
+}
+
+public final class io/github/yuroyami/kiteplayer/SummaryEnd : java/lang/Enum {
+	public static final field Ended Lio/github/yuroyami/kiteplayer/SummaryEnd;
+	public static final field Failed Lio/github/yuroyami/kiteplayer/SummaryEnd;
+	public static final field NeverShown Lio/github/yuroyami/kiteplayer/SummaryEnd;
+	public static final field Replaced Lio/github/yuroyami/kiteplayer/SummaryEnd;
+	public static final field Stopped Lio/github/yuroyami/kiteplayer/SummaryEnd;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/SummaryEnd;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/SummaryEnd;
 }
 
 public final class io/github/yuroyami/kiteplayer/SyncMode : java/lang/Enum {

@@ -172,6 +172,14 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public val losslessEvents: Flow<PlayerEvent> = core.losslessEvents
 
     /**
+     * How the item that plays now goes so far: the time it played, stood still and was paused, its qualities
+     * and more (#1539). Null when no item is open, and once it ended, which [PlayerEvent.ItemFinished] tells
+     * with the last value. The counts of bytes and dropped pictures are those of the last [stats]. Callable
+     * from any thread.
+     */
+    public fun playbackSummary(): PlaybackSummary? = core.playbackSummary()
+
+    /**
      * The position now, without waiting for the next [progress] sample.
      *
      * While playing it reads the clock of the sound, or of the picture where there is no sound, so it

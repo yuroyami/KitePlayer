@@ -34,6 +34,15 @@ import kotlin.time.Duration.Companion.seconds
  */
 class WorkerProtocolTest {
 
+    /** Every field of a summary, each off its default. */
+    private val summary = PlaybackSummary(
+        itemId = "film", queueIndex = 3, end = SummaryEnd.Failed, error = "SourceUnavailable", errorReason = SourceFailureReason.ServerBusy,
+        openedAhead = true, timeToFirstPicture = 400.milliseconds, starting = 500.milliseconds, playing = 60.seconds, paused = 5.seconds,
+        loading = 2.seconds, stops = 1, seeking = 300.milliseconds, seeks = 4, adBreaks = 15.seconds,
+        qualities = listOf(QualityTime(1920, 1080, 5_000_000, 50.seconds), QualityTime(null, null, null, 10.seconds)),
+        droppedPictures = 7, bytes = 5_000_000_000,
+    )
+
     private val item = MediaItem(
         uri = "https://example.com/a b.mkv",
         headers = mapOf("Authorization" to "Bearer x", "X-Empty" to ""),
@@ -543,6 +552,7 @@ class WorkerProtocolTest {
             Command.DiagnosticsDump,
             Command.SupportBundle,
             Command.WarningHistory,
+            Command.Summary,
             Command.ReadPlaylist("https://example.com/list.m3u", mapOf("Authorization" to "Bearer x")),
             Command.ReadPlaylist("https://example.com/list.pls", emptyMap()),
             Command.SeekToSubtitleLine(-2),
@@ -559,7 +569,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Call(id, command)
             assertEquals(message, message.roundTrip(), "the call ${command.member} changed on the way")
         }
-        assertEquals(34, commands.map { it.member }.distinct().size, "every command is here")
+        assertEquals(35, commands.map { it.member }.distinct().size, "every command is here")
     }
 
     @Test
@@ -661,6 +671,8 @@ class WorkerProtocolTest {
             WorkerMessage.Reply(7, answer = Answer.Text("KitePlayer support bundle\nplatform wasmJs")),
             WorkerMessage.Reply(8, answer = Answer.Warnings(warnings.mapIndexed { i, w -> TimedWarning(Long.MAX_VALUE - i, w) })),
             WorkerMessage.Reply(9, answer = Answer.Warnings(emptyList())),
+            WorkerMessage.Reply(9, answer = Answer.Summary(summary)),
+            WorkerMessage.Reply(9, answer = Answer.Summary(null)),
             WorkerMessage.Reply(90, answer = Answer.Time(12_345_678L.microseconds)),
             WorkerMessage.Reply(91, answer = Answer.Time((-1500).milliseconds)),
             WorkerMessage.Reply(92, answer = Answer.Items(listOf(item, MediaItem("https://example.com/b.mp3")))),
@@ -718,9 +730,11 @@ class WorkerProtocolTest {
             PlayerEvent.TracksAdded(tracks.all.takeLast(2)),
             PlayerEvent.TrackChosenByPlayer(TrackKind.Audio, TrackId(3)),
             PlayerEvent.TrackChosenByPlayer(TrackKind.Subtitle, null),
+            PlayerEvent.ItemFinished(summary),
+            PlayerEvent.ItemFinished(PlaybackSummary()),
         )
         for (event in events) assertEquals(WorkerMessage.Event(event), WorkerMessage.Event(event).roundTrip())
-        assertEquals(17, events.map { it::class }.distinct().size, "every kind of event is here")
+        assertEquals(18, events.map { it::class }.distinct().size, "every kind of event is here")
     }
 
     @Test

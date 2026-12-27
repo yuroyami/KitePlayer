@@ -171,5 +171,14 @@ public sealed interface PlayerEvent {
      * sound the media stopped carrying.
      */
     public data class TrackChosenByPlayer(val kind: TrackKind, val track: TrackId?) : PlayerEvent
+
+    /**
+     * One showing of an item is over, and [summary] says how it went (#1539).
+     *
+     * It follows [Ended] and [Failed], and comes too when the app stops the player or opens another item. An
+     * item that the player opened ahead and threw away sends one with [SummaryEnd.NeverShown]. The one of a
+     * close reaches only a collector that outlives the player.
+     */
+    public data class ItemFinished(val summary: PlaybackSummary) : PlayerEvent
 }
 

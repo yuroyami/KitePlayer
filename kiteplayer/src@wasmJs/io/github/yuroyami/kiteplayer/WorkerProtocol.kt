@@ -103,6 +103,7 @@ internal sealed class Command(val member: String) {
     data object DiagnosticsDump : Command("diagnosticsDump")
     data object SupportBundle : Command("supportBundle")
     data object WarningHistory : Command("warningHistory")
+    data object Summary : Command("summary")
 
     /** Run in the worker, which reads the network without an async codec module on the page (#907). */
     data class ReadPlaylist(val uri: String, val headers: Map<String, String>) : Command("readPlaylist")
@@ -188,6 +189,8 @@ internal sealed interface Answer {
     data class Text(val text: String) : Answer
     data class Warnings(val warnings: List<TimedWarning>) : Answer
 
+    data class Summary(val summary: PlaybackSummary?) : Answer
+
     /** A time a call answers, as the subtitle line and delay calls do. */
     data class Time(val value: Duration) : Answer
 
@@ -243,7 +246,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 34
+internal const val WORKER_PROTOCOL: Int = 35
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -475,7 +478,7 @@ private fun encodeCommand(command: Command): JsAny = record {
             put("encoding", command.encoding)
         }
         Command.Stop, Command.SeekToLiveEdge, Command.Next, Command.Previous, Command.ClearQueue, Command.NextChapter,
-        Command.PreviousChapter, Command.DiagnosticsDump, Command.SupportBundle, Command.WarningHistory, Command.Memento,
+        Command.PreviousChapter, Command.DiagnosticsDump, Command.SupportBundle, Command.WarningHistory, Command.Summary, Command.Memento,
         -> Unit
     }
 }
@@ -572,6 +575,10 @@ private fun encodeAnswer(answer: Answer): JsAny = record {
         is Answer.Warnings -> {
             kind("warnings")
             put("warnings", answer.warnings.encodeEach(::encodeTimedWarning))
+        }
+        is Answer.Summary -> {
+            kind("summary")
+            put("summary", answer.summary?.let(::encodeSummary))
         }
         is Answer.Time -> {
             kind("time")
@@ -946,6 +953,37 @@ private fun encodeMarker(marker: Marker): JsAny = record {
 }
 
 /** An interstitial asset that plays (#1010), with what asked for it: a date range or an [Interstitial]. */
+private fun encodeSummary(summary: PlaybackSummary): JsAny = record {
+    put("itemId", summary.itemId)
+    put("queueIndex", summary.queueIndex)
+    put("end", summary.end)
+    put("error", summary.error)
+    put("errorReason", summary.errorReason)
+    put("openedAhead", summary.openedAhead)
+    put("timeToFirstPicture", summary.timeToFirstPicture)
+    put("starting", summary.starting)
+    put("playing", summary.playing)
+    put("paused", summary.paused)
+    put("loading", summary.loading)
+    put("stops", summary.stops)
+    put("seeking", summary.seeking)
+    put("seeks", summary.seeks)
+    put("adBreaks", summary.adBreaks)
+    put(
+        "qualities",
+        summary.qualities.encodeEach { quality ->
+            record {
+                put("width", quality.width)
+                put("height", quality.height)
+                put("bitrate", quality.bitrate)
+                put("playing", quality.playing)
+            }
+        },
+    )
+    put("droppedPictures", summary.droppedPictures)
+    put("bytes", summary.bytes)
+}
+
 private fun encodeInterstitial(playback: InterstitialPlayback): JsAny = record {
     playback.dateRange?.let { put("dateRange", encodeTimedEvent(it)) }
     playback.interstitial?.let { put("interstitial", encodeBreak(it)) }
@@ -1385,6 +1423,10 @@ private fun encodeEvent(event: PlayerEvent): JsAny = record {
             kind("TrackChosenByPlayer")
             put("kind", event.kind)
             put("track", event.track?.value)
+        }
+        is PlayerEvent.ItemFinished -> {
+            kind("ItemFinished")
+            put("summary", encodeSummary(event.summary))
         }
     }
 }
@@ -1927,6 +1969,7 @@ private fun decodeCommand(o: JsAny): Command? = when (o.str("t")) {
     "diagnosticsDump" -> Command.DiagnosticsDump
     "supportBundle" -> Command.SupportBundle
     "warningHistory" -> Command.WarningHistory
+    "summary" -> Command.Summary
     else -> null
 }
 
@@ -1994,6 +2037,7 @@ private fun decodeAnswer(o: JsAny): Answer = when (o.str("t")) {
     "track" -> Answer.Track(TrackId(o.int("id") ?: missing("id")))
     "text" -> Answer.Text(o.str("text") ?: missing("text"))
     "warnings" -> Answer.Warnings(o.list("warnings", ::decodeTimedWarning) ?: missing("warnings"))
+    "summary" -> Answer.Summary(o.child("summary")?.let(::decodeSummary))
     "time" -> Answer.Time(o.micros("value") ?: missing("value"))
     "items" -> Answer.Items(o.list("items", ::decodeItem) ?: missing("items"))
     "memento" -> Answer.Memento(o.map("properties"), o.list("items", ::decodeItem) ?: missing("items"))
@@ -2301,6 +2345,29 @@ private fun decodeEdition(o: JsAny): MediaEdition = MediaEdition(
 private fun decodeMarker(o: JsAny): Marker = Marker(o.micros("position") ?: missing("position"), o.str("id") ?: missing("id"))
 
 /** The timed event in [o], or null for a kind this side does not know. */
+private fun decodeSummary(o: JsAny): PlaybackSummary = PlaybackSummary(
+    itemId = o.str("itemId"),
+    queueIndex = o.int("queueIndex") ?: missing("queueIndex"),
+    end = o.enum<SummaryEnd>("end"),
+    error = o.str("error"),
+    errorReason = o.enum<SourceFailureReason>("errorReason"),
+    openedAhead = o.flag("openedAhead"),
+    timeToFirstPicture = o.micros("timeToFirstPicture"),
+    starting = o.micros("starting") ?: missing("starting"),
+    playing = o.micros("playing") ?: missing("playing"),
+    paused = o.micros("paused") ?: missing("paused"),
+    loading = o.micros("loading") ?: missing("loading"),
+    stops = o.int("stops") ?: missing("stops"),
+    seeking = o.micros("seeking") ?: missing("seeking"),
+    seeks = o.int("seeks") ?: missing("seeks"),
+    adBreaks = o.micros("adBreaks") ?: missing("adBreaks"),
+    qualities = o.list("qualities") { quality ->
+        QualityTime(quality.int("width"), quality.int("height"), quality.long("bitrate"), quality.micros("playing") ?: missing("playing"))
+    } ?: missing("qualities"),
+    droppedPictures = o.long("droppedPictures") ?: missing("droppedPictures"),
+    bytes = o.long("bytes") ?: missing("bytes"),
+)
+
 private fun decodeInterstitial(o: JsAny): InterstitialPlayback = InterstitialPlayback(
     dateRange = o.child("dateRange")?.let(::decodeTimedEvent) as? HlsDateRange,
     assetUri = o.str("assetUri") ?: missing("assetUri"),
@@ -2684,6 +2751,7 @@ private fun decodeEvent(o: JsAny): PlayerEvent? = when (o.str("t")) {
         o.enum<InterstitialEnd>("reason") ?: missing("reason"),
     )
     "TracksAdded" -> PlayerEvent.TracksAdded(o.list("tracks", ::decodeTrack) ?: missing("tracks"))
+    "ItemFinished" -> PlayerEvent.ItemFinished(decodeSummary(o.child("summary") ?: missing("summary")))
     "TrackChosenByPlayer" -> PlayerEvent.TrackChosenByPlayer(o.enum<TrackKind>("kind") ?: missing("kind"), o.int("track")?.let(::TrackId))
     else -> null
 }

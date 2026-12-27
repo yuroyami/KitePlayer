@@ -799,6 +799,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An item whose network went away during an ad comes back when the network does, also without
+  `NetworkConfig.recovery`. It failed for good when the ad ended before the network was back (#1877).
+- An ad with a playout limit no longer stands in silence at the limit when the item behind it opens slowly or
+  fails its first try (#1877).
 - A film of slides that stay long plays with all of its sound. One in Matroska could lose minutes of it, because
   FFmpeg writes the sound before the slides. A jump into a slide could stop the sound for as long as the slide
   stays, and the open could take ten seconds (#1920).

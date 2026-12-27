@@ -220,7 +220,9 @@ for the main content.
 
 An asset or an asset list that cannot be opened or played ends with `Failed`, and the next asset
 of the list plays. After the last, the main content resumes by the resume rule, a failed asset
-counting as played for as long as it played. An asset that fails while it plays also fires
+counting as played for as long as it played. When the network keeps the main content
+from opening again, the player waits for it as after a failed read, with `PlayerSnapshot.reconnecting`, for
+`NetworkRecovery.maxWait`, or without a recovery for `BufferPolicy.stallTimeout` and ten seconds more. An asset that fails while it plays also fires
 `PlayerEvent.Failed` for its own error, before the main content opens again.
 
 ## What the player does not do

@@ -241,4 +241,75 @@ class ItemInterstitialTest {
         assertEquals("scripted://ad", ends.last().playback.assetUri)
         harness.close()
     }
+
+    /** The network goes away in the middle of an ad and comes back later (#1116). */
+    @Test
+    fun aNetworkThatHangsDuringAnAssetIsWaitedForByTheItem() = runTest {
+        for (assets in listOf(1, 2)) for (recovery in listOf(null, NetworkRecovery(60.seconds, null))) {
+            val config = PlayerConfig(
+                interstitialWait = 5.seconds, network = NetworkConfig(autoResolve = false, recovery = recovery),
+                buffer = BufferPolicy(softTarget = 500.milliseconds, totalDuration = 1.seconds),
+            )
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000, hasVideo = false), config = config)
+            var hangs = false
+            harness.backend.scriptFor = { item ->
+                if ("ad" !in item.uri) null else MediaScript(durationUs = 60_000_000, hasVideo = false, readDelayAt = { if (hangs) 12_000L else 0L })
+            }
+            val seen = watch(harness)
+            harness.core.open(MediaItem("https://cdn.test/film", interstitials = listOf(Interstitial(3.seconds, List(assets) { MediaItem("https://cdn.test/ad$it") }))))
+            harness.core.play()
+            assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the asset started")
+            hangs = true
+            harness.backend.openFailureFor = { IllegalStateException("no route to host") }
+            harness.run(28.seconds)
+            val asked = "$assets assets, $recovery: $seen"
+            assertTrue(harness.core.snapshots.value.reconnecting, asked)
+            assertEquals(3.seconds, harness.core.position(), asked)
+            harness.backend.openFailureFor = null
+            harness.run(15.seconds)
+            assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status, asked)
+            assertTrue(harness.core.position() > 7.seconds, "$asked at ${harness.core.position()}")
+            assertTrue(seen.none { it.first is PlayerEvent.Failed }, asked)
+            harness.close()
+        }
+    }
+
+    @Test
+    fun anAssetIsWaitedForWithoutALimitWhenAsked() = runTest {
+        val config = PlayerConfig(interstitialWait = Duration.INFINITE, buffer = BufferPolicy(softTarget = 500.milliseconds, totalDuration = 1.seconds))
+        val harness = open(this, Interstitial(3.seconds, listOf(adItem)), config = config)
+        var hangs = false
+        harness.backend.scriptFor = { item ->
+            if (item.uri != "scripted://ad") null else MediaScript(durationUs = 20_000_000, hasVideo = false, readDelayAt = { if (hangs) 1_000L else 0L })
+        }
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the asset started")
+        hangs = true
+        assertTrue(harness.runUntil(20.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Buffering }, "the asset ran dry")
+        harness.run(3.seconds)
+        hangs = false
+        assertTrue(harness.runUntil(5.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Playing }, "the asset goes on: ${harness.core.debugState}")
+        assertNotNull(harness.core.interstitial.value)
+        harness.close()
+    }
+
+    /** The first try to open the item again behind the asset fails, or never answers. */
+    @Test
+    fun anAssetCutAtItsLimitLeavesTheItemItsTurn() = runTest {
+        for (fails in listOf(true, false)) {
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000, hasVideo = false))
+            harness.backend.scriptFor = { item -> if ("ad" in item.uri) MediaScript(durationUs = 40_000_000, hasVideo = false) else null }
+            harness.core.open(MediaItem("scripted://film", interstitials = listOf(Interstitial(3.seconds, listOf(adItem), playoutLimit = 20.seconds))))
+            harness.core.play()
+            assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the asset started")
+            var once = true
+            fun first(uri: String) = (once && uri == "scripted://film").also { if (it) once = false }
+            if (fails) harness.backend.openFailureFor = { if (first(it.uri)) IllegalStateException("503") else null }
+            else harness.backend.openGateFor = { if (first(it.uri)) CompletableDeferred() else null }
+            harness.run(25.seconds)
+            assertNull(harness.core.interstitial.value, "fails: $fails")
+            assertTrue(harness.core.position() in 6.5.seconds..9.seconds, "fails: $fails, at ${harness.core.position()}")
+            harness.close()
+        }
+    }
 }

@@ -3538,6 +3538,7 @@ internal class PlaybackCore(
 
     /** Handlers lower this and nothing raises it, which is what makes the pass order safe to reorder. */
     private fun wakeIn(duration: Duration) {
+        if (duration.isInfinite()) return
         val candidate = clock.nanos() + duration.inWholeNanoseconds.coerceAtLeast(0)
         if (candidate < wakeAtNanos) wakeAtNanos = candidate
     }
@@ -7872,6 +7873,10 @@ internal class PlaybackCore(
         val timeline: EditionTimeline?,
         /** The run of [timeline] that [atUs] is a time of. */
         var run: Int,
+        /** What the viewer chose for the item before an interstitial, or null when nothing took it away (#1194). */
+        val choices: ItemChoices? = null,
+        /** How long the wait lasts, or null for what the recovery says. */
+        val maxWait: Duration? = null,
     ) {
         var attempts = 0
         var nextAttemptNanos = 0L
@@ -7895,9 +7900,9 @@ internal class PlaybackCore(
         // An asset of an interstitial is not waited for: it ends as failed, and the wait is for the
         // main content, at the place where it resumes (#1116).
         val asset = detour
-        val resumeUs = asset?.takeIf { it.mainSeekable }?.let { playing ->
-            val atUs = if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L) else resumeItemUs(playing, playing.playedBeforeUs + assetPlayedUs(playing))
-            playing.heldFileUs - playing.heldItemUs + openableResumeUs(playing, atUs)
+        val resumeUs = asset?.let { playing ->
+            if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L)
+            else openableResumeUs(playing, resumeItemUs(playing, playing.playedBeforeUs + assetPlayedUs(playing)))
         }
         if (asset != null) {
             emitEvent(
@@ -7905,31 +7910,42 @@ internal class PlaybackCore(
                     asset.playback.copy(position = assetPlayedUs(asset).microseconds), io.github.yuroyami.kiteplayer.InterstitialEnd.Failed,
                 ),
             )
-            timedResumeUs = resumeUs?.let { it - (asset.heldFileUs - asset.heldItemUs) } ?: asset.heldItemUs
+            timedResumeUs = if (asset.mainSeekable) checkNotNull(resumeUs) else asset.heldItemUs
             endDetourState()
-            // The time of the main content again, which the wait's position is one of.
-            itemOriginMicros.value = asset.heldFileUs - asset.heldItemUs
         }
-        val wait = if (asset == null) {
-            playingAgain(session)(error)
-        } else {
-            Reconnect(
-                error = error,
-                startedNanos = clock.nanos(),
-                atUs = resumeUs,
-                duration = asset.mainDuration,
-                video = asset.video,
-                audio = asset.audio,
-                subtitle = asset.subtitle,
-                secondary = tracks.selectedSecondarySubtitle,
-                timeline = session.timeline?.takeUnless { it.growing },
-                run = if (session.timeline?.growing == true) 0 else session.run,
-            )
-        }
+        val wait = if (asset == null || resumeUs == null) playingAgain(session)(error) else mainAgain(asset, resumeUs, error, recovery.maxWait)
         val waiting = pendingSeek.takeIf { wait.atUs != null }
         // Not after an asset, whose list is the main content's no more than its own.
         teardownSession(rebuilds = asset == null)
         takeSeekInto(wait, waiting)
+        waitForNetwork(wait)
+        return true
+    }
+
+    /** How to open the main content of [playing] again at [atItemUs] of its item, for the error its return met. */
+    private fun mainAgain(playing: Detour, atItemUs: Long, error: PlaybackError, maxWait: Duration): Reconnect {
+        val timeline = playing.mainTimeline?.takeUnless { it.growing }
+        val run = timeline?.runAt(atItemUs) ?: 0
+        // The time of the main content again, which the wait's position is one of.
+        itemOriginMicros.value = timeline?.runs?.get(run)?.originUs ?: (playing.heldFileUs - playing.heldItemUs)
+        return Reconnect(
+            error = error,
+            startedNanos = clock.nanos(),
+            atUs = if (playing.mainSeekable) timeline?.runs?.get(run)?.fileUsAt(atItemUs) ?: (itemOriginMicros.value + atItemUs) else null,
+            duration = playing.mainDuration,
+            video = playing.video,
+            audio = playing.audio,
+            subtitle = playing.subtitle,
+            secondary = playing.choices.secondary,
+            timeline = timeline,
+            run = run,
+            choices = playing.choices,
+            maxWait = maxWait,
+        )
+    }
+
+    /** Begins [wait], once nothing is open. */
+    private fun waitForNetwork(wait: Reconnect) {
         // The variants that failed may have failed for the network (#1459).
         variantsLeftOut.clear()
         reconnect = wait
@@ -7938,12 +7954,11 @@ internal class PlaybackCore(
         wait.atUs?.let { publishedPositionMicros.value = it }
         networkBack.value = false
         networkWasLost.value = false
-        wait.watch = watchNetwork(recovery)
+        wait.watch = watchNetwork(config.network.recovery)
         nextReconnectIn(wait)
-        warn(PlaybackWarning.Reconnecting(error))
+        warn(PlaybackWarning.Reconnecting(wait.error))
         setStatus(if (playRequested) PlaybackStatus.Buffering else PlaybackStatus.Paused)
         publishSnapshot()
-        return true
     }
 
     /**
@@ -8001,8 +8016,8 @@ internal class PlaybackCore(
     }
 
     /** Watches the network status of [recovery], or the installed one, for the wait (#461). */
-    private fun watchNetwork(recovery: io.github.yuroyami.kiteplayer.NetworkRecovery): AutoCloseable? {
-        val status = recovery.status ?: io.github.yuroyami.kiteplayer.spi.MediaIoProviders.networkStatus() ?: return null
+    private fun watchNetwork(recovery: io.github.yuroyami.kiteplayer.NetworkRecovery?): AutoCloseable? {
+        val status = recovery?.status ?: io.github.yuroyami.kiteplayer.spi.MediaIoProviders.networkStatus() ?: return null
         return try {
             status.watch { online ->
                 if (!online) {
@@ -8040,7 +8055,7 @@ internal class PlaybackCore(
     private suspend fun handleReconnect() {
         val wait = reconnect ?: return
         val now = clock.nanos()
-        val maxWait = config.network.recovery?.maxWait ?: Duration.ZERO
+        val maxWait = config.network.recovery?.maxWait ?: wait.maxWait ?: Duration.ZERO
         if (!wait.atOnce && maxWait.isFinite() && now - wait.startedNanos >= maxWait.inWholeNanoseconds) {
             endReconnect()
             fail(wait.error)
@@ -8092,6 +8107,7 @@ internal class PlaybackCore(
                 }
             }
             endReconnect()
+            wait.choices?.let(::restoreItemChoices)
             restoreSubtitleState(wait.secondary)
             refreshTypesetting()
             if (rebuilt.videoStream == null) clearRendererPicture()
@@ -14614,6 +14630,8 @@ internal class PlaybackCore(
         val heldItemUs: Long,
         /** The same place in the main content's file. */
         val heldFileUs: Long,
+        /** The ordered edition the main content plays as a timeline, or null (#501). */
+        val mainTimeline: EditionTimeline?,
         val mainDuration: Duration?,
         val mainProtectedFrom: Duration?,
         val mainSeekable: Boolean,
@@ -15065,6 +15083,7 @@ internal class PlaybackCore(
             choices = itemChoices(),
             heldItemUs = heldItemUs,
             heldFileUs = main.originUs + heldItemUs,
+            mainTimeline = main.timeline,
             mainDuration = publishedDuration(main),
             mainProtectedFrom = publishedProtectedFrom(main),
             mainSeekable = main.source.seekable,
@@ -15421,6 +15440,7 @@ internal class PlaybackCore(
         val targetUs = if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L) else openableResumeUs(playing, atItemUs)
         timedResumeUs = targetUs
         val wasPlaying = playRequested
+        var unreachable: PlaybackError? = null
         // The position is the one it resumes at until it has opened, and not zero.
         heldPositionMicros.value = if (playing.mainSeekable) targetUs else playing.heldItemUs
         keepingInterstitialRecord {
@@ -15429,7 +15449,12 @@ internal class PlaybackCore(
             try {
                 // A live stream that cannot seek comes back at its live edge, with no start to refuse (#1111).
                 val item = if (playing.mainSeekable) playing.mainItem.copy(startPosition = targetUs.microseconds) else playing.mainItem
-                runOpen(CoreCommand.Open(item, CompletableDeferred()), returning = playing)
+                runOpen(CoreCommand.Open(item, CompletableDeferred()), returning = playing) { error ->
+                    // The main content's own reads would still wait for a network that left during the asset (#1116).
+                    val waits = (error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable) && readsOverNetwork(item.uri)
+                    if (waits) unreachable = error
+                    waits
+                }
             } finally {
                 heldPositionMicros.value = NO_POSITION
                 openCarriesPlay = false
@@ -15441,6 +15466,11 @@ internal class PlaybackCore(
         // The item stays the one the caller opened, without the start the resume gave it.
         media = playing.mainItem
         snapshotDirty = true
+        unreachable?.let { error ->
+            timedResumeUs = targetUs
+            val maxWait = config.network.recovery?.maxWait ?: (config.buffer.stallTimeout + READER_RECONNECT_MORE)
+            waitForNetwork(mainAgain(playing, targetUs, error, maxWait))
+        }
     }
 
     /**
@@ -15461,7 +15491,10 @@ internal class PlaybackCore(
                 val cutFollows = pendingNext?.let { it.handedOff && it.wrapUs != null } == true
                 if (active != null && limitUs != null && !cutFollows) {
                     val playedUs = (publishedPositionMicros.value - active.clipStartUs).coerceAtLeast(0L)
-                    if (playing.playedBeforeUs + playedUs >= limitUs + PLAYOUT_LIMIT_SLACK_US) {
+                    // The cut stands without its pass when the pass was refused or is late, and nothing plays after it.
+                    val cut = active.passEnd.value?.us?.let { it == active.clipStartUs + limitUs - playing.playedBeforeUs } == true
+                    val slackUs = if (cut) -PLAYOUT_CUT_REACHED_US else PLAYOUT_LIMIT_SLACK_US
+                    if (playing.playedBeforeUs + playedUs >= limitUs + slackUs) {
                         afterAsset(io.github.yuroyami.kiteplayer.InterstitialEnd.Finished, assetPlayedUs(playing))
                     }
                 }
@@ -19142,6 +19175,12 @@ internal class PlaybackCore(
 
         /** How far an asset may play past its playout limit before a new open ends it (#1010). */
         const val PLAYOUT_LIMIT_SLACK_US = 100_000L
+
+        /** How near its cut the position of an asset ends, for the rounding of its sound to whole samples. */
+        const val PLAYOUT_CUT_REACHED_US = 5_000L
+
+        /** How long past the stall time a reader of the player keeps connecting again. */
+        val READER_RECONNECT_MORE: Duration = 10.seconds
 
         /** How long an advertisement server has to answer with its asset list (#1471). */
         val ASSET_LIST_LIMIT: Duration = 5.seconds

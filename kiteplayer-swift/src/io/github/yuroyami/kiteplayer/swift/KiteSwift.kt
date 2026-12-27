@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.swift
 
+import io.github.yuroyami.kiteplayer.AudioSource
 import io.github.yuroyami.kiteplayer.CapturedFrame
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.CoverSource
@@ -8,6 +9,7 @@ import io.github.yuroyami.kiteplayer.MediaInspection
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlayerConfig
+import io.github.yuroyami.kiteplayer.PlayerConfigBuilder
 import io.github.yuroyami.kiteplayer.PlayerMemento
 import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
@@ -220,6 +222,16 @@ public object KiteSwift {
 
     public fun addExternalSubtitle(player: KitePlayer, source: SubtitleSource, done: (Int?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.addExternalSubtitle(source).value }
+
+    public fun addExternalAudio(player: KitePlayer, source: AudioSource, done: (Int?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.addExternalAudio(source).value }
+
+    /** [change] sets fields on a builder that holds the configuration in use. */
+    public fun reconfigure(player: KitePlayer, change: (PlayerConfigBuilder) -> Unit, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.reconfigure { change(this) } }
+
+    public fun setAudioOutputDevice(player: KitePlayer, id: String?, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.setAudioOutputDevice(id) }
 
     public fun addSubtitleTrack(player: KitePlayer, title: String, language: String?, select: Boolean, done: (SubtitleLineTrack?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.addSubtitleTrack(title, language, select) }

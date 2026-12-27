@@ -533,6 +533,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/check-proguard-rules.py
 
+      - name: Every waiting call of the player has a Swift form
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-swift-calls.py
+
       # A local build with the version of a release stands in for that release (#1265).
       - name: The version is not one that is released
         if: ${{ !cancelled() }}

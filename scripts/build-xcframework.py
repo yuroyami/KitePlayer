@@ -257,29 +257,6 @@ def write_enums(header_path):
     print(f"wrote {os.path.relpath(ENUMS, ROOT)}")
 
 
-# The waiting calls of the Kotlin player that the Swift layer has no form of. Swift can still await them
-# on `player.kotlin`, where a failure is an NSError and a cancelled task cancels nothing (#1252).
-UNWRAPPED = {
-    "attachRendererAndAwait",  # The views attach.
-    "awaitClose",  # close() waits.
-    "readPlaylistEntries",
-    "scanAudio",
-}
-
-
-def check_wrappers():
-    """Fails when KitePlayer has a suspend call that neither KiteSwift nor UNWRAPPED names."""
-    player = open(os.path.join(ROOT, "kiteplayer-core/src/io/github/yuroyami/kiteplayer/KitePlayer.kt")).read()
-    bridge = open(os.path.join(ROOT, "kiteplayer-swift/src/io/github/yuroyami/kiteplayer/swift/KiteSwift.kt")).read()
-    calls = set(re.findall(r"^    public suspend fun (\w+)", player, re.M))
-    missing = sorted(c for c in calls - UNWRAPPED if not re.search(rf"\bplayer\.{c}\(", bridge))
-    stale = sorted(UNWRAPPED - calls)
-    if missing or stale:
-        sys.exit("\n".join(
-            [f"KitePlayer.{c} has no Swift form: add it to KiteSwift.kt and to swift/Sources/KitePlayer/Calls.swift"
-             for c in missing] + [f"KitePlayer.{c} is gone: take it out of UNWRAPPED" for c in stale]))
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("-p", "--platform", action="append", choices=PLATFORMS)
@@ -288,7 +265,7 @@ def main():
     if options.zip and options.platform:
         parser.error("--zip makes the release zip, which holds every platform, so it takes no -p")
     platforms = options.platform or PLATFORMS
-    check_wrappers()
+    run([sys.executable, os.path.join(ROOT, "scripts/check-swift-calls.py")])
     ver = version()
     frameworks = [link_framework(p, ver) for p in platforms]
     header = os.path.join(frameworks[-1], "Headers", FRAMEWORK + ".h")

@@ -44,13 +44,13 @@ class NativeConverterSliceTest {
         return source to assertNotNull(frame, "no frame decoded from $file") as KiteFFmpegVideoFrame
     }
 
-    private fun medianMillis(runs: Int, block: () -> Unit): Double {
+    private fun bestMillis(runs: Int, block: () -> Unit): Double {
         val times = List(runs) {
             val mark = TimeSource.Monotonic.markNow()
             block()
             mark.elapsedNow().inWholeMicroseconds / 1000.0
         }
-        return times.sorted()[runs / 2]
+        return times.min()
     }
 
     @Test
@@ -75,10 +75,10 @@ class NativeConverterSliceTest {
                     native.indices.firstOrNull { native[it] != packed[it] },
             )
 
-            val nativeMillis = medianMillis(RUNS) { SoftwareConverter.toRgba(frame) }
-            val commonMillis = medianMillis(RUNS) { common() }
+            val nativeMillis = bestMillis(RUNS) { SoftwareConverter.toRgba(frame) }
+            val commonMillis = bestMillis(RUNS) { common() }
             val ratio = nativeMillis / commonMillis
-            println("1080p to RGBA, median of $RUNS: native $nativeMillis ms, common kernel $commonMillis ms, ratio $ratio")
+            println("1080p to RGBA, best of $RUNS: native $nativeMillis ms, common kernel $commonMillis ms, ratio $ratio")
             assertTrue(
                 ratio <= MOST_RATIO,
                 "the native converter took $ratio times the common kernel ($nativeMillis ms against " +

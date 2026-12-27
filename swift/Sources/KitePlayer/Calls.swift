@@ -53,6 +53,27 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.selectEdition(player: self.kotlin, index: Int32(index), done: done) }
     }
 
+    // MARK: Sound
+
+    /// Adds a sound file to the item that plays, for example another language, and returns the id of its track.
+    @discardableResult
+    public func addExternalAudio(_ source: AudioSource) async throws -> Int32 {
+        let value: KotlinInt = try await kotlinCall { done in KiteSwift.shared.addExternalAudio(player: self.kotlin, source: source, done: done) }
+        return value.int32Value
+    }
+
+    /// Moves the sound to the device with this id, one of those the player lists, or back to the system's choice with nil.
+    public func setAudioOutputDevice(_ id: String?) async throws {
+        try await kotlinCall { done in KiteSwift.shared.setAudioOutputDevice(player: self.kotlin, id: id, done: done) }
+    }
+
+    // MARK: Configuration
+
+    /// Changes the configuration while the player lives. `change` sets fields on a builder that holds what is in use.
+    public func reconfigure(_ change: @escaping (PlayerConfigBuilder) -> Void) async throws {
+        try await kotlinCall { done in KiteSwift.shared.reconfigure(player: self.kotlin, change: change, done: done) }
+    }
+
     // MARK: Subtitles
 
     /// Adds a subtitle file to the item that plays, and returns the id of its track.

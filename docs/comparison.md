@@ -2,8 +2,7 @@
 
 This page holds the measured comparison of KitePlayer with other players (#692). It reports
 numbers. It is not a claim of parity, and nothing here gates a build: the other players' versions
-change outside this project. The README keeps "aims to" until a report from this page links from
-it.
+change outside this project. The README makes no claim about speed against them.
 
 What is measured, for every player, on the same clip and with software decoding forced:
 

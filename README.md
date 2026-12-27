@@ -1,16 +1,14 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="art/readme/hero-dark.svg">
-    <img src="art/readme/hero-light.svg" width="100%" alt="KitePlayer for Kotlin Multiplatform. Targets: Android, iOS, macOS, JVM, JS and Wasm. One film plays on four screens at the same time. A whale and its calf swim through a browser window, leap out of a golden sea on a PC monitor, dive into an Android phone and swim home through an iPhone.">
+    <img src="art/readme/hero-light.svg" width="100%" alt="KitePlayer, a media playback library for Kotlin Multiplatform. Targets: Android, iOS, macOS, JVM, JS and Wasm. It is powered by FFmpeg and plays DASH, HLS, AV1, TrueHD, DTS and more, Dolby Vision and HDR, 360° video, and subtitles with full styling. The Gradle line is implementation(&quot;io.github.yuroyami:kiteplayer:0.4.0&quot;). One film plays on four screens at the same time. A whale and its calf swim through a browser window, leap out of a golden sea on a PC monitor, dive into an Android phone and swim home through an iPhone.">
   </picture>
 </p>
 
 <p align="center">
-  A native media player for Kotlin Multiplatform. Its engine is written in Kotlin and built on FFmpeg.<br>
-  It plays the video and audio formats that FFmpeg supports (through KiteFFmpeg) and every common subtitle format (with <code>libass</code> for ASS and SSA).<br>
-  It runs on Android, iOS, macOS, the desktop JVM and the web, with one API in <code>commonMain</code>.<br>
-  It gives you native video views on Android, iOS and the desktop, and a renderer that draws the video inside Compose for Compose Multiplatform apps.<br>
-  It aims to match or beat mpv and VLC in performance and features.
+  A media playback library for Kotlin Multiplatform, powered by FFmpeg. Its engine is written in Kotlin.<br>
+  It plays 360° video, Dolby Vision and HDR, the common video and audio formats, and subtitles with their full styling.<br>
+  It runs on Android, iOS, macOS, the desktop JVM and the web, with one API.
 </p>
 
 <p align="center">
@@ -37,7 +35,7 @@ on the other. KitePlayer is one engine for every platform, so a file behaves the
 
 - **Video and audio** in the formats that FFmpeg supports, with hardware decoding
 - **Subtitles** with full styling, from files or from the video itself
-- **Streams** over HTTP, HLS and DASH, and internet radio
+- **Streams** over HTTP, HLS and DASH
 - **Queues** without gaps, with crossfade, shuffle and loop
 - **Background playback** and picture-in-picture
 - **Controls** that are ready to use, or your own

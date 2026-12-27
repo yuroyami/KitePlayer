@@ -3,11 +3,14 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.Chapter
+import io.github.yuroyami.kiteplayer.CoverSource
 import io.github.yuroyami.kiteplayer.DemuxPolicy
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.MediaItemResolver
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.ThumbnailSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -27,7 +30,13 @@ internal class AddressEnd(private val atNanos: Long, private val at: Instant) {
 }
 
 /** Asks this resolver for [asked]. [nowNanos] reads the player's clock. Every failure is a [PlaybackException]. */
-internal suspend fun MediaItemResolver.lookUp(asked: MediaItem, nowNanos: () -> Long): LookedUpItem = try {
+internal suspend fun MediaItemResolver.lookUp(item: MediaItem, nowNanos: () -> Long): LookedUpItem {
+    // What an earlier lookup found goes first, because its picture addresses end as the item's does.
+    val asked = item.ownWords()
+    return answerFor(asked, nowNanos)
+}
+
+private suspend fun MediaItemResolver.answerFor(asked: MediaItem, nowNanos: () -> Long): LookedUpItem = try {
     val answer = resolve(asked)
     val life = validFor(answer)?.takeIf { it.isFinite() }?.coerceAtLeast(Duration.ZERO)
     LookedUpItem(answer.openedFor(asked), life?.let { AddressEnd(nowNanos() + it.inWholeNanoseconds, Clock.System.now() + it) })
@@ -60,6 +69,9 @@ internal fun MediaItem.openedFor(asked: MediaItem): MediaItem {
         program = asked.demux.program ?: sent.demux.program,
         edition = asked.demux.edition ?: sent.demux.edition,
         liveStart = asked.demux.liveStart ?: sent.demux.liveStart,
+        streamRun = asked.demux.streamRun ?: sent.demux.streamRun,
+        // The player can lower the ceiling while the item plays, and an answer may only lower it further.
+        maxBitrate = listOfNotNull(asked.demux.maxBitrate, sent.demux.maxBitrate).minOrNull(),
     )
     return asked.copy(
         uri = sent.uri,
@@ -88,13 +100,74 @@ internal fun MediaItem.openedFor(asked: MediaItem): MediaItem {
     )
 }
 
-/** This item of the queue with the words and pictures that the lookup found for it, where it has none. */
-internal fun MediaItem.describedBy(opened: MediaItem): MediaItem = copy(
-    title = opened.title,
-    artist = opened.artist,
-    album = opened.album,
-    cover = opened.cover,
-    chapters = opened.chapters,
-    keepsFileChapters = opened.keepsFileChapters,
-    thumbnails = opened.thumbnails,
+/**
+ * This item of the queue with the words and pictures that the lookup found for it, where the app gave none.
+ * The item remembers what was found, so that the next answer takes the place of this one (#1573).
+ */
+internal fun MediaItem.describedBy(opened: MediaItem): MediaItem {
+    val own = ownWords()
+    return copy(
+        title = opened.title,
+        artist = opened.artist,
+        album = opened.album,
+        cover = opened.cover,
+        chapters = opened.chapters,
+        keepsFileChapters = opened.keepsFileChapters,
+        thumbnails = opened.thumbnails,
+    ).also {
+        it.found = FoundWords(
+            title = opened.title.takeIf { own.title == null },
+            artist = opened.artist.takeIf { own.artist == null },
+            album = opened.album.takeIf { own.album == null },
+            cover = opened.cover.takeIf { own.cover == null },
+            chapters = opened.chapters.takeIf { own.chapters.isEmpty() }.orEmpty(),
+            thumbnails = opened.thumbnails.takeIf { own.thumbnails == null },
+        ).takeIf { found -> found != FoundWords() }
+    }
+}
+
+/** What a lookup found for an item that the app gave no words or pictures of its own. */
+internal data class FoundWords(
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val cover: CoverSource? = null,
+    val chapters: List<Chapter> = emptyList(),
+    val thumbnails: ThumbnailSource? = null,
 )
+
+/** This item with only the words and pictures that the app gave, without what a lookup found (#1573). */
+internal fun MediaItem.ownWords(): MediaItem {
+    val found = found ?: return this
+    val foundChapters = chapters.isNotEmpty() && chapters == found.chapters
+    return copy(
+        title = title.takeIf { it != found.title },
+        artist = artist.takeIf { it != found.artist },
+        album = album.takeIf { it != found.album },
+        cover = cover.takeIf { it != found.cover },
+        chapters = if (foundChapters) emptyList() else chapters,
+        keepsFileChapters = keepsFileChapters && !foundChapters,
+        thumbnails = thumbnails.takeIf { it != found.thumbnails },
+    ).also { it.found = null }
+}
+
+/** This error with [asked] as its address when it names [opened], which a lookup gave and which can hold a token. */
+internal fun PlaybackError.at(opened: String, asked: String): PlaybackError = if (opened == asked) this else when (this) {
+    is PlaybackError.SourceUnavailable -> if (uri == opened) copy(uri = asked) else this
+    is PlaybackError.SchemeUnsupported -> if (uri == opened) copy(uri = asked) else this
+    is PlaybackError.SourceNotSeekable -> if (uri == opened) copy(uri = asked) else this
+    is PlaybackError.SourceStalled -> if (uri == opened) copy(uri = asked) else this
+    is PlaybackError.DrmUnsupported -> if (uri == opened) copy(uri = asked) else this
+    is PlaybackError.DrmKeyMissing -> if (uri == opened) copy(uri = asked) else this
+    is PlaybackError.NotDownloaded -> if (uri == opened) copy(uri = asked) else this
+    is PlaybackError.NotMedia -> if (uri == opened) copy(uri = asked) else this
+    else -> this
+}
+
+/** Runs [open], which reads [opened], and names [asked] in the error that it fails with (#1573). */
+internal inline fun <T> namingAsked(asked: MediaItem, opened: MediaItem, open: () -> T): T = try {
+    open()
+} catch (failure: PlaybackException) {
+    val error = failure.error.at(opened.uri, asked.uri)
+    throw if (error == failure.error) failure else PlaybackException(error)
+}

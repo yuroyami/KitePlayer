@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.internal.PlaybackCore
 import io.github.yuroyami.kiteplayer.internal.SeekResult
 import io.github.yuroyami.kiteplayer.internal.SubtitleEncodings
 import io.github.yuroyami.kiteplayer.internal.platformPlaybackDispatchers
+import io.github.yuroyami.kiteplayer.internal.ownWords
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
@@ -1748,7 +1749,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         val appCaptionLook = core.appCaptionLook.value
         val snapshot = state.value
         val tracks = snapshot.tracks
-        val queue = snapshot.queue.ifEmpty { listOfNotNull(snapshot.media) }
+        // What a lookup found has addresses that end, and the restored item is looked up again (#1573).
+        val queue = snapshot.queue.ifEmpty { listOfNotNull(snapshot.media) }.map { it.ownWords() }
         val index = if (snapshot.queue.isEmpty()) queue.lastIndex else snapshot.queueIndex
         fun saved(id: TrackId?, among: List<TrackInfo>) = id?.let { tracks.find(it) }?.let { TrackMemento.of(it, among) }
         return PlayerMemento(

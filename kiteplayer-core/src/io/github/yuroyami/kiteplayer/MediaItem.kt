@@ -336,6 +336,12 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         stillDuration = null,
     )
 
+    /**
+     * What [PlayerConfig.itemResolver] found for this item, where the app gave none (#1573). It says which
+     * values the next answer replaces and a memento leaves out, and it is no part of the item's value.
+     */
+    internal var found: io.github.yuroyami.kiteplayer.internal.FoundWords? = null
+
     init {
         refuseSeekBreakingOptions()
     }
@@ -543,7 +549,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         chapters = chapters,
         keepsFileChapters = keepsFileChapters,
         stillDuration = stillDuration,
-    )
+    ).also { it.found = found }
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -601,7 +607,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         chapters = chapters,
         keepsFileChapters = keepsFileChapters,
         stillDuration = stillDuration,
-    )
+    ).also { it.found = found }
 }
 
 /**

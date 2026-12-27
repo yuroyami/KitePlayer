@@ -2631,12 +2631,14 @@ internal class PlaybackCore(
         // open of playback does.
         val opened = lookedUp(media)
         val context = openContext(opened)
-        return scanMediaAudio(
-            backend, opened, track, config.audio.preferredLanguages, range, sink,
-            resolve = { input -> resolveMediaIo(input, config.network, openContext(input)) },
-            warn = ::reportWarning,
-            context = context,
-        )
+        return namingAsked(media, opened) {
+            scanMediaAudio(
+                backend, opened, track, config.audio.preferredLanguages, range, sink,
+                resolve = { input -> resolveMediaIo(input, config.network, openContext(input)) },
+                warn = ::reportWarning,
+                context = context,
+            )
+        }
     }
 
     /** Adds what a lane decoded of [stream] to the lines the item is known to have (#1636). */
@@ -2748,15 +2750,17 @@ internal class PlaybackCore(
             ?: throw IllegalStateException("the item ended before the subtitle track was read")
         val opened = lookedUp(plan.media)
         val lines = withContext(blockingWorkDispatcher) {
-            readTrackLines(
-                backend, opened, plan.stream, plan.timeline, openContext(opened),
-                resolve = { input -> resolveMediaIo(input, config.network, openContext(input)) },
-                warn = ::reportWarning,
-                shown = ::withoutNotes,
-                found = { part ->
-                    ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).add(part) }
-                },
-            )
+            namingAsked(plan.media, opened) {
+                readTrackLines(
+                    backend, opened, plan.stream, plan.timeline, openContext(opened),
+                    resolve = { input -> resolveMediaIo(input, config.network, openContext(input)) },
+                    warn = ::reportWarning,
+                    shown = ::withoutNotes,
+                    found = { part ->
+                        ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).add(part) }
+                    },
+                )
+            }
         }
         ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).complete(lines) }
         return io.github.yuroyami.kiteplayer.SubtitleLines(track, lines, isComplete = true)
@@ -2768,20 +2772,35 @@ internal class PlaybackCore(
      */
     private fun openedMedia(): MediaItem? = session?.takeIf { detour == null }?.openedItem ?: media
 
-    /** [media] as the app's lookup answers it, for an open that plays nothing (#1573). */
-    private suspend fun lookedUp(media: MediaItem): MediaItem =
-        config.itemResolver?.lookUp(media) { clock.nanos() }?.item ?: media
+    /**
+     * [media] as the app's lookup answers it, for an open that plays nothing (#1573). As for one that plays,
+     * the app's code runs on a lane of its own, and it has the stall timeout to answer. Code that blocks its
+     * thread is left behind there.
+     */
+    private suspend fun lookedUp(media: MediaItem): MediaItem {
+        val resolver = config.itemResolver ?: return media
+        val limit = config.buffer.stallTimeout
+        val asking = GlobalScope.async(dispatchers.opening() + CoroutineName("kiteplayer-lookup")) {
+            runCatching { resolver.lookUp(media) { clock.nanos() } }
+        }
+        val answer = try {
+            withTimeoutOrNull(limit) { asking.await() }
+        } finally {
+            asking.cancel()
+        }
+        return (answer ?: throw PlaybackException(PlaybackError.SourceStalled(media.uri, limit))).getOrThrow().item
+    }
 
     /** Reads a file's own facts without opening playback. See [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. */
     suspend fun inspect(media: MediaItem, cover: Boolean = false): MediaInspection {
         // The backend and the reader open would use, so an item that plays can be inspected (#202).
         val opened = lookedUp(media)
         val context = openContext(opened)
-        val io = resolveMediaIo(opened, config.network, context)
+        val io = namingAsked(media, opened) { resolveMediaIo(opened, config.network, context) }
         val item = if (io == null) opened else opened.copy(io = { io })
         return try {
-            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, openContext(input)) }, ::reportWarning, context, unresolved = opened, cover = cover,
-                lists = StreamListRules(opened.io, config.subtitles.fallbackEncoding))
+            namingAsked(media, opened) { inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, openContext(input)) }, ::reportWarning, context, unresolved = opened, cover = cover,
+                lists = StreamListRules(opened.io, config.subtitles.fallbackEncoding)) }
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
             if (io != null) { val _ = runCatching { io.close() } }
@@ -4522,6 +4541,8 @@ internal class PlaybackCore(
                 // While the ads after the item are looked up, play waits for them and starts nothing again.
                 if (status == PlaybackStatus.Ended && coldWait == null && session?.source?.seekable == true) {
                     restartFrom(Pts.Zero)
+                    // The time of the address went on while the item stood at its end (#1573).
+                    if (session?.let { addressEnded(it) && !it.isPictureFile } == true) pendingRejoin = true
                 }
                 // Waiting for the network, the player buffers until the item is back (#461).
                 if (reconnect != null) setStatus(PlaybackStatus.Buffering)
@@ -6138,8 +6159,9 @@ internal class PlaybackCore(
         // A linked file of an ordered edition is a file beside the media, which nobody looks up.
         val found = lookedUp
             ?: if (timeline?.isLinked(run) == true || isInterstitialAsset(item)) LookedUpItem(item, null) else lookUpItem(item, preemptible = pending == null)
+        val asked = item
         val item = found.item
-        val suppliedIo = resolveReader(item, preemptible = pending == null)
+        val suppliedIo = namingAsked(asked, item) { resolveReader(item, preemptible = pending == null) }
         // A file still being written that nothing installed reads as it grows plays as it stands (#430).
         if (item.growth != null && suppliedIo == null) warn(io.github.yuroyami.kiteplayer.PlaybackWarning.GrowthUnavailable(item.label))
         // A reader that recovers from a dropped connection says so through the player's warnings.
@@ -6165,12 +6187,14 @@ internal class PlaybackCore(
         // Only an open that reads through the engine's reader shows its progress, so only such
         // an open can stall. The backend's own protocols carry their own timeouts instead.
         val stallLimit = if (sessionIo != null) config.buffer.stallTimeout else Duration.INFINITE
-        val backendSession = openBackendSession(
-            effectiveItem, stallWatch, stallLimit, report, ownReader = item.io, preemptible = pending == null,
-            // Every reader on this path is the engine's, whoever supplied the factory. The backend's own
-            // unwind may have got there first, which is why MediaIo.close tolerates a second call.
-            closeReader = { val _ = sessionIo?.let { runCatching { it.close() } } },
-        )
+        val backendSession = namingAsked(asked, item) {
+            openBackendSession(
+                effectiveItem, stallWatch, stallLimit, report, ownReader = item.io, preemptible = pending == null,
+                // Every reader on this path is the engine's, whoever supplied the factory. The backend's own
+                // unwind may have got there first, which is why MediaIo.close tolerates a second call.
+                closeReader = { val _ = sessionIo?.let { runCatching { it.close() } } },
+            )
+        }
         // The reverse-order construction ledger. Every resource acquired below
         // registers its undo the moment it exists; any failure runs the ledger newest-first under
         // NonCancellable, so nothing half built survives. Ownership transfers to OpenSession only
@@ -6297,7 +6321,7 @@ internal class PlaybackCore(
             if (videoStream == null && audioStream == null) {
                 throw PlaybackException(
                     if (source.streams.isEmpty()) {
-                        PlaybackError.NotMedia(item.uri, "the container declares no audio or video stream")
+                        PlaybackError.NotMedia(asked.uri, "the container declares no audio or video stream")
                     } else {
                         PlaybackError.NoPlayableStream(builtTracks.all)
                     },
@@ -8447,6 +8471,8 @@ internal class PlaybackCore(
         val choices: ItemChoices? = null,
         /** How long the wait lasts, or null for what the recovery says. */
         val maxWait: Duration? = null,
+        /** The address the item was last open at. The queue's item can name a page of the app's own service (#1573). */
+        val address: String,
     ) {
         var attempts = 0
         var nextAttemptNanos = 0L
@@ -8511,6 +8537,7 @@ internal class PlaybackCore(
             run = run,
             choices = playing.choices,
             maxWait = maxWait,
+            address = playing.mainAddress,
         )
     }
 
@@ -8546,7 +8573,8 @@ internal class PlaybackCore(
         // A live stream in runs opens again at its live edge, with no run asked for (#706).
         val timeline = session.timeline?.takeUnless { it.growing }
         val run = if (session.timeline?.growing == true) 0 else session.run
-        return { error -> Reconnect(error, clock.nanos(), atUs, duration, video, audio, subtitle, secondary, timeline, run) }
+        val address = session.openedItem.uri
+        return { error -> Reconnect(error, clock.nanos(), atUs, duration, video, audio, subtitle, secondary, timeline, run, address = address) }
     }
 
     /**
@@ -8690,7 +8718,7 @@ internal class PlaybackCore(
         } catch (failure: Throwable) {
             val error = classify(failure, item)
             teardownSession()
-            val waits = !wait.atOnce || config.network.recovery != null && readsOverNetwork(item.uri)
+            val waits = !wait.atOnce || config.network.recovery != null && readsOverNetwork(wait.address)
             if (waits && (error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable)) {
                 if (wait.atOnce) warn(PlaybackWarning.Reconnecting(error))
                 wait.atOnce = false
@@ -10111,7 +10139,7 @@ internal class PlaybackCore(
         if (unread != null && item != null) {
             pendingVariant = null
             // A playlist that did not load is no fault inside the player (#1829).
-            variantFailed(request, (unread as? PlaybackException)?.error ?: PlaybackError.SourceUnavailable(item.uri, unread, unread.message))
+            variantFailed(request, (unread as? PlaybackException)?.error?.let { error -> session?.let { error.of(it) } ?: error } ?: PlaybackError.SourceUnavailable(item.uri, unread, unread.message))
             return
         }
         if (!moved) {
@@ -10521,8 +10549,11 @@ internal class PlaybackCore(
      * The network error behind [failure], a seek's, or null when it is not one: a source that said
      * so itself, or a demux lane that died on its read.
      */
+    /** This error of [open] with the address of the queue's item, not the signed one it was open at (#1573). */
+    private fun PlaybackError.of(open: OpenSession): PlaybackError = at(open.openedItem.uri, media?.uri ?: return this)
+
     private fun networkLossOf(session: OpenSession, failure: Throwable): PlaybackError? {
-        val error = (failure as? PlaybackException)?.error
+        val error = (failure as? PlaybackException)?.error?.of(session)
             ?: session.firstWorkerOutcome.value?.takeIf { it.name == DEMUX_WORKER }
                 ?.let { workerOutcomeException(session, "during the seek").error }
         return error?.takeIf { it is PlaybackError.SourceStalled || it is PlaybackError.SourceUnavailable }
@@ -10542,7 +10573,7 @@ internal class PlaybackCore(
                 cause?.message ?: "the audio decoder stopped $context",
                 cause,
             )
-            DEMUX_WORKER -> (cause as? PlaybackException)?.error ?: PlaybackError.SourceUnavailable(
+            DEMUX_WORKER -> (cause as? PlaybackException)?.error?.of(session) ?: PlaybackError.SourceUnavailable(
                 media?.uri ?: "",
                 cause ?: IllegalStateException("the demuxer stopped $context"),
                 "the demuxer stopped $context${cause?.let(::causeDetail).orEmpty()}",
@@ -14597,10 +14628,16 @@ internal class PlaybackCore(
         } else {
             VideoDecoderSelection.Configured
         }
+        // The address still works, so the app's service is not asked again for each pass. The session of a
+        // linked file of an ordered edition was open at that file's address, not at the item's.
+        val known = active.takeIf {
+            config.itemResolver != null && !addressEnded(it) && timeline?.isLinked(it.run) != true && timeline?.isLinked(run) != true
+        }?.let { LookedUpItem(it.openedItem.openedFor(item), it.addressEnds) }
         return scope.async(dispatchers.session) {
             try {
                 val built = buildSession(
                     item = item,
+                    lookedUp = known,
                     videoChoice = videoChoice,
                     audioChoice = audioChoice,
                     subtitleChoice = subtitleChoice,
@@ -15341,6 +15378,8 @@ internal class PlaybackCore(
     private class Detour(
         val planned: PlannedBreak,
         val mainItem: MediaItem,
+        /** The address that the main content was open at (#1573). */
+        val mainAddress: String,
         val choices: ItemChoices,
         /** Where the main content stopped, in its item's time, which [position] answers meanwhile. */
         val heldItemUs: Long,
@@ -15797,6 +15836,7 @@ internal class PlaybackCore(
         return Detour(
             planned = planned,
             mainItem = mainItem,
+            mainAddress = main.openedItem.uri,
             choices = itemChoices(),
             heldItemUs = heldItemUs,
             heldFileUs = main.originUs + heldItemUs,
@@ -16168,7 +16208,7 @@ internal class PlaybackCore(
                 val item = if (playing.mainSeekable) playing.mainItem.copy(startPosition = targetUs.microseconds) else playing.mainItem
                 runOpen(CoreCommand.Open(item, CompletableDeferred()), returning = playing) { error ->
                     // The main content's own reads would still wait for a network that left during the asset (#1116).
-                    val waits = (error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable) && readsOverNetwork(item.uri)
+                    val waits = (error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable) && readsOverNetwork(playing.mainAddress)
                     if (waits) unreachable = error
                     waits
                 }
@@ -19041,7 +19081,7 @@ internal class PlaybackCore(
         // A read that failed because the server refused an expired address is cured by a fresh one (#453).
         if (outcome.name == DEMUX_WORKER && renewIfRefused(session)) return
         val error = when {
-            outcome.name == DEMUX_WORKER -> (cause as? PlaybackException)?.error ?: PlaybackError.SourceUnavailable(
+            outcome.name == DEMUX_WORKER -> (cause as? PlaybackException)?.error?.of(session) ?: PlaybackError.SourceUnavailable(
                 media?.uri ?: "", cause, "the demuxer failed: ${cause.message}",
             )
             outcome.name == VIDEO_DECODE_WORKER -> (cause as? PlaybackException)?.error

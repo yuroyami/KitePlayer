@@ -1,7 +1,11 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.openedFor
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -11,6 +15,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -230,5 +235,173 @@ class ItemResolverTest {
         harness.run(100.milliseconds)
         assertEquals(listOf(mapOf("X-Pass" to "one")), sent)
         harness.close()
+    }
+
+    /** Keeps the address of each read that the player asks its network for. */
+    private class Reads(val into: MutableList<String>) : MediaIoResolver {
+        override suspend fun resolve(uri: String): MediaIo? = null
+        override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
+            into += uri
+            return null
+        }
+    }
+
+    @Test
+    fun eachAnswerReplacesThePicturesOfTheOneBefore() = runTest {
+        var asked = 0
+        val given = mutableListOf<MediaItem>()
+        val reads = mutableListOf<String>()
+        val config = PlayerConfig(
+            network = NetworkConfig(ioResolver = Reads(reads)),
+            itemResolver = MediaItemResolver { item ->
+                asked++
+                given += item
+                item.copy(
+                    uri = "https://cdn.test/${item.id}?token=$asked", title = item.title ?: "Title $asked",
+                    cover = CoverSource("https://cdn.test/cover.png?token=$asked"),
+                    thumbnails = ThumbnailSource("https://cdn.test/t.vtt?token=$asked"),
+                    chapters = listOf(Chapter(0, 0.seconds, null, "One", null, "https://cdn.test/c.png?token=$asked", null)),
+                )
+            },
+        )
+        val harness = CoreHarness(this, script = long, config = config)
+        harness.attachRenderer()
+        harness.core.openQueue(listOf(pages[0].copy(title = "The app's own"), pages[1]), 0)
+        harness.run(500.milliseconds)
+        KitePlayer(harness.core).next()
+        harness.run(500.milliseconds)
+        reads.clear()
+        KitePlayer(harness.core).previous()
+        harness.run(500.milliseconds)
+        val item = checkNotNull(harness.state.media)
+        val token = "token=$asked"
+        assertEquals("https://cdn.test/cover.png?$token", item.cover?.uri)
+        assertEquals("https://cdn.test/t.vtt?$token", item.thumbnails?.uri)
+        assertEquals("https://cdn.test/c.png?$token", item.chapters.single().imageUri)
+        assertEquals("The app's own", item.title)
+        assertEquals("https://cdn.test/cover.png?$token", harness.backend.lastOpenedItem?.cover?.uri)
+        assertEquals(emptyList(), reads.filter { token !in it }, "an address of an earlier answer was read")
+        assertTrue(given.all { it.cover == null && it.chapters.isEmpty() && it.thumbnails == null }, "the service saw its own answers")
+        harness.close()
+    }
+
+    @Test
+    fun aMementoHoldsWhatTheAppGaveAndTheRestoreLooksUpTheRest() = runTest {
+        val reads = mutableListOf<String>()
+        val config = PlayerConfig(
+            network = NetworkConfig(ioResolver = Reads(reads)),
+            itemResolver = MediaItemResolver { it.copy(uri = "https://cdn.test/0?token=NEW", cover = CoverSource("https://cdn.test/cover.png?token=NEW")) },
+        )
+        val first = CoreHarness(this, script = short, config = config)
+        first.core.open(MediaItem("page://0", artist = "The app's own"))
+        first.run(200.milliseconds)
+        val memento = KitePlayer(first.core).memento()
+        assertEquals(null, memento.queue.single().cover)
+        assertEquals("The app's own", memento.queue.single().artist)
+        first.close()
+        reads.clear()
+        val second = CoreHarness(this, script = short, config = config)
+        KitePlayer(second.core).restore(PlayerMemento.fromProperties(memento.asProperties(includeSecrets = false)))
+        second.run(200.milliseconds)
+        assertEquals(setOf("https://cdn.test/cover.png?token=NEW"), reads.filter { "cover" in it }.toSet())
+        second.close()
+    }
+
+    @Test
+    fun aLoopAsksAgainOnlyWhenTheAddressEnded() = runTest {
+        for (section in listOf(false, true)) {
+            for ((life, most) in listOf(60.minutes to 1, 20.seconds to 5)) {
+                val service = Service(life = life)
+                val harness = CoreHarness(this, script = if (section) MediaScript(durationUs = 60_000_000, hasVideo = false) else short, config = PlayerConfig(itemResolver = service))
+                harness.core.open(pages[0])
+                if (section) KitePlayer(harness.core).setAbLoop(1.seconds, 3.seconds) else harness.core.setLoop(LoopMode.One)
+                harness.core.play()
+                harness.run(60.seconds)
+                assertEquals(PlaybackStatus.Playing, harness.state.status)
+                assertTrue(service.asked.size in (if (most == 1) 1..1 else 2..most), "section $section, life $life: asked ${service.asked.size} times")
+                harness.close()
+            }
+        }
+    }
+
+    @Test
+    fun anErrorNamesTheItemAndNotTheAddressThatWasLookedUp() = runTest {
+        val harness = CoreHarness(this, script = long, config = PlayerConfig(itemResolver = Service()))
+        val refused = PlaybackException(PlaybackError.NotMedia("https://cdn.test/0?token=1", "not a film"))
+        harness.backend.openFailureFor = { refused }
+        val thrown = assertFailsWith<PlaybackException> { harness.core.open(pages[0]) }
+        assertEquals("page://0", assertIs<PlaybackError.NotMedia>(thrown.error).uri)
+        assertEquals("page://0", assertIs<PlaybackError.NotMedia>(harness.state.error).uri)
+        harness.close()
+        val stalling = CoreHarness(this, script = long, config = PlayerConfig(itemResolver = Service()))
+        val stalled = assertFailsWith<PlaybackException> { stalling.core.open(pages[0].copy(io = MediaIoFactory { awaitCancellation() })) }
+        assertEquals("page://0", assertIs<PlaybackError.SourceStalled>(stalled.error).uri)
+        stalling.close()
+    }
+
+    @Test
+    fun aNetworkLostWhileAnAdPlaysIsWaitedForAsWithoutALookup() = runTest {
+        for (looked in listOf(false, true)) {
+            var hangs = false
+            val config = PlayerConfig(
+                interstitialWait = 5.seconds, buffer = BufferPolicy(softTarget = 500.milliseconds, totalDuration = 1.seconds),
+                network = NetworkConfig(autoResolve = false, recovery = NetworkRecovery(60.seconds, null)),
+                itemResolver = if (looked) MediaItemResolver { it.copy(uri = "https://cdn.test/film") } else null,
+            )
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000, hasVideo = false), config = config)
+            harness.backend.scriptFor = { item ->
+                if ("ad" !in item.uri) null else MediaScript(durationUs = 60_000_000, hasVideo = false, readDelayAt = { if (hangs) 12_000L else 0L })
+            }
+            val ad = Interstitial(3.seconds, listOf(MediaItem("https://cdn.test/ad0")))
+            harness.core.open(MediaItem(if (looked) "page://film" else "https://cdn.test/film", interstitials = listOf(ad)))
+            harness.core.play()
+            harness.runUntil(10.seconds) { harness.core.interstitial.value != null }
+            hangs = true
+            harness.backend.openFailureFor = { IllegalStateException("no route to host") }
+            harness.run(28.seconds)
+            assertTrue(harness.state.reconnecting, "looked up $looked: ${harness.state.status} ${harness.state.error}")
+            harness.backend.openFailureFor = null
+            harness.run(15.seconds)
+            assertEquals(PlaybackStatus.Playing, harness.state.status, "looked up $looked")
+            harness.close()
+        }
+    }
+
+    @Test
+    fun aFilmThatEndedLongAgoStartsAgainAtANewAddress() = runTest {
+        val service = Service(life = 1.minutes)
+        val harness = CoreHarness(this, script = short, config = PlayerConfig(itemResolver = service))
+        harness.core.open(pages[0])
+        harness.core.play()
+        harness.runUntil(10.seconds) { harness.state.status == PlaybackStatus.Ended }
+        harness.run(2.hours)
+        harness.core.play()
+        harness.run(1.seconds)
+        assertEquals(2, service.asked.size)
+        assertEquals("https://cdn.test/0?token=2", harness.openedUri)
+        assertEquals(PlaybackStatus.Playing, harness.state.status)
+        assertTrue(harness.core.position() in 500.milliseconds..1100.milliseconds, "at ${harness.core.position()}")
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    @Test
+    fun anInspectionWaitsForAnAnswerOnlyAsLongAsAnOpenDoes() = runTest {
+        var asker: Any? = null
+        val harness = CoreHarness(this, script = short, config = PlayerConfig(itemResolver = MediaItemResolver {
+            asker = currentCoroutineContext()[CoroutineName]?.name
+            awaitCancellation()
+        }))
+        val failure = withTimeout(1.hours) { assertFailsWith<PlaybackException> { harness.core.inspect(pages[0]) } }
+        assertEquals("page://0", assertIs<PlaybackError.SourceStalled>(failure.error).uri)
+        assertEquals("kiteplayer-lookup", asker)
+        harness.close()
+    }
+
+    @Test
+    fun anAnswerWithItsOwnReadingRulesKeepsTheRunAndTheLowerCeiling() {
+        val asked = MediaItem("page://0", demux = DemuxPolicy(streamRun = "r2", maxBitrate = 500_000))
+        val opened = MediaItem("https://cdn.test/0", demux = DemuxPolicy(probe = ProbeDepth.Fast, maxBitrate = 900_000)).openedFor(asked)
+        assertEquals(DemuxPolicy(probe = ProbeDepth.Fast, streamRun = "r2", maxBitrate = 500_000), opened.demux)
     }
 }

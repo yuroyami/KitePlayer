@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.io
 
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoFactory
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UnsafeNumber
 import kotlinx.cinterop.addressOf
@@ -14,6 +15,10 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
+import platform.posix.EACCES
+import platform.posix.ENOENT
+import platform.posix.ENOTDIR
+import platform.posix.EPERM
 import platform.posix.O_RDONLY
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
@@ -110,7 +115,14 @@ internal class PosixFileMediaIo private constructor(
     companion object {
         fun open(path: String): PosixFileMediaIo {
             val descriptor = platform.posix.open(path, O_RDONLY)
-            if (descriptor < 0) throw MediaIoException("Cannot open $path: ${lastError()}")
+            if (descriptor < 0) {
+                val reason = when (errno) {
+                    ENOENT, ENOTDIR -> SourceFailureReason.NotFound
+                    EACCES, EPERM -> SourceFailureReason.NoFileAccess
+                    else -> SourceFailureReason.Other
+                }
+                throw MediaIoException("Cannot open $path: ${lastError()}", null, reason)
+            }
             try {
                 return memScoped {
                     val status = alloc<stat>()

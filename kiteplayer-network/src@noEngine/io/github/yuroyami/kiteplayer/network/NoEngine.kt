@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.NetworkStatus
 import io.ktor.client.HttpClient
@@ -35,3 +36,5 @@ internal actual val decodedRangeIsCut: Boolean = false
 internal actual fun brokeOff(failure: Throwable): Boolean = false
 
 internal actual val headersMayBeHidden: Boolean = false
+
+internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason? = null

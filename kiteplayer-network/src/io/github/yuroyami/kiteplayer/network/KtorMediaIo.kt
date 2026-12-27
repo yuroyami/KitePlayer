@@ -7,6 +7,8 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.SourceFailure
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.SourceRefusal
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.spi.currentItemKeys
@@ -244,13 +246,13 @@ public class KtorMediaIo private constructor(
             } catch (failure: Throwable) {
                 // The caller's own cancellation ends the read. Anything else is the connection's.
                 currentCoroutineContext().ensureActive()
-                failure
+                failure.inOwnWords(shown, redirects)
             }
             // A closed client answers no request, so a wait for it helps nobody (#1336).
             if (closed || !client.isActive || !policy.mayReconnect(reconnects, lastBytes.elapsedNow()) || !canResumeAfter(failure)) {
                 // A station still gone once the reconnects are spent has ended.
                 if (failure is KtorMediaIoException && failure.streamEnded) return -1
-                throw failure
+                throw failure.orNoNetwork(location)
             }
             val wait = policy.waitBefore(reconnects + 1, lastBytes.elapsedNow(), failure)
             reconnects++
@@ -355,7 +357,7 @@ public class KtorMediaIo private constructor(
                 currentCoroutineContext().ensureActive()
                 failure
             }
-            if (closed || !client.isActive || !policy.mayReconnect(attempts, started.elapsedNow()) || !mayOpenAgainAfter(failure, rule)) throw failure
+            if (closed || !client.isActive || !policy.mayReconnect(attempts, started.elapsedNow()) || !mayOpenAgainAfter(failure, rule)) throw failure.orNoNetwork(uri)
             val wait = policy.waitBefore(attempts + 1, started.elapsedNow(), failure)
             attempts++
             warningSink(PlaybackWarning.SourceReconnecting(0, attempts, failure.message ?: failure.toString()))
@@ -800,7 +802,7 @@ public class KtorMediaIo private constructor(
             // It offered ranges at the open and serves none: no seek can land, and the file did
             // not change, so nothing stored is dropped (#870).
             throw KtorMediaIoException(
-                "$shown offered byte ranges, but answered ${response.status} to a ranged read at byte $target, so it cannot seek",
+                "$shown offered byte ranges, but answered ${named(response.status)} to a ranged read at byte $target, so it cannot seek",
             )
         }
         if (response.status == HttpStatusCode.PartialContent) rangesUnproven = false
@@ -818,10 +820,11 @@ public class KtorMediaIo private constructor(
                 ""
             }
             throw KtorMediaIoException(
-                "server answered ${response.status} to a ranged read at byte $target of $shown$changed",
+                "server answered ${named(response.status)} to a ranged read at byte $target of $shown$changed",
                 // A busy server may pass. A refusal, or no ranges at all, will not.
                 retryable = mayPass(response.status),
                 retryAfter = retryAfter(response),
+                status = response.status,
             )
         }
         // The bytes must start where the reader stands, in the same file, or they would
@@ -881,17 +884,19 @@ public class KtorMediaIo private constructor(
         val status = response.status
         if (status == HttpStatusCode.NotFound || status == HttpStatusCode.Gone) {
             throw KtorMediaIoException(
-                "the live stream $shown is gone: the reconnect was answered $status",
+                "the live stream $shown is gone: the reconnect was answered ${named(status)}",
                 retryable = true,
                 streamEnded = true,
+                status = status,
             )
         }
         if (status != HttpStatusCode.OK) {
             related.answered(uri, status)
             throw KtorMediaIoException(
-                "server answered $status to a reconnect to the live stream $shown",
+                "server answered ${named(status)} to a reconnect to the live stream $shown",
                 retryable = mayPass(status),
                 retryAfter = retryAfter(response),
+                status = status,
             )
         }
         val was = contentType?.substringBefore(';')?.trim()?.lowercase()
@@ -940,7 +945,7 @@ public class KtorMediaIo private constructor(
             client: HttpClient? = null,
             headers: Map<String, String> = emptyMap(),
             policy: HttpReaderPolicy = HttpReaderPolicy(),
-        ): KtorMediaIo = whileServerIsBusy(policy) { open(uri, client, headers, policy, redirects = null) }
+        ): KtorMediaIo = whileServerIsBusy(policy, uri) { open(uri, client, headers, policy, redirects = null) }
 
         /**
          * [open], with every redirect of every request this reader makes checked by [redirects]. A
@@ -1133,7 +1138,7 @@ public class KtorMediaIo private constructor(
                                 }.execute { whole ->
                                     redirects?.refuseHidden(whole, shown)
                                     if (whole.status != HttpStatusCode.OK) {
-                                        throw KtorMediaIoException("cannot open $shown: ${whole.status}", mayPass(whole.status), retryAfter = retryAfter(whole), gone = isGone(whole.status), busy = mayPass(whole.status))
+                                        throw refusedOpen(shown, whole)
                                     }
                                     readWhole(whole, contentCoding(whole) ?: PLAIN_BYTES)
                                 }
@@ -1202,10 +1207,9 @@ public class KtorMediaIo private constructor(
                                 else -> {
                                     // An address the item's reader opens after the item did (#453).
                                     related.answered(uri, response.status)
-                                    val retryable = mayPass(response.status)
                                     // An answer that is final leaves nothing stored for the address.
-                                    if (!retryable) plan?.refused()
-                                    throw KtorMediaIoException("cannot open $shown: ${response.status}", retryable, retryAfter = retryAfter(response), gone = isGone(response.status), busy = retryable)
+                                    if (!mayPass(response.status)) plan?.refused()
+                                    throw refusedOpen(shown, response)
                                 }
                             }
                             copyMeasured(response.bodyAsChannel(), pipe, meter, sent, arriving = arriving)
@@ -1229,7 +1233,7 @@ public class KtorMediaIo private constructor(
                 }
                 scope.cancel()
                 if (ownsClient) http.close()
-                throw failure
+                throw failure.inOwnWords(shown, redirects)
             }
             return KtorMediaIo(
                 client = http,
@@ -1507,9 +1511,31 @@ public class KtorMediaIoException internal constructor(
     gone: Boolean = false,
     /** True when an open was answered with a status that says to ask again later (#1801). */
     internal val busy: Boolean = false,
-) : Exception(message, if (gone) ResourceGone() else null) {
+    /** What the server answered, when that is the failure. */
+    internal val status: HttpStatusCode? = null,
+    cause: Throwable? = if (gone) ResourceGone() else null,
+    override val reason: SourceFailureReason = when {
+        status != null -> SourceFailureReason.ofHttpStatus(status.value)
+        gone || streamEnded -> SourceFailureReason.NotFound
+        retryable -> SourceFailureReason.NoAnswer
+        else -> SourceFailureReason.Other
+    },
+) : Exception(message, cause), SourceFailure {
     /** A failure that a reconnect cannot cure. */
     public constructor(message: String) : this(message, retryable = false)
+
+    override val httpStatus: Int? get() = status?.value
+
+    override val retryAfterMillis: Long? get() = retryAfter?.inWholeMilliseconds
+}
+
+/** The failure of an open of [shown] that the server answered with [response], in place of the file. */
+private fun refusedOpen(shown: String, response: HttpResponse): KtorMediaIoException {
+    val passes = mayPass(response.status)
+    return KtorMediaIoException(
+        "cannot open $shown: ${named(response.status)}", passes, retryAfter = retryAfter(response),
+        gone = isGone(response.status), busy = passes, status = response.status,
+    )
 }
 
 /**
@@ -1593,7 +1619,7 @@ public class KtorMediaIoResolver(
         val merged = this.headers.filterKeys { it.lowercase() !in itemNames } + headers
         return try {
             playableReader(
-                whileServerIsBusy(policy) {
+                whileServerIsBusy(policy, uri) {
                     KtorMediaIo.open(uri, shared, merged, policy, redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) })
                 },
                 currentItemKeys(),

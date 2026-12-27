@@ -269,7 +269,7 @@ class DashRedirectTest {
             readSegments("$trusted/list.mpd?seg=/nowhere.m4s", DashUrlPolicy.SameOrigin)
         }
         assertTrue("302" in failure.message.orEmpty(), failure.message)
-        assertFailsWith<IllegalArgumentException> { readSegments("$trusted/flv.mpd?seg=/nowhere.m4s", DashUrlPolicy.SameOrigin) }
+        assertFailsWith<KtorMediaIoException> { readSegments("$trusted/flv.mpd?seg=/nowhere.m4s", DashUrlPolicy.SameOrigin) }
         assertEquals(emptyList(), otherRequests.value)
     }
 

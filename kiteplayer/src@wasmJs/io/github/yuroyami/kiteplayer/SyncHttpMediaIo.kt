@@ -292,7 +292,7 @@ internal class SyncHttpMediaIo(
             401, 403 -> {
                 // A refusal a fresh address may cure, as a signed address that expired is refused.
                 refusals.latest = SourceRefusal(url, status)
-                throw PlaybackException(PlaybackError.SourceUnavailable(url, null, "HTTP $status"))
+                throw PlaybackException(PlaybackError.SourceUnavailable(url, null, "HTTP $status", SourceFailureReason.ofHttpStatus(status), status))
             }
             TIMED_OUT -> throw PlaybackException(PlaybackError.SourceStalled(url, timeout))
             CHANGED -> throw PlaybackException(
@@ -302,7 +302,7 @@ internal class SyncHttpMediaIo(
                 PlaybackError.SourceUnavailable(url, null, xhrError(state) ?: "a range answer started at another byte"),
             )
             0 -> throw PlaybackException(PlaybackError.SourceUnavailable(url, null, xhrError(state) ?: "the request failed"))
-            else -> throw PlaybackException(PlaybackError.SourceUnavailable(url, null, "HTTP $status"))
+            else -> throw PlaybackException(PlaybackError.SourceUnavailable(url, null, "HTTP $status", SourceFailureReason.ofHttpStatus(status), status))
         }
     }
 

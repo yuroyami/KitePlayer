@@ -5,7 +5,10 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.network.DownloadMeter
 import io.github.yuroyami.kiteplayer.network.HttpReaderPolicy
 import io.github.yuroyami.kiteplayer.network.KtorMediaIo
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoException
+import io.github.yuroyami.kiteplayer.network.inOwnWords
+import io.github.yuroyami.kiteplayer.network.named
 import io.github.yuroyami.kiteplayer.network.RedirectRule
 import io.github.yuroyami.kiteplayer.network.mayPass
 import io.github.yuroyami.kiteplayer.network.originOf
@@ -53,7 +56,7 @@ private suspend fun readBounded(response: HttpResponse, limit: Long, what: Strin
     var total = 0L
     while (true) {
         val read = withTimeoutOrNull(readTimeout) { channel.readAvailable(buffer, 0, buffer.size) }
-            ?: throw KtorMediaIoException("$what sent no bytes for $readTimeout")
+            ?: throw KtorMediaIoException("$what sent no bytes for $readTimeout", retryable = false, reason = SourceFailureReason.NoAnswer)
         if (read < 0) break
         if (read == 0) continue
         total += read
@@ -140,12 +143,12 @@ private suspend fun fetchOnce(
             }
         } catch (failure: Throwable) {
             answered.completeExceptionally(failure)
-            throw failure
+            throw failure.inOwnWords(shownUri(url), redirects, retryable = false)
         }
     }
     if (withTimeoutOrNull(reader.connectTimeout) { answered.await() } == null) {
         body.cancel()
-        throw KtorMediaIoException("no answer from ${shownUri(url)} within ${reader.connectTimeout}")
+        throw KtorMediaIoException("no answer from ${shownUri(url)} within ${reader.connectTimeout}", retryable = false, reason = SourceFailureReason.NoAnswer)
     }
     body.await()
 }
@@ -213,7 +216,7 @@ public object Dash {
             val shown = shownUri(mpdUrl)
             val redirects = DashRedirectRule(policy, mpdUrl)
             val (body, landed) = fetchBoundedAt(client, mpdUrl, maxManifestBytes, "the manifest at $shown", readerPolicy, redirects) { response ->
-                KtorMediaIoException("cannot fetch $shown: ${response.status}", mayPass(response.status), retryAfter = retryAfter(response))
+                KtorMediaIoException("cannot fetch $shown: ${named(response.status)}", mayPass(response.status), retryAfter = retryAfter(response), status = response.status)
             }
             // Its relative references name the place the server redirected to, not the one asked for (#741).
             DashDoor.manifest(body, landed, policy, maxManifestBytes)
@@ -307,7 +310,7 @@ public object Dash {
                         open = { url -> KtorMediaIo.open(url, client, emptyMap(), readerPolicy, redirects, meter = meter) },
                         fetch = { url, limit, what ->
                             fetchBounded(client, url, limit, what, readerPolicy, redirects) { response ->
-                                IllegalArgumentException("segment fetch failed: ${shownUri(url)} is ${response.status}")
+                                IllegalArgumentException("segment fetch failed: ${shownUri(url)} is ${named(response.status)}")
                             }
                         },
                         // One request: the playlists wait for it, and the next one that is due asks again.

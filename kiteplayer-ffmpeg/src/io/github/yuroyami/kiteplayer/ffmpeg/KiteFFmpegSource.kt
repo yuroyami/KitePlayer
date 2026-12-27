@@ -820,7 +820,7 @@ public class KiteFFmpegSource internal constructor(
                     ),
                 )
             }
-            throw failure
+            throw failure.asUnreachable(itemUri) ?: failure
         } finally {
             growing?.waitAtEnd = false
         }

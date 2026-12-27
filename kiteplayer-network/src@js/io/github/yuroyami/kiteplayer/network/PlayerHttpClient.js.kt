@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -22,3 +23,6 @@ internal actual fun brokeOff(failure: Throwable): Boolean = false
 internal actual val headersMayBeHidden: Boolean = notInNode()
 
 private fun notInNode(): Boolean = js("typeof process === 'undefined' || !process.versions || !process.versions.node")
+
+// A browser says only that the request failed, whatever the cause.
+internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason? = null

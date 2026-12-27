@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -7,7 +8,17 @@ import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.engine.darwin.DarwinHttpRequestException
 import io.ktor.http.Url
 import io.ktor.utils.io.ByteReadChannel
+import platform.Foundation.NSURLErrorCannotConnectToHost
+import platform.Foundation.NSURLErrorCannotFindHost
+import platform.Foundation.NSURLErrorClientCertificateRequired
+import platform.Foundation.NSURLErrorDNSLookupFailed
+import platform.Foundation.NSURLErrorDataNotAllowed
+import platform.Foundation.NSURLErrorDomain
+import platform.Foundation.NSURLErrorInternationalRoamingOff
 import platform.Foundation.NSURLErrorNetworkConnectionLost
+import platform.Foundation.NSURLErrorNotConnectedToInternet
+import platform.Foundation.NSURLErrorSecureConnectionFailed
+import platform.Foundation.NSURLErrorTimedOut
 import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 
 internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
@@ -48,3 +59,16 @@ internal actual fun brokeOff(failure: Throwable): Boolean =
     generateSequence(failure) { it.cause }.take(8).any { (it as? DarwinHttpRequestException)?.origin?.code == NSURLErrorNetworkConnectionLost }
 
 internal actual val headersMayBeHidden: Boolean = false
+
+internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason? {
+    val error = generateSequence(failure) { it.cause }.take(8).firstNotNullOfOrNull { (it as? DarwinHttpRequestException)?.origin } ?: return null
+    if (error.domain != NSURLErrorDomain) return null
+    return when (error.code) {
+        NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff -> SourceFailureReason.NoNetwork
+        NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed -> SourceFailureReason.UnknownHost
+        NSURLErrorTimedOut, NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost -> SourceFailureReason.NoAnswer
+        // From a failed secure connection to a certificate of the client that the server asks for.
+        in NSURLErrorClientCertificateRequired..NSURLErrorSecureConnectionFailed -> SourceFailureReason.CertificateNotTrusted
+        else -> null
+    }
+}

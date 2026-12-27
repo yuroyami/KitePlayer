@@ -307,12 +307,12 @@ class WorkerProtocolTest {
     )
 
     private val errors = listOf(
-        PlaybackError.SourceUnavailable("https://example.com/x", null, "HTTP 404"),
+        PlaybackError.SourceUnavailable("https://example.com/x", null, "HTTP 503", SourceFailureReason.ServerBusy, 503, 20_000),
         PlaybackError.SourceUnavailable("https://example.com/y", null),
         PlaybackError.SourceStalled("https://example.com/x", 30.seconds),
         PlaybackError.SchemeUnsupported("srt://example.com:9000", "srt", "SRT needs libsrt"),
         PlaybackError.SchemeUnsupported("rtsp://camera/stream", "rtsp"),
-        PlaybackError.NotMedia("https://example.com/x", "no stream"),
+        PlaybackError.NotMedia("https://example.com/x", "no stream", "text/html"),
         PlaybackError.SourceNotSeekable("https://example.com/x"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8", "Widevine"),
         PlaybackError.DrmUnsupported("https://example.com/drm.m3u8"),

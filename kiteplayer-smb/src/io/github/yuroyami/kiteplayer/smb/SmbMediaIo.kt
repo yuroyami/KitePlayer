@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.smb
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.io.MediaIoException
 import io.github.yuroyami.kiteplayer.io.RemoteFailure
 import io.github.yuroyami.kiteplayer.io.RemoteFileMediaIo
@@ -32,7 +33,7 @@ internal object SmbMediaIo {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                throw PlaybackException(PlaybackError.SourceUnavailable(address.redacted, null, reasonOf(failure)))
+                throw PlaybackException(PlaybackError.SourceUnavailable(address.redacted, null, reasonOf(failure), whyOf(failure)))
             }
             RemoteFileMediaIo(client, address.redacted, smbDispatcher, RemoteFileMediaIo.reconnectLimit(stall), ::connect, ::classify, ::reasonOf)
         }
@@ -45,6 +46,18 @@ internal object SmbMediaIo {
         is SmbStatusException, is SmbRefusedException -> RemoteFailure.Final
         is SmbTamperedException -> RemoteFailure.Stale
         else -> RemoteFailure.Lost
+    }
+
+    /** The typed reason of an open that failed (#1802). */
+    private fun whyOf(failure: Exception): SourceFailureReason = when (failure) {
+        is SmbStatusException -> when (failure.status) {
+            SmbClient.STATUS_LOGON_FAILURE, SmbClient.STATUS_ACCOUNT_DISABLED, SmbClient.STATUS_PASSWORD_EXPIRED, SmbClient.STATUS_ACCESS_DENIED -> SourceFailureReason.NotAllowed
+            SmbClient.STATUS_BAD_NETWORK_NAME, SmbClient.STATUS_OBJECT_NAME_NOT_FOUND, SmbClient.STATUS_OBJECT_PATH_NOT_FOUND, SmbClient.STATUS_FILE_IS_A_DIRECTORY -> SourceFailureReason.NotFound
+            else -> SourceFailureReason.Other
+        }
+        is SmbTimeoutException -> SourceFailureReason.NoAnswer
+        is MediaIoException -> failure.reason
+        else -> SourceFailureReason.Other
     }
 
     /** Why an open or a read failed, in words, never with the password or the name of a class (#1323). */

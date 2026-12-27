@@ -3,6 +3,8 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
+import io.github.yuroyami.kiteplayer.internal.isWebPage
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -22,6 +24,13 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
     var failure: Throwable? = null
         private set
 
+    /** The first bytes of the file, as far as one read gave them. */
+    private var head: ByteArray? = null
+    private var atStart = true
+
+    /** Whether the bytes are a web page, such as the one where a network asks for a login (#1802). */
+    val isWebPage: Boolean get() = head?.let(::isWebPage) == true
+
     private var boxes: BoxOrder? = if (io.seekable || !goesBack) null else BoxOrder()
 
     override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
@@ -29,6 +38,10 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
             io.read(into, offset, length)
         } catch (failed: Exception) {
             throw noted(failed)
+        }
+        if (atStart && count > 0) {
+            atStart = false
+            if (head == null) head = into.copyOfRange(offset, offset + minOf(count, WEB_PAGE_HEAD))
         }
         val order = boxes ?: return count
         if (count <= 0) return count
@@ -44,6 +57,7 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
     }
 
     override suspend fun seek(position: Long) {
+        atStart = position == 0L
         try {
             io.seek(position)
         } catch (failed: Exception) {

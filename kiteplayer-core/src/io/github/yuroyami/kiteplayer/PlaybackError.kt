@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.internal.redactUri
 import io.github.yuroyami.kiteplayer.internal.redactUrisIn
 import io.github.yuroyami.kiteplayer.internal.typeName
 import io.github.yuroyami.kiteplayer.spi.FrameShape
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Why a download refused an address, in [PlaybackError.DownloadRefused] (#1874). */
 public enum class DownloadRefusal {
@@ -36,12 +37,35 @@ public sealed class PlaybackError {
      */
     final override fun toString(): String = "${typeName(this)}: ${redactUrisIn(message)}"
 
-    /** The bytes could not be reached at all: no such file, refused connection, permission denied. */
+    /**
+     * The bytes could not be reached at all: no such file, refused connection, permission denied.
+     *
+     * [reason] says which, on every platform in the same way, so an app can tell a film that is gone from
+     * a lost connection (#1802). [httpStatus] is the answer of the server when there was one, and
+     * [retryAfter] the time that it asked to wait before another try. All three come from [cause] unless
+     * they are given.
+     */
     public data class SourceUnavailable(
         val uri: String,
         override val cause: Throwable?,
         val detail: String? = null,
+        val reason: SourceFailureReason = cause?.sourceFailure()?.reason ?: SourceFailureReason.Other,
+        val httpStatus: Int? = cause?.sourceFailure()?.httpStatus,
+        val retryAfterMillis: Long? = cause?.sourceFailure()?.retryAfterMillis,
     ) : PlaybackError() {
+        /** The constructor from before [reason], kept for compiled callers. */
+        @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+        public constructor(uri: String, cause: Throwable?, detail: String? = null) :
+            this(uri, cause, detail, reason = cause?.sourceFailure()?.reason ?: SourceFailureReason.Other)
+
+        /** The time that the server asked to wait before another try, or null when it named none. */
+        public val retryAfter: kotlin.time.Duration? get() = retryAfterMillis?.milliseconds
+
+        /** The copy from before [reason], kept for compiled callers. */
+        @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+        public fun copy(uri: String = this.uri, cause: Throwable? = this.cause, detail: String? = this.detail): SourceUnavailable =
+            copy(uri = uri, cause = cause, detail = detail, reason = reason)
+
         override val message: String get() = "cannot open ${redactUri(uri)}" + (detail?.let { ": ${redactUrisIn(it)}" } ?: "")
     }
 
@@ -153,8 +177,27 @@ public sealed class PlaybackError {
             }
     }
 
-    /** The bytes were reached and are not media the demuxer recognises. */
-    public data class NotMedia(val uri: String, val detail: String? = null) : PlaybackError() {
+    /**
+     * The bytes were reached and are not media the demuxer recognises.
+     *
+     * [contentType] is set when a web page came in place of the film, and is what the server called it,
+     * such as `text/html` (#1802). That is often the page where a hotel network or a service asks the
+     * viewer to sign in.
+     */
+    public data class NotMedia(
+        val uri: String,
+        val detail: String? = null,
+        val contentType: String? = null,
+    ) : PlaybackError() {
+        /** The constructor from before [contentType], kept for compiled callers. */
+        @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+        public constructor(uri: String, detail: String? = null) : this(uri, detail, contentType = null)
+
+        /** The copy from before [contentType], kept for compiled callers. */
+        @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+        public fun copy(uri: String = this.uri, detail: String? = this.detail): NotMedia =
+            copy(uri = uri, detail = detail, contentType = contentType)
+
         override val message: String
             get() = "not a recognised media format: ${redactUri(uri)}" + (detail?.let { ": ${redactUrisIn(it)}" } ?: "")
     }

@@ -34,8 +34,11 @@ public final class io/github/yuroyami/kiteplayer/io/JvmConnectionKt {
 	public static final synthetic fun openUdp (Ljava/lang/String;II)Lio/github/yuroyami/kiteplayer/io/Connection;
 }
 
-public final class io/github/yuroyami/kiteplayer/io/MediaIoException : java/lang/Exception {
+public final class io/github/yuroyami/kiteplayer/io/MediaIoException : java/lang/Exception, io/github/yuroyami/kiteplayer/SourceFailure {
 	public fun <init> (Ljava/lang/String;)V
+	public fun getHttpStatus ()Ljava/lang/Integer;
+	public fun getReason ()Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public fun getRetryAfterMillis ()Ljava/lang/Long;
 }
 
 public final class io/github/yuroyami/kiteplayer/io/RemoteFailure : java/lang/Enum {

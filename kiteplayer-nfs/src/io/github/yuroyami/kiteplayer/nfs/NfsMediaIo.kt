@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.nfs
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.io.MediaIoException
 import io.github.yuroyami.kiteplayer.io.RemoteFailure
 import io.github.yuroyami.kiteplayer.io.RemoteFileMediaIo
@@ -38,7 +39,7 @@ internal object NfsMediaIo {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                throw PlaybackException(PlaybackError.SourceUnavailable(address.redacted, null, reasonOf(failure)))
+                throw PlaybackException(PlaybackError.SourceUnavailable(address.redacted, null, reasonOf(failure), whyOf(failure)))
             }
             RemoteFileMediaIo(client, address.redacted, nfsDispatcher, RemoteFileMediaIo.reconnectLimit(stall), ::reconnect, ::classify, ::reasonOf)
         }
@@ -52,6 +53,18 @@ internal object NfsMediaIo {
         is NfsStatusException -> if (failure.status == NfsStatus.STALE) RemoteFailure.Stale else RemoteFailure.Final
         is NfsRefusedException -> RemoteFailure.Final
         else -> RemoteFailure.Lost
+    }
+
+    /** The typed reason of an open that failed (#1802). */
+    private fun whyOf(failure: Exception): SourceFailureReason = when (failure) {
+        is NfsStatusException -> when (failure.status) {
+            NfsStatus.NOENT, NfsStatus.ISDIR, NfsStatus.NOTDIR -> SourceFailureReason.NotFound
+            NfsStatus.ACCES, NfsStatus.PERM -> SourceFailureReason.NotAllowed
+            else -> SourceFailureReason.Other
+        }
+        is NfsTimeoutException -> SourceFailureReason.NoAnswer
+        is MediaIoException -> failure.reason
+        else -> SourceFailureReason.Other
     }
 
     /** Why an open or a read failed, in words, never with the name of a class (#1323). */

@@ -4,6 +4,7 @@
 package io.github.yuroyami.kiteplayer.io
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 import kotlinx.cinterop.ByteVar
@@ -114,7 +115,7 @@ public actual fun openTcp(host: String, port: Int, timeout: Duration, active: ()
     } finally {
         for (fd in connecting) { val _ = platform.posix.close(fd) }
     }
-    throw MediaIoException("Cannot connect to $host port $port within $timeout: $lastFailure")
+    throw MediaIoException("Cannot connect to $host port $port within $timeout: $lastFailure", null, SourceFailureReason.NoAnswer)
 }
 
 @HiddenFromObjC
@@ -231,7 +232,7 @@ internal fun resolve(host: String, port: Int, socketType: Int, passive: Boolean)
     val result = allocPointerTo<addrinfo>()
     val status = getaddrinfo(host, port.toString(), hints.ptr, result.ptr)
     if (status != 0) {
-        throw MediaIoException("Cannot find the address of $host: ${gai_strerror(status)?.toKString() ?: "error $status"}")
+        throw MediaIoException("Cannot find the address of $host: ${gai_strerror(status)?.toKString() ?: "error $status"}", null, SourceFailureReason.UnknownHost)
     }
     val found = ArrayList<SocketAddress>()
     try {
@@ -248,7 +249,7 @@ internal fun resolve(host: String, port: Int, socketType: Int, passive: Boolean)
     } finally {
         freeaddrinfo(result.value)
     }
-    if (found.isEmpty()) throw MediaIoException("Cannot find the address of $host")
+    if (found.isEmpty()) throw MediaIoException("Cannot find the address of $host", null, SourceFailureReason.UnknownHost)
     found
 }
 

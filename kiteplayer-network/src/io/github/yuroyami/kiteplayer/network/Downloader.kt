@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.DownloadRefusal
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
@@ -142,7 +143,7 @@ internal class Downloader(
     private fun refuseGaps(tracks: List<List<String>>, segments: Int) {
         val torn = tracks.any { track -> track.isNotEmpty() && track.takeLast(3).all { it in gone } }
         if (!torn && gone.size <= maxOf(minOf(tracks.size, 2), segments / 20)) return
-        throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, null, "the server does not have ${gone.size} of the segments that it names"))
+        throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, null, "the server does not have ${gone.size} of the segments that it names", reason = SourceFailureReason.NotFound))
     }
 
     /** That the store gained [bytes], whether they are the [last] of a resource, and the name of one that the server does not have. */

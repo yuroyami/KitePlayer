@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.io
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.uri.FileUri
 
@@ -45,7 +46,7 @@ internal class FileInFolder(
             .distinct().map { above + it }.filter { liesInside(it, inside) }
         if (names.isEmpty()) throw outside(named)
         val real = names.firstNotNullOfOrNull(disk::realPath)
-            ?: throw MediaIoException("cannot open ${named.nameAlone()}: there is no such file", ResourceGone())
+            ?: throw MediaIoException("cannot open ${named.nameAlone()}: there is no such file", ResourceGone(), SourceFailureReason.NotFound)
         // A link can lead out of the folder.
         if (!PathText.of(real).isIn(PathText.of(inside))) throw outside(named)
         return FileInFolder(disk.open(real), named, folder, disk)

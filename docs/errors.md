@@ -49,11 +49,11 @@ with another one.
 
 | `PlaybackError` | What happened | What to show | Try again |
 | --- | --- | --- | --- |
-| `SourceUnavailable` | The address could not be reached: no such file, no network, no permission, or an answer such as 404. | The film cannot be reached. Offer a button to try again. | Yes, when the cause is the network. |
+| `SourceUnavailable` | The address could not be reached. `reason` says why, and [the next section](#why-a-source-could-not-be-reached) lists the reasons. | Words that fit the reason. | As the reason says. |
 | `SourceStalled` | The source stopped sending for longer than `BufferPolicy.stallTimeout`. | The connection is too slow or was lost. Offer a button to try again. | Yes. |
 | `SchemeUnsupported` | This build cannot open the scheme of the address, such as `rtsp://` in a browser. `scheme` names it. | This kind of link does not play here. | No. |
 | `SourceNotSeekable` | A healthy MP4 or MOV file has its index at the end, and its source cannot seek: a pipe, a stream, or a server without byte ranges. | This file cannot be played from here. | No. Write the file with its index first, or give the player a source that can seek. |
-| `NotMedia` | The bytes arrived and are not media. It is often a web page in place of the file, such as a login page. | This is not a video or a sound file. | No, unless the server sent the wrong thing. |
+| `NotMedia` | The bytes arrived and are not media. `contentType` is set when a web page came in place of the file, which is often the page where a hotel network asks for a login. | This is not a video or a sound file. | No, unless the server sent the wrong thing. |
 | `NoPlayableStream` | The file is media and holds no track that this build can play. `streams` lists what it holds. | This format does not play here. | No. |
 | `DrmUnsupported` | A stream is protected in a way that the player does not play, with keys or without. `system` names the protection when the stream says it. A stream that starts clear fails with it only after its clear part. | Protected films do not play here, or hand the item to a platform player. | No. |
 | `DrmKeyMissing` | The media is protected, and `MediaItem.drm` holds no key for it. `keyId` names the missing key when it is known. | This film cannot be unlocked here. | Yes, after the app sets the key. |
@@ -68,6 +68,44 @@ with another one.
 
 `message` and `toString()` cut every address to its file name, so a signed address does not reach a
 log. The fields of the error, such as `uri`, hold the whole address.
+
+## Why a source could not be reached
+
+`PlaybackError.SourceUnavailable.reason` is a `SourceFailureReason`, the same on every platform:
+
+| Reason | What happened | What to show | Try again |
+| --- | --- | --- | --- |
+| `NotFound` | There is no such file. The server answered 404 or 410, or the file on the device or the share is missing. | This film is gone. | No. |
+| `NotAllowed` | The server answered 401, 402, 403, 407 or 451, or a share refused the login. | Please sign in again. | After a new login or a new address. |
+| `ServerBusy` | The server answered 408, 429 or 5xx, but not 501 or 505. | The service is busy. | Yes. `retryAfter` holds the wait when the server names one. |
+| `NoNetwork` | The device has no network. | You are offline. | Yes, once the network is back. |
+| `UnknownHost` | No server has the name in the address. | The service cannot be found. | Rarely. |
+| `NoAnswer` | The port is closed, the server is silent, or the connection broke. | The service does not answer. | Yes. |
+| `CertificateNotTrusted` | The device does not trust the certificate of the server, or no secure connection could be made. A wrong clock on the device does this too. | No secure connection to the service. | No. |
+| `NoFileAccess` | The file is there and the app may not read it. | The app may not read this file. | After the app asked for the permission. |
+| `Other` | Anything else, and every failure that the platform hides. | The film cannot be reached. | Perhaps. |
+
+```kotlin
+val error = player.state.value.error
+if (error is PlaybackError.SourceUnavailable) {
+    problem = when (error.reason) {
+        SourceFailureReason.NotFound -> "This film is gone."
+        SourceFailureReason.NotAllowed -> "Please sign in again."
+        SourceFailureReason.NoNetwork -> "You are offline."
+        else -> "The film cannot be reached."
+    }
+}
+```
+
+`httpStatus` is the answer of the server, or null when there was none. Java reads the wait as
+`getRetryAfterMillis()`.
+
+- A browser hides why a request failed, so a lost connection there is `Other`, or `NoNetwork` when the
+  browser says that it is offline. The HTTP answers have their reasons there too.
+- On Android the player sees that there is no network only with the permission
+  [`ACCESS_NETWORK_STATE`](streaming.md). Without it, a device with no network reports `UnknownHost`.
+- A reader of your own takes part when its exceptions implement `SourceFailure`. The player looks for one
+  among the causes of a failure too.
 
 [Protected media](protected-media.md) says what plays with keys and what does not.
 

@@ -253,6 +253,7 @@ internal suspend fun openItem(
                     hls?.ledger?.failureAtOpen(item.uri, failure)?.let { throw it }
                 }
                 if (failure is FFmpegException) read.refusal()?.let { throw it }
+                if (failure is FFmpegException && failure.error is FFmpegError.InvalidData && read.isWebPage) throw webPageInPlaceOf(item.uri, io.contentType)
                 // FFmpeg has only a number for what the reader said of the address.
                 if (typesLostSegments && failure is FFmpegException && failure.error is FFmpegError.Io) hls?.ledger?.failureAtOpen(item.uri, failure)?.let { throw it }
                 throw failure
@@ -347,7 +348,7 @@ internal inline fun <T> typingOpenFailures(item: MediaItem, open: () -> T): T = 
     mappingFFmpegRuntimeRejection(open)
 } catch (failure: FFmpegException) {
     failure.asMissingKey(item)?.let { throw it }
-    if (failure.error !is FFmpegError.InvalidData) throw failure
+    if (failure.error !is FFmpegError.InvalidData) throw failure.asUnreachable(item.uri) ?: failure
     throw PlaybackException(PlaybackError.NotMedia(item.uri, failure.message))
 }
 

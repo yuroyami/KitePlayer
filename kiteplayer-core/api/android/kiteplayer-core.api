@@ -1829,13 +1829,19 @@ public final class io/github/yuroyami/kiteplayer/PlaybackError$NotDownloaded : i
 }
 
 public final class io/github/yuroyami/kiteplayer/PlaybackError$NotMedia : io/github/yuroyami/kiteplayer/PlaybackError {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackError$NotMedia;
+	public final fun component3 ()Ljava/lang/String;
+	public final synthetic fun copy (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackError$NotMedia;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackError$NotMedia;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaybackError$NotMedia;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackError$NotMedia;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaybackError$NotMedia;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackError$NotMedia;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContentType ()Ljava/lang/String;
 	public final fun getDetail ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getUri ()Ljava/lang/String;
@@ -1907,17 +1913,28 @@ public final class io/github/yuroyami/kiteplayer/PlaybackError$SourceStalled : i
 }
 
 public final class io/github/yuroyami/kiteplayer/PlaybackError$SourceUnavailable : io/github/yuroyami/kiteplayer/PlaybackError {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/SourceFailureReason;Ljava/lang/Integer;Ljava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/SourceFailureReason;Ljava/lang/Integer;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/Throwable;
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackError$SourceUnavailable;
+	public final fun component4 ()Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public final fun component5 ()Ljava/lang/Integer;
+	public final fun component6 ()Ljava/lang/Long;
+	public final synthetic fun copy (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackError$SourceUnavailable;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/SourceFailureReason;Ljava/lang/Integer;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/PlaybackError$SourceUnavailable;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaybackError$SourceUnavailable;Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackError$SourceUnavailable;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaybackError$SourceUnavailable;Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/SourceFailureReason;Ljava/lang/Integer;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackError$SourceUnavailable;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCause ()Ljava/lang/Throwable;
 	public final fun getDetail ()Ljava/lang/String;
+	public final fun getHttpStatus ()Ljava/lang/Integer;
 	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public final fun getRetryAfter-FghU774 ()Lkotlin/time/Duration;
+	public final fun getRetryAfterMillis ()Ljava/lang/Long;
 	public final fun getUri ()Ljava/lang/String;
 	public fun hashCode ()I
 }
@@ -3671,6 +3688,37 @@ public final class io/github/yuroyami/kiteplayer/SleepTimer$EndOfItem : io/githu
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/SourceFailure {
+	public fun getHttpStatus ()Ljava/lang/Integer;
+	public abstract fun getReason ()Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public fun getRetryAfterMillis ()Ljava/lang/Long;
+}
+
+public final class io/github/yuroyami/kiteplayer/SourceFailure$DefaultImpls {
+	public static fun getHttpStatus (Lio/github/yuroyami/kiteplayer/SourceFailure;)Ljava/lang/Integer;
+	public static fun getRetryAfterMillis (Lio/github/yuroyami/kiteplayer/SourceFailure;)Ljava/lang/Long;
+}
+
+public final class io/github/yuroyami/kiteplayer/SourceFailureReason : java/lang/Enum {
+	public static final field CertificateNotTrusted Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static final field Companion Lio/github/yuroyami/kiteplayer/SourceFailureReason$Companion;
+	public static final field NoAnswer Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static final field NoFileAccess Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static final field NoNetwork Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static final field NotAllowed Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static final field NotFound Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static final field Other Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static final field ServerBusy Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static final field UnknownHost Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+}
+
+public final class io/github/yuroyami/kiteplayer/SourceFailureReason$Companion {
+	public final fun ofHttpStatus (I)Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 }
 
 public final class io/github/yuroyami/kiteplayer/SourceRefusal {

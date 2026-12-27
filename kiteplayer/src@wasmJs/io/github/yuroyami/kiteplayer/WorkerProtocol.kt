@@ -242,7 +242,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 33
+internal const val WORKER_PROTOCOL: Int = 34
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1392,6 +1392,9 @@ private fun encodeError(error: PlaybackError): JsAny = record {
             kind("SourceUnavailable")
             put("uri", error.uri)
             put("detail", error.detail)
+            put("reason", error.reason)
+            put("status", error.httpStatus)
+            put("retryAfter", error.retryAfter)
         }
         is PlaybackError.SchemeUnsupported -> {
             kind("SchemeUnsupported")
@@ -1412,6 +1415,7 @@ private fun encodeError(error: PlaybackError): JsAny = record {
             kind("NotMedia")
             put("uri", error.uri)
             put("detail", error.detail)
+            put("type", error.contentType)
         }
         is PlaybackError.DrmUnsupported -> {
             kind("DrmUnsupported")
@@ -2679,7 +2683,10 @@ private fun decodeEvent(o: JsAny): PlayerEvent? = when (o.str("t")) {
 
 /** The error in [o], or null for a kind this side does not know. */
 private fun decodeError(o: JsAny): PlaybackError? = when (o.str("t")) {
-    "SourceUnavailable" -> PlaybackError.SourceUnavailable(o.str("uri") ?: missing("uri"), null, o.str("detail"))
+    "SourceUnavailable" -> PlaybackError.SourceUnavailable(
+        o.str("uri") ?: missing("uri"), null, o.str("detail"),
+        o.enum<SourceFailureReason>("reason") ?: SourceFailureReason.Other, o.int("status"), o.micros("retryAfter")?.inWholeMilliseconds,
+    )
     "SchemeUnsupported" -> PlaybackError.SchemeUnsupported(
         o.str("uri") ?: missing("uri"),
         o.str("scheme") ?: missing("scheme"),
@@ -2687,7 +2694,7 @@ private fun decodeError(o: JsAny): PlaybackError? = when (o.str("t")) {
     )
     "SourceStalled" -> PlaybackError.SourceStalled(o.str("uri") ?: missing("uri"), o.micros("stalledFor") ?: missing("stalledFor"))
     "SourceNotSeekable" -> PlaybackError.SourceNotSeekable(o.str("uri") ?: missing("uri"))
-    "NotMedia" -> PlaybackError.NotMedia(o.str("uri") ?: missing("uri"), o.str("detail"))
+    "NotMedia" -> PlaybackError.NotMedia(o.str("uri") ?: missing("uri"), o.str("detail"), o.str("type"))
     "DrmUnsupported" -> PlaybackError.DrmUnsupported(o.str("uri") ?: missing("uri"), o.str("system"))
     "DrmKeyMissing" -> PlaybackError.DrmKeyMissing(o.str("uri") ?: missing("uri"), o.str("keyId"))
     "StoreFailed" -> PlaybackError.StoreFailed(o.str("uri") ?: missing("uri"), null, o.str("detail"))

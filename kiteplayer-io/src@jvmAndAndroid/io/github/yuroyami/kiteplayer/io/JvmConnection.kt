@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.io
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -87,6 +88,7 @@ internal fun connectFirst(targets: List<InetSocketAddress>, where: String, timeo
     }
     throw MediaIoException(
         "Cannot connect to $where within $timeout: ${lastFailure?.message ?: "no address answered"}",
+        cause = null, reason = SourceFailureReason.NoAnswer,
     )
 }
 
@@ -139,7 +141,7 @@ private fun requirePort(port: Int) = require(port in 0..65535) { "Port $port is 
 private fun resolve(host: String): List<InetAddress> = try {
     InetAddress.getAllByName(host).toList()
 } catch (failure: IOException) {
-    throw MediaIoException("Cannot find the address of $host: ${failure.message}")
+    throw MediaIoException("Cannot find the address of $host: ${failure.message}", null, SourceFailureReason.UnknownHost)
 }
 
 private fun familyOf(address: InetAddress) =

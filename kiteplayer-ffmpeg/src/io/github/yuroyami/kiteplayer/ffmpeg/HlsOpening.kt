@@ -818,7 +818,7 @@ private class LedgeredMediaIo(
 
     private fun check(head: ByteArray) {
         // A network that asks for a login answers every request with its page (#1828).
-        if (isWebPage(head)) throw ledger.notMedia(address, "a web page came in place of the file")
+        if (isWebPage(head)) throw ledger.notMedia(address, "a web page came in place of the file", contentType ?: "text/html")
         if (startsLikeHls(head)) return
         // FFmpeg reads the MP4 files of a stream as one, so a bad one covers all after it (#1832).
         // A head this short proves nothing, and can be the key of the segments after it.
@@ -995,6 +995,15 @@ internal class HlsLedger(
     }
 
     private val lastFailure = atomic<String?>(null)
+
+    /** The exception of [lastFailure], when there was one. */
+    private val lastCause = atomic<Throwable?>(null)
+
+    /** [detail] as the error of [uri], for the reason that the last failure had (#1802). */
+    private fun unavailable(uri: String, cause: Throwable?, detail: String?): PlaybackException {
+        val last = PlaybackError.SourceUnavailable(uri, lastCause.value)
+        return PlaybackException(PlaybackError.SourceUnavailable(uri, cause, detail, last.reason, last.httpStatus, last.retryAfterMillis))
+    }
     private val lock = SynchronizedObject()
 
     /** Whether the stream's playlists number their discontinuities differently, so none is cut into runs (#621). */
@@ -1016,6 +1025,7 @@ internal class HlsLedger(
     fun failed(address: String, failure: Throwable): Throwable {
         if (failure.refusesProtection) return refuse(failure as PlaybackException)
         failed(address, failure.message ?: failure.toString(), gone = failure.cause is ResourceGone)
+        lastCause.value = failure
         return failure
     }
 
@@ -1023,6 +1033,7 @@ internal class HlsLedger(
     fun variantFailed(index: Int, detail: String) {
         failuresInARow.incrementAndGet()
         lastFailure.value = detail
+        lastCause.value = null
         noMedia.value = false
         warn(PlaybackWarning.VariantUnavailable(index, PlaybackError.SourceUnavailable(label, null, detail)))
     }
@@ -1030,10 +1041,14 @@ internal class HlsLedger(
     /** Whether the last failure was a file that arrived and holds no media. */
     private val noMedia = atomic(false)
 
-    /** [failed], for a file that arrived with [detail] in place of media. */
-    fun notMedia(address: String, detail: String): Throwable {
+    /** The content type of the last file that arrived and is a web page, or null when it was another file. */
+    private val pageType = atomic<String?>(null)
+
+    /** [failed], for a file that arrived with [detail] in place of media. [webPage] is the content type of a web page. */
+    fun notMedia(address: String, detail: String, webPage: String? = null): Throwable {
         val failure = failed(address, IllegalStateException(detail))
         noMedia.value = true
+        pageType.value = webPage?.substringBefore(';')?.trim()
         return failure
     }
 
@@ -1042,6 +1057,7 @@ internal class HlsLedger(
         failuresInARow.incrementAndGet()
         if (gone) goneInARow.incrementAndGet()
         lastFailure.value = detail
+        lastCause.value = if (gone) ResourceGone() else null
         noMedia.value = false
         val rendition = renditions[address]?.takeIf { address !in loaded.value }
         // FFmpeg leaves out a track whose playlist does not load (#1829).
@@ -1122,8 +1138,8 @@ internal class HlsLedger(
     fun failureAtOpen(uri: String, cause: Throwable): PlaybackException? =
         when {
             failuresInARow.value == 0 -> null
-            noMedia.value -> PlaybackException(PlaybackError.NotMedia(uri, lastFailure.value))
-            else -> PlaybackException(PlaybackError.SourceUnavailable(uri, cause, lastFailure.value))
+            noMedia.value -> PlaybackException(PlaybackError.NotMedia(uri, lastFailure.value, pageType.value))
+            else -> unavailable(uri, cause, lastFailure.value)
         }
 
     /**
@@ -1139,13 +1155,7 @@ internal class HlsLedger(
         }
         val failures = failuresInARow.value
         if (failures == 0 || failures <= MOST_GONE_AT_END && goneInARow.value == failures) return null
-        return PlaybackException(
-            PlaybackError.SourceUnavailable(
-                label,
-                null,
-                "the stream ended after $failures of its addresses failed in a row; the last failure: ${lastFailure.value}",
-            ),
-        )
+        return unavailable(label, null, "the stream ended after $failures of its addresses failed in a row; the last failure: ${lastFailure.value}")
     }
 
     private companion object {

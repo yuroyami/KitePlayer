@@ -98,7 +98,10 @@ public class HttpReaderPolicy(
             maxOf(maxBackoff, (attempt..maxReconnects).fold(Duration.ZERO) { sum, each -> sum + backoff(each) })
         }
         if (asked > left) {
-            throw KtorMediaIoException("${refused.message}; it asks to wait $asked, and the reader tries for $left more", retryable = false)
+            throw KtorMediaIoException(
+                "${refused.message}; it asks to wait $asked, and the reader tries for $left more", retryable = false,
+                retryAfter = asked, status = refused.status, reason = refused.reason,
+            )
         }
         return maxOf(own, asked)
     }

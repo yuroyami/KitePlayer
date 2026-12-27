@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.TrackId
@@ -239,6 +240,17 @@ class Media3PlayerTest {
     fun aMissingKeyIsAMissingLicence() {
         val error = media3ExceptionOf(PlaybackError.DrmKeyMissing("film.mp4", "9eb4050de44b4802932e27d75083e266"))
         assertEquals(PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED, error.errorCode)
+    }
+
+    @Test
+    fun aFilmThatCannotBeReachedSaysWhy() {
+        fun codeOf(reason: SourceFailureReason, status: Int? = null) =
+            media3ExceptionOf(PlaybackError.SourceUnavailable("film.mp4", null, null, reason, status)).errorCode
+        assertEquals(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, codeOf(SourceFailureReason.NotFound, 404))
+        assertEquals(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND, codeOf(SourceFailureReason.NotFound))
+        assertEquals(PlaybackException.ERROR_CODE_IO_NO_PERMISSION, codeOf(SourceFailureReason.NoFileAccess))
+        assertEquals(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, codeOf(SourceFailureReason.NoNetwork))
+        assertEquals(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, codeOf(SourceFailureReason.Other))
     }
 
     @Test

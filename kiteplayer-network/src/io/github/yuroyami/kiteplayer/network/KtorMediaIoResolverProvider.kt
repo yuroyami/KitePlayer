@@ -48,7 +48,7 @@ internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
             val downloads = if (downloadStore != null || offline) Downloads(downloadStore ?: NoDownloads, offline, uri) else null
             // Each session owns its reader and private client, including failed-open cleanup.
             return playableReader(
-                whileServerIsBusy(policy) {
+                whileServerIsBusy(policy, uri) {
                     KtorMediaIo.open(uri, null, headers, policy, redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy, downloads = downloads)
                 },
                 itemKeys,

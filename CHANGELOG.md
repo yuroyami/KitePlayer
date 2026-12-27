@@ -12,6 +12,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PlaybackError.SourceUnavailable` says why with a typed `reason`: not found, not allowed, server busy, no
+  network, unknown host, no answer, certificate not trusted, no right to the file, or other. `httpStatus` and
+  `retryAfter` hold what the server answered. `PlaybackError.NotMedia.contentType` tells that a web page came
+  in place of the film. The exceptions of an app's own reader give a reason with `SourceFailure`, and no
+  sentence of the HTTP library is in a message any more (#1802).
 - `MediaItem.id` is the app's own name for an item, and `MediaItem.extras` holds more of its texts. Both
   come back in the state, in `PlayerEvent.Opened`, in a memento and from the web worker player. The media
   session gives the id to Android Auto and to a controller (#1559).

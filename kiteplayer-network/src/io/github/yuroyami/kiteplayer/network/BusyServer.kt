@@ -12,9 +12,10 @@ import kotlin.time.TimeSource
  * An address that nobody answers fails at once, so a wrong one is not slower to fail. Once the server
  * has answered that it is busy, a closed port or a silence is part of the same restart and is tried
  * again too. A final answer, such as 404, ends the open whenever it comes. When the time is over, the
- * failure is the last answer of the server.
+ * failure is the last answer of the server. [uri] is the address, which tells a lost network from a
+ * server on this device.
  */
-internal suspend fun whileServerIsBusy(policy: HttpReaderPolicy, open: suspend () -> KtorMediaIo): KtorMediaIo {
+internal suspend fun whileServerIsBusy(policy: HttpReaderPolicy, uri: String, open: suspend () -> KtorMediaIo): KtorMediaIo {
     // The rule for a read, with its own limit when there is one.
     val rule = policy.retryOpenFor?.let { limit -> policy.copy(maxReconnects = 0, reconnectFor = limit) } ?: policy
     val started = TimeSource.Monotonic.markNow()
@@ -31,7 +32,7 @@ internal suspend fun whileServerIsBusy(policy: HttpReaderPolicy, open: suspend (
         if ((failure as? KtorMediaIoException)?.busy == true || brokeOff(failure)) {
             answer = failure
         } else if (answer == null || (failure is KtorMediaIoException && !failure.retryable)) {
-            throw failure
+            throw failure.orNoNetwork(uri)
         }
         val spent = started.elapsedNow()
         if (!rule.mayReconnect(tries, spent)) throw answer

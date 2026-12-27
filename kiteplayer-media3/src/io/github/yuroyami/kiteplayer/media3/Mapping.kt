@@ -14,6 +14,7 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
@@ -159,7 +160,8 @@ internal fun media3ExceptionOf(error: PlaybackError): PlaybackException = Playba
     error.message,
     io.github.yuroyami.kiteplayer.PlaybackException(error),
     when (error) {
-        is PlaybackError.SourceUnavailable, is PlaybackError.SchemeUnsupported -> PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+        is PlaybackError.SourceUnavailable -> codeOf(error)
+        is PlaybackError.SchemeUnsupported -> PlaybackException.ERROR_CODE_IO_UNSPECIFIED
         is PlaybackError.SourceStalled -> PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
         is PlaybackError.NotDownloaded -> PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
         is PlaybackError.DrmUnsupported -> PlaybackException.ERROR_CODE_DRM_SCHEME_UNSUPPORTED
@@ -170,6 +172,16 @@ internal fun media3ExceptionOf(error: PlaybackError): PlaybackException = Playba
         else -> PlaybackException.ERROR_CODE_UNSPECIFIED
     },
 )
+
+/** The code for why the bytes of [error] could not be reached (#1802). */
+private fun codeOf(error: PlaybackError.SourceUnavailable): Int = when {
+    error.httpStatus != null -> PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+    error.reason == SourceFailureReason.NotFound -> PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+    error.reason == SourceFailureReason.NoFileAccess -> PlaybackException.ERROR_CODE_IO_NO_PERMISSION
+    error.reason == SourceFailureReason.NoNetwork || error.reason == SourceFailureReason.UnknownHost ||
+        error.reason == SourceFailureReason.NoAnswer || error.reason == SourceFailureReason.CertificateNotTrusted -> PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+    else -> PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+}
 
 /** The images of [overlay] as cues, each at its place in the picture. */
 internal fun cuesOf(overlay: SubtitleOverlay?): List<Cue> {

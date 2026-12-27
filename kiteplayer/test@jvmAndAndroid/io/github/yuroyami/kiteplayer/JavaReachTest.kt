@@ -38,6 +38,9 @@ class JavaReachTest {
         }
     }
 
+    private fun isCompanion(type: Class<*>): Boolean =
+        type.enclosingClass?.declaredFields.orEmpty().any { Modifier.isStatic(it.modifiers) && it.type == type && it.name == type.simpleName }
+
     private fun methodsOf(owner: Class<*>) = runCatching { owner.declaredMethods.toList() }.getOrDefault(emptyList())
 
     @Test
@@ -64,8 +67,8 @@ class JavaReachTest {
                     made.parameterTypes.last().simpleName == "DefaultConstructorMarker" &&
                     constructors.any { Modifier.isPrivate(it.modifiers) && it.parameterCount == made.parameterCount - 1 }
             }
-            // Nobody makes an abstract or a sealed class itself, or a companion.
-            marked && !visible && !Modifier.isAbstract(type.modifiers) && type.simpleName != "Companion"
+            // Nobody makes an abstract or a sealed class itself, or a companion, which may have a name.
+            marked && !visible && !Modifier.isAbstract(type.modifiers) && !isCompanion(type)
         }
         assertTrue(MediaItem::class.java in hidden, "the reflection found only $hidden")
         val missing = hidden.filterNot(::hasFactory).map { it.name.substringAfterLast('.').replace('$', '.') }.toSortedSet()

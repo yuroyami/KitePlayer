@@ -431,7 +431,7 @@ public class KitePlayerMediaSession(
         }
 
         override fun onSkipToPrevious() {
-            scope.launch { val _ = runCatching { player.pressPrevious() } }
+            scope.launch { val _ = runCatching { player.previousOrRestart() } }
         }
 
         override fun onFastForward() = skipBy(skipInterval)

@@ -61,8 +61,8 @@ public class TransportState internal constructor(private val source: ControlsSou
      */
     public val showsPlay: Boolean get() = showsPlay(source.snapshot)
 
-    /** True when the queue has an item before this one, counting a queue that repeats as round. */
-    public val canGoPrevious: Boolean get() = queueStep(source.snapshot, -1)
+    /** True when the previous button does something: the item can start again, or the queue has one before it. */
+    public val canGoPrevious: Boolean get() = source.snapshot.seekable || queueStep(source.snapshot, -1)
 
     /** True when the queue has an item after this one, counting a queue that repeats as round. */
     public val canGoNext: Boolean get() = queueStep(source.snapshot, 1)
@@ -76,7 +76,7 @@ public class TransportState internal constructor(private val source: ControlsSou
 
     internal fun pause() = source.send("pause") { pause() }
 
-    /** Opens the previous item of the queue, keeping the play or pause intent. */
+    /** Starts the item again, or near its start opens the one before, as [KitePlayer.previousOrRestart][io.github.yuroyami.kiteplayer.KitePlayer.previousOrRestart] does. */
     public fun previous() {
         source.launch("previous") { previous() }
     }

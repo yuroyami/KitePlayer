@@ -57,7 +57,7 @@ private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
         player.seekToLiveEdge()
     }
     override suspend fun next() = player.next()
-    override suspend fun previous() = player.previous()
+    override suspend fun previous() = player.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
         player.selectTrack(kind, track)
     }

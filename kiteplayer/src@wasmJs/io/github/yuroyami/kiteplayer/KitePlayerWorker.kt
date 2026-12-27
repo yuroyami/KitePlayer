@@ -219,6 +219,16 @@ public class KitePlayerWorker private constructor(
         call(Command.Previous)
     }
 
+    /** What a previous button does, as `KitePlayer.previousOrRestart` says it. */
+    public suspend fun previousOrRestart() {
+        val snapshot = state.value
+        when (previousPress(position(), snapshot.seekable, snapshot.hasPrevious)) {
+            PreviousPress.Restart -> seek(Duration.ZERO)
+            PreviousPress.GoBack -> previous()
+            PreviousPress.Nothing -> Unit
+        }
+    }
+
     /** Inserts [items] at [index], or at the end when [index] is null. */
     public suspend fun addToQueue(items: List<MediaItem>, index: Int? = null) {
         sending(items) { crossing -> call(Command.AddToQueue(crossing, index)) }

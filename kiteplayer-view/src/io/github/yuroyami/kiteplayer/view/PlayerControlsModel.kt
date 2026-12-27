@@ -101,6 +101,7 @@ public class PlayerControlsSnapshot(
     public val showsPlay: Boolean = true,
     /** True when a queue with more than one item is open, so previous and next have a place. */
     public val hasQueue: Boolean = false,
+    /** True when the previous button does something: it goes back, or starts the item again. */
     public val canGoPrevious: Boolean = false,
     public val canGoNext: Boolean = false,
     public val position: Duration = Duration.ZERO,
@@ -478,7 +479,7 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override fun setControlsInset(bottom: Float) = player.setControlsInset(bottom)
     override suspend fun seekToLiveEdge() = player.seekToLiveEdge()
     override suspend fun next() = player.next()
-    override suspend fun previous() = player.previous()
+    override suspend fun previous() = player.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
         player.selectTrack(kind, track)
     }
@@ -659,7 +660,7 @@ public class PlayerControlsModel internal constructor(
         launch("seekToLiveEdge") { seekToLiveEdge() }
     }
 
-    /** Opens the previous item of the queue, keeping the play or pause intent. */
+    /** Starts the item again, or near its start opens the one before, as [KitePlayer.previousOrRestart] does. */
     public fun previous() {
         poke()
         launch("previous") { previous() }
@@ -932,7 +933,7 @@ public class PlayerControlsModel internal constructor(
             visible = visible,
             showsPlay = showsPlay(player),
             hasQueue = player.queue.size > 1,
-            canGoPrevious = queueStep(player, -1),
+            canGoPrevious = player.seekable || queueStep(player, -1),
             canGoNext = queueStep(player, 1),
             position = progress.position,
             duration = total,

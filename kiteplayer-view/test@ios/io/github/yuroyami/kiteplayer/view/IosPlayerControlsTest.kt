@@ -66,9 +66,9 @@ class IosPlayerControlsTest {
         assertEquals(listOf("pause", "next", "muted true"), player.commands)
         assertEquals("Play", overlay.playButton.accessibilityLabel)
         assertEquals("Unmute", overlay.sideButtons.getValue(SideButton.Mute).accessibilityLabel)
-        // The first item has nothing before it, so its button is there and disabled.
+        // The first item can start again, so its button works too (#1760).
         assertFalse(overlay.previousButton.hidden)
-        assertFalse(overlay.previousButton.enabled)
+        assertTrue(overlay.previousButton.enabled)
         assertTrue(overlay.nextButton.enabled)
         overlay.close()
     }

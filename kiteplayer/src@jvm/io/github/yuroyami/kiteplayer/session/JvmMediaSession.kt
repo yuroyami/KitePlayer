@@ -177,7 +177,7 @@ public class KitePlayerMediaSession internal constructor(
         override fun playPause() = press { if (snapshot.playRequested) player.pause() else player.play() }
         override fun stop() = press { player.pause() }
         override fun next() = wait { player.next() }
-        override fun previous() = wait { player.pressPrevious() }
+        override fun previous() = wait { player.previousOrRestart() }
         override fun seekBy(micros: Long) = press { player.requestSeekBy(micros.microseconds) }
         override fun setPosition(track: String, micros: Long) {
             // The interface says to ignore a position for a track that is over, or outside this one.

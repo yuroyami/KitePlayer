@@ -227,6 +227,11 @@ class PlayerControlsModelTest {
         runCurrent()
         assertFalse(model.state.value.hasQueue)
         assertFalse(model.state.value.canGoPrevious)
+
+        // The first item can start again.
+        player.state.value = PlayerSnapshot(queue = items, queueIndex = 0, seekable = true)
+        runCurrent()
+        assertTrue(model.state.value.canGoPrevious)
     }
 
     @Test

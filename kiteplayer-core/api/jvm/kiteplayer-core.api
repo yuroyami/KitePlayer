@@ -970,6 +970,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun positionAtTimeOfDay-LV8wdWc (J)Lkotlin/time/Duration;
 	public final fun previous (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun previousChapter (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun previousOrRestart (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readPlaylist (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readPlaylist$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun readPlaylistEntries (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1446,6 +1447,7 @@ public final class io/github/yuroyami/kiteplayer/NetworkConfig {
 	public final fun getProxy ()Lio/github/yuroyami/kiteplayer/NetworkProxy;
 	public final fun getRecovery ()Lio/github/yuroyami/kiteplayer/NetworkRecovery;
 	public final fun getRetryOpenFor-UwyO8pc ()J
+	public final fun getRetryOpenForMillis ()J
 	public final fun getSegmentStore ()Lio/github/yuroyami/kiteplayer/SegmentStore;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1464,6 +1466,7 @@ public final class io/github/yuroyami/kiteplayer/NetworkConfigBuilder {
 	public final fun getProxy ()Lio/github/yuroyami/kiteplayer/NetworkProxy;
 	public final fun getRecovery ()Lio/github/yuroyami/kiteplayer/NetworkRecovery;
 	public final fun getRetryOpenFor-UwyO8pc ()J
+	public final fun getRetryOpenForMillis ()J
 	public final fun getSegmentStore ()Lio/github/yuroyami/kiteplayer/SegmentStore;
 	public final fun ioCache (Lkotlin/jvm/functions/Function1;)V
 	public final fun setAutoResolve (Z)V
@@ -1474,6 +1477,7 @@ public final class io/github/yuroyami/kiteplayer/NetworkConfigBuilder {
 	public final fun setProxy (Lio/github/yuroyami/kiteplayer/NetworkProxy;)V
 	public final fun setRecovery (Lio/github/yuroyami/kiteplayer/NetworkRecovery;)V
 	public final fun setRetryOpenFor-LRDsOJo (J)V
+	public final fun setRetryOpenForMillis (J)V
 	public final fun setSegmentStore (Lio/github/yuroyami/kiteplayer/SegmentStore;)V
 }
 
@@ -3190,6 +3194,19 @@ public final class io/github/yuroyami/kiteplayer/Playlists {
 	public final fun entries (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 	public final fun parse (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 	public final fun resolve (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/PreviousPress : java/lang/Enum {
+	public static final field GoBack Lio/github/yuroyami/kiteplayer/PreviousPress;
+	public static final field Nothing Lio/github/yuroyami/kiteplayer/PreviousPress;
+	public static final field Restart Lio/github/yuroyami/kiteplayer/PreviousPress;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PreviousPress;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/PreviousPress;
+}
+
+public final class io/github/yuroyami/kiteplayer/PreviousPressKt {
+	public static final fun previousPress-KLykuaI (JZZ)Lio/github/yuroyami/kiteplayer/PreviousPress;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/ProbeDepth {

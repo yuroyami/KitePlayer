@@ -139,6 +139,11 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.previous(player: self.kotlin, done: done) }
     }
 
+    /// Starts the item again, or opens the one before within three seconds of its start.
+    public func previousOrRestart() async throws {
+        try await kotlinCall { done in KiteSwift.shared.previousOrRestart(player: self.kotlin, done: done) }
+    }
+
     /// Adds items at `index`, or at the end for nil.
     public func addToQueue(_ items: [MediaItem], at index: Int? = nil) async throws {
         try await kotlinCall { done in

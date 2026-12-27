@@ -16,6 +16,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   arrives, whatever its rate. It opens at the first picture, a slow camera is no longer shown as
   buffering, and after a pause it goes on with the newest picture. A custom `MediaSource` of that kind
   says so with `showsOnArrival` (#1803).
+- `KitePlayer.previousOrRestart` does what a previous button does in a music player: it starts the item
+  again, or near its start opens the one before (#1760).
 - `PlayerSnapshot.hasNext` and `hasPrevious` say whether the queue has an item to go to (#1841).
 - `PlaybackError.DownloadRefused` says why an address cannot be downloaded: it is a live stream, a list
   of items or Smooth Streaming (#1874).
@@ -471,6 +473,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- The previous button of the ready made controls, and its keys, starts the item again more than three
+  seconds in, as the one of the lock screen does. A second press goes back, and the button works for the
+  first item too. `KitePlayer.previous()` still opens the item before (#1760).
 - Ogg damaged from some point to its end plays up to the damage and ends. It failed with an error
   there (#1897).
 - `PlaybackWarning.SourceDamaged` also comes for pictures and sounds that FFmpeg could repair, and for

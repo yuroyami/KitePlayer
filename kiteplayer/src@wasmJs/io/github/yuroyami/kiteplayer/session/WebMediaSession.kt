@@ -85,7 +85,7 @@ public class KitePlayerMediaSession internal constructor(
         bridge.onAction("pause") { _, _ -> val _ = runCatching { player.pause() } }
         bridge.onAction("stop") { _, _ -> val _ = runCatching { player.pause() } }
         bridge.onAction("nexttrack") { _, _ -> scope.launch { val _ = runCatching { player.next() } } }
-        bridge.onAction("previoustrack") { _, _ -> scope.launch { val _ = runCatching { player.pressPrevious() } } }
+        bridge.onAction("previoustrack") { _, _ -> scope.launch { val _ = runCatching { player.previousOrRestart() } } }
         bridge.onAction("seekforward") { _, offset -> skipBy(if (offset > 0.0) offset.seconds else skipInterval) }
         bridge.onAction("seekbackward") { _, offset -> skipBy(-(if (offset > 0.0) offset.seconds else skipInterval)) }
         bridge.onAction("seekto") { time, _ ->
@@ -151,7 +151,7 @@ internal interface WebSessionPlayer {
     fun play()
     fun pause()
     suspend fun next()
-    suspend fun pressPrevious()
+    suspend fun previousOrRestart()
     suspend fun seek(to: Duration)
     fun requestSeekBy(by: Duration)
     suspend fun awaitClose()
@@ -164,14 +164,11 @@ private class PageSessionPlayer(private val player: KitePlayer) : WebSessionPlay
     override fun play() = player.play()
     override fun pause() = player.pause()
     override suspend fun next() = player.next()
-    override suspend fun pressPrevious() = pressPreviousOn(player)
+    override suspend fun previousOrRestart() = player.previousOrRestart()
     override suspend fun seek(to: Duration) = player.seek(to)
     override fun requestSeekBy(by: Duration) = player.requestSeekBy(by)
     override suspend fun awaitClose() = player.awaitClose()
 }
-
-/** Outside the class, whose own member has the same name as the extension. */
-private suspend fun pressPreviousOn(player: KitePlayer) = player.pressPrevious()
 
 private class WorkerSessionPlayer(private val player: KitePlayerWorker) : WebSessionPlayer {
     override val state get() = player.state
@@ -180,11 +177,7 @@ private class WorkerSessionPlayer(private val player: KitePlayerWorker) : WebSes
     override fun play() = player.play()
     override fun pause() = player.pause()
     override suspend fun next() = player.next()
-    override suspend fun pressPrevious() = when (player.state.value.previousPressAt(player.position())) {
-        PreviousPress.Restart -> player.seek(Duration.ZERO)
-        PreviousPress.GoBack -> player.previous()
-        PreviousPress.Nothing -> Unit
-    }
+    override suspend fun previousOrRestart() = player.previousOrRestart()
     override suspend fun seek(to: Duration) = player.seek(to)
     override fun requestSeekBy(by: Duration) = player.requestSeekBy(by)
     override suspend fun awaitClose() = player.awaitClose()

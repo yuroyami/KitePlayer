@@ -84,15 +84,15 @@ class AwtPlayerControlsTest {
         click(controls.part(AwtControl.Play))
         click(controls.part(AwtControl.Next))
         click(controls.part(AwtControl.Mute))
-        // The first item has nothing before it, so its button does nothing.
+        // The first item can start again, so its button works too (#1760).
         click(controls.part(AwtControl.Previous))
-        assertEquals(listOf("pause", "next", "muted true"), player.commands)
+        assertEquals(listOf("pause", "next", "muted true", "previous"), player.commands)
 
         // A press that leaves the button before the release is not a click.
         val play = controls.part(AwtControl.Play)
         mouse(MouseEvent.MOUSE_PRESSED, play.centerX.toInt(), play.centerY.toInt())
         mouse(MouseEvent.MOUSE_RELEASED, 320, 100)
-        assertEquals(3, player.commands.size)
+        assertEquals(4, player.commands.size)
         controls.close()
     }
 

@@ -177,7 +177,7 @@ internal class AppleNowPlaying(
         }
         handle(commands.stopCommand) { player.pauseFromRemote() }
         handle(commands.nextTrackCommand) { scope.launch { val _ = runCatching { player.next() } } }
-        handle(commands.previousTrackCommand) { scope.launch { val _ = runCatching { player.pressPrevious() } } }
+        handle(commands.previousTrackCommand) { scope.launch { val _ = runCatching { player.previousOrRestart() } } }
         handle(commands.skipForwardCommand) { skipBy(skipInterval) }
         handle(commands.skipBackwardCommand) { skipBy(-skipInterval) }
 

@@ -1311,6 +1311,25 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * What a previous button does in a music player, on the lock screen and in the ready made controls:
+     * more than three seconds into the item it starts the item again, and nearer its start it opens the
+     * item before. So the first press starts a song again and a second one right after goes back (#1760).
+     *
+     * With no item before, the item starts again at any position. An item that cannot seek only goes back,
+     * and with nothing before it this does nothing. [previous] always opens the item before.
+     */
+    @OptIn(KitePlayerInternalApi::class)
+    @Throws(Exception::class)
+    public suspend fun previousOrRestart() {
+        val snapshot = state.value
+        when (previousPress(position(), snapshot.seekable, snapshot.hasPrevious)) {
+            PreviousPress.Restart -> seek(Duration.ZERO)
+            PreviousPress.GoBack -> previous()
+            PreviousPress.Nothing -> Unit
+        }
+    }
+
+    /**
      * Inserts [items] at [index], or at the end when [index] is null.
      *
      * The item that is playing keeps playing and is not reopened. [PlayerSnapshot.queueIndex]

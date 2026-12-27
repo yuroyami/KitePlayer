@@ -74,6 +74,10 @@ class ControlsStateTest {
         assertFalse(transport.canGoPrevious)
         assertFalse(transport.canGoNext)
 
+        // The first item can start again.
+        target.snapshot.value = PlayerSnapshot(queue = items, queueIndex = 0, seekable = true)
+        assertTrue(transport.canGoPrevious)
+
         transport.next()
         transport.previous()
         assertEquals(listOf("next", "previous"), target.callsSoFar())

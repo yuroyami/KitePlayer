@@ -67,6 +67,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun positionMillis ()J
 	public final fun previousAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun previousChapterAsync ()Ljava/util/concurrent/CompletableFuture;
+	public final fun previousOrRestartAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun readPlaylistAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public final fun readPlaylistAsync (Ljava/lang/String;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun readPlaylistAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;

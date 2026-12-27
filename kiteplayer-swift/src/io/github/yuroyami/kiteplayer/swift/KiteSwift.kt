@@ -162,6 +162,9 @@ public object KiteSwift {
     public fun previous(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.previous() }
 
+    public fun previousOrRestart(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.previousOrRestart() }
+
     public fun addToQueue(player: KitePlayer, items: List<MediaItem>, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.addToQueue(items) }
 

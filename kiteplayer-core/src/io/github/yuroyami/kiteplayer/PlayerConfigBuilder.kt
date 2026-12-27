@@ -362,6 +362,11 @@ public class NetworkConfigBuilder(from: NetworkConfig = NetworkConfig()) {
     /** See [NetworkConfig.retryOpenFor]. */
     public var retryOpenFor: Duration = from.retryOpenFor
 
+    /** [NetworkConfig.retryOpenFor] in milliseconds. For Java, which cannot write a [Duration] (#1241). */
+    public var retryOpenForMillis: Long
+        get() = retryOpenFor.inWholeMilliseconds
+        set(value) { retryOpenFor = value.milliseconds }
+
     /** Changes [ioCache] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun ioCache(build: IoCachePolicyBuilder.() -> Unit) {

@@ -1,5 +1,8 @@
 package io.github.yuroyami.kiteplayer.session
 
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.PreviousPress
+import io.github.yuroyami.kiteplayer.previousPress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,6 +12,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The system's previous button starts the song again, or goes back one near its start (#424). */
+@OptIn(KitePlayerInternalApi::class)
 class PreviousPressTest {
 
     @Test

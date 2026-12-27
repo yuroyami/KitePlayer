@@ -466,6 +466,9 @@ public class NetworkConfig(
         require(retryOpenFor >= Duration.ZERO) { "retryOpenFor must not be negative, was $retryOpenFor" }
     }
 
+    /** [retryOpenFor] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
+    public val retryOpenForMillis: Long get() = retryOpenFor.inWholeMilliseconds
+
     /** The constructor from before [proxy], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(

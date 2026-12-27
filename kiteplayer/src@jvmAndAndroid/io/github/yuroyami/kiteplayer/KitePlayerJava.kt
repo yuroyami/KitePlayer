@@ -214,6 +214,9 @@ public class KitePlayerJava(
     /** `KitePlayer.previous`. */
     public fun previousAsync(): CompletableFuture<Void?> = launchCall { player.previous() }
 
+    /** `KitePlayer.previousOrRestart`. */
+    public fun previousOrRestartAsync(): CompletableFuture<Void?> = launchCall { player.previousOrRestart() }
+
     /** `KitePlayer.addToQueue` with [items], at [index] or at the end for null. */
     @JvmOverloads
     public fun addToQueueAsync(items: List<MediaItem>, index: Int? = null): CompletableFuture<Void?> {

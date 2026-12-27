@@ -262,6 +262,12 @@ Otherwise the tests install on every device.
 Everything in Tier 2, plus a supervised device run. Selected by changes to the real-time render
 path or the ring handoff.
 
+### Long runs, which a person starts
+
+- `scripts/random-buttons.sh 1-500` presses random buttons of a player on the clips of `testmedia/`, for
+  as many seeds as you give. Tier 2 runs eight seeds of it. A failure names the seed and the shortest list of
+  calls found that still fails (#1839).
+
 ### Reading a gate result honestly
 
 - `./kotlin ... | tail` reports the exit code of `tail`, not of the build. Pipe to a file and read

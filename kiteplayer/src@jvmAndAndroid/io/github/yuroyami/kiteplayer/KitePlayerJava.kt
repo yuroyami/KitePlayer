@@ -497,6 +497,11 @@ public class KitePlayerJava(
         player.setAbLoop(aMillis?.milliseconds, bMillis?.milliseconds)
     }
 
+    /** `KitePlayer.setAbLoop` with [rounds], which `LoopRounds.ofMillis` makes. Null for B is the end of the media. */
+    public fun setAbLoop(aMillis: Long, bMillis: Long?, rounds: LoopRounds) {
+        player.setAbLoop(aMillis.milliseconds, bMillis?.milliseconds, rounds)
+    }
+
     /** `KitePlayer.chapterAt` the position [positionMillis]. */
     public fun chapterAt(positionMillis: Long): Chapter? = player.chapterAt(positionMillis.milliseconds)
 

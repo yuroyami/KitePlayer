@@ -527,6 +527,12 @@ public class KitePlayerWorker private constructor(
     /** Sets what happens at the end of the media. */
     public fun setLoop(mode: LoopMode): Unit = send(Control.SetLoop(mode))
 
+    /** Repeats the item as often as [rounds] says. [mode] must be [LoopMode.One]. See [KitePlayer.setLoop]. */
+    public fun setLoop(mode: LoopMode, rounds: LoopRounds) {
+        require(mode == LoopMode.One) { "rounds need LoopMode.One, which repeats the item, was $mode" }
+        send(Control.SetLoop(mode, rounds))
+    }
+
     /** Stops the queue at the end of each item until [play]. See [KitePlayer.setPauseAtItemEnd]. */
     public fun setPauseAtItemEnd(on: Boolean): Unit = send(Control.SetPauseAtItemEnd(on))
 
@@ -535,6 +541,9 @@ public class KitePlayerWorker private constructor(
 
     /** Arms or clears the A-B loop. */
     public fun setAbLoop(a: Duration?, b: Duration? = null): Unit = send(Control.SetAbLoop(a, b))
+
+    /** An A-B loop that plays as often as [rounds] says. See [KitePlayer.setAbLoop]. */
+    public fun setAbLoop(a: Duration, b: Duration?, rounds: LoopRounds): Unit = send(Control.SetAbLoop(a, b, rounds))
 
     /** Sets how the picture occupies the canvas. */
     public fun setVideoScale(mode: VideoScale): Unit = send(Control.SetVideoScale(mode))

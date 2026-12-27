@@ -21,6 +21,7 @@ import io.github.yuroyami.kiteplayer.HwdecStatus
 import io.github.yuroyami.kiteplayer.LatencyQuality
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.LoopMode
+import io.github.yuroyami.kiteplayer.LoopRounds
 import io.github.yuroyami.kiteplayer.MasterClock
 import io.github.yuroyami.kiteplayer.MediaInspection
 import io.github.yuroyami.kiteplayer.MediaIo
@@ -468,7 +469,12 @@ internal class PlaybackCore(
     private var markers: List<Marker> = emptyList()
 
     /** The marker that paused playback last, with when it lets playback go on by itself (#1814). */
-    private class MarkerStop(val marker: Marker, val token: Long, val resumeAtNanos: Long?)
+    private class MarkerStop(
+        /** Null for the silence between two rounds of the A-B loop (#1763). */
+        val marker: Marker?,
+        val token: Long,
+        val resumeAtNanos: Long?,
+    )
 
     private var markerStop: MarkerStop? = null
 
@@ -2005,6 +2011,28 @@ internal class PlaybackCore(
      */
     private var abLoopA: Duration? = null
     private var abLoopB: Duration? = null
+
+    /** What the A-B loop and the repeated item do from round to round, or null for a loop without an end (#1763). */
+    private var abRounds: LoopRounds? = null
+    private var itemRounds: LoopRounds? = null
+
+    /** The round that plays, from 1, or 0 before playback reached the section. */
+    private var round = 0
+
+    /** When the silence after a round at the end of the item is over. */
+    private var roundWaitUntilNanos = NO_POSITION
+
+    /** The rounds of the loop that repeats now: the A-B loop owns the end before the repeated item does. */
+    private val rounds: LoopRounds?
+        get() = if (abLoopA != null) abRounds else itemRounds.takeIf { loop == LoopMode.One }
+
+    private val isLastRound: Boolean get() = rounds?.count?.let { maxOf(round, 1) >= it } == true
+
+    /** The A that playback goes back to, or null in the last round, which goes back no more. */
+    private val turnA: Duration? get() = abLoopA.takeUnless { isLastRound }
+
+    /** Whether the end of the item starts it again because of [LoopMode.One]. */
+    private val repeatsOne: Boolean get() = loop == LoopMode.One && !(abLoopA == null && isLastRound)
     /** Written by the actor alone, and read by the picture schedule. */
     private val speedCell = atomic(1.0)
     private var speed: Double
@@ -2042,7 +2070,8 @@ internal class PlaybackCore(
      * The speed the sound is fed at: [effectiveSpeed], or that of the pass which holds the ring
      * already and is heard next, since an interstitial can allow another speed (#1481).
      */
-    private val feedSpeed: Double get() = pipelineSpeed(speed, fedInterstitial())
+    private val feedSpeed: Double
+        get() = pipelineSpeed(if (pendingNext?.let { it.handedOff && it.startsRound } == true) nextRoundSpeed() else speed, fedInterstitial())
 
     /** The interstitial whose asset plays, or opens now, or null for the item itself. Actor only. */
     private fun playingInterstitial(): PlannedBreak? = detour?.planned ?: openingInterstitial
@@ -4709,7 +4738,11 @@ internal class PlaybackCore(
             else -> Unit
         }
         // A seek leaves the marker that playback stood at (#1814).
-        if (command is CoreCommand.Seek || command is CoreCommand.SeekLater || command is CoreCommand.SeekToLiveEdge) markerStop = null
+        if (command is CoreCommand.Seek || command is CoreCommand.SeekLater || command is CoreCommand.SeekToLiveEdge) {
+            // The silence between two rounds would have ended by itself, so playback goes on from there (#1763).
+            if (markerStop?.let { it.marker == null && it.resumeAtNanos != null } == true) playRequested = true
+            markerStop = null
+        }
         rejectionFor(command)?.let {
             // The caller's thread set the mask before this refusal. With no session, no pass will
             // clear it, and position() would answer the refused target (#255).
@@ -4820,7 +4853,20 @@ internal class PlaybackCore(
                 // the restart handler applies it as soon as the pipeline can honour it.
                 val resumes = !playRequested
                 playRequested = true
+                // Between two rounds, a play goes on with the next one at once (#1763).
+                val betweenRounds = resumes && markerStop?.let { it.marker == null && it.token == session?.token } == true
                 markerStop = null
+                if (betweenRounds) {
+                    stopped.value = null
+                    goToNextRound()
+                    command.reply.complete(Unit)
+                    return
+                }
+                if (status == PlaybackStatus.Ended && roundWaitUntilNanos != NO_POSITION) {
+                    roundWaitUntilNanos = clock.nanos()
+                    command.reply.complete(Unit)
+                    return
+                }
                 // A failed item is opened again where it stopped (#1375).
                 media?.takeIf { status == PlaybackStatus.Failed }?.let { failed ->
                     command.reply.complete(Unit)
@@ -4869,6 +4915,7 @@ internal class PlaybackCore(
                 val wait = reconnect
                 if (wait != null && session == null) seekWhileReconnecting(wait, command.request, command.reply) else queueSeek(command.request, command.reply)
                 soughtToUs = position().inWholeMicroseconds
+                leaveSection(soughtToUs)
             }
             is CoreCommand.SeekToLiveEdge -> {
                 // Past the edge, which the live seek takes to the edge; the position shows no target meanwhile.
@@ -4893,6 +4940,7 @@ internal class PlaybackCore(
                 } else if (session?.source?.let { it.seekable || liveWindowOf(it) != null } == true || pendingVideoRecovery != null) {
                     queueSeek(command.request, null)
                     soughtToUs = position().inWholeMicroseconds
+                    leaveSection(soughtToUs)
                 } else {
                     // Dropped: the mask it set on the caller's thread goes with it (#255).
                     clearSeekMaskUnlessPending()
@@ -5430,6 +5478,8 @@ internal class PlaybackCore(
             is CoreCommand.StreamsChanged -> command.adopt()
             is CoreCommand.SetLoop -> {
                 loop = command.mode
+                itemRounds = command.rounds
+                if (abLoopA == null) startRounds()
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetPreservePitch -> {
@@ -5451,6 +5501,8 @@ internal class PlaybackCore(
                 } else {
                     abLoopA = command.a
                     abLoopB = command.b
+                    abRounds = command.rounds.takeIf { command.a != null }
+                    startRounds()
                     command.reply.complete(Unit)
                 }
             }
@@ -6045,6 +6097,7 @@ internal class PlaybackCore(
     private fun forgetItemChoices() {
         stopped.value = null
         soughtToUs = 0L
+        if (round > 0 && rounds != null) endLoop()
         lineBooks.end()
         variantChosenByPlayer = false
         wantedStreams.clear()
@@ -11487,7 +11540,9 @@ internal class PlaybackCore(
         // case, and a loop armed before such an open never fires and was warned at the open.
         // A next pass that follows B in the ring keeps the position short of B, so this wraps
         // only a turn that no pass follows (#467).
-        val loopA = abLoopA
+        enterSection()
+        endPassedLoop(session)
+        val loopA = turnA
         val loopB = abLoopB
         if (loopA != null && loopB != null && pendingSeek == null &&
             status == PlaybackStatus.Playing && session.goesBack
@@ -11500,9 +11555,12 @@ internal class PlaybackCore(
             // read as B while the pass that follows it waits to be heard (#1852). Sound further past B was
             // written before the loop was armed, and only a seek brings it back.
             val passFollows = positionUs < bUs + ROUNDED_TIMES_US && session.passEnd.value?.us == bUs && pendingNext?.wrapUs == bUs
-            if (positionUs >= bUs && passFollows) {
+            // The sound ends at B for the silence between two rounds, which handleMarkerStop starts (#1763).
+            val stopFollows = positionUs < bUs + ROUNDED_TIMES_US && session.passEnd.value?.let { it.us == bUs && it.stops } == true
+            if (positionUs >= bUs && (passFollows || stopFollows)) {
                 wakeIn(HANDOFF_POLL)
             } else if (positionUs >= bUs) {
+                if (round > 0) nextRound()
                 queueSeek(
                     SeekRequest(
                         SeekTarget.Absolute(Pts(session.originUs + loopA.inWholeMicroseconds), itemUs = loopA.inWholeMicroseconds),
@@ -13371,7 +13429,10 @@ internal class PlaybackCore(
     }
 
     private fun handleLoop() {
-        if (status != PlaybackStatus.Ended) return
+        if (status != PlaybackStatus.Ended) {
+            roundWaitUntilNanos = NO_POSITION
+            return
+        }
         // The end of an interstitial's asset is not the item's: handleQueueAdvance resumes it (#1010).
         if (detour != null) return
         // "Finish this one and stop" outranks every repeat. handleQueueAdvance, later in the same
@@ -13380,12 +13441,21 @@ internal class PlaybackCore(
         if (sleepTimer == SleepTimer.EndOfItem || !playRequested) return
         // Ahead of every repeat, and after the advertisements that play at the end.
         if (!postRollAhead() && stopAtItemEnd()) return
+        if (isLastRound && !postRollAhead()) {
+            val pauses = rounds?.pausesAfterLast == true
+            endLoop()
+            if (pauses) {
+                waitsAtItemEnd = true
+                playRequested = false
+                return
+            }
+        }
         // The armed A-B loop owns the end of the media: with no B, or a B past the end,
         // the wrap point IS the end, and the jump back to A restarts playback like a repeat,
         // regardless of LoopMode. An A at or past the duration would land straight back on the
         // end and restart every pass for ever, so such an A is treated as unarmed rather than
         // spun on; an unseekable source cannot make the jump at all.
-        val loopA = abLoopA
+        val loopA = turnA
         // Where the item starts in its file, which A and a repeat count from (#456). For an ordered
         // edition, where its timeline's time starts in the last run, so A and the start are found
         // in whichever run holds them (#501).
@@ -13395,14 +13465,16 @@ internal class PlaybackCore(
         if (loopA != null && session?.goesBack == true &&
             endUs != null && originUs + loopA.inWholeMicroseconds < endUs
         ) {
+            if (waitsForRound()) return
             restartFrom(Pts(originUs + loopA.inWholeMicroseconds))
+            nextRound()
             return
         }
         // One media item repeating is a seek to zero and nothing else. LoopMode.All with a queue
         // of one or none means the same thing: the whole queue IS the current item. This is the
         // old path: a repeat normally never ends the item, because its next pass was preloaded
         // and follows it in the ring (#467).
-        val repeatsCurrent = loop == LoopMode.One || (loop == LoopMode.All && queueItems.size <= 1)
+        val repeatsCurrent = repeatsOne || (loop == LoopMode.All && queueItems.size <= 1)
         if (!repeatsCurrent) return
         // The same guard the A-B branch above has: the repeat is a precise seek,
         // and this was the one seek path that never asked. Seeking an unseekable source killed
@@ -13419,7 +13491,126 @@ internal class PlaybackCore(
             }
             return
         }
+        if (waitsForRound()) return
         restartFrom(Pts(originUs))
+        if (abLoopA == null) nextRound()
+    }
+
+    /** Whether the silence after a round at the item's end still lasts (#1763). It starts with the first call. */
+    private fun waitsForRound(): Boolean {
+        val pause = rounds?.pause ?: return false
+        if (pause <= Duration.ZERO) return false
+        if (roundWaitUntilNanos == NO_POSITION) roundWaitUntilNanos = clock.nanos() + pause.inWholeNanoseconds
+        val leftNanos = roundWaitUntilNanos - clock.nanos()
+        if (leftNanos > 0) wakeIn(leftNanos.nanoseconds)
+        return leftNanos > 0
+    }
+
+    /** Counts from the first round again, for a loop that was just set. */
+    private fun startRounds() {
+        round = 0
+        // A silence of the loop from before would have ended by itself.
+        val held = markerStop?.takeIf { it.marker == null }
+        if (held != null) {
+            markerStop = null
+            if (held.resumeAtNanos != null) playRequested = true
+        }
+        if (roundWaitUntilNanos != NO_POSITION) roundWaitUntilNanos = clock.nanos()
+        enterSection()
+    }
+
+    /** The first round starts once playback is inside the section, which can be behind or ahead when the loop is set. */
+    private fun enterSection() {
+        if (round != 0 || rounds == null || session == null || detour != null || !playRequested || pendingSeek != null) return
+        if (abLoopA != null && !inSection(publishedPositionMicros.value - (session?.originUs ?: 0L))) return
+        round = 1
+        snapshotDirty = true
+    }
+
+    /** Whether [itemUs] is inside the A-B loop, without its B. */
+    private fun inSection(itemUs: Long): Boolean {
+        val aUs = abLoopA?.inWholeMicroseconds ?: return true
+        return itemUs >= aUs && itemUs < (abLoopB?.inWholeMicroseconds ?: Long.MAX_VALUE)
+    }
+
+    /** A seek of the viewer to [itemUs] ends a loop with rounds when it leaves the section (#1763). */
+    private fun leaveSection(itemUs: Long) {
+        if (round > 0 && abRounds != null && !inSection(itemUs)) endLoop()
+    }
+
+    /** Ends the A-B loop once its last round played past B. */
+    private fun endPassedLoop(active: OpenSession) {
+        if (round == 0 || abRounds == null || !isLastRound || pendingSeek != null || detour != null) return
+        if (status != PlaybackStatus.Playing) return
+        val bUs = active.originUs + (abLoopB?.inWholeMicroseconds ?: return)
+        // The pause after the last round is still to come.
+        if (active.passEnd.value?.let { it.us == bUs && it.stops } == true) return
+        val leftUs = bUs - publishedPositionMicros.value
+        if (leftUs <= 0) endLoop() else wakeAfter(leftUs)
+    }
+
+    /** The loop with rounds is over, and playback goes on as if it was never set. */
+    private fun endLoop() {
+        if (abLoopA != null) {
+            abLoopA = null
+            abLoopB = null
+            abRounds = null
+        } else {
+            loop = LoopMode.Off
+            itemRounds = null
+        }
+        round = 0
+        roundWaitUntilNanos = NO_POSITION
+        snapshotDirty = true
+    }
+
+    /** The speed of the next round. A receiver that decodes the sound itself plays every round at the same one. */
+    private fun nextRoundSpeed(): Double =
+        if (session?.audioLane?.decoder?.passing != null) speed else rounds?.speedAfter(speed) ?: speed
+
+    /** Counts the round that starts now, and sets its speed. */
+    private fun nextRound() {
+        if (rounds == null) return
+        speed = nextRoundSpeed()
+        round = maxOf(round, 1) + 1
+        session?.audio?.speed = feedSpeed
+        session?.video?.speed = effectiveSpeed
+        snapshotDirty = true
+    }
+
+    /** Starts the next round of the A-B loop from where playback stood silent at B. */
+    private fun goToNextRound() {
+        val active = session ?: return
+        val aUs = abLoopA?.inWholeMicroseconds ?: return
+        nextRound()
+        queueSeek(SeekRequest(SeekTarget.Absolute(Pts(active.originUs + aUs), itemUs = aUs), SeekMode.Precise), null)
+    }
+
+    /** B, when the sound ends there: for the silence before the next round, or the pause after the last (#1763). */
+    private fun roundStopUs(active: OpenSession): Long? {
+        if (abLoopA == null || !active.goesBack) return null
+        val stops = abRounds?.let { if (isLastRound) it.pausesAfterLast else it.pause > Duration.ZERO } == true
+        return if (stops) abLoopB?.let { active.originUs + it.inWholeMicroseconds } else null
+    }
+
+    /** Playback stands at B from here on: silent until the next round, or paused after the last one. */
+    private suspend fun stopRound(active: OpenSession, atUs: Long) {
+        playRequested = false
+        stopDrySinceNanos = NO_POSITION
+        snapshotDirty = true
+        val pause = abRounds?.pause ?: Duration.ZERO
+        if (!isLastRound) {
+            markerStop = MarkerStop(null, active.token, clock.nanos() + pause.inWholeNanoseconds)
+            wakeIn(pause)
+            applyPause()
+            return
+        }
+        endLoop()
+        passedStopUs = atUs
+        passedStopToken = active.token
+        passedStopEpoch = requestedEpoch
+        applyPause()
+        startTurn(active, atUs)
     }
 
     /** The Ended-to-Buffering turnover both loop kinds share: reset EOF, keep intent, seek to [target]. */
@@ -13747,7 +13938,7 @@ internal class PlaybackCore(
         // The timer stopped the queue here in an earlier pass, and it stays stopped (#1841).
         if (!playRequested) return
         if (stopAtItemEnd()) return
-        if (loop == LoopMode.One) return
+        if (loop == LoopMode.One || roundWaitUntilNanos != NO_POSITION) return
         if (queueItems.size <= 1) return
         if (neighbourInOrder(1) == null) return
         // The next item is asked for by a play (#1757).
@@ -13893,6 +14084,9 @@ internal class PlaybackCore(
         /** Set when this pass goes into an interstitial's asset or back out of it (#1010). */
         val detour: DetourStep? = null,
     ) {
+        /** True when this pass is the next round of a repeat or an A-B loop (#1763). */
+        val startsRound: Boolean get() = repeat && !nextRun && detour == null
+
         /** Set once the build has finished; the item's workers then run. */
         var prepared: PreparedNext? = null
 
@@ -14072,7 +14266,7 @@ internal class PlaybackCore(
      */
     private fun joinTarget(active: OpenSession): Join? {
         if (!config.queue.gapless || config.queue.preloadNext <= Duration.ZERO) return null
-        if (sleepTimer == SleepTimer.EndOfItem || pauseAtItemEnd || abLoopA != null || loop == LoopMode.One) return null
+        if (sleepTimer == SleepTimer.EndOfItem || pauseAtItemEnd || turnA != null || repeatsOne || pausesAtEndOfRounds()) return null
         // A marker near the start of the next item could not stop sound that joined already (#1814).
         if (markers.any { it.stops }) return null
         if (queueItems.size <= 1 || active.preloading.value || active.clipEndUs == NO_CLIP_END) return null
@@ -14140,6 +14334,7 @@ internal class PlaybackCore(
         beginShowing(item, openedAhead = true)
         forgetTimedEvents()
         loopRefusalWarned = false
+        if (round > 0 && rounds != null) endLoop()
         active.clipStartUs = joined.item.clip.startUs
         active.clipEndUs = joined.item.clip.endUs
         active.startUs = active.clipStartUs
@@ -14189,7 +14384,7 @@ internal class PlaybackCore(
         // The old path owns the end of the current item; handleQueueAdvance opens this one.
         if (next.coldOnly) return
         // The player stands at a marker, which can be the very place this follows (#1814).
-        if (heldByMarker() != null) return
+        if (markerStop != null && !playRequested) return
         if (active.audioLane == null) {
             stepSilentHandoff(active, next, prepared)
             return
@@ -14325,16 +14520,16 @@ internal class PlaybackCore(
         takenBackEpoch = requestedEpoch.next()
     }
 
-    /** The first marker that stops playback after [fromUs] of [active]'s file, in that file, or null (#1814). */
+    /** The first marker (#1814) or end of a round (#1763) that stops playback after [fromUs] of [active]'s file, or null. */
     private fun markerEndFor(active: OpenSession, fromUs: Long): Long? {
-        if (detour != null || markers.none { it.stops }) return null
+        val roundUs = roundStopUs(active)
+        if (detour != null || roundUs == null && markers.none { it.stops }) return null
         val pending = active.passEnd.value?.takeIf { it.stops }?.us
         val passed = passedStopUs.takeIf { it != NO_POSITION && passedStopToken == active.token }
         val afterUs = maxOf(fromUs, passed ?: fromUs)
         val endUs = active.itemEndUs ?: Long.MAX_VALUE
-        for (marker in markers) {
-            if (!marker.stops) continue
-            val atUs = active.originUs + marker.position.inWholeMicroseconds
+        val stops = markers.filter { it.stops }.map { active.originUs + it.position.inWholeMicroseconds } + listOfNotNull(roundUs)
+        for (atUs in stops.sorted()) {
             // The one that playback stands before stays until it stopped there: its sound can be over already.
             if (atUs != passed && atUs == pending || atUs > afterUs) return atUs.takeIf { it < endUs && it > active.clipStartUs }
         }
@@ -14403,6 +14598,7 @@ internal class PlaybackCore(
                 val leftNanos = held.resumeAtNanos - clock.nanos()
                 if (leftNanos > 0) return wakeIn(leftNanos.nanoseconds)
                 markerStop = null
+                if (held.marker == null) goToNextRound()
                 playRequested = true
                 snapshotDirty = true
             }
@@ -14425,7 +14621,11 @@ internal class PlaybackCore(
             val wait = (leftUs / workers.wakeRate()).toLong().microseconds
             return wakeIn(if (end.reached.value || wait < HANDOFF_POLL) HANDOFF_POLL / 2 else wait)
         }
-        val marker = markers.firstOrNull { it.stops && active.originUs + it.position.inWholeMicroseconds == end.us } ?: return
+        val marker = markers.firstOrNull { it.stops && active.originUs + it.position.inWholeMicroseconds == end.us }
+        if (marker == null) {
+            if (roundStopUs(active) == end.us) stopRound(active, end.us)
+            return
+        }
         stopAt(active, marker, passed = end.us)
         applyPause()
         // What follows is read into the ring and the schedule while the player stands, so play goes on at once.
@@ -14444,7 +14644,9 @@ internal class PlaybackCore(
      * the turn that plays, or null when it follows the end of the item or no loop is armed.
      */
     private fun loopWrapUs(active: OpenSession): Long? {
-        val aUs = active.originUs + (abLoopA?.inWholeMicroseconds ?: return null)
+        val aUs = active.originUs + (turnA?.inWholeMicroseconds ?: return null)
+        // The next round starts after the silence, by a seek (#1763).
+        if (abRounds?.let { it.pause > Duration.ZERO } == true) return null
         val bUs = active.originUs + (abLoopB?.inWholeMicroseconds ?: return null)
         val durationUs = active.itemEndUs ?: return null
         // On an ordered edition's timeline, a pass from A follows B only when both are in the run
@@ -15178,7 +15380,7 @@ internal class PlaybackCore(
     private fun maybeStartPreload(active: OpenSession) {
         // While the queue waits at the end of an item, the next one opens for the play that asks for it (#1757).
         val waits = goesOnFromItemEnd()
-        val stopsAtEnd = pauseAtItemEnd || markerAtEnd(active) != null
+        val stopsAtEnd = pauseAtItemEnd || markerAtEnd(active) != null || pausesAtEndOfRounds()
         if (status != PlaybackStatus.Playing && status != PlaybackStatus.Paused && !waits) return
         if (pendingSeek != null || seekPhase.isRunning || pendingVideoRecovery != null) return
         if (pendingSelections.isNotEmpty()) return
@@ -15189,9 +15391,9 @@ internal class PlaybackCore(
         if (maybeStartRunPass(active)) return
         // An interstitial's asset, or the main content after one, comes before the item's end (#1010).
         if (maybeStartDetourPass(active)) return
-        val loopA = abLoopA?.inWholeMicroseconds
+        val loopA = turnA?.inWholeMicroseconds
         // The cases handleLoop repeats: the whole queue is the current item under LoopMode.All.
-        val repeat = loopA != null || loop == LoopMode.One || (loop == LoopMode.All && queueItems.size <= 1)
+        val repeat = loopA != null || repeatsOne || (loop == LoopMode.All && queueItems.size <= 1)
         if (!repeat && queueItems.size <= 1) return
         // The next item waits for the item's post-roll, which plays at its end (#1010).
         if (!repeat && postRollAhead()) return
@@ -15200,7 +15402,9 @@ internal class PlaybackCore(
         val durationUs = active.itemEndUs ?: return
         val wrapUs = loopWrapUs(active)
         // The repeat starts from the play after the stop (#1814).
-        if (repeat && wrapUs == null && markerAtEnd(active) != null) return
+        if (repeat && wrapUs == null && (markerAtEnd(active) != null || pausesAtEndOfRounds())) return
+        // The next round starts after a silence, by a seek (#1763).
+        if (repeat && !isLastRound && rounds?.let { it.pause > Duration.ZERO } == true) return
         // A crossfade starts that long before the end, so the next item opens earlier, with time to prime (#434).
         val leadUs = maxOf(
             config.queue.preloadNext.inWholeMicroseconds,
@@ -15752,7 +15956,8 @@ internal class PlaybackCore(
         when (val step = next.detour) {
             is DetourStep.Into -> audio.speed = pipelineSpeed(speed, step.planned)
             is DetourStep.Out -> audio.speed = pipelineSpeed(speed, null)
-            null -> Unit
+            // The first sample of a round has the speed of that round (#1763).
+            null -> if (next.startsRound && rounds != null) audio.speed = pipelineSpeed(nextRoundSpeed(), null)
         }
         active.ownsAudio = false
         incoming.audio = audio
@@ -16096,6 +16301,11 @@ internal class PlaybackCore(
         // unless the pass plays another file of an ordered edition (#501).
         next.build.warnings.release()
         if (fileChanged) next.build.events.forEach(::emitEvent)
+        if (next.startsRound) {
+            // The last round of an A-B loop reached the end, and the item repeats.
+            if (abLoopA != null && isLastRound) endLoop()
+            nextRound()
+        }
         restoreSubtitleState(secondaryBefore)
         refreshTypesetting()
         workers.startAudioEventCollector(incoming)
@@ -17124,7 +17334,10 @@ internal class PlaybackCore(
 
     /** True when the item's end starts it again rather than ending it, which plays no post-roll. */
     private fun itemRepeats(): Boolean =
-        abLoopA != null || loop == LoopMode.One || (loop == LoopMode.All && queueItems.size <= 1)
+        turnA != null || repeatsOne || (loop == LoopMode.All && queueItems.size <= 1)
+
+    /** Whether playback pauses at the end of the item, because the last round ends there (#1763). */
+    private fun pausesAtEndOfRounds(): Boolean = abLoopB == null && isLastRound && rounds?.pausesAfterLast == true
 
     /**
      * The item's pre-roll, before its first sample plays: true when it opened in place of the main
@@ -17436,7 +17649,7 @@ internal class PlaybackCore(
         is CoreCommand.SetSleepTimer, is CoreCommand.SetAbLoop,
         -> true
         is CoreCommand.Stop -> stopApplies(command)
-        is CoreCommand.SetLoop -> command.mode != loop
+        is CoreCommand.SetLoop -> command.mode != loop || command.rounds != itemRounds
         // A repeat's pass does not depend on it.
         // Every preload was opened for the markers from before.
         is CoreCommand.SetMarkers -> pendingNext?.handedOff == false && (command.markers + markers).any { it.stops }
@@ -20089,6 +20302,8 @@ internal class PlaybackCore(
             audioDelay = audioDelay,
             abLoopA = abLoopA,
             abLoopB = abLoopB,
+            loopRounds = rounds,
+            loopRound = round.takeIf { it > 0 && rounds != null },
             preservePitch = preservePitch,
             error = lastError,
             generation = requestedEpoch,

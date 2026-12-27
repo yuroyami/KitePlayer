@@ -272,9 +272,13 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Control.SetSkipSilence -> setSkipSilence(control.on)
             is Control.SetMuted -> setMuted(control.value)
             is Control.SetVideoEnabled -> setVideoEnabled(control.enabled)
-            is Control.SetLoop -> setLoop(control.mode)
+            is Control.SetLoop -> control.rounds?.let { setLoop(control.mode, it) } ?: setLoop(control.mode)
             is Control.SetShuffle -> setShuffle(control.enabled, control.seed)
-            is Control.SetAbLoop -> setAbLoop(control.a, control.b)
+            is Control.SetAbLoop -> {
+                val a = control.a
+                val rounds = control.rounds
+                if (a != null && rounds != null) setAbLoop(a, control.b, rounds) else setAbLoop(a, control.b)
+            }
             is Control.SetVideoScale -> setVideoScale(control.mode)
             is Control.SetVideoAdjustments -> setVideoAdjustments(control.value)
             is Control.SetRenderQuality -> setRenderQuality(control.value)

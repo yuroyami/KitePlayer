@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.CapturedFrame
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.CoverSource
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.LoopRounds
 import io.github.yuroyami.kiteplayer.MediaInspection
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
@@ -86,6 +87,21 @@ public object KiteSwift {
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setAbLoop(player: KitePlayer, a: Double?, b: Double?) {
         player.setAbLoop(a?.let(::duration), b?.let(::duration))
+    }
+
+    /** Sets an A-B loop in seconds that plays [count] rounds, or without an end for null (#1763). */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setAbLoop(
+        player: KitePlayer,
+        a: Double,
+        b: Double?,
+        count: Int?,
+        pause: Double,
+        speedStep: Double,
+        endSpeed: Double?,
+        pausesAfterLast: Boolean,
+    ) {
+        player.setAbLoop(duration(a), b?.let(::duration), LoopRounds(count, duration(pause), speedStep, endSpeed, pausesAfterLast))
     }
 
     /** Sends each value of [flow] to [onEach], on a background thread, until the task is cancelled. */

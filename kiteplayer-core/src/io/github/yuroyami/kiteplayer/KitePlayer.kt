@@ -831,6 +831,20 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Repeats the item as often as [rounds] says, with its pause and its change of speed between two rounds (#1763).
+     * After the last round, [loop][PlayerSnapshot.loop] is off and the queue goes on. The rounds belong to the item
+     * that plays now, or to the next one to open when there is none, so set them after an open. A [memento] does not
+     * hold them.
+     *
+     * @throws IllegalArgumentException when [mode] is not [LoopMode.One], because only that repeats an item.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setLoop(mode: LoopMode, rounds: LoopRounds) {
+        require(mode == LoopMode.One) { "rounds need LoopMode.One, which repeats the item, was $mode" }
+        core.post(CoreCommand.SetLoop(mode, CompletableDeferred(), rounds))
+    }
+
+    /**
      * Plays the queue in a shuffled order, or puts it back in the order it was given.
      *
      * Shuffle is an order OVER the queue, not a reorder OF it. The items in
@@ -899,6 +913,26 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public fun setAbLoop(a: Duration?, b: Duration? = null) {
         checkAbLoop(a, b)
         core.post(CoreCommand.SetAbLoop(a, b, CompletableDeferred()))
+    }
+
+    /**
+     * An A-B loop that plays as often as [rounds] says, with a silent pause and a change of speed between two rounds
+     * (#1763). The first round starts when playback reaches the section, and [PlayerSnapshot.loopRound] counts from
+     * there. Rounds with no pause follow each other with no gap, as in the loop without a count.
+     *
+     * In the pause, the sound ends exactly at [b], the last picture stays and the status is
+     * [PlaybackStatus.Paused]. When the section reaches the end of the media, the status is [PlaybackStatus.Ended]
+     * instead. A `play` in the pause starts the next round at once, and a `pause` holds the player there.
+     *
+     * The loop ends after its last round, with a seek out of the section, and with another item. Then
+     * [PlayerSnapshot.abLoopA] and [PlayerSnapshot.abLoopB] are null. A [memento] does not hold such a loop.
+     *
+     * @throws IllegalArgumentException when a point is negative or infinite, or when [b] is not after [a].
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setAbLoop(a: Duration, b: Duration?, rounds: LoopRounds) {
+        checkAbLoop(a, b)
+        core.post(CoreCommand.SetAbLoop(a, b, CompletableDeferred(), rounds))
     }
 
     /**
@@ -1836,7 +1870,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             preservePitch = snapshot.preservePitch,
             volume = snapshot.volume,
             muted = snapshot.muted,
-            loop = snapshot.loop,
+            loop = if (snapshot.loop == LoopMode.One && snapshot.loopRounds != null && snapshot.abLoopA == null) LoopMode.Off else snapshot.loop,
             shuffle = snapshot.shuffle,
             pauseAtItemEnd = snapshot.pauseAtItemEnd,
             stoppedAtMillis = core.stoppedAtMillis(),
@@ -1867,8 +1901,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             videoEnabled = snapshot.videoEnabled,
             queueOrder = if (snapshot.shuffle && snapshot.queue.isNotEmpty()) snapshot.queueOrder else emptyList(),
             flashGuard = snapshot.flashGuard,
-            abLoopA = snapshot.abLoopA,
-            abLoopB = snapshot.abLoopB,
+            // A loop with rounds would come back as one without an end (#1763).
+            abLoopA = snapshot.abLoopA.takeIf { snapshot.loopRounds == null },
+            abLoopB = snapshot.abLoopB.takeIf { snapshot.loopRounds == null },
             stereo3dMode = snapshot.stereo3dMode,
             audioTrack = saved(tracks.selectedAudio, tracks.audio),
             subtitleTrack = saved(tracks.selectedSubtitle, tracks.subtitles),

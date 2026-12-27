@@ -73,6 +73,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A marker can stop playback at its exact moment, for a question in a lesson or a sentence to repeat. The sound ends at
   the marker without a click, `play` goes on with nothing missing, and `Marker.resumeAfter` lets playback go on by
   itself. `PlayerSnapshot.stoppedAtMarker` says which marker it was (#1814).
+- `LoopRounds` gives an A-B loop or a repeated item a number of rounds, a silent pause between two rounds, a speed
+  that changes with each round up to an end value, and a pause after the last round. `setAbLoop` and `setLoop` take
+  it, and `PlayerSnapshot.loopRound` says which round plays (#1763).
 - `ShuffleRule.SpreadArtists` keeps two songs of one artist apart in a shuffled queue, and `QueueConfig.shuffleRule`
   also takes a rule of your own. `KitePlayer.setQueueOrder` plays the queue in an order that you give (#1724).
 - `KitePlayer.readPlaylistContents` gives the length and the picture of each entry of a playlist file, and the title,
@@ -310,7 +313,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 40, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 41, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

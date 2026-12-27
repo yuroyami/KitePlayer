@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.EqualizerSettings
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.HdrPolicy
 import io.github.yuroyami.kiteplayer.LoopMode
+import io.github.yuroyami.kiteplayer.LoopRounds
 import io.github.yuroyami.kiteplayer.Marker
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PassthroughConfig
@@ -240,8 +241,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     ) : CoreCommand("setSleepTimer", reply)
     class SetMuted(val value: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setMuted", reply), LatestValueSetting
     class SetDuckLevel(val level: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setDuckLevel", reply), LatestValueSetting
-    class SetLoop(val mode: LoopMode, val reply: CompletableDeferred<Unit>) : CoreCommand("setLoop", reply)
-    class SetAbLoop(val a: Duration?, val b: Duration?, val reply: CompletableDeferred<Unit>) : CoreCommand("setAbLoop", reply)
+    class SetLoop(val mode: LoopMode, val reply: CompletableDeferred<Unit>, val rounds: LoopRounds? = null) : CoreCommand("setLoop", reply)
+    class SetAbLoop(val a: Duration?, val b: Duration?, val reply: CompletableDeferred<Unit>, val rounds: LoopRounds? = null) : CoreCommand("setAbLoop", reply)
     class SetPreservePitch(val value: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setPreservePitch", reply), LatestValueSetting
     class SetVideoScale(val mode: VideoScale, val reply: CompletableDeferred<Unit>) : CoreCommand("setVideoScale", reply), LatestValueSetting
     class RedrawPicture(val reply: CompletableDeferred<Unit>) : CoreCommand("redrawPicture", reply)

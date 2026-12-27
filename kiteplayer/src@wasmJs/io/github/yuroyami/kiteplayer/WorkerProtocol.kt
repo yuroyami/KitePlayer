@@ -160,9 +160,9 @@ internal sealed class Control(val member: String) {
     data class SetSkipSilence(val on: Boolean) : Control("setSkipSilence")
     data class SetMuted(val value: Boolean) : Control("setMuted")
     data class SetVideoEnabled(val enabled: Boolean) : Control("setVideoEnabled")
-    data class SetLoop(val mode: LoopMode) : Control("setLoop")
+    data class SetLoop(val mode: LoopMode, val rounds: LoopRounds? = null) : Control("setLoop")
     data class SetShuffle(val enabled: Boolean, val seed: Long?) : Control("setShuffle")
-    data class SetAbLoop(val a: Duration?, val b: Duration?) : Control("setAbLoop")
+    data class SetAbLoop(val a: Duration?, val b: Duration?, val rounds: LoopRounds? = null) : Control("setAbLoop")
     data class SetVideoScale(val mode: VideoScale) : Control("setVideoScale")
     data class SetVideoAdjustments(val value: VideoAdjustments) : Control("setVideoAdjustments")
     data class SetRenderQuality(val value: RenderQuality) : Control("setRenderQuality")
@@ -248,7 +248,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 40
+internal const val WORKER_PROTOCOL: Int = 41
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -530,7 +530,10 @@ private fun encodeControl(control: Control): JsAny = record {
         is Control.SetSkipSilence -> put("value", control.on)
         is Control.SetMuted -> put("value", control.value)
         is Control.SetVideoEnabled -> put("value", control.enabled)
-        is Control.SetLoop -> put("value", control.mode)
+        is Control.SetLoop -> {
+            put("value", control.mode)
+            put("rounds", control.rounds?.let(::encodeLoopRounds))
+        }
         is Control.SetShuffle -> {
             put("value", control.enabled)
             putExact("seed", control.seed)
@@ -538,6 +541,7 @@ private fun encodeControl(control: Control): JsAny = record {
         is Control.SetAbLoop -> {
             put("a", control.a)
             put("b", control.b)
+            put("rounds", control.rounds?.let(::encodeLoopRounds))
         }
         is Control.SetVideoScale -> put("value", control.mode)
         is Control.SetVideoAdjustments -> put("value", encodeAdjustments(control.value))
@@ -816,6 +820,8 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("protectedFrom", snapshot.protectedFrom)
     put("pauseAtItemEnd", snapshot.pauseAtItemEnd)
     put("stoppedAtMarker", snapshot.stoppedAtMarker?.let(::encodeMarker))
+    put("loopRounds", snapshot.loopRounds?.let(::encodeLoopRounds))
+    put("loopRound", snapshot.loopRound)
     snapshot.audioOutput?.let { out ->
         put("audioOutput", record {
             put("mode", out.mode)
@@ -959,6 +965,14 @@ private fun encodeEdition(edition: MediaEdition): JsAny = record {
     put("isHidden", edition.isHidden)
     put("isOrdered", edition.isOrdered)
     put("duration", edition.duration)
+}
+
+private fun encodeLoopRounds(rounds: LoopRounds): JsAny = record {
+    put("count", rounds.count)
+    put("pause", rounds.pause)
+    put("speedStep", rounds.speedStep)
+    put("endSpeed", rounds.endSpeed)
+    put("pausesAfterLast", rounds.pausesAfterLast)
 }
 
 private fun encodeMarker(marker: Marker): JsAny = record {
@@ -2034,9 +2048,9 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "setSkipSilence" -> Control.SetSkipSilence(o.bool("value") ?: missing("value"))
     "setMuted" -> Control.SetMuted(o.flag("value"))
     "setVideoEnabled" -> Control.SetVideoEnabled(o.flag("value"))
-    "setLoop" -> Control.SetLoop(o.enum<LoopMode>("value") ?: missing("value"))
+    "setLoop" -> Control.SetLoop(o.enum<LoopMode>("value") ?: missing("value"), o.child("rounds")?.let(::decodeLoopRounds))
     "setShuffle" -> Control.SetShuffle(o.flag("value"), o.exact("seed"))
-    "setAbLoop" -> Control.SetAbLoop(o.micros("a"), o.micros("b"))
+    "setAbLoop" -> Control.SetAbLoop(o.micros("a"), o.micros("b"), o.child("rounds")?.let(::decodeLoopRounds))
     "setVideoScale" -> Control.SetVideoScale(o.enum<VideoScale>("value") ?: missing("value"))
     "setVideoAdjustments" -> Control.SetVideoAdjustments(decodeAdjustments(o.child("value") ?: missing("value")))
     "setRenderQuality" -> Control.SetRenderQuality(decodeRenderQuality(o.child("value") ?: missing("value")))
@@ -2242,6 +2256,8 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         protectedFrom = o.micros("protectedFrom"),
         pauseAtItemEnd = o.flag("pauseAtItemEnd"),
         stoppedAtMarker = o.child("stoppedAtMarker")?.let(::decodeMarker),
+        loopRounds = o.child("loopRounds")?.let(::decodeLoopRounds),
+        loopRound = o.int("loopRound"),
         audioOutput = o.child("audioOutput")?.let { out ->
             AudioOutputState(
                 out.enum<AudioOutputMode>("mode") ?: missing("mode"),
@@ -2372,6 +2388,14 @@ private fun decodeEdition(o: JsAny): MediaEdition = MediaEdition(
     isHidden = o.flag("isHidden"),
     isOrdered = o.flag("isOrdered"),
     duration = o.micros("duration"),
+)
+
+private fun decodeLoopRounds(o: JsAny): LoopRounds = LoopRounds(
+    count = o.int("count"),
+    pause = o.micros("pause") ?: Duration.ZERO,
+    speedStep = o.num("speedStep") ?: 0.0,
+    endSpeed = o.num("endSpeed"),
+    pausesAfterLast = o.flag("pausesAfterLast"),
 )
 
 private fun decodeMarker(o: JsAny): Marker = Marker(

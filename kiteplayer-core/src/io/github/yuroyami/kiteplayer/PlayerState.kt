@@ -254,6 +254,13 @@ public class PlayerSnapshot(
      * item end it. See [Marker.stops].
      */
     public val stoppedAtMarker: Marker? = null,
+    /** The rounds of the A-B loop, or else of the repeated item, or null for a loop without them (#1763). */
+    public val loopRounds: LoopRounds? = null,
+    /**
+     * The round of [loopRounds] that plays, from 1, or null before playback reached the section. It stays the same
+     * in the silence after a round.
+     */
+    public val loopRound: Int? = null,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -436,7 +443,9 @@ public class PlayerSnapshot(
             audioSettings == other.audioSettings &&
             protectedFrom == other.protectedFrom &&
             pauseAtItemEnd == other.pauseAtItemEnd &&
-            stoppedAtMarker == other.stoppedAtMarker
+            stoppedAtMarker == other.stoppedAtMarker &&
+            loopRounds == other.loopRounds &&
+            loopRound == other.loopRound
     }
 
     override fun hashCode(): Int {
@@ -503,6 +512,8 @@ public class PlayerSnapshot(
         result = 31 * result + protectedFrom.hashCode()
         result = 31 * result + pauseAtItemEnd.hashCode()
         result = 31 * result + stoppedAtMarker.hashCode()
+        result = 31 * result + loopRounds.hashCode()
+        result = 31 * result + loopRound.hashCode()
         return result
     }
 
@@ -529,7 +540,7 @@ public class PlayerSnapshot(
             "editions=$editions, edition=$edition, sphericalView=$sphericalView, " +
             "shownAspect=$shownAspect, audioOutput=$audioOutput, stereo3dMode=$stereo3dMode, " +
             "audioSettings=$audioSettings, protectedFrom=$protectedFrom, pauseAtItemEnd=$pauseAtItemEnd, " +
-            "stoppedAtMarker=$stoppedAtMarker)"
+            "stoppedAtMarker=$stoppedAtMarker, loopRounds=$loopRounds, loopRound=$loopRound)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -596,6 +607,8 @@ public class PlayerSnapshot(
         protectedFrom: Duration? = this.protectedFrom,
         pauseAtItemEnd: Boolean = this.pauseAtItemEnd,
         stoppedAtMarker: Marker? = this.stoppedAtMarker,
+        loopRounds: LoopRounds? = this.loopRounds,
+        loopRound: Int? = this.loopRound,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -660,6 +673,8 @@ public class PlayerSnapshot(
         protectedFrom = protectedFrom,
         pauseAtItemEnd = pauseAtItemEnd,
         stoppedAtMarker = stoppedAtMarker,
+        loopRounds = loopRounds,
+        loopRound = loopRound,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

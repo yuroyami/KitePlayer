@@ -222,6 +222,8 @@ class WorkerProtocolTest {
         skipSilence = true,
         pauseAtItemEnd = true,
         stoppedAtMarker = Marker(31.seconds, "question", stops = true, resumeAfter = 5.seconds),
+        loopRounds = LoopRounds(count = 5, pause = 2.seconds, speedStep = 0.25, endSpeed = 1.5, pausesAfterLast = true),
+        loopRound = 3,
         reconnecting = true,
         lyrics = "A line\nAnother line",
         shownAspect = 0.5625f,
@@ -641,6 +643,8 @@ class WorkerProtocolTest {
             Control.SetEqualizer(snapshot.equalizer),
             Control.SetMarkers(listOf(Marker(1.seconds, "a"), Marker(2.seconds, "b", stops = true, resumeAfter = 3.seconds))),
             Control.SetMarkers(emptyList()),
+            Control.SetLoop(LoopMode.One, LoopRounds(count = 2)),
+            Control.SetAbLoop(1.seconds, null, LoopRounds(pause = 1.seconds, speedStep = -0.5)),
         )
         for (control in controls) {
             val message = PageMessage.Send(control)

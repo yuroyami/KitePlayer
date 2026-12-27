@@ -28,6 +28,8 @@ public struct KitePlayerState: @unchecked Sendable {
     /// The two ends of the A-B loop in seconds, or nil for an end that is not set.
     public let loopStart: TimeInterval?
     public let loopEnd: TimeInterval?
+    /// The round of a loop with rounds that plays, from 1, or nil.
+    public let loopRound: Int?
     /// The tracks that play, or nil for none. `snapshot.tracks.audio` and `.subtitles` list them all.
     public let selectedVideo: TrackInfo?
     public let selectedAudio: TrackInfo?
@@ -46,6 +48,7 @@ public struct KitePlayerState: @unchecked Sendable {
         selectedSubtitle = snapshot.tracks.selectedTrack(kind: .subtitle)
         loopStart = KiteSwift.shared.secondsOrNull(value: snapshot.abLoopA)?.doubleValue
         loopEnd = KiteSwift.shared.secondsOrNull(value: snapshot.abLoopB)?.doubleValue
+        loopRound = snapshot.loopRound?.intValue
     }
 }
 

@@ -149,6 +149,22 @@ public final class KitePlayer: ObservableObject {
         }
     }
 
+    /// Plays from `start` to `end` `rounds` times, or without an end for nil. `pause` is a silent moment between
+    /// two rounds, in seconds. `speedStep` is added to the speed for each next round, until `endSpeed`. After the
+    /// last round playback goes on, or pauses at `end`. ``KitePlayerState/loopRound`` says which round plays.
+    public func setLoop(
+        from start: TimeInterval, to end: TimeInterval?, rounds: Int?, pause: TimeInterval = 0,
+        speedStep: Double = 0, endSpeed: Double? = nil, pausesAfterLast: Bool = false
+    ) throws {
+        try kotlinThrows {
+            try KiteSwift.shared.setAbLoop(
+                player: kotlin, a: start, b: end.map { KotlinDouble(value: $0) },
+                count: rounds.map { KotlinInt(int: Int32($0)) }, pause: pause, speedStep: speedStep,
+                endSpeed: endSpeed.map { KotlinDouble(value: $0) }, pausesAfterLast: pausesAfterLast
+            )
+        }
+    }
+
     /// The model for controls that the app draws itself: what to show, and what each button does. It ends
     /// with the player.
     public func makeControlsModel() -> PlayerControlsModel { KiteSwift.shared.controlsModel(player: kotlin) }

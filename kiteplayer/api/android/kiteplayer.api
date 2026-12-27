@@ -117,6 +117,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun selectSecondarySubtitleAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;)Ljava/util/concurrent/CompletableFuture;
 	public final fun selectTrackAsync (Lio/github/yuroyami/kiteplayer/TrackKind;Lio/github/yuroyami/kiteplayer/TrackInfo;)Ljava/util/concurrent/CompletableFuture;
 	public final fun selectVariantAsync (Ljava/lang/Integer;)Ljava/util/concurrent/CompletableFuture;
+	public final fun setAbLoop (JLjava/lang/Long;Lio/github/yuroyami/kiteplayer/LoopRounds;)V
 	public final fun setAbLoop (Ljava/lang/Long;)V
 	public final fun setAbLoop (Ljava/lang/Long;Ljava/lang/Long;)V
 	public static synthetic fun setAbLoop$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)V

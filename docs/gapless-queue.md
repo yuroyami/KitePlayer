@@ -177,6 +177,9 @@ with media opened on its own. The next pass of the item takes the road a next qu
 item. `next` on a repeating queue of one opens the item afresh rather than from the preload,
 because the preload carries none of its external subtitle files.
 
+A loop with `LoopRounds` (#1763) counts these passes. The speed of a round holds from its first sample. With a pause
+between the rounds no pass is preloaded, and the next round starts by a seek after the silence.
+
 When the next pass cannot follow this way, the repeat falls back to the old path: the item ends,
 the status goes to `Buffering`, and the player seeks back to the start. It warns
 `GaplessFallback` for the reasons below, with the current item's own queue position, or -1 outside

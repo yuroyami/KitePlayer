@@ -1,4 +1,5 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+// A C long has 32 bits on some platforms of this folder, so it is read as a Long.
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.UnsafeNumber::class)
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 

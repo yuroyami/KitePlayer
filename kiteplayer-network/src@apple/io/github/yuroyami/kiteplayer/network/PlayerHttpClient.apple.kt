@@ -1,3 +1,6 @@
+// An error code has 32 bits on one watch platform, so each is compared as a Long.
+@file:OptIn(kotlinx.cinterop.UnsafeNumber::class, kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.SourceFailureReason
@@ -56,19 +59,19 @@ internal actual val decodedRangeIsCut: Boolean = true
 
 // NSURLErrorNetworkConnectionLost is the server's hang-up. A closed port and an unknown host have codes of their own.
 internal actual fun brokeOff(failure: Throwable): Boolean =
-    generateSequence(failure) { it.cause }.take(8).any { (it as? DarwinHttpRequestException)?.origin?.code == NSURLErrorNetworkConnectionLost }
+    generateSequence(failure) { it.cause }.take(8).any { (it as? DarwinHttpRequestException)?.origin?.code?.toLong() == NSURLErrorNetworkConnectionLost.toLong() }
 
 internal actual val headersMayBeHidden: Boolean = false
 
 internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason? {
     val error = generateSequence(failure) { it.cause }.take(8).firstNotNullOfOrNull { (it as? DarwinHttpRequestException)?.origin } ?: return null
     if (error.domain != NSURLErrorDomain) return null
-    return when (error.code) {
-        NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff -> SourceFailureReason.NoNetwork
-        NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed -> SourceFailureReason.UnknownHost
-        NSURLErrorTimedOut, NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost -> SourceFailureReason.NoAnswer
+    return when (error.code.toLong()) {
+        NSURLErrorNotConnectedToInternet.toLong(), NSURLErrorDataNotAllowed.toLong(), NSURLErrorInternationalRoamingOff.toLong() -> SourceFailureReason.NoNetwork
+        NSURLErrorCannotFindHost.toLong(), NSURLErrorDNSLookupFailed.toLong() -> SourceFailureReason.UnknownHost
+        NSURLErrorTimedOut.toLong(), NSURLErrorCannotConnectToHost.toLong(), NSURLErrorNetworkConnectionLost.toLong() -> SourceFailureReason.NoAnswer
         // From a failed secure connection to a certificate of the client that the server asks for.
-        in NSURLErrorClientCertificateRequired..NSURLErrorSecureConnectionFailed -> SourceFailureReason.CertificateNotTrusted
+        in NSURLErrorClientCertificateRequired.toLong()..NSURLErrorSecureConnectionFailed.toLong() -> SourceFailureReason.CertificateNotTrusted
         else -> null
     }
 }

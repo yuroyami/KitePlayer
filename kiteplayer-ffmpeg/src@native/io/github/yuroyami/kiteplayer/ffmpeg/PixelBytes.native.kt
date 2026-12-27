@@ -1,4 +1,5 @@
-@file:OptIn(ExperimentalForeignApi::class)
+// size_t has 32 bits on some platforms of this folder, and the size below is converted to it.
+@file:OptIn(ExperimentalForeignApi::class, kotlinx.cinterop.UnsafeNumber::class)
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 

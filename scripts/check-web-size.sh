@@ -177,9 +177,9 @@ cd "$ROOT"
 BUDGET_BYTES=2191523
 # 1.22 MiB.
 WORKER_BUDGET_BYTES=1279262
-# 2.10 MiB and 1.25 MiB, a little over a tenth above the budgets of the day they were set.
+# 2.10 MiB and 1.38 MiB. The worker ceiling was 1.25 MiB until the features of 0.5.0 filled it (#1928).
 CEILING_BYTES=2202009
-WORKER_CEILING_BYTES=1310720
+WORKER_CEILING_BYTES=1441792
 
 [ "$BUDGET_BYTES" -le "$CEILING_BYTES" ] ||
     { echo "The codec budget of $BUDGET_BYTES bytes is over its ceiling of $CEILING_BYTES. Decide the ceiling first, in its own issue." >&2; exit 1; }

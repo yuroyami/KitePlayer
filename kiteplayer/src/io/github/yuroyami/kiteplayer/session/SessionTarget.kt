@@ -138,6 +138,9 @@ internal class InterruptionApplier(
  * back at once (#415). Not thread safe: a platform guard calls it from one thread at a time.
  */
 internal class SessionFocusLifecycle {
+    /** Whether the sound is ours now, and not lent to another app. */
+    val holds: Boolean get() = held && !suspended && !closed
+
     private var held = false
     private var waiting = false
     private var closed = false
@@ -224,6 +227,9 @@ internal class SessionFocus(target: SessionTarget, private val policy: Interrupt
     private val lifecycle = SessionFocusLifecycle()
     private val applier = InterruptionApplier(target, policy)
     private var closed = false
+
+    /** As [SessionFocusLifecycle.holds]. */
+    val holds: Boolean get() = !closed && lifecycle.holds
 
     /** As [SessionFocusLifecycle.on]. A request too starts at the full volume, whatever was held before. */
     fun on(status: PlaybackStatus, hasSound: Boolean = true): Boolean? {

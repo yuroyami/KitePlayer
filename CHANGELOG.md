@@ -17,6 +17,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `retryAfter` hold what the server answered. `PlaybackError.NotMedia.contentType` tells that a web page came
   in place of the film. The exceptions of an app's own reader give a reason with `SourceFailure`, and no
   sentence of the HTTP library is in a message any more (#1802).
+- `AudioConfig.purpose` says what the sound is for: media, an alarm, a notification, a voice message, a game or
+  spoken directions. On Android the track, the audio focus and the volume keys follow it, and on iOS the
+  category of the audio session. `KitePlayer.setAudioPurpose` changes it while the player runs, which moves a
+  voice message between the ear and the loudspeaker (#1808).
 - `MediaItem.id` is the app's own name for an item, and `MediaItem.extras` holds more of its texts. Both
   come back in the state, in `PlayerEvent.Opened`, in a memento and from the web worker player. The media
   session gives the id to Android Auto and to a controller (#1559).

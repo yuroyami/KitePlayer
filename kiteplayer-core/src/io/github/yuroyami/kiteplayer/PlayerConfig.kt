@@ -1053,8 +1053,8 @@ public enum class QueueItemFailure {
  * ceiling, the equaliser, ReplayGain and the resampler. A fresh player starts from these values.
  *
  * [KitePlayer.setPreservePitch], [KitePlayer.setEqualizer], [KitePlayer.setReplayGain],
- * [KitePlayer.setBinauralDownmix] and [KitePlayer.setOutputMode] change theirs while it plays. The
- * others stay for the life of the player: [preferredLanguages], [downmix], [volumeCeiling],
+ * [KitePlayer.setBinauralDownmix], [KitePlayer.setOutputMode] and [KitePlayer.setAudioPurpose] change
+ * theirs while it plays. The others stay for the life of the player: [preferredLanguages], [downmix], [volumeCeiling],
  * [resampler], [upmix] and [matchOutputChannels].
  */
 public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
@@ -1162,6 +1162,13 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
      * passthrough on. Ignored in every other mode.
      */
     public val passthrough: PassthroughConfig = PassthroughConfig.Everything,
+    /**
+     * What the sound is for: media, an alarm, a notification, a voice message, a game or spoken
+     * directions (#1808). It decides the volume the sound follows on Android and the audio session on
+     * iOS, as the table of [AudioPurpose] says. [KitePlayer.setAudioPurpose] changes it while the
+     * player runs. [outputMode] applies to [AudioPurpose.Media] only: any other purpose plays PCM.
+     */
+    public val purpose: AudioPurpose = AudioPurpose.Media,
 ) {
     /** The constructor from before [outputMode], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -1212,7 +1219,8 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             matchOutputChannels == other.matchOutputChannels &&
             outputMode == other.outputMode &&
             binauralDownmix == other.binauralDownmix &&
-            passthrough == other.passthrough
+            passthrough == other.passthrough &&
+            purpose == other.purpose
     }
 
     override fun hashCode(): Int {
@@ -1230,6 +1238,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + outputMode.hashCode()
         result = 31 * result + binauralDownmix.hashCode()
         result = 31 * result + passthrough.hashCode()
+        result = 31 * result + purpose.hashCode()
         return result
     }
 
@@ -1239,7 +1248,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             "replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
             "replayGainFallbackDb=$replayGainFallbackDb, resampler=$resampler, upmix=$upmix, " +
             "matchOutputChannels=$matchOutputChannels, outputMode=$outputMode, binauralDownmix=$binauralDownmix, " +
-            "passthrough=$passthrough)"
+            "passthrough=$passthrough, purpose=$purpose)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1258,6 +1267,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         outputMode: AudioOutputMode = this.outputMode,
         binauralDownmix: Boolean = this.binauralDownmix,
         passthrough: PassthroughConfig = this.passthrough,
+        purpose: AudioPurpose = this.purpose,
     ): AudioConfig = AudioConfig(
         preferredLanguages = preferredLanguages,
         preservePitch = preservePitch,
@@ -1273,6 +1283,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         outputMode = outputMode,
         binauralDownmix = binauralDownmix,
         passthrough = passthrough,
+        purpose = purpose,
     )
 
     /** The copy from before [outputMode], kept for compiled callers. */

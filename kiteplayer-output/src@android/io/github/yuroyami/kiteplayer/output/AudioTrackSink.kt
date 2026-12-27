@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.output
 import android.content.Context
 import android.media.AudioManager
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.LatencyQuality
@@ -68,11 +69,11 @@ public class AudioTrackSink internal constructor(
 
     internal constructor(probe: AudioOutputProbe?) : this(
         object : AudioTrackDriverFactory {
-            override fun open(accepted: AudioFormat, content: AudioContent): AudioTrackDriver =
-                openWithFloatFallback { encoding -> PlatformAudioTrackDriver(accepted, encoding, content) }
+            override fun open(accepted: AudioFormat, sound: TrackSound): AudioTrackDriver =
+                openWithFloatFallback { encoding -> PlatformAudioTrackDriver(accepted, encoding, sound) }
 
-            override fun openBitPerfect(accepted: AudioFormat, content: AudioContent, mixer: MixerFormat): AudioTrackDriver =
-                PlatformAudioTrackDriver(accepted, mixer.encoding, content)
+            override fun openBitPerfect(accepted: AudioFormat, sound: TrackSound, mixer: MixerFormat): AudioTrackDriver =
+                PlatformAudioTrackDriver(accepted, mixer.encoding, sound)
         },
         AndroidMonotonicClock,
         processRouteGaps,
@@ -91,7 +92,7 @@ public class AudioTrackSink internal constructor(
      * into a track that a recovery on the writer thread may be releasing (#1043). */
     @Volatile private var driverBufferFrames = 0
     /* What the next open declares, set by the engine before it opens. A recovery reopens with it too. */
-    @Volatile private var content: AudioContent = AudioContent.Movie
+    @Volatile private var sound = TrackSound()
     private var accepted: AudioFormat? = null
     private var render: AudioRenderCallback? = null
     private var blockFrames = 0
@@ -179,7 +180,11 @@ public class AudioTrackSink internal constructor(
     internal val observedDeadlineSource: String get() = timestampSourceObserved
 
     override fun setContent(content: AudioContent) {
-        this.content = content
+        sound = sound.copy(content = content)
+    }
+
+    override fun setPurpose(purpose: AudioPurpose) {
+        sound = sound.copy(purpose = purpose)
     }
 
     /* The volume the mixer applies after the track's buffer (#14). Written under [lifecycle], and
@@ -274,7 +279,7 @@ public class AudioTrackSink internal constructor(
         var refused: Exception? = null
         for (format in formats) {
             try {
-                val track = driverFactory.open(format, content)
+                val track = driverFactory.open(format, sound)
                 val frames = track.bufferSizeInFrames
                 if (frames > 0) return format to track
                 track.release()
@@ -306,7 +311,7 @@ public class AudioTrackSink internal constructor(
         val track = synchronized(lifecycle) {
             check(!closed) { "AudioTrackSink is closed" }
             check(driver == null && encoded == null) { "AudioTrackSink is already open" }
-            encodedFactory.open(format, content)
+            encodedFactory.open(format, sound.content)
         }
         synchronized(lifecycle) {
             // A close between the two blocks found nothing to release (#1195).
@@ -394,7 +399,7 @@ public class AudioTrackSink internal constructor(
             return null
         }
         return try {
-            driverFactory.openBitPerfect(format, content, mixer).also {
+            driverFactory.openBitPerfect(format, sound, mixer).also {
                 mixerRoute = route
                 bitPerfectFormat = mixer
             }
@@ -419,7 +424,7 @@ public class AudioTrackSink internal constructor(
         return planOutputChannels(
             request.channels,
             p.routeChannelCount(),
-            { p.spatializes(request.sampleRate, it, channelMaskFor(it, request.channelLayoutMask), content) },
+            { p.spatializes(request.sampleRate, it, channelMaskFor(it, request.channelLayoutMask), sound.content) },
             request.channelLayoutMask,
         )
     }
@@ -534,8 +539,8 @@ public class AudioTrackSink internal constructor(
             // on the track released just above, so the next pause, stop or close called it and
             // threw (#665). Null and still failed is the honest state, and the next start retries.
             driver = null
-            val fresh = bitPerfectFormat?.let { driverFactory.openBitPerfect(format, content, it) }
-                ?: driverFactory.open(format, content)
+            val fresh = bitPerfectFormat?.let { driverFactory.openBitPerfect(format, sound, it) }
+                ?: driverFactory.open(format, sound)
             try {
                 fresh.setVolume(deviceGain)
             } catch (failure: Throwable) {

@@ -52,7 +52,7 @@ class AudioTrackPassthroughTest {
     }
 
     private fun sink(driver: Driver, supported: Set<AudioEncoding> = setOf(AudioEncoding.Ac3)) = AudioTrackSink(
-        driverFactory = { _: AudioFormat, _: AudioContent -> error("no PCM track in this test") },
+        driverFactory = { _: AudioFormat, _: TrackSound -> error("no PCM track in this test") },
         clock = Clock,
         routeGaps = HashMap(),
         probe = null,
@@ -194,7 +194,7 @@ class AudioTrackPassthroughTest {
 
     private fun paced(driver: PacedDriver, probe: AudioOutputProbe? = null, takes: (EncodedAudioFormat) -> Boolean = { true }) =
         AudioTrackSink(
-            driverFactory = { _: AudioFormat, _: AudioContent -> error("no PCM track in this test") },
+            driverFactory = { _: AudioFormat, _: TrackSound -> error("no PCM track in this test") },
             clock = Clock,
             routeGaps = HashMap(),
             probe = probe,
@@ -337,7 +337,7 @@ class AudioTrackPassthroughTest {
         sink.close()
 
         val pcm = AudioTrackSink(
-            driverFactory = { _: AudioFormat, _: AudioContent -> SilentDriver() },
+            driverFactory = { _: AudioFormat, _: TrackSound -> SilentDriver() },
             clock = Clock, routeGaps = HashMap(), probe = probe,
             encodedFactory = { _, _ -> error("not opened here") }, passthroughCheck = { takes },
         )
@@ -369,7 +369,7 @@ class AudioTrackPassthroughTest {
         val driver = PacedDriver(capacity = 300)
         lateinit var sink: AudioTrackSink
         sink = AudioTrackSink(
-            driverFactory = { _: AudioFormat, _: AudioContent -> error("no PCM track in this test") },
+            driverFactory = { _: AudioFormat, _: TrackSound -> error("no PCM track in this test") },
             clock = Clock, routeGaps = HashMap(), probe = null,
             encodedFactory = { _, _ -> sink.close(); driver }, passthroughCheck = { true },
         )

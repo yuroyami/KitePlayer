@@ -493,6 +493,9 @@ public class KitePlayerWorker private constructor(
     /** See `KitePlayer.setBinauralDownmix`. */
     public fun setBinauralDownmix(enabled: Boolean): Unit = send(Control.SetBinauralDownmix(enabled))
 
+    /** See `KitePlayer.setAudioPurpose`. A browser ignores it. */
+    public fun setAudioPurpose(purpose: AudioPurpose): Unit = send(Control.SetAudioPurpose(purpose))
+
     /** See `KitePlayer.setOutputMode`. */
     public fun setOutputMode(mode: AudioOutputMode, passthrough: PassthroughConfig = PassthroughConfig.Everything): Unit =
         send(Control.SetOutputMode(mode, passthrough))

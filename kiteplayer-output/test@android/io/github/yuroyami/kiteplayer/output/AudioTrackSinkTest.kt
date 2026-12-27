@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.output
 
 import android.media.AudioAttributes
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.spi.AudioRenderCallback
@@ -365,7 +366,7 @@ class AudioTrackSinkTest {
     fun `each open and a recovery declare the content the engine set before it`() = runBlocking {
         val declared = mutableListOf<AudioContent>()
         val drivers = mutableListOf<FakeAudioTrackDriver>()
-        val s = AudioTrackSink({ _, content -> declared += content; FakeAudioTrackDriver().also { drivers += it } }, FixedClock())
+        val s = AudioTrackSink({ _, sound -> declared += sound.content; FakeAudioTrackDriver().also { drivers += it } }, FixedClock())
         s.setContent(AudioContent.Speech)
         s.open(stereo48k, FullBlockCallback())
         drivers.single().writeResults.add(0) /* first block dies, so the next start reopens */
@@ -376,7 +377,7 @@ class AudioTrackSinkTest {
         s.start()
         s.close()
 
-        val next = AudioTrackSink({ _, content -> declared += content; FakeAudioTrackDriver() }, FixedClock())
+        val next = AudioTrackSink({ _, sound -> declared += sound.content; FakeAudioTrackDriver() }, FixedClock())
         next.setContent(AudioContent.Music)
         next.open(stereo48k, FullBlockCallback())
         next.close()
@@ -409,6 +410,33 @@ class AudioTrackSinkTest {
         assertEquals(AudioAttributes.CONTENT_TYPE_MUSIC, contentType(AudioContent.Music))
         assertEquals(AudioAttributes.CONTENT_TYPE_SPEECH, contentType(AudioContent.Speech))
         assertEquals(AudioAttributes.CONTENT_TYPE_MOVIE, contentType(AudioContent.Movie))
+    }
+
+    // The usage decides the volume that the keys change, and the earpiece (#1808).
+    @Test
+    fun eachPurposeOpensATrackWithItsUsage() = runBlocking {
+        val usages = mapOf(
+            AudioPurpose.Media to AudioAttributes.USAGE_MEDIA,
+            AudioPurpose.Alarm to AudioAttributes.USAGE_ALARM,
+            AudioPurpose.Notification to AudioAttributes.USAGE_NOTIFICATION,
+            AudioPurpose.VoiceMessage to AudioAttributes.USAGE_MEDIA,
+            AudioPurpose.VoiceMessageAtEar to AudioAttributes.USAGE_VOICE_COMMUNICATION,
+            AudioPurpose.Game to AudioAttributes.USAGE_GAME,
+            AudioPurpose.Navigation to AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+        )
+        assertEquals(AudioPurpose.entries.toSet(), usages.keys)
+        for ((purpose, usage) in usages) {
+            val opened = mutableListOf<TrackSound>()
+            val s = AudioTrackSink({ _, sound -> opened += sound; FakeAudioTrackDriver() }, FixedClock())
+            s.setContent(AudioContent.Music)
+            s.setPurpose(purpose)
+            s.open(stereo48k, FullBlockCallback())
+            s.close()
+            assertEquals(usage, opened.single().usage, "$purpose")
+        }
+        assertEquals(AudioAttributes.CONTENT_TYPE_MUSIC, TrackSound(AudioContent.Music, AudioPurpose.Game).contentType)
+        assertEquals(AudioAttributes.CONTENT_TYPE_SPEECH, TrackSound(AudioContent.Music, AudioPurpose.VoiceMessageAtEar).contentType)
+        assertEquals(AudioAttributes.CONTENT_TYPE_SONIFICATION, TrackSound(AudioContent.Music, AudioPurpose.Alarm).contentType)
     }
 
     @Test

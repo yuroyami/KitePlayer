@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.AudioPlayback
 import io.github.yuroyami.kiteplayer.AudioClockSnapshot
 import io.github.yuroyami.kiteplayer.AudioContent
 import io.github.yuroyami.kiteplayer.AudioOutputMode
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink
 import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.Chapter
@@ -1906,7 +1907,7 @@ internal class PlaybackCore(
     /** The sound settings a caller can change on the way (#1267). */
     private var audioSettings = AudioSettings(
         config.audio.replayGain, config.audio.replayGainPreampDb, config.audio.replayGainFallbackDb,
-        config.audio.binauralDownmix, config.audio.outputMode, config.audio.passthrough,
+        config.audio.binauralDownmix, config.audio.outputMode, config.audio.passthrough, purpose = config.audio.purpose,
     )
     private var videoEnabled: Boolean = config.videoEnabled
 
@@ -4827,6 +4828,16 @@ internal class PlaybackCore(
                 }
                 command.reply.complete(Unit)
             }
+            is CoreCommand.SetAudioPurpose -> {
+                if (audioSettings.purpose != command.purpose) {
+                    audioSettings = audioSettings.copy(purpose = command.purpose)
+                    // Compressed and bit-perfect sound belong to media, so a refusal is told again.
+                    outputModeRefusalWarned = false
+                    reopenOutputFor("the sound is now for ${command.purpose}")
+                    publishSnapshot()
+                }
+                command.reply.complete(Unit)
+            }
             is CoreCommand.SetAudioOutputDevice -> {
                 deviceChange?.reply?.completeExceptionally(CancellationException("a later call chose another output device"))
                 deviceChange = DeviceChange(command.id, command.reply)
@@ -6865,6 +6876,10 @@ internal class PlaybackCore(
     private suspend fun passthroughDecoderFor(stream: PlayerStreamInfo, decoding: suspend () -> AudioDecoder?): AudioDecoder? {
         passthroughRefusal = null
         if (audioSettings.outputMode != AudioOutputMode.Passthrough) return null
+        purposeRefusal?.let {
+            passthroughRefusal = it
+            return null
+        }
         val rate = stream.sampleRate ?: 0
         val channels = stream.channels ?: 0
         if (rate <= 0 || channels <= 0) {
@@ -15106,15 +15121,17 @@ internal class PlaybackCore(
     private suspend fun createAudioSink(content: AudioContent): AudioSink {
         val created = probedSink?.also { probedSink = null } ?: audioSinks.create()
         created.setContent(content)
+        created.setPurpose(audioSettings.purpose)
         val wanted = audioSettings.outputMode
-        speedRefusal = if (wanted == AudioOutputMode.BitPerfect && speed != 1.0) {
-            "bit-perfect output plays only at speed 1, and the speed is $speed"
-        } else {
-            null
-        }
+        speedRefusal = purposeRefusal.takeIf { wanted != AudioOutputMode.Pcm }
+            ?: "bit-perfect output plays only at speed 1, and the speed is $speed".takeIf { wanted == AudioOutputMode.BitPerfect && speed != 1.0 }
         created.setOutputMode(if (speedRefusal != null) AudioOutputMode.Pcm else wanted)
         return created
     }
+
+    /** Why no output mode but PCM plays for this purpose, or null for media (#1808). */
+    private val purposeRefusal: String?
+        get() = audioSettings.purpose.takeIf { it != AudioPurpose.Media }?.let { "only media plays in another mode than PCM, and this sound is for $it" }
 
     /** Why the last sink was asked for PCM in place of the configured mode, or null (#432). */
     private var speedRefusal: String? = null

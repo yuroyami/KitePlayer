@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.session
 import android.media.AudioAttributes
 import android.media.AudioManager
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -71,6 +72,23 @@ class AndroidInterruptionMappingTest {
         assertFalse(shape.acceptsDelayedGain)
         assertEquals(AudioAttributes.CONTENT_TYPE_SPEECH, shape.contentType)
         assertTrue(focusRequestShape(InterruptionPolicy(), AudioContent.Music).acceptsDelayedGain)
+    }
+
+    @Test
+    fun theFocusRequestSaysWhatTheSoundIsFor() {
+        val usages = mapOf(
+            AudioPurpose.Media to AudioAttributes.USAGE_MEDIA,
+            AudioPurpose.Alarm to AudioAttributes.USAGE_ALARM,
+            AudioPurpose.Notification to AudioAttributes.USAGE_NOTIFICATION,
+            AudioPurpose.VoiceMessage to AudioAttributes.USAGE_MEDIA,
+            AudioPurpose.VoiceMessageAtEar to AudioAttributes.USAGE_VOICE_COMMUNICATION,
+            AudioPurpose.Game to AudioAttributes.USAGE_GAME,
+            AudioPurpose.Navigation to AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+        )
+        assertEquals(AudioPurpose.entries.toSet(), usages.keys)
+        for ((purpose, usage) in usages) {
+            assertEquals(usage, focusRequestShape(InterruptionPolicy(), AudioContent.Music, purpose).usage, "$purpose")
+        }
     }
 
     // A delayed answer is not a refusal (#451).

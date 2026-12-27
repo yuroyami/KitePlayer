@@ -25,6 +25,8 @@ public class AudioSettings(
      * normally the system default. See [KitePlayer.setAudioOutputDevice].
      */
     public val outputDeviceId: String? = null,
+    /** What the sound is for. See [KitePlayer.setAudioPurpose]. */
+    public val purpose: AudioPurpose = AudioPurpose.Media,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -35,7 +37,8 @@ public class AudioSettings(
             binauralDownmix == other.binauralDownmix &&
             outputMode == other.outputMode &&
             passthrough == other.passthrough &&
-            outputDeviceId == other.outputDeviceId
+            outputDeviceId == other.outputDeviceId &&
+            purpose == other.purpose
     }
 
     override fun hashCode(): Int {
@@ -46,13 +49,14 @@ public class AudioSettings(
         result = 31 * result + outputMode.hashCode()
         result = 31 * result + passthrough.hashCode()
         result = 31 * result + outputDeviceId.hashCode()
+        result = 31 * result + purpose.hashCode()
         return result
     }
 
     override fun toString(): String =
         "AudioSettings(replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
             "replayGainFallbackDb=$replayGainFallbackDb, binauralDownmix=$binauralDownmix, " +
-            "outputMode=$outputMode, passthrough=$passthrough, outputDeviceId=$outputDeviceId)"
+            "outputMode=$outputMode, passthrough=$passthrough, outputDeviceId=$outputDeviceId, purpose=$purpose)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -63,7 +67,9 @@ public class AudioSettings(
         outputMode: AudioOutputMode = this.outputMode,
         passthrough: PassthroughConfig = this.passthrough,
         outputDeviceId: String? = this.outputDeviceId,
+        purpose: AudioPurpose = this.purpose,
     ): AudioSettings = AudioSettings(
         replayGain, replayGainPreampDb, replayGainFallbackDb, binauralDownmix, outputMode, passthrough, outputDeviceId,
+        purpose,
     )
 }

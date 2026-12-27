@@ -9,6 +9,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.KitePlayerPlatform
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -68,15 +70,15 @@ private class AndroidInterruptionHandle(
     // track declares (#446). Android abandons by the listener, so giving back the last one built
     // gives back whatever is held.
     @Volatile
-    private var focusRequest = focusRequestFor(AudioContent.Movie)
+    private var focusRequest = focusRequestFor(AudioContent.Movie, AudioPurpose.Media)
 
-    private fun focusRequestFor(content: AudioContent): AudioFocusRequest {
-        val shape = focusRequestShape(policy, content)
+    private fun focusRequestFor(content: AudioContent, purpose: AudioPurpose): AudioFocusRequest {
+        val shape = focusRequestShape(policy, content, purpose)
         return AudioFocusRequest.Builder(shape.gain)
             .setAcceptsDelayedFocusGain(shape.acceptsDelayedGain)
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(shape.usage)
                     .setContentType(shape.contentType)
                     .build(),
             )
@@ -109,7 +111,8 @@ private class AndroidInterruptionHandle(
                     true -> {
                         // A blocking platform call, which cancelling the scope does not stop, so the
                         // answer may come back after close (#415).
-                        val request = focusRequestFor(player.state.value.audioContent).also { focusRequest = it }
+                        val state = player.state.value
+                        val request = focusRequestFor(state.audioContent, state.audioSettings.purpose).also { focusRequest = it }
                         // A refusal that only says the media service is not in the foreground yet
                         // is asked again once it is (#454).
                         val result = requestFocusOnceForeground(
@@ -135,6 +138,18 @@ private class AndroidInterruptionHandle(
                     }
                     false -> audioManager.abandonAudioFocusRequest(focusRequest)
                     null -> Unit
+                }
+            }
+        }
+        scope.launch {
+            // A voice message that moves to the ear keeps its focus, declared for the new purpose (#1808).
+            // Android replaces the request of the same listener, so nothing is given back in between.
+            player.state.map { it.audioSettings.purpose }.distinctUntilChanged().drop(1).collect { purpose ->
+                synchronized(focus) {
+                    if (focus.holds) {
+                        val request = focusRequestFor(player.state.value.audioContent, purpose)
+                        if (audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focusRequest = request
+                    }
                 }
             }
         }
@@ -167,22 +182,38 @@ internal data class FocusRequestShape(
     val gain: Int,
     val acceptsDelayedGain: Boolean,
     val contentType: Int,
+    val usage: Int,
     val willPauseWhenDucked: Boolean,
 )
 
-/** The focus request for [policy] while [content] plays. */
-internal fun focusRequestShape(policy: InterruptionPolicy, content: AudioContent): FocusRequestShape = FocusRequestShape(
+/** The focus request for [policy] while [content] plays for [purpose]. */
+internal fun focusRequestShape(policy: InterruptionPolicy, content: AudioContent, purpose: AudioPurpose = AudioPurpose.Media): FocusRequestShape = FocusRequestShape(
     gain = focusGainFor(policy.focus),
     // Only a permanent request waits through a call: a short sound refused now has no reason
     // to play once the call is over (#451).
     acceptsDelayedGain = policy.focus == AudioFocusKind.Permanent,
-    contentType = focusContentType(content),
+    contentType = when (purpose) {
+        AudioPurpose.Media, AudioPurpose.Game -> focusContentType(content)
+        AudioPurpose.Alarm, AudioPurpose.Notification -> AudioAttributes.CONTENT_TYPE_SONIFICATION
+        AudioPurpose.VoiceMessage, AudioPurpose.VoiceMessageAtEar, AudioPurpose.Navigation -> AudioAttributes.CONTENT_TYPE_SPEECH
+    },
+    usage = usageFor(purpose),
     // On: the player then hears a duckable loss and the policy decides between ducking by its own
     // level and pausing. Off, Android 8 and later duck music and film inside the framework and
     // never call the listener, so duckOnTransient and duckVolume did nothing (#647). The flag does
     // not turn a duckable loss into a plain one: the listener still gets the duckable code.
     willPauseWhenDucked = true,
 )
+
+/** The `AudioAttributes` usage of [purpose], as the audio track has it (#1808). */
+internal fun usageFor(purpose: AudioPurpose): Int = when (purpose) {
+    AudioPurpose.Media, AudioPurpose.VoiceMessage -> AudioAttributes.USAGE_MEDIA
+    AudioPurpose.Alarm -> AudioAttributes.USAGE_ALARM
+    AudioPurpose.Notification -> AudioAttributes.USAGE_NOTIFICATION
+    AudioPurpose.VoiceMessageAtEar -> AudioAttributes.USAGE_VOICE_COMMUNICATION
+    AudioPurpose.Game -> AudioAttributes.USAGE_GAME
+    AudioPurpose.Navigation -> AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+}
 
 /** The `AudioAttributes` content type a focus request declares for [content], as the audio track does. */
 internal fun focusContentType(content: AudioContent): Int = when (content) {

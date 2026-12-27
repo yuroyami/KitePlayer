@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
@@ -24,12 +25,8 @@ public enum class AppleAudioSessionPolicy {
 }
 
 internal interface AppleAudioSessionController {
-    /**
-     * Sets the playback category with the mode [content] asks for: the default mode for music,
-     * `spokenAudio` for speech and `moviePlayback` for a film (#446). [mixesWithOthers] lets other
-     * apps' sound go on while this session is active (#436).
-     */
-    fun setPlaybackCategory(content: AudioContent, mixesWithOthers: Boolean)
+    /** Sets the category, the mode and the options of [shape], as [appleSessionShape] chose them. */
+    fun setCategory(shape: AppleSessionShape)
     fun setActive(active: Boolean, notifyOthers: Boolean)
 
     /** Tells the system whether this app's sound has more than two channels (#502). */
@@ -93,7 +90,7 @@ internal class AppleAudioSessionLeaseManager(
 ) {
     private val lock = SynchronizedObject()
     private var leases: Int = 0
-    private var mode: AudioContent? = null
+    private var mode: Sound? = null
 
     /* True once something has played since the session was activated, which is when it stopped mixing. */
     private var claimed = false
@@ -107,6 +104,14 @@ internal class AppleAudioSessionLeaseManager(
     /* What the route was last asked for, or zero when it was asked for nothing. */
     private var asked = 0
 
+    /* What the item that opened last holds, and what it is for (#446, #1808). */
+    private data class Sound(val content: AudioContent, val purpose: AudioPurpose)
+
+    private fun setCategory(sound: Sound?, mixesWithOthers: Boolean) {
+        val wanted = sound ?: Sound(AudioContent.Movie, AudioPurpose.Media)
+        controller.setCategory(appleSessionShape(wanted.purpose, wanted.content, mixesWithOthers))
+    }
+
     internal val activeLeaseCount: Int get() = synchronized(lock) { leases }
 
     /** @param channels how many channels the item about to open carries. */
@@ -114,22 +119,24 @@ internal class AppleAudioSessionLeaseManager(
         policy: AppleAudioSessionPolicy,
         content: AudioContent = AudioContent.Movie,
         channels: Int = 2,
+        purpose: AudioPurpose = AudioPurpose.Media,
     ): AppleAudioSessionLease {
         if (policy == AppleAudioSessionPolicy.ApplicationManaged) return ApplicationManagedLease
+        val sound = Sound(content, purpose)
 
         synchronized(lock) {
             if (leases == 0) {
-                controller.setPlaybackCategory(content, mixesWithOthers = true)
+                setCategory(sound, mixesWithOthers = true)
                 declareChannels(channels)
                 controller.setActive(active = true, notifyOthers = false)
-                mode = content
+                mode = sound
             } else {
                 // The session is already active, so a refused mode change leaves the one it had
                 // rather than refusing the open: the sound is right, only its processing is not.
-                if (mode != content &&
-                    runCatching { controller.setPlaybackCategory(content, mixesWithOthers = !claimed) }.isSuccess
+                if (mode != sound &&
+                    runCatching { setCategory(sound, mixesWithOthers = !claimed) }.isSuccess
                 ) {
-                    mode = content
+                    mode = sound
                 }
                 declareChannels(channels)
             }
@@ -196,7 +203,7 @@ internal class AppleAudioSessionLeaseManager(
             claimed = false
             multichannel = false
             asked = 0
-            val _ = runCatching { controller.setPlaybackCategory(mode ?: AudioContent.Movie, mixesWithOthers = true) }
+            val _ = runCatching { setCategory(mode, mixesWithOthers = true) }
             declareChannels(wanted)
             val _ = runCatching { controller.setActive(active = true, notifyOthers = false) }
             askRouteFor(wanted)
@@ -213,7 +220,7 @@ internal class AppleAudioSessionLeaseManager(
             if (!claimed) {
                 // A refusal leaves the session mixing, and the next start tries again.
                 claimed = runCatching {
-                    controller.setPlaybackCategory(mode ?: AudioContent.Movie, mixesWithOthers = false)
+                    setCategory(mode, mixesWithOthers = false)
                 }.isSuccess
             }
             runCatching { controller.setActive(active = true, notifyOthers = false) }

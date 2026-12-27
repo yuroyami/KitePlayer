@@ -2,18 +2,23 @@
 
 package io.github.yuroyami.kiteplayer.output
 
-import io.github.yuroyami.kiteplayer.AudioContent
 import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
 import platform.AVFAudio.AVAudioSession
+import platform.AVFAudio.AVAudioSessionCategoryAmbient
+import platform.AVFAudio.AVAudioSessionCategoryOptionAllowBluetoothA2DP
+import platform.AVFAudio.AVAudioSessionCategoryOptionDuckOthers
+import platform.AVFAudio.AVAudioSessionCategoryOptionInterruptSpokenAudioAndMixWithOthers
 import platform.AVFAudio.AVAudioSessionCategoryOptionMixWithOthers
+import platform.AVFAudio.AVAudioSessionCategoryPlayAndRecord
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.AVAudioSessionModeDefault
 import platform.AVFAudio.AVAudioSessionModeMoviePlayback
 import platform.AVFAudio.AVAudioSessionModeSpokenAudio
+import platform.AVFAudio.AVAudioSessionModeVoicePrompt
 import platform.AVFAudio.AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
 import platform.AVFAudio.maximumOutputNumberOfChannels
 import platform.AVFAudio.setActive
@@ -27,16 +32,28 @@ internal actual fun platformAppleAudioSessionController(): AppleAudioSessionCont
 private object IosAppleAudioSessionController : AppleAudioSessionController {
     private val session: AVAudioSession get() = AVAudioSession.sharedInstance()
 
-    override fun setPlaybackCategory(content: AudioContent, mixesWithOthers: Boolean) {
+    override fun setCategory(shape: AppleSessionShape) {
         call("configuring AVAudioSession for playback") { error ->
             session.setCategory(
-                category = AVAudioSessionCategoryPlayback,
-                mode = when (content) {
-                    AudioContent.Music -> AVAudioSessionModeDefault
-                    AudioContent.Speech -> AVAudioSessionModeSpokenAudio
-                    AudioContent.Movie, AudioContent.Automatic -> AVAudioSessionModeMoviePlayback
+                category = when (shape.category) {
+                    AppleSessionCategory.Playback -> AVAudioSessionCategoryPlayback
+                    AppleSessionCategory.Ambient -> AVAudioSessionCategoryAmbient
+                    AppleSessionCategory.PlayAndRecord -> AVAudioSessionCategoryPlayAndRecord
                 },
-                options = if (mixesWithOthers) AVAudioSessionCategoryOptionMixWithOthers else 0uL,
+                mode = when (shape.mode) {
+                    AppleSessionMode.Default -> AVAudioSessionModeDefault
+                    AppleSessionMode.SpokenAudio -> AVAudioSessionModeSpokenAudio
+                    AppleSessionMode.MoviePlayback -> AVAudioSessionModeMoviePlayback
+                    AppleSessionMode.VoicePrompt -> AVAudioSessionModeVoicePrompt
+                },
+                options = shape.options.fold(0uL) { bits, option ->
+                    bits or when (option) {
+                        AppleSessionOption.MixWithOthers -> AVAudioSessionCategoryOptionMixWithOthers
+                        AppleSessionOption.DuckOthers -> AVAudioSessionCategoryOptionDuckOthers
+                        AppleSessionOption.InterruptSpokenAudio -> AVAudioSessionCategoryOptionInterruptSpokenAudioAndMixWithOthers
+                        AppleSessionOption.BluetoothA2dp -> AVAudioSessionCategoryOptionAllowBluetoothA2DP
+                    }
+                },
                 error = error,
             )
         }

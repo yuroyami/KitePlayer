@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.media.AudioAttributes
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -32,8 +33,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -149,6 +152,13 @@ public class KitePlayerMediaSession(
         lease.write { session ->
             session.setCallback(callback, Handler(Looper.getMainLooper()))
             session.isActive = true
+        }
+        // The volume keys then change the volume that the track follows (#1808). A session that takes
+        // the hosted one over says it again.
+        scope.launch {
+            combine(player.state.map { it.audioSettings.purpose }.distinctUntilChanged(), lease.epoch) { purpose, _ -> purpose }.collect { purpose ->
+                lease.write { it.setPlaybackToLocal(AudioAttributes.Builder().setUsage(usageFor(purpose)).build()) }
+            }
         }
         // One collector writes both halves in order, so artwork a caller sets cannot be overwritten
         // by a write that started before it.

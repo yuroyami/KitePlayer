@@ -219,7 +219,7 @@ class WorkerProtocolTest {
         audioSettings = AudioSettings(
             ReplayGainMode.Album, -3f, 1.5f, binauralDownmix = true, AudioOutputMode.Passthrough,
             PassthroughConfig(setOf(AudioEncoding.Ac3), dtsCoreFallback = false),
-            outputDeviceId = "headphones",
+            outputDeviceId = "headphones", purpose = AudioPurpose.Alarm,
         ),
     )
 
@@ -362,6 +362,7 @@ class WorkerProtocolTest {
             outputMode = AudioOutputMode.Passthrough,
             binauralDownmix = true,
             passthrough = PassthroughConfig(setOf(AudioEncoding.Ac3, AudioEncoding.DtsHd), dtsCoreFallback = false),
+            purpose = AudioPurpose.Game,
         ),
         subtitles = SubtitleConfig(
             preferredLanguages = listOf("ja"),
@@ -442,7 +443,7 @@ class WorkerProtocolTest {
             "videoFrameQueue", "stallTimeout", "liveDelay", "decoderTimeout",
             "audio", "preferredLanguages", "preservePitch", "downmix", "normalize", "includeLfe", "volumeCeiling",
             "equalizer", "gainsDb", "preampDb", "replayGain", "replayGainPreampDb", "replayGainFallbackDb", "upmix",
-            "matchOutputChannels", "outputMode", "binauralDownmix", "passthrough", "encodings", "dtsCoreFallback",
+            "matchOutputChannels", "outputMode", "binauralDownmix", "passthrough", "encodings", "dtsCoreFallback", "purpose",
             "subtitles", "autoSelectForced", "autoSelect", "delay", "fontScale", "style", "typesetting", "fonts",
             "hearingImpairedNotes", "fallbackEncoding", "withMatchingAudio", "forcedPicturesOnly",
             "forcedPicturesWhenOff", "assColorMatching", "secondaryLanguages", "secondaryPlacement",
@@ -582,6 +583,7 @@ class WorkerProtocolTest {
             Control.SetDialogueLevel(-3.5f),
             Control.SetReplayGain(ReplayGainMode.Track, 2f, -6f),
             Control.SetBinauralDownmix(true),
+            Control.SetAudioPurpose(AudioPurpose.VoiceMessageAtEar),
             Control.SetOutputMode(AudioOutputMode.Passthrough, PassthroughConfig(setOf(AudioEncoding.Dts), dtsCoreFallback = false)),
             Control.SetPitch(7.0),
             Control.SetSkipSilence(true),
@@ -625,7 +627,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(42, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(43, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

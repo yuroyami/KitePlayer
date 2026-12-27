@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.Dispatchers
@@ -107,7 +108,8 @@ class AppleAudioSessionPolicyTest {
         var refusals = 1
         val categories = mutableListOf<Boolean>()
         val controller = object : AppleAudioSessionController {
-            override fun setPlaybackCategory(content: AudioContent, mixesWithOthers: Boolean) {
+            override fun setCategory(shape: AppleSessionShape) {
+                val mixesWithOthers = AppleSessionOption.MixWithOthers in shape.options
                 categories += mixesWithOthers
                 if (!mixesWithOthers && refusals-- > 0) throw PlannedAppleAudioSessionFailure()
             }
@@ -273,11 +275,32 @@ class AppleAudioSessionPolicyTest {
     }
 
     @Test
+    fun theSessionFollowsWhatTheSoundIsFor() {
+        val controller = RecordingAppleAudioSessionController()
+        val manager = AppleAudioSessionLeaseManager(controller)
+        val speaker = manager.acquire(AppleAudioSessionPolicy.ManagedPlayback, AudioContent.Speech, purpose = AudioPurpose.VoiceMessage)
+        speaker.reactivate()
+        val ear = manager.acquire(AppleAudioSessionPolicy.ManagedPlayback, AudioContent.Speech, purpose = AudioPurpose.VoiceMessageAtEar)
+        speaker.close()
+        ear.close()
+        manager.acquire(AppleAudioSessionPolicy.ManagedPlayback, AudioContent.Music, purpose = AudioPurpose.Game).close()
+        assertEquals(
+            listOf(
+                "category:playback:spokenAudio:mixWithOthers",
+                "category:playback:spokenAudio:none",
+                "category:playAndRecord:default:bluetoothA2dp",
+                "category:ambient:default:none",
+            ),
+            controller.calls.filter { it.startsWith("category") },
+        )
+    }
+
+    @Test
     fun aRefusedReactivationIsLeftForTheDeviceStartToReport() {
         // The first activation, at acquire, succeeds; the second, at resume, is refused.
         var activations = 0
         val controller = object : AppleAudioSessionController {
-            override fun setPlaybackCategory(content: AudioContent, mixesWithOthers: Boolean) = Unit
+            override fun setCategory(shape: AppleSessionShape) = Unit
             override fun setActive(active: Boolean, notifyOthers: Boolean) {
                 if (active && ++activations == 2) throw PlannedAppleAudioSessionFailure()
             }
@@ -399,13 +422,9 @@ internal class RecordingAppleAudioSessionController(
 
     val calls: List<String> get() = synchronized(lock) { recorded.toList() }
 
-    override fun setPlaybackCategory(content: AudioContent, mixesWithOthers: Boolean) {
-        val mode = when (content) {
-            AudioContent.Music -> "default"
-            AudioContent.Speech -> "spokenAudio"
-            AudioContent.Movie, AudioContent.Automatic -> "moviePlayback"
-        }
-        record("category:playback:$mode:${if (mixesWithOthers) "mixWithOthers" else "none"}")
+    override fun setCategory(shape: AppleSessionShape) {
+        fun Enum<*>.shown() = name.replaceFirstChar { it.lowercase() }
+        record("category:${shape.category.shown()}:${shape.mode.shown()}:${shape.options.joinToString("+") { it.shown() }.ifEmpty { "none" }}")
     }
 
     override fun setActive(active: Boolean, notifyOthers: Boolean) {

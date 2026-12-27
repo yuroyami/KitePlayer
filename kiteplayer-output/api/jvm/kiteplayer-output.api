@@ -90,6 +90,7 @@ public final class io/github/yuroyami/kiteplayer/output/DesktopAudioSink : io/gi
 	public fun setDeviceGain (F)Z
 	public fun setOutputMode (Lio/github/yuroyami/kiteplayer/AudioOutputMode;)V
 	public fun setPaused (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setPurpose (Lio/github/yuroyami/kiteplayer/AudioPurpose;)V
 	public fun start (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

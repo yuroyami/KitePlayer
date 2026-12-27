@@ -8,6 +8,7 @@ import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.Process
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
 
 /**
@@ -96,17 +97,17 @@ internal class DriverTimestamp(var framePosition: Long = 0L, var nanoTime: Long 
 
 internal fun interface AudioTrackDriverFactory {
     /**
-     * Opens a device for [accepted] whose sound is [content]. Throwing here is the only failure
+     * Opens a device for [accepted] whose sound is [sound]. Throwing here is the only failure
      * shape open handles.
      */
-    fun open(accepted: AudioFormat, content: AudioContent): AudioTrackDriver
+    fun open(accepted: AudioFormat, sound: TrackSound): AudioTrackDriver
 
     /**
      * Opens a device for [accepted] in the integer encoding of [mixer], after the system took that
      * bit-perfect mixer for the USB output (#432). The samples reach the device unchanged. Throwing
      * here sends the sink back to [open].
      */
-    fun openBitPerfect(accepted: AudioFormat, content: AudioContent, mixer: MixerFormat): AudioTrackDriver =
+    fun openBitPerfect(accepted: AudioFormat, sound: TrackSound, mixer: MixerFormat): AudioTrackDriver =
         throw UnsupportedOperationException("this driver factory cannot open bit-perfect output")
 }
 
@@ -161,9 +162,35 @@ internal fun contentType(content: AudioContent): Int = when (content) {
     AudioContent.Movie, AudioContent.Automatic -> AudioAttributes.CONTENT_TYPE_MOVIE
 }
 
+/** What a track plays, and what it is for (#446, #1808). */
+internal data class TrackSound(val content: AudioContent = AudioContent.Movie, val purpose: AudioPurpose = AudioPurpose.Media) {
+
+    /** The `AudioAttributes` usage, which decides the volume the track follows and the route it takes. */
+    val usage: Int
+        get() = when (purpose) {
+            AudioPurpose.Media, AudioPurpose.VoiceMessage -> AudioAttributes.USAGE_MEDIA
+            AudioPurpose.Alarm -> AudioAttributes.USAGE_ALARM
+            AudioPurpose.Notification -> AudioAttributes.USAGE_NOTIFICATION
+            // Android plays this usage from the earpiece, or in the headphones when there are some.
+            AudioPurpose.VoiceMessageAtEar -> AudioAttributes.USAGE_VOICE_COMMUNICATION
+            AudioPurpose.Game -> AudioAttributes.USAGE_GAME
+            AudioPurpose.Navigation -> AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+        }
+
+    /** The `AudioAttributes` content type: the item's own, or what the purpose always is. */
+    val contentType: Int
+        get() = when (purpose) {
+            AudioPurpose.Media, AudioPurpose.Game -> contentType(content)
+            AudioPurpose.Alarm, AudioPurpose.Notification -> AudioAttributes.CONTENT_TYPE_SONIFICATION
+            AudioPurpose.VoiceMessage, AudioPurpose.VoiceMessageAtEar, AudioPurpose.Navigation -> AudioAttributes.CONTENT_TYPE_SPEECH
+        }
+
+    fun attributes(): AudioAttributes = AudioAttributes.Builder().setUsage(usage).setContentType(contentType).build()
+}
+
 /**
  * The production driver: MODE_STREAM, PCM float or, on a device that refuses float, 16-bit PCM,
- * USAGE_MEDIA with the content type [contentType] gives for the item, buffer at least `getMinBufferSize`. `AudioTimestamp` nanoTime is on the
+ * the usage and content type of [TrackSound], buffer at least `getMinBufferSize`. `AudioTimestamp` nanoTime is on the
  * `System.nanoTime` (CLOCK_MONOTONIC) base, which is why [AndroidMonotonicClock] reads that exact clock and
  * why the internal sink constructor exists: production cannot accidentally pair the timestamp
  * with another time base.
@@ -171,7 +198,7 @@ internal fun contentType(content: AudioContent): Int = when (content) {
 internal class PlatformAudioTrackDriver(
     accepted: AudioFormat,
     override val encoding: DriverEncoding = DriverEncoding.Float,
-    content: AudioContent = AudioContent.Movie,
+    sound: TrackSound = TrackSound(),
 ) : AudioTrackDriver {
 
     private val track: AudioTrack
@@ -190,12 +217,7 @@ internal class PlatformAudioTrackDriver(
             "AudioTrack.getMinBufferSize refused ${accepted.sampleRate} Hz ${accepted.channels}ch $encoding: $minBytes"
         }
         track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(contentType(content))
-                    .build(),
-            )
+            .setAudioAttributes(sound.attributes())
             .setAudioFormat(
                 PlatformAudioFormat.Builder()
                     .setEncoding(platformEncoding)

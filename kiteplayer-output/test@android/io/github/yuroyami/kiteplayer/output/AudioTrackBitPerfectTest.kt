@@ -41,11 +41,11 @@ class AudioTrackBitPerfectTest {
 
     private class Factory(private val bitPerfectFails: Boolean = false) : AudioTrackDriverFactory {
         val opens = mutableListOf<String>()
-        override fun open(accepted: AudioFormat, content: AudioContent): AudioTrackDriver {
+        override fun open(accepted: AudioFormat, sound: TrackSound): AudioTrackDriver {
             opens += "pcm ${accepted.sampleRate} ${accepted.channels}"
             return Driver(DriverEncoding.Float)
         }
-        override fun openBitPerfect(accepted: AudioFormat, content: AudioContent, mixer: MixerFormat): AudioTrackDriver {
+        override fun openBitPerfect(accepted: AudioFormat, sound: TrackSound, mixer: MixerFormat): AudioTrackDriver {
             opens += "bit-perfect ${accepted.sampleRate} ${accepted.channels} ${mixer.encoding}"
             if (bitPerfectFails) throw IllegalStateException("the track did not initialise")
             return Driver(mixer.encoding)

@@ -112,6 +112,40 @@ confirmed this on an Apple TV yet: the card, the buttons, and the pause when ano
 On iOS and tvOS, other apps stay silent from the first sound until the queue ends or the player stops,
 closes or fails. The change from one item to the next does not let them start again.
 
+## What the sound is for
+
+`PlayerConfig.audio.purpose` says what the player's sound is for. The default is `AudioPurpose.Media`.
+
+```kotlin
+val player = KitePlayer.create(playerConfig { audio { purpose = AudioPurpose.VoiceMessage } })
+
+// The phone moved to the ear, and away again.
+player.setAudioPurpose(if (atEar) AudioPurpose.VoiceMessageAtEar else AudioPurpose.VoiceMessage)
+```
+
+| Purpose | The volume on Android | On iOS |
+| --- | --- | --- |
+| `Media` | Media | Plays with the silent switch on. The first play stops other apps. |
+| `Alarm` | Alarm | As `Media`. |
+| `Notification` | Notification | The silent switch silences it, and other apps play on. |
+| `VoiceMessage` | Media | As `Media`, and a spoken prompt of another app pauses it. |
+| `VoiceMessageAtEar` | Call | Plays from the earpiece, or in the headphones. |
+| `Game` | Media | The silent switch silences it, and other apps play on. |
+| `Navigation` | Navigation | Turns the music of other apps down and pauses their speech. |
+
+- On Android the audio track, the focus request and the media session carry the purpose, so with
+  `attachMediaSession` the volume keys change the volume of the table. An app without a session sets
+  `Activity.volumeControlStream` itself. How much focus the player asks for stays the choice of
+  `InterruptionPolicy.focus`: `TransientMayDuck` fits directions and a notification.
+- The player does not watch the sensor at the ear. The app does, and calls `setAudioPurpose`. The message goes
+  on at the same place, which can be heard as a short gap.
+- On iOS the earpiece needs the category that can also record. The player records nothing, and iOS asks
+  for no microphone permission. With `AppleAudioSessionPolicy.ApplicationManaged` the app sets the session.
+- Compressed sound for a receiver and bit-perfect sound play for `Media` only. Another purpose plays PCM,
+  with one `AudioOutputModeRefused` warning when the app asked for more.
+- The desktop, the web and macOS ignore the purpose. An Apple TV sets the same session as iOS and has no
+  earpiece.
+
 ## The desktop and the web
 
 A desktop JVM app keeps playing without help. On Linux with Java 16 or later,

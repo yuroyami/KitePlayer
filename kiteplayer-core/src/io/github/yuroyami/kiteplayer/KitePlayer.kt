@@ -682,6 +682,17 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Changes what the sound is for (#1808), as [AudioConfig.purpose] sets it at the start. A voice message
+     * moves to the ear with [AudioPurpose.VoiceMessageAtEar] and back to the loudspeaker with
+     * [AudioPurpose.VoiceMessage]. The sound goes on in a new output at the same position, which can be
+     * heard as a short gap. Published as [PlayerSnapshot.audioSettings].
+     */
+    @Throws(IllegalStateException::class)
+    public fun setAudioPurpose(purpose: AudioPurpose) {
+        core.post(CoreCommand.SetAudioPurpose(purpose, CompletableDeferred()))
+    }
+
+    /**
      * The output devices to choose from with [setAudioOutputDevice], and again each time one comes,
      * goes or becomes the default (#1182). The devices are watched only while something collects.
      * Where the operating system owns the route, as on Android, iOS and the web, it gives one empty

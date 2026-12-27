@@ -151,6 +151,7 @@ internal sealed class Control(val member: String) {
     data class SetDialogueLevel(val db: Float) : Control("setDialogueLevel")
     data class SetReplayGain(val mode: ReplayGainMode, val preampDb: Float, val fallbackDb: Float) : Control("setReplayGain")
     data class SetBinauralDownmix(val enabled: Boolean) : Control("setBinauralDownmix")
+    data class SetAudioPurpose(val purpose: AudioPurpose) : Control("setAudioPurpose")
     data class SetOutputMode(val mode: AudioOutputMode, val passthrough: PassthroughConfig) : Control("setOutputMode")
     data class SetPitch(val semitones: Double) : Control("setPitch")
     data class SetSkipSilence(val on: Boolean) : Control("setSkipSilence")
@@ -508,6 +509,7 @@ private fun encodeControl(control: Control): JsAny = record {
             put("fallbackDb", control.fallbackDb)
         }
         is Control.SetBinauralDownmix -> put("value", control.enabled)
+        is Control.SetAudioPurpose -> put("value", control.purpose)
         is Control.SetOutputMode -> {
             put("value", control.mode)
             put("passthrough", encodePassthrough(control.passthrough))
@@ -1142,6 +1144,7 @@ private fun encodeAudioConfig(value: AudioConfig): JsAny = record {
     put("outputMode", value.outputMode)
     put("binauralDownmix", value.binauralDownmix)
     put("passthrough", encodePassthrough(value.passthrough))
+    put("purpose", value.purpose)
 }
 
 private fun encodePassthrough(value: PassthroughConfig): JsAny = record {
@@ -1157,6 +1160,7 @@ private fun encodeAudioSettings(value: AudioSettings): JsAny = record {
     put("outputMode", value.outputMode)
     put("passthrough", encodePassthrough(value.passthrough))
     put("outputDeviceId", value.outputDeviceId)
+    put("purpose", value.purpose)
 }
 
 private fun encodeSubtitleConfig(value: SubtitleConfig): JsAny = record {
@@ -1951,6 +1955,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
         o.float("fallbackDb") ?: missing("fallbackDb"),
     )
     "setBinauralDownmix" -> Control.SetBinauralDownmix(o.bool("value") ?: missing("value"))
+    "setAudioPurpose" -> Control.SetAudioPurpose(o.enum<AudioPurpose>("value") ?: missing("value"))
     "setOutputMode" -> Control.SetOutputMode(
         o.enum<AudioOutputMode>("value") ?: missing("value"),
         decodePassthrough(o.child("passthrough") ?: missing("passthrough")),
@@ -2496,6 +2501,7 @@ private fun decodeAudioConfig(o: JsAny): AudioConfig {
         outputMode = o.enum<AudioOutputMode>("outputMode") ?: default.outputMode,
         binauralDownmix = o.bool("binauralDownmix") ?: default.binauralDownmix,
         passthrough = o.child("passthrough")?.let(::decodePassthrough) ?: default.passthrough,
+        purpose = o.enum<AudioPurpose>("purpose") ?: default.purpose,
     )
 }
 
@@ -2516,6 +2522,7 @@ private fun decodeAudioSettings(o: JsAny): AudioSettings {
         outputMode = o.enum<AudioOutputMode>("outputMode") ?: default.outputMode,
         passthrough = o.child("passthrough")?.let(::decodePassthrough) ?: default.passthrough,
         outputDeviceId = o.str("outputDeviceId"),
+        purpose = o.enum<AudioPurpose>("purpose") ?: default.purpose,
     )
 }
 

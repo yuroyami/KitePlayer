@@ -2354,6 +2354,13 @@ internal class ScriptedSink(
         declaredContents += content
     }
 
+    /** What the engine said the sound is for before each open, in order (#1808). */
+    val declaredPurposes: MutableList<io.github.yuroyami.kiteplayer.AudioPurpose> = mutableListOf()
+
+    override fun setPurpose(purpose: io.github.yuroyami.kiteplayer.AudioPurpose) {
+        declaredPurposes += purpose
+    }
+
     /** What the engine asked for before each open (#1008), in order. */
     val requestedModes: MutableList<io.github.yuroyami.kiteplayer.AudioOutputMode> = mutableListOf()
 

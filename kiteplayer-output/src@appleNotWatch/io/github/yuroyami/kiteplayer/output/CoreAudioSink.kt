@@ -8,6 +8,7 @@ package io.github.yuroyami.kiteplayer.output
 import cnames.structs.kprt_ring
 import cnames.structs.kprt_sink
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.LatencyQuality
@@ -490,6 +491,13 @@ public class CoreAudioSink private constructor(
         this.content = content
     }
 
+    /* What the next open's audio session is for (#1808). */
+    private var purpose: AudioPurpose = AudioPurpose.Media
+
+    override fun setPurpose(purpose: AudioPurpose) {
+        this.purpose = purpose
+    }
+
     override suspend fun openWithRing(
         request: AudioFormat,
         capacityFrames: (AudioFormat) -> Int,
@@ -507,7 +515,7 @@ public class CoreAudioSink private constructor(
         // On iOS the process audio session must be active before RemoteIO is created. Acquiring is the
         // first step in the same transaction as the C device and ring. A later failure hands the lease
         // back only after C destruction is confirmed; uncertain destruction retains it fail-closed.
-        val acquiredLease = leaseManager.acquire(policy, content, request.channels)
+        val acquiredLease = leaseManager.acquire(policy, content, request.channels, purpose)
         var ownedSink: CPointer<kprt_sink>? = null
 
         try {

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.spi
 
 import io.github.yuroyami.kiteplayer.AudioContent
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.LatencyQuality
@@ -51,6 +52,13 @@ public interface AudioSink : AutoCloseable {
      * what it was opened with. A platform with no such setting ignores it, which is the default.
      */
     public fun setContent(content: AudioContent) {}
+
+    /**
+     * What the sound the next open plays is for (#1808). The engine calls this before every open, as
+     * it calls [setContent], and opens a new sink when the purpose changes. A platform with no such
+     * choice ignores it, which is the default.
+     */
+    public fun setPurpose(purpose: AudioPurpose) {}
 
     /**
      * The kind of output the next open asks for (#1008). The engine calls this before every open,

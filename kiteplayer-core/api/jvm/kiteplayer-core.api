@@ -20,12 +20,12 @@ public final class io/github/yuroyami/kiteplayer/AudioConfig {
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;Z)V
 	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;)V
-	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;Lio/github/yuroyami/kiteplayer/AudioPurpose;)V
+	public synthetic fun <init> (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;Lio/github/yuroyami/kiteplayer/AudioPurpose;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;Z)Lio/github/yuroyami/kiteplayer/AudioConfig;
-	public final fun copy (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;)Lio/github/yuroyami/kiteplayer/AudioConfig;
+	public final fun copy (Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;Lio/github/yuroyami/kiteplayer/AudioPurpose;)Lio/github/yuroyami/kiteplayer/AudioConfig;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioConfig;Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioConfig;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioConfig;Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioConfig;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioConfig;Ljava/util/List;ZLio/github/yuroyami/kiteplayer/DownmixConfig;FLio/github/yuroyami/kiteplayer/EqualizerSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFLio/github/yuroyami/kiteplayer/spi/AudioResamplerFactory;Lio/github/yuroyami/kiteplayer/UpmixMode;ZLio/github/yuroyami/kiteplayer/AudioOutputMode;ZLio/github/yuroyami/kiteplayer/PassthroughConfig;Lio/github/yuroyami/kiteplayer/AudioPurpose;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBinauralDownmix ()Z
 	public final fun getDownmix ()Lio/github/yuroyami/kiteplayer/DownmixConfig;
@@ -35,6 +35,7 @@ public final class io/github/yuroyami/kiteplayer/AudioConfig {
 	public final fun getPassthrough ()Lio/github/yuroyami/kiteplayer/PassthroughConfig;
 	public final fun getPreferredLanguages ()Ljava/util/List;
 	public final fun getPreservePitch ()Z
+	public final fun getPurpose ()Lio/github/yuroyami/kiteplayer/AudioPurpose;
 	public final fun getReplayGain ()Lio/github/yuroyami/kiteplayer/ReplayGainMode;
 	public final fun getReplayGainFallbackDb ()F
 	public final fun getReplayGainPreampDb ()F
@@ -58,6 +59,7 @@ public final class io/github/yuroyami/kiteplayer/AudioConfigBuilder {
 	public final fun getPassthrough ()Lio/github/yuroyami/kiteplayer/PassthroughConfig;
 	public final fun getPreferredLanguages ()Ljava/util/List;
 	public final fun getPreservePitch ()Z
+	public final fun getPurpose ()Lio/github/yuroyami/kiteplayer/AudioPurpose;
 	public final fun getReplayGain ()Lio/github/yuroyami/kiteplayer/ReplayGainMode;
 	public final fun getReplayGainFallbackDb ()F
 	public final fun getReplayGainPreampDb ()F
@@ -72,6 +74,7 @@ public final class io/github/yuroyami/kiteplayer/AudioConfigBuilder {
 	public final fun setPassthrough (Lio/github/yuroyami/kiteplayer/PassthroughConfig;)V
 	public final fun setPreferredLanguages (Ljava/util/List;)V
 	public final fun setPreservePitch (Z)V
+	public final fun setPurpose (Lio/github/yuroyami/kiteplayer/AudioPurpose;)V
 	public final fun setReplayGain (Lio/github/yuroyami/kiteplayer/ReplayGainMode;)V
 	public final fun setReplayGainFallbackDb (F)V
 	public final fun setReplayGainPreampDb (F)V
@@ -188,6 +191,19 @@ public final class io/github/yuroyami/kiteplayer/AudioPlayback : java/lang/AutoC
 	public static synthetic fun submitDecoded-rkBLMoA$default (Lio/github/yuroyami/kiteplayer/AudioPlayback;Lio/github/yuroyami/kiteplayer/Pts;[FILio/github/yuroyami/kiteplayer/spi/AudioFormat;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class io/github/yuroyami/kiteplayer/AudioPurpose : java/lang/Enum {
+	public static final field Alarm Lio/github/yuroyami/kiteplayer/AudioPurpose;
+	public static final field Game Lio/github/yuroyami/kiteplayer/AudioPurpose;
+	public static final field Media Lio/github/yuroyami/kiteplayer/AudioPurpose;
+	public static final field Navigation Lio/github/yuroyami/kiteplayer/AudioPurpose;
+	public static final field Notification Lio/github/yuroyami/kiteplayer/AudioPurpose;
+	public static final field VoiceMessage Lio/github/yuroyami/kiteplayer/AudioPurpose;
+	public static final field VoiceMessageAtEar Lio/github/yuroyami/kiteplayer/AudioPurpose;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/AudioPurpose;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/AudioPurpose;
+}
+
 public final class io/github/yuroyami/kiteplayer/AudioScanKt {
 	public static final fun scanAudio-miJv3nw (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/spi/MediaBackend;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/AudioScanRange;Lio/github/yuroyami/kiteplayer/AudioScanSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun scanAudio-miJv3nw$default (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/spi/MediaBackend;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/AudioScanRange;Lio/github/yuroyami/kiteplayer/AudioScanSink;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -215,15 +231,16 @@ public abstract interface class io/github/yuroyami/kiteplayer/AudioScanSink {
 
 public final class io/github/yuroyami/kiteplayer/AudioSettings {
 	public fun <init> ()V
-	public fun <init> (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/AudioSettings;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioSettings;
+	public fun <init> (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioPurpose;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioPurpose;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioPurpose;)Lio/github/yuroyami/kiteplayer/AudioSettings;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/AudioSettings;Lio/github/yuroyami/kiteplayer/ReplayGainMode;FFZLio/github/yuroyami/kiteplayer/AudioOutputMode;Lio/github/yuroyami/kiteplayer/PassthroughConfig;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/AudioPurpose;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/AudioSettings;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBinauralDownmix ()Z
 	public final fun getOutputDeviceId ()Ljava/lang/String;
 	public final fun getOutputMode ()Lio/github/yuroyami/kiteplayer/AudioOutputMode;
 	public final fun getPassthrough ()Lio/github/yuroyami/kiteplayer/PassthroughConfig;
+	public final fun getPurpose ()Lio/github/yuroyami/kiteplayer/AudioPurpose;
 	public final fun getReplayGain ()Lio/github/yuroyami/kiteplayer/ReplayGainMode;
 	public final fun getReplayGainFallbackDb ()F
 	public final fun getReplayGainPreampDb ()F
@@ -1054,6 +1071,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public static synthetic fun setAbLoop-NKUU228$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lkotlin/time/Duration;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public final fun setAudioDelay-LRDsOJo (J)V
 	public final fun setAudioOutputDevice (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun setAudioPurpose (Lio/github/yuroyami/kiteplayer/AudioPurpose;)V
 	public final fun setBalance (F)V
 	public final fun setBinauralDownmix (Z)V
 	public final synthetic fun setControlsInset (F)V
@@ -4614,6 +4632,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/AudioSink : ja
 	public fun setDeviceGain (F)Z
 	public fun setOutputMode (Lio/github/yuroyami/kiteplayer/AudioOutputMode;)V
 	public abstract fun setPaused (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setPurpose (Lio/github/yuroyami/kiteplayer/AudioPurpose;)V
 	public abstract fun start (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -4627,6 +4646,7 @@ public final class io/github/yuroyami/kiteplayer/spi/AudioSink$DefaultImpls {
 	public static fun setContent (Lio/github/yuroyami/kiteplayer/spi/AudioSink;Lio/github/yuroyami/kiteplayer/AudioContent;)V
 	public static fun setDeviceGain (Lio/github/yuroyami/kiteplayer/spi/AudioSink;F)Z
 	public static fun setOutputMode (Lio/github/yuroyami/kiteplayer/spi/AudioSink;Lio/github/yuroyami/kiteplayer/AudioOutputMode;)V
+	public static fun setPurpose (Lio/github/yuroyami/kiteplayer/spi/AudioSink;Lio/github/yuroyami/kiteplayer/AudioPurpose;)V
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/AudioSinkBuffer {
@@ -5160,6 +5180,7 @@ public final class io/github/yuroyami/kiteplayer/spi/PassthroughAudioSink$Defaul
 	public static fun setContent (Lio/github/yuroyami/kiteplayer/spi/PassthroughAudioSink;Lio/github/yuroyami/kiteplayer/AudioContent;)V
 	public static fun setDeviceGain (Lio/github/yuroyami/kiteplayer/spi/PassthroughAudioSink;F)Z
 	public static fun setOutputMode (Lio/github/yuroyami/kiteplayer/spi/PassthroughAudioSink;Lio/github/yuroyami/kiteplayer/AudioOutputMode;)V
+	public static fun setPurpose (Lio/github/yuroyami/kiteplayer/spi/PassthroughAudioSink;Lio/github/yuroyami/kiteplayer/AudioPurpose;)V
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/PictureArea {

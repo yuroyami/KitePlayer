@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.AudioOutputMode
+import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.AudioTap
 import io.github.yuroyami.kiteplayer.EqualizerSettings
 import io.github.yuroyami.kiteplayer.Generation
@@ -207,6 +208,7 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class SetAudioOutputDevice(val id: String?, val reply: CompletableDeferred<Unit>) : CoreCommand("setAudioOutputDevice", reply)
     class SetOutputMode(val mode: AudioOutputMode, val passthrough: PassthroughConfig, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setOutputMode", reply), LatestValueSetting
+    class SetAudioPurpose(val purpose: AudioPurpose, val reply: CompletableDeferred<Unit>) : CoreCommand("setAudioPurpose", reply), LatestValueSetting
     class SetDialogueLevel(val db: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setDialogueLevel", reply), LatestValueSetting
     class SetPitch(val semitones: Double, val reply: CompletableDeferred<Unit>) : CoreCommand("setPitch", reply), LatestValueSetting
     class SetSkipSilence(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setSkipSilence", reply), LatestValueSetting

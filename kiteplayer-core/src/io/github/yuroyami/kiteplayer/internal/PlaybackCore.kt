@@ -5451,7 +5451,7 @@ internal class PlaybackCore(
                 // for a moment, and a source that cannot seek decodes forward to it (#456).
                 // An item with a start position does the same (#1133).
                 if (built.clipStartUs > 0L || built.source.seekable) built.discardBeforeUs.value = startTargetUs
-                if (built.source.seekable) boundedContainerSeek(built.source, Pts(startTargetUs), preemptible = true)
+                if (built.source.seekable) boundedContainerSeek(built.source, Pts(seekAimUs(built, startTargetUs)), preemptible = true)
                 publishedPositionMicros.value = startTargetUs
                 built.startUs = startTargetUs
             }
@@ -5606,6 +5606,8 @@ internal class PlaybackCore(
          * at or before it before anything is read, inside the build so its rollback covers the move.
          */
         startUs: Long = 0L,
+        /** How much earlier than its start the session reads, for the lanes to drop (#1849). */
+        runUpUs: Long = 0L,
         /**
          * True when the preloaded next item starts where it asks to, at its clip's start moved on by
          * its start position (#456), in place of [startUs]. Moved like a pass's A.
@@ -5921,7 +5923,12 @@ internal class PlaybackCore(
             withContext(dispatchers.demux) { source.selectStreams(readStreams) }
             // Bounded as the seek of a user's is (#591), and preempted by a stop or a close when
             // this build runs on the actor; the preload's runs off it and has no mailbox to read.
-            if (readFromUs > 0L && source.seekable) boundedContainerSeek(source, Pts(readFromUs), preemptible = pending == null)
+            // A little early, so that the sound at the start has its full level (#1849).
+            val soundOnly = audioStream != null && (videoStream == null || videoStream.isCoverArt)
+            val runUp = maxOf(runUpUs, if (soundOnly) soundRunUpUs(audioStream) else 0L)
+            if (readFromUs > 0L && source.seekable) {
+                boundedContainerSeek(source, Pts((readFromUs - runUp).coerceAtLeast(0L)), preemptible = pending == null)
+            }
 
             builtTracks = builtTracks
                 .withSelection(TrackKind.Video, videoStream?.let { TrackId(it.index) })
@@ -9750,7 +9757,7 @@ internal class PlaybackCore(
                 }
             }
             val backoff = SeekTiming.OVERSHOOT_BACKOFF_US[attempt]
-            val aim = Pts((target.micros - backoff).coerceAtLeast(0L))
+            val aim = Pts(seekAimUs(rebuilt, (target.micros - backoff).coerceAtLeast(0L)))
             flushDecoders(rebuilt, epoch)
             clearBuffers(rebuilt, epoch)
             // Bounded and preemptible as every container seek the actor makes (#591).
@@ -9760,8 +9767,8 @@ internal class PlaybackCore(
                 teardownSession()
                 return null
             }
-            rebuilt.discardBeforeUs.value = when (mode) {
-                SeekMode.Keyframe -> Long.MIN_VALUE
+            rebuilt.discardBeforeUs.value = when {
+                mode == SeekMode.Keyframe && !readsSoundOnly(rebuilt) -> Long.MIN_VALUE
                 else -> target.micros
             }
             rebuilt.firstVideo.clear()
@@ -13709,7 +13716,7 @@ internal class PlaybackCore(
             val timeline = active.timeline
             val run = timeline?.runAt(loopA ?: 0L) ?: 0
             val startUs = timeline?.runs?.get(run)?.fileUsAt(loopA ?: 0L) ?: (active.clipStartUs + (loopA ?: 0L))
-            val job = startRepeatBuild(active, passItem, build, startUs, wrapUs, run)
+            val job = startRepeatBuild(active, passItem, build, startUs, wrapUs, run, if (loopA != null) LOOP_RUN_UP_US else 0L)
             pendingNext = PendingNext(index, item, active.token, build, job, repeat = true, startUs = startUs, wrapUs = wrapUs)
             wakeIn(WORKER_POLL)
             return
@@ -13810,6 +13817,7 @@ internal class PlaybackCore(
         startUs: Long,
         wrapUs: Long?,
         run: Int = 0,
+        runUpUs: Long = 0L,
     ): Deferred<Result<PreparedNext>> {
         // A pass that plays another file of an ordered edition, or follows one, plays the streams
         // that match the main file's selected ones (#501).
@@ -13850,6 +13858,7 @@ internal class PlaybackCore(
                     videoSelection = videoSelection,
                     pending = build,
                     startUs = startUs,
+                    runUpUs = runUpUs,
                     run = run,
                     timeline = timeline,
                     plain = timeline == null,
@@ -16691,7 +16700,7 @@ internal class PlaybackCore(
             // A backward landing aims one microsecond under the frame on screen, so the container
             // seek resolves to the keyframe before it even when that frame is itself a keyframe.
             val under = if (landsBefore) 1L else 0L
-            val aim = Pts((target.micros - backoff - under).coerceAtLeast(0L))
+            val aim = Pts(seekAimUs(session, (target.micros - backoff - under).coerceAtLeast(0L)))
 
             // 4
             flushDecoders(session, epoch)
@@ -16777,9 +16786,10 @@ internal class PlaybackCore(
             // frame at or after the target", and a 5 ms allowance under it showed pre-target
             // pictures and audio the promise says cannot appear. The tolerance
             // still exists where it belongs, in the overshoot judgment below.
-            session.discardBeforeUs.value = when (phaseMode) {
-                // A keyframe landing shows the keyframe, but never one from before the item (#456).
-                SeekMode.Keyframe -> itemFloorUs(session)
+            session.discardBeforeUs.value = when {
+                // A keyframe landing shows the keyframe, but never one from before the item (#456). With no
+                // picture there is none to show, and the reads began early on purpose (#1849).
+                phaseMode == SeekMode.Keyframe && !readsSoundOnly(session) -> itemFloorUs(session)
                 else -> target.micros
             }
             session.landsBeforeTarget.value = landsBefore && phaseMode != SeekMode.Keyframe

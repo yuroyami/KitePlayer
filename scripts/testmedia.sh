@@ -559,6 +559,17 @@ ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=6"
 ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=6" \
   -c:a flac audio-flac.flac
 
+echo "Steady tones whose decoders need a run-up after a jump, and a film with a keyframe on each second (#1849)"
+ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=12" \
+  -c:a libmp3lame -q:a 4 tone-vbr.mp3
+ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=12" \
+  -c:a libmp3lame -b:a 32k tone-32k.mp3
+ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=12" \
+  -c:a libopus -b:a 64k tone-opus.mp4
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=320x180:rate=25:duration=6" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=6" \
+  -c:v libvpx-vp9 -b:v 200k -g 25 -keyint_min 25 -c:a libopus -b:a 64k tone-film.webm
+
 echo "Songs whose tags carry lyrics: LRC lines in an ID3 USLT frame, and plain words in a FLAC comment"
 ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=6" \
   -metadata "lyrics-eng=$(printf '[ar:KitePlayer]\n[00:00.50]First line\n[00:02.00]Second line\n[00:04.00]Third line')" \

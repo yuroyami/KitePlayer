@@ -799,6 +799,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The sound of an MP3, Opus, AAC or Vorbis song has its full level from the first sample after a jump. An MP3 of
+  a low or a variable bit rate was silent for up to 190 ms. A round of an A-B loop holds all of its sound, also in
+  a film with a keyframe exactly on A (#1849).
 - The status is `Ended` only when nothing follows. Between two items of a queue it goes from `Playing` to
   `Opening` or `Buffering`, and around an ad it stays `Playing` or `Buffering`. The short `Ended` in between gave
   the audio focus back on Android and closed player pages after the first song (#1841).

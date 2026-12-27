@@ -91,7 +91,7 @@ class WorkerProtocolTest {
         interstitials = listOf(
             Interstitial(
                 20.minutes, listOf(MediaItem("https://example.com/ad.mp4", headers = mapOf("X-Ad" to "1")), MediaItem("https://example.com/ad2.mp4")),
-                skippable = false, once = true, resumeOffset = null, playoutLimit = 30.seconds, skipAfter = 5.seconds,
+                skippable = false, once = true, resumeOffset = null, playoutLimit = 30.seconds, skipAfter = 5.seconds, assetSkipAfter = listOf(Duration.INFINITE),
                 links = listOf(null, "https://example.com/shop"),
             ),
             Interstitial(kotlin.time.Duration.INFINITE, listOf(MediaItem("https://example.com/after.mp4")), resumeOffset = 2.seconds),

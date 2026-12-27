@@ -28,6 +28,7 @@ MediaItem(
 | `resumeOffset` | Where the main content resumes, counted from `at`. Zero, the default, resumes where it stopped. Null resumes as far on as the assets played. | `X-RESUME-OFFSET` |
 | `playoutLimit` | The most time the assets play in all. | `X-PLAYOUT-LIMIT` |
 | `skipAfter` | How much of each asset plays before it can be skipped or sought out of. Above zero, the assets play no faster than normal and a seek over them plays them first. | None |
+| `assetSkipAfter` | As `skipAfter`, for each asset by its own. `Duration.INFINITE` is for an asset that can never be skipped, and a seek is refused until the last such asset has played. An asset past the end of the list goes by `skipAfter`. | None |
 | `links` | The address that a click on the picture of each asset opens. The player opens nothing itself. | None |
 
 An item plays one interstitial before it, one after it and one at each position, so an application
@@ -36,6 +37,8 @@ gives a break of three advertisements three assets. The interstitials of an asse
 `dateRange` is null then. No timed event exists for it, so `TimedEventReached` does not fire. In all
 else, the rest of this page holds for it as for an interstitial of a playlist. The address and the
 requests of an asset stay as the application wrote them, without the query parameters below.
+
+`KiteAds` makes such interstitials from the answer of an ad server: see [ads from an ad server](ads.md).
 
 A saved state (`PlayerMemento`) keeps the interstitials of each item, and not which of them played.
 

@@ -246,7 +246,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 36
+internal const val WORKER_PROTOCOL: Int = 37
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -682,6 +682,7 @@ private fun encodeBreak(asked: Interstitial): JsAny = record {
     put("resumeOffset", asked.resumeOffset)
     put("playoutLimit", asked.playoutLimit)
     put("skipAfter", asked.skipAfter)
+    put("assetSkipAfter", asked.assetSkipAfter.encodeEach { after -> record { if (after == Duration.INFINITE) put("never", true) else put("after", after) } })
     put("links", asked.links.encodeEach { link -> record { put("link", link) } })
 }
 
@@ -2113,6 +2114,7 @@ private fun decodeBreak(o: JsAny): Interstitial = Interstitial(
     resumeOffset = o.micros("resumeOffset"),
     playoutLimit = o.micros("playoutLimit"),
     skipAfter = o.micros("skipAfter") ?: missing("skipAfter"),
+    assetSkipAfter = o.list("assetSkipAfter") { if (it.flag("never")) Duration.INFINITE else it.micros("after") ?: missing("after") }.orEmpty(),
     links = o.list("links") { it.str("link").orEmpty() }.orEmpty().map { it.ifEmpty { null } },
 )
 

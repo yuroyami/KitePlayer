@@ -842,11 +842,13 @@ public final class io/github/yuroyami/kiteplayer/InspectedRun {
 
 public final class io/github/yuroyami/kiteplayer/Interstitial {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/Interstitial$Companion;
-	public synthetic fun <init> (JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;JLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;JLjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-X30sspw (JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;JLjava/util/List;)Lio/github/yuroyami/kiteplayer/Interstitial;
-	public static synthetic fun copy-X30sspw$default (Lio/github/yuroyami/kiteplayer/Interstitial;JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;JLjava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public synthetic fun <init> (JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;JLjava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;JLjava/util/List;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-3p2hx6M (JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;JLjava/util/List;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public static synthetic fun copy-3p2hx6M$default (Lio/github/yuroyami/kiteplayer/Interstitial;JLjava/util/List;ZZLkotlin/time/Duration;Lkotlin/time/Duration;JLjava/util/List;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Interstitial;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAssetSkipAfter ()Ljava/util/List;
+	public final fun getAssetSkipAfterMillis ()Ljava/util/List;
 	public final fun getAssets ()Ljava/util/List;
 	public final fun getAt-UwyO8pc ()J
 	public final fun getAtMillis ()J
@@ -867,6 +869,7 @@ public final class io/github/yuroyami/kiteplayer/Interstitial {
 	public static final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/Interstitial;
 	public static final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;J)Lio/github/yuroyami/kiteplayer/Interstitial;
 	public static final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;JLjava/util/List;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public static final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;JLjava/util/List;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/Interstitial;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -878,7 +881,8 @@ public final class io/github/yuroyami/kiteplayer/Interstitial$Companion {
 	public final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/Interstitial;
 	public final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;J)Lio/github/yuroyami/kiteplayer/Interstitial;
 	public final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;JLjava/util/List;)Lio/github/yuroyami/kiteplayer/Interstitial;
-	public static synthetic fun ofMillis$default (Lio/github/yuroyami/kiteplayer/Interstitial$Companion;JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;JLjava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public final fun ofMillis (JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;JLjava/util/List;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/Interstitial;
+	public static synthetic fun ofMillis$default (Lio/github/yuroyami/kiteplayer/Interstitial$Companion;JLjava/util/List;ZZLjava/lang/Long;Ljava/lang/Long;JLjava/util/List;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Interstitial;
 }
 
 public final class io/github/yuroyami/kiteplayer/InterstitialEnd : java/lang/Enum {

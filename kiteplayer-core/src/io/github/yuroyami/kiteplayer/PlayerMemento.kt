@@ -178,7 +178,8 @@ public class PlayerMemento(
      * `queue.N.thumbnailsFromVideo`, `queue.N.cover.uri`, `queue.N.cover.preferFile`, `queue.N.keepsFileChapters`,
      * `queue.N.stillDuration`,
      * for each chapter `queue.N.chapter.M.start`, `end`, `title`, `skipType`, `imageUri` and `link`, and for each interstitial `queue.N.interstitial.M.at`,
-     * `.skippable`, `.once`, `.resumeOffset`, `.playoutLimit`, `.skipAfter` and `.link.K`, with the keys of each asset after
+     * `.skippable`, `.once`, `.resumeOffset`, `.playoutLimit`, `.skipAfter`,
+     * `.assetSkipAfter.K` and `.link.K`, with the keys of each asset after
      * `queue.N.interstitial.M.asset.K.`; then `queueOrder` as space-separated
      * positions when there is one, one key per setting, durations in microseconds, and
      * `audioLanguage`, `subtitleLanguage` and `audioOutputDevice` only when known, and for each of
@@ -405,6 +406,11 @@ public class PlayerMemento(
                             resumeOffset = need("${prefix}resumeOffset").takeIf { it != "played" }?.let(::durationFromMemento),
                             playoutLimit = properties["${prefix}playoutLimit"]?.let(::durationFromMemento),
                             skipAfter = properties["${prefix}skipAfter"]?.let(::durationFromMemento) ?: Duration.ZERO,
+                            assetSkipAfter = generateSequence(0) { it + 1 }
+                                .map { k -> properties["${prefix}assetSkipAfter.$k"] }
+                                .takeWhile { it != null }
+                                .map { durationFromMemento(checkNotNull(it)) }
+                                .toList(),
                             // An asset without a link has an empty one, so the list ends at the first that is not there.
                             links = generateSequence(0) { it + 1 }
                                 .map { k -> properties["${prefix}link.$k"] }
@@ -984,6 +990,7 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         put("${into}resumeOffset", asked.resumeOffset?.asMemento() ?: "played")
         asked.playoutLimit?.let { put("${into}playoutLimit", it.asMemento()) }
         if (asked.skipAfter > Duration.ZERO) put("${into}skipAfter", asked.skipAfter.asMemento())
+        asked.assetSkipAfter.forEachIndexed { k, after -> put("${into}assetSkipAfter.$k", after.asMemento()) }
         asked.links.forEachIndexed { k, link -> put("${into}link.$k", link?.let(::address).orEmpty()) }
         asked.assets.forEachIndexed { k, asset -> putItem("${into}asset.$k.", asset, includeSecrets) }
     }

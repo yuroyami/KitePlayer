@@ -1,3 +1,133 @@
+public final class io/github/yuroyami/kiteplayer/network/Ad {
+	public final fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getDurationMillis ()J
+	public final fun getId ()Ljava/lang/String;
+	public final fun getLink ()Ljava/lang/String;
+	public final fun getMedia ()Lio/github/yuroyami/kiteplayer/MediaItem;
+	public final fun getSkipAfter-FghU774 ()Lkotlin/time/Duration;
+	public final fun getSkipAfterMillis ()J
+	public final fun getSystem ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getTracking ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/AdBreak {
+	public final fun getAds ()Ljava/util/List;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getInterstitial ()Lio/github/yuroyami/kiteplayer/Interstitial;
+	public final fun getTracking ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/AdCall {
+	public final fun getAd ()Lio/github/yuroyami/kiteplayer/network/Ad;
+	public final fun getEvent ()Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public final fun getUri ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/AdEvent : java/lang/Enum {
+	public static final field BreakEnd Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field BreakStart Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Click Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Complete Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field CreativeView Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Error Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field FirstQuartile Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Impression Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Midpoint Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Mute Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Pause Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Progress Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Resume Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Skip Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Start Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field ThirdQuartile Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static final field Unmute Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/network/AdEvent;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/AdFailure {
+	public final fun getBreakId ()Ljava/lang/String;
+	public final fun getCode ()I
+	public final fun getMessage ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/AdOptions {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/network/AdOptions$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (JLkotlin/time/Duration;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/time/Duration;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-Gv9me_U (JLkotlin/time/Duration;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static synthetic fun copy-Gv9me_U$default (Lio/github/yuroyami/kiteplayer/network/AdOptions;JLkotlin/time/Duration;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt-UwyO8pc ()J
+	public final fun getFilmLength-FghU774 ()Lkotlin/time/Duration;
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getMaxBitrate ()Ljava/lang/Long;
+	public final fun getMaxVideoHeight ()Ljava/lang/Integer;
+	public final fun getMaxWrappers ()I
+	public final fun getReporter ()Lio/github/yuroyami/kiteplayer/network/AdReporter;
+	public final fun getTimeout-UwyO8pc ()J
+	public fun hashCode ()I
+	public static final fun ofMillis ()Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (J)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;I)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJ)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/AdOptions$Companion {
+	public final fun ofMillis ()Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (J)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;I)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJ)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static synthetic fun ofMillis$default (Lio/github/yuroyami/kiteplayer/network/AdOptions$Companion;JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/network/AdReporter {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/network/AdReporter$Companion;
+	public abstract fun report (Lio/github/yuroyami/kiteplayer/network/AdCall;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/AdReporter$Companion {
+	public final fun getNone ()Lio/github/yuroyami/kiteplayer/network/AdReporter;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/AdSchedule {
+	public final fun adOf (Lio/github/yuroyami/kiteplayer/InterstitialPlayback;)Lio/github/yuroyami/kiteplayer/network/Ad;
+	public final fun addTo (Lio/github/yuroyami/kiteplayer/MediaItem;)Lio/github/yuroyami/kiteplayer/MediaItem;
+	public final fun getBreaks ()Ljava/util/List;
+	public final fun getFailures ()Ljava/util/List;
+	public final fun getInterstitials ()Ljava/util/List;
+	public final fun reportClick (Lio/github/yuroyami/kiteplayer/InterstitialPlayback;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+	public final fun track (Lio/github/yuroyami/kiteplayer/KitePlayer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/AdTracking {
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/network/AdEvent;Ljava/lang/String;Lkotlin/time/Duration;Ljava/lang/Double;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getEvent ()Lio/github/yuroyami/kiteplayer/network/AdEvent;
+	public final fun getOffset-FghU774 ()Lkotlin/time/Duration;
+	public final fun getOffsetMillis ()J
+	public final fun getUri ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/network/DownloadConditions {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Long;)V
@@ -210,6 +340,14 @@ public final class io/github/yuroyami/kiteplayer/network/HttpReaderPolicy {
 	public final fun getRetryOpenFor-FghU774 ()Lkotlin/time/Duration;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/KiteAds {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/network/KiteAds;
+	public final fun load (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/AdOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun load$default (Lio/github/yuroyami/kiteplayer/network/KiteAds;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/AdOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun read (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/AdOptions;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read$default (Lio/github/yuroyami/kiteplayer/network/KiteAds;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/AdOptions;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/KiteDownloadManager {

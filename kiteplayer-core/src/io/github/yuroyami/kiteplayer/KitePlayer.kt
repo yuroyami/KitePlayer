@@ -143,7 +143,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     /**
      * Ends the interstitial asset that plays now, and returns true, or returns false when none
      * plays or it may not be skipped now: its date range's `X-RESTRICT` names `SKIP` (#1010), its
-     * [Interstitial.skippable] is false, or less of it played than [Interstitial.skipAfter] (#1594).
+     * [Interstitial.skippable] is false, or less of it played than [Interstitial.skipAfter] or its
+     * [Interstitial.assetSkipAfter] (#1594).
      *
      * The next asset of the interstitial's list plays, or the main content resumes after the last
      * by the rule that `docs/interstitials.md` gives, the time the skipped asset played counting

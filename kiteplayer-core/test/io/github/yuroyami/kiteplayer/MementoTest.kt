@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
@@ -106,7 +107,7 @@ class MementoTest {
     @Test
     fun theSkipTimeAndTheLinksOfABreakComeBack() {
         val ads = List(3) { MediaItem("scripted://ad") }
-        val asked = Interstitial(3.seconds, ads, skipAfter = 5.seconds, links = listOf(null, "https://shop.test/a?b=c"))
+        val asked = Interstitial(3.seconds, ads, skipAfter = 5.seconds, assetSkipAfter = listOf(2.seconds, Duration.INFINITE), links = listOf(null, "https://shop.test/a?b=c"))
         val saved = memento().let { it.copy(queue = listOf(it.queue.single().copy(interstitials = listOf(asked)))) }
         assertEquals(listOf(asked), PlayerMemento.fromProperties(saved.asProperties()).queue.single().interstitials)
     }

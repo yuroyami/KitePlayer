@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KiteAds` reads the answers of ad servers, VAST 2 to 4 and VMAP 1, and gives the ads to a player as interstitials.
+  It follows wrappers, plays pods with a stand-in for an ad that gives nothing, keeps the skip time of each ad, and
+  tells the servers what played. `Interstitial.assetSkipAfter` gives each ad of a break a skip rule of its own, and
+  `docs/ads.md` has the rest (#1593).
 - `KiteDownloadManager` works through a list of downloads (#1526). It takes them in an order that can change, a few
   at a time, with pause, resume and remove for one or for all, and the list is there after a restart.
   `DownloadRules` hold downloads back on a metered network, without a charger or with too little space, a failure
@@ -293,7 +297,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 36, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 37, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

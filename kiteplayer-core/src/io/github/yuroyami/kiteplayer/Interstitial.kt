@@ -40,9 +40,14 @@ import kotlin.time.Duration.Companion.milliseconds
  * @property links the address that a click on the picture of each asset opens, in the order of [assets], or null for
  *   an asset without one. It may be shorter than [assets]. The player opens nothing itself:
  *   [InterstitialPlayback.link] has the one of the asset that plays.
+ * @property assetSkipAfter as [skipAfter], for each asset by its own, in the order of [assets]. [Duration.INFINITE] is
+ *   for an asset that may never be ended early, and a seek waits until the last such asset has played. An asset past
+ *   the end of the list goes by [skipAfter]. The breaks of an ad server need it, where each ad has a rule of its own
+ *   (#1593).
  *
  * @throws IllegalArgumentException when [assets] is empty, when [resumeOffset], [playoutLimit] or [skipAfter]
- *         is negative or not finite, or when there are more [links] than [assets].
+ *         is negative or not finite, when an [assetSkipAfter] is negative, or when there are more [links] or
+ *         [assetSkipAfter] than [assets].
  */
 public class Interstitial @Throws(IllegalArgumentException::class) constructor(
     public val at: Duration,
@@ -53,6 +58,7 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
     public val playoutLimit: Duration? = null,
     public val skipAfter: Duration = Duration.ZERO,
     public val links: List<String?> = emptyList(),
+    public val assetSkipAfter: List<Duration> = emptyList(),
 ) {
     init {
         require(assets.isNotEmpty()) { "an interstitial needs an asset to play" }
@@ -64,6 +70,8 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
         }
         require(skipAfter.isFinite() && skipAfter >= Duration.ZERO) { "a skip must become possible at a finite time that is not negative, was $skipAfter" }
         require(links.size <= assets.size) { "an interstitial of ${assets.size} assets has ${links.size} links" }
+        require(assetSkipAfter.size <= assets.size) { "an interstitial of ${assets.size} assets has ${assetSkipAfter.size} skip times" }
+        require(assetSkipAfter.all { it >= Duration.ZERO }) { "a skip time is not negative, was $assetSkipAfter" }
     }
 
     /** [at] in milliseconds, or [Long.MAX_VALUE] for one that plays at the end. For Java, which cannot read a [Duration]. */
@@ -78,6 +86,9 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
     /** [skipAfter] in milliseconds. For Java, which cannot read a [Duration]. */
     public val skipAfterMillis: Long get() = skipAfter.inWholeMilliseconds
 
+    /** [assetSkipAfter] in milliseconds, with [Long.MAX_VALUE] for never. For Java, which cannot read a [Duration]. */
+    public val assetSkipAfterMillis: List<Long> get() = assetSkipAfter.map { it.inWholeMilliseconds }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is Interstitial) return false
@@ -88,7 +99,8 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
             resumeOffset == other.resumeOffset &&
             playoutLimit == other.playoutLimit &&
             skipAfter == other.skipAfter &&
-            links == other.links
+            links == other.links &&
+            assetSkipAfter == other.assetSkipAfter
     }
 
     override fun hashCode(): Int {
@@ -100,12 +112,13 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + playoutLimit.hashCode()
         result = 31 * result + skipAfter.hashCode()
         result = 31 * result + links.hashCode()
+        result = 31 * result + assetSkipAfter.hashCode()
         return result
     }
 
     override fun toString(): String =
         "Interstitial(at=$at, assets=$assets, skippable=$skippable, once=$once, " +
-            "resumeOffset=$resumeOffset, playoutLimit=$playoutLimit, skipAfter=$skipAfter, links=${links.map { it?.let(::redactUri) }})"
+            "resumeOffset=$resumeOffset, playoutLimit=$playoutLimit, skipAfter=$skipAfter, links=${links.map { it?.let(::redactUri) }}, assetSkipAfter=$assetSkipAfter)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -118,7 +131,8 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
         playoutLimit: Duration? = this.playoutLimit,
         skipAfter: Duration = this.skipAfter,
         links: List<String?> = this.links,
-    ): Interstitial = Interstitial(at, assets, skippable, once, resumeOffset, playoutLimit, skipAfter, links)
+        assetSkipAfter: List<Duration> = this.assetSkipAfter,
+    ): Interstitial = Interstitial(at, assets, skippable, once, resumeOffset, playoutLimit, skipAfter, links, assetSkipAfter)
 
     public companion object {
         /**
@@ -137,9 +151,11 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
             playoutLimitMillis: Long? = null,
             skipAfterMillis: Long = 0L,
             links: List<String?> = emptyList(),
+            assetSkipAfterMillis: List<Long> = emptyList(),
         ): Interstitial = Interstitial(
             if (atMillis == Long.MAX_VALUE) Duration.INFINITE else atMillis.milliseconds, assets, skippable, once,
             resumeOffsetMillis?.milliseconds, playoutLimitMillis?.milliseconds, skipAfterMillis.milliseconds, links,
+            assetSkipAfterMillis.map { it.milliseconds },
         )
     }
 }
@@ -170,7 +186,8 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
  * @property position how far the asset has played, from its start. It moves at
  *   [PlayerConfig.progressInterval], as [KitePlayer.position] does.
  * @property skippable true when [KitePlayer.skipInterstitial] and a seek may end the asset early now,
- *   which is when [Interstitial.skippable] is true and [Interstitial.skipAfter] has played, or the date range's
+ *   which is when [Interstitial.skippable] is true and [Interstitial.skipAfter] or its own
+ *   [Interstitial.assetSkipAfter] has played, or the date range's
  *   `X-RESTRICT` does not name `SKIP`.
  * @property interstitial the interstitial of [MediaItem.interstitials] that asked for the asset, or
  *   null when a playlist asked for it.

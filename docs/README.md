@@ -30,6 +30,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   Period starts a stream announces, and when the player reports each one.
 - [Interstitials](interstitials.md): how an asset that an app or an HLS stream asks for in the middle
   of the main content plays, where the main content resumes, and what a seek does across one.
+- [Ads from an ad server](ads.md): how VAST and VMAP answers become interstitials, what is reported to
+  the ad servers, and what happens when one fails.
 - [Background playback](background-playback.md): the Android media notification, and what each
   other platform does in the background.
 - [KitePlayer behind Media3](media3.md): `PlayerView`, a `MediaSession` and a `Player.Listener` of

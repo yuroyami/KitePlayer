@@ -407,6 +407,28 @@ class ItemInterstitialTest {
         harness.close()
     }
 
+    /** Each ad of an ad server's break has a rule of its own (#1593). */
+    @Test
+    fun eachAssetIsSkippedByItsOwnRule() = runTest {
+        val ads = listOf(adItem, MediaItem("scripted://ad2"), MediaItem("scripted://ad3"))
+        val harness = open(this, Interstitial(3.seconds, ads, assetSkipAfter = listOf(Duration.ZERO, Duration.INFINITE)))
+        val player = harness.core
+        player.play()
+        assertTrue(harness.runUntil(6.seconds) { player.interstitial.value?.assetIndex == 0 })
+        assertEquals(true, player.interstitial.value?.skippable)
+        assertFailsWith<IllegalStateException>("a seek left out the asset that must play") { player.seek(Pts(6_000_000L), SeekMode.Precise) }
+        assertTrue(player.skipInterstitial())
+        assertTrue(harness.runUntil(1.seconds) { player.interstitial.value?.assetIndex == 1 })
+        assertNull(player.interstitial.value?.skippableFrom)
+        harness.run(1.seconds)
+        assertEquals(false, player.skipInterstitial())
+        assertTrue(harness.runUntil(6.seconds) { player.interstitial.value?.assetIndex == 2 })
+        assertEquals(true, player.interstitial.value?.skippable)
+        backgroundScope.launch { player.seek(Pts(6_000_000L), SeekMode.Precise) }
+        assertTrue(harness.runUntil(1.seconds) { player.interstitial.value == null })
+        harness.close()
+    }
+
     @Test
     fun aBreakThatIsSkippedLaterPlaysWhenASeekJumpsOverIt() = runTest {
         val harness = open(this, Interstitial(3.seconds, listOf(adItem), skipAfter = 1.seconds))
@@ -421,5 +443,6 @@ class ItemInterstitialTest {
     fun aBreakRefusesAnEndlessSkipTimeAndMoreLinksThanAssets() {
         assertFailsWith<IllegalArgumentException> { Interstitial(1.seconds, listOf(adItem), links = listOf("a", "b")) }
         assertFailsWith<IllegalArgumentException> { Interstitial(1.seconds, listOf(adItem), skipAfter = Duration.INFINITE) }
+        assertFailsWith<IllegalArgumentException> { Interstitial(1.seconds, listOf(adItem), assetSkipAfter = listOf(1.seconds, 1.seconds)) }
     }
 }

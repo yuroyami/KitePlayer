@@ -16276,17 +16276,18 @@ internal class PlaybackCore(
         assetCount = playing.assets.size,
         duration = (durationUs ?: playing.assets[index].durationUs)?.microseconds,
         position = Duration.ZERO,
-        skippable = !playing.planned.holdsViewer,
+        skippable = playing.planned.skipAfterUsOf(index) == 0L,
         interstitial = playing.planned.interstitial,
-        skippableFrom = skippableFrom(playing.planned),
+        skippableFrom = skippableFrom(playing.planned, index),
         link = playing.planned.interstitial?.links?.getOrNull(index),
     )
 
-    /** From where on each asset of [planned] may be ended early, or null for never. */
-    private fun skippableFrom(planned: PlannedBreak): Duration? = if (planned.skippable) planned.skipAfterUs.microseconds else null
+    /** From where on the asset of [planned] at [index] may be ended early, or null for never. */
+    private fun skippableFrom(planned: PlannedBreak, index: Int = 0): Duration? = planned.skipAfterUsOf(index)?.microseconds
 
     /** Whether the asset that plays may be ended early now. */
-    private fun mayBeSkipped(playing: Detour): Boolean = playing.planned.skippable && assetPlayedUs(playing) >= playing.planned.skipAfterUs
+    private fun mayBeSkipped(playing: Detour, playedUs: Long = assetPlayedUs(playing)): Boolean =
+        playing.planned.skipAfterUsOf(playing.index)?.let { playedUs >= it } == true
 
     /** The interstitial could not play at all: it is reported as started and failed, and never tried again. */
     private fun interstitialFailed(planned: PlannedBreak, why: String) {
@@ -16294,7 +16295,7 @@ internal class PlaybackCore(
         failedInterstitials = failedInterstitials + planned.id
         io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the interstitial ${planned.id} did not play: $why")
         val playback = io.github.yuroyami.kiteplayer.InterstitialPlayback(
-            planned.dateRange, planned.assetSource, 0, 1, null, Duration.ZERO, !planned.holdsViewer, planned.interstitial, skippableFrom(planned),
+            planned.dateRange, planned.assetSource, 0, 1, null, Duration.ZERO, planned.skipAfterUsOf(0) == 0L, planned.interstitial, skippableFrom(planned),
         )
         emitEvent(PlayerEvent.InterstitialStarted(playback))
         emitEvent(PlayerEvent.InterstitialEnded(playback, io.github.yuroyami.kiteplayer.InterstitialEnd.Failed))
@@ -16322,7 +16323,7 @@ internal class PlaybackCore(
         post: Boolean,
     ): Detour {
         val placeholder = io.github.yuroyami.kiteplayer.InterstitialPlayback(
-            planned.dateRange, assets.firstOrNull()?.uri ?: "", 0, assets.size, null, Duration.ZERO, !planned.holdsViewer, planned.interstitial, skippableFrom(planned),
+            planned.dateRange, assets.firstOrNull()?.uri ?: "", 0, assets.size, null, Duration.ZERO, planned.skipAfterUsOf(0) == 0L, planned.interstitial, skippableFrom(planned),
         )
         val choices = itemChoices()
         var audio = main.audioStream?.let { soundChoice(main, it.index) } ?: StreamChoice.None
@@ -16869,7 +16870,7 @@ internal class PlaybackCore(
      */
     private suspend fun seekOutOfInterstitial(request: SeekRequest, reply: CompletableDeferred<SeekResult>?) {
         val playing = detour ?: return
-        if (!mayBeSkipped(playing)) {
+        if (!mayBeSkipped(playing) || playing.planned.holdsAfter(playing.index)) {
             clearSeekMaskUnlessPending()
             seekAskedFor = false
             reply?.completeExceptionally(
@@ -16908,7 +16909,7 @@ internal class PlaybackCore(
 
     /** Reports the end of the asset that plays, and the quarters of it that nobody was told of yet (#1594). */
     private fun assetEnded(playing: Detour, playedUs: Long, reason: io.github.yuroyami.kiteplayer.InterstitialEnd) {
-        val ended = playing.playback.copy(position = playedUs.microseconds, skippable = playing.planned.skippable && playedUs >= playing.planned.skipAfterUs)
+        val ended = playing.playback.copy(position = playedUs.microseconds, skippable = mayBeSkipped(playing, playedUs))
         noteQuarters(playing, ended)
         val lengthUs = playing.playback.duration?.inWholeMicroseconds
         // An asset that the playout limit cut did not play to its end, unless the limit falls on it.

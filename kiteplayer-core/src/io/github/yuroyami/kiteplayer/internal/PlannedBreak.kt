@@ -40,9 +40,17 @@ internal class PlannedBreak(
     val interstitial: Interstitial?,
     /** How much of each asset plays before it may be skipped, when it may be. */
     val skipAfterUs: Long = 0L,
+    /** [skipAfterUs] of the first assets, where each has its own. The largest number is never. */
+    val assetSkipAfterUs: List<Long> = emptyList(),
 ) {
     /** True when an asset may not be ended early, at least at its start. */
-    val holdsViewer: Boolean get() = !skippable || skipAfterUs > 0L
+    val holdsViewer: Boolean get() = !skippable || skipAfterUs > 0L || assetSkipAfterUs.any { it > 0L }
+
+    /** How much of the asset at [index] plays before it may be ended early, or null for never. */
+    fun skipAfterUsOf(index: Int): Long? = (assetSkipAfterUs.getOrNull(index) ?: skipAfterUs).takeIf { skippable && it != Long.MAX_VALUE }
+
+    /** Whether an asset after the one at [index] may never be ended early, so a seek may not leave them out. */
+    fun holdsAfter(index: Int): Boolean = assetSkipAfterUs.withIndex().any { (each, after) -> each > index && after == Long.MAX_VALUE }
 
     /** The address its assets come from: the first one's, or else that of their list. */
     val assetSource: String get() = assets?.firstOrNull()?.uri ?: assetList ?: ""
@@ -93,7 +101,7 @@ internal fun MediaItem.plannedBreaks(): List<PlannedBreak> = interstitials.mapIn
         post = asked.at == Duration.INFINITE,
         once = asked.once,
         skippable = asked.skippable,
-        stopsSeeks = !asked.skippable || asked.skipAfter > Duration.ZERO,
+        stopsSeeks = !asked.skippable || asked.skipAfter > Duration.ZERO || asked.assetSkipAfter.any { it > Duration.ZERO },
         resumeOffsetUs = asked.resumeOffset?.inWholeMicroseconds,
         limitUs = asked.playoutLimit?.inWholeMicroseconds,
         // An asset is no item of the queue, so a break inside a break plays nothing.
@@ -102,5 +110,6 @@ internal fun MediaItem.plannedBreaks(): List<PlannedBreak> = interstitials.mapIn
         dateRange = null,
         interstitial = asked,
         skipAfterUs = asked.skipAfter.inWholeMicroseconds,
+        assetSkipAfterUs = asked.assetSkipAfter.map { it.inWholeMicroseconds },
     )
 }.sortedBy { it.position }

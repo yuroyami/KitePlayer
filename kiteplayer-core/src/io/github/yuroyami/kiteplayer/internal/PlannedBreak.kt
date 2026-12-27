@@ -38,7 +38,12 @@ internal class PlannedBreak(
     val dateRange: HlsDateRange?,
     /** The interstitial of the application that asked for it, or null. */
     val interstitial: Interstitial?,
+    /** How much of each asset plays before it may be skipped, when it may be. */
+    val skipAfterUs: Long = 0L,
 ) {
+    /** True when an asset may not be ended early, at least at its start. */
+    val holdsViewer: Boolean get() = !skippable || skipAfterUs > 0L
+
     /** The address its assets come from: the first one's, or else that of their list. */
     val assetSource: String get() = assets?.firstOrNull()?.uri ?: assetList ?: ""
 
@@ -88,7 +93,7 @@ internal fun MediaItem.plannedBreaks(): List<PlannedBreak> = interstitials.mapIn
         post = asked.at == Duration.INFINITE,
         once = asked.once,
         skippable = asked.skippable,
-        stopsSeeks = !asked.skippable,
+        stopsSeeks = !asked.skippable || asked.skipAfter > Duration.ZERO,
         resumeOffsetUs = asked.resumeOffset?.inWholeMicroseconds,
         limitUs = asked.playoutLimit?.inWholeMicroseconds,
         // An asset is no item of the queue, so a break inside a break plays nothing.
@@ -96,5 +101,6 @@ internal fun MediaItem.plannedBreaks(): List<PlannedBreak> = interstitials.mapIn
         assetList = null,
         dateRange = null,
         interstitial = asked,
+        skipAfterUs = asked.skipAfter.inWholeMicroseconds,
     )
 }.sortedBy { it.position }

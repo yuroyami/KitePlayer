@@ -3,6 +3,8 @@ package io.github.yuroyami.kiteplayer.subtitle
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 
 /** The readers of this module as one, which a backend hands to the engine for external subtitle files. */
+@OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+@kotlin.native.HiddenFromObjC
 @KitePlayerInternalApi
 public object SubtitleText {
 

@@ -102,6 +102,15 @@ class MementoTest {
         balance = balance,
     )
 
+    /** The time before a skip and the links of an ad, one of which has none (#1594). */
+    @Test
+    fun theSkipTimeAndTheLinksOfABreakComeBack() {
+        val ads = List(3) { MediaItem("scripted://ad") }
+        val asked = Interstitial(3.seconds, ads, skipAfter = 5.seconds, links = listOf(null, "https://shop.test/a?b=c"))
+        val saved = memento().let { it.copy(queue = listOf(it.queue.single().copy(interstitials = listOf(asked)))) }
+        assertEquals(listOf(asked), PlayerMemento.fromProperties(saved.asProperties()).queue.single().interstitials)
+    }
+
     // A memento from a player that allowed a boost still restores, at this player's ceiling (#213).
     @Test
     fun `a volume above this player's ceiling restores at the ceiling`() = runTest {

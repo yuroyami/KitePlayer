@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PlayerEvent.InterstitialProgressed` says when 25, 50, 75 and 100 percent of an ad really played. An ad can be
+  skipped after a time, with `Interstitial.skipAfter`, and `InterstitialPlayback.skippableFrom` says when.
+  `Interstitial.links` gives each ad the address that a click on its picture opens (#1594).
 - `PlayerConfig.variantPolicy` lets an app choose the quality of an adaptive stream by its own rule. The rule hears
   the variants, the measured network speed, the media that is ready, the view and the dropped pictures, and what
   the player itself would choose, which it can keep or change. `KiteTrace` shows each change of quality with its
@@ -286,7 +289,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 35, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 36, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

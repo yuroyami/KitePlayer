@@ -27,6 +27,8 @@ MediaItem(
 | `once` | True plays them only the first time playback reaches them after an open. | `CUE` of `ONCE` |
 | `resumeOffset` | Where the main content resumes, counted from `at`. Zero, the default, resumes where it stopped. Null resumes as far on as the assets played. | `X-RESUME-OFFSET` |
 | `playoutLimit` | The most time the assets play in all. | `X-PLAYOUT-LIMIT` |
+| `skipAfter` | How much of each asset plays before it can be skipped or sought out of. Above zero, the assets play no faster than normal and a seek over them plays them first. | None |
+| `links` | The address that a click on the picture of each asset opens. The player opens nothing itself. | None |
 
 An item plays one interstitial before it, one after it and one at each position, so an application
 gives a break of three advertisements three assets. The interstitials of an asset do not play.
@@ -36,6 +38,41 @@ else, the rest of this page holds for it as for an interstitial of a playlist. T
 requests of an asset stay as the application wrote them, without the query parameters below.
 
 A saved state (`PlayerMemento`) keeps the interstitials of each item, and not which of them played.
+
+## Counting how far an ad played
+
+`PlayerEvent.InterstitialProgressed` fires when 25, 50, 75 and 100 percent of an asset have played, each once
+and in this order, before its `InterstitialEnded`:
+
+```kotlin
+player.events.collect { event ->
+    when (event) {
+        is PlayerEvent.InterstitialStarted -> report(event.playback, "start")
+        is PlayerEvent.InterstitialProgressed -> report(event.playback, "${event.percent} percent")
+        is PlayerEvent.InterstitialEnded -> if (event.reason == InterstitialEnd.Skipped) report(event.playback, "skip")
+        else -> Unit
+    }
+}
+```
+
+Only what played counts. A stall and a pause add nothing, a speed changes only when the event comes, and an asset
+that is skipped, fails or is cut by its playout limit fires those it reached. An asset whose length is not known
+fires all four at its end.
+
+## A skip button and a click
+
+`InterstitialPlayback.skippable` says whether a skip works now, and `skippableFrom` from which `position` of the asset
+it does, or null for never. A button can count down with the two. `InterstitialPlayback.link` is the address that a
+click on the picture opens, from `Interstitial.links`:
+
+```kotlin
+val ad = player.interstitial.collectAsState().value ?: return
+val from = ad.skippableFrom
+when {
+    ad.skippable -> Button(onClick = { scope.launch { player.skipInterstitial() } }) { Text("Skip") }
+    from != null -> Text("Skip in ${(from - ad.position).inWholeSeconds + 1}")
+}
+```
 
 ## What an HLS interstitial is
 
@@ -65,11 +102,13 @@ val interstitialWait: Duration = 5.seconds
 val interstitial: StateFlow<InterstitialPlayback?>
 suspend fun skipInterstitial(): Boolean
 
-class InterstitialPlayback(dateRange, assetUri, assetIndex, assetCount, duration, position, skippable, interstitial)
+class InterstitialPlayback(dateRange, assetUri, assetIndex, assetCount, duration, position, skippable, interstitial,
+    skippableFrom, link)
 enum class InterstitialEnd { Finished, Skipped, Sought, Failed, Stopped }
 
 // PlayerEvent
 data class InterstitialStarted(val playback: InterstitialPlayback) : PlayerEvent
+data class InterstitialProgressed(val playback: InterstitialPlayback, val percent: Int) : PlayerEvent
 data class InterstitialEnded(val playback: InterstitialPlayback, val reason: InterstitialEnd) : PlayerEvent
 ```
 

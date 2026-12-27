@@ -90,7 +90,7 @@ class JavaReachTest {
             "PlayerEvent.SeekCompleted", "PlayerEvent.TrackChosenByPlayer", "PlayerStreamInfo", "QualityTime",
             "RendererEvent.FramePresented", "Scte35Splice", "SleepTimer.After", "SleepTimer.At", "SourceEditionPart",
             "SourceRun", "StreamThumbnail", "SubtitleLines", "TimedMetadata", "TrackChange.Applied", "TrackChange.Superseded",
-            "TrackInfo",
+            "TrackInfo", "VariantState",
         )
     }
 }

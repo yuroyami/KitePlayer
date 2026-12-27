@@ -91,7 +91,8 @@ class WorkerProtocolTest {
         interstitials = listOf(
             Interstitial(
                 20.minutes, listOf(MediaItem("https://example.com/ad.mp4", headers = mapOf("X-Ad" to "1")), MediaItem("https://example.com/ad2.mp4")),
-                skippable = false, once = true, resumeOffset = null, playoutLimit = 30.seconds,
+                skippable = false, once = true, resumeOffset = null, playoutLimit = 30.seconds, skipAfter = 5.seconds,
+                links = listOf(null, "https://example.com/shop"),
             ),
             Interstitial(kotlin.time.Duration.INFINITE, listOf(MediaItem("https://example.com/after.mp4")), resumeOffset = 2.seconds),
         ),
@@ -699,7 +700,7 @@ class WorkerProtocolTest {
         val events = listOf(
             PlayerEvent.Opened(item, tracks),
             PlayerEvent.InterstitialStarted(
-                InterstitialPlayback(null, "https://example.com/ad.mp4", 0, 2, 15.seconds, 0.seconds, false, item.interstitials.first()),
+                InterstitialPlayback(null, "https://example.com/ad.mp4", 0, 2, 15.seconds, 0.seconds, false, item.interstitials.first(), 5.seconds, "https://example.com/shop"),
             ),
             PlayerEvent.SeekCompleted(Generation(7), 61_500.milliseconds),
             PlayerEvent.VideoSizeChanged(VideoSize(1280, 720, 1, 1)),
@@ -727,6 +728,7 @@ class WorkerProtocolTest {
             PlayerEvent.TimedEventReached(Scte35Splice(9.seconds, 15.seconds, Scte35Splice.SPLICE_INSERT, byteArrayOf(0xFC.toByte(), 0x30, 0, 0x80.toByte()))),
             PlayerEvent.TimedEventReached(PeriodStart(20.seconds, "ad", 20.seconds, 10.seconds)),
             PlayerEvent.InterstitialStarted(interstitial),
+            PlayerEvent.InterstitialProgressed(interstitial, 75),
             PlayerEvent.InterstitialEnded(interstitial.copy(position = 4.seconds, duration = null), InterstitialEnd.Skipped),
             PlayerEvent.TracksAdded(tracks.all.takeLast(2)),
             PlayerEvent.TrackChosenByPlayer(TrackKind.Audio, TrackId(3)),
@@ -735,7 +737,7 @@ class WorkerProtocolTest {
             PlayerEvent.ItemFinished(PlaybackSummary()),
         )
         for (event in events) assertEquals(WorkerMessage.Event(event), WorkerMessage.Event(event).roundTrip())
-        assertEquals(18, events.map { it::class }.distinct().size, "every kind of event is here")
+        assertEquals(19, events.map { it::class }.distinct().size, "every kind of event is here")
     }
 
     @Test

@@ -144,6 +144,14 @@ public sealed interface PlayerEvent {
     public data class InterstitialStarted(val playback: InterstitialPlayback) : PlayerEvent
 
     /**
+     * The interstitial asset of [playback] played as far as [percent] of its length: 25, 50, 75 and 100, each once
+     * and in order (#1594). Only what played counts, so a stall and a pause fire none, and a skip leaves out the
+     * rest. 100 fires just before [InterstitialEnded] with [InterstitialEnd.Finished], and so do those that an asset
+     * of an unknown length still owes. An asset that its playout limit cuts fires those that it reached.
+     */
+    public data class InterstitialProgressed(val playback: InterstitialPlayback, val percent: Int) : PlayerEvent
+
+    /**
      * The interstitial asset of [playback] stopped playing, for [reason] (#1010). [playback] is the
      * last value [KitePlayer.interstitial] held for it. Fires once for each
      * [InterstitialStarted], except after `close`.

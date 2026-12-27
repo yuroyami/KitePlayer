@@ -2054,7 +2054,7 @@ internal class PlaybackCore(
         requested: Double,
         during: PlannedBreak? = playingInterstitial(),
     ): Double {
-        val allowed = if (requested > 1.0 && requested <= TempoStage.MAX_SPEED && during?.skippable == false) 1.0 else requested
+        val allowed = if (requested > 1.0 && requested <= TempoStage.MAX_SPEED && during?.holdsViewer == true) 1.0 else requested
         val trimmed = allowed * externalTrim * liveTrim
         if (requested < TempoStage.MIN_SPEED || requested > TempoStage.MAX_SPEED) return trimmed
         return trimmed.coerceIn(TempoStage.MIN_SPEED, TempoStage.MAX_SPEED)
@@ -8747,11 +8747,7 @@ internal class PlaybackCore(
             else openableResumeUs(playing, resumeItemUs(playing, playing.playedBeforeUs + assetPlayedUs(playing)))
         }
         if (asset != null) {
-            emitEvent(
-                PlayerEvent.InterstitialEnded(
-                    asset.playback.copy(position = assetPlayedUs(asset).microseconds), io.github.yuroyami.kiteplayer.InterstitialEnd.Failed,
-                ),
-            )
+            assetEnded(asset, assetPlayedUs(asset), io.github.yuroyami.kiteplayer.InterstitialEnd.Failed)
             timedResumeUs = if (asset.mainSeekable) checkNotNull(resumeUs) else asset.heldItemUs
             endDetourState()
         }
@@ -15854,9 +15850,13 @@ internal class PlaybackCore(
         var stoodStill: Duration = Duration.ZERO
         var standsStillSinceNanos: Long = NO_POSITION
 
+        /** How many quarters of the asset that plays were reported (#1594). */
+        var quarters: Int = 0
+
         /** The asset at [next] plays now. */
         fun moveTo(next: Int) {
             index = next
+            quarters = 0
             stoodStill = Duration.ZERO
             standsStillSinceNanos = NO_POSITION
         }
@@ -16244,9 +16244,17 @@ internal class PlaybackCore(
         assetCount = playing.assets.size,
         duration = (durationUs ?: playing.assets[index].durationUs)?.microseconds,
         position = Duration.ZERO,
-        skippable = playing.planned.skippable,
+        skippable = !playing.planned.holdsViewer,
         interstitial = playing.planned.interstitial,
+        skippableFrom = skippableFrom(playing.planned),
+        link = playing.planned.interstitial?.links?.getOrNull(index),
     )
+
+    /** From where on each asset of [planned] may be ended early, or null for never. */
+    private fun skippableFrom(planned: PlannedBreak): Duration? = if (planned.skippable) planned.skipAfterUs.microseconds else null
+
+    /** Whether the asset that plays may be ended early now. */
+    private fun mayBeSkipped(playing: Detour): Boolean = playing.planned.skippable && assetPlayedUs(playing) >= playing.planned.skipAfterUs
 
     /** The interstitial could not play at all: it is reported as started and failed, and never tried again. */
     private fun interstitialFailed(planned: PlannedBreak, why: String) {
@@ -16254,7 +16262,7 @@ internal class PlaybackCore(
         failedInterstitials = failedInterstitials + planned.id
         io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the interstitial ${planned.id} did not play: $why")
         val playback = io.github.yuroyami.kiteplayer.InterstitialPlayback(
-            planned.dateRange, planned.assetSource, 0, 1, null, Duration.ZERO, planned.skippable, planned.interstitial,
+            planned.dateRange, planned.assetSource, 0, 1, null, Duration.ZERO, !planned.holdsViewer, planned.interstitial, skippableFrom(planned),
         )
         emitEvent(PlayerEvent.InterstitialStarted(playback))
         emitEvent(PlayerEvent.InterstitialEnded(playback, io.github.yuroyami.kiteplayer.InterstitialEnd.Failed))
@@ -16282,7 +16290,7 @@ internal class PlaybackCore(
         post: Boolean,
     ): Detour {
         val placeholder = io.github.yuroyami.kiteplayer.InterstitialPlayback(
-            planned.dateRange, assets.firstOrNull()?.uri ?: "", 0, assets.size, null, Duration.ZERO, planned.skippable, planned.interstitial,
+            planned.dateRange, assets.firstOrNull()?.uri ?: "", 0, assets.size, null, Duration.ZERO, !planned.holdsViewer, planned.interstitial, skippableFrom(planned),
         )
         val choices = itemChoices()
         var audio = main.audioStream?.let { soundChoice(main, it.index) } ?: StreamChoice.None
@@ -16345,7 +16353,7 @@ internal class PlaybackCore(
         } else {
             // The asset before ends where its pass stopped: at its end, or at the playout limit.
             val playedUs = ((next.wrapUs ?: outgoing.itemEndUs ?: publishedPositionMicros.value) - outgoing.clipStartUs).coerceAtLeast(0L)
-            emitEvent(PlayerEvent.InterstitialEnded(previous.playback.copy(position = playedUs.microseconds), io.github.yuroyami.kiteplayer.InterstitialEnd.Finished))
+            assetEnded(previous, playedUs, io.github.yuroyami.kiteplayer.InterstitialEnd.Finished)
             previous.playedBeforeUs += playedUs
             playing = previous
         }
@@ -16383,7 +16391,7 @@ internal class PlaybackCore(
         val playing = detour ?: return
         val outgoing = session
         val playedUs = outgoing?.let { ((next.wrapUs ?: it.itemEndUs ?: publishedPositionMicros.value) - it.clipStartUs).coerceAtLeast(0L) }
-        val ended = playing.playback.copy(position = playedUs?.microseconds ?: playing.playback.duration ?: playing.playback.position)
+        val endedUs = playedUs ?: (playing.playback.duration ?: playing.playback.position).inWholeMicroseconds
         detachSession(forHandoff = true)?.let { releaseWithinDeadline(it) }
         endDetourState()
         endOfStream.reset()
@@ -16412,7 +16420,7 @@ internal class PlaybackCore(
         incoming.video?.speed = effectiveSpeed
         startVideoSchedule(incoming)
         if (incoming.videoStream == null) clearRendererPicture()
-        emitEvent(PlayerEvent.InterstitialEnded(ended, io.github.yuroyami.kiteplayer.InterstitialEnd.Finished))
+        assetEnded(playing, endedUs, io.github.yuroyami.kiteplayer.InterstitialEnd.Finished)
         snapshotDirty = true
     }
 
@@ -16552,7 +16560,7 @@ internal class PlaybackCore(
      */
     private fun leaveColdWait(reply: CompletableDeferred<SeekResult>?): Boolean {
         val wait = coldWait ?: return true
-        if (!wait.entry.planned.skippable) {
+        if (wait.entry.planned.holdsViewer) {
             clearSeekMaskUnlessPending()
             val _ = reply?.completeExceptionally(
                 IllegalStateException("the interstitial ${wait.entry.planned.id} that is about to play cannot be sought out of or skipped"),
@@ -16633,7 +16641,7 @@ internal class PlaybackCore(
     private suspend fun afterAsset(reason: io.github.yuroyami.kiteplayer.InterstitialEnd, playedUs: Long) {
         val playing = detour ?: return
         dropPending(null)
-        emitEvent(PlayerEvent.InterstitialEnded(playing.playback.copy(position = playedUs.microseconds), reason))
+        assetEnded(playing, playedUs, reason)
         interstitialState.value = null
         playing.playedBeforeUs += playedUs
         val nextIndex = playing.index + 1
@@ -16818,7 +16826,7 @@ internal class PlaybackCore(
     /** The answer to [CoreCommand.SkipInterstitial]. */
     private suspend fun skipInterstitialNow(): Boolean {
         val playing = detour ?: return false
-        if (!playing.playback.skippable) return false
+        if (!mayBeSkipped(playing)) return false
         afterAsset(io.github.yuroyami.kiteplayer.InterstitialEnd.Skipped, assetPlayedUs(playing))
         return true
     }
@@ -16829,11 +16837,11 @@ internal class PlaybackCore(
      */
     private suspend fun seekOutOfInterstitial(request: SeekRequest, reply: CompletableDeferred<SeekResult>?) {
         val playing = detour ?: return
-        if (!playing.playback.skippable) {
+        if (!mayBeSkipped(playing)) {
             clearSeekMaskUnlessPending()
             seekAskedFor = false
             reply?.completeExceptionally(
-                IllegalStateException("the interstitial ${playing.planned.id} that plays cannot be sought out of or skipped"),
+                IllegalStateException("the interstitial ${playing.planned.id} that plays cannot be sought out of or skipped now"),
             )
             return
         }
@@ -16842,7 +16850,7 @@ internal class PlaybackCore(
             is SeekTarget.Relative -> playing.heldItemUs + target.offset.inWholeMicroseconds
         }.coerceAtLeast(0L)
         dropPending(null)
-        emitEvent(PlayerEvent.InterstitialEnded(playing.playback.copy(position = assetPlayedUs(playing).microseconds), io.github.yuroyami.kiteplayer.InterstitialEnd.Sought))
+        assetEnded(playing, assetPlayedUs(playing), io.github.yuroyami.kiteplayer.InterstitialEnd.Sought)
         // A seek back to before a post-roll's end lets it play again at the end.
         if (playing.post) postRollDone = false
         reopenMain(playing, targetUs)
@@ -16863,14 +16871,36 @@ internal class PlaybackCore(
         val playing = detour ?: return
         endDetourState()
         playing.choices.end()
-        if (!quiet) emitEvent(PlayerEvent.InterstitialEnded(playing.playback, io.github.yuroyami.kiteplayer.InterstitialEnd.Stopped))
+        if (!quiet) assetEnded(playing, playing.playback.position.inWholeMicroseconds, io.github.yuroyami.kiteplayer.InterstitialEnd.Stopped)
+    }
+
+    /** Reports the end of the asset that plays, and the quarters of it that nobody was told of yet (#1594). */
+    private fun assetEnded(playing: Detour, playedUs: Long, reason: io.github.yuroyami.kiteplayer.InterstitialEnd) {
+        val ended = playing.playback.copy(position = playedUs.microseconds, skippable = playing.planned.skippable && playedUs >= playing.planned.skipAfterUs)
+        noteQuarters(playing, ended)
+        val lengthUs = playing.playback.duration?.inWholeMicroseconds
+        // An asset that the playout limit cut did not play to its end, unless the limit falls on it.
+        val cut = playing.limitReached(playing.playedBeforeUs + playedUs) && (lengthUs == null || playedUs < lengthUs - PLAYOUT_LIMIT_SLACK_US)
+        if (reason == io.github.yuroyami.kiteplayer.InterstitialEnd.Finished && !cut) {
+            while (playing.quarters < 4) emitEvent(PlayerEvent.InterstitialProgressed(ended, ++playing.quarters * 25))
+        }
+        emitEvent(PlayerEvent.InterstitialEnded(ended, reason))
+    }
+
+    /** Reports the quarters that [playback] has passed. Its end is not one of them: only [assetEnded] knows that. */
+    private fun noteQuarters(playing: Detour, playback: io.github.yuroyami.kiteplayer.InterstitialPlayback) {
+        val length = playback.duration?.takeIf { it > Duration.ZERO } ?: return
+        while (playing.quarters < 3 && playback.position * 4 >= length * (playing.quarters + 1)) {
+            emitEvent(PlayerEvent.InterstitialProgressed(playback, ++playing.quarters * 25))
+        }
     }
 
     /** Moves the asset's position on, at the progress interval. */
     private fun publishInterstitialPosition(active: OpenSession?) {
         val playing = detour ?: return
         if (interstitialState.value == null || active == null) return
-        val playback = playing.playback.copy(position = assetPlayedUs(playing).microseconds)
+        val playback = playing.playback.copy(position = assetPlayedUs(playing).microseconds, skippable = mayBeSkipped(playing))
+        noteQuarters(playing, playback)
         if (playback != playing.playback) {
             playing.playback = playback
             interstitialState.value = playback

@@ -73,6 +73,9 @@ public class VariantState(
     /** Whether the picture is shown. False while [KitePlayer.setVideoEnabled] turned it off. */
     public val showsPicture: Boolean = true,
 ) {
+    /** [bufferedAhead] in milliseconds. For Java, which cannot read a [Duration]. */
+    public val bufferedAheadMillis: Long get() = bufferedAhead.inWholeMilliseconds
+
     override fun equals(other: Any?): Boolean = this === other || other is VariantState &&
         variants == other.variants && playerChoice == other.playerChoice && current == other.current &&
         networkBitsPerSecond == other.networkBitsPerSecond && bufferedAhead == other.bufferedAhead &&

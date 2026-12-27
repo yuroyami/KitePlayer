@@ -312,4 +312,102 @@ class ItemInterstitialTest {
             harness.close()
         }
     }
+
+    private fun TestScope.told(harness: CoreHarness): MutableList<String> {
+        val seen = mutableListOf<String>()
+        backgroundScope.launch {
+            harness.core.events.collect { event ->
+                when (event) {
+                    is PlayerEvent.InterstitialStarted -> seen += "start ${event.playback.assetIndex}"
+                    is PlayerEvent.InterstitialProgressed -> {
+                        seen += "${event.percent}"
+                        val length = event.playback.duration
+                        if (length != null) assertTrue(event.playback.position >= length * event.percent / 100 - 50.milliseconds, "${event.percent} at ${event.playback.position}")
+                    }
+                    is PlayerEvent.InterstitialEnded -> seen += "${event.reason}"
+                    else -> Unit
+                }
+            }
+        }
+        return seen
+    }
+
+    /** Each quarter is told once and in order, whatever holds the asset up on its way (#1594). */
+    @Test
+    fun eachQuarterOfAnAssetIsToldOnceItPlayed() = runTest {
+        for (gapless in listOf(true, false)) for (speed in listOf(0.5, 1.0, 2.0)) {
+            val harness = open(this, Interstitial(3.seconds, listOf(adItem, MediaItem("scripted://ad2"))), config = PlayerConfig(queue = QueueConfig(gapless = gapless)))
+            val seen = told(harness)
+            harness.core.play()
+            assertTrue(harness.runUntil(6.seconds) { harness.core.interstitial.value != null })
+            harness.core.setSpeed(speed)
+            harness.run(200.milliseconds)
+            harness.core.pause()
+            val before = seen.toList()
+            harness.run(10.seconds)
+            assertEquals(before, seen, "a pause counts nothing")
+            harness.core.play()
+            assertTrue(harness.runUntil(20.seconds) { harness.core.interstitial.value == null && "start 1" in seen && seen.last() == "Finished" })
+            val quarters = listOf("25", "50", "75", "100", "Finished")
+            assertEquals(listOf("start 0") + quarters + "start 1" + quarters, seen, "gapless $gapless, speed $speed")
+            harness.close()
+        }
+    }
+
+    @Test
+    fun aSkipAndAPlayoutLimitLeaveOutWhatDidNotPlay() = runTest {
+        val skipped = open(this, Interstitial(3.seconds, listOf(adItem)))
+        val ofSkipped = told(skipped)
+        skipped.core.play()
+        assertTrue(skipped.runUntil(6.seconds) { (skipped.core.interstitial.value?.position ?: Duration.ZERO) >= 1200.milliseconds })
+        assertTrue(skipped.core.skipInterstitial())
+        skipped.run(100.milliseconds)
+        assertEquals(listOf("start 0", "25", "50", "Skipped"), ofSkipped)
+        skipped.close()
+
+        val cut = open(this, Interstitial(3.seconds, listOf(adItem), playoutLimit = 1600.milliseconds))
+        val ofCut = told(cut)
+        cut.core.play()
+        assertTrue(cut.runUntil(8.seconds) { ofCut.lastOrNull() == "Finished" })
+        assertEquals(listOf("start 0", "25", "50", "75", "Finished"), ofCut)
+        cut.close()
+    }
+
+    @Test
+    fun anAssetIsSkippedOnlyAfterItsTime() = runTest {
+        val asked = Interstitial(3.seconds, listOf(adItem, MediaItem("scripted://ad2")), skipAfter = 1.seconds, links = listOf(null, "https://shop.test"))
+        val harness = open(this, asked)
+        harness.core.play()
+        assertTrue(harness.runUntil(6.seconds) { harness.core.interstitial.value != null })
+        for (index in 0..1) {
+            assertTrue(harness.runUntil(1.seconds) { harness.core.interstitial.value?.assetIndex == index })
+            val first = assertNotNull(harness.core.interstitial.value)
+            assertEquals(1.seconds, first.skippableFrom)
+            assertEquals(asked.links[index], first.link)
+            assertEquals(false, first.skippable)
+            assertEquals(false, harness.core.skipInterstitial(), "asset $index was skipped at ${first.position}")
+            assertFailsWith<IllegalStateException> { harness.core.seek(Pts(6_000_000L), SeekMode.Precise) }
+            harness.run(1300.milliseconds)
+            assertEquals(true, harness.core.interstitial.value?.skippable)
+            assertTrue(harness.core.skipInterstitial(), "asset $index is not skipped after its time")
+        }
+        assertNull(harness.core.interstitial.value)
+        harness.close()
+    }
+
+    @Test
+    fun aBreakThatIsSkippedLaterPlaysWhenASeekJumpsOverIt() = runTest {
+        val harness = open(this, Interstitial(3.seconds, listOf(adItem), skipAfter = 1.seconds))
+        harness.core.play()
+        harness.run(1.seconds)
+        backgroundScope.launch { harness.core.seek(Pts(5_000_000L), SeekMode.Precise) }
+        assertTrue(harness.runUntil(1.seconds) { harness.core.interstitial.value != null }, "the seek jumped over the break")
+        harness.close()
+    }
+
+    @Test
+    fun aBreakRefusesAnEndlessSkipTimeAndMoreLinksThanAssets() {
+        assertFailsWith<IllegalArgumentException> { Interstitial(1.seconds, listOf(adItem), links = listOf("a", "b")) }
+        assertFailsWith<IllegalArgumentException> { Interstitial(1.seconds, listOf(adItem), skipAfter = Duration.INFINITE) }
+    }
 }

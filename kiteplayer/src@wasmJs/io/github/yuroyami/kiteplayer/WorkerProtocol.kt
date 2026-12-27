@@ -246,7 +246,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 35
+internal const val WORKER_PROTOCOL: Int = 36
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -681,6 +681,8 @@ private fun encodeBreak(asked: Interstitial): JsAny = record {
     put("once", asked.once)
     put("resumeOffset", asked.resumeOffset)
     put("playoutLimit", asked.playoutLimit)
+    put("skipAfter", asked.skipAfter)
+    put("links", asked.links.encodeEach { link -> record { put("link", link) } })
 }
 
 private fun encodeCoverSource(source: CoverSource): JsAny = record {
@@ -994,6 +996,8 @@ private fun encodeInterstitial(playback: InterstitialPlayback): JsAny = record {
     put("duration", playback.duration)
     put("position", playback.position)
     put("skippable", playback.skippable)
+    put("skippableFrom", playback.skippableFrom)
+    put("link", playback.link)
 }
 
 /** A timed event of the stream (#702), its bytes as Latin-1 text. */
@@ -1410,6 +1414,11 @@ private fun encodeEvent(event: PlayerEvent): JsAny = record {
         is PlayerEvent.InterstitialStarted -> {
             kind("InterstitialStarted")
             put("playback", encodeInterstitial(event.playback))
+        }
+        is PlayerEvent.InterstitialProgressed -> {
+            kind("InterstitialProgressed")
+            put("playback", encodeInterstitial(event.playback))
+            put("percent", event.percent)
         }
         is PlayerEvent.InterstitialEnded -> {
             kind("InterstitialEnded")
@@ -2103,6 +2112,8 @@ private fun decodeBreak(o: JsAny): Interstitial = Interstitial(
     once = o.flag("once"),
     resumeOffset = o.micros("resumeOffset"),
     playoutLimit = o.micros("playoutLimit"),
+    skipAfter = o.micros("skipAfter") ?: missing("skipAfter"),
+    links = o.list("links") { it.str("link").orEmpty() }.orEmpty().map { it.ifEmpty { null } },
 )
 
 private fun decodeCoverSource(o: JsAny): CoverSource =
@@ -2377,6 +2388,8 @@ private fun decodeInterstitial(o: JsAny): InterstitialPlayback = InterstitialPla
     position = o.micros("position") ?: missing("position"),
     skippable = o.flag("skippable"),
     interstitial = o.child("interstitial")?.let(::decodeBreak),
+    skippableFrom = o.micros("skippableFrom"),
+    link = o.str("link"),
 )
 
 /** The timed event in [o], or null for a kind this side does not know. */
@@ -2747,6 +2760,10 @@ private fun decodeEvent(o: JsAny): PlayerEvent? = when (o.str("t")) {
     "MarkerReached" -> PlayerEvent.MarkerReached(decodeMarker(o.child("marker") ?: missing("marker")))
     "TimedEventReached" -> PlayerEvent.TimedEventReached(decodeTimedEvent(o.child("event") ?: missing("event")) ?: return null)
     "InterstitialStarted" -> PlayerEvent.InterstitialStarted(decodeInterstitial(o.child("playback") ?: missing("playback")))
+    "InterstitialProgressed" -> PlayerEvent.InterstitialProgressed(
+        decodeInterstitial(o.child("playback") ?: missing("playback")),
+        o.int("percent") ?: missing("percent"),
+    )
     "InterstitialEnded" -> PlayerEvent.InterstitialEnded(
         decodeInterstitial(o.child("playback") ?: missing("playback")),
         o.enum<InterstitialEnd>("reason") ?: missing("reason"),

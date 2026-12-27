@@ -259,6 +259,8 @@ while it plays arrive the same way.
 - `setItemDetails` replaces the playing item's title, artist and album without opening it again,
   for a station that publishes its song list somewhere else. Each call and each new song from the
   station replaces the last one.
+- `setItemCover` does the same for the picture, such as the sleeve of each song. See
+  [the picture of an item](media-sources.md#the-picture-of-an-item).
 - A reader of your own reports tags through `MediaIo.takeTags`.
 
 ### Lists of streams

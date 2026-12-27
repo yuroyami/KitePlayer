@@ -181,6 +181,29 @@ The platform can also hand the player a file on a share through a door above:
 - **Desktop:** a share that the operating system has mounted is an ordinary path for
   `MediaIo.ofFile` or `MediaIo.ofPath`, or for the item's own address.
 
+## The picture of an item
+
+A station, a podcast or a film can come with no cover picture. `MediaItem.cover` gives it one, and it
+shows where the file's own cover does: in `player.coverArt`, on the lock screen, in the notification
+and in the media controls of a desktop or a browser.
+
+```kotlin
+MediaItem(station, cover = CoverSource("https://example.com/station.png"))
+MediaItem(episode, cover = CoverSource.ofBytes { covers.read(episodeId) })
+
+// The next song of a radio, with no new open.
+player.setItemCover(CoverSource(songPictureUrl))
+```
+
+- The app's picture wins over the file's own. `CoverSource(address, preferFile = true)` shows it only
+  when the file has none.
+- The picture loads after the item has opened, so a slow server never holds up the film. The file's own
+  shows until it is there.
+- The request carries the item's headers when the picture is on the same server as the item. An item with
+  a reader of its own is asked for the address first, through `MediaIo.openRelated`.
+- A picture that cannot be read changes nothing on screen, and the player sends the warning
+  `CoverUnreadable`.
+
 ## Files that are still growing
 
 A file that is still being written, such as a recording in progress or a download that plays as it

@@ -43,6 +43,7 @@ class WarningAuditTest {
         PlaybackWarning.SubtitleCharsetGuessed("subs.srt", "windows-1252"),
         PlaybackWarning.SubtitleSourceUnreadable("subs.srt", "x"),
         PlaybackWarning.ThumbnailsUnreadable("thumbs.vtt", "x"),
+        PlaybackWarning.CoverUnreadable("cover.png", "x"),
         PlaybackWarning.AudioSourceUnreadable("dub.m4a", "x"),
         PlaybackWarning.EditionPartLeftOut("0e0e0e00000000000000000000000002", "Opening", "x"),
         PlaybackWarning.ProjectionUnavailable(ProjectionKind.Equirectangular, "x"),
@@ -206,6 +207,10 @@ class WarningAuditTest {
         is PlaybackWarning.RenderQualityUnavailable -> listOf(
             "PlaybackCore.warnIfRenderQualityIgnored, when a render quality other than the neutral one is " +
                 "set while the attached renderer's appliesRenderQuality answers false, once for each renderer",
+        )
+        is PlaybackWarning.CoverUnreadable -> listOf(
+            "PlaybackCore.startCoverRead, after an open or a setItemCover, when the picture the app gave the " +
+                "item could not be reached or read, or was no picture, so the one before it stays",
         )
         is PlaybackWarning.ThumbnailsUnreadable -> listOf(
             "PlaybackCore.readItemThumbnails, after an open, when the item's thumbnail file could not " +

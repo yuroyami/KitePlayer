@@ -431,6 +431,15 @@ public class KitePlayerWorker private constructor(
         call(Command.SetItemDetails(title, artist, album))
     }
 
+    /**
+     * Changes the picture of the item that plays, as `KitePlayer.setItemCover` does. Give an address:
+     * a [cover] with a reader of its own cannot cross to the worker.
+     */
+    public suspend fun setItemCover(cover: CoverSource?) {
+        cover?.let(::crossingRefusal)?.let { throw it }
+        call(Command.SetItemCover(cover?.let { it.copy(uri = pageAddress(it.uri)) }))
+    }
+
     /** Sets the playback rate. */
     public fun setSpeed(value: Double): Unit = send(Control.SetSpeed(value))
 
@@ -686,6 +695,7 @@ public class KitePlayerWorker private constructor(
             externalAudio = media.externalAudio.map { it.copy(uri = pageAddress(it.uri)) },
             // A relative address has no scheme in the worker, so its reader never opens it (#894).
             thumbnails = media.thumbnails?.let { it.copy(uri = pageAddress(it.uri)) },
+            cover = media.cover?.let { it.copy(uri = pageAddress(it.uri)) },
             linkedFiles = media.linkedFiles.map { it.copy(uri = pageAddress(it.uri)) },
             interstitials = media.interstitials.map { asked -> asked.copy(assets = asked.assets.map(::crossing)) },
         )

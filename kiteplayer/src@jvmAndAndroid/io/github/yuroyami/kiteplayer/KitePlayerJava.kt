@@ -279,6 +279,9 @@ public class KitePlayerJava(
     public fun setItemDetailsAsync(title: String?, artist: String?, album: String?): CompletableFuture<Void?> =
         launchCall { player.setItemDetails(title, artist, album) }
 
+    /** `KitePlayer.setItemCover`: the picture of the item that plays, or null for the file's own (#1681). */
+    public fun setItemCoverAsync(cover: CoverSource?): CompletableFuture<Void?> = launchCall { player.setItemCover(cover) }
+
     /** `KitePlayer.readPlaylist`: the items of the playlist file at [uri] (#650). */
     @JvmOverloads
     public fun readPlaylistAsync(uri: String, headers: Map<String, String> = emptyMap()): CompletableFuture<List<MediaItem>> =

@@ -52,49 +52,6 @@ class MprisServerTest {
         }
     }
 
-    /** The other end of the server's connection. */
-    private class Bus(private val channel: SocketChannel) {
-        private var serial = 100
-
-        /** Plays the bus's half of the greeting and answers the name the player asked for. */
-        fun greet(): String {
-            assertEquals("\u0000AUTH EXTERNAL 31303030", line())
-            DBusWire.write(channel, "OK 1234deadbeef\r\n".toByteArray())
-            assertEquals("BEGIN", line())
-            assertEquals("Hello", DBusWire.read(channel).member)
-            val name = DBusWire.read(channel)
-            assertEquals("RequestName", name.member)
-            return name.body[0] as String
-        }
-
-        fun call(face: String, member: String, vararg body: Any, path: String = MprisServer.OBJECT): DBusMessage {
-            val asked = ++serial
-            val call = DBusMessage(
-                DBusMessage.CALL, asked, path, face, member, destination = "org.mpris.MediaPlayer2.kiteplayer", body = body.toList(),
-            )
-            DBusWire.write(channel, DBusWire.encode(call))
-            val answer = DBusWire.read(channel)
-            assertEquals(asked, answer.replySerial)
-            return answer
-        }
-
-        fun read(): DBusMessage = DBusWire.read(channel)
-
-        fun property(name: String): Any? =
-            call("org.freedesktop.DBus.Properties", "Get", MprisServer.PLAYER, name).also { assertNull(it.error, "$name: ${it.body}") }.body.single()
-
-        private fun line(): String {
-            val out = StringBuilder()
-            val one = ByteBuffer.allocate(1)
-            while (!out.endsWith("\r\n")) {
-                one.clear()
-                assertEquals(1, channel.read(one))
-                out.append(one.get(0).toInt().toChar())
-            }
-            return out.removeSuffix("\r\n").toString()
-        }
-    }
-
     private fun served(test: (Bus, Recorded, MprisServer) -> Unit) {
         ServerSocketChannel.open().bind(InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).use { listener ->
             val ours = SocketChannel.open(listener.localAddress)
@@ -225,5 +182,51 @@ class MprisServerTest {
             bus.destroy()
             folder.deleteRecursively()
         }
+    }
+}
+
+/** The other end of the server's connection. */
+internal class Bus(private val channel: SocketChannel) {
+    private var serial = 100
+
+    /** Plays the bus's half of the greeting and answers the name the player asked for. */
+    fun greet(user: Int = 1000): String {
+        val number = user.toString().map { "3$it" }.joinToString("")
+        assertEquals("\u0000AUTH EXTERNAL $number", line())
+        DBusWire.write(channel, "OK 1234deadbeef\r\n".toByteArray())
+        assertEquals("BEGIN", line())
+        assertEquals("Hello", DBusWire.read(channel).member)
+        val name = DBusWire.read(channel)
+        assertEquals("RequestName", name.member)
+        return name.body[0] as String
+    }
+
+    fun call(face: String, member: String, vararg body: Any, path: String = MprisServer.OBJECT): DBusMessage {
+        val asked = ++serial
+        val call = DBusMessage(
+            DBusMessage.CALL, asked, path, face, member, destination = "org.mpris.MediaPlayer2.kiteplayer", body = body.toList(),
+        )
+        DBusWire.write(channel, DBusWire.encode(call))
+        var answer = DBusWire.read(channel)
+        // What the player tells the desktop on its own comes between.
+        while (answer.type == DBusMessage.SIGNAL) answer = DBusWire.read(channel)
+        assertEquals(asked, answer.replySerial)
+        return answer
+    }
+
+    fun read(): DBusMessage = DBusWire.read(channel)
+
+    fun property(name: String): Any? =
+        call("org.freedesktop.DBus.Properties", "Get", MprisServer.PLAYER, name).also { assertNull(it.error, "$name: ${it.body}") }.body.single()
+
+    private fun line(): String {
+        val out = StringBuilder()
+        val one = ByteBuffer.allocate(1)
+        while (!out.endsWith("\r\n")) {
+            one.clear()
+            assertEquals(1, channel.read(one))
+            out.append(one.get(0).toInt().toChar())
+        }
+        return out.removeSuffix("\r\n").toString()
     }
 }

@@ -216,6 +216,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         val album: String?,
         val reply: CompletableDeferred<Unit>,
     ) : CoreCommand("setItemDetails", reply)
+    class SetItemCover(val cover: io.github.yuroyami.kiteplayer.CoverSource?, val reply: CompletableDeferred<Unit>) :
+        CoreCommand("setItemCover", reply)
     class SetVideoEnabled(val value: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setVideoEnabled", reply), LatestValueSetting
     class SetEqualizer(val settings: EqualizerSettings, val reply: CompletableDeferred<Unit>) : CoreCommand("setEqualizer", reply), LatestValueSetting
     class SetSleepTimer(
@@ -321,6 +323,10 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     /** The item's thumbnail file was read off the actor (#433); [adopt] runs on the actor. */
     class ThumbnailsRead(val adopt: suspend () -> Unit) :
         CoreCommand("thumbnailsRead", CompletableDeferred(Unit))
+
+    /** The app's picture of the item was read off the actor (#1681); [adopt] runs on the actor. */
+    class CoverRead(val adopt: suspend () -> Unit) :
+        CoreCommand("coverRead", CompletableDeferred(Unit))
 
     /** The source answered a variant change it was asked to make in place (#464); [adopt] runs on the actor. */
     class VariantMoved(val adopt: suspend () -> Unit) :

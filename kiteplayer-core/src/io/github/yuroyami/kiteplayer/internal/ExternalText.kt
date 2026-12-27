@@ -37,6 +37,9 @@ internal class FileLimit(val bytes: Int, val noun: String, private val pictureBy
 /** What an external subtitle file may hold. */
 internal val SubtitleFileLimit: FileLimit = FileLimit(MAX_TEXT_SUBTITLE_BYTES, "subtitle file", MAX_PICTURE_SUBTITLE_BYTES)
 
+/** What the cover picture of an item may hold (#1681). */
+internal val CoverFileLimit: FileLimit = FileLimit(16 * 1024 * 1024, "cover picture")
+
 /**
  * True when the first [length] bytes of [head] open a Blu-ray `.sup` file, which is `PG`, two times
  * of four bytes and a segment type, or the MPEG pack of a VobSub `.sub` file.

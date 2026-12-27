@@ -191,6 +191,11 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.setItemDetails(player: self.kotlin, title: title, artist: artist, album: album, done: done) }
     }
 
+    /// Changes the picture of the item that plays, or goes back to the file's own with nil.
+    public func setItemCover(_ cover: CoverSource?) async throws {
+        try await kotlinCall { done in KiteSwift.shared.setItemCover(player: self.kotlin, cover: cover, done: done) }
+    }
+
     /// Goes back to what `kotlin.memento()` noted, for example after the app was ended.
     public func restore(_ memento: PlayerMemento) async throws {
         try await kotlinCall { done in KiteSwift.shared.restore(player: self.kotlin, memento: memento, done: done) }

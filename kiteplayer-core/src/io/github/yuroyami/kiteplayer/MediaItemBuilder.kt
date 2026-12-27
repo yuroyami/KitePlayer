@@ -44,6 +44,7 @@ public class MediaItemBuilder(private val uri: String) {
     private var drm: DrmConfig? = null
     private var id: String? = null
     private val extras = LinkedHashMap<String, String>()
+    private var cover: CoverSource? = null
 
     /** Adds one request header. See [MediaItem.headers]. */
     public fun header(name: String, value: String): MediaItemBuilder = apply {
@@ -299,6 +300,14 @@ public class MediaItemBuilder(private val uri: String) {
         this.extras.putAll(extras)
     }
 
+    /** See [MediaItem.cover]. */
+    public fun cover(source: CoverSource?): MediaItemBuilder = apply {
+        cover = source
+    }
+
+    /** The picture at [uri] as the item's cover. See [MediaItem.cover]. */
+    public fun cover(uri: String): MediaItemBuilder = cover(CoverSource(uri))
+
     /** The item these settings describe, checked as its constructor checks it. */
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -329,6 +338,7 @@ public class MediaItemBuilder(private val uri: String) {
         drm = drm,
         id = id,
         extras = extras.toMap(),
+        cover = cover,
     )
 }
 

@@ -18,6 +18,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - An app can read all lines of a subtitle track, for a transcript or a search. `KitePlayer.readSubtitleLines`
   reads a whole track without playing it, and `subtitleLines` gives the lines known so far and grows as
   the player reads (#1636).
+- `MediaItem.cover` gives an item a picture, by address or as bytes, for a radio station, a podcast or a
+  file with none. It shows in `coverArt`, on the lock screen and in the media controls of every platform.
+  `CoverSource.preferFile` lets the file's own win. `KitePlayer.setItemCover` changes the picture while
+  the item plays, and `PlaybackWarning.CoverUnreadable` says that one could not be read (#1681).
 - A camera that sends JPEG pictures over HTTP, as `multipart/x-mixed-replace`, shows each picture as it
   arrives, whatever its rate. It opens at the first picture, a slow camera is no longer shown as
   buffering, and after a pause it goes on with the newest picture. A custom `MediaSource` of that kind

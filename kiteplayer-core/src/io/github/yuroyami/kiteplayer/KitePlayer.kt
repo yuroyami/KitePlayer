@@ -100,13 +100,13 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.subtitleCues
 
     /**
-     * The open item's own cover picture, or null when it carries none, until the player has read it,
-     * and once nothing is open (#425). The media session shows it on the lock screen and in the
+     * The open item's cover picture: the one the app gave in [MediaItem.cover], or the one its file
+     * carries. Null when it has none, until the player has read it, and once nothing is open (#425). The media session shows it on the lock screen and in the
      * notification when the application gives no picture of its own.
      *
      * Its own flow rather than a field on [state], because a picture is large, and every consumer of
      * the snapshot would otherwise compare it on every change. It is read once per item, from the
-     * bytes the file already holds, and nothing is decoded for it.
+     * bytes the file already holds or from the app's own source, and nothing is decoded for it.
      */
     public val coverArt: StateFlow<CoverArt?> = core.coverArt
 
@@ -537,6 +537,19 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     @Throws(IllegalStateException::class)
     public suspend fun setItemDetails(title: String?, artist: String?, album: String?) {
         core.setItemDetails(title, artist, album)
+    }
+
+    /**
+     * Replaces the picture of the item that is playing, without opening it again (#1681), as for a
+     * radio station with a new song. The item in [PlayerSnapshot.media] and in the queue holds [cover]
+     * as its [MediaItem.cover] from then on. This returns at once: the picture that shows stays until
+     * the new one is read, and stays when it cannot be. Null goes back to the file's own picture.
+     *
+     * @throws IllegalStateException when nothing is open.
+     */
+    @Throws(IllegalStateException::class)
+    public suspend fun setItemCover(cover: CoverSource?) {
+        core.setItemCover(cover)
     }
 
     /**

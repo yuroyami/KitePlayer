@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.swift
 
 import io.github.yuroyami.kiteplayer.CapturedFrame
+import io.github.yuroyami.kiteplayer.CoverSource
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.MediaInspection
 import io.github.yuroyami.kiteplayer.MediaIo
@@ -192,6 +193,9 @@ public object KiteSwift {
 
     public fun setItemDetails(player: KitePlayer, title: String?, artist: String?, album: String?, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.setItemDetails(title, artist, album) }
+
+    public fun setItemCover(player: KitePlayer, cover: CoverSource?, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.setItemCover(cover) }
 
     public fun restore(player: KitePlayer, memento: PlayerMemento, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.restore(memento) }

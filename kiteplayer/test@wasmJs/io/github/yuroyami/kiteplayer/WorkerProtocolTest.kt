@@ -88,6 +88,7 @@ class WorkerProtocolTest {
         ),
         thumbnailsFromVideo = false,
         id = "film-7",
+        cover = CoverSource("https://example.com/cover.png", preferFile = true),
         extras = mapOf("page" to "7", "drm.key.1" to ""),
     )
 
@@ -262,6 +263,7 @@ class WorkerProtocolTest {
         PlaybackWarning.TrackDeselected(TrackId(-2), "unreadable"),
         PlaybackWarning.ContainerDeclarationDiverged(0, "width", "1920", "1440"),
         PlaybackWarning.SubtitleSourceUnreadable("https://example.com/a.srt", "404"),
+        PlaybackWarning.CoverUnreadable("https://example.com/cover.png", "404"),
         PlaybackWarning.ThumbnailsUnreadable("https://example.com/thumbs.vtt", "404"),
         PlaybackWarning.AudioSourceUnreadable("https://example.com/dub.m4a", "404"),
         PlaybackWarning.EditionPartLeftOut("0e0e0e00000000000000000000000002", "Opening", "no file holds this segment"),
@@ -541,6 +543,8 @@ class WorkerProtocolTest {
             Command.StepSubtitleDelay(3),
             Command.SetItemDetails("Song", null, "Album"),
             Command.SetItemDetails(null, null, null),
+            Command.SetItemCover(CoverSource("https://example.com/song.jpg")),
+            Command.SetItemCover(null),
             Command.Memento,
             Command.Restore(mapOf("version" to "3", "queue.size" to "1", "queue.0.uri" to "https://example.com/a b.mkv"), listOf(item)),
         )
@@ -548,7 +552,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Call(id, command)
             assertEquals(message, message.roundTrip(), "the call ${command.member} changed on the way")
         }
-        assertEquals(32, commands.map { it.member }.distinct().size, "every command is here")
+        assertEquals(33, commands.map { it.member }.distinct().size, "every command is here")
     }
 
     @Test
@@ -717,7 +721,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(60, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(61, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

@@ -119,6 +119,7 @@ internal fun continuesInFile(current: MediaItem, next: MediaItem): Boolean {
         // What the app calls an item is no part of the file either (#1559).
         id = current.id,
         extras = current.extras,
+        cover = current.cover,
         // How a crossfade treats the join is no part of which file is played (#434).
         runsIntoNext = current.runsIntoNext,
     )

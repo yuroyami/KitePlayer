@@ -247,6 +247,13 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * so keep no password here.
      */
     public val extras: Map<String, String> = emptyMap(),
+    /**
+     * The picture of this item, for a radio station, a podcast or a stream that carries none (#1681), or
+     * null, the default, for the picture in the file. It shows wherever the file's own does: in
+     * [KitePlayer.coverArt] and on the lock screen. See [CoverSource]. [KitePlayer.setItemCover] changes
+     * it while the item plays.
+     */
+    public val cover: CoverSource? = null,
 ) {
     public companion object {}
 
@@ -302,6 +309,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         drm = null,
         id = null,
         extras = emptyMap(),
+        cover = null,
     )
 
     init {
@@ -361,6 +369,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (drm != null) append(", drm")
         if (id != null) append(", id=").append(id)
         if (extras.isNotEmpty()) append(", extras=").append(extras.keys)
+        if (cover != null) append(", cover=").append(redactUri(cover.uri))
         append(")")
     }
 
@@ -396,7 +405,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             replayGainDb == other.replayGainDb &&
             drm == other.drm &&
             id == other.id &&
-            extras == other.extras
+            extras == other.extras &&
+            cover == other.cover
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -427,6 +437,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + drm.hashCode()
         result = 31 * result + id.hashCode()
         result = 31 * result + extras.hashCode()
+        result = 31 * result + cover.hashCode()
         return result
     }
 
@@ -460,6 +471,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         drm: DrmConfig? = this.drm,
         id: String? = this.id,
         extras: Map<String, String> = this.extras,
+        cover: CoverSource? = this.cover,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -487,6 +499,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         drm = drm,
         id = id,
         extras = extras,
+        cover = cover,
     )
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -541,6 +554,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         drm = drm,
         id = id,
         extras = extras,
+        cover = cover,
     )
 }
 

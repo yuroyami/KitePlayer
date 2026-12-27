@@ -46,8 +46,9 @@ screen.
   along, so a car can mark the row that plays. Otherwise the
   text comes from the file's tags, then from its file name. `session.setCustomActions` adds your
   own buttons.
-- The picture is the file's own cover when the file has one. `session.setArtworkLoader` supplies
-  another picture, which wins over the cover. `player.coverArt` gives the cover's bytes to your
+- The picture is the item's `MediaItem.cover`, or the file's own cover when the item gives none. See
+  [the picture of an item](media-sources.md#the-picture-of-an-item). `session.setArtworkLoader` supplies
+  another picture, which wins over both. `player.coverArt` gives the cover's bytes to your
   own screens too.
 - Skip back and skip forward move 15 seconds. Pass `skipInterval` to `attachMediaSession` for
   another interval. On Apple platforms the lock screen, Control Centre and CarPlay show one pair

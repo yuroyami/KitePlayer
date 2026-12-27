@@ -723,6 +723,18 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The picture that the app gave the item, at [uri], could not be read or is no picture (#1681). The
+     * item plays on, and the picture that showed before stays, such as the file's own. See
+     * [MediaItem.cover].
+     */
+    public data class CoverUnreadable(
+        val uri: String,
+        val reason: String,
+    ) : PlaybackWarning() {
+        override val message: String get() = "the cover ${redactUri(uri)} was skipped: ${redactUrisIn(reason)}"
+    }
+
+    /**
      * An external subtitle file whose encoding had to be guessed, or could not be decoded properly.
      *
      * A byte-order mark or a file that validates as UTF-8 is a fact and says nothing. This fires

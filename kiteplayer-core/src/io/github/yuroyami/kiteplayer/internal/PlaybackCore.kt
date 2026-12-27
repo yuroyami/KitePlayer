@@ -24,6 +24,7 @@ import io.github.yuroyami.kiteplayer.MasterClock
 import io.github.yuroyami.kiteplayer.MediaInspection
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.pictureTypeOf
 import io.github.yuroyami.kiteplayer.MediaProgram
 import io.github.yuroyami.kiteplayer.Marker
 import io.github.yuroyami.kiteplayer.SubtitleConfig
@@ -409,6 +410,7 @@ internal class PlaybackCore(
             // time starts, which is the session's to say (#1102).
             val same = value != null && value.uri == field?.uri && value.clip == field?.clip
             field = value
+            if (value == null) forgetItemCover()
             if (!same) itemOriginMicros.value = value.clipOriginUs()
         }
 
@@ -2879,6 +2881,95 @@ internal class PlaybackCore(
         }
     }
 
+    /**
+     * The picture that the app gave the item (#1681): [picture] is what shows of it, which is the one
+     * before while the picture of [source] is read, and after it could not be. Actor only.
+     */
+    private class ItemCover(val source: io.github.yuroyami.kiteplayer.CoverSource, var picture: io.github.yuroyami.kiteplayer.CoverArt?) {
+        var read: Job? = null
+        var failed: Boolean = false
+    }
+
+    private var itemCover: ItemCover? = null
+
+    private fun forgetItemCover() {
+        itemCover?.read?.cancel()
+        itemCover = null
+    }
+
+    /** The picture of the open item: the app's or the file's, as the item says when it has both. */
+    private fun chosenCover(session: OpenSession): io.github.yuroyami.kiteplayer.CoverArt? {
+        val inFile = session.coverArt.value
+        val given = itemCover?.takeIf { it.source == media?.cover } ?: return inFile
+        return if (given.source.preferFile) inFile ?: given.picture else given.picture ?: inFile
+    }
+
+    /**
+     * Reads the app's picture of the item that now plays. It starts after the open and runs off the
+     * actor, so a slow server holds up neither. An item with the picture of the one before keeps it.
+     */
+    private fun readItemCover() {
+        val wanted = media?.cover ?: return forgetItemCover()
+        if (itemCover?.let { it.source == wanted && !it.failed } == true) return
+        startCoverRead(wanted, before = null)
+    }
+
+    /** Reads the picture of [wanted] in place of any still under way. [before] shows until it is there. */
+    private fun startCoverRead(wanted: io.github.yuroyami.kiteplayer.CoverSource, before: io.github.yuroyami.kiteplayer.CoverArt?) {
+        forgetItemCover()
+        val entry = ItemCover(wanted, before)
+        itemCover = entry
+        val item = media
+        entry.read = scope.launch(looseWork) {
+            val read = readCoverBytes(wanted, item)
+            val bytes = (read as? SubtitleBytes.Read)?.bytes
+            val type = bytes?.let(::pictureTypeOf)
+            commands.trySend(
+                CoreCommand.CoverRead {
+                    if (itemCover === entry) {
+                        if (type != null) entry.picture = io.github.yuroyami.kiteplayer.CoverArt(bytes, type) else entry.failed = true
+                    }
+                },
+            )
+            if (type == null) {
+                warn(PlaybackWarning.CoverUnreadable(wanted.uri, (read as? SubtitleBytes.Refused)?.reason ?: "it is not a picture"))
+            }
+        }
+    }
+
+    /**
+     * The bytes of [cover]: from its own reader, or from the one of [item] when that opens the address,
+     * or else as an external subtitle's address is read, with the headers of [item] on its own server.
+     */
+    private suspend fun readCoverBytes(cover: io.github.yuroyami.kiteplayer.CoverSource, item: MediaItem?): SubtitleBytes {
+        val factory = item?.io
+        if (cover.io == null && factory != null && localPathOf(cover.uri) == null) {
+            val limit = config.buffer.stallTimeout
+            val root = (openSubtitleReader(limit) { factory.open() } as? SubtitleReader.Opened)?.reader
+            try {
+                val related = (openSubtitleReader(limit) { root?.openRelated(cover.uri) } as? SubtitleReader.Opened)?.reader
+                if (related != null) return readOrRefuse(related, cover.uri, CoverFileLimit) { "its reader failed${causeDetail(it)}" }
+            } finally {
+                val _ = runCatching { root?.close() }
+            }
+        }
+        return readSubtitleBytes(SubtitleSource(cover.uri, io = cover.io), item, CoverFileLimit)
+    }
+
+    /** Puts the picture of [command] in place of the playing item's, without opening the item again. */
+    private fun applyItemCover(command: CoreCommand.SetItemCover) {
+        val item = media
+        if (session == null || item == null) {
+            command.reply.completeExceptionally(IllegalStateException("setItemCover needs an open media item"))
+            return
+        }
+        val before = itemCover?.picture
+        changeItem(queueIndex, item) { it.copy(cover = command.cover) }
+        if (command.cover == null) forgetItemCover() else startCoverRead(command.cover, before)
+        publishSnapshot()
+        command.reply.complete(Unit)
+    }
+
     suspend fun captureFrame(withSubtitles: Boolean = false): io.github.yuroyami.kiteplayer.CapturedFrame {
         val reply = CompletableDeferred<io.github.yuroyami.kiteplayer.CapturedFrame>()
         send(CoreCommand.CaptureFrame(reply))
@@ -3177,6 +3268,13 @@ internal class PlaybackCore(
     suspend fun setItemDetails(title: String?, artist: String?, album: String?) {
         val reply = CompletableDeferred<Unit>()
         send(CoreCommand.SetItemDetails(title, artist, album, reply))
+        awaitReply(reply)
+    }
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.setItemCover] (#1681). */
+    suspend fun setItemCover(cover: io.github.yuroyami.kiteplayer.CoverSource?) {
+        val reply = CompletableDeferred<Unit>()
+        send(CoreCommand.SetItemCover(cover, reply))
         awaitReply(reply)
     }
 
@@ -4465,6 +4563,7 @@ internal class PlaybackCore(
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetItemDetails -> applyItemDetails(command)
+            is CoreCommand.SetItemCover -> applyItemCover(command)
             is CoreCommand.SetPitch -> {
                 pitchSemitones = command.semitones
                 session?.audio?.pitchSemitones = command.semitones
@@ -4767,6 +4866,7 @@ internal class PlaybackCore(
                 command.reply.completeExceptionally(command.failure)
             }
             is CoreCommand.ThumbnailsRead -> command.adopt()
+            is CoreCommand.CoverRead -> command.adopt()
             is CoreCommand.VariantMoved -> command.adopt()
             is CoreCommand.ThumbnailQuery -> command.reply.complete(thumbnailTarget())
             is CoreCommand.StreamsChanged -> command.adopt()
@@ -5690,6 +5790,7 @@ internal class PlaybackCore(
             if (!openQuietly) {
                 emitEvent(PlayerEvent.Opened(command.media, tracks))
                 readItemThumbnails()
+                readItemCover()
             }
             command.reply.complete(Unit)
         } catch (preempted: OpenPreempted) {
@@ -10614,7 +10715,7 @@ internal class PlaybackCore(
         syncSilenceSkip(session)
         // The cover the demux lane copied, published by the actor, so a lane of a session already
         // gone can never show its picture over the next item's (#425).
-        session.coverArt.value.let { cover -> if (coverArtState.value != cover) coverArtState.value = cover }
+        chosenCover(session).let { cover -> if (coverArtState.value != cover) coverArtState.value = cover }
         // Chapter crossings: compared on the published reading, so a seek and ordinary
         // playback announce a boundary the same way. Media with no table emits nothing.
         // In the item's time, as the chapters and the markers are (#456), which on an ordered
@@ -13004,6 +13105,7 @@ internal class PlaybackCore(
         progressState.value = Progress(position = itemTime(currentPosition().micros).microseconds, bufferedAhead = Duration.ZERO)
         emitEvent(PlayerEvent.Opened(item, tracks))
         readItemThumbnails()
+        readItemCover()
         snapshotDirty = true
     }
 
@@ -14540,6 +14642,7 @@ internal class PlaybackCore(
             setStatus(PlaybackStatus.Paused)
             emitEvent(PlayerEvent.Opened(next.item, tracks))
             readItemThumbnails()
+            readItemCover()
             reply.complete(Unit)
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -14723,6 +14826,7 @@ internal class PlaybackCore(
         if (incoming.videoStream == null) clearRendererPicture()
         emitEvent(PlayerEvent.Opened(next.item, tracks))
         readItemThumbnails()
+        readItemCover()
         snapshotDirty = true
     }
 
@@ -17773,6 +17877,7 @@ internal class PlaybackCore(
         // else can reach, and the release can then run somewhere this coroutine is able to stop
         // waiting for. The close is the caller's own end of a recording, so it warns nothing.
         val detached = detachSession(quietRecordingEnd = true)
+        forgetItemCover()
         forgetItemMedia()
         // What close promises: the renderer's events stop reaching this player, which a renderer
         // that outlives it, as a Compose screen's does, otherwise kept reachable with everything

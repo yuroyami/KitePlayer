@@ -106,6 +106,7 @@ class ValueTypeContractTest {
         SubtitleSource("file:///a.srt"),
         ThumbnailSet(),
         ThumbnailSource("file:///a.vtt"),
+        CoverSource("file:///a.png"),
         TrackInfo(TrackId(1), TrackKind.Audio, "aac"),
         Tracks(),
         VariantFit(),
@@ -177,6 +178,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(85, samples.size)
+        assertEquals(86, samples.size)
     }
 }

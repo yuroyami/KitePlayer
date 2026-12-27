@@ -109,6 +109,7 @@ internal sealed class Command(val member: String) {
     data class SeekToSubtitleLine(val offset: Int) : Command("seekToSubtitleLine")
     data class StepSubtitleDelay(val offset: Int) : Command("stepSubtitleDelay")
     data class SetItemDetails(val title: String?, val artist: String?, val album: String?) : Command("setItemDetails")
+    data class SetItemCover(val cover: CoverSource?) : Command("setItemCover")
 
     /** Takes a memento, answered with [Answer.Memento] (#902). */
     data object Memento : Command("memento")
@@ -240,7 +241,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 30
+internal const val WORKER_PROTOCOL: Int = 31
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -279,6 +280,7 @@ internal fun crossingRefusal(item: MediaItem): PlaybackException? = refusal(
         "an external audio input with a reader of its own".takeIf { item.externalAudio.any { it.io != null } },
         "a linked file with a reader of its own".takeIf { item.linkedFiles.any { it.io != null } },
         "a thumbnail file with a reader of its own".takeIf { item.thumbnails?.io != null },
+        "a cover with a reader of its own".takeIf { item.cover?.io != null },
         "an interstitial whose asset has a reader of its own".takeIf {
             item.interstitials.any { asked -> asked.assets.any { crossingRefusal(it) != null } }
         },
@@ -288,6 +290,10 @@ internal fun crossingRefusal(item: MediaItem): PlaybackException? = refusal(
 /** Why [source] cannot cross to the worker, or null when it can. */
 internal fun crossingRefusal(source: SubtitleSource): PlaybackException? =
     refusal("a subtitle", listOfNotNull("a reader of its own".takeIf { source.io != null }))
+
+/** Why [source] cannot cross to the worker, or null when it can. */
+internal fun crossingRefusal(source: CoverSource): PlaybackException? =
+    refusal("a cover", listOfNotNull("a reader of its own".takeIf { source.io != null }))
 
 /** Why [source] cannot cross to the worker, or null when it can. */
 internal fun crossingRefusal(source: AudioSource): PlaybackException? =
@@ -431,6 +437,7 @@ private fun encodeCommand(command: Command): JsAny = record {
             put("artist", command.artist)
             put("album", command.album)
         }
+        is Command.SetItemCover -> put("cover", command.cover?.let(::encodeCoverSource))
         is Command.Restore -> {
             put("properties", command.properties.toJsObject())
             put("items", command.items.encodeEach(::encodeItem))
@@ -637,6 +644,7 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     }
     item.growth?.let { growth -> put("growthEndsAfter", growth.endsAfter) }
     item.thumbnails?.let { put("thumbnails", it.uri) }
+    put("cover", item.cover?.let(::encodeCoverSource))
     if (item.runsIntoNext) put("runsIntoNext", true)
     item.replayGainDb?.let { put("replayGainDb", it) }
     item.drm?.let { drm -> put("drm", record { put("keys", drm.keys.toJsObject()) }) }
@@ -654,6 +662,11 @@ private fun encodeBreak(asked: Interstitial): JsAny = record {
     put("once", asked.once)
     put("resumeOffset", asked.resumeOffset)
     put("playoutLimit", asked.playoutLimit)
+}
+
+private fun encodeCoverSource(source: CoverSource): JsAny = record {
+    put("uri", source.uri)
+    put("preferFile", source.preferFile)
 }
 
 private fun encodeAudio(source: AudioSource): JsAny = record {
@@ -1582,6 +1595,11 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             put("uri", warning.uri)
             put("reason", warning.reason)
         }
+        is PlaybackWarning.CoverUnreadable -> {
+            kind("CoverUnreadable")
+            put("uri", warning.uri)
+            put("reason", warning.reason)
+        }
         is PlaybackWarning.ThumbnailsUnreadable -> {
             kind("ThumbnailsUnreadable")
             put("uri", warning.uri)
@@ -1862,6 +1880,7 @@ private fun decodeCommand(o: JsAny): Command? = when (o.str("t")) {
     "seekToSubtitleLine" -> Command.SeekToSubtitleLine(o.int("offset") ?: missing("offset"))
     "stepSubtitleDelay" -> Command.StepSubtitleDelay(o.int("offset") ?: missing("offset"))
     "setItemDetails" -> Command.SetItemDetails(o.str("title"), o.str("artist"), o.str("album"))
+    "setItemCover" -> Command.SetItemCover(o.child("cover")?.let(::decodeCoverSource))
     "stop" -> Command.Stop
     "seekToLiveEdge" -> Command.SeekToLiveEdge
     "memento" -> Command.Memento
@@ -1997,6 +2016,7 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     clip = o.micros("clipStart")?.let { start -> MediaClip(start, o.micros("clipEnd")) },
     growth = o.micros("growthEndsAfter")?.let(::FileGrowth),
     thumbnails = o.str("thumbnails")?.let { ThumbnailSource(it) },
+    cover = o.child("cover")?.let(::decodeCoverSource),
     runsIntoNext = o.flag("runsIntoNext"),
     replayGainDb = o.float("replayGainDb"),
     drm = o.child("drm")?.let { DrmConfig(keys = it.map("keys")) },
@@ -2014,6 +2034,9 @@ private fun decodeBreak(o: JsAny): Interstitial = Interstitial(
     resumeOffset = o.micros("resumeOffset"),
     playoutLimit = o.micros("playoutLimit"),
 )
+
+private fun decodeCoverSource(o: JsAny): CoverSource =
+    CoverSource(uri = o.str("uri") ?: missing("uri"), preferFile = o.flag("preferFile"))
 
 private fun decodeAudio(o: JsAny): AudioSource = AudioSource(
     uri = o.str("uri") ?: missing("uri"),
@@ -2721,6 +2744,7 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
             o.str("decoded").orEmpty(),
         )
         "SubtitleSourceUnreadable" -> PlaybackWarning.SubtitleSourceUnreadable(o.str("uri").orEmpty(), o.str("reason").orEmpty())
+        "CoverUnreadable" -> PlaybackWarning.CoverUnreadable(o.str("uri").orEmpty(), o.str("reason").orEmpty())
         "ThumbnailsUnreadable" -> PlaybackWarning.ThumbnailsUnreadable(o.str("uri").orEmpty(), o.str("reason").orEmpty())
         "AudioSourceUnreadable" -> PlaybackWarning.AudioSourceUnreadable(o.str("uri").orEmpty(), o.str("reason").orEmpty())
         "EditionPartLeftOut" -> PlaybackWarning.EditionPartLeftOut(o.str("segmentUid").orEmpty(), o.str("chapter"), o.str("detail").orEmpty())

@@ -75,5 +75,8 @@ class SecretFreeTextTest {
         assertFalse("SECRET" in warning.message, warning.message)
         assertFalse("SECRET" in warning.toString(), warning.toString())
         assertTrue(warning.toString().startsWith("SubtitleSourceUnreadable: "), warning.toString())
+        val cover = CoverSource(signed.replace(".mp4", ".png"))
+        val texts = listOf(PlaybackWarning.CoverUnreadable(cover.uri, "HTTP 404 for $signed").message, cover.toString(), MediaItem(signed, cover = cover).toString())
+        for (text in texts) assertTrue("SECRET" !in text && "lesson-3.png" in text, text)
     }
 }

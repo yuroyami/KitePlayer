@@ -71,7 +71,7 @@ classes:
   `LoudnessResult`, `SubtitleLines`, `MediaSessionState`, `PlayerControlsSnapshot`, `PlayerControlsOption`,
   `DownloadProgress` and `LibraryRequest`.
 - What a caller passes in: `MediaItem`, `DrmConfig`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
-  `ThumbnailSource`, `FileGrowth`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
+  `ThumbnailSource`, `CoverSource`, `FileGrowth`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
   `EqualizerSettings`, `AudioSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
   `NetworkConfig`, `NetworkRecovery`, `ExternalClockPolicy`, `DemuxPolicy`, `VariantFit`,
   `HttpReaderPolicy`, `DownloadSelection`, `DashUrlPolicy`, `VideoAdjustments`, `VideoTransform`, `RenderQuality`,

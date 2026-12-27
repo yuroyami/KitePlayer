@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.session
 
+import io.github.yuroyami.kiteplayer.PauseReason
 import kotlin.math.roundToInt
 
 /**
@@ -44,11 +45,25 @@ internal class FakeTarget(
         calls += "play"
     }
 
-    override fun pause() {
+    override fun pause(reason: PauseReason, resumes: Boolean) {
         transportCount++
         playingNow = false
         calls += "pause"
+        this.reason = reason
+        this.resumes = resumes
     }
+
+    override fun staysPaused(reason: PauseReason) {
+        transportCount++
+        this.reason = reason
+        resumes = false
+    }
+
+    /** The reason of the last pause a guard made, and whether it said that it plays again. */
+    var reason: PauseReason? = null
+        private set
+    var resumes: Boolean = false
+        private set
 
     /** A volume change the listener made, outside every guard. */
     fun userSetsVolume(value: Float) {

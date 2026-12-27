@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.session
 
+import io.github.yuroyami.kiteplayer.PauseReason
+
 /**
  * What playback should do when the application leaves the screen.
  *
@@ -212,7 +214,10 @@ internal class BackgroundApplier(
 
     /** Gives back what the policy took, on close. A player that closed first refuses, and needs nothing. */
     fun release() {
-        val _ = runCatching { apply(machine.onRelease()) }
+        val _ = runCatching {
+            apply(machine.onRelease())
+            claim.giveUp(PauseReason.Background)
+        }
     }
 
     /**
@@ -224,6 +229,6 @@ internal class BackgroundApplier(
 
     private fun apply(decision: BackgroundDecision) {
         decision.videoEnabled?.let(target::setVideoEnabled)
-        claim.apply(decision.transport)
+        claim.apply(decision.transport, PauseReason.Background, resumes = true)
     }
 }

@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -47,7 +48,7 @@ internal class KitePlayerSeam(private val player: KitePlayer) : PictureInPicture
     }
 
     override fun pause() {
-        val _ = runCatching { player.pause() }
+        val _ = runCatching { player.pause(PauseReason.Viewer) }
     }
 
     override fun seekBy(by: Duration) = player.requestSeekBy(by)

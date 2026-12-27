@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.session
 import io.github.yuroyami.kiteplayer.CoverArt
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.KitePlayerWorker
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
 import kotlinx.coroutines.CoroutineScope
@@ -162,7 +163,7 @@ private class PageSessionPlayer(private val player: KitePlayer) : WebSessionPlay
     override val progress get() = player.progress
     override val coverArt get() = player.coverArt
     override fun play() = player.play()
-    override fun pause() = player.pause()
+    override fun pause() = player.pause(PauseReason.Remote)
     override suspend fun next() = player.next()
     override suspend fun previousOrRestart() = player.previousOrRestart()
     override suspend fun seek(to: Duration) = player.seek(to)
@@ -175,7 +176,7 @@ private class WorkerSessionPlayer(private val player: KitePlayerWorker) : WebSes
     override val progress get() = player.progress
     override val coverArt get() = player.coverArt
     override fun play() = player.play()
-    override fun pause() = player.pause()
+    override fun pause() = player.pause(PauseReason.Remote)
     override suspend fun next() = player.next()
     override suspend fun previousOrRestart() = player.previousOrRestart()
     override suspend fun seek(to: Duration) = player.seek(to)

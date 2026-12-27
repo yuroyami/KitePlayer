@@ -261,6 +261,17 @@ public class PlayerSnapshot(
      * in the silence after a round.
      */
     public val loopRound: Int? = null,
+    /**
+     * Why playback is paused, or null while it plays, while nothing is open and after a plain end (#1758). It is
+     * null too for an item that opened and never played. A later pause replaces the reason, such as one by the viewer during
+     * a call.
+     */
+    public val pauseReason: PauseReason? = null,
+    /**
+     * Whether the paused player goes on by itself: when the call is over, when the app comes back to the screen, or
+     * when the wait at a marker or between two rounds ends (#1758). Any play or pause ends the wait.
+     */
+    public val resumesByItself: Boolean = false,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -445,7 +456,9 @@ public class PlayerSnapshot(
             pauseAtItemEnd == other.pauseAtItemEnd &&
             stoppedAtMarker == other.stoppedAtMarker &&
             loopRounds == other.loopRounds &&
-            loopRound == other.loopRound
+            loopRound == other.loopRound &&
+            pauseReason == other.pauseReason &&
+            resumesByItself == other.resumesByItself
     }
 
     override fun hashCode(): Int {
@@ -514,6 +527,8 @@ public class PlayerSnapshot(
         result = 31 * result + stoppedAtMarker.hashCode()
         result = 31 * result + loopRounds.hashCode()
         result = 31 * result + loopRound.hashCode()
+        result = 31 * result + pauseReason.hashCode()
+        result = 31 * result + resumesByItself.hashCode()
         return result
     }
 
@@ -540,7 +555,8 @@ public class PlayerSnapshot(
             "editions=$editions, edition=$edition, sphericalView=$sphericalView, " +
             "shownAspect=$shownAspect, audioOutput=$audioOutput, stereo3dMode=$stereo3dMode, " +
             "audioSettings=$audioSettings, protectedFrom=$protectedFrom, pauseAtItemEnd=$pauseAtItemEnd, " +
-            "stoppedAtMarker=$stoppedAtMarker, loopRounds=$loopRounds, loopRound=$loopRound)"
+            "stoppedAtMarker=$stoppedAtMarker, loopRounds=$loopRounds, loopRound=$loopRound, " +
+            "pauseReason=$pauseReason, resumesByItself=$resumesByItself)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -609,6 +625,8 @@ public class PlayerSnapshot(
         stoppedAtMarker: Marker? = this.stoppedAtMarker,
         loopRounds: LoopRounds? = this.loopRounds,
         loopRound: Int? = this.loopRound,
+        pauseReason: PauseReason? = this.pauseReason,
+        resumesByItself: Boolean = this.resumesByItself,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -675,6 +693,8 @@ public class PlayerSnapshot(
         stoppedAtMarker = stoppedAtMarker,
         loopRounds = loopRounds,
         loopRound = loopRound,
+        pauseReason = pauseReason,
+        resumesByItself = resumesByItself,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

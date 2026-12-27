@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayerPlatform
+import io.github.yuroyami.kiteplayer.PauseReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -468,7 +469,7 @@ internal class MediaNotificationHandle(
         main.removeCallbacks(timer)
         decision.checkAfter?.let { main.postDelayed(timer, it.inWholeMillisecondsRoundedUp()) }
         // The player may already be closed when an application closes it before this handle.
-        if (decision.pause) { val _ = runCatching { session.player.pause() } }
+        if (decision.pause) { val _ = runCatching { session.player.pause(PauseReason.Remote) } }
         render()
         // Last, so an application that closes the player from here finds the notification gone.
         dismissalOf(decision)?.let { reason -> options.onDismissed?.invoke(reason) }

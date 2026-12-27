@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.session
 
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.availability
 import io.github.yuroyami.kiteplayer.isAvailable
@@ -23,6 +24,6 @@ class RemotePressAfterCloseTest {
         player.pauseFromRemote()
         val target = PlayerSessionTarget(player)
         target.play()
-        target.pause()
+        target.pause(PauseReason.Interruption, resumes = true)
     }
 }

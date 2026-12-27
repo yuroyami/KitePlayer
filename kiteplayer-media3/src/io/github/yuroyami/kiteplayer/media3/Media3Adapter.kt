@@ -21,6 +21,7 @@ import com.google.common.util.concurrent.SettableFuture
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.TrackKind
@@ -104,7 +105,7 @@ internal class Media3Adapter(
             .setAvailableCommands(commands)
             .setPlayWhenReady(
                 if (queue.isEmpty()) playWhenOpen else snapshot.playRequested,
-                if (waits) Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM else Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+                if (waits) Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM else playWhenReadyReasonOf(snapshot.pauseReason),
             )
             .setPlaybackState(playbackState)
             .setPlayerError(snapshot.error?.takeIf { snapshot.status == PlaybackStatus.Failed }?.let(::media3ExceptionOf))
@@ -514,4 +515,13 @@ internal class Media3Adapter(
             Player.COMMAND_GET_TRACKS, Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS,
         )
     }
+}
+
+/** Why the wish to play changed, in the words of Media3 (#1758). */
+internal fun playWhenReadyReasonOf(reason: PauseReason?): Int = when (reason) {
+    PauseReason.Remote -> Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE
+    PauseReason.Interruption -> Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+    PauseReason.HeadphonesUnplugged -> Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+    PauseReason.ItemEnd -> Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
+    else -> Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
 }

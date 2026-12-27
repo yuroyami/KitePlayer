@@ -6,6 +6,7 @@ import platform.AVFAudio.AVAudioSessionInterruptionOptionKey
 import platform.AVFAudio.AVAudioSessionInterruptionOptionShouldResume
 import platform.AVFAudio.AVAudioSessionInterruptionReasonKey
 import platform.AVFAudio.AVAudioSessionInterruptionTypeBegan
+import platform.AVFAudio.AVAudioSessionInterruptionTypeEnded
 import platform.AVFAudio.AVAudioSessionInterruptionTypeKey
 import platform.AVFAudio.AVAudioSessionRouteChangeNotification
 import platform.AVFAudio.AVAudioSessionRouteChangeReasonKey
@@ -37,11 +38,17 @@ private class AppleInterruptionHandle(
 
     init {
         observe(AVAudioSessionInterruptionNotification) { note ->
-            interruptionEventFor(
-                type = note.number(AVAudioSessionInterruptionTypeKey),
+            val type = note.number(AVAudioSessionInterruptionTypeKey)
+            val event = interruptionEventFor(
+                type = type,
                 options = note.number(AVAudioSessionInterruptionOptionKey),
                 reason = note.number(AVAudioSessionInterruptionReasonKey),
-            )?.let(applier::handle)
+            )
+            when {
+                event != null -> applier.handle(event)
+                // It ended without the flag that allows a resume, so the player stays paused (#1758).
+                type == AVAudioSessionInterruptionTypeEnded -> applier.endedForGood()
+            }
         }
         observe(AVAudioSessionRouteChangeNotification) { note ->
             if (note.number(AVAudioSessionRouteChangeReasonKey) ==
@@ -68,6 +75,7 @@ private class AppleInterruptionHandle(
         observers.forEach(center::removeObserver)
         observers.clear()
         applier.release()
+        applier.endedForGood()
     }
 }
 

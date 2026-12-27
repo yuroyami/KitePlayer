@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.view
 
+import io.github.yuroyami.kiteplayer.PauseReason
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -160,7 +161,7 @@ public class KitePlayerPictureInPicture private constructor(
         val player = view.player ?: return
         // As the controls decide it: a player opening or buffering after a play is paused by the
         // button, not asked to play again (#943).
-        if (player.state.value.playRequested) player.pause() else player.play()
+        if (player.state.value.playRequested) player.pause(PauseReason.Viewer) else player.play()
     }
 
     private fun restore() {

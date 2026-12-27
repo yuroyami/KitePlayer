@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.view
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
@@ -485,7 +486,7 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override val progress: StateFlow<Progress> get() = player.progress
     override fun position(): Duration = player.position()
     override fun play() = player.play()
-    override fun pause() = player.pause()
+    override fun pause() = player.pause(PauseReason.Viewer)
     override fun requestSeek(to: Duration, mode: SeekMode) = player.requestSeek(to, mode)
     override fun setSpeed(value: Double) = player.setSpeed(value)
     override fun setVolume(value: Float) = player.setVolume(value)

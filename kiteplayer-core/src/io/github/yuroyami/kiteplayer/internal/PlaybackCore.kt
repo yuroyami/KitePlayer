@@ -10,6 +10,7 @@ import io.github.yuroyami.kiteplayer.AudioClockSnapshot
 import io.github.yuroyami.kiteplayer.AudioContent
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.AudioPurpose
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink
 import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.Chapter
@@ -1945,6 +1946,36 @@ internal class PlaybackCore(
     private var lastError: PlaybackError? = null
     private var playRequested = false
 
+    /** Why play was last taken back, for the snapshot (#1758). A reopen that keeps the pause keeps it too. */
+    private var pauseReason: PauseReason? = null
+
+    /** Whether the one who paused plays again by itself. */
+    private var pauseResumes = false
+
+    /** Takes the wish to play back, for [reason]. */
+    private fun withdrawPlay(reason: PauseReason?, resumes: Boolean = false) {
+        playRequested = false
+        pauseReason = reason
+        pauseResumes = resumes
+        snapshotDirty = true
+    }
+
+    /** A new item, or none, has not been paused by anybody. */
+    private fun withdrawPlayOfOlderItem() {
+        pauseReason = null
+        pauseResumes = false
+    }
+
+    /** [PlayerSnapshot.pauseReason], which only a paused player has. */
+    private fun publishedPauseReason(): PauseReason? = when (status) {
+        PlaybackStatus.Paused -> pauseReason.takeIf { !publishedPlayIntent() }
+        // An end is no pause, but for a queue that something keeps there.
+        PlaybackStatus.Ended -> pauseReason.takeIf {
+            !playRequested && (it == PauseReason.SleepTimer || it == PauseReason.ItemEnd || it == PauseReason.LoopRounds)
+        }
+        else -> null
+    }
+
     /**
      * True while a queue move opens the next item with play carried over. An open clears
      * [playRequested] until it lands, and this keeps the intent published meanwhile (#226).
@@ -3514,9 +3545,9 @@ internal class PlaybackCore(
      * The ordering the design promises is internal: the clocks freeze only after the device is quiet and
      * its last anchor has been consumed, so a late callback cannot re-anchor a frozen clock.
      */
-    fun pause() {
+    fun pause(reason: PauseReason = PauseReason.App, resumes: Boolean = false) {
         check(!closedNow.value) { "the player is closed, so pause cannot run" }
-        post(CoreCommand.Pause(CompletableDeferred()))
+        post(CoreCommand.Pause(CompletableDeferred(), reason, resumes))
     }
 
     /**
@@ -4756,6 +4787,7 @@ internal class PlaybackCore(
             // Taken apart into the setting it stands for as it leaves the mailbox, so it never runs.
             is CoreCommand.ApplyLatest -> fromMailbox(command)?.let { execute(it) }
             is CoreCommand.Open -> {
+                withdrawPlayOfOlderItem()
                 turn.incrementAndGet()
                 // A plain open is single-media by contract: whatever queue existed is replaced.
                 queueItems = emptyList()
@@ -4765,6 +4797,7 @@ internal class PlaybackCore(
                 runOpen(command)
             }
             is CoreCommand.OpenQueue -> {
+                withdrawPlayOfOlderItem()
                 if (command.restore == null) turn.incrementAndGet()
                 queueItems = command.items
                 queueIndex = command.startIndex
@@ -4898,7 +4931,7 @@ internal class PlaybackCore(
             }
             is CoreCommand.Pause -> {
                 if (playRequested) stopped.value = StoppedAt(Clock.System.now().toEpochMilliseconds(), clock.nanos())
-                playRequested = false
+                withdrawPlay(command.reason, command.resumes)
                 // A pause at a marker holds the player there for good.
                 markerStop = markerStop?.let { MarkerStop(it.marker, it.token, null) }
                 if (reconnect != null) setStatus(PlaybackStatus.Paused) else applyPause()
@@ -4947,6 +4980,7 @@ internal class PlaybackCore(
                 }
             }
             is CoreCommand.Stop -> {
+                withdrawPlayOfOlderItem()
                 // A cancelled request's stop that finds another request's session leaves it alone.
                 if (stopApplies(command)) runStop()
                 command.reply.complete(Unit)
@@ -13446,7 +13480,7 @@ internal class PlaybackCore(
             endLoop()
             if (pauses) {
                 waitsAtItemEnd = true
-                playRequested = false
+                withdrawPlay(PauseReason.LoopRounds)
                 return
             }
         }
@@ -13595,7 +13629,7 @@ internal class PlaybackCore(
 
     /** Playback stands at B from here on: silent until the next round, or paused after the last one. */
     private suspend fun stopRound(active: OpenSession, atUs: Long) {
-        playRequested = false
+        withdrawPlay(PauseReason.LoopRounds)
         stopDrySinceNanos = NO_POSITION
         snapshotDirty = true
         val pause = abRounds?.pause ?: Duration.ZERO
@@ -13874,8 +13908,10 @@ internal class PlaybackCore(
     /** Pauses, disarms, and gives the level back so the next play is not silent. */
     private suspend fun fireSleepTimer() {
         sleepTimer = null
-        if (playRequested) stopped.value = StoppedAt(Clock.System.now().toEpochMilliseconds(), clock.nanos())
-        playRequested = false
+        if (playRequested) {
+            stopped.value = StoppedAt(Clock.System.now().toEpochMilliseconds(), clock.nanos())
+            withdrawPlay(PauseReason.SleepTimer)
+        }
         applyPause()
         // The level goes back BEFORE anything else can play: a timer that left the fade in place
         // would make the next play silent, which is the bug every hand-written sleep timer has.
@@ -13930,7 +13966,7 @@ internal class PlaybackCore(
         if (sleepTimer == SleepTimer.EndOfItem) {
             sleepTimer = null
             waitsAtItemEnd = pauseAtItemEnd
-            playRequested = false
+            withdrawPlay(PauseReason.SleepTimer)
             session?.audio?.setFadeLevel(1f)
             snapshotDirty = true
             return
@@ -13944,8 +13980,7 @@ internal class PlaybackCore(
         // The next item is asked for by a play (#1757).
         if (pauseAtItemEnd) {
             waitsAtItemEnd = true
-            playRequested = false
-            snapshotDirty = true
+            withdrawPlay(PauseReason.ItemEnd)
             return
         }
         advanceQueue()
@@ -14568,7 +14603,7 @@ internal class PlaybackCore(
         markerCursorUs = maxOf(fromUs, atItemUs)
         markerCursorEpoch = requestedEpoch
         // No [stopped] here: nobody left, so the play after it takes no step back (#1809).
-        playRequested = false
+        withdrawPlay(PauseReason.Marker)
         markerStop = MarkerStop(marker, active.token, marker.resumeAfter?.let { clock.nanos() + it.inWholeNanoseconds })
         if (passed != null) {
             passedStopUs = passed
@@ -20316,6 +20351,9 @@ internal class PlaybackCore(
             failedQueueItems = failedQueueIndices,
             markers = markers,
             playRequested = publishedPlayIntent(),
+            pauseReason = publishedPauseReason(),
+            resumesByItself = publishedPauseReason() != null &&
+                (pauseResumes || markerStop?.let { it.resumeAtNanos != null && it.token == session?.token } == true),
             // The next run of an ordered edition is the same item, and no queue position (#501).
             preloadedIndex = pendingNext?.takeIf { it.prepared != null && it.index >= 0 && !it.nextRun }?.index,
             reconnecting = reconnect != null,

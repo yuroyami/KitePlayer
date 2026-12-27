@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -173,9 +174,9 @@ public class KitePlayerMediaSession internal constructor(
         }
 
         override fun play() = press { player.play() }
-        override fun pause() = press { player.pause() }
-        override fun playPause() = press { if (snapshot.playRequested) player.pause() else player.play() }
-        override fun stop() = press { player.pause() }
+        override fun pause() = press { player.pause(PauseReason.Remote) }
+        override fun playPause() = press { if (snapshot.playRequested) player.pause(PauseReason.Remote) else player.play() }
+        override fun stop() = press { player.pause(PauseReason.Remote) }
         override fun next() = wait { player.next() }
         override fun previous() = wait { player.previousOrRestart() }
         override fun seekBy(micros: Long) = press { player.requestSeekBy(micros.microseconds) }
@@ -187,7 +188,7 @@ public class KitePlayerMediaSession internal constructor(
         }
         override fun setRate(value: Double) = press {
             // A rate of zero is a pause, by the interface.
-            if (value == 0.0) player.pause() else if (value.isFinite()) player.setSpeed(value.coerceIn(rates))
+            if (value == 0.0) player.pause(PauseReason.Remote) else if (value.isFinite()) player.setSpeed(value.coerceIn(rates))
         }
         override fun setVolume(value: Double) = press {
             if (value.isFinite()) player.setVolume(value.toFloat().coerceIn(0f, 1f))

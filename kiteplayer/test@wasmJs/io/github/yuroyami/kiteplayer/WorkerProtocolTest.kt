@@ -224,6 +224,8 @@ class WorkerProtocolTest {
         stoppedAtMarker = Marker(31.seconds, "question", stops = true, resumeAfter = 5.seconds),
         loopRounds = LoopRounds(count = 5, pause = 2.seconds, speedStep = 0.25, endSpeed = 1.5, pausesAfterLast = true),
         loopRound = 3,
+        pauseReason = PauseReason.Interruption,
+        resumesByItself = true,
         reconnecting = true,
         lyrics = "A line\nAnother line",
         shownAspect = 0.5625f,
@@ -586,7 +588,8 @@ class WorkerProtocolTest {
     fun everyControlComesBackAsItWent() {
         val controls = listOf(
             Control.Play,
-            Control.Pause,
+            Control.Pause(),
+            Control.Pause(PauseReason.Viewer),
             Control.SetViewport(640, 360, 2f),
             Control.SetOutputLatency(0.18),
             Control.SetOutputLatency(null),

@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.TrackKind
@@ -24,7 +26,12 @@ internal interface SessionTarget {
      */
     val hasPicture: Boolean
     fun play()
-    fun pause()
+
+    /** Pauses for [reason]. [resumes] says that the guard plays again by itself later (#1758). */
+    fun pause(reason: PauseReason, resumes: Boolean)
+
+    /** The guard that paused gave up its later play, so the player stays paused for [reason]. */
+    fun staysPaused(reason: PauseReason)
     /** The duck multiplier on top of the volume. 1 is no duck. */
     fun setDuckLevel(level: Float)
     fun setVideoEnabled(enabled: Boolean)
@@ -39,7 +46,7 @@ internal fun KitePlayer.playFromRemote() {
 }
 
 internal fun KitePlayer.pauseFromRemote() {
-    val _ = runCatching { pause() }
+    val _ = runCatching { pause(PauseReason.Remote) }
 }
 
 /** Whether the item plays a picture, and not only a cover. See [SessionTarget.hasPicture]. */
@@ -55,7 +62,11 @@ internal class PlayerSessionTarget(private val player: KitePlayer) : SessionTarg
     override val hasPicture: Boolean
         get() = player.state.value.playsPicture
     override fun play() = player.playFromRemote()
-    override fun pause() = player.pauseFromRemote()
+    @OptIn(KitePlayerInternalApi::class)
+    override fun pause(reason: PauseReason, resumes: Boolean) {
+        val _ = runCatching { if (resumes) player.pauseForNow(reason) else player.pause(reason) }
+    }
+    override fun staysPaused(reason: PauseReason) = pause(reason, resumes = false)
     override fun setDuckLevel(level: Float) = player.setDuckLevel(level)
     override fun setVideoEnabled(enabled: Boolean) = player.setVideoEnabled(enabled)
 }
@@ -70,10 +81,11 @@ internal class PlayerSessionTarget(private val player: KitePlayer) : SessionTarg
 internal class PauseClaim(private val target: SessionTarget) {
     private var markAtPause: Long? = null
 
-    fun apply(transport: SessionTransport) {
+    /** [resumes] says that a [SessionTransport.Resume] may follow this pause. */
+    fun apply(transport: SessionTransport, reason: PauseReason, resumes: Boolean) {
         when (transport) {
             SessionTransport.Pause -> {
-                target.pause()
+                target.pause(reason, resumes)
                 markAtPause = target.transportMark
             }
             SessionTransport.Resume -> {
@@ -83,6 +95,13 @@ internal class PauseClaim(private val target: SessionTarget) {
             }
             SessionTransport.None -> Unit
         }
+    }
+
+    /** The play that [apply] promised does not come. A pause that somebody overrode is not touched. */
+    fun giveUp(reason: PauseReason) {
+        val mark = markAtPause ?: return
+        markAtPause = null
+        if (mark == target.transportMark) target.staysPaused(reason)
     }
 }
 
@@ -100,16 +119,28 @@ internal class InterruptionApplier(
     private val claim = PauseClaim(target)
     private var ducked = false
 
-    fun handle(event: InterruptionEvent) = apply(machine.on(event, target.playing))
+    fun handle(event: InterruptionEvent) {
+        val waited = machine.waitsToResume
+        val reason = if (event == InterruptionEvent.BecameNoisy) PauseReason.HeadphonesUnplugged else PauseReason.Interruption
+        val decision = machine.on(event, target.playing)
+        apply(decision, reason)
+        // A loss for good, or headphones that came out, during a call: its end plays nothing now.
+        if (waited && !machine.waitsToResume && decision.transport == SessionTransport.None) claim.giveUp(reason)
+    }
+
+    /** A short loss is over and the platform wants nothing played, or it will never say so (#1758). */
+    fun endedForGood() {
+        if (machine.forgetPause()) claim.giveUp(PauseReason.Interruption)
+    }
 
     /** The platform will hand the sound over later (#451): pause now, and its gain plays. */
-    fun focusDelayed() = apply(machine.onDelayed(target.playing))
+    fun focusDelayed() = apply(machine.onDelayed(target.playing), PauseReason.Interruption)
 
-    private fun apply(decision: InterruptionDecision) {
+    private fun apply(decision: InterruptionDecision, reason: PauseReason) {
         // Volume first: a permanent loss arriving while ducked has to give the volume back BEFORE
         // it pauses, or the next press of play is quiet for no reason the listener can see.
         applyDuck(decision.ducked)
-        claim.apply(decision.transport)
+        claim.apply(decision.transport, reason, resumes = machine.waitsToResume)
     }
 
     private fun applyDuck(ducked: Boolean) {
@@ -237,6 +268,8 @@ internal class SessionFocus(target: SessionTarget, private val policy: Interrupt
         // At the request, not at its grant: a prompt that begins right after the grant can be heard
         // of before the grant is read here.
         if (change != null) applier.release()
+        // Nothing is held any more, so no gain comes that would play.
+        if (change == false) applier.endedForGood()
         return change
     }
 
@@ -273,6 +306,7 @@ internal class SessionFocus(target: SessionTarget, private val policy: Interrupt
     fun release(): Boolean {
         closed = true
         applier.release()
+        applier.endedForGood()
         return lifecycle.release()
     }
 }

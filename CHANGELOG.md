@@ -73,6 +73,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A marker can stop playback at its exact moment, for a question in a lesson or a sentence to repeat. The sound ends at
   the marker without a click, `play` goes on with nothing missing, and `Marker.resumeAfter` lets playback go on by
   itself. `PlayerSnapshot.stoppedAtMarker` says which marker it was (#1814).
+- `PlayerSnapshot.pauseReason` says why the player is paused: the app, the viewer, a press from outside the app, a
+  call, headphones that were pulled out, the background, the sleep timer, a marker, a loop or the end of an item.
+  `resumesByItself` says whether it goes on by itself, and the ready made controls show the turning mark while it
+  waits. `KitePlayer.pause(PauseReason.Viewer)` is for controls that an app draws itself, and the Media3 adapter
+  hands the reason on (#1758).
 - `LoopRounds` gives an A-B loop or a repeated item a number of rounds, a silent pause between two rounds, a speed
   that changes with each round up to an end value, and a pause after the last round. `setAbLoop` and `setLoop` take
   it, and `PlayerSnapshot.loopRound` says which round plays (#1763).
@@ -313,7 +318,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 41, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 42, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.session
 
+import io.github.yuroyami.kiteplayer.PauseReason
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -138,5 +139,69 @@ class SessionApplierTest {
         applier.focusDelayed()
         applier.handle(InterruptionEvent.Gained)
         assertEquals(emptyList(), target.calls)
+    }
+
+    // The snapshot tells the app why it paused, and whether it goes on (#1758).
+    @Test
+    fun aGuardNamesTheReasonAndWhetherItPlaysAgain() {
+        val target = FakeTarget()
+        val applier = applier(target)
+        applier.handle(InterruptionEvent.LostTransient)
+        assertEquals(PauseReason.Interruption to true, target.reason to target.resumes)
+        applier.handle(InterruptionEvent.Gained)
+        applier.handle(InterruptionEvent.BecameNoisy)
+        assertEquals(PauseReason.HeadphonesUnplugged to false, target.reason to target.resumes)
+        target.userPlays()
+        applier.handle(InterruptionEvent.Lost)
+        assertEquals(PauseReason.Interruption to false, target.reason to target.resumes)
+    }
+
+    @Test
+    fun aShortLossWithNoResumeInThePolicyPromisesNothing() {
+        val target = FakeTarget()
+        applier(target, InterruptionPolicy(resumeAfterTransient = false)).handle(InterruptionEvent.LostTransient)
+        assertEquals(PauseReason.Interruption to false, target.reason to target.resumes)
+    }
+
+    @Test
+    fun aLossForGoodDuringACallTakesThePromiseBack() {
+        val target = FakeTarget()
+        val applier = applier(target)
+        applier.handle(InterruptionEvent.LostTransient)
+        applier.handle(InterruptionEvent.Lost)
+        assertEquals(PauseReason.Interruption to false, target.reason to target.resumes)
+        assertEquals(listOf("pause"), target.calls)
+    }
+
+    @Test
+    fun aCallThatEndsWithNoRightToPlayTakesThePromiseBack() {
+        val target = FakeTarget()
+        val applier = applier(target)
+        applier.handle(InterruptionEvent.LostTransient)
+        applier.endedForGood()
+        assertEquals(PauseReason.Interruption to false, target.reason to target.resumes)
+        applier.handle(InterruptionEvent.Gained)
+        assertEquals(listOf("pause"), target.calls)
+    }
+
+    @Test
+    fun aPromiseThatTheListenerOverrodeIsNotTouched() {
+        val target = FakeTarget()
+        val applier = applier(target)
+        applier.handle(InterruptionEvent.LostTransient)
+        target.userPauses()
+        val mark = target.transportMark
+        applier.handle(InterruptionEvent.Lost)
+        assertEquals(mark, target.transportMark)
+    }
+
+    @Test
+    fun aTripToTheBackgroundIsAReasonThatEndsWithTheReturn() {
+        val target = FakeTarget()
+        val applier = BackgroundApplier(target, BackgroundPolicy.PauseAll)
+        applier.handle(foreground = false)
+        assertEquals(PauseReason.Background to true, target.reason to target.resumes)
+        applier.release()
+        assertEquals(false, target.resumes)
     }
 }

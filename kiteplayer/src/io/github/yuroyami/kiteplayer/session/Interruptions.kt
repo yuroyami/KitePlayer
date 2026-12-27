@@ -150,6 +150,12 @@ internal class InterruptionMachine(private val policy: InterruptionPolicy) {
     private var pausedByPolicy = false
     private var ducked = false
 
+    /** Whether the policy paused and plays again when the sound comes back. */
+    val waitsToResume: Boolean get() = pausedByPolicy
+
+    /** Forgets that pause, so nothing plays again. Says whether there was one. */
+    fun forgetPause(): Boolean = pausedByPolicy.also { pausedByPolicy = false }
+
     fun on(event: InterruptionEvent, playing: Boolean): InterruptionDecision = when (event) {
         // A permanent loss never resumes: the platform gave the sound to somebody else for good.
         InterruptionEvent.Lost -> decide(

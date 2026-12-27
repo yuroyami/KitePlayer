@@ -130,7 +130,7 @@ internal sealed class Command(val member: String) {
  */
 internal sealed class Control(val member: String) {
     data object Play : Control("play")
-    data object Pause : Control("pause")
+    data class Pause(val reason: PauseReason = PauseReason.App) : Control("pause")
 
     /** The renderer's call rather than the player's: the canvas belongs to the worker. */
     data class SetViewport(val width: Int, val height: Int, val scale: Float) : Control("setViewport")
@@ -248,7 +248,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 41
+internal const val WORKER_PROTOCOL: Int = 42
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -494,7 +494,8 @@ private fun encodeCommand(command: Command): JsAny = record {
 private fun encodeControl(control: Control): JsAny = record {
     kind(control.member)
     when (control) {
-        Control.Play, Control.Pause -> Unit
+        Control.Play -> Unit
+        is Control.Pause -> put("value", control.reason)
         is Control.SetViewport -> {
             put("width", control.width)
             put("height", control.height)
@@ -822,6 +823,8 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("stoppedAtMarker", snapshot.stoppedAtMarker?.let(::encodeMarker))
     put("loopRounds", snapshot.loopRounds?.let(::encodeLoopRounds))
     put("loopRound", snapshot.loopRound)
+    put("pauseReason", snapshot.pauseReason)
+    put("resumesByItself", snapshot.resumesByItself)
     snapshot.audioOutput?.let { out ->
         put("audioOutput", record {
             put("mode", out.mode)
@@ -2015,7 +2018,7 @@ private fun decodeCommand(o: JsAny): Command? = when (o.str("t")) {
 
 private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "play" -> Control.Play
-    "pause" -> Control.Pause
+    "pause" -> Control.Pause(o.enum<PauseReason>("value") ?: PauseReason.App)
     "setViewport" -> Control.SetViewport(
         o.int("width") ?: missing("width"),
         o.int("height") ?: missing("height"),
@@ -2258,6 +2261,8 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         stoppedAtMarker = o.child("stoppedAtMarker")?.let(::decodeMarker),
         loopRounds = o.child("loopRounds")?.let(::decodeLoopRounds),
         loopRound = o.int("loopRound"),
+        pauseReason = o.enum<PauseReason>("pauseReason"),
+        resumesByItself = o.flag("resumesByItself"),
         audioOutput = o.child("audioOutput")?.let { out ->
             AudioOutputState(
                 out.enum<AudioOutputMode>("mode") ?: missing("mode"),

@@ -194,7 +194,12 @@ public class KitePlayerWorker private constructor(
 
     /** Pauses playback. */
     public fun pause() {
-        send(Control.Pause)
+        pause(PauseReason.App)
+    }
+
+    /** Pauses and says why. See [KitePlayer.pause]. */
+    public fun pause(reason: PauseReason) {
+        send(Control.Pause(reason))
     }
 
     /** Seeks to [to] and returns once the worker has landed there, as `KitePlayer.seek` does. */

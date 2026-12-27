@@ -239,8 +239,26 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun pause() {
+        pause(PauseReason.App)
+    }
+
+    /**
+     * Asks for a pause as [pause] does, and says why (#1758). Controls that an app draws itself pass
+     * [PauseReason.Viewer]. [PlayerSnapshot.pauseReason] shows it. A pause of a player that is already paused
+     * replaces the reason.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun pause(reason: PauseReason) {
         core.noteTransport()
-        core.pause()
+        core.pause(reason)
+    }
+
+    /** A pause by a guard that will call [play] itself later, which [PlayerSnapshot.resumesByItself] shows. */
+    @KitePlayerInternalApi
+    @HiddenFromObjC
+    public fun pauseForNow(reason: PauseReason) {
+        core.noteTransport()
+        core.pause(reason, resumes = true)
     }
 
     /**

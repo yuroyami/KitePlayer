@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
@@ -44,7 +45,7 @@ internal interface ControlsTarget {
 private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
     override fun position(): Duration = player.position()
     override fun play() = player.play()
-    override fun pause() = player.pause()
+    override fun pause() = player.pause(PauseReason.Viewer)
     override fun requestSeek(to: Duration, mode: SeekMode) = player.requestSeek(to, mode)
     override fun setSpeed(value: Double) = player.setSpeed(value)
     override fun setVolume(value: Float) = player.setVolume(value)

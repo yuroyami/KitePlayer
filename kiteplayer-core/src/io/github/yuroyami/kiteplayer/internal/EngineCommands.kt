@@ -13,6 +13,7 @@ import io.github.yuroyami.kiteplayer.LoopRounds
 import io.github.yuroyami.kiteplayer.Marker
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PassthroughConfig
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.ReplayGainMode
 import io.github.yuroyami.kiteplayer.SleepTimer
@@ -187,7 +188,12 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     ) : CoreCommand("startRecording", reply)
     class StopRecording(val reply: CompletableDeferred<Unit>) : CoreCommand("stopRecording", reply)
     class Play(val reply: CompletableDeferred<Unit>) : CoreCommand("play", reply)
-    class Pause(val reply: CompletableDeferred<Unit>) : CoreCommand("pause", reply)
+    class Pause(
+        val reply: CompletableDeferred<Unit>,
+        val reason: PauseReason = PauseReason.App,
+        /** The one who paused plays again by itself later (#1758). */
+        val resumes: Boolean = false,
+    ) : CoreCommand("pause", reply)
     class Seek(val request: SeekRequest, val reply: CompletableDeferred<SeekResult>, val maskWrite: Long = 0) : CoreCommand("seek", reply)
 
     /** A seek to the live edge of the open item's live window (#677). */

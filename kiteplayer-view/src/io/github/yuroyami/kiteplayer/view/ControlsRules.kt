@@ -467,11 +467,14 @@ public val SideButton.standard: PlayerControlsStandardButton?
 @HiddenFromObjC
 public enum class ControlsCommand { TogglePlay, Play, Pause, Next, Previous, Forward, Back }
 
-/** Whether the controls say that the player works on something, or that it failed (#1375). */
+/**
+ * Whether the controls show the turning mark round the play button: the player opens, waits for data (#1375), or is
+ * paused for a while and goes on by itself, as after a call (#1758).
+ */
 @KitePlayerInternalApi
 @HiddenFromObjC
 public fun isWaiting(player: PlayerSnapshot): Boolean =
-    player.status == PlaybackStatus.Opening || player.status == PlaybackStatus.Buffering
+    player.status == PlaybackStatus.Opening || player.status == PlaybackStatus.Buffering || player.resumesByItself
 
 /** How long a wait lasts before the controls show it, so a short one flashes nothing. */
 @KitePlayerInternalApi

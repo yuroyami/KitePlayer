@@ -250,7 +250,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
     private fun KitePlayer.perform(control: Control) {
         when (control) {
             Control.Play -> play()
-            Control.Pause -> pause()
+            is Control.Pause -> pause(control.reason)
             is Control.SetViewport -> renderer?.setViewport(control.width, control.height, control.scale)
             is Control.SetOutputLatency -> outputLatency = control.seconds
             is Control.RequestSeek -> requestSeek(control.to, control.mode)

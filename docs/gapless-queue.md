@@ -69,6 +69,9 @@ to the epoch the player is at, and then starts the demux and decode workers of t
 decoded audio buffers and the first video frames wait in the queues of the item. The feeder and
 the video schedule of the next item do not run yet.
 
+With a `PlayerConfig.itemResolver`, the preload asks it for the item's address first, and a preload whose
+address ended before its turn is not used: the item opens again (#1573).
+
 A next item with a clip or a start position starts where it asks to (#456). The preload moves its
 source to the keyframe at or before that place, and its lanes drop what comes before it, so its
 first sample and its first picture are the ones there, as on a precise seek.

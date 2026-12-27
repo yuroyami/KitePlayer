@@ -21,6 +21,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - An app can read all lines of a subtitle track, for a transcript or a search. `KitePlayer.readSubtitleLines`
   reads a whole track without playing it, and `subtitleLines` gives the lines known so far and grows as
   the player reads (#1636).
+- `PlayerConfig.itemResolver` looks up where an item plays from at the moment it opens, for a service whose
+  addresses live for minutes. The queue holds the pages or the ids, and `MediaItemResolver` answers the item to
+  open: the address, its headers, its subtitle files, and the title and cover it found. It is asked for each
+  open, the next item's early one and an open after a lost network included. `validFor` says how long an
+  address works, and a player paused for longer gets a new one when it plays on. Java makes one with
+  `KitePlayerJava.itemResolver` (#1573).
 - `MediaItem.stillDuration` says how long a photo stays on the screen before the queue goes on, and
   `Duration.INFINITE` keeps it until the viewer goes on. `PlayerConfig.stillDuration` is the default, five
   seconds as before. The time is the length of the item, so the seek bar moves through a photo, and a pause

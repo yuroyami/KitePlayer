@@ -1158,7 +1158,7 @@ internal class PlaybackCore(
         // mailbox: a reader that is slow to open or to answer used to hold every stop and close behind
         // it (#412). The answer comes back to the actor as a command, and only the actor changes the
         // track table. A stop or a close cancels the task, and so does the caller leaving.
-        val parent = media
+        val parent = active.openedItem
         val acquisition = SubtitleAcquisition(id, command.reply, active, select = command.select)
         acquisition.job = scope.launch(start = CoroutineStart.LAZY) {
             val parsed = try {
@@ -1208,7 +1208,8 @@ internal class PlaybackCore(
             command.reply.completeExceptionally(IllegalStateException("addExternalAudio needs an open media item"))
             return
         }
-        audioAddRefusal(active, item)?.let {
+        val opensBeside = active.openedItem
+        audioAddRefusal(active, opensBeside)?.let {
             command.reply.completeExceptionally(it)
             return
         }
@@ -1216,7 +1217,7 @@ internal class PlaybackCore(
         acquisition.job = scope.launch(dispatchers.pictures, start = CoroutineStart.LAZY) {
             val opened = try {
                 Result.success(
-                    openExternalAudio(backend, item, command.source, openContext()) { input ->
+                    openExternalAudio(backend, opensBeside, command.source, openContext()) { input ->
                         resolveMediaIo(input, config.network, openContext())?.let { ProgressReportingMediaIo(it, active.stallWatch) }
                     },
                 )
@@ -1291,19 +1292,20 @@ internal class PlaybackCore(
             failure != null -> IllegalArgumentException("the audio file ${redactUri(acquisition.source.uri)} cannot be added: ${failure.message}", failure)
             active == null || item == null || active !== acquisition.session ->
                 IllegalStateException("the media changed before the audio file finished opening")
-            else -> audioAddRefusal(active, item)
+            else -> audioAddRefusal(active, active.openedItem)
         }
         if (refusal != null || active == null || item == null) {
             acquisition.closeOpened()
             acquisition.reply.completeExceptionally(refusal ?: IllegalStateException("nothing is open"))
             return
         }
-        val number = item.externalAudio.size
+        val number = active.openedItem.externalAudio.size
         val input = acquisition.opened.getAndSet(null)?.inputAt(number) ?: return
         // A pass of the item prepared for a repeat was opened without the file.
         dropPending(null)
         // The item holds the file from here on, so every later open of it, and the memento, has it too.
         val changed = item.copy(externalAudio = item.externalAudio + acquisition.source)
+        active.openedItem = active.openedItem.let { it.copy(externalAudio = it.externalAudio + acquisition.source) }
         media = changed
         if (queueIndex in queueItems.indices && queueItems[queueIndex] == item) {
             queueItems = queueItems.toMutableList().also { it[queueIndex] = changed }
@@ -1473,7 +1475,7 @@ internal class PlaybackCore(
             earlier.reply.completeExceptionally(IllegalStateException("a later reload of ${command.track} replaced this one"))
         }
         val source = loaded.source.copy(encoding = command.encoding)
-        val parent = media
+        val parent = active.openedItem
         val acquisition = SubtitleAcquisition(command.track, command.reply, active, reloading = true)
         acquisition.job = scope.launch(start = CoroutineStart.LAZY) {
             val parsed = try {
@@ -2626,9 +2628,10 @@ internal class PlaybackCore(
         // The backend playback itself opens through, so a scan decodes exactly what playback would.
         // Each open of the scan, one for each stream run of the item (#1019), gets its reader as an
         // open of playback does.
-        val context = openContext(media)
+        val opened = lookedUp(media)
+        val context = openContext(opened)
         return scanMediaAudio(
-            backend, media, track, config.audio.preferredLanguages, range, sink,
+            backend, opened, track, config.audio.preferredLanguages, range, sink,
             resolve = { input -> resolveMediaIo(input, config.network, openContext(input)) },
             warn = ::reportWarning,
             context = context,
@@ -2752,15 +2755,20 @@ internal class PlaybackCore(
         return io.github.yuroyami.kiteplayer.SubtitleLines(track, lines, isComplete = true)
     }
 
+    /** [media] as the app's lookup answers it, for an open that plays nothing (#1573). */
+    private suspend fun lookedUp(media: MediaItem): MediaItem =
+        config.itemResolver?.lookUp(media) { clock.nanos() }?.item ?: media
+
     /** Reads a file's own facts without opening playback. See [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. */
     suspend fun inspect(media: MediaItem, cover: Boolean = false): MediaInspection {
         // The backend and the reader open would use, so an item that plays can be inspected (#202).
-        val context = openContext(media)
-        val io = resolveMediaIo(media, config.network, context)
-        val item = if (io == null) media else media.copy(io = { io })
+        val opened = lookedUp(media)
+        val context = openContext(opened)
+        val io = resolveMediaIo(opened, config.network, context)
+        val item = if (io == null) opened else opened.copy(io = { io })
         return try {
-            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, openContext(input)) }, ::reportWarning, context, unresolved = media, cover = cover,
-                lists = StreamListRules(media.io, config.subtitles.fallbackEncoding))
+            inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, openContext(input)) }, ::reportWarning, context, unresolved = opened, cover = cover,
+                lists = StreamListRules(opened.io, config.subtitles.fallbackEncoding))
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
             if (io != null) { val _ = runCatching { io.close() } }
@@ -4483,6 +4491,7 @@ internal class PlaybackCore(
             is CoreCommand.Play -> {
                 // Idempotent in its own state, and queued rather than refused while opening or seeking:
                 // the restart handler applies it as soon as the pipeline can honour it.
+                val resumes = !playRequested
                 playRequested = true
                 // A failed item is opened again where it stopped (#1375).
                 media?.takeIf { status == PlaybackStatus.Failed }?.let { failed ->
@@ -4490,6 +4499,7 @@ internal class PlaybackCore(
                     openFailedAgain(failed)
                     return
                 }
+                if (resumes) renewEndedAddress()
                 // The item's pre-roll plays before its first sample (#1010).
                 if (status == PlaybackStatus.Paused) startPreRoll()
                 // mpv's law (owner report 2026-08-17): play at the end IS a restart.
@@ -5836,15 +5846,19 @@ internal class PlaybackCore(
             // only when no container subtitle happened to be active, which made an unconditional
             // promise conditional on the file. Choosing here rather than
             // afterwards means no rebuild and no moment where both selections exist.
-            val parsedExternals = if (returning == null) readOpenSubtitles(command.media) else emptyList()
+            val lookedUp = if (isInterstitialAsset(command.media)) LookedUpItem(command.media, null) else lookUpItem(command.media, preemptible = true)
+            val opened = lookedUp.item
+            if (openingInterstitial == null) describeItem(opened)
+            val parsedExternals = if (returning == null) readOpenSubtitles(opened) else emptyList()
             val immediateExternal = parsedExternals.firstOrNull { track ->
-                command.media.externalSubtitles
+                opened.externalSubtitles
                     .getOrNull(-track.id.value - 1)?.selectImmediately == true
             }
             val subtitleChoice = if (immediateExternal != null) StreamChoice.None else StreamChoice.Auto
             var built = buildSession(
                 command.media, returning?.video ?: StreamChoice.Auto, returning?.audio ?: StreamChoice.Auto, returning?.subtitle ?: subtitleChoice,
                 externalSubtitles = parsedExternals.map { it.info },
+                lookedUp = lookedUp,
             )
             // An external file in a preferred language, picked over the container's own (#514).
             val preferredExternal = built.preferredExternalSubtitle?.let { id -> parsedExternals.firstOrNull { it.id == id } }
@@ -5859,10 +5873,10 @@ internal class PlaybackCore(
             // cheap by this half: the refine walks forward within one group of pictures.
             // A restored position that cannot be taken, such as the very end, is left to the restore.
             val start = command.startAt?.let { at ->
-                itemStart(command.media.copy(startPosition = at), built.source, built.timeline) { refused ->
+                itemStart(opened.copy(startPosition = at), built.source, built.timeline) { refused ->
                     if (!built.source.seekable) warn(refused)
                 }
-            } ?: itemStart(command.media, built.source, built.timeline)
+            } ?: itemStart(opened, built.source, built.timeline)
             val timeline = built.timeline
             if (timeline != null && timeline.playsApart(start.run, built.openedKey)) {
                 // The part the item starts in is in another file, or another stream run, which the
@@ -5951,7 +5965,7 @@ internal class PlaybackCore(
                 restoreItemChoices(returning.choices)
                 restoreSubtitleState(returning.choices.secondary)
             } else {
-                adoptExternalSubtitles(command.media, parsedExternals)
+                adoptExternalSubtitles(opened, parsedExternals)
                 // Unconditional: when this is non-null the container's subtitle stream was left
                 // unselected above, so there is never a competing selection to defer to.
                 (immediateExternal ?: preferredExternal)?.let { applyExternalSubtitle(it.id) }
@@ -5975,7 +5989,7 @@ internal class PlaybackCore(
             setStatus(PlaybackStatus.Paused)
             // An interstitial's asset is not the item (#1010).
             if (!openQuietly) {
-                emitEvent(PlayerEvent.Opened(command.media, tracks))
+                emitEvent(PlayerEvent.Opened(media ?: command.media, tracks))
                 readItemThumbnails()
                 readItemCover()
             }
@@ -6027,6 +6041,7 @@ internal class PlaybackCore(
      * only then, tell the source which streams to read. Opening fails only when nothing playable is left,
      * because a file with a video track this build cannot decode is still a file whose sound plays.
      */
+    @Suppress("NAME_SHADOWING")
     private suspend fun buildSession(
         item: MediaItem,
         videoChoice: StreamChoice,
@@ -6070,6 +6085,8 @@ internal class PlaybackCore(
          * open's search for linked files is not made again.
          */
         plain: Boolean = false,
+        /** What the app's lookup answered for [item], when the caller asked it already (#1573). */
+        lookedUp: LookedUpItem? = null,
     ): OpenSession {
         val report: (PlaybackWarning) -> Unit = pending?.report ?: ::warn
         @OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
@@ -6091,6 +6108,10 @@ internal class PlaybackCore(
         // a live reader precisely because this line runs again for every rebuild: a track switch, a
         // decoder recovery, a loop and a queue returning to the same item all come back through it,
         // and the reader the previous session was given has been closed since.
+        // A linked file of an ordered edition is a file beside the media, which nobody looks up.
+        val found = lookedUp
+            ?: if (timeline?.isLinked(run) == true || isInterstitialAsset(item)) LookedUpItem(item, null) else lookUpItem(item, preemptible = pending == null)
+        val item = found.item
         val suppliedIo = resolveReader(item, preemptible = pending == null)
         // A file still being written that nothing installed reads as it grows plays as it stands (#430).
         if (item.growth != null && suppliedIo == null) warn(io.github.yuroyami.kiteplayer.PlaybackWarning.GrowthUnavailable(item.label))
@@ -6451,6 +6472,8 @@ internal class PlaybackCore(
                 networkIo = suppliedIo,
                 overlayGeneration = overlayGenerations,
             ).also { built ->
+                built.openedItem = item
+                built.addressEnds = found.ends
                 built.applyClip(item)
                 built.stillFor = item.stillDuration ?: config.stillDuration
                 // A live stream's time counts from its window's start at the item's first open (#677).
@@ -8312,6 +8335,54 @@ internal class PlaybackCore(
     }
 
     /**
+     * Opens the item again when its address ended during a pause (#1573), before a request with it can
+     * fail. An item that was read to its end asks for nothing more. A next item that opened ahead and
+     * whose address ended opens again too.
+     */
+    private suspend fun renewEndedAddress() {
+        if (pendingNext?.prepared?.session?.let(::addressEnded) == true) dropPending(null)
+        val active = session ?: return
+        if (status != PlaybackStatus.Paused || reopenPending || !addressEnded(active) || demuxReachedEnd(active)) return
+        // A source that cannot go back to its position, and is not live, plays on for as long as it can.
+        if (!active.source.seekable && !active.source.realTime && liveWindowOf(active.source) == null) return
+        pendingRejoin = true
+        wakeIn(Duration.ZERO)
+    }
+
+    /** Whether the time that the app's lookup gave the address of [open] is over. */
+    private fun addressEnded(open: OpenSession): Boolean = open.addressEnds?.isPast(clock.nanos()) == true
+
+    /**
+     * Asks [PlayerConfig.itemResolver] what to open for [item], as [resolveReader] asks for a reader: on a
+     * lane of its own, for as long as the stall timeout at most. The item itself without a resolver, and
+     * for an asset of an interstitial, whose address its list just gave.
+     */
+    private suspend fun lookUpItem(item: MediaItem, preemptible: Boolean): LookedUpItem {
+        val resolver = config.itemResolver ?: return LookedUpItem(item, null)
+        val began = clock.nanos()
+        val limit = config.buffer.stallTimeout
+        return openAside(
+            what = "the address of the media",
+            giveUp = {
+                val waited = (clock.nanos() - began).nanoseconds
+                when {
+                    preemptible && preempted() -> OpenPreempted()
+                    waited >= limit -> PlaybackException(PlaybackError.SourceStalled(item.uri, waited))
+                    else -> null
+                }
+            },
+            discard = {},
+        ) { resolver.lookUp(item) { clock.nanos() } }
+    }
+
+    /** Whether [item] is one of the assets of the interstitial that plays or opens, and no item of the app. */
+    private fun isInterstitialAsset(item: MediaItem): Boolean =
+        openingInterstitial != null || detour?.assets?.any { it.item.uri == item.uri } == true
+
+    /** Fills the words and pictures that the lookup found into the item that opens, and into the queue (#1573). */
+    private fun describeItem(opened: MediaItem) = changeItem(queueIndex, media) { it.describedBy(opened) }
+
+    /**
      * A seek whose reads a server refused for an expired address, as a seek into the segments of
      * a stream whose token ran out is (#546), is cured by a fresh address as a read during playback
      * is (#453): the item opens again through [renewIfRefused], and [request] runs once more in it,
@@ -8368,7 +8439,7 @@ internal class PlaybackCore(
     private suspend fun startReconnect(session: OpenSession, error: PlaybackError): Boolean {
         val recovery = config.network.recovery ?: return false
         if (error !is PlaybackError.SourceStalled && error !is PlaybackError.SourceUnavailable) return false
-        if (sessionItem()?.uri?.let(::readsOverNetwork) != true) return false
+        if (!readsOverNetwork(session.openedItem.uri)) return false
         // An asset of an interstitial is not waited for: it ends as failed, and the wait is for the
         // main content, at the place where it resumes (#1116).
         val asset = detour
@@ -11336,7 +11407,7 @@ internal class PlaybackCore(
         // A file still being written is waited for as long as its item says, so its reader, not
         // the stall limit, calls its end (#430).
         val limit = config.buffer.stallTimeout.let { timeout ->
-            media?.growth?.let { maxOf(timeout, it.endsAfter + GROWTH_STALL_MARGIN) } ?: timeout
+            session.openedItem.growth?.let { maxOf(timeout, it.endsAfter + GROWTH_STALL_MARGIN) } ?: timeout
         }
         if (limit.isInfinite() || session.stallInterruptRefused || session.readFailure != null) return false
         val stalledFor = session.stallWatch.stalledFor() ?: return false
@@ -13055,6 +13126,8 @@ internal class PlaybackCore(
     private class PreparedNext(
         val session: OpenSession,
         val externals: List<ExternalSubtitleTrack>,
+        /** The next item as the app's lookup answered it (#1573), which for an ordered edition is its main file. */
+        val opened: MediaItem = session.openedItem,
     )
 
     /**
@@ -14253,9 +14326,11 @@ internal class PlaybackCore(
         // the player's: see PendingBuild.
         val job = scope.async(dispatchers.session) {
             try {
-                val externals = parseExternalSubtitles(item, build.report)
+                val lookedUp = lookUpItem(item, preemptible = false)
+                val opened = lookedUp.item
+                val externals = parseExternalSubtitles(opened, build.report)
                 val immediate = externals.any { track ->
-                    item.externalSubtitles.getOrNull(-track.id.value - 1)?.selectImmediately == true
+                    opened.externalSubtitles.getOrNull(-track.id.value - 1)?.selectImmediately == true
                 }
                 var built = buildSession(
                     item = item,
@@ -14266,6 +14341,7 @@ internal class PlaybackCore(
                     pending = build,
                     externalSubtitles = externals.map { it.info },
                     startAtItem = true,
+                    lookedUp = lookedUp,
                 )
                 // An item whose first part is in another file opens that file for it (#501).
                 val timeline = built.timeline
@@ -14275,7 +14351,7 @@ internal class PlaybackCore(
                 // Where the item asks to start, as a pass starts at A: the lanes drop what comes
                 // before it, so its first sample and picture are the ones there (#456).
                 if (built.startUs > 0L) built.discardBeforeUs.value = built.startUs
-                Result.success(PreparedNext(built, externals))
+                Result.success(PreparedNext(built, externals, opened))
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Throwable) {
@@ -14768,7 +14844,7 @@ internal class PlaybackCore(
      * subtitle files, so `next` opens the item afresh.
      */
     private fun primedFor(index: Int?): PendingNext? =
-        pendingNext?.takeIf { index != null && it.index == index && it.prepared != null && !it.handedOff && !it.repeat && !it.fading }
+        pendingNext?.takeIf { index != null && it.index == index && it.prepared?.session?.let(::addressEnded) == false && !it.handedOff && !it.repeat && !it.fading }
 
     /**
      * Opens a primed preload as the current item without opening it again (#306). The item before
@@ -14789,6 +14865,7 @@ internal class PlaybackCore(
         if (session != null) teardownSession()
         // The preload's queues and decoders carry the epoch the player is at, so the open keeps it.
         resetForOpen(next.item, requestedEpoch)
+        describeItem(prepared.opened)
         try {
             session = incoming
             incoming.preloading.value = false
@@ -14810,15 +14887,15 @@ internal class PlaybackCore(
                 reply.completeExceptionally(preemptedByTeardown("open"))
                 return
             }
-            adoptExternalSubtitles(next.item, prepared.externals)
-            applyPreparedSubtitle(next.item, prepared)
+            adoptExternalSubtitles(prepared.opened, prepared.externals)
+            applyPreparedSubtitle(prepared.opened, prepared)
             selectTagLyricsIfNoneShows()
             selectPreferredSecondarySubtitle()
             refreshTypesetting()
             if (incoming.videoStream == null) clearRendererPicture()
             opensIntoPlay = openCarriesPlay
             setStatus(PlaybackStatus.Paused)
-            emitEvent(PlayerEvent.Opened(next.item, tracks))
+            emitEvent(PlayerEvent.Opened(media ?: next.item, tracks))
             readItemThumbnails()
             readItemCover()
             reply.complete(Unit)
@@ -14950,6 +15027,7 @@ internal class PlaybackCore(
         val from = queueIndex
         queueIndex = next.index
         queueMoved(from)
+        describeItem(prepared.opened)
         lastChapterIndex = Int.MIN_VALUE
         // An item that follows itself is a repeat of one open, whose pre-roll played (#1199).
         if (next.index != from) forgetInterstitialRecord()
@@ -14989,8 +15067,8 @@ internal class PlaybackCore(
         progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO)
         next.build.warnings.release()
         next.build.events.forEach(::emitEvent)
-        adoptExternalSubtitles(next.item, prepared.externals)
-        applyPreparedSubtitle(next.item, prepared)
+        adoptExternalSubtitles(prepared.opened, prepared.externals)
+        applyPreparedSubtitle(prepared.opened, prepared)
         selectTagLyricsIfNoneShows()
         selectPreferredSecondarySubtitle()
         refreshTypesetting()
@@ -15003,7 +15081,7 @@ internal class PlaybackCore(
         reportContainerDivergences(incoming)
         // The item before has closed with its lanes, so its last picture is the one on screen.
         if (incoming.videoStream == null) clearRendererPicture()
-        emitEvent(PlayerEvent.Opened(next.item, tracks))
+        emitEvent(PlayerEvent.Opened(media ?: next.item, tracks))
         readItemThumbnails()
         readItemCover()
         snapshotDirty = true
@@ -15531,6 +15609,7 @@ internal class PlaybackCore(
         subtitleChoice = StreamChoice.Auto,
         pending = pending,
         startAtItem = true,
+        lookedUp = LookedUpItem(item, null),
     )
 
     /** The playback record of asset [index] of [playing], before it has played. */
@@ -19301,7 +19380,7 @@ internal class PlaybackCore(
         // By whether each is set: a resolver, a store or a proxy can name a server or carry a password.
         val network = config.network
         fun set(value: Any?) = if (value == null) "none" else "set"
-        appendLine("  network           resolver=${set(network.ioResolver)} autoResolve=${network.autoResolve} " +
+        appendLine("  network           resolver=${set(network.ioResolver)} itemResolver=${set(config.itemResolver)} autoResolve=${network.autoResolve} " +
             "recovery=${network.recovery?.maxWait ?: "none"} retryOpenFor=${network.retryOpenFor} proxy=${set(network.proxy)} segmentStore=${set(network.segmentStore)} " +
             "downloadStore=${set(network.downloadStore)} offline=${network.offline} cache=${network.ioCache}")
         appendLine("  queue             ${config.queue}")

@@ -178,6 +178,11 @@ Ktor reader and the worker player's reader both keep it (#546).
 - A refusal less than 2 seconds of playback after a renewal is not renewed again: the resolver
   handed out the refused address once more, and the read fails as before.
 
+An app that looks its addresses up with `PlayerConfig.itemResolver` can say how long each one works
+(#1573). When the player was paused for longer, `play()` opens the item again with a new address before a
+request can be refused. The lookup itself gets the stall timeout, 30 seconds by default, and a stop or a
+close cancels it. One that takes longer fails the open with `SourceStalled`.
+
 ## Waiting for the network to come back
 
 A drop shorter than the limits above is absorbed: the reader reconnects and the stall timeout

@@ -459,6 +459,12 @@ internal class OpenSession(
     val itemEndUs: Long?
         get() = if (isPictureFile) stillFor.takeIf { it.isFinite() }?.let { clipStartUs + it.inWholeMicroseconds } else itemEndUs(clipEndUs, source)
 
+    /** The item as it opened, with the address that the app's lookup answered (#1573). Actor only after the build. */
+    lateinit var openedItem: MediaItem
+
+    /** When the address of [openedItem] ends, or null when nobody said. */
+    var addressEnds: AddressEnd? = null
+
     /** What the item says of [stillFor], or null for the player's own setting (#1662). Actor only. */
     var itemStill: Duration? = null
 

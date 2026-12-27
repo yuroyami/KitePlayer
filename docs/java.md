@@ -44,6 +44,15 @@ add it.
 `subtitleLines(track, executor, onLines)` calls you with the lines of a subtitle track as the player
 reads them, until the item ends or you close what it returns.
 
+A resolver that looks up each item's address when it opens takes a function that returns a future:
+
+```java
+PlayerConfigBuilder config = new PlayerConfigBuilder();
+config.setItemResolver(KitePlayerJava.itemResolver(
+        item -> service.addressOf(item.getUri()).thenApply(address -> new MediaItemBuilder(address).build()),
+        item -> 5 * 60_000L)); // How long an address works
+```
+
 On Android, Java attaches the media session and its notification with builders of their own:
 
 ```java

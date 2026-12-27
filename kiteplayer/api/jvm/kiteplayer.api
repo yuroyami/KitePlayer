@@ -55,6 +55,8 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun getPlayer ()Lio/github/yuroyami/kiteplayer/KitePlayer;
 	public final fun inspectAsync (Lio/github/yuroyami/kiteplayer/MediaItem;)Ljava/util/concurrent/CompletableFuture;
 	public static final fun isAvailable ()Z
+	public static final fun itemResolver (Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
+	public static final fun itemResolver (Ljava/util/function/Function;Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
 	public static final fun marker (JLjava/lang/String;)Lio/github/yuroyami/kiteplayer/Marker;
 	public final fun moveInQueueAsync (II)Ljava/util/concurrent/CompletableFuture;
 	public final fun nextAsync ()Ljava/util/concurrent/CompletableFuture;
@@ -166,6 +168,9 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava$Companion {
 	public final fun create (Lio/github/yuroyami/kiteplayer/PlayerConfig;)Lio/github/yuroyami/kiteplayer/KitePlayerJava;
 	public static synthetic fun create$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava$Companion;Lio/github/yuroyami/kiteplayer/PlayerConfig;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/KitePlayerJava;
 	public final fun isAvailable ()Z
+	public final fun itemResolver (Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
+	public final fun itemResolver (Ljava/util/function/Function;Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
+	public static synthetic fun itemResolver$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava$Companion;Ljava/util/function/Function;Ljava/util/function/Function;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
 	public final fun marker (JLjava/lang/String;)Lio/github/yuroyami/kiteplayer/Marker;
 	public final fun sleepAfter (J)Lio/github/yuroyami/kiteplayer/SleepTimer;
 	public final fun sleepAt (J)Lio/github/yuroyami/kiteplayer/SleepTimer;

@@ -1,0 +1,182 @@
+package io.github.yuroyami.kiteplayer
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/** An item whose address is looked up at the moment it opens (#1573). */
+class ItemResolverTest {
+
+    /** A service that gives each page a new address at each question, which works for [life]. */
+    private class Service(private val life: Duration? = null, private val takes: Duration = Duration.ZERO) : MediaItemResolver {
+        val asked = ArrayList<String>()
+        var fails: (String) -> Throwable? = { null }
+
+        override suspend fun resolve(item: MediaItem): MediaItem {
+            delay(takes)
+            asked += item.uri
+            fails(item.uri)?.let { throw it }
+            return item.copy(uri = "https://cdn.test/${item.uri.substringAfter("page://")}?token=${asked.size}", title = "Looked up")
+        }
+
+        override fun validFor(resolved: MediaItem): Duration? = life
+    }
+
+    private val pages = List(5) { MediaItem("page://$it", id = "video-$it") }
+    private val short = MediaScript(durationUs = 3_000_000, hasVideo = false)
+    private val long = MediaScript(durationUs = 60_000_000)
+
+    private val CoreHarness.state get() = core.snapshots.value
+    private val CoreHarness.openedUri get() = checkNotNull(backend.lastOpenedItem).uri
+
+    private suspend fun CoreHarness.show(item: MediaItem) {
+        attachRenderer()
+        core.open(item)
+    }
+
+    private suspend fun CoreHarness.runUntil(limit: Duration, condition: () -> Boolean) {
+        var waited = Duration.ZERO
+        while (!condition()) {
+            assertTrue(waited < limit, "still ${state.status} at item ${state.queueIndex} after $limit, error ${state.error}")
+            run(20.milliseconds)
+            waited += 20.milliseconds
+        }
+    }
+
+    @Test
+    fun aQueueOfPagesPlaysThroughWithAnAddressForEachOpen() = runTest {
+        val service = Service(life = 2.seconds, takes = 300.milliseconds)
+        val harness = CoreHarness(this, script = short, config = PlayerConfig(itemResolver = service))
+        harness.core.openQueue(pages, 0)
+        assertEquals("https://cdn.test/0?token=1", harness.openedUri)
+        // The queue and the state keep the page, and the words found for it are filled in.
+        assertEquals("page://0", harness.state.media?.uri)
+        assertEquals("video-0", harness.state.media?.id)
+        assertEquals("Looked up", harness.state.media?.title)
+        assertEquals(harness.state.media, harness.state.queue[0])
+        harness.core.play()
+        harness.runUntil(30.seconds) { harness.state.status == PlaybackStatus.Ended }
+        assertEquals(4, harness.state.queueIndex)
+        assertEquals(pages.map { it.uri }, service.asked, "each open asks once, the one ahead of its turn too")
+        assertEquals(pages.map { it.uri }, harness.state.queue.map { it.uri })
+        assertTrue("token" !in PlayerMemento.fromProperties(KitePlayer(harness.core).memento().asProperties()).asProperties().toString())
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount)
+    }
+
+    @Test
+    fun aPauseLongerThanTheAddressLivesGetsANewOneAtResume() = runTest {
+        val service = Service(life = 2.minutes)
+        val harness = CoreHarness(this, script = long, config = PlayerConfig(itemResolver = service))
+        harness.show(pages[0])
+        harness.core.play()
+        harness.run(3.seconds)
+        harness.core.pause()
+        harness.run(1.minutes)
+        harness.core.play()
+        harness.run(1.seconds)
+        assertEquals(1, service.asked.size, "the address still works")
+        harness.core.pause()
+        harness.run(5.minutes)
+        val held = harness.core.position()
+        assertEquals(1, service.asked.size, "a paused player asks for nothing")
+        harness.core.play()
+        harness.run(1.seconds)
+        assertEquals(2, service.asked.size)
+        assertEquals("https://cdn.test/0?token=2", harness.openedUri)
+        assertEquals(PlaybackStatus.Playing, harness.state.status)
+        val now = harness.core.position()
+        assertTrue(now > held && now < held + 1500.milliseconds, "from $held to $now")
+        harness.close()
+    }
+
+    @Test
+    fun aFailedLookupFollowsTheRuleOfTheQueue() = runTest {
+        for (rule in QueueItemFailure.entries) {
+            val service = Service()
+            service.fails = { if (it == "page://1") IllegalStateException("gone") else null }
+            val harness = CoreHarness(
+                this, script = short, config = PlayerConfig(itemResolver = service, queue = QueueConfig(onItemFailure = rule)),
+            )
+            harness.core.openQueue(pages.take(3), 0)
+            harness.core.play()
+            if (rule == QueueItemFailure.Skip) {
+                harness.runUntil(20.seconds) { harness.state.queueIndex == 2 && harness.state.status == PlaybackStatus.Playing }
+                assertEquals(setOf(1), harness.state.failedQueueItems)
+            } else {
+                harness.runUntil(20.seconds) { harness.state.status == PlaybackStatus.Failed }
+                assertEquals(1, harness.state.queueIndex)
+                val error = assertIs<PlaybackError.SourceUnavailable>(harness.state.error)
+                assertTrue("gone" in error.message, error.message)
+            }
+            harness.close()
+        }
+    }
+
+    @Test
+    fun aTimeLimitInsideTheLookupIsAFailureAndOneThatNeverAnswersEnds() = runTest {
+        val limited = MediaItemResolver { withTimeout(1.seconds) { delay(1.minutes); it } }
+        val hangs = MediaItemResolver { delay(Duration.INFINITE); it }
+        for (resolver in listOf(limited, hangs)) {
+            val harness = CoreHarness(this, script = short, config = PlayerConfig(itemResolver = resolver))
+            assertFailsWith<PlaybackException> { harness.core.open(pages[0]) }
+            assertEquals(PlaybackStatus.Failed, harness.state.status)
+            harness.close()
+        }
+    }
+
+    @Test
+    fun anAnswerThatIsOnlyAnAddressKeepsTheRestOfTheItem() = runTest {
+        val item = MediaItem(
+            "page://0", title = "Mine", startPosition = 5.seconds, headers = mapOf("Authorization" to "secret"),
+            demux = DemuxPolicy(maxBitrate = 900_000),
+        )
+        val harness = CoreHarness(
+            this, script = long, config = PlayerConfig(itemResolver = MediaItemResolver { MediaItem("https://cdn.test/a", title = "Theirs", artist = "Band") }),
+        )
+        harness.show(item)
+        val opened = checkNotNull(harness.backend.lastOpenedItem)
+        assertEquals("https://cdn.test/a", opened.uri)
+        assertEquals(emptyMap(), opened.headers, "headers belong to an address")
+        assertEquals(900_000, opened.demux.maxBitrate)
+        assertTrue(harness.core.position() >= 5.seconds)
+        assertEquals("Mine", harness.state.media?.title)
+        assertEquals("Band", harness.state.media?.artist)
+        harness.close()
+    }
+
+    @Test
+    fun aRefusedAddressAndAnInspectionAskToo() = runTest {
+        val service = Service()
+        var refusal: SourceRefusal? = null
+        val harness = CoreHarness(this, script = long, config = PlayerConfig(itemResolver = service))
+        harness.show(pages[0].copy(io = MediaIoFactory { RefusingReader { refusal.also { refusal = null } } }))
+        harness.core.play()
+        harness.run(3.seconds)
+        refusal = SourceRefusal("https://cdn.test/0?token=1", 403)
+        harness.run(1.seconds)
+        assertEquals(2, service.asked.size)
+        assertEquals(PlaybackStatus.Playing, harness.state.status)
+        val _ = harness.core.inspect(pages[1])
+        assertEquals("page://1", service.asked.last())
+        harness.close()
+    }
+
+    private class RefusingReader(private val take: () -> SourceRefusal?) : MediaIo {
+        override val size: Long = 4096
+        override val seekable: Boolean = true
+        override suspend fun read(into: ByteArray, offset: Int, length: Int): Int = -1
+        override suspend fun seek(position: Long) = Unit
+        override fun takeRefusal(): SourceRefusal? = take()
+        override fun close() {}
+    }
+}

@@ -139,6 +139,11 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * say (#1662). [Duration.INFINITE] keeps each one until the viewer goes on.
      */
     public val stillDuration: Duration = 5.seconds,
+    /**
+     * Looks up where each item plays from, just before it opens, for addresses that live only for
+     * minutes (#1573). Null, the default, opens each item as it is. See [MediaItemResolver].
+     */
+    public val itemResolver: MediaItemResolver? = null,
 ) {
     init {
         checkVariantLimits(maxBitrate, maxVideoHeight)
@@ -177,7 +182,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             maxVideoHeight == other.maxVideoHeight &&
             decoderTuning == other.decoderTuning &&
             interstitialWait == other.interstitialWait &&
-            stillDuration == other.stillDuration
+            stillDuration == other.stillDuration &&
+            itemResolver == other.itemResolver
     }
 
     override fun hashCode(): Int {
@@ -206,6 +212,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + decoderTuning.hashCode()
         result = 31 * result + interstitialWait.hashCode()
         result = 31 * result + stillDuration.hashCode()
+        result = 31 * result + itemResolver.hashCode()
         return result
     }
 
@@ -218,7 +225,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "hdrPolicy=$hdrPolicy, externalClock=$externalClock, keyframeChoice=$keyframeChoice, " +
             "flashGuard=$flashGuard, interstitials=$interstitials, " +
             "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
-            "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration)"
+            "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration, itemResolver=$itemResolver)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -294,6 +301,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         decoderTuning: DecoderTuning = this.decoderTuning,
         interstitialWait: Duration = this.interstitialWait,
         stillDuration: Duration = this.stillDuration,
+        itemResolver: MediaItemResolver? = this.itemResolver,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -320,6 +328,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         decoderTuning = decoderTuning,
         interstitialWait = interstitialWait,
         stillDuration = stillDuration,
+        itemResolver = itemResolver,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -371,6 +380,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         decoderTuning = decoderTuning,
         interstitialWait = interstitialWait,
         stillDuration = stillDuration,
+        itemResolver = itemResolver,
     )
 }
 

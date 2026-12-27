@@ -11,12 +11,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.launch
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.function.Consumer
+import java.util.function.Function
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -548,6 +551,23 @@ public class KitePlayerJava(
         /** A sleep timer that stops playback when it reaches [positionMillis]. */
         @JvmStatic
         public fun sleepAt(positionMillis: Long): SleepTimer = SleepTimer.At(positionMillis.milliseconds)
+
+        /**
+         * A [MediaItemResolver] that asks [lookup] for the item to open, for
+         * [PlayerConfigBuilder.itemResolver] (#1573). The future can take its time, and one that fails is a
+         * failed open of the item. [validFor] answers how many milliseconds the address of an answer
+         * works, or null when that is not known.
+         */
+        @JvmStatic
+        @JvmOverloads
+        public fun itemResolver(
+            lookup: Function<MediaItem, CompletableFuture<MediaItem>>,
+            validFor: Function<MediaItem, Long?>? = null,
+        ): MediaItemResolver = object : MediaItemResolver {
+            override suspend fun resolve(item: MediaItem): MediaItem = lookup.apply(item).await()
+
+            override fun validFor(resolved: MediaItem): Duration? = validFor?.apply(resolved)?.milliseconds
+        }
 
         /**
          * A marker at [positionMillis] named [id], for `KitePlayer.setMarkers` (#650). Java cannot

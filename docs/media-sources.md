@@ -181,6 +181,47 @@ The platform can also hand the player a file on a share through a door above:
 - **Desktop:** a share that the operating system has mounted is an ordinary path for
   `MediaIo.ofFile` or `MediaIo.ofPath`, or for the item's own address.
 
+## An address that is looked up when the item opens
+
+Many services give an address that works for a few minutes. A queue of 50 videos then cannot hold 50
+addresses, because most would be dead before their turn. Put the page or the id of each video in the queue,
+and look the address up when its turn comes:
+
+```kotlin
+val player = KitePlayer {
+    itemResolver = MediaItemResolver { item ->
+        val video = service.lookUp(item.uri)
+        item.copy(uri = video.address, headers = video.headers, title = video.title)
+    }
+}
+player.openQueue(listOf(MediaItem("video:41"), MediaItem("video:42")))
+```
+
+- The player asks once for each open: the first one, the next item that opens ahead of its turn, and an item
+  that opens again after a lost network, a refused address or a change of settings.
+- The queue and `PlayerSnapshot.media` keep your item, with its id, its place, its clip and its start
+  position. The looked up address never shows there, nor in a memento. A title, an artist, an album, a cover,
+  chapters or thumbnails in the answer fill in what your item has none of.
+- `item.copy(...)` keeps everything you do not change. An answer made from an address alone,
+  `MediaItem(address)`, takes the rest from your item too, except the headers and the open options, which
+  belong to an address.
+- The lookup can take a few seconds. When it throws, the item failed to open, and
+  `QueueConfig.onItemFailure` says whether the queue stops or goes on.
+- `player.inspect` and `player.scanAudio` ask it as well. The assets of an interstitial do not.
+
+Tell the player how long an address works, and a long pause does no harm: `play()` gets a new address before
+the old one is refused.
+
+```kotlin
+itemResolver = object : MediaItemResolver {
+    override suspend fun resolve(item: MediaItem) = item.copy(uri = service.addressOf(item.uri))
+    override fun validFor(resolved: MediaItem) = 5.minutes
+}
+```
+
+Without `validFor`, a server that answers 401 or 403 is what makes the player ask again. A resolver is code, so
+the player in a web worker cannot take one.
+
 ## The picture of an item
 
 A station, a podcast or a film can come with no cover picture. `MediaItem.cover` gives it one, and it

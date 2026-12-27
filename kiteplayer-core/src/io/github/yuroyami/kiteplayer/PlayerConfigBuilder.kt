@@ -137,6 +137,9 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         get() = stillDuration.inWholeMilliseconds
         set(value) { stillDuration = value.milliseconds }
 
+    /** See [PlayerConfig.itemResolver]. */
+    public var itemResolver: MediaItemResolver? = from.itemResolver
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -195,6 +198,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         decoderTuning = decoderTuning,
         interstitialWait = interstitialWait,
         stillDuration = stillDuration,
+        itemResolver = itemResolver,
     )
 }
 

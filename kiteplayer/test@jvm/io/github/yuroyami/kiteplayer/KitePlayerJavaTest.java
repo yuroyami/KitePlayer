@@ -425,6 +425,25 @@ public class KitePlayerJavaTest {
         }
     }
 
+    /** An item whose address Java looks up at its open (#1573). */
+    @Test
+    public void aJavaAppLooksUpTheAddressOfAnItem() throws Exception {
+        Clip clip = clip();
+        PlayerConfigBuilder config = new PlayerConfigBuilder();
+        config.setItemResolver(KitePlayerJava.itemResolver(
+            item -> CompletableFuture.supplyAsync(() -> new MediaItemBuilder(clip.file.getPath()).title("Found").build()),
+            item -> 60_000L));
+        KitePlayerJava player = KitePlayerJava.create(config.build());
+        try {
+            player.openAsync(new MediaItemBuilder("page://1").build()).get(WAIT_SECONDS, TimeUnit.SECONDS);
+            MediaItem media = player.getPlayer().getState().getValue().getMedia();
+            assertEquals("page://1", media.getUri());
+            assertEquals("Found", media.getTitle());
+        } finally {
+            player.closeAsync().get(WAIT_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
     @Test
     public void aListenerPaysOnlyForTheMethodsItHas() {
         assertFalse(KitePlayerJavaKt.overrides(new Heard(), "onStats", PlaybackStats.class));

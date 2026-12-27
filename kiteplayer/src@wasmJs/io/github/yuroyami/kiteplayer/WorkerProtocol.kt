@@ -312,6 +312,7 @@ internal fun crossingRefusal(config: PlayerConfig): PlaybackException? {
         "network.segmentStore".takeIf { config.network.segmentStore != null },
         "network.downloadStore".takeIf { config.network.downloadStore != null },
         "network.recovery.status".takeIf { config.network.recovery?.status != null },
+        "itemResolver".takeIf { config.itemResolver != null },
         "audio.resampler".takeIf { config.audio.resampler != null },
     )
     if (set.isEmpty()) return null

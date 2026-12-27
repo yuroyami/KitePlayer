@@ -17,6 +17,10 @@ do no harm.
 -keepnames class io.github.yuroyami.kiteplayer.PlaybackWarning$*
 -keepnames class * implements io.github.yuroyami.kiteplayer.spi.VideoRenderer
 -keepnames class * implements io.github.yuroyami.kiteplayer.spi.OutputBackend
+-keepclassmembers enum io.github.yuroyami.kiteplayer.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
 
 # kiteplayer-io
 -keepnames interface io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
@@ -100,5 +104,6 @@ coroutines, and where it does not, it writes code for the player and for OkHttp 
 with a `VerifyError`.
 
 `python3 scripts/verify-desktop-proguard.py` shrinks a small app with these rules and with those of
-Compose Desktop, and plays an `https` film with an ASS track in it.
+Compose Desktop, plays an `https` film with an ASS track in it, saves the playback and reads it back.
+The rules for SMB, NFS and SRT follow the same pattern, but nobody has run those readers shrunk yet.
 `scripts/check-proguard-rules.py` compares this page with the files in the jars.

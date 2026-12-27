@@ -165,7 +165,7 @@ def play(jars, address, trust):
         text = done.stdout
     except subprocess.TimeoutExpired as late:
         text = (late.stdout or b"").decode(errors="replace") + "\nthe app did not end"
-    said = dict(line.split(" ", 1) for line in text.splitlines() if re.match(r"(position|typesetter|refused) ", line))
+    said = dict(line.split(" ", 1) for line in text.splitlines() if re.match(r"(position|typesetter|restored|refused) ", line))
     return said, text
 
 
@@ -178,6 +178,8 @@ def faults(said):
     # ProGuard drops the table of nested classes, so the name of the outer class stands before it.
     if said.get("refused", "").rpartition("$")[2] != "SourceUnavailable":
         wrong.append(f"the name of an error reads {said.get('refused')}")
+    if said.get("restored") != "true":
+        wrong.append(f"the saved playback reads back as: {said.get('restored')}")
     return wrong
 
 

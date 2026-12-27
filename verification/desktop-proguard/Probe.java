@@ -1,6 +1,7 @@
 import io.github.yuroyami.kiteplayer.KitePlayerJava;
 import io.github.yuroyami.kiteplayer.MediaItemBuilder;
 import io.github.yuroyami.kiteplayer.PlaybackException;
+import io.github.yuroyami.kiteplayer.PlayerMemento;
 import io.github.yuroyami.kiteplayer.PlayerSnapshot;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +26,13 @@ public final class Probe {
             System.out.println("position " + java.positionMillis());
             System.out.println("typesetter " + now.getSubtitleTypesetter());
             System.out.println("error " + now.getError());
+            // Reading it back asks enums for their values by reflection.
+            PlayerMemento saved = java.getPlayer().memento();
+            try {
+                System.out.println("restored " + saved.equals(PlayerMemento.Companion.fromProperties(saved.asProperties())));
+            } catch (RuntimeException broken) {
+                System.out.println("restored " + broken);
+            }
             // A name an app prints in its log, which only the rules keep readable.
             java.stopAsync().get(30, TimeUnit.SECONDS);
             try {

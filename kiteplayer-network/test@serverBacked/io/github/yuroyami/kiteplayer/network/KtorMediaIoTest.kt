@@ -195,7 +195,7 @@ class KtorMediaIoTest {
      * free again for the second request, and none is needed after it.
      */
     private fun assertRequests(expected: List<String>, ranges: List<String>) =
-        assertEquals(if (firstTakenWhole.value) listOf("bytes=0-", "bytes=29995000-") else expected, ranges.toList())
+        assertEquals(if (takesResponsesWhole && firstTakenWhole.value) listOf("bytes=0-", "bytes=29995000-") else expected, ranges.toList())
 
     /** A look at the index at the end of a film costs one request, and the first response goes on after it (#1846). */
     @Test

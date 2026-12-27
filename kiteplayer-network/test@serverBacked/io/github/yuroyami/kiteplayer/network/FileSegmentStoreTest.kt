@@ -12,6 +12,9 @@ import kotlin.test.assertTrue
 /** A new, empty directory for one test, under the platform's temporary directory. */
 internal expect fun temporaryDirectory(): String
 
+/** Whether the HTTP client of the platform may take a whole response that nobody reads. */
+internal expect val takesResponsesWhole: Boolean
+
 /** [fileSegmentStore] on the platform's real files (#547). `DirectorySegmentStoreTest` has the rules on files in memory. */
 class FileSegmentStoreTest {
 

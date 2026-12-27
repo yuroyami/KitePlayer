@@ -196,7 +196,7 @@ internal class SourceRecorder(
         private var startIsFinal = false
 
         /** The packets taken of each stream, because the reads can go back again. */
-        private val taken = HashMap<Int, TakenTimes>()
+        private val taken = HashMap<Int, TakenPackets>()
 
         /** What was read and not watched yet, in the order it was read. */
         private val waiting = ArrayDeque<Packet>()
@@ -211,6 +211,7 @@ internal class SourceRecorder(
         fun readsMoved(): Boolean {
             if (fromMicros == null) return false
             readsWentBack = true
+            taken.values.forEach { it.startPass() }
             return true
         }
 
@@ -239,7 +240,7 @@ internal class SourceRecorder(
             val stream = packet.streamIndex
             val order = packet.order
             val at = packet.ptsMicros ?: packet.dtsMicros ?: return
-            if (!taken.getOrPut(stream, ::TakenTimes).add(at)) return
+            if (!taken.getOrPut(stream, ::TakenPackets).add(at, packet.sizeBytes)) return
             if (!startIsFinal) {
                 if (picture == null) {
                     if (at + (packet.durationMicros ?: 0L) <= from) return
@@ -331,20 +332,31 @@ internal class SourceRecorder(
     }
 
     /**
-     * The times of the packets taken of one stream. A decode time says it in one number, but after a seek
-     * FFmpeg gives the first packets of a Matroska film none, and the pictures shown before those were
-     * then left out. The times of the last [REACH_US] are kept, and older ones count as taken.
+     * The packets taken of one stream, told apart by the times they are shown at. A decode time says it in one number,
+     * but after a seek FFmpeg gives the first packets of a Matroska film none, and the pictures shown before
+     * those were then left out. Packets can share a time, as TrueHD sound in Matroska and two lines of text
+     * that begin together do, so those of one time and one size are counted, and each pass of the reads
+     * counts them again. The times of the last [REACH_US] are kept, and older ones count as taken.
      */
-    private class TakenTimes {
-        private val recent = LinkedHashSet<Long>()
+    private class TakenPackets {
+        private data class Mark(val micros: Long, val bytes: Int)
+
+        private class Count(var taken: Int = 0, var inThisPass: Int = 0)
+
+        private val recent = LinkedHashMap<Mark, Count>()
         private var newest = Long.MIN_VALUE
 
-        /** False when a packet of the time [micros] was taken before. */
-        fun add(micros: Long): Boolean {
+        /** The reads went back, so what they meet again was taken. */
+        fun startPass() = recent.values.forEach { it.inThisPass = 0 }
+
+        /** False when this packet of the time [micros] was taken before. */
+        fun add(micros: Long, bytes: Int): Boolean {
             if (newest != Long.MIN_VALUE && micros < newest - REACH_US) return false
-            if (!recent.add(micros)) return false
+            val count = recent.getOrPut(Mark(micros, bytes)) { Count() }
+            if (++count.inThisPass <= count.taken) return false
+            count.taken = count.inThisPass
             newest = maxOf(newest, micros)
-            while (recent.first() < newest - REACH_US) recent.remove(recent.first())
+            while (recent.keys.first().micros < newest - REACH_US) recent.remove(recent.keys.first())
             return true
         }
 

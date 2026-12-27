@@ -439,6 +439,35 @@ class SourceRecordingTest {
         }
     }
 
+    /** TrueHD has 1200 packets a second and Matroska counts milliseconds, so many of them share a time (#1842). */
+    @Test
+    fun packetsOfOneTimeAreAllRecorded() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val path = recordingScratchPath("kiteplayer-recording-truehd.mkv")
+        val source = openSource("$mediaDir/audio-truehd.mkv")
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.readUntil(500_000)
+            source.startRecording(path)
+            source.recordUpTo(Pts(600_000))
+            source.seekToKeyframe(Pts(500_000))
+            source.readUntil(900_000)
+            source.recordUpTo(Pts(800_000))
+            source.seekToKeyframe(Pts(700_000))
+            source.readUntil(1_500_000)
+            source.recordUpTo(Pts(1_200_000))
+            source.stopRecording()
+        } finally {
+            source.close()
+        }
+        val recorded = packetsOf(path)
+        val whole = packetsOf("$mediaDir/audio-truehd.mkv")
+        assertTrue(whole.zipWithNext().any { (one, next) -> one.micros == next.micros }, "no two packets share a time")
+        val began = whole.filter { it.micros in 599_000..1_200_000 }.takeLast(recorded.size)
+        assertTrue(recorded.size in 700..740, "${recorded.size} packets")
+        assertEquals(began.map { it.bytes }, recorded.map { it.bytes })
+    }
+
     /** After a seek FFmpeg gives the first pictures of a Matroska film no decode time, and they count all the same. */
     @Test
     fun aMatroskaFilmIsRecordedWithEveryPicture() = runBlocking {

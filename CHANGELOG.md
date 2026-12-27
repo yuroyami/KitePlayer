@@ -15,6 +15,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - `MediaItem.id` is the app's own name for an item, and `MediaItem.extras` holds more of its texts. Both
   come back in the state, in `PlayerEvent.Opened`, in a memento and from the web worker player. The media
   session gives the id to Android Auto and to a controller (#1559).
+- `KitePlayer.addSubtitleTrack` adds a subtitle track whose lines the app gives, changes and removes while
+  the film plays, for live captions or a translation. `SubtitleCue.Text` has a constructor for a plain line,
+  and `voice` says who speaks: an ASS event's `Name`, a WebVTT `<v Name>`, or what the app gives (#1637).
 - An app can read all lines of a subtitle track, for a transcript or a search. `KitePlayer.readSubtitleLines`
   reads a whole track without playing it, and `subtitleLines` gives the lines known so far and grows as
   the player reads (#1636).

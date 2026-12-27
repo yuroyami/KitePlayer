@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -326,6 +327,11 @@ public class KitePlayerJava(
     public fun stepSubtitleDelayAsync(offset: Int): CompletableFuture<Long> =
         calls.future { player.stepSubtitleDelay(offset).inWholeMilliseconds }
 
+    /** `KitePlayer.addSubtitleTrack`: a track whose lines the app gives (#1637). [subtitleLine] makes a line. */
+    @JvmOverloads
+    public fun addSubtitleTrackAsync(title: String, language: String? = null, select: Boolean = true): CompletableFuture<SubtitleLineTrack> =
+        calls.future { player.addSubtitleTrack(title, language, select) }
+
     /**
      * `KitePlayer.subtitleLines`: calls [onLines] on [executor] with the lines known of the subtitle
      * track [track], and again as the player reads more (#1636). It ends with the item, and when the
@@ -520,6 +526,15 @@ public class KitePlayerJava(
         /** Why [create] can or cannot build a player here, as `KitePlayer.availability` says. */
         @JvmStatic
         public fun availability(): KitePlayerAvailability = KitePlayer.availability
+
+        /**
+         * A subtitle line that shows from [startMillis] up to [endMillis] of the item, for
+         * [SubtitleLineTrack.add] (#1637), spoken by [voice] when that is not null.
+         */
+        @JvmStatic
+        @JvmOverloads
+        public fun subtitleLine(text: String, startMillis: Long, endMillis: Long, voice: String? = null): SubtitleCue.Text =
+            SubtitleCue.Text(text, startMillis.milliseconds, endMillis.milliseconds, voice = voice)
 
         /** A sleep timer that stops playback [millis] from when it is set. */
         @JvmStatic

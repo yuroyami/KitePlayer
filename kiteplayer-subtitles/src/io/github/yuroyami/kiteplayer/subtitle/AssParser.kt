@@ -55,6 +55,7 @@ public class AssTrackParser internal constructor(private val document: AssDocume
         val fields = mapOf(
             "layer" to parts[1],
             "style" to parts[2],
+            "name" to parts[3],
             "marginl" to parts[4],
             "marginr" to parts[5],
             "marginv" to parts[6],
@@ -219,6 +220,7 @@ internal class AssDocument(text: String) {
             spans = parsed.spans,
             layout = layout,
             layer = fields["layer"]?.toIntOrNull() ?: 0,
+            voice = fields["name"]?.trim()?.ifEmpty { null },
         )
     }
 

@@ -97,6 +97,28 @@ player.subtitleLines(track).collect { list ->
 - A live stream has no end to read to, and the captions inside a picture cannot be read ahead, so for
   those the flow grows and `readSubtitleLines` refuses. A track of pictures has no text, and both refuse.
 
+## Lines of your own
+
+`player.addSubtitleTrack(title, language)` adds a track that your app writes while the film plays, for a
+speech recogniser, a translator or live captions (#1637):
+
+```kotlin
+val captions = player.addSubtitleTrack("Live captions", language = "en")
+val line = captions.add(SubtitleCue.Text("Hello", start = 12.seconds, end = 14.seconds, voice = "Anna"))
+captions.change(line, SubtitleCue.Text("Hello there", start = 12.seconds, end = 14.seconds))
+captions.remove(line)
+```
+
+- Each call works from any thread and at any time. A line that is on the screen changes there, on a
+  paused player too.
+- The track is in the list of tracks. The delay, the style, the second subtitle line and
+  `subtitleLines` work for it as for a file.
+- Times are times of the item. A line that ends at `SubtitleCue.OPEN_END` shows until the next one starts.
+  Lines whose time has passed show after a seek back.
+- `SubtitleCue.Text(spans = ...)` takes a list of styled parts, and `layout` places the line. `voice` is who speaks, which
+  the player does not draw. The lines of ASS and WebVTT files have it too.
+- The track stays with its item in the queue. A memento leaves it out.
+
 ## Text and style
 
 - `SubtitleConfig.hearingImpairedNotes` hides the notes of subtitles made for deaf and

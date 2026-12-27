@@ -938,6 +938,8 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final synthetic fun addExternalSubtitle-HaszKYI (Lio/github/yuroyami/kiteplayer/SubtitleSource;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun addExternalSubtitle-UWmt-Lg (Lio/github/yuroyami/kiteplayer/SubtitleSource;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun addExternalSubtitle-UWmt-Lg$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/SubtitleSource;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun addSubtitleTrack (Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun addSubtitleTrack$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun addToQueue (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun addToQueue (Ljava/util/List;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun addToQueue$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -3794,6 +3796,17 @@ public final class io/github/yuroyami/kiteplayer/SubtitleConfigBuilder {
 	public final fun setWithMatchingAudio (Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;)V
 }
 
+public final class io/github/yuroyami/kiteplayer/SubtitleLineTrack {
+	public final fun add (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;)I
+	public final fun addAll (Ljava/util/List;)Ljava/util/List;
+	public final fun change (ILio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;)Z
+	public final fun clear ()V
+	public final fun getId-fQpssaM ()I
+	public final fun getLines ()Ljava/util/List;
+	public final fun remove (I)Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/SubtitleLines {
 	public synthetic fun <init> (ILjava/util/List;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -6185,10 +6198,16 @@ public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Companion 
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text : io/github/yuroyami/kiteplayer/subtitle/SubtitleCue {
-	public fun <init> (JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;I)V
+	public synthetic fun <init> (JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;I)V
 	public synthetic fun <init> (JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;I)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
+	public fun <init> (JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;ILjava/lang/String;)V
+	public synthetic fun <init> (JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;ILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JJLio/github/yuroyami/kiteplayer/subtitle/CueStyle;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JJLio/github/yuroyami/kiteplayer/subtitle/CueStyle;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final synthetic fun copy (JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;I)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
+	public final fun copy (JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;ILjava/lang/String;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;JJLjava/util/List;Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;ILjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEndMicros ()J
 	public fun getLayer ()I
@@ -6196,6 +6215,7 @@ public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text : io/
 	public final fun getPlainText ()Ljava/lang/String;
 	public final fun getSpans ()Ljava/util/List;
 	public fun getStartMicros ()J
+	public final fun getVoice ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

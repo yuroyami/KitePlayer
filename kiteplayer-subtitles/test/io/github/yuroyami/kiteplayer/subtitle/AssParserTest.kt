@@ -297,4 +297,11 @@ class AssParserTest {
         assertEquals(0x7FFF0000, style("""{\alpha&H80&\c&H0000FF&}Red""").primaryColor, "the colour keeps the alpha")
         assertEquals(0x7FFFFFFF, style("""{\3a&H80&\1a&H80&\3a&H00&}x""").primaryColor)
     }
+
+    // #1637
+    @Test
+    fun theNameOfAnEventIsItsVoice() {
+        val file = document("Dialogue: 0,0:00:00.00,0:00:02.00,Default,Anna,0,0,0,,Hi\nDialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,Ho")
+        assertEquals(listOf("Anna", null), AssParser.parse(file).map { (it as SubtitleCue.Text).voice })
+    }
 }

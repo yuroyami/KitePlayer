@@ -1184,6 +1184,22 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public suspend fun addExternalSubtitle(source: SubtitleSource, select: Boolean = true): TrackId =
         core.addExternalSubtitle(source, select)
 
+    /**
+     * Adds a subtitle track to the open item whose lines the app gives while the film plays, such as those
+     * of a speech recogniser, a translator or live captions (#1637). It has no lines yet:
+     * [SubtitleLineTrack.add] gives it one.
+     *
+     * The track is in [PlayerSnapshot.tracks] under [title] and [language], and behaves like any other: the
+     * delay, the style, the size and the second subtitle line apply to it. With [select] false it is only
+     * added, for a menu to offer, and what shows stays.
+     *
+     * @throws IllegalStateException when nothing is open, or when the selection was replaced or torn down
+     *         before it applied.
+     */
+    @Throws(Exception::class)
+    public suspend fun addSubtitleTrack(title: String, language: String? = null, select: Boolean = true): SubtitleLineTrack =
+        core.addSubtitleTrack(title, language, select)
+
     @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
     @Throws(Exception::class)
     public suspend fun addExternalSubtitle(source: SubtitleSource): TrackId = core.addExternalSubtitle(source)

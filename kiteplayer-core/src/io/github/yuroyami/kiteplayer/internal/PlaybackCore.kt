@@ -29,6 +29,7 @@ import io.github.yuroyami.kiteplayer.MediaProgram
 import io.github.yuroyami.kiteplayer.Marker
 import io.github.yuroyami.kiteplayer.SubtitleConfig
 import io.github.yuroyami.kiteplayer.SecondarySubtitlePlacement
+import io.github.yuroyami.kiteplayer.SubtitleLineTrack
 import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.HearingImpairedNotes
 import io.github.yuroyami.kiteplayer.PlaybackError
@@ -486,7 +487,7 @@ internal class PlaybackCore(
     private class ExternalSubtitleTrack(
         val id: TrackId,
         val info: TrackInfo,
-        val cues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
+        cues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
         /** The whole text of an ASS or SSA file, for the typesetter. Null for other formats. */
         val script: String? = null,
         /** Where the file came from and how it was asked to be read, for a reload (#515). */
@@ -502,7 +503,16 @@ internal class PlaybackCore(
         val assumedFrameRate: Double? = null,
         /** The read of a file listed before it came in (#1386), or null once the track has its cues. */
         val reading: Deferred<ExternalSubtitleParse>? = null,
-    )
+    ) {
+        private val read = cues
+
+        /** The lines of the file, or those the app gave the track by now (#1637). */
+        val cues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> get() = source.lines?.cues() ?: read
+
+        /** For a track of the app's own lines: the change, and the place of the item in its file, that the screen follows. */
+        var shownRevision: Int = -1
+        var shownOriginUs: Long = 0L
+    }
 
     /** What waits for the files of the open item that were listed before they were read (#1386). */
     private var listedSubtitleReads: Job? = null
@@ -683,6 +693,7 @@ internal class PlaybackCore(
         val files = parsed.map(::onVideoFrameRate)
         val adopted = if (lyricsTrack == null) files else files + lyricsTrack
         externalSubtitleTracks = adopted
+        connectOwnLines()
         if (adopted.isNotEmpty()) {
             tracks = tracks.copy(all = tracks.all + adopted.map { it.info })
         }
@@ -911,6 +922,7 @@ internal class PlaybackCore(
         parent: MediaItem?,
         report: (PlaybackWarning) -> Unit = ::warn,
     ): ExternalSubtitleParse {
+        sourceFile.lines?.let { return ExternalSubtitleParse.Loaded(ownLineTrack(sourceFile, id)) }
         val parser = backend.subtitleFileParser()
             ?: return ExternalSubtitleParse.Failed(
                 "this backend supplies no subtitle file parser, so external files cannot load",
@@ -922,6 +934,69 @@ internal class PlaybackCore(
         // Decoding and parsing do not suspend, and on the actor's lane a large file held every command
         // until it was read: a seek bar stopped and a pause waited for the parse (#594).
         return withContext(dispatchers.parse) { parseSubtitleBytes(parser, bytes, sourceFile, id, report) }
+    }
+
+    /** The track of an app's own lines (#1637), which has nothing to read. */
+    private fun ownLineTrack(source: SubtitleSource, id: TrackId) = ExternalSubtitleTrack(
+        id = id,
+        info = TrackInfo(id = id, kind = TrackKind.Subtitle, codec = OWN_LINES_CODEC, language = source.language, title = source.title),
+        cues = emptyList(),
+        source = source,
+    )
+
+    /** Gives the tracks of the app's own lines their ids, and has them wake this player at each change. */
+    private fun connectOwnLines() {
+        for (track in externalSubtitleTracks) {
+            track.source.lines?.place?.value = SubtitleLineTrack.Place(track.id.value) { val _ = passWanted.trySend(Unit) }
+        }
+    }
+
+    /**
+     * Brings the app's own lines that changed since the last pass to the screen and to whoever reads the
+     * list (#1637). The place of the item in its file can change too, at a part of an ordered edition.
+     */
+    private fun followOwnLines(active: OpenSession) {
+        for (track in externalSubtitleTracks) {
+            val lines = track.source.lines ?: continue
+            val revision = lines.revision.value
+            val originUs = active.originUs
+            if (revision == track.shownRevision && originUs == track.shownOriginUs) continue
+            if (revision != track.shownRevision) lineBooks.changed(track.id)
+            track.shownRevision = revision
+            track.shownOriginUs = originUs
+            // The index takes a list that ends as before for a longer one, and here any line can differ.
+            if (selectedExternalSubtitle == track.id) {
+                active.subtitleCues = externalCuesIn(active, track)
+                active.cueIndex.syncTo(emptyList())
+            }
+            if (selectedExternalSubtitle2 == track.id) {
+                active.subtitle2Cues = externalCuesIn(active, track)
+                active.cue2Index.syncTo(emptyList())
+            }
+            redrawOnOverlay = status == PlaybackStatus.Paused || status == PlaybackStatus.Ended
+        }
+    }
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.addSubtitleTrack] (#1637). */
+    suspend fun addSubtitleTrack(title: String, language: String?, select: Boolean): SubtitleLineTrack {
+        val lines = SubtitleLineTrack()
+        val reply = CompletableDeferred<TrackId>()
+        send(
+            CoreCommand.Act("addSubtitleTrack", reply) {
+                val active = checkNotNull(session) { "addSubtitleTrack needs an open media item" }
+                externalSubtitleIdsMinted++
+                val source = SubtitleSource(lines, title, language)
+                adoptAdded(active, ownLineTrack(source, TrackId(-externalSubtitleIdsMinted)), select, reply)
+            },
+        )
+        try {
+            val _ = awaitReply(reply)
+        } catch (cancellation: CancellationException) {
+            // The caller left, so a track that was not added yet is not wanted.
+            reply.cancel(cancellation)
+            throw cancellation
+        }
+        return lines
     }
 
     /** [bytes] of [sourceFile] decoded and parsed, on the parse lane. */
@@ -1325,33 +1400,39 @@ internal class PlaybackCore(
                 IllegalArgumentException(parsed.reason),
             )
             is ExternalSubtitleParse.Loaded -> {
-                val added = onVideoFrameRate(parsed.track)
-                externalSubtitleTracks = externalSubtitleTracks + added
-                // The item holds the file from here on, so a later open of it and the memento have it too.
-                changeItem(queueIndex, media) { it.copy(externalSubtitles = it.externalSubtitles + added.source.asAdded(shows = false)) }
-                tracks = tracks.copy(all = tracks.all + added.info)
-                if (!acquisition.select) {
-                    acquisition.reply.complete(id)
-                    publishSnapshot()
-                    return
-                }
-                subtitleChosenByPlayer = false
-                if (active.selectedSubtitleStream != null) {
-                    // A container stream is timing cues: go through the ordinary selection, which
-                    // swaps the cues in place, so one selection owner survives. The caller is
-                    // deliberately NOT answered here. It asked for a subtitle to be SHOWING, and a
-                    // selection waits behind a seek and can be replaced before it applies.
-                    pendingExternalSubtitle = id
-                    val selection = CompletableDeferred<TrackChange>()
-                    queueSelection(TrackKind.Subtitle, id, selection)
-                    awaitSubtitleAdd(id, selection, acquisition.reply)
-                } else {
-                    applyExternalSubtitle(id)
-                    acquisition.reply.complete(id)
-                }
-                publishSnapshot()
+                adoptAdded(active, onVideoFrameRate(parsed.track), acquisition.select, acquisition.reply)
             }
         }
+    }
+
+    /** Lists [added], which came while the item plays, puts it in the item, and with [select] shows it. [reply] answers then. */
+    private suspend fun adoptAdded(active: OpenSession, added: ExternalSubtitleTrack, select: Boolean, reply: CompletableDeferred<TrackId>) {
+        val id = added.id
+        externalSubtitleTracks = externalSubtitleTracks + added
+        connectOwnLines()
+        // The item holds the file from here on, so a later open of it and the memento have it too.
+        changeItem(queueIndex, media) { it.copy(externalSubtitles = it.externalSubtitles + added.source.asAdded(shows = false)) }
+        tracks = tracks.copy(all = tracks.all + added.info)
+        if (!select) {
+            reply.complete(id)
+            publishSnapshot()
+            return
+        }
+        subtitleChosenByPlayer = false
+        if (active.selectedSubtitleStream != null) {
+            // A container stream is timing cues: go through the ordinary selection, which
+            // swaps the cues in place, so one selection owner survives. The caller is
+            // deliberately NOT answered here. It asked for a subtitle to be SHOWING, and a
+            // selection waits behind a seek and can be replaced before it applies.
+            pendingExternalSubtitle = id
+            val selection = CompletableDeferred<TrackChange>()
+            queueSelection(TrackKind.Subtitle, id, selection)
+            awaitSubtitleAdd(id, selection, reply)
+        } else {
+            applyExternalSubtitle(id)
+            reply.complete(id)
+        }
+        publishSnapshot()
     }
 
     /**
@@ -1371,6 +1452,12 @@ internal class PlaybackCore(
         if (loaded == null) {
             command.reply.completeExceptionally(
                 IllegalArgumentException("${command.track} is not an external subtitle track of the open media"),
+            )
+            return
+        }
+        if (loaded.source.lines != null) {
+            command.reply.completeExceptionally(
+                IllegalArgumentException("${command.track} holds lines that the app gave, which have no file to read again"),
             )
             return
         }
@@ -1456,7 +1543,7 @@ internal class PlaybackCore(
         if (selectedExternalSubtitle == id) applyExternalSubtitle(id)
         val active = session
         if (active != null && selectedExternalSubtitle2 == id) {
-            active.subtitle2Cues = externalCuesIn(active, track.cues)
+            active.subtitle2Cues = externalCuesIn(active, track)
             active.publishedCueKey = null
         }
         lineBooks.changed(id)
@@ -1598,7 +1685,6 @@ internal class PlaybackCore(
         selectedExternalSubtitle = target
         active.subtitleCues = target
             ?.let { id -> externalSubtitleTracks.firstOrNull { it.id == id } }
-            ?.cues
             ?.let { externalCuesIn(active, it) }
             ?: mutableListOf()
         tracks = tracks.withSelection(TrackKind.Subtitle, target)
@@ -1608,15 +1694,17 @@ internal class PlaybackCore(
     }
 
     /**
-     * [cues] of an external subtitle file as times of [target]'s file (#1019). The file is timed on
-     * the item's timeline, and a stream run's open counts its own time from zero, so in a stream
-     * run its cues move by where the item's time starts in that open. Anywhere else they stand.
+     * The cues of the external [track] as times of [target]'s file (#1019). In a stream in runs the file is
+     * timed on the item's timeline, and a run's open counts its own time from zero, so its cues move by
+     * where the item's time starts in that open. Anywhere else they stand. The app's own lines are always
+     * in the item's time (#1637).
      */
     private fun externalCuesIn(
         target: OpenSession,
-        cues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
+        track: ExternalSubtitleTrack,
     ): MutableList<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> {
-        val shiftUs = target.timeline?.runs?.getOrNull(target.run)?.takeIf { it.key != null }?.originUs ?: 0L
+        val cues = track.cues
+        val shiftUs = if (track.source.lines != null) target.originUs else target.timeline?.runs?.getOrNull(target.run)?.takeIf { it.key != null }?.originUs ?: 0L
         if (shiftUs == 0L) return cues.toMutableList()
         return cues.mapTo(ArrayList(cues.size)) { cue ->
             val start = cue.startMicros + shiftUs
@@ -2532,6 +2620,7 @@ internal class PlaybackCore(
         val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>()
         val timeline = active.timeline
         val placed = when {
+            file.source.lines != null -> lines
             timeline == null -> lines.mapNotNull { it.onItemTime(active.originUs, active.clipEndUs) }
             // The file of a stream in runs is timed on the item's timeline (#1019).
             timeline.runs.any { it.key != null } -> lines
@@ -4859,6 +4948,7 @@ internal class PlaybackCore(
             is CoreCommand.ReloadExternalSubtitle -> reloadExternalSubtitle(command)
             is CoreCommand.ExternalSubtitleRead -> command.adopt()
             is CoreCommand.Ask<*> -> command.run()
+            is CoreCommand.Act -> command.run()
             is CoreCommand.AddExternalAudio -> addExternalAudio(command)
             is CoreCommand.ExternalAudioOpened -> command.adopt()
             is CoreCommand.WithdrawExternalSubtitle -> {
@@ -5544,6 +5634,7 @@ internal class PlaybackCore(
         variantsLeftOut.putAll(kept.variantsLeftOut)
         outputSeen = kept.outputSeen
         externalSubtitleTracks = kept.externals
+        connectOwnLines()
         externalSubtitleIdsMinted = kept.externalsMinted
         selectedExternalSubtitle = kept.external
         tagLyricsText = kept.lyrics
@@ -7347,7 +7438,7 @@ internal class PlaybackCore(
             decoder = preparedDecoder,
             cues = when {
                 targetExternal != null -> externalSubtitleTracks.firstOrNull { it.id == targetExternal }
-                    ?.cues?.let { externalCuesIn(session, it) } ?: mutableListOf()
+                    ?.let { externalCuesIn(session, it) } ?: mutableListOf()
                 else -> null
             },
             fallback = forced != null,
@@ -8591,7 +8682,7 @@ internal class PlaybackCore(
         session.subtitle2Cues = when {
             targetStream != null -> session.subtitleCueCaches.getValue(targetStream.index)
             targetExternal != null -> externalSubtitleTracks.firstOrNull { it.id == targetExternal }
-                ?.cues?.let { externalCuesIn(session, it) } ?: mutableListOf()
+                ?.let { externalCuesIn(session, it) } ?: mutableListOf()
             else -> mutableListOf()
         }
         selectedExternalSubtitle2 = targetExternal
@@ -11202,6 +11293,7 @@ internal class PlaybackCore(
     private suspend fun handleSubtitles() {
         val session = this.session ?: return
         followForcedPictures(session)
+        followOwnLines(session)
         val decoder = session.subtitleDecoder
         val queue = session.subtitleQueue
 
@@ -17591,7 +17683,6 @@ internal class PlaybackCore(
         // that empties the table must put them back, or every seek silences them.
         selectedExternalSubtitle
             ?.let { id -> externalSubtitleTracks.firstOrNull { it.id == id } }
-            ?.cues
             ?.let { session.subtitleCues.addAll(externalCuesIn(session, it)) }
         session.publishedCueKey = null
         session.subtitleDecoder?.flush(epoch)
@@ -17613,7 +17704,7 @@ internal class PlaybackCore(
                 session.subtitleCueCaches.getValue(session.subtitle2Stream!!.index)
             selectedExternalSubtitle2 != null ->
                 externalSubtitleTracks.firstOrNull { it.id == selectedExternalSubtitle2 }
-                    ?.cues?.let { externalCuesIn(session, it) } ?: mutableListOf()
+                    ?.let { externalCuesIn(session, it) } ?: mutableListOf()
             else -> mutableListOf()
         }
         session.subtitle2Decoder?.flush(epoch)
@@ -19325,6 +19416,9 @@ internal class PlaybackCore(
          * cues stays well inside it, at eight bytes or so a line.
          */
         const val MAX_REMEMBERED_LINES = 200_000
+
+        /** The codec that a track of the app's own lines says (#1637), as a file's says `external/subrip`. */
+        const val OWN_LINES_CODEC = "external/lines"
 
         /** The least time between two lists of lines that one collector gets (#1636). */
         val LINES_PACE: Duration = 250.milliseconds

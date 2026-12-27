@@ -205,4 +205,11 @@ class WebVttParserTest {
         assertEquals(yellow, WebVttParser.parse(file).single().spans.single().style.primaryColor)
         assertEquals(yellow, WebVttParser.trackParser("WEBVTT\n\n$style").parseCueBody("<c.b>x</c>").single().style.primaryColor)
     }
+
+    // #1637
+    @Test
+    fun theFirstVoiceTagNamesTheVoice() {
+        val file = "WEBVTT\n\n00:01.000 --> 00:02.000\n<b><v.loud Anna Lee>Hi</v></b> <v Bob>Ho\n\n00:03.000 --> 00:04.000\n1 <very odd\n"
+        assertEquals(listOf("Anna Lee", null), WebVttParser.parse(file).map { it.voice })
+    }
 }

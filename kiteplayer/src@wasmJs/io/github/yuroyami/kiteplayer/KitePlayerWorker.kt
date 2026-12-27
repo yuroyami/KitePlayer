@@ -64,7 +64,8 @@ import kotlin.time.TimeSource
  * ### What does not cross
  *
  * - `subtitleCues`: the worker draws the subtitles on the canvas itself. `subtitleLines` and
- *   `readSubtitleLines`: the lines of a track stay in the worker.
+ *   `readSubtitleLines`: the lines of a track stay in the worker. `addSubtitleTrack`: the worker plays
+ *   files, and has no lines from the page.
  * - `position()` and `audioClock()`: read [progress] instead. `transportMark` and `awaitClose`.
  * - `timeOfDayAt`, `positionAtTimeOfDay`, `seekToTimeOfDay` and `timeOfDayClock`: read the time
  *   of day of the position, and the first and last moments the stream dates, from [progress].

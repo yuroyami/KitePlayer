@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer.subtitle
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import kotlin.concurrent.Volatile
+import kotlin.time.Duration
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 
@@ -50,7 +51,41 @@ public sealed interface SubtitleCue {
         public val spans: List<StyledSpan>,
         public val layout: CueLayout = CueLayout(),
         override val layer: Int = 0,
+        /**
+         * Who speaks the line, or null when nothing says: the `Name` of an ASS event, the `<v Name>` of a
+         * WebVTT cue, or what an app gives (#1637). The player does not draw it.
+         */
+        public val voice: String? = null,
     ) : SubtitleCue {
+        /** The constructor from before [voice], kept for compiled callers. */
+        @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+        public constructor(
+            startMicros: Long,
+            endMicros: Long,
+            spans: List<StyledSpan>,
+            layout: CueLayout = CueLayout(),
+            layer: Int = 0,
+        ) : this(startMicros, endMicros, spans, layout, layer, voice = null)
+
+        /**
+         * A line of one style that shows from [start] up to [end], both times of the item. A line break in
+         * [text] starts a new row.
+         */
+        public constructor(
+            text: String,
+            start: Duration,
+            end: Duration,
+            style: CueStyle = CueStyle(),
+            layout: CueLayout = CueLayout(),
+            voice: String? = null,
+        ) : this(
+            startMicros = start.inWholeMicroseconds,
+            endMicros = if (end == Duration.INFINITE) OPEN_END else end.inWholeMicroseconds,
+            spans = listOf(StyledSpan(text, style)),
+            layout = layout,
+            voice = voice,
+        )
+
         /** The cue's text with all styling removed. Useful for accessibility and for logging. */
         public val plainText: String get() = spans.joinToString("") { it.text }
 
@@ -61,7 +96,8 @@ public sealed interface SubtitleCue {
                 endMicros == other.endMicros &&
                 spans == other.spans &&
                 layout == other.layout &&
-                layer == other.layer
+                layer == other.layer &&
+                voice == other.voice
         }
 
         override fun hashCode(): Int {
@@ -70,12 +106,13 @@ public sealed interface SubtitleCue {
             result = 31 * result + spans.hashCode()
             result = 31 * result + layout.hashCode()
             result = 31 * result + layer.hashCode()
+            result = 31 * result + voice.hashCode()
             return result
         }
 
         override fun toString(): String =
             "Text(startMicros=$startMicros, endMicros=$endMicros, spans=$spans, layout=$layout, " +
-                "layer=$layer)"
+                "layer=$layer, voice=$voice)"
 
         /** Returns a copy of this value with the given properties replaced. */
         public fun copy(
@@ -84,13 +121,25 @@ public sealed interface SubtitleCue {
             spans: List<StyledSpan> = this.spans,
             layout: CueLayout = this.layout,
             layer: Int = this.layer,
+            voice: String? = this.voice,
         ): Text = Text(
             startMicros = startMicros,
             endMicros = endMicros,
             spans = spans,
             layout = layout,
             layer = layer,
+            voice = voice,
         )
+
+        /** The copy from before [voice], kept for compiled callers. */
+        @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+        public fun copy(
+            startMicros: Long = this.startMicros,
+            endMicros: Long = this.endMicros,
+            spans: List<StyledSpan> = this.spans,
+            layout: CueLayout = this.layout,
+            layer: Int = this.layer,
+        ): Text = Text(startMicros, endMicros, spans, layout, layer, voice = this.voice)
     }
 
     public class Bitmap(

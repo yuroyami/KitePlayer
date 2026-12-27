@@ -432,6 +432,18 @@ internal fun vttSpans(body: CharSequence, sheet: VttStyleSheet, id: String?): Li
     return spans.decodeSpanEntities(nbsp = '\u00A0')
 }
 
+/** The name in the first `<v Name>` of a cue's [body], or null. */
+internal fun vttVoice(body: String): String? {
+    var at = body.indexOf("<v")
+    while (at >= 0) {
+        val close = body.indexOf('>', at)
+        if (close < 0) return null
+        if (close - at - 1 <= MAX_TAG_CHARS) VttTag.of(body, at + 1, close)?.takeIf { it.name == "v" && !it.end }?.voice?.trim()?.ifEmpty { null }?.let { return it }
+        at = body.indexOf("<v", close)
+    }
+    return null
+}
+
 /** The longest tag read as one, in characters between its brackets. Anything longer stays text. */
 private const val MAX_TAG_CHARS = 512
 

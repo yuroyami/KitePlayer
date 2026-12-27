@@ -1017,6 +1017,16 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
     internal var isAdded: Boolean = false
         private set
 
+    /** The lines of the app's own that this entry stands for (#1637), or null for a file. [uri] names them, so it is no part of [equals]. */
+    internal var lines: SubtitleLineTrack? = null
+        private set
+
+    /** The entry of [track] in its item. */
+    @Throws(IllegalArgumentException::class)
+    internal constructor(track: SubtitleLineTrack, title: String, language: String?) : this(uri = track.uri, title = title, language = language) {
+        lines = track
+    }
+
     /** This file as one that was added while the item plays, and that shows or not. */
     internal fun asAdded(shows: Boolean): SubtitleSource = copy(selectImmediately = shows).also { it.isAdded = true }
 
@@ -1078,7 +1088,11 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
         selectImmediately = selectImmediately,
         io = io,
         encoding = encoding,
-    ).also { it.isAdded = isAdded }
+    ).also {
+        it.isAdded = isAdded
+        // Another address is another subtitle.
+        if (uri == this.uri) it.lines = lines
+    }
 }
 
 /**

@@ -62,6 +62,7 @@ are different there:
 | `state` and `progress` | `states` and `progress`, `AsyncStream`s of `KitePlayerState` and `KitePlayerProgress`, with every time in seconds. |
 | `stats` and `subtitleCues` | `AsyncStream`s with the same names. |
 | `subtitleLines` | `subtitleLines(_:)`, an `AsyncThrowingStream` that ends with the item. |
+| `SubtitleCue.Text` for `addSubtitleTrack` | `KitePlayer.subtitleLine(_:from:to:voice:)`, with times in seconds. |
 | `losslessEvents` | `events`, an `AsyncStream` that misses none. The other streams give a slow loop the newest value only. |
 | `PlayerSnapshot` | The published properties `status`, `position`, `duration` and `error`, for SwiftUI. |
 | `SeekMode` | The Swift enum `KitePlayerSeekMode`: `.keyframe`, `.keyframeThenRefine` and `.precise`. |

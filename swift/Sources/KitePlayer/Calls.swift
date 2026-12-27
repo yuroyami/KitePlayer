@@ -67,6 +67,19 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.reloadExternalSubtitle(player: self.kotlin, track: track.id, encoding: encoding, done: done) }
     }
 
+    /// Adds a subtitle track whose lines the app gives while the film plays, such as live captions, and
+    /// shows it unless `select` is false. `subtitleLine(_:from:to:voice:)` makes a line for it.
+    public func addSubtitleTrack(title: String, language: String? = nil, select: Bool = true) async throws -> SubtitleLineTrack {
+        try await kotlinCall { done in
+            KiteSwift.shared.addSubtitleTrack(player: self.kotlin, title: title, language: language, select: select, done: done)
+        }
+    }
+
+    /// A subtitle line that shows from `start` up to `end` of the item, in seconds.
+    public nonisolated static func subtitleLine(_ text: String, from start: TimeInterval, to end: TimeInterval, voice: String? = nil) -> SubtitleCue.Text {
+        KiteSwift.shared.subtitleLine(text: text, start: start, end: end, voice: voice)
+    }
+
     /// The lines of the subtitle track `track` that the player knows of, and a new list as it reads more.
     /// It ends with the item, and throws for a track that has no such list, for example one of pictures.
     /// A slow loop gets the newest list.

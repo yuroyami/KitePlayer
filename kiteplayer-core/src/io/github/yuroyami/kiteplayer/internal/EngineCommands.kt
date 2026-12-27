@@ -316,6 +316,22 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         }
     }
 
+    /** A call of [name] that [act] runs on the actor and answers through [reply] itself, at once or later. */
+    class Act(name: String, private val reply: CompletableDeferred<*>, private val act: suspend () -> Unit) : CoreCommand(name, reply) {
+        suspend fun run() {
+            // The caller left before its turn came.
+            if (reply.isCompleted) return
+            try {
+                act()
+            } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                reply.completeExceptionally(cancellation)
+                throw cancellation
+            } catch (failure: Exception) {
+                reply.completeExceptionally(failure)
+            }
+        }
+    }
+
     /** An added subtitle file whose selection did not apply comes back out (#795); [reply] is the add's own. */
     class WithdrawExternalSubtitle(val id: TrackId, val failure: Throwable, val reply: CompletableDeferred<TrackId>) :
         CoreCommand("addExternalSubtitle", reply)

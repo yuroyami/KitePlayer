@@ -935,7 +935,8 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         audio.title?.let { put("${at}externalAudio.$m.title", it) }
         audio.language?.let { put("${at}externalAudio.$m.language", it) }
     }
-    item.externalSubtitles.forEachIndexed { m, subtitle ->
+    // The lines of an app's own track are the app's, with nothing to read them from again (#1637).
+    item.externalSubtitles.filter { it.lines == null }.forEachIndexed { m, subtitle ->
         put("${at}externalSubtitle.$m.uri", address(subtitle.uri))
         subtitle.title?.let { put("${at}externalSubtitle.$m.title", it) }
         subtitle.language?.let { put("${at}externalSubtitle.$m.language", it) }

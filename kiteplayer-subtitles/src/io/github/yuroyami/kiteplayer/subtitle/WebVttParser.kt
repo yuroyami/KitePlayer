@@ -80,6 +80,7 @@ public object WebVttParser {
                     endMicros = timing.end,
                     spans = spans,
                     layout = layoutOf(timing.settings, spans.joinToString("") { it.text }),
+                    voice = vttVoice(body.toString()),
                 )
             }
         }
@@ -279,6 +280,6 @@ public class WebVttTrackParser internal constructor(private val sheet: VttStyleS
     ): SubtitleCue.Text? {
         val spans = bodySpans(body, sheet, identifier?.trim()?.ifEmpty { null })
         if (spans.isEmpty()) return null
-        return SubtitleCue.Text(startMicros, endMicros, spans, layout = WebVttParser.layoutOf(settings, spans.joinToString("") { it.text }))
+        return SubtitleCue.Text(startMicros, endMicros, spans, layout = WebVttParser.layoutOf(settings, spans.joinToString("") { it.text }), voice = vttVoice(body))
     }
 }

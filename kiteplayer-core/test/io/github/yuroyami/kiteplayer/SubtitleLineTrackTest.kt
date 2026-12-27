@@ -1,0 +1,175 @@
+package io.github.yuroyami.kiteplayer
+
+import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** A subtitle track whose lines the app gives while the film plays (#1637). */
+class SubtitleLineTrackTest {
+
+    private fun line(text: String, from: Duration, to: Duration) = SubtitleCue.Text(text, from, to)
+
+    private fun KitePlayer.showing(): List<String> = subtitleCues.value.map { (it as SubtitleCue.Text).plainText }
+
+    private suspend fun TestScope.player(script: MediaScript = MediaScript(durationUs = 60_000_000)): Pair<CoreHarness, KitePlayer> {
+        val harness = CoreHarness(this, script = script)
+        harness.openWithRenderer()
+        return harness to KitePlayer(harness.core)
+    }
+
+    @Test
+    fun aLineAddedHalfASecondBeforeItsTimeShowsAtItsTime() = runTest {
+        val (harness, player) = player()
+        val track = player.addSubtitleTrack("Live captions", language = "en")
+        val info = player.state.value.tracks.subtitles.single()
+        assertEquals(track.id, info.id)
+        assertEquals("Live captions" to "en", info.title to info.language)
+        assertEquals(track.id, player.state.value.tracks.selectedSubtitle)
+        player.play()
+        harness.run(4_500.milliseconds)
+        val start = player.position() + 500.milliseconds
+        val _ = track.add(line("now", start, start + 1.seconds))
+        while (player.showing().isEmpty()) harness.run(5.milliseconds)
+        assertTrue(player.position() - start in Duration.ZERO..40.milliseconds, "it showed at ${player.position()} and not at $start")
+        assertTrue("now" in harness.output.rasterizedCueTexts.last())
+        harness.run(1.seconds)
+        assertEquals(emptyList(), player.showing())
+        harness.close()
+    }
+
+    @Test
+    fun aLineOnTheScreenChangesThere() = runTest {
+        for (paused in listOf(false, true)) {
+            val (harness, player) = player()
+            val track = player.addSubtitleTrack("Live captions")
+            val numbers = track.addAll(listOf(line("one", 1.seconds, 9.seconds), line("two", 20.seconds, 21.seconds)))
+            player.play()
+            harness.run(2.seconds)
+            if (paused) player.pause()
+            harness.run(200.milliseconds)
+            assertEquals(listOf("one"), player.showing())
+            assertTrue(track.change(numbers[0], line("one and more", 1.seconds, 9.seconds)))
+            harness.run(100.milliseconds)
+            assertEquals(listOf("one and more"), player.showing(), "paused $paused")
+            assertTrue("one and more" in harness.output.rasterizedCueTexts.last())
+            // A shorter end counts from now on too.
+            assertTrue(track.change(numbers[0], line("one", 1.seconds, 1_500.milliseconds)))
+            harness.run(100.milliseconds)
+            assertEquals(emptyList(), player.showing(), "paused $paused")
+            assertTrue(track.remove(numbers[1]))
+            assertFalse(track.remove(numbers[1]))
+            assertFalse(track.change(numbers[1], line("two", 20.seconds, 21.seconds)))
+            harness.close()
+        }
+    }
+
+    @Test
+    fun aLineWhoseTimeHasPassedShowsAfterASeekBack() = runTest {
+        val (harness, player) = player()
+        val track = player.addSubtitleTrack("Live captions")
+        player.play()
+        harness.run(6.seconds)
+        val _ = track.add(line("late", 2.seconds, 4.seconds))
+        harness.run(100.milliseconds)
+        assertEquals(emptyList(), player.showing())
+        player.seek(3.seconds)
+        harness.run(100.milliseconds)
+        assertEquals(listOf("late"), player.showing())
+        harness.close()
+    }
+
+    @Test
+    fun anOpenLineEndsWhereTheNextStarts() = runTest {
+        val (harness, player) = player()
+        val track = player.addSubtitleTrack("Live captions")
+        val _ = track.add(SubtitleCue.Text(1_000_000, SubtitleCue.OPEN_END, listOf(StyledSpan("still speaking"))))
+        player.play()
+        harness.run(5.seconds)
+        assertEquals(listOf("still speaking"), player.showing())
+        val _ = track.add(line("next", 6.seconds, 7.seconds))
+        harness.run(1_500.milliseconds)
+        assertEquals(listOf("next"), player.showing())
+        harness.close()
+    }
+
+    @Test
+    fun theDelayTheSecondLineAndTheListTreatItAsAnyTrack() = runTest {
+        val film = listOf(SubtitleCue.Text("film", 1.seconds, 30.seconds))
+        val (harness, player) = player(MediaScript(durationUs = 60_000_000, subtitleCues = film))
+        val track = player.addSubtitleTrack("Mine", select = false)
+        assertTrue(player.state.value.tracks.selectedSubtitle != track.id)
+        val _ = track.add(line("mine", 3.seconds, 5.seconds))
+        val _ = player.selectSecondarySubtitle(track.id)
+        player.setSubtitleDelay(1.seconds)
+        player.play()
+        harness.run(3_500.milliseconds)
+        assertEquals(listOf("film"), player.showing())
+        harness.run(1.seconds)
+        assertEquals(setOf("film", "mine"), player.showing().toSet())
+        val _ = track.add(line("more", 4.seconds, 5.seconds))
+        harness.run(1.seconds)
+        assertEquals(setOf("film", "mine", "more"), player.showing().toSet())
+        assertEquals(listOf("mine", "more"), player.subtitleLines(track.id).first().lines.map { it.plainText })
+        harness.close()
+    }
+
+    @Test
+    fun theTimesAreTheTimesOfAClip() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000))
+        val player = KitePlayer(harness.core)
+        harness.core.attachRenderer(checkNotNull(harness.renderer))
+        player.open(MediaItem("scripted://one", clip = MediaClip(20.seconds, 40.seconds)))
+        val track = player.addSubtitleTrack("Mine")
+        val _ = track.add(line("in the clip", 1.seconds, 3.seconds))
+        player.play()
+        harness.run(2.seconds)
+        assertEquals(listOf("in the clip"), player.showing())
+        assertEquals(listOf(1_000_000L), player.subtitleLines(track.id).first().lines.map { it.startMicros })
+        harness.close()
+    }
+
+    @Test
+    fun theTrackIsThereWhenTheQueueComesBackAndNotInAMemento() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 30_000_000))
+        val player = KitePlayer(harness.core)
+        harness.core.attachRenderer(checkNotNull(harness.renderer))
+        player.openQueue(listOf(MediaItem("scripted://one"), MediaItem("scripted://two")))
+        val track = player.addSubtitleTrack("Mine")
+        val _ = track.add(line("kept", 1.seconds, 20.seconds))
+        assertTrue(player.memento().asProperties().none { (key, value) -> "Subtitle" in key && "lines" in value })
+        player.next()
+        harness.run(100.milliseconds)
+        assertEquals(emptyList(), player.state.value.tracks.subtitles)
+        player.previous()
+        harness.run(100.milliseconds)
+        assertEquals(track.id, player.state.value.tracks.selectedSubtitle)
+        player.play()
+        harness.run(3.seconds)
+        assertEquals(listOf("kept"), player.showing())
+        harness.close()
+    }
+
+    @Test
+    fun whatCannotBeIsRefused() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 30_000_000))
+        val player = KitePlayer(harness.core)
+        assertFailsWith<IllegalStateException> { player.addSubtitleTrack("Mine") }
+        harness.openWithRenderer()
+        val track = player.addSubtitleTrack("Mine")
+        assertFailsWith<IllegalArgumentException> { track.add(line("backwards", 3.seconds, 2.seconds)) }
+        assertFailsWith<IllegalArgumentException> { track.addAll(listOf(line("good", 1.seconds, 2.seconds), line("early", (-1).seconds, 2.seconds))) }
+        assertEquals(emptyList(), track.lines)
+        assertFailsWith<IllegalArgumentException> { player.reloadExternalSubtitle(track.id) }
+        harness.close()
+    }
+}

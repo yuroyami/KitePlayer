@@ -28,6 +28,10 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun addExternalAudioAsync (Lio/github/yuroyami/kiteplayer/AudioSource;)Ljava/util/concurrent/CompletableFuture;
 	public final fun addExternalSubtitleAsync (Lio/github/yuroyami/kiteplayer/SubtitleSource;)Ljava/util/concurrent/CompletableFuture;
 	public final fun addListener (Lio/github/yuroyami/kiteplayer/KitePlayerListener;Ljava/util/concurrent/Executor;)V
+	public final fun addSubtitleTrackAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+	public final fun addSubtitleTrackAsync (Ljava/lang/String;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+	public final fun addSubtitleTrackAsync (Ljava/lang/String;Ljava/lang/String;Z)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun addSubtitleTrackAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public final fun addToQueueAsync (Lio/github/yuroyami/kiteplayer/MediaItem;)Ljava/util/concurrent/CompletableFuture;
 	public final fun addToQueueAsync (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/lang/Integer;)Ljava/util/concurrent/CompletableFuture;
 	public final fun addToQueueAsync (Ljava/util/List;)Ljava/util/concurrent/CompletableFuture;
@@ -131,6 +135,8 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun stepSubtitleDelayAsync (I)Ljava/util/concurrent/CompletableFuture;
 	public final fun stopAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun stopRecordingAsync ()Ljava/util/concurrent/CompletableFuture;
+	public static final fun subtitleLine (Ljava/lang/String;JJ)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
+	public static final fun subtitleLine (Ljava/lang/String;JJLjava/lang/String;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
 	public final fun subtitleLines (Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;)Ljava/lang/AutoCloseable;
 	public final fun subtitleLines (Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;Ljava/util/function/Consumer;)Ljava/lang/AutoCloseable;
 	public static synthetic fun subtitleLines$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;Ljava/util/function/Consumer;ILjava/lang/Object;)Ljava/lang/AutoCloseable;
@@ -160,6 +166,9 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava$Companion {
 	public final fun marker (JLjava/lang/String;)Lio/github/yuroyami/kiteplayer/Marker;
 	public final fun sleepAfter (J)Lio/github/yuroyami/kiteplayer/SleepTimer;
 	public final fun sleepAt (J)Lio/github/yuroyami/kiteplayer/SleepTimer;
+	public final fun subtitleLine (Ljava/lang/String;JJ)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
+	public final fun subtitleLine (Ljava/lang/String;JJLjava/lang/String;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
+	public static synthetic fun subtitleLine$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava$Companion;Ljava/lang/String;JJLjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/KitePlayerJava$ExternalClockMillis {

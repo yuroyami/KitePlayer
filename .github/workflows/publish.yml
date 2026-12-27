@@ -66,7 +66,7 @@
 #     SIGNING_IN_MEMORY_KEY / SIGNING_IN_MEMORY_KEY_PASSWORD   ASCII-armored GPG key and its passphrase
 #   SIGNING_IN_MEMORY_KEY_ID is no longer read: the toolchain takes the key id from the key.
 #
-# WHAT IS PUBLISHED. Every module whose publishing settings enable Maven Central. FFmpeg is NOT
+# WHAT IS PUBLISHED. Every module that scripts/published-modules.sh lists. FFmpeg is NOT
 # built here: KitePlayer resolves io.github.yuroyami:kiteffmpeg from Central and that artifact
 # carries FFmpeg inside it. emscripten is installed only for the libass web module.
 #
@@ -196,6 +196,7 @@ jobs:
           ./scripts/publish-local.sh
           ./kotlin check publication
           ./scripts/check-libass-jars.sh
+          python3 scripts/central-bundle.py check
 
       - name: The web zips for the release page
         run: ./scripts/web-zips.sh

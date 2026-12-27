@@ -52,6 +52,9 @@ commonMain.dependencies {
 }
 ```
 
+The version in `main`, which becomes 0.5.0, needs Kotlin 2.5.0 or newer in Gradle, or the Kotlin Toolchain 0.15.0 or
+newer *(not released yet; 0.4.0 needs Kotlin 2.4)*. [Platforms](docs/platforms.md) says more.
+
 FFmpeg comes with it. Android, iOS and web apps need one more step. Without that step, the build, the App Store upload
 or the playback can fail. [Setup](docs/setup.md) shows it for each platform.
 

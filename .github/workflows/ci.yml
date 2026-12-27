@@ -793,7 +793,7 @@ jobs:
         run: ./scripts/verify-network-distribution.sh --run --target macos --serve
 
       # Every published artifact against artifact-size-baseline.txt: the JVM jar, the Android
-      # archive and the macOS and iOS klibs. Its publish finds every compile up to date.
+      # archive and the Kotlin Archive. Its publish finds every compile up to date.
       - name: Artifact sizes
         run: ./scripts/check-artifact-size.sh
 
@@ -806,6 +806,7 @@ jobs:
           ./kotlin check publication
           ./scripts/check-libass-jars.sh
           ./scripts/check-libass-jars.sh --falsify
+          python3 scripts/central-bundle.py check
 
   # ---------------------------------------------------------------------------------------------
   # The README's install lines, one request each to Maven Central (#1088).

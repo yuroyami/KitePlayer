@@ -26,6 +26,7 @@ if (french != null) player.selectTrack(TrackKind.Audio, french.id)
 | Area | What to call |
 | --- | --- |
 | **Playback** | `open`, `play`, `pause`, `stop`, `seek`, `requestSeek`, `stepFrame`, `close`, `closeAndAwait` |
+| **Your own names for items** | `MediaItem.id`, and `MediaItem.extras` for more of your texts. They come back in `PlayerSnapshot.media`, in `queue`, in `PlayerEvent.Opened` and in a memento |
 | **Queue** | `openQueue`, `next`, `previous` and `setLoop`. `previousOrRestart` is what a previous button does: it starts the item again, or near its start opens the one before. `addToQueue`, `removeFromQueue`, `moveInQueue` and `clearQueue` work while the queue plays. Items follow each other on the same audio device with no gap. `QueueConfig.gapless = false` turns that off, and [Gapless queue playback](gapless-queue.md) says when an item opens from scratch instead. `QueueConfig.crossfade` fades one song into the next. `QueueConfig.onItemFailure` makes the queue skip an item that does not open, instead of stopping on it |
 | **Playlists** | `openPlaylist` opens an M3U, PLS or XSPF file as the queue. It also opens an album's cue sheet as the album's tracks, which play from one open of the file with no sample lost or repeated. `readPlaylist` gives you the items first, so you can filter or reorder them |
 | **Shuffle** | `setShuffle`. The items stay in their places, and `PlayerSnapshot.queueOrder` tells you what plays next. `QueueConfig.reshuffleEachLap` draws a new order on each lap under `LoopMode.All` |

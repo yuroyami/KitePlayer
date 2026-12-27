@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `MediaItem.id` is the app's own name for an item, and `MediaItem.extras` holds more of its texts. Both
+  come back in the state, in `PlayerEvent.Opened`, in a memento and from the web worker player. The media
+  session gives the id to Android Auto and to a controller (#1559).
 - A camera that sends JPEG pictures over HTTP, as `multipart/x-mixed-replace`, shows each picture as it
   arrives, whatever its rate. It opens at the first picture, a slow camera is no longer shown as
   buffering, and after a pause it goes on with the newest picture. A custom `MediaSource` of that kind

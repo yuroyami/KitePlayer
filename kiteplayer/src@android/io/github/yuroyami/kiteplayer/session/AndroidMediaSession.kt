@@ -693,4 +693,6 @@ internal fun metadataTexts(metadata: MediaSessionMetadata): Map<String, String?>
     MediaMetadata.METADATA_KEY_DISPLAY_TITLE to metadata.title,
     MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE to metadata.artist,
     MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION to metadata.album,
+    // What a car compares with the ids of its browse list to mark the row that plays (#1559).
+    MediaMetadata.METADATA_KEY_MEDIA_ID to metadata.mediaId,
 )

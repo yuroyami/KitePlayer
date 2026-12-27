@@ -18,7 +18,8 @@ import kotlin.time.Duration.Companion.microseconds
  * address, title and language of each [MediaItem.externalAudio] input, but not its [AudioSource.io],
  * the address of each [MediaItem.linkedFiles] file, but not its [LinkedFile.io], each value of the
  * [MediaItem.externalSubtitles] but the [SubtitleSource.io], and the address of the
- * [MediaItem.thumbnails], but not the [ThumbnailSource.io]. The keys of [MediaItem.drm] travel too.
+ * [MediaItem.thumbnails], but not the [ThumbnailSource.io]. The keys of [MediaItem.drm] travel too, and so
+ * do [MediaItem.id] and [MediaItem.extras].
  *
  * These settings of the player stay behind, and the application sets them again:
  * [KitePlayer.setMarkers], [KitePlayer.setExternalClock], [KitePlayer.setKeyframeChoice],
@@ -165,7 +166,8 @@ public class PlayerMemento(
      * `queue.N.uri`, `queue.N.formatHint`, `queue.N.startPosition` (microseconds),
      * `queue.N.clipStart` and `queue.N.clipEnd` (microseconds) for a clipped item,
      * `queue.N.growth` (microseconds) for a file still being written,
-     * `queue.N.title`, `queue.N.artist`, `queue.N.album`, `queue.N.audioContent` when it is not
+     * `queue.N.title`, `queue.N.artist`, `queue.N.album`, `queue.N.id`, `queue.N.extra.<name>` for each
+     * of [MediaItem.extras], `queue.N.audioContent` when it is not
      * automatic, `queue.N.replayGainDb` when the item has one, `queue.N.header.<name>`,
      * `queue.N.drm.key.<key id>` for each key of [DrmConfig.keys],
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
@@ -305,30 +307,34 @@ public class PlayerMemento(
             // or the edition it plays, version 11 nothing about the view into a 360 degree
             // video, version 12 nothing about a growing item, the flash guard or the A-B loop,
             // and version 13 nothing about an item's subtitle and thumbnail files, its interstitials,
-            // the pictures made from its video, the keys of a protected item or the 3D mode.
+            // the pictures made from its video, the keys of a protected item, the app's own id and texts of
+            // an item or the 3D mode.
             // Each reads back with the defaults for those, which is what a player that had never
             // been told about them would have had anyway.
             require(version != null && version in 1..FORMAT_VERSION) {
                 "unsupported memento format version $version; this build reads 1 to $FORMAT_VERSION"
             }
             fun need(key: String): String = requireNotNull(properties[key]) { "memento is missing $key" }
-            // The headers, open options and DRM keys of every item, from one walk through the keys: a walk
+            // The headers, open options, DRM keys and extras of every item, from one walk through the keys: a walk
             // for each item took seconds for a queue of thousands (#1205). Each map is kept under what
             // its keys start with, `queue.0.` or `queue.0.interstitial.0.asset.0.`.
             val headers = HashMap<String, MutableMap<String, String>>()
             val options = HashMap<String, MutableMap<String, String>>()
             val drmKeys = HashMap<String, MutableMap<String, String>>()
+            val extras = HashMap<String, MutableMap<String, String>>()
             for ((key, value) in properties) {
                 if (!key.startsWith(QUEUE_PREFIX)) continue
                 val header = key.indexOf(".header.").let { if (it < 0) Int.MAX_VALUE else it }
                 val option = key.indexOf(".option.").let { if (it < 0) Int.MAX_VALUE else it }
                 val drmKey = key.indexOf(".drm.key.").let { if (it < 0) Int.MAX_VALUE else it }
+                val extra = key.indexOf(".extra.").let { if (it < 0) Int.MAX_VALUE else it }
                 // The first marker counts, because the name of a header can hold the text of another.
-                val dot = minOf(header, option, drmKey)
+                val dot = minOf(minOf(header, option), minOf(drmKey, extra))
                 if (dot == Int.MAX_VALUE) continue
                 val (into, marker) = when (dot) {
                     header -> headers to "header."
                     option -> options to "option."
+                    extra -> extras to "extra."
                     else -> drmKeys to "drm.key."
                 }
                 into.getOrPut(key.substring(0, dot + 1)) { LinkedHashMap() }[key.substring(dot + 1 + marker.length)] = value
@@ -402,6 +408,8 @@ public class PlayerMemento(
                 thumbnailsFromVideo = properties["${at}thumbnailsFromVideo"]?.toBooleanStrict(),
                 replayGainDb = properties["${at}replayGainDb"]?.toFloat(),
                 drm = drmKeys[at]?.let { DrmConfig(keys = it) },
+                id = properties["${at}id"],
+                extras = extras[at].orEmpty(),
             )
 
             val size = need("queue.size").toInt()
@@ -911,6 +919,8 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
     item.title?.let { put("${at}title", it) }
     item.artist?.let { put("${at}artist", it) }
     item.album?.let { put("${at}album", it) }
+    item.id?.let { put("${at}id", it) }
+    item.extras.forEach { (name, value) -> put("${at}extra.$name", value) }
     if (item.audioContent != AudioContent.Automatic) put("${at}audioContent", item.audioContent.name)
     if (item.runsIntoNext) put("${at}runsIntoNext", "true")
     if (includeSecrets) item.headers.forEach { (name, value) -> put("${at}header.$name", value) }

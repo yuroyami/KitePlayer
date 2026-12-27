@@ -225,4 +225,13 @@ class MediaSessionStateTest {
         val later = snapshot(metadata = mapOf("title" to "Two")).toMediaSessionState(Progress()).metadata()
         assertNotEquals(early, later)
     }
+
+    /** A car marks the row that plays by the id the app gave the item (#1559). */
+    @Test
+    fun theSessionCarriesTheIdOfTheItem() {
+        val state = PlayerSnapshot(media = MediaItem("film.mkv", id = "film-7")).toMediaSessionState(Progress())
+        assertEquals("film-7", state.mediaId)
+        assertEquals("film-7", state.metadata().mediaId)
+        assertEquals(null, PlayerSnapshot(media = MediaItem("film.mkv")).toMediaSessionState(Progress()).mediaId)
+    }
 }

@@ -234,6 +234,19 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * Encryption, or null, the default, for an item that needs none. See [DrmConfig].
      */
     public val drm: DrmConfig? = null,
+    /**
+     * The app's own name for this item, such as its key in a database, or null for none (#1559). The
+     * player never reads it and never changes it. It comes back in [PlayerSnapshot.media], in
+     * [PlayerSnapshot.queue] and in [PlayerEvent.Opened], and a [PlayerMemento] keeps it. The media
+     * session gives it to Android Auto and to a controller. Two items of a queue may have the same one.
+     */
+    public val id: String? = null,
+    /**
+     * Texts of the app's own that travel with the item wherever [id] does, except to the media
+     * session (#1559). The player never reads them. A [PlayerMemento] writes them in every text form,
+     * so keep no password here.
+     */
+    public val extras: Map<String, String> = emptyMap(),
 ) {
     public companion object {}
 
@@ -287,6 +300,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         thumbnailsFromVideo = null,
         replayGainDb = null,
         drm = null,
+        id = null,
+        extras = emptyMap(),
     )
 
     init {
@@ -344,6 +359,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (thumbnailsFromVideo != null) append(", thumbnailsFromVideo=").append(thumbnailsFromVideo)
         if (replayGainDb != null) append(", replayGainDb=").append(replayGainDb)
         if (drm != null) append(", drm")
+        if (id != null) append(", id=").append(id)
+        if (extras.isNotEmpty()) append(", extras=").append(extras.keys)
         append(")")
     }
 
@@ -377,7 +394,9 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             interstitials == other.interstitials &&
             thumbnailsFromVideo == other.thumbnailsFromVideo &&
             replayGainDb == other.replayGainDb &&
-            drm == other.drm
+            drm == other.drm &&
+            id == other.id &&
+            extras == other.extras
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -406,6 +425,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + thumbnailsFromVideo.hashCode()
         result = 31 * result + replayGainDb.hashCode()
         result = 31 * result + drm.hashCode()
+        result = 31 * result + id.hashCode()
+        result = 31 * result + extras.hashCode()
         return result
     }
 
@@ -437,6 +458,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         thumbnailsFromVideo: Boolean? = this.thumbnailsFromVideo,
         replayGainDb: Float? = this.replayGainDb,
         drm: DrmConfig? = this.drm,
+        id: String? = this.id,
+        extras: Map<String, String> = this.extras,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -462,6 +485,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         thumbnailsFromVideo = thumbnailsFromVideo,
         replayGainDb = replayGainDb,
         drm = drm,
+        id = id,
+        extras = extras,
     )
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -514,6 +539,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         thumbnailsFromVideo = thumbnailsFromVideo,
         replayGainDb = replayGainDb,
         drm = drm,
+        id = id,
+        extras = extras,
     )
 }
 
@@ -536,7 +563,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
  * [start] to a position to get the timestamp that plays there, and take it away to go back.
  *
  * Two items in a queue that are the same file, every field equal but the clip, the start position
- * and the titles, where the second clip starts exactly where the first one ends, play as one
+ * and what the item is called, where the second clip starts exactly where the first one ends, play as one
  * stream: the player reads on through the boundary without opening the file again, so an album in
  * one file plays its tracks with no gap and no seam, even in a lossy format. See
  * `docs/gapless-queue.md`.

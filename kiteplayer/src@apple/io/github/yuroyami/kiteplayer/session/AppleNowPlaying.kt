@@ -25,6 +25,7 @@ import platform.MediaPlayer.MPNowPlayingInfoCenter
 import platform.MediaPlayer.MPNowPlayingInfoMediaTypeAudio
 import platform.MediaPlayer.MPNowPlayingInfoMediaTypeVideo
 import platform.MediaPlayer.MPNowPlayingInfoPropertyElapsedPlaybackTime
+import platform.MediaPlayer.MPNowPlayingInfoPropertyExternalContentIdentifier
 import platform.MediaPlayer.MPNowPlayingInfoPropertyIsLiveStream
 import platform.MediaPlayer.MPNowPlayingInfoPropertyMediaType
 import platform.MediaPlayer.MPNowPlayingInfoPropertyPlaybackRate
@@ -123,6 +124,7 @@ internal class AppleNowPlaying(
         info[MPMediaItemPropertyTitle] = metadata.title ?: ""
         info[MPMediaItemPropertyArtist] = metadata.artist
         info[MPMediaItemPropertyAlbumTitle] = metadata.album
+        info[MPNowPlayingInfoPropertyExternalContentIdentifier] = metadata.mediaId
         // The live flag tells the card to draw no scrub bar at all.
         info[MPMediaItemPropertyPlaybackDuration] =
             metadata.duration?.let { NSNumber.numberWithDouble(it.toDouble(DurationUnit.SECONDS)) }

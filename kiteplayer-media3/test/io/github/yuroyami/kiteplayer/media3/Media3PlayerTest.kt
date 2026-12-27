@@ -114,6 +114,15 @@ class Media3PlayerTest {
     private fun item(name: String) = Media3Item.Builder().setUri("https://cdn.test/$name.mkv").setMediaId(name)
         .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle("The $name").build()).build()
 
+    /** An item keeps its id both ways, and one without an id goes by its address (#1559). */
+    @Test
+    fun theIdOfAnItemIsTheMediaId() {
+        assertEquals("one", kiteMediaItem(item("one")).id)
+        assertEquals(null, kiteMediaItem(Media3Item.fromUri("https://cdn.test/one.mkv")).id)
+        assertEquals("film-7", media3Item(MediaItem("https://cdn.test/one.mkv", id = "film-7")).mediaId)
+        assertEquals("https://cdn.test/one.mkv", media3Item(MediaItem("https://cdn.test/one.mkv")).mediaId)
+    }
+
     private fun open(vararg names: String) {
         player.setMediaItems(names.map(::item))
         player.prepare()

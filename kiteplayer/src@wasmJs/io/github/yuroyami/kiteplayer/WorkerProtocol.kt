@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 29
+internal const val WORKER_PROTOCOL: Int = 30
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -627,6 +627,8 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     put("title", item.title)
     put("artist", item.artist)
     put("album", item.album)
+    put("id", item.id)
+    if (item.extras.isNotEmpty()) put("extras", item.extras.toJsObject())
     put("audioFilter", item.audioFilter)
     put("audioContent", item.audioContent.name)
     item.clip?.let { clip ->
@@ -1988,6 +1990,8 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     title = o.str("title"),
     artist = o.str("artist"),
     album = o.str("album"),
+    id = o.str("id"),
+    extras = o.map("extras"),
     audioFilter = o.str("audioFilter"),
     audioContent = o.enum<AudioContent>("audioContent") ?: AudioContent.Automatic,
     clip = o.micros("clipStart")?.let { start -> MediaClip(start, o.micros("clipEnd")) },

@@ -42,6 +42,8 @@ public class MediaItemBuilder(private val uri: String) {
     private var thumbnailsFromVideo: Boolean? = null
     private var replayGainDb: Float? = null
     private var drm: DrmConfig? = null
+    private var id: String? = null
+    private val extras = LinkedHashMap<String, String>()
 
     /** Adds one request header. See [MediaItem.headers]. */
     public fun header(name: String, value: String): MediaItemBuilder = apply {
@@ -282,6 +284,21 @@ public class MediaItemBuilder(private val uri: String) {
         drm = config
     }
 
+    /** See [MediaItem.id]. */
+    public fun id(text: String?): MediaItemBuilder = apply {
+        id = text
+    }
+
+    /** Adds one text of the app's own. See [MediaItem.extras]. */
+    public fun extra(name: String, value: String): MediaItemBuilder = apply {
+        extras[name] = value
+    }
+
+    /** Adds texts of the app's own. See [MediaItem.extras]. */
+    public fun extras(extras: Map<String, String>): MediaItemBuilder = apply {
+        this.extras.putAll(extras)
+    }
+
     /** The item these settings describe, checked as its constructor checks it. */
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -310,6 +327,8 @@ public class MediaItemBuilder(private val uri: String) {
         thumbnailsFromVideo = thumbnailsFromVideo,
         replayGainDb = replayGainDb,
         drm = drm,
+        id = id,
+        extras = extras.toMap(),
     )
 }
 

@@ -87,6 +87,8 @@ class WorkerProtocolTest {
             Interstitial(kotlin.time.Duration.INFINITE, listOf(MediaItem("https://example.com/after.mp4")), resumeOffset = 2.seconds),
         ),
         thumbnailsFromVideo = false,
+        id = "film-7",
+        extras = mapOf("page" to "7", "drm.key.1" to ""),
     )
 
     private val tracks = Tracks(
@@ -715,7 +717,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(56, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(60, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test
@@ -724,7 +726,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Failed(error))
             assertEquals(message, message.roundTrip(), "the error $error changed on the way")
         }
-        assertEquals(15, errors.map { it::class }.distinct().size, "every kind of error is here")
+        assertEquals(17, errors.map { it::class }.distinct().size, "every kind of error is here")
     }
 
     @Test

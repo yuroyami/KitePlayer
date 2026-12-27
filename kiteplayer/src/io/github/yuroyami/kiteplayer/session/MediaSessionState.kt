@@ -34,6 +34,8 @@ public class MediaSessionState(
     public val hasPrevious: Boolean,
     /** True for a live stream, once it is open. */
     public val live: Boolean = false,
+    /** The app's own name for the item, from [io.github.yuroyami.kiteplayer.MediaItem.id], or null (#1559). */
+    public val mediaId: String? = null,
 ) {
     /** The constructor from before [live], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -49,7 +51,7 @@ public class MediaSessionState(
         album: String?,
         hasNext: Boolean,
         hasPrevious: Boolean,
-    ) : this(phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = false)
+    ) : this(phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = false, mediaId = null)
 
     /** True only while sound is moving. */
     public val playing: Boolean get() = phase == MediaSessionPhase.Playing
@@ -68,7 +70,8 @@ public class MediaSessionState(
             album == other.album &&
             hasNext == other.hasNext &&
             hasPrevious == other.hasPrevious &&
-            live == other.live
+            live == other.live &&
+            mediaId == other.mediaId
     }
 
     override fun hashCode(): Int {
@@ -84,13 +87,14 @@ public class MediaSessionState(
         result = 31 * result + hasNext.hashCode()
         result = 31 * result + hasPrevious.hashCode()
         result = 31 * result + live.hashCode()
+        result = 31 * result + mediaId.hashCode()
         return result
     }
 
     override fun toString(): String =
         "MediaSessionState(phase=$phase, position=$position, duration=$duration, speed=$speed, " +
             "canSeek=$canSeek, hasVideo=$hasVideo, title=$title, artist=$artist, album=$album, " +
-            "hasNext=$hasNext, hasPrevious=$hasPrevious, live=$live)"
+            "hasNext=$hasNext, hasPrevious=$hasPrevious, live=$live, mediaId=$mediaId)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -106,6 +110,7 @@ public class MediaSessionState(
         hasNext: Boolean = this.hasNext,
         hasPrevious: Boolean = this.hasPrevious,
         live: Boolean = this.live,
+        mediaId: String? = this.mediaId,
     ): MediaSessionState = MediaSessionState(
         phase = phase,
         position = position,
@@ -119,6 +124,7 @@ public class MediaSessionState(
         hasNext = hasNext,
         hasPrevious = hasPrevious,
         live = live,
+        mediaId = mediaId,
     )
 
     /** The copy from before [live], kept for compiled callers. */
@@ -137,6 +143,7 @@ public class MediaSessionState(
         hasPrevious: Boolean = this.hasPrevious,
     ): MediaSessionState = copy(
         phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = this.live,
+        mediaId = this.mediaId,
     )
 }
 
@@ -186,6 +193,7 @@ public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionS
             PlaybackStatus.Playing, PlaybackStatus.Paused, PlaybackStatus.Buffering -> true
             PlaybackStatus.Opening, PlaybackStatus.Idle, PlaybackStatus.Ended, PlaybackStatus.Failed -> false
         },
+        mediaId = media?.id,
     )
 }
 
@@ -231,10 +239,11 @@ internal data class MediaSessionMetadata(
     val duration: Duration?,
     val hasVideo: Boolean,
     val live: Boolean = false,
+    val mediaId: String? = null,
 )
 
 internal fun MediaSessionState.metadata(): MediaSessionMetadata =
-    MediaSessionMetadata(title, artist, album, duration, hasVideo, live)
+    MediaSessionMetadata(title, artist, album, duration, hasVideo, live, mediaId)
 
 /** The part of the state that sets the buttons and the rate. Any change here is pushed at once. */
 internal data class MediaSessionTransport(

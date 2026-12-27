@@ -100,7 +100,7 @@ internal const val JOIN_WITHDRAWN: Int = 3
 
 /**
  * Whether [next] is the next part of [current]'s file (#456), as the tracks of an album in one file
- * are: the same item in every field but its clip, its start position and its three titles, with a
+ * are: the same item in every field but its clip, its start position, its three titles and what the app calls it, with a
  * clip that starts exactly where [current]'s ends, and no start position of its own to start
  * elsewhere. A subtitle file that was added to [current] while it played goes on into [next].
  */
@@ -116,6 +116,9 @@ internal fun continuesInFile(current: MediaItem, next: MediaItem): Boolean {
         title = current.title,
         artist = current.artist,
         album = current.album,
+        // What the app calls an item is no part of the file either (#1559).
+        id = current.id,
+        extras = current.extras,
         // How a crossfade treats the join is no part of which file is played (#434).
         runsIntoNext = current.runsIntoNext,
     )

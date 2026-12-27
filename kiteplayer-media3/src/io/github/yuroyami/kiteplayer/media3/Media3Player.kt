@@ -36,7 +36,7 @@ import androidx.media3.common.MediaItem as Media3Item
  * @param looper the thread the Media3 player is used on, the main thread by default.
  * @param toMediaItem makes the item to open from the item Media3 was given, for request headers, a
  *        `MediaIoFactory` or anything else that Media3's item does not carry. The default takes the address,
- *        title, artist, album, clipping and subtitle files; see [kiteMediaItem].
+ *        title, artist, album, clipping, media id and subtitle files; see [kiteMediaItem].
  * @param focusContext a context to take audio focus with, so a call or another app pauses or ducks the
  *        player, and it pauses when the headphones come out. Null, the default, takes none, as ExoPlayer does.
  */

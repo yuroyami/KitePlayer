@@ -24,7 +24,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import androidx.media3.common.MediaItem as Media3Item
 
 /**
- * The item KitePlayer opens for [item]: its address, title, artist, album, clipping and subtitle files. The
+ * The item KitePlayer opens for [item]: its address, title, artist, album, clipping, media id and subtitle files. The
  * default of [asMedia3Player], for an app that adds to it:
  *
  * ```kotlin
@@ -54,12 +54,13 @@ public fun kiteMediaItem(item: Media3Item): MediaItem {
             start = clipping.startPositionMs.milliseconds,
             end = clipping.endPositionMs.takeIf { it != C.TIME_END_OF_SOURCE }?.milliseconds,
         ),
+        id = item.mediaId.takeIf { it != Media3Item.DEFAULT_MEDIA_ID },
     )
 }
 
 /** Media3's item for one that the app opened on the KitePlayer itself. */
 internal fun media3Item(item: MediaItem): Media3Item = Media3Item.Builder()
-    .setMediaId(item.uri)
+    .setMediaId(item.id ?: item.uri)
     .setUri(item.uri)
     .setMediaMetadata(
         MediaMetadata.Builder().setTitle(item.title).setArtist(item.artist).setAlbumTitle(item.album).build(),

@@ -42,7 +42,8 @@ screen.
 ## The Android notification
 
 - The notification shows the title, the artist, and the previous, play or pause, and next
-  buttons. Set `title`, `artist` and `album` on the `MediaItem` to choose the text. Otherwise the
+  buttons. Set `title`, `artist` and `album` on the `MediaItem` to choose the text. `MediaItem.id` goes
+  along, so a car can mark the row that plays. Otherwise the
   text comes from the file's tags, then from its file name. `session.setCustomActions` adds your
   own buttons.
 - The picture is the file's own cover when the file has one. `session.setArtworkLoader` supplies

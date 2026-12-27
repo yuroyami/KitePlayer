@@ -40,10 +40,11 @@ class MediaButtonResumeTest {
 
     @Test
     fun theSecondLineOfTheDescriptionIsTheArtist() {
-        val texts = metadataTexts(MediaSessionMetadata(title = "Song", artist = "Band", album = "Record", duration = null, hasVideo = false))
+        val texts = metadataTexts(MediaSessionMetadata(title = "Song", artist = "Band", album = "Record", duration = null, hasVideo = false, mediaId = "song-7"))
         assertEquals("Song", texts[MediaMetadata.METADATA_KEY_DISPLAY_TITLE])
         assertEquals("Band", texts[MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE])
         assertEquals("Record", texts[MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION])
         assertEquals("Band", texts[MediaMetadata.METADATA_KEY_ARTIST])
+        assertEquals("song-7", texts[MediaMetadata.METADATA_KEY_MEDIA_ID])
     }
 }

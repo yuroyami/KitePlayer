@@ -26,8 +26,8 @@ media3.play()
 
 ## Items
 
-The default mapping takes the address, the title, artist and album, the clipping and the subtitle files
-of a Media3 item. For anything else, such as request headers, pass a mapping of your own:
+The default mapping takes the address, the media id, the title, artist and album, the clipping and the subtitle
+files of a Media3 item. For anything else, such as request headers, pass a mapping of your own:
 
 ```kotlin
 player.asMedia3Player(toMediaItem = { item -> kiteMediaItem(item).copy(headers = headersFor(item)) })

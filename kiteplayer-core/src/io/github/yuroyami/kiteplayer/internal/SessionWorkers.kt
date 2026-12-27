@@ -280,14 +280,17 @@ internal class SessionWorkers(
     /** Reads packets and hands them to the per-stream queues, stalling when the total is over budget. */
     suspend fun runDemux(session: OpenSession, worker: Worker) {
         val late = LateStreams(session.readStreams)
+        // Whether the sound of the place still has to be found after the reads moved (#1921).
+        val soundLook = SoundLook()
         try {
-            demuxLoop(session, worker, late)
+            demuxLoop(session, worker, late, soundLook)
         } finally {
+            soundLook.close()
             late.close()
         }
     }
 
-    private suspend fun demuxLoop(session: OpenSession, worker: Worker, late: LateStreams) {
+    private suspend fun demuxLoop(session: OpenSession, worker: Worker, late: LateStreams, soundLook: SoundLook) {
         var epoch = worker.epoch
         var restarts = worker.releases
         var ended = false
@@ -312,8 +315,6 @@ internal class SessionWorkers(
         // Where the reads were before they last went back, and how far they are since (#1842).
         var hadReadUpTo = Long.MIN_VALUE
         var readAgainAt = Long.MIN_VALUE
-        // Whether the sound of the place still has to be found after the reads moved (#1921).
-        val soundLook = SoundLook()
         // Where each stream had read when a seek cut a read short (#713).
         var cutAt: Map<Int, Long>? = null
         val lines = LineLook(session, host)
@@ -434,6 +435,7 @@ internal class SessionWorkers(
                 packet?.takeIf { it.streamIndex == measured }?.pts?.micros,
             )
             if (packet == null) {
+                soundLook.takeEarly(null)?.let { early -> queueOf(early.streamIndex)?.offer(early, epoch) ?: early.close() }
                 // Held packets go ahead of the end, which a queue keeps after what it holds.
                 if (!late.idle) late.deliver(queueOf, epoch, ended = true)
                 session.demuxQueues.forEach { it.signalEndOfStream(epoch) }
@@ -460,9 +462,10 @@ internal class SessionWorkers(
                     continue
                 }
                 if (answer == SoundLook.Answer.Drop) {
-                    packet.close()
+                    soundLook.keepEarly(packet)
                     continue
                 }
+                soundLook.takeEarly(readAtUs)?.let { early -> queueOf(early.streamIndex)?.offer(early, epoch) ?: early.close() }
             }
             // The cover's one packet is the picture as the file holds it: copied once, before the
             // lane decodes it or, with the picture parked, throws it away (#425).

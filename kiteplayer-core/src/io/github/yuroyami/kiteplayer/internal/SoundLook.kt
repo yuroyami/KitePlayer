@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.spi.PlayerPacket
+
 /**
  * Finds the sound of the place that a seek went to, in a film of slides that holds minutes of sound before
  * the slide shown with it (#1921). A seek goes by the picture, so the reads land behind that sound. They
@@ -28,8 +30,34 @@ internal class SoundLook {
     var leadUs: Long = 0L
         private set
 
+    /**
+     * The newest sound packet from before the place. When the sound pauses there, the next one is far ahead,
+     * and the start would wait for it with nothing to say that the sound is silent and not missing.
+     */
+    private var early: PlayerPacket? = null
+
+    fun keepEarly(packet: PlayerPacket) {
+        early?.close()
+        early = packet
+    }
+
+    /** The packet of [keepEarly], when the sound goes on only at [nextUs], long after the place, or not at all. */
+    fun takeEarly(nextUs: Long?): PlayerPacket? {
+        val kept = early ?: return null
+        early = null
+        if (nextUs == null || nextUs - fromUs > LATE_US) return kept
+        kept.close()
+        return null
+    }
+
+    fun close() {
+        early?.close()
+        early = null
+    }
+
     /** The reads moved for a seek, so the first sound is looked at again. */
     fun restarted() {
+        close()
         done = false
         goesBack = false
         checksPlace = false

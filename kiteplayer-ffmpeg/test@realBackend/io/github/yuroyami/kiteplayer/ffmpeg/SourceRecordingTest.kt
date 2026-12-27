@@ -416,6 +416,66 @@ class SourceRecordingTest {
         }
     }
 
+    /** A recording that ends before its first picture leaves the film that was at its path (#1842). */
+    @Test
+    fun aRecordingWithNothingInItKeepsTheFileThatWasThere() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val path = recordingScratchPath("kiteplayer-recording-kept.mkv")
+        val source = openSource("$mediaDir/sync1080p30.mp4")
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.startRecording(path)
+            source.readUntil(1_000_000)
+            source.stopRecording()
+            val before = packetsOf(path).size
+            source.startRecording(path)
+            source.recordUpTo(Pts(500_000))
+            // Read from far ahead, and never from the place that is watched.
+            source.readUntil(3_000_000)
+            assertFailsWith<IllegalStateException> { source.stopRecording() }
+            assertEquals(before, packetsOf(path).size)
+        } finally {
+            source.close()
+        }
+    }
+
+    /** After a seek FFmpeg gives the first pictures of a Matroska film no decode time, and they count all the same. */
+    @Test
+    fun aMatroskaFilmIsRecordedWithEveryPicture() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val film = recordingScratchPath("kiteplayer-recording-film.mkv")
+        val clear = openSource("$mediaDir/protected-clear.mp4")
+        try {
+            clear.selectStreams(clear.streams.map { it.index }.toSet())
+            clear.startRecording(film)
+            clear.readUntil(Long.MAX_VALUE)
+            clear.stopRecording()
+        } finally {
+            clear.close()
+        }
+        val path = recordingScratchPath("kiteplayer-recording-of-film.mkv")
+        val source = openSource(film)
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.readUntil(500_000)
+            source.startRecording(path)
+            source.recordUpTo(Pts(1_200_000))
+            source.seekToKeyframe(Pts(1_200_000))
+            source.readUntil(1_400_000)
+            source.recordUpTo(Pts(1_300_000))
+            source.seekToKeyframe(Pts(1_200_000))
+            source.readUntil(Long.MAX_VALUE)
+            source.recordUpTo(Pts(5_000_000))
+            source.stopRecording()
+        } finally {
+            source.close()
+        }
+        val pictures = packetsOf(film).filter { it.stream == 0 }
+        assertTrue(pictures.zipWithNext().any { (one, next) -> next.micros < one.micros }, "the film has no B-frames")
+        val began = pictures.dropWhile { it.micros < 990_000 }
+        assertEquals(began.map { it.bytes }, packetsOf(path).filter { it.stream == 0 }.map { it.bytes })
+    }
+
     /** A stop before the first packet says so (#1150), and leaves no file (#1842). */
     @Test
     fun aRecordingWithNothingInItLeavesNoFile() = runBlocking {

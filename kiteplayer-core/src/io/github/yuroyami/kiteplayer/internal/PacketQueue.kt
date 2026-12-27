@@ -355,13 +355,14 @@ internal class PacketQueue(
     val firstTimestampUs: Long?
         get() = synchronized(lock) { items.firstNotNullOfOrNull { it.startUs } }
 
+    /** The time of the packet that leaves next, or null when it has none or the queue is empty. */
+    val firstStartUs: Long? get() = synchronized(lock) { items.firstOrNull()?.startUs }
+
     /**
      * The latest end of any packet this queue was given since its last flush, whether or not a
      * decoder has taken it since, or null when it was given none. A stream whose newest end lies
      * behind the position has run out (#509).
      */
-    val firstStartUs: Long? get() = synchronized(lock) { items.firstOrNull()?.startUs }
-
     val newestEndUs: Long? get() = synchronized(lock) { newestEnd }
 
     /**

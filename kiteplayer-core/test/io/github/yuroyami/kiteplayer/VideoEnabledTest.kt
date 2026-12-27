@@ -352,6 +352,32 @@ class VideoEnabledTest {
         harness.close()
     }
 
+    /** Sound read far ahead lets a picture of a high bitrate go only so far over the memory limit (#1842). */
+    @Test
+    fun aPictureThatComesBackKeepsToTheMemoryLimit() = runTest {
+        val limit = 2_000_000
+        val picture = 64_000
+        val config = PlayerConfig(buffer = BufferPolicy(totalBytes = limit.toLong(), totalDuration = 60.seconds))
+        val script = MediaScript(durationUs = 120_000_000, keyframeIntervalUs = 200_000_000, videoPacketBytes = picture)
+        val harness = CoreHarness(this, script = script, config = config)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(2.seconds)
+        harness.setVideoEnabled(false)
+        harness.run(20.seconds)
+        val shown = harness.renderer!!.timestamps.size
+        val soundPackets = harness.ledger.liveCount
+        harness.setVideoEnabled(true)
+        var most = 0
+        repeat(500) {
+            harness.run(10.milliseconds)
+            most = maxOf(most, harness.ledger.liveCount - soundPackets)
+        }
+        assertTrue(harness.renderer.timestamps.size - shown > 100, "the picture did not come back")
+        assertTrue(most * picture < 3 * limit, "$most pictures of $picture bytes were held")
+        harness.close()
+    }
+
     /** Quick changes and jumps between them leave the picture and the sound where the viewer is. */
     @Test
     fun aPictureSwitchedQuicklyFollowsEachJump() = runTest {

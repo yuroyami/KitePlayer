@@ -49,10 +49,30 @@ public fun tagLettersOf(
 
 /** The encoding that [texts] are certainly in, or null. */
 private fun charsetOf(texts: List<String>, language: String?, eastAsian: (ByteArray, String) -> String?): String? {
-    val together = texts.joinToString("\n")
-    val guess = decodeSubtitleBytes(checkNotNull(together.legacyBytes()), language, eastAsian = eastAsian)
-    return guess.charset.takeIf { guess.confident && !it.startsWith("UTF") }
+    // "Sinfonia nº 9" says nothing of the alphabet, and its sign is a letter in Polish and Romanian.
+    val together = texts.joinToString("\n").replace(NUMBER_SIGN, "o")
+    val guess = decodeSubtitleBytes(together.legacyBytes() ?: return null, language, eastAsian = eastAsian)
+    if (!guess.confident || guess.charset.startsWith("UTF")) return null
+    if (guess.charset in CENTRAL_EUROPEAN && language == null && restsOnONordic(together, guess.text)) return null
+    return guess.charset
 }
+
+/**
+ * Whether [read], the Central European reading of [text], changes nothing but the letter of "Jørn" into the one
+ * of "Dvořák". An acute vowel in the same word speaks for Czech, and Danish and Norwegian have no such words.
+ */
+private fun restsOnONordic(text: String, read: String): Boolean {
+    if (read.length != text.length) return false
+    if (text.indices.any { text[it] != read[it] && text[it] !in "øØ" }) return false
+    return text.split(WORD_END).none { word -> word.any { it in "øØ" } && word.any { it in "áéíýÁÉÍÝ" } }
+}
+
+private val WORD_END = Regex("[^\\p{L}]+")
+
+/** The sign of "nº 9" and "1ª", which no letter follows. */
+private val NUMBER_SIGN = Regex("(?<=[nN0-9])[\u00BA\u00AA](?![\\p{L}])")
+
+private val CENTRAL_EUROPEAN = setOf("windows-1250", "ISO-8859-2")
 
 /** The bytes this text was made of, one for each character, or null when it is ASCII or was not made so. */
 private fun String.legacyBytes(): ByteArray? =

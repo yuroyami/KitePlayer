@@ -207,8 +207,10 @@ public class DemuxPolicy(
      * its computer and marked them as Latin-1. A guess that is not certain leaves them as they are, and
      * this names the encoding then, as mpv's `metadata-codepage` does.
      *
-     * The names are [SubtitleSource.ENCODINGS] and the labels for them. A tag that is UTF-8, or that
-     * holds a letter Latin-1 has not, is read as it is all the same. It counts for the formats that hold
+     * The names are [SubtitleSource.ENCODINGS] and the labels for them. Set it only for a file that needs it:
+     * a tag that was marked right cannot be told from one that was not when all its letters are in Latin-1, so
+     * with a Russian encoding "Beyoncé" gets a Russian last letter too. A tag that holds any other letter is
+     * read as it is. It counts for the formats that hold
      * ID3 tags, such as MP3, AAC, WAV and AIFF.
      */
     public val tagEncoding: String? = null,

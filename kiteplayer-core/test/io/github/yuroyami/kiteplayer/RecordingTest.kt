@@ -233,6 +233,23 @@ class RecordingTest {
         harness.close()
     }
 
+    /** A source that only copies what it reads must not be moved: the jump would be in its file (#1842). */
+    @Test
+    fun aSourceThatRecordsItsReadsIsNotMovedForARecording() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000, recordable = true))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1.seconds)
+        val source = harness.session.recordingSource!!
+        source.recordsWhatIsWatched = false
+        harness.core.startRecording(PATH)
+        harness.run(1.seconds)
+        assertEquals(0, harness.source.seeks)
+        harness.core.stopRecording()
+        assertEquals(listOf("start $PATH", "stop"), source.calls)
+        harness.close()
+    }
+
     /** A live stream is not read twice: the file holds what is read, which is close to what is seen. */
     @Test
     fun aSourceThatCannotSeekRecordsWhatItReads() = runTest {

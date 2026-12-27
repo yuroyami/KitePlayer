@@ -697,8 +697,9 @@ public class KiteFFmpegSource internal constructor(
         )
     }
 
-    override fun recordUpTo(position: Pts) {
+    override fun recordUpTo(position: Pts): Boolean {
         recorder?.recordUpTo(mapper.containerMicros(position))
+        return true
     }
 
     override fun stopRecording() {

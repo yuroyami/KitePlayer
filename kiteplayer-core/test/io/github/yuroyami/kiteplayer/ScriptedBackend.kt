@@ -189,6 +189,8 @@ internal class MediaScript(
     val videoTimestampsUs: List<Long>? = null,
     /** What each video packet says of its own length, where a file states it wrong (#1836). Null is the right one. */
     val videoPacketUs: Long? = null,
+    /** How many bytes each video packet holds. */
+    val videoPacketBytes: Int = 1024,
     /** The keyframes among [videoTimestampsUs]. Null keeps the [keyframeIntervalUs] grid. */
     val videoKeyframesUs: Set<Long>? = null,
     /** True makes the only video stream a still image, which must never carry the timeline. */
@@ -1216,8 +1218,12 @@ internal class ScriptedRecordingSource(private val inner: ScriptedSource) :
     /** What the viewer had watched, in microseconds, at each call that said so (#1842). */
     val watchedUs: MutableList<Long> = mutableListOf()
 
-    override fun recordUpTo(position: Pts) {
-        if (recordingPath != null) watchedUs += position.micros
+    /** False for a source that records what it reads, as the interface does by default. */
+    var recordsWhatIsWatched: Boolean = true
+
+    override fun recordUpTo(position: Pts): Boolean {
+        if (recordsWhatIsWatched && recordingPath != null) watchedUs += position.micros
+        return recordsWhatIsWatched
     }
 
     /** Runs inside every stop that ends a recording, before it does: a file whose trailer is slow to write. */
@@ -1788,6 +1794,7 @@ internal class ScriptedSource(
                         pts = Pts(pts),
                         duration = Pts(script.videoPacketUs ?: (next - pts)),
                         isKeyframe = script.isVideoKeyframe(pts),
+                        sizeBytes = script.videoPacketBytes,
                         ledger = ledger,
                         packetBytes = if (script.videoCaptionsInPackets && video == script.videoIndex) {
                             script.videoCaptions?.invoke(pts)?.let(::a53CaptionAccessUnit)

@@ -52,9 +52,10 @@ public interface RecordingCapable {
      * into reach is not written. The engine seeks back within the recording more than once, so a packet
      * that comes again is written once. It ends the recording before a jump of the viewer's own.
      *
-     * The default does nothing, and the file then holds what is read from the start call on.
+     * @return true when this source records so. The default answers false: the engine then seeks nothing
+     *   back, and the file holds what is read from the start call on.
      */
-    public fun recordUpTo(position: io.github.yuroyami.kiteplayer.Pts) {}
+    public fun recordUpTo(position: io.github.yuroyami.kiteplayer.Pts): Boolean = false
 
     /**
      * Stops the recording and finishes the file. Does nothing when no recording runs. Closing the

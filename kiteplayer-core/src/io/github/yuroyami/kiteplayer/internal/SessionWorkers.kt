@@ -26,6 +26,7 @@ import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.DEMUX_WORKE
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.HANDOFF_POLL
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.HANDOVER_RETRY
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.INTERLEAVE_REACH_US
+import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.SLIDE_GAP_US
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.SLIDE_REACH_US
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.KEPT_PICTURE_GAP_US
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.LANDING_GRACE
@@ -306,10 +307,12 @@ internal class SessionWorkers(
         val readUpToWhenGiven = HashMap<Int, Long>()
         // The time of the first packet read since the reads last moved.
         var readsFromUs = NO_POSITION
-        // Where each stream had read when a seek cut a read short (#713).
+        // How far apart the last picture packets are, which tells slides from a film (#1920), or null.
+        var pictureGapUs: Long? = null
         // Where the reads were before they last went back, and how far they are since (#1842).
         var hadReadUpTo = Long.MIN_VALUE
         var readAgainAt = Long.MIN_VALUE
+        // Where each stream had read when a seek cut a read short (#713).
         var cutAt: Map<Int, Long>? = null
         val lines = LineLook(session, host)
         val queueOf = { index: Int ->
@@ -336,6 +339,7 @@ internal class SessionWorkers(
                 overForNow.clear()
                 session.soundGap.value = null
                 readsFromUs = NO_POSITION
+                pictureGapUs = null
                 // A seek moved the reads, so the rate starts over from where they land.
                 session.readRate.restart()
                 late.dropHeld()
@@ -376,12 +380,12 @@ internal class SessionWorkers(
             }
             // A paused player holds a live sender instead of reading it (#441).
             if (session.liveHold.wanted.value && holdLiveReads(session, worker)) continue
-            // What the streams already have takes no room.
-            if (readAgainAt >= hadReadUpTo && overBudget(session)) {
+            // What the streams already have takes no room, but a stream that is read anew does (#1842).
+            if ((readAgainAt >= hadReadUpTo || !readsPastBudget(session)) && overBudget(session)) {
                 // Waiting for room is the normal answer. It is the wrong answer when the reason there is no
                 // room is that one stream has read far ahead of another, because then the starved stream's
                 // decoder is what everything is waiting for and more reading is the only way to reach it.
-                when (relieveInterleaving(session, epoch, everRead, overForNow, lastRead, readUpToWhenGiven, readsFromUs)) {
+                when (relieveInterleaving(session, epoch, everRead, overForNow, lastRead, readUpToWhenGiven, readsFromUs, pictureGapUs)) {
                     Relief.None -> {
                         // Woken by whichever consumer takes something, rather than by a timer, so read-ahead
                         // resumes the moment there is room. Nothing is taken here, so the bounded wait can lose
@@ -457,6 +461,10 @@ internal class SessionWorkers(
                 readAgainUpTo.remove(readIndex)
             }
             if (readAtUs != null) {
+                if (readIndex == session.videoStream?.index) {
+                    // The largest of the last ones, because a slide can be stored twice.
+                    lastRead[readIndex]?.let { before -> pictureGapUs = maxOf(readAtUs - before, (pictureGapUs ?: 0L) / 2) }
+                }
                 lastRead[readIndex] = readAtUs
                 readUpToWhenGiven[readIndex] = lastRead.values.max()
                 if (readsFromUs == NO_POSITION) readsFromUs = readAtUs
@@ -609,9 +617,25 @@ internal class SessionWorkers(
             // The reads stay where they were: the fetched sound starts there, as on a live source.
             readAgainUpTo.clear()
             endAgain()
-            host.warn(PlaybackWarning.CommandRefused("selectTrack", "the reads could not go back for the new sound${causeDetail(failure)}"))
+            if (change.add.isEmpty() && change.remove.isEmpty()) {
+                host.warn(PlaybackWarning.CommandRefused("startRecording", "the reads could not go back to the picture shown${causeDetail(failure)}"))
+            } else {
+                host.warn(PlaybackWarning.CommandRefused("selectTrack", "the reads could not go back for the new stream${causeDetail(failure)}"))
+            }
         }
         return true
+    }
+
+    /**
+     * Whether reads that went back may go on over the budget: while a stream still needs them to play, and
+     * else up to twice the budget, as with streams stored apart. Without an end, a change to a video track of
+     * a high bitrate held several times the budget.
+     */
+    private fun readsPastBudget(session: OpenSession): Boolean {
+        if (session.allPacketQueues.sumOf { it.bytesBuffered } < 2 * config.buffer.totalBytes) return true
+        val readyUs = host.readyUs(session)
+        val readyPackets = host.readyPackets(session)
+        return session.selectedQueues().any { !session.isReady(it, readyUs, readyPackets, host.positionUs) }
     }
 
     /**
@@ -784,6 +808,7 @@ internal class SessionWorkers(
         lastRead: Map<Int, Long>,
         readUpToWhenGiven: Map<Int, Long>,
         readsFromUs: Long,
+        pictureGapUs: Long?,
     ): Relief {
         val queues = session.selectedQueues()
         // Relief exists for the deadlock, not for routine budget pressure. While every selected
@@ -809,7 +834,8 @@ internal class SessionWorkers(
             val held = session.allPacketQueues.sumOf { it.bytesBuffered }
             if (behindUs < INTERLEAVE_REACH_US && held < 2 * config.buffer.totalBytes) return Relief.ReadOn
             // A slide that is still to come can wait in the decoder for a packet stored a minute later (#1920).
-            val toCome = over === session.videoQueue &&
+            val slides = pictureGapUs == null || pictureGapUs >= SLIDE_GAP_US
+            val toCome = slides && over === session.videoQueue &&
                 (session.videoOwed.firstUs != Long.MAX_VALUE || (over.newestEndUs ?: Long.MIN_VALUE) > maxOf(host.positionUs, session.discardBeforeUs.value))
             if (toCome && behindUs < SLIDE_REACH_US && held < config.buffer.totalBytes) return Relief.ReadOn
             // Before the end, so the actor never sees an ended queue without the gap that explains it.
@@ -959,7 +985,7 @@ internal class SessionWorkers(
                         }
                         if (!session.pictureRests.value) {
                             session.pictureRests.value = true
-                            session.videoStream?.let { session.captionQueuesOf(it.index) }?.forEach { it.signalEndOfStream(epoch) }
+                            session.videoStream?.let { session.captionQueuesOf(it.index) }?.forEach { it.signalEndOfStream(epoch, forNow = true) }
                         }
                         worker.napUntil(WORKER_POLL, queue.dataSignal, video.departure)
                         continue

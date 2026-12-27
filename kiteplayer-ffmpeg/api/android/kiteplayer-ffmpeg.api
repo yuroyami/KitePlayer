@@ -71,7 +71,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun pauseReading ()Z
 	public fun positionAtTimeOfDay-iQ5BAKg (J)Lio/github/yuroyami/kiteplayer/Pts;
 	public fun readPacket (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun recordUpTo-gzNCz5I (J)V
+	public fun recordUpTo-gzNCz5I (J)Z
 	public fun resumeReading ()Z
 	public fun seekToKeyframe-HwpeAyI (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun seekToKeyframe-h5-aQVI (JLio/github/yuroyami/kiteplayer/KeyframeChoice;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -5197,14 +5197,14 @@ public final class io/github/yuroyami/kiteplayer/spi/ReadState : java/lang/Enum 
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/RecordingCapable {
 	public abstract fun getRecordingPath ()Ljava/lang/String;
-	public fun recordUpTo-gzNCz5I (J)V
+	public fun recordUpTo-gzNCz5I (J)Z
 	public fun startRecording (Lio/github/yuroyami/kiteplayer/RecordingSink;)V
 	public abstract fun startRecording (Ljava/lang/String;)V
 	public abstract fun stopRecording ()V
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/RecordingCapable$DefaultImpls {
-	public static fun recordUpTo-gzNCz5I (Lio/github/yuroyami/kiteplayer/spi/RecordingCapable;J)V
+	public static fun recordUpTo-gzNCz5I (Lio/github/yuroyami/kiteplayer/spi/RecordingCapable;J)Z
 	public static fun startRecording (Lio/github/yuroyami/kiteplayer/spi/RecordingCapable;Lio/github/yuroyami/kiteplayer/RecordingSink;)V
 }
 

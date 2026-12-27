@@ -195,8 +195,8 @@ internal class SourceRecorder(
         /** True when no later keyframe can be the start. */
         private var startIsFinal = false
 
-        /** The newest packet taken of each stream, in decode order, because the reads can go back again. */
-        private val takenUpTo = HashMap<Int, Long>()
+        /** The packets taken of each stream, because the reads can go back again. */
+        private val taken = HashMap<Int, TakenTimes>()
 
         /** What was read and not watched yet, in the order it was read. */
         private val waiting = ArrayDeque<Packet>()
@@ -217,10 +217,17 @@ internal class SourceRecorder(
         private fun writeWatched() {
             if (startMicros == null) return
             val later = ArrayList<Packet>()
+            // A picture that waits keeps back those after it, which are made from it.
+            val held = HashSet<Int>()
             try {
                 while (waiting.isNotEmpty()) {
                     val packet = waiting.removeFirst()
-                    if (packet.order > upToMicros) later += packet else packet.use(::write)
+                    if (packet.streamIndex in held || packet.order > upToMicros) {
+                        held += packet.streamIndex
+                        later += packet
+                    } else {
+                        packet.use(::write)
+                    }
                 }
             } finally {
                 waiting.addAll(0, later)
@@ -231,9 +238,8 @@ internal class SourceRecorder(
             if (!readsWentBack) return
             val stream = packet.streamIndex
             val order = packet.order
-            if (order <= (takenUpTo[stream] ?: Long.MIN_VALUE)) return
-            takenUpTo[stream] = order
-            val at = packet.ptsMicros ?: order
+            val at = packet.ptsMicros ?: packet.dtsMicros ?: return
+            if (!taken.getOrPut(stream, ::TakenTimes).add(at)) return
             if (!startIsFinal) {
                 if (picture == null) {
                     if (at + (packet.durationMicros ?: 0L) <= from) return
@@ -256,7 +262,10 @@ internal class SourceRecorder(
 
         private val Packet.order: Long get() = dtsMicros ?: ptsMicros ?: Long.MIN_VALUE
 
+        /** Declared at the first packet written, because from then on a file that was at [path] is lost. */
         private var copies: Map<Int, CopyStream>? = null
+        private var source: MediaSource? = null
+        private val copied = streams.map { it.index }.toSet()
 
         /** The style that each track of MP4 text gives its lines, by stream. */
         private val timedText = streams.filter { it.isTimedText }.associate { it.index to timedTextDefaultStyle(it.codecExtradata) }
@@ -268,8 +277,8 @@ internal class SourceRecorder(
             private set
 
         fun copy(packet: Packet, source: MediaSource) {
-            val copies = this.copies ?: declare(source).also { this.copies = it }
-            if (packet.streamIndex !in copies) {
+            this.source = source
+            if (packet.streamIndex !in copied) {
                 // A stream left out on purpose is not copied. One that appeared after the start
                 // cannot join a Matroska file that has begun, and dropping its packets in silence
                 // left a file with the picture only (#868).
@@ -291,7 +300,8 @@ internal class SourceRecorder(
         }
 
         private fun write(packet: Packet) {
-            val copy = checkNotNull(copies).getValue(packet.streamIndex)
+            val copies = this.copies ?: declare(checkNotNull(source)).also { this.copies = it }
+            val copy = copies.getValue(packet.streamIndex)
             isEmpty = false
             if (packet.streamIndex !in timedText) return copy.write(packet)
             val text = timedTextAsSubRip(packet.copyBytes(), timedText[packet.streamIndex]) ?: return
@@ -317,6 +327,29 @@ internal class SourceRecorder(
             }
         } catch (refusal: Exception) {
             throw SetupRefused(refusal)
+        }
+    }
+
+    /**
+     * The times of the packets taken of one stream. A decode time says it in one number, but after a seek
+     * FFmpeg gives the first packets of a Matroska film none, and the pictures shown before those were
+     * then left out. The times of the last [REACH_US] are kept, and older ones count as taken.
+     */
+    private class TakenTimes {
+        private val recent = LinkedHashSet<Long>()
+        private var newest = Long.MIN_VALUE
+
+        /** False when a packet of the time [micros] was taken before. */
+        fun add(micros: Long): Boolean {
+            if (newest != Long.MIN_VALUE && micros < newest - REACH_US) return false
+            if (!recent.add(micros)) return false
+            newest = maxOf(newest, micros)
+            while (recent.first() < newest - REACH_US) recent.remove(recent.first())
+            return true
+        }
+
+        private companion object {
+            const val REACH_US = 10_000_000L
         }
     }
 

@@ -11266,8 +11266,11 @@ internal class PlaybackCore(
         return primary || secondary
     }
 
-    /** Whether this queue has nothing left and never will: its stream ended and it is empty. */
-    private fun PacketQueue.ranDry(): Boolean = count == 0 && isEndOfStream
+    /**
+     * Whether this queue has nothing left and never will: its stream ended and it is empty. Captions that only
+     * rest with their picture are not at their end, and their decoder goes on as it was (#1920).
+     */
+    private fun PacketQueue.ranDry(): Boolean = count == 0 && isEndOfStream && !isOverForNow
 
     /** The timing half of handleSubtitles, shared by container and external cue tables. */
     private suspend fun timeAndPublishCues(session: OpenSession) {
@@ -18053,7 +18056,7 @@ internal class PlaybackCore(
     private fun recordWhatPlays(session: OpenSession, recorder: RecordingCapable) {
         if (!session.source.seekable) return
         val at = currentPosition()
-        recorder.recordUpTo(at)
+        if (!recorder.recordUpTo(at)) return
         askToRead(session, ReadChange(add = emptySet(), remove = emptySet(), readFromUs = at.micros))
         session.recordingReadUs.value = Long.MIN_VALUE
         session.recordsWatched.value = true
@@ -18065,7 +18068,7 @@ internal class PlaybackCore(
         val at = before?.atUs ?: currentPosition().micros
         if (before == null && session.recordsWatched.value) {
             session.recordsWatched.value = false
-            (session.source as RecordingCapable).recordUpTo(Pts(at))
+            val _ = (session.source as RecordingCapable).recordUpTo(Pts(at))
         }
         session.recordingStop = RecordingStop(
             atUs = at,
@@ -19134,9 +19137,13 @@ internal class PlaybackCore(
 
         /**
          * How far the reads go past a slide that waits in the decoder for its next packets (#1920). Slides stay
-         * for a minute or two, and the sound between them is small.
+         * for a minute or two, and the sound between them is small. Not for a film, whose pictures are over when none
+         * comes for [INTERLEAVE_REACH_US].
          */
         const val SLIDE_REACH_US = 300_000_000L
+
+        /** Pictures this far apart are slides, and closer ones are a film. */
+        const val SLIDE_GAP_US = 900_000L
 
         /**
          * How far the reads must have gone past the end of a sound's last packet before that sound

@@ -24,6 +24,12 @@ class TagLettersTest {
     }
 
     @Test
+    fun czechTitlesGetTheirLetters() {
+        assertEquals("Antonín Dvořák", read("Antonín Dvoøák", "Novosvìtská nº 9"))
+        assertEquals("Jiří Dvořák", read("Jiøí Dvoøák", "Píseò o pøíteli"))
+    }
+
+    @Test
     fun aTitleThatIsUtf8IsReadAsThat() {
         assertEquals("Группа", read("Ð\u0093Ñ\u0080Ñ\u0083Ð¿Ð¿Ð°"))
         assertEquals("Für Elise", read("FÃ¼r Elise"))
@@ -83,6 +89,13 @@ class TagLettersTest {
             Béla Bartók|Magyar képek
             © 1998 Sony|Greatest Hits
             50° North|±1|½ Mix
+            Sinfonia nº 9|Ludwig van Beethoven
+            Mambo Nº 5|Lou Bega
+            1ª parte|Volumen 1º|Banda Sonora
+            Danza Húngara nº 5|Brahms
+            Jørn Lande|Río
+            José González|Røst
+            Café Rygekupé|Rasmus Nøhr
             Ø
             Él
             ß

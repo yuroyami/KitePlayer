@@ -73,6 +73,25 @@ class EarlyStreamEndTest {
         harness.close()
     }
 
+    /** A decoder that keeps pictures back until it gets more gives them once the film's picture is over (#1920). */
+    @Test
+    fun theLastPicturesOfAFilmDoNotWaitForMinutesOfSound() = runTest {
+        val media = MediaScript(
+            durationUs = 400_000_000,
+            videoTimestampsUs = (0 until 75).map { it * 40_000L },
+            videoKeyframesUs = (0 until 75 step 10).map { it * 40_000L }.toSet(),
+            picturesHeldBack = 2,
+        )
+        val harness = CoreHarness(this, script = media)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(4.seconds)
+        assertEquals(75, harness.renderer!!.timestamps.size)
+        val held = harness.ledger.liveCount
+        assertTrue(held < 3_000, "$held packets of sound were read ahead")
+        harness.close()
+    }
+
     @Test
     fun aSoundWithALongHolePlaysAgainAfterIt() = runTest {
         val media = MediaScript(

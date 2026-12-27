@@ -192,7 +192,7 @@ windows-native-media mingwX64             kiteplayer-ffmpeg            all
 
 windows-jvm        jvm                    kiteplayer-ffmpeg            all
 
-# scripts/web-tests/run.py runs these three, as --platform js, wasmJs and wasmJsBrowser.
+# scripts/web-tests/run.py runs these four, as --platform js, jsBrowser, wasmJs and wasmJsBrowser.
 web-js             js                     kiteplayer-core              all
 web-js             js                     kiteplayer-subtitles         all
 web-js             js                     kiteplayer-io                all
@@ -203,6 +203,9 @@ web-js             js                     kiteplayer-network           all
 web-js             js                     kiteplayer                   all
 web-js             js                     kiteplayer-libass            all
 web-js             js                     kiteplayer-view              all
+
+# What only a browser does to the requests, such as hiding headers (#1782).
+web-jsBrowser      js                     kiteplayer-network           all
 
 web-wasmJs         wasmJs                 kiteplayer-core              all
 web-wasmJs         wasmJs                 kiteplayer-subtitles         all

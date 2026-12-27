@@ -149,10 +149,12 @@ public class KtorMediaIo private constructor(
     internal val lastModified: String? = null,
     /** The byte the first response starts at, past zero for a reader opened at an offset (#619). */
     startsAt: Long = 0L,
-    /** Where the first response ends when it answered a closed range, exclusive, or null for the end. */
+    /** Where the first response ends when it is a part of the file, exclusive, or null for the end. */
     firstBodyEnd: Long? = null,
     /** True when the open's 200 offered byte ranges and no ranged read has proved them yet (#870). */
     private var rangesUnproven: Boolean = false,
+    /** True when the server sends a file in parts and hides where each one ends in the file (#1782). */
+    private val hiddenParts: Boolean = false,
 ) : MediaIo, DownloadedMedia {
 
     /** The file's size, which only a file that is still being written moves, see [followGrowth]. */
@@ -203,7 +205,7 @@ public class KtorMediaIo private constructor(
     /** Whether [body] is still the first response, the only one that is ever held. */
     private var onFirstBody = firstBody != null
 
-    /** The end of a first response that answered a closed range; reading on past it asks again (#619). */
+    /** The end of a response that is a part of the file; reading on past it asks again (#619, #1782). */
     private var rangeEnd: Long? = firstBodyEnd
 
     /**
@@ -706,6 +708,7 @@ public class KtorMediaIo private constructor(
         held = null
         val (channel, job) = aside.take() ?: return null
         dropBody()
+        rangeEnd = null
         body = channel
         bodyJob = job
         bodyPosition = target
@@ -834,8 +837,12 @@ public class KtorMediaIo private constructor(
                     "server answered from byte ${range.first} to a ranged read at byte $target of $shown",
                 )
             }
-            range.complete
+            // A server may send less than was asked for, and a read past that asks for the next part.
+            val whole = if (hiddenParts) size else range.complete
+            rangeEnd = (range.last + 1).takeIf { whole != null && it < whole }
+            if (rangeEnd != null) whole else range.complete
         } else {
+            rangeEnd = null
             statedLength(response)
         }
         val known = size
@@ -1143,14 +1150,22 @@ public class KtorMediaIo private constructor(
                                                 "${response.headers[HttpHeaders.ContentRange]}",
                                         )
                                     }
+                                    // The length of a part says nothing of the file, so the file is asked for its
+                                    // own when the answer can be one (#1782).
+                                    val hidden = headersMayBeHidden && response.headers[HttpHeaders.ContentRange] == null
+                                    val answered = range.last - range.first + 1
+                                    val whole = range.complete?.takeIf { hidden && ((related.isItem(uri) && isWorthSeeking(type)) || isRound(answered)) }
+                                        ?.let { claimed -> lengthOf(http, uri, headers, related, range = null, mark)?.takeIf { it > claimed } }
+                                    val complete = whole ?: range.complete
+                                    val isPart = complete != null && range.last + 1 < complete
                                     val kept = plan?.let {
-                                        storeAnswer(it, response, headers, location, range.complete, ranged = true, type, interval == null && !radio, requestSeconds)
+                                        storeAnswer(it, response, headers, location, complete, ranged = true, type, interval == null && !radio, requestSeconds)
                                     }
                                     handOver(
                                         Probe(
-                                            range.complete, seekable = interval == null, tag, location, type, date, live = false, interval, station,
+                                            complete, seekable = interval == null, tag, location, type, date, live = false, interval, station,
                                             lastModified = response.headers[HttpHeaders.LastModified], stored = kept,
-                                            startsAt = from, endsAt = if (until != null) range.last + 1 else null,
+                                            startsAt = from, endsAt = if (until != null || isPart) range.last + 1 else null, hiddenParts = whole != null,
                                         ),
                                     )
                                 }
@@ -1174,7 +1189,7 @@ public class KtorMediaIo private constructor(
                                         headersMayBeHidden && from == 0L && until == null && related.isItem(uri) && isWorthSeeking(type) &&
                                             (offersRanges || response.headers[HttpHeaders.AcceptRanges] == null)
                                     }
-                                    if (toProve != null && toProve > 1 && servesLastByte(http, uri, headers, related, toProve, mark)) total = toProve
+                                    if (toProve != null && toProve > 1 && lengthOf(http, uri, headers, related, "bytes=${toProve - 1}-", mark) == 1L) total = toProve
                                     val seekable = (offersRanges || headersMayBeHidden) && total != null && interval == null && !radio
                                     handOver(
                                         Probe(
@@ -1243,6 +1258,7 @@ public class KtorMediaIo private constructor(
                 startsAt = answer.startsAt,
                 firstBodyEnd = answer.endsAt,
                 rangesUnproven = answer.rangesUnproven,
+                hiddenParts = answer.hiddenParts,
             )
         }
     }
@@ -1376,8 +1392,9 @@ private class Probe(
     val startsAt: Long = 0L,
     /** True when a 200 offered byte ranges and no 206 has shown them yet (#870). */
     val rangesUnproven: Boolean = false,
-    /** Where a response to a closed range ends, exclusive, or null. */
+    /** Where a response to a closed range, or one that is a part of what was asked for, ends, exclusive, or null. */
     val endsAt: Long? = null,
+    val hiddenParts: Boolean = false,
 )
 
 /** The headers of [response] that decide whether and how long the segment store keeps it. */
@@ -1497,11 +1514,12 @@ public class KtorMediaIoException internal constructor(
 
 /**
  * Whether the reason for [status] may pass, so that the same request is worth making again: a server
- * error, an overloaded server or a request that took too long. An open, a ranged read and a live
- * stream's reconnect all go by this one rule (#1170).
+ * error, an overloaded server or a request that took too long. A server that does not implement the
+ * request or its HTTP version never will. An open, a ranged read and a live stream's reconnect all go
+ * by this one rule (#1170).
  */
 internal fun mayPass(status: HttpStatusCode): Boolean =
-    status.value >= 500 || status == HttpStatusCode.RequestTimeout || status == HttpStatusCode.TooManyRequests
+    (status.value >= 500 && status != HttpStatusCode.NotImplemented && status != HttpStatusCode.VersionNotSupported) || status == HttpStatusCode.RequestTimeout || status == HttpStatusCode.TooManyRequests
 
 /** Whether [status] says that the server does not have the file, and not that it may have it later (#1827). */
 internal fun isGone(status: HttpStatusCode): Boolean = status == HttpStatusCode.NotFound || status == HttpStatusCode.Gone
@@ -1668,15 +1686,18 @@ private fun isWorthSeeking(contentType: String?): Boolean {
     return !type.startsWith("text/") && "mpegurl" !in type && "xml" !in type
 }
 
-/** Whether the server of [uri] answers a request for the last of its [size] bytes with that byte alone. */
-private suspend fun servesLastByte(
+/** Whether [length] is a limit that a server may set on one answer: a round number, or one byte more. */
+internal fun isRound(length: Long): Boolean = listOf(length, length - 1).any { it > 0 && (it % 1000 == 0L || it % 1024 == 0L) }
+
+/** How many bytes the server of [uri] has for [range], or for the whole file when that is null. Null when it does not say. */
+private suspend fun lengthOf(
     http: HttpClient,
     uri: String,
     headers: Map<String, String>,
     related: RelatedRequests,
-    size: Long,
+    range: String?,
     mark: HttpRequestBuilder.() -> Unit,
-): Boolean =
+): Long? =
     try {
         withTimeoutOrNull(RANGE_PROOF_WAIT) {
             http.prepareGet(uri) {
@@ -1684,15 +1705,17 @@ private suspend fun servesLastByte(
                 askWhereItLands()
                 sendHeaders(headers, related)
                 askForPlainBytes(headers)
-                header(HttpHeaders.Range, "bytes=${size - 1}-")
-            }.execute { it.status == HttpStatusCode.PartialContent && statedLength(it) == 1L }
-        } == true
+                range?.let { header(HttpHeaders.Range, it) }
+            }.execute { answer ->
+                statedLength(answer).takeIf { answer.status == if (range == null) HttpStatusCode.OK else HttpStatusCode.PartialContent }
+            }
+        }
     } catch (failure: Exception) {
         currentCoroutineContext().ensureActive()
-        false
+        null
     }
 
-/** How long the open waits for the proof that a server serves ranges, while the first response is held. */
+/** How long the open waits for what a second request proves of a server, while the first response is held. */
 private val RANGE_PROOF_WAIT = 2.seconds
 
 /** Parses [header] as RFC 9110, 14.4 defines a byte range, or returns null when it is missing or malformed. */

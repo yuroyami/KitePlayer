@@ -237,7 +237,7 @@ tests of `kiteplayer-nfs` start a private NFS-Ganesha and, when nothing listens 
 Ganesha service that already holds NFS in the port mapper.
 The sample smoke uses the four original house clips; the format-matrix suites cover the wider set.
 The web step runs `python3 scripts/web-tests/run.py`: wasm in Node and in headless Chrome, and
-Kotlin/JS in Node. `./kotlin test -p wasmJs` gives a module only 30 seconds in the browser, which is too
+Kotlin/JS in Node, with the network module in Chrome too. `./kotlin test -p wasmJs` gives a module only 30 seconds in the browser, which is too
 short for the larger modules. Windows links do not claim Windows execution.
 CI runs those environments separately. Distribution-only integration checks remain additional
 checks for changes to published dependency metadata or automatic provider discovery. After a

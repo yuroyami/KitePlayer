@@ -37,6 +37,7 @@ GROUPS = {
     "ios": ("ios",), "macos": ("macos",), "tvos": ("tvos",), "watchos": ("watchos",),
     "linux": ("linux",), "mingw": ("mingw",), "androidNative": ("androidNative",),
     "native": ("ios", "macos", "tvos", "watchos", "linux", "mingw", "androidNative"),
+    "web": ("js", "wasmJs"),
 }
 
 # Tests that a platform deliberately does not run, each with its reason.

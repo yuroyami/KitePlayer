@@ -454,7 +454,8 @@ public class NetworkConfig(
     public val offline: Boolean = false,
     /**
      * How long the open of an item or a subtitle file goes on while the server answers that it is busy:
-     * with 408, 429 or any 5xx status, or with a connection that it drops before the answer (#1801). Each
+     * with 408, 429 or any 5xx status but 501 and 505, or with a connection that it drops before the answer
+     * (#1801). Each
      * wait is a little longer, and at least as long as `Retry-After` asks. The item then fails with the
      * last answer. [Duration.ZERO] fails at the first one. An unknown host, a closed port and an answer
      * such as 404 fail at once either way. An explicit [ioResolver] does not read this field:

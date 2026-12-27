@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Run the web tests: Kotlin/JS and Kotlin/Wasm in Node, and Kotlin/Wasm in headless Chrome.
+"""Run the web tests: Kotlin/JS and Kotlin/Wasm in Node, and Kotlin/Wasm and some Kotlin/JS in headless Chrome.
 
 `./kotlin test` cannot run JS tests, and it gives the wasmJs tests of a module 30 seconds in all in Chrome.
 This script links the tests of each module with the toolchain, then runs them: in Node through runner.mjs,
 and in Chrome through browser.mjs, which also serves the clips and test servers that some tests read.
 The output of each run is also written to build/web-tests/<module>-<platform>.log.
 
-Usage: python3 scripts/web-tests/run.py [--platform js|wasmJs|wasmJsBrowser]... [--module <name>]...
+Usage: python3 scripts/web-tests/run.py [--platform js|jsBrowser|wasmJs|wasmJsBrowser]... [--module <name>]...
 Set KITE_TEST_ONLY=<text> to run only the tests whose full name contains that text.
 """
 import argparse
@@ -27,6 +27,7 @@ import test_runs  # noqa: E402  the table of every test run of CI (#1231)
 # The modules whose tests run on each platform. The worker player and the WebGL pass need a page, so
 # the table lists those two for the browser only.
 JS_MODULES = test_runs.modules("web-js")
+JS_BROWSER_MODULES = test_runs.modules("web-jsBrowser")
 WASM_NODE_MODULES = test_runs.modules("web-wasmJs")
 WASM_BROWSER_MODULES = test_runs.modules("web-wasmJsBrowser")
 ARTIFACTS = ROOT / "build/artifacts/CompiledWebArtifact"
@@ -84,10 +85,13 @@ def run_tests(module, platform, *args):
         raise RuntimeError(f"the {platform} tests of {module} ignored {result.group(3)}, and this browser half must run them all")
 
 
-def js_tests(module, executable):
+def js_entry(module):
     kotlin("task", f":{module}:linkJsTest")
-    entry = ARTIFACTS / f"{module}jsTestrelease/kotlin-output/{module}_test.mjs"
-    run_tests(module, "js", executable, HERE / "runner.mjs", entry)
+    return ARTIFACTS / f"{module}jsTestrelease/kotlin-output/{module}_test.mjs"
+
+
+def js_tests(module, executable):
+    run_tests(module, "js", executable, HERE / "runner.mjs", js_entry(module))
 
 
 def wasm_entry(module):
@@ -135,8 +139,15 @@ def browser_setup(module):
     return mounts, config, flags, probe
 
 
+def js_browser_tests(module, executable):
+    browser_tests(module, "jsBrowser", js_entry(module), executable)
+
+
 def wasm_browser_tests(module, executable):
-    entry = wasm_entry(module)
+    browser_tests(module, "wasmJsBrowser", wasm_entry(module), executable)
+
+
+def browser_tests(module, platform, entry, executable):
     mounts, config, flags, probe = browser_setup(module)
     args = [executable, HERE / "browser.mjs", "--entry", entry]
     for prefix, target in mounts.items():
@@ -151,20 +162,20 @@ def wasm_browser_tests(module, executable):
         args += ["--chrome-flag", flag]
     if probe:
         args.append("--probe")
-    run_tests(module, "wasmJsBrowser", *args)
+    run_tests(module, platform, *args)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--platform", choices=("js", "wasmJs", "wasmJsBrowser"), action="append",
-                        help="run one platform; repeat it for more (default: all three)")
+    parser.add_argument("--platform", choices=("js", "jsBrowser", "wasmJs", "wasmJsBrowser"), action="append",
+                        help="run one platform; repeat it for more (default: all four)")
     parser.add_argument("--module", action="append", help="run one module; repeat it for more (default: all)")
     args = parser.parse_args()
-    platforms = args.platform or ["js", "wasmJs", "wasmJsBrowser"]
+    platforms = args.platform or ["js", "jsBrowser", "wasmJs", "wasmJsBrowser"]
     chosen = set(args.module or [])
     executable = node()
     failures = []
-    runs = (("js", JS_MODULES, js_tests), ("wasmJs", WASM_NODE_MODULES, wasm_node_tests),
+    runs = (("js", JS_MODULES, js_tests), ("jsBrowser", JS_BROWSER_MODULES, js_browser_tests), ("wasmJs", WASM_NODE_MODULES, wasm_node_tests),
             ("wasmJsBrowser", WASM_BROWSER_MODULES, wasm_browser_tests))
     for platform, modules, test in runs:
         if platform not in platforms:

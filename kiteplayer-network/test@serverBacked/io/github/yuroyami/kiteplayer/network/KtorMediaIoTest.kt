@@ -113,6 +113,35 @@ class KtorMediaIoTest {
         }
     }
 
+    /** Serves [bytes], at most [most] of them for one request. */
+    private fun serveInParts(bytes: ByteArray, most: Int): Int {
+        val server = embeddedServer(CIO, port = 0) {
+            routing {
+                get("/media") {
+                    val start = checkNotNull(call.request.headers[HttpHeaders.Range]).removePrefix("bytes=").substringBefore('-').toInt()
+                    val end = minOf(start + most, bytes.size)
+                    call.response.header(HttpHeaders.ContentRange, "bytes $start-${end - 1}/${bytes.size}")
+                    call.respondBytes(bytes.copyOfRange(start, end), status = HttpStatusCode.PartialContent)
+                }
+            }
+        }.start(wait = false)
+        servers += server
+        return runBlocking { server.engine.resolvedConnectors().first().port }
+    }
+
+    /** A server that sends less than was asked for is asked for the rest, which is no lost connection (#1782). */
+    @Test
+    fun aFileThatComesInPartsNeedsNoReconnect() = runBlocking {
+        val bytes = content(4_500)
+        val port = serveInParts(bytes, most = 1_000)
+        KtorMediaIo.open("http://127.0.0.1:$port/media", policy = HttpReaderPolicy(maxReconnects = 0)).use { io ->
+            assertEquals(4_500L, io.size)
+            assertTrue(readFully(io, 4_500).contentEquals(bytes))
+            io.seek(3_300)
+            assertTrue(readFully(io, 1_200).contentEquals(bytes.copyOfRange(3_300, 4_500)))
+        }
+    }
+
     /** Serves [bytes] and runs [onSecond] before it answers any request that does not start at byte 0. */
     private fun serveSlowly(bytes: ByteArray, ranges: MutableList<String>, onSecond: suspend (firstOver: CompletableDeferred<Unit>) -> Boolean): Int {
         val firstOver = CompletableDeferred<Unit>()

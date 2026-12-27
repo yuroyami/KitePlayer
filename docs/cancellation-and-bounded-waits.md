@@ -138,8 +138,8 @@ the first such answer. When the next try would come after that time, the item fa
 answer. `close`, `stop` and a cancel of the `open` call end the wait at once. A subtitle file is fetched
 beside the item and does not hold up its open.
 
-An unknown host, a closed port, a certificate that is not trusted, and an answer of 400, 401, 403, 404
-or 410 fail at once. Once a server has answered that it is busy, a closed port is taken for a part of
+An unknown host, a closed port, a certificate that is not trusted, and an answer of 400, 401, 403, 404,
+410, 501 or 505 fail at once. Once a server has answered that it is busy, a closed port is taken for a part of
 its restart and is tried again too. A browser does not say why a request failed, so a dropped connection
 fails at once there. A `KtorMediaIoResolver` of your own takes the time from its `HttpReaderPolicy`.
 

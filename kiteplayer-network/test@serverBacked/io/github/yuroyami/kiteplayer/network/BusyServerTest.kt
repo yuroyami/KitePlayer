@@ -67,6 +67,17 @@ class BusyServerTest {
         }
     }
 
+    /** A server that does not know the request will not learn it. */
+    @Test
+    fun aServerThatDoesNotImplementTheRequestIsAskedOnce() = runBlocking {
+        for (status in listOf(501, 505)) {
+            requests.store(0)
+            val uri = serve { respond(HttpStatusCode.fromValue(status), "") }
+            assertFailsWith<KtorMediaIoException>("$status") { open(uri) }
+            assertEquals(1, requests.load(), "requests after $status")
+        }
+    }
+
     @Test
     fun theResolverOfTheAppFollowsItsPolicy() = runBlocking {
         val uri = serve { n -> if (n <= 2) respond(HttpStatusCode.ServiceUnavailable, "") else respondBytes(ByteArray(64)) }

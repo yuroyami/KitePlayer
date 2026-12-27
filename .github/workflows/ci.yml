@@ -1549,8 +1549,8 @@ jobs:
           restore-keys: |
             kotlin-linux-jvm-android-
 
-      - name: JS tests, node
-        run: python3 scripts/web-tests/run.py --platform js
+      - name: JS tests, node and browser
+        run: python3 scripts/web-tests/run.py --platform js --platform jsBrowser
 
       - name: Upload test reports
         if: failure()

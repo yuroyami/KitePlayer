@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.MediaIo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -10,6 +11,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -62,6 +64,38 @@ class HiddenHeadersTest {
         KtorMediaIo.open(uri).use { io -> assertFalse(io.seekable) }
     }
 
+    /** Reads [io] to its end and returns how many bytes came, each of them checked. */
+    private suspend fun readToTheEnd(io: MediaIo): Int {
+        val into = ByteArray(700)
+        var at = 0
+        while (true) {
+            val read = io.read(into, 0, into.size)
+            if (read < 0) return at
+            for (i in 0 until read) check(into[i] == ((at + i) % 251).toByte()) { "a wrong byte at ${at + i}" }
+            at += read
+        }
+    }
+
+    /** The server sends at most 1000 bytes for a request, and nothing says that these are not all (#1782). */
+    @Test
+    fun aServerThatAnswersInPartsIsReadToItsEnd() = inRealTime {
+        val uri = address("parts") ?: return@inRealTime
+        KtorMediaIo.open(uri, policy = HttpReaderPolicy(maxReconnects = 0)).use { io ->
+            assertEquals(4500L, io.size)
+            assertEquals(4500, readToTheEnd(io))
+            assertContentEquals(expected(3700), io.bytesAt(3700))
+            assertContentEquals(expected(1997), io.bytesAt(1997))
+        }
+    }
+
+    @Test
+    fun aSegmentThatComesInPartsIsReadToItsEnd() = inRealTime {
+        val item = address("ranges") ?: return@inRealTime
+        KtorMediaIo.open(item, policy = HttpReaderPolicy(maxReconnects = 0)).use { io ->
+            assertNotNull(io.openRelated(address("parts")!!)).use { segment -> assertEquals(4500, readToTheEnd(segment)) }
+        }
+    }
+
     @Test
     fun aLengthThatDoesNotFitTheFileFailsTheRead() = inRealTime {
         val uri = address("short") ?: return@inRealTime
@@ -72,8 +106,9 @@ class HiddenHeadersTest {
 }
 
 /** The address of the test server, or an empty text with none: in Node, and in a page that has no such server. */
-@JsFun(
-    """() => typeof location !== 'undefined' && globalThis.__karma__?.config?.kiteProbe
-      ? 'http://' + (location.hostname === 'localhost' ? '127.0.0.1' : 'localhost') + ':' + location.port : ''""",
+private fun otherServer(): String = js(
+    """
+    (typeof location !== 'undefined' && globalThis.__karma__ && globalThis.__karma__.config && globalThis.__karma__.config.kiteProbe
+      ? 'http://' + (location.hostname === 'localhost' ? '127.0.0.1' : 'localhost') + ':' + location.port : '')
+    """,
 )
-private external fun otherServer(): String

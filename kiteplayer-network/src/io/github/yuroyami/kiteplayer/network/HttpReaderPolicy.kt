@@ -40,7 +40,7 @@ public class HttpReaderPolicy(
     public val reconnectFor: Duration = Duration.ZERO,
     /**
      * How long the open of an item goes on while the server answers that it is busy: with 408, 429 or any
-     * 5xx status, or with a connection that it drops before the answer (#1801). Null, the default, goes by
+     * 5xx status but 501 and 505, or with a connection that it drops before the answer (#1801). Null, the default, goes by
      * the rule for a read, so by [reconnectFor] or [maxReconnects]. Zero fails at the first such answer. An
      * unknown host, a closed port and an answer such as 404 always fail at once.
      */

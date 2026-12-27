@@ -1212,7 +1212,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * With [select] false the track is only added, for a menu to offer, and what shows stays.
      *
      * The file then belongs to its item, as the ones in `MediaItem.externalSubtitles` do. It is there
-     * again when the queue comes back to the item and in a [memento].
+     * again when the queue comes back to the item and in a [memento]. A file added while an interstitial
+     * plays in the place of the item shows when the item returns.
      *
      * @throws IllegalStateException when nothing is open, or when the selection was replaced or
      *         torn down before it applied.
@@ -1230,7 +1231,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * The track is in [PlayerSnapshot.tracks] under [title] and [language], and behaves like any other: the
      * delay, the style, the size and the second subtitle line apply to it. With [select] false it is only
-     * added, for a menu to offer, and what shows stays.
+     * added, for a menu to offer, and what shows stays. A track added while an interstitial plays in the place
+     * of the item is listed, and shows, when the item returns.
      *
      * @throws IllegalStateException when nothing is open, or when the selection was replaced or torn down
      *         before it applied.

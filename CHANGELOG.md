@@ -860,6 +860,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A subtitle track added during an interstitial belongs to the film: it is listed and shows when the film
+  returns. It went onto the interstitial and was lost with it (#1637).
+- An added subtitle track whose item leaves before it shows takes nothing from the next item. It could take
+  out a subtitle file of that item (#1637).
 - An `addExternalAudio` or `addExternalSubtitle` that a close cut short throws `IllegalStateException`, as its page
   says. It could throw a cancellation, which ended the coroutine of the caller with no word (#1839).
 - An audio file added to a silent film plays while the picture is off. The add failed after ten seconds,

@@ -44,7 +44,10 @@ public class SubtitleLineTrack internal constructor() {
 
     internal class Place(val id: Int, val changed: () -> Unit)
 
-    /** The track in [Tracks.subtitles] and in every call that takes one. An item that opens again can number it anew. */
+    /**
+     * The track in [Tracks.subtitles] and in every call that takes one. An item that opens again can number
+     * it anew. Where two players hold the item, this is the track in the player that opened it last.
+     */
     public val id: TrackId get() = TrackId(place.value.id)
 
     /** The lines, sorted by start. */

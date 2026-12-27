@@ -343,10 +343,6 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         }
     }
 
-    /** An added subtitle file whose selection did not apply comes back out (#795); [reply] is the add's own. */
-    class WithdrawExternalSubtitle(val id: TrackId, val failure: Throwable, val reply: CompletableDeferred<TrackId>) :
-        CoreCommand("addExternalSubtitle", reply)
-
     /** The item's thumbnail file was read off the actor (#433); [adopt] runs on the actor. */
     class ThumbnailsRead(val adopt: suspend () -> Unit) :
         CoreCommand("thumbnailsRead", CompletableDeferred(Unit))

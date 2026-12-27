@@ -220,6 +220,7 @@ class WorkerProtocolTest {
         dialogueLevelDb = 4.5f,
         pitchSemitones = -2.5,
         skipSilence = true,
+        pauseAtItemEnd = true,
         reconnecting = true,
         lyrics = "A line\nAnother line",
         shownAspect = 0.5625f,
@@ -598,6 +599,7 @@ class WorkerProtocolTest {
             Control.SetAudioPurpose(AudioPurpose.VoiceMessageAtEar),
             Control.SetOutputMode(AudioOutputMode.Passthrough, PassthroughConfig(setOf(AudioEncoding.Dts), dtsCoreFallback = false)),
             Control.SetPitch(7.0),
+            Control.SetPauseAtItemEnd(true),
             Control.SetSkipSilence(true),
             Control.SetMuted(true),
             Control.SetVideoEnabled(false),
@@ -639,7 +641,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(43, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(44, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

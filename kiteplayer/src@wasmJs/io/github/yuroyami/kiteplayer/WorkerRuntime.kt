@@ -267,6 +267,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Control.SetAudioPurpose -> setAudioPurpose(control.purpose)
             is Control.SetOutputMode -> setOutputMode(control.mode, control.passthrough)
             is Control.SetPitch -> setPitch(control.semitones)
+            is Control.SetPauseAtItemEnd -> setPauseAtItemEnd(control.on)
             is Control.SetSkipSilence -> setSkipSilence(control.on)
             is Control.SetMuted -> setMuted(control.value)
             is Control.SetVideoEnabled -> setVideoEnabled(control.enabled)

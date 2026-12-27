@@ -531,6 +531,7 @@ class MementoTest {
             dialogueLevelDb = 6f,
             pitchSemitones = -3.0,
             skipSilence = true,
+            pauseAtItemEnd = true,
             sphericalView = SphericalView(yaw = -45.5f, pitch = 12.25f, roll = 3f, fieldOfView = 95f, projected = false),
         )
         assertEquals(memento, PlayerMemento.fromProperties(memento.asProperties()))

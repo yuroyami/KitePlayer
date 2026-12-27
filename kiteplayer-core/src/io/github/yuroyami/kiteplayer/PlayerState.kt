@@ -247,6 +247,8 @@ public class PlayerSnapshot(
      * Null for a live stream, whose protected part is met only when it is listed.
      */
     public val protectedFrom: Duration? = null,
+    /** Whether the queue stops at the end of each item until `play` (#1757). See [KitePlayer.setPauseAtItemEnd]. */
+    public val pauseAtItemEnd: Boolean = false,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -427,7 +429,8 @@ public class PlayerSnapshot(
             audioOutput == other.audioOutput &&
             stereo3dMode == other.stereo3dMode &&
             audioSettings == other.audioSettings &&
-            protectedFrom == other.protectedFrom
+            protectedFrom == other.protectedFrom &&
+            pauseAtItemEnd == other.pauseAtItemEnd
     }
 
     override fun hashCode(): Int {
@@ -492,6 +495,7 @@ public class PlayerSnapshot(
         result = 31 * result + stereo3dMode.hashCode()
         result = 31 * result + audioSettings.hashCode()
         result = 31 * result + protectedFrom.hashCode()
+        result = 31 * result + pauseAtItemEnd.hashCode()
         return result
     }
 
@@ -517,7 +521,7 @@ public class PlayerSnapshot(
             "skipSilence=$skipSilence, reconnecting=$reconnecting, flashGuard=$flashGuard, " +
             "editions=$editions, edition=$edition, sphericalView=$sphericalView, " +
             "shownAspect=$shownAspect, audioOutput=$audioOutput, stereo3dMode=$stereo3dMode, " +
-            "audioSettings=$audioSettings, protectedFrom=$protectedFrom)"
+            "audioSettings=$audioSettings, protectedFrom=$protectedFrom, pauseAtItemEnd=$pauseAtItemEnd)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -582,6 +586,7 @@ public class PlayerSnapshot(
         stereo3dMode: Stereo3dMode = this.stereo3dMode,
         audioSettings: AudioSettings = this.audioSettings,
         protectedFrom: Duration? = this.protectedFrom,
+        pauseAtItemEnd: Boolean = this.pauseAtItemEnd,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -644,6 +649,7 @@ public class PlayerSnapshot(
         stereo3dMode = stereo3dMode,
         audioSettings = audioSettings,
         protectedFrom = protectedFrom,
+        pauseAtItemEnd = pauseAtItemEnd,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */
@@ -790,7 +796,8 @@ public sealed interface SleepTimer {
  * [Buffering] when the user asked for playback and the engine cannot supply it. It is [Paused]
  * when the user asked for that. The two are never confused.
  *
- * [Ended] means that nothing follows: the last item is over, or a [SleepTimer.EndOfItem] stopped the queue.
+ * [Ended] means that nothing follows by itself: the last item is over, or a [SleepTimer.EndOfItem] or
+ * [KitePlayer.setPauseAtItemEnd] stopped the queue.
  * Between two items of a queue the player goes from [Playing] to [Opening] or [Buffering], and a repeat and an
  * ad go through [Buffering] at most. [PlayerEvent.Ended] fires for each item.
  */

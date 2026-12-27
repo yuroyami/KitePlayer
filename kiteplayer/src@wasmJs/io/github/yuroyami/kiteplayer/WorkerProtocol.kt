@@ -155,6 +155,7 @@ internal sealed class Control(val member: String) {
     data class SetAudioPurpose(val purpose: AudioPurpose) : Control("setAudioPurpose")
     data class SetOutputMode(val mode: AudioOutputMode, val passthrough: PassthroughConfig) : Control("setOutputMode")
     data class SetPitch(val semitones: Double) : Control("setPitch")
+    data class SetPauseAtItemEnd(val on: Boolean) : Control("setPauseAtItemEnd")
     data class SetSkipSilence(val on: Boolean) : Control("setSkipSilence")
     data class SetMuted(val value: Boolean) : Control("setMuted")
     data class SetVideoEnabled(val enabled: Boolean) : Control("setVideoEnabled")
@@ -246,7 +247,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 37
+internal const val WORKER_PROTOCOL: Int = 38
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -519,6 +520,7 @@ private fun encodeControl(control: Control): JsAny = record {
             put("passthrough", encodePassthrough(control.passthrough))
         }
         is Control.SetPitch -> put("value", control.semitones)
+        is Control.SetPauseAtItemEnd -> put("value", control.on)
         is Control.SetSkipSilence -> put("value", control.on)
         is Control.SetMuted -> put("value", control.value)
         is Control.SetVideoEnabled -> put("value", control.enabled)
@@ -806,6 +808,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("reconnecting", snapshot.reconnecting)
     put("shownAspect", snapshot.shownAspect)
     put("protectedFrom", snapshot.protectedFrom)
+    put("pauseAtItemEnd", snapshot.pauseAtItemEnd)
     snapshot.audioOutput?.let { out ->
         put("audioOutput", record {
             put("mode", out.mode)
@@ -2015,6 +2018,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
         decodePassthrough(o.child("passthrough") ?: missing("passthrough")),
     )
     "setPitch" -> Control.SetPitch(o.num("value") ?: missing("value"))
+    "setPauseAtItemEnd" -> Control.SetPauseAtItemEnd(o.bool("value") ?: missing("value"))
     "setSkipSilence" -> Control.SetSkipSilence(o.bool("value") ?: missing("value"))
     "setMuted" -> Control.SetMuted(o.flag("value"))
     "setVideoEnabled" -> Control.SetVideoEnabled(o.flag("value"))
@@ -2224,6 +2228,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         reconnecting = o.flag("reconnecting"),
         shownAspect = o.float("shownAspect"),
         protectedFrom = o.micros("protectedFrom"),
+        pauseAtItemEnd = o.flag("pauseAtItemEnd"),
         audioOutput = o.child("audioOutput")?.let { out ->
             AudioOutputState(
                 out.enum<AudioOutputMode>("mode") ?: missing("mode"),

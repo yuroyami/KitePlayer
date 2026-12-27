@@ -2083,6 +2083,12 @@ internal class PlaybackCore(
 
     /** Whether the silent stretches are shortened (#429). A player property; see [cutsSilence]. */
     private var skipSilence: Boolean = false
+
+    /** Whether the queue waits at the end of each item for a play (#1757). */
+    private var pauseAtItemEnd = false
+
+    /** True while the player stands at an item's end because of [pauseAtItemEnd], and play goes to the next one. */
+    private var waitsAtItemEnd = false
     private var equalizer: EqualizerSettings = config.audio.equalizer
 
     /** The sound settings a caller can change on the way (#1267). */
@@ -4759,6 +4765,11 @@ internal class PlaybackCore(
                 // nothing and the player sat in Ended for ever. An unseekable source keeps
                 // today's honest no-op: there is no way back to the beginning.
                 // While the ads after the item are looked up, play waits for them and starts nothing again.
+                if (goesOnFromItemEnd()) {
+                    command.reply.complete(Unit)
+                    advanceQueue()
+                    return
+                }
                 if (status == PlaybackStatus.Ended && coldWait == null && session?.goesBack == true) {
                     restartFrom(Pts.Zero)
                     // The time of the address went on while the item stood at its end (#1573).
@@ -5010,6 +5021,11 @@ internal class PlaybackCore(
             is CoreCommand.SetPitch -> {
                 pitchSemitones = command.semitones
                 session?.audio?.pitchSemitones = command.semitones
+                publishSnapshot()
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetPauseAtItemEnd -> {
+                pauseAtItemEnd = command.on
                 publishSnapshot()
                 command.reply.complete(Unit)
             }
@@ -13257,6 +13273,7 @@ internal class PlaybackCore(
         // An asset's end is not the item's, and the item's own waits for its post-roll (#1010).
         if (detour == null && !postRollAhead()) emitEvent(PlayerEvent.Ended)
         endUndecided = true
+        waitsAtItemEnd = false
         setStatus(PlaybackStatus.Ended)
     }
 
@@ -13634,6 +13651,24 @@ internal class PlaybackCore(
         if (!playRequested) return
         if (loop == LoopMode.One) return
         if (queueItems.size <= 1) return
+        if (neighbourInOrder(1) == null) return
+        // The next item is asked for by a play (#1757).
+        if (pauseAtItemEnd) {
+            waitsAtItemEnd = true
+            playRequested = false
+            snapshotDirty = true
+            return
+        }
+        advanceQueue()
+    }
+
+    /** Whether a play at the end of the item goes to the next one, because the queue waited there for it (#1757). */
+    private fun goesOnFromItemEnd(): Boolean =
+        status == PlaybackStatus.Ended && waitsAtItemEnd && loop != LoopMode.One && abLoopA == null &&
+            queueItems.size > 1 && neighbourInOrder(1) != null
+
+    /** Opens the next item in the play order and plays it. */
+    private suspend fun advanceQueue() {
         val next = neighbourInOrder(1) ?: return
         val from = queueIndex
         queueIndex = next
@@ -13908,7 +13943,7 @@ internal class PlaybackCore(
      */
     private fun joinTarget(active: OpenSession): Join? {
         if (!config.queue.gapless || config.queue.preloadNext <= Duration.ZERO) return null
-        if (sleepTimer == SleepTimer.EndOfItem || abLoopA != null || loop == LoopMode.One) return null
+        if (sleepTimer == SleepTimer.EndOfItem || pauseAtItemEnd || abLoopA != null || loop == LoopMode.One) return null
         if (queueItems.size <= 1 || active.preloading.value || active.clipEndUs == NO_CLIP_END) return null
         val current = media ?: return null
         val index = neighbourInOrder(1) ?: return null
@@ -15166,6 +15201,8 @@ internal class PlaybackCore(
             warn(PlaybackWarning.GaplessFallback(next.index, refusal))
             next.coldOnly = true
         }
+        // It is open for the play that asks for it, and takes no ring from the item that ends (#1757).
+        if (pauseAtItemEnd && !next.repeat && next.detour == null) next.coldOnly = true
         // Aligned to the epoch the player is at, as a rebuild is: fresh decoders stamp the first
         // epoch, and the workers would drop everything they produced.
         incoming.videoParked.value = !videoEnabled
@@ -17130,6 +17167,8 @@ internal class PlaybackCore(
         -> true
         is CoreCommand.Stop -> stopApplies(command)
         is CoreCommand.SetLoop -> command.mode != loop
+        // A repeat's pass does not depend on it.
+        is CoreCommand.SetPauseAtItemEnd -> command.on != pauseAtItemEnd && pendingNext?.let { !it.repeat && it.detour == null } == true
         is CoreCommand.SetSpeed -> command.value != speed
         is CoreCommand.SetPreservePitch -> command.value != preservePitch
         is CoreCommand.SetVideoEnabled -> command.value != videoEnabled && picturesAffected()
@@ -19786,6 +19825,7 @@ internal class PlaybackCore(
             queue = queueItems,
             queueIndex = queueIndex,
             shuffle = shuffleEnabled,
+            pauseAtItemEnd = pauseAtItemEnd,
             queueOrder = queueOrder,
             failedQueueItems = failedQueueIndices,
             markers = markers,

@@ -849,6 +849,26 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Stops the queue at the end of each item, for a viewer who turned the automatic next episode off,
+     * and for an app for children or for lessons (#1757).
+     *
+     * With [on], an item that another one follows ends with its last picture on the screen, and the player
+     * waits there: [PlayerSnapshot.status] is [PlaybackStatus.Ended] and [PlayerSnapshot.playRequested]
+     * is false, as after [SleepTimer.EndOfItem]. [play] then starts the next item, which is open already, so it
+     * starts without a wait. [next] goes on too, and a seek goes back into the item that ended.
+     * At the end of the queue, [play] starts the last item again, as without this.
+     *
+     * It can change while an item plays, in its last second too. Off, the default, plays the queue through. A
+     * repeated item and an A-B loop go on as before. A crossfade ([QueueConfig.crossfade]) needs the
+     * items to follow each other, so there is none while this is on. Published as
+     * [PlayerSnapshot.pauseAtItemEnd].
+     */
+    @Throws(IllegalStateException::class)
+    public fun setPauseAtItemEnd(on: Boolean) {
+        core.post(CoreCommand.SetPauseAtItemEnd(on, CompletableDeferred()))
+    }
+
+    /**
      * Arms or clears the A-B loop: while armed, playback that reaches [b] jumps straight back to
      * [a] and keeps going, which is how a phrase is practised and a scene is studied frame by
      * frame. Independent of [setLoop]; while armed, the A-B loop owns the end of the region and
@@ -1789,6 +1809,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             muted = snapshot.muted,
             loop = snapshot.loop,
             shuffle = snapshot.shuffle,
+            pauseAtItemEnd = snapshot.pauseAtItemEnd,
             subtitleDelay = snapshot.subtitleDelay,
             audioDelay = snapshot.audioDelay,
             audioLanguage = tracks.selectedAudio?.let { tracks.find(it) }?.language,
@@ -1913,6 +1934,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             { setDialogueLevel(memento.dialogueLevelDb.coerceIn(-DIALOGUE_LEVEL_MAX_DB, DIALOGUE_LEVEL_MAX_DB)) },
             { setPitch(memento.pitchSemitones.coerceIn(-PITCH_MAX_SEMITONES, PITCH_MAX_SEMITONES)) },
             { setSkipSilence(memento.skipSilence) },
+            { setPauseAtItemEnd(memento.pauseAtItemEnd) },
             { setEqualizer(memento.equalizer) },
             { setSubtitleScale(memento.subtitleScale) },
             { setSubtitlePosition(memento.subtitlePosition) },

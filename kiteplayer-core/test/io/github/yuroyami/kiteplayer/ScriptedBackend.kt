@@ -956,7 +956,15 @@ internal object ScriptedServiceDecoderFactory : SubtitleDecoderFactory {
     }
 }
 
-/** The scripted backend. One session per [open]. */
+/**
+ * The scripted backend of the engine's own tests. One session per [open].
+ *
+ * It is apart from the backend of `kiteplayer-test` on purpose (#1925). This one can do what no real file may
+ * do, such as a decoder that never answers, a packet with no time or a playlist that changes under a read, it
+ * reaches internal parts of the core, and it changes with each engine test. That one is a published module on top of
+ * the core, which the tests of the core cannot depend on, and it can only do what an app needs and what
+ * a release has to keep.
+ */
 internal class ScriptedBackend(
     private val script: MediaScript = MediaScript(),
     private val ledger: LeakLedger = LeakLedger(),

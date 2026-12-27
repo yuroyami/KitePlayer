@@ -47,7 +47,13 @@ private const val SOUND_FRAMES = 960
 private const val SOUND_US = 20_000L
 private const val HELD = 3
 
-/** Opens the [TestMedia] that [find] names for an item. */
+/**
+ * Opens the [TestMedia] that [find] names for an item.
+ *
+ * The engine's own tests have a backend of their own, `ScriptedBackend` in the tests of `kiteplayer-core`, and
+ * it is apart on purpose (#1925): that one breaks the rules of a real file to test the engine, and this one keeps
+ * them, so that an app's test sees what a well made film does.
+ */
 internal class TestBackend(private val waits: StateFlow<Boolean>, private val find: (MediaItem) -> TestMedia) : MediaBackend {
 
     val opened = mutableListOf<MediaItem>()

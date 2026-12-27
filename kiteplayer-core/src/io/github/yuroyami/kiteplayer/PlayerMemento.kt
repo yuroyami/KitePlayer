@@ -110,6 +110,8 @@ public class PlayerMemento(
      * all pictures of the film.
      */
     public val videoTrack: TrackMemento? = null,
+    /** Whether the queue stopped at the end of each item (#1757). It belongs to the viewer, so it travels. */
+    public val pauseAtItemEnd: Boolean = false,
 ) {
     /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -215,6 +217,7 @@ public class PlayerMemento(
         audioLanguage?.let { put("audioLanguage", it) }
         subtitleLanguage?.let { put("subtitleLanguage", it) }
         putTrack("videoTrack.", videoTrack)
+        put("pauseAtItemEnd", pauseAtItemEnd.toString())
         putTrack("audioTrack.", audioTrack)
         putTrack("subtitleTrack.", subtitleTrack)
         putTrack("secondarySubtitleTrack.", secondarySubtitleTrack)
@@ -469,6 +472,7 @@ public class PlayerMemento(
                 subtitlesOff = need("subtitlesOff").toBooleanStrict(),
                 secondarySubtitleLanguage = properties["secondarySubtitleLanguage"],
                 videoTrack = properties.track("videoTrack."),
+                pauseAtItemEnd = properties["pauseAtItemEnd"]?.toBooleanStrict() ?: false,
                 audioTrack = properties.track("audioTrack."),
                 subtitleTrack = properties.track("subtitleTrack."),
                 secondarySubtitleTrack = properties.track("secondarySubtitleTrack."),
@@ -577,6 +581,7 @@ public class PlayerMemento(
             audioLanguage == other.audioLanguage &&
             audioTrack == other.audioTrack &&
             videoTrack == other.videoTrack &&
+            pauseAtItemEnd == other.pauseAtItemEnd &&
             subtitleTrack == other.subtitleTrack &&
             secondarySubtitleTrack == other.secondarySubtitleTrack &&
             subtitleLanguage == other.subtitleLanguage &&
@@ -656,6 +661,7 @@ public class PlayerMemento(
         result = 31 * result + maxVideoHeight.hashCode()
         result = 31 * result + audioOutputDevice.hashCode()
         result = 31 * result + videoTrack.hashCode()
+        result = 31 * result + pauseAtItemEnd.hashCode()
         return result
     }
 
@@ -675,7 +681,7 @@ public class PlayerMemento(
             "flashGuard=$flashGuard, abLoopA=$abLoopA, abLoopB=$abLoopB, " +
             "stereo3dMode=$stereo3dMode, audioTrack=$audioTrack, subtitleTrack=$subtitleTrack, " +
             "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
-            "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack)"
+            "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -724,6 +730,7 @@ public class PlayerMemento(
         maxVideoHeight: Int? = this.maxVideoHeight,
         audioOutputDevice: String? = this.audioOutputDevice,
         videoTrack: TrackMemento? = this.videoTrack,
+        pauseAtItemEnd: Boolean = this.pauseAtItemEnd,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -770,6 +777,7 @@ public class PlayerMemento(
         maxVideoHeight = maxVideoHeight,
         audioOutputDevice = audioOutputDevice,
         videoTrack = videoTrack,
+        pauseAtItemEnd = pauseAtItemEnd,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -827,6 +835,7 @@ public class PlayerMemento(
         maxVideoHeight = this.maxVideoHeight,
         audioOutputDevice = this.audioOutputDevice,
         videoTrack = this.videoTrack,
+        pauseAtItemEnd = this.pauseAtItemEnd,
     )
 }
 

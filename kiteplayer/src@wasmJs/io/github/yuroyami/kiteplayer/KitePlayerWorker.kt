@@ -522,6 +522,9 @@ public class KitePlayerWorker private constructor(
     /** Sets what happens at the end of the media. */
     public fun setLoop(mode: LoopMode): Unit = send(Control.SetLoop(mode))
 
+    /** Stops the queue at the end of each item until [play]. See [KitePlayer.setPauseAtItemEnd]. */
+    public fun setPauseAtItemEnd(on: Boolean): Unit = send(Control.SetPauseAtItemEnd(on))
+
     /** Plays the queue in a shuffled order, or in the order it was given. */
     public fun setShuffle(enabled: Boolean, seed: Long? = null): Unit = send(Control.SetShuffle(enabled, seed))
 

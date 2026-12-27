@@ -211,6 +211,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class SetAudioPurpose(val purpose: AudioPurpose, val reply: CompletableDeferred<Unit>) : CoreCommand("setAudioPurpose", reply), LatestValueSetting
     class SetDialogueLevel(val db: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setDialogueLevel", reply), LatestValueSetting
     class SetPitch(val semitones: Double, val reply: CompletableDeferred<Unit>) : CoreCommand("setPitch", reply), LatestValueSetting
+    class SetPauseAtItemEnd(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setPauseAtItemEnd", reply)
+
     class SetSkipSilence(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setSkipSilence", reply), LatestValueSetting
     class SetItemDetails(
         val title: String?,

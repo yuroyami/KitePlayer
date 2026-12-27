@@ -57,12 +57,15 @@ internal fun String.withQuery(name: String, value: String): String {
 @KitePlayerInternalApi
 public fun parseJsonText(text: String): Any? = JsonText(text).document()
 
+private const val MAX_JSON_DEPTH = 256
+
 /**
  * A reader of one JSON document into maps, lists, strings, doubles, booleans and null. Enough for
  * an asset list; it throws [IllegalArgumentException] at the first byte that is not JSON.
  */
 private class JsonText(private val text: String) {
     private var at = 0
+    private var depth = 0
 
     fun document(): Any? {
         val value = value()
@@ -79,8 +82,11 @@ private class JsonText(private val text: String) {
         space()
         require(at < text.length) { "the document ends early" }
         return when (val c = text[at]) {
-            '{' -> obj()
-            '[' -> array()
+            '{', '[' -> {
+                // Each level is a call, and a hostile text of brackets would run out of stack.
+                require(++depth <= MAX_JSON_DEPTH) { "the document nests too deep" }
+                (if (c == '{') obj() else array()).also { depth-- }
+            }
             '"' -> string()
             't' -> word("true", true)
             'f' -> word("false", false)

@@ -23,8 +23,11 @@ internal object PlaylistText {
         val start = body.trimStart()
         return when {
             start.startsWith("[playlist]", ignoreCase = true) -> PlaylistContents(pls(body, base))
-            // Markup is XSPF or nothing, whatever prefix its elements carry (#490).
-            start.startsWith("<") -> XspfReader.read(body, base)
+            start.startsWith("[Reference]", ignoreCase = true) -> OtherPlaylists.references(body, base)
+            // Markup is a list of its own kind or nothing, whatever prefix its elements carry (#490).
+            start.startsWith("<") -> XspfReader.read(body, base) ?: OtherPlaylists.markup(body, base)
+            // JSON is never an M3U (#1880).
+            start.startsWith("{") || start.startsWith("[") && start.drop(1).trimStart().startsWith("{") -> OtherPlaylists.jspf(body, base)
             isCueSheet(body) -> cueSheet(body, base)
             else -> m3u(body, base)
         }

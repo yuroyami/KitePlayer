@@ -211,5 +211,8 @@ private const val MAX_LIST_DEPTH = 3
 /** The most bytes a list of streams has, as for a list of openPlaylist. */
 private const val LIST_BYTES = 32 * 1024 * 1024
 
-private val LIST_ENDINGS = listOf(".pls", ".m3u", ".m3u8", ".xspf")
-private val LIST_HINTS = setOf("pls", "m3u", "m3u8", "xspf")
+private val LIST_HINTS = setOf("pls", "m3u", "m3u8", "xspf", "jspf", "asx", "wax", "wvx", "wpl", "zpl")
+private val LIST_ENDINGS = LIST_HINTS.map { ".$it" }
+
+/** Whether [path], in lower case, names a list by its ending, and never by `.m3u8`, which is HLS. */
+internal fun namesListFile(path: String): Boolean = !path.endsWith(".m3u8") && LIST_ENDINGS.any { path.endsWith(it) }

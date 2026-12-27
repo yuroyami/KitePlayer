@@ -302,7 +302,8 @@ while it plays arrive the same way.
 A radio station's link is often a list that names its stream rather than the stream itself, and
 it plays as it is. The player recognizes a PLS file by its `[playlist]` first line, an
 `audio/x-scpls` type or a `.pls` address. It recognizes an M3U list by the same marks as an HLS
-playlist, but with no `#EXT-X-` tag in it.
+playlist, but with no `#EXT-X-` tag in it. XSPF, JSPF and the ASX and WPL lists of Windows Media Player are
+recognized by how they begin.
 
 - The first stream on the list that opens plays, so the backups a station lists after its main
   stream take over when that one is down. When none opens, the player reports the last failure.
@@ -314,7 +315,7 @@ playlist, but with no `#EXT-X-` tag in it.
   headers go to the streams on the list's server. A `MediaIo` of your own serves the streams
   through `openRelated`, as for HLS. The player follows a list that names another list, three
   levels deep at most.
-- A list on the disk plays too, by its `.pls`, `.m3u`, `.m3u8` or `.xspf` name.
+- A list on the disk plays too, by a name that ends in `.pls`, `.m3u`, `.m3u8`, `.xspf`, `.jspf`, `.asx`, `.wax`, `.wvx`, `.wpl` or `.zpl`.
 - A station's server closes a listener's connection now and then, after a long pause, when its
   encoder restarts or when a load balancer moves the listener. A stream with no length and no
   ranges that carries Shoutcast or Icecast `icy-` headers connects again and goes on from the live

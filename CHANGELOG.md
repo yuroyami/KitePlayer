@@ -73,6 +73,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A marker can stop playback at its exact moment, for a question in a lesson or a sentence to repeat. The sound ends at
   the marker without a click, `play` goes on with nothing missing, and `Marker.resumeAfter` lets playback go on by
   itself. `PlayerSnapshot.stoppedAtMarker` says which marker it was (#1814).
+- The lists of Windows Media Player (ASX, WAX, WVX, WPL and ZPL), the XML that iTunes exports, and JSPF open as
+  playlists. An address that answers with an XSPF, JSPF, ASX or WPL list plays its stream, as a PLS address does (#1880).
 - `Playlists.write` makes the text of a playlist file from a queue or from `PlaylistContents`, as M3U8, XSPF or PLS,
   with addresses relative to the place of the list. Headers and passwords are left out unless the app asks for them.
   An M3U list with VLC's `start-time` and `stop-time` lines now plays that part of the file (#1684).

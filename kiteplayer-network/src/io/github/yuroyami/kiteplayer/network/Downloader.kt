@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
 import io.github.yuroyami.kiteplayer.internal.isWebPage
+import io.github.yuroyami.kiteplayer.internal.startsLikeMarkupList
 import io.github.yuroyami.kiteplayer.internal.tracksInLanguages
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
@@ -202,7 +203,9 @@ internal class Downloader(
     /** Reads the root and the playlists it names, and lists what the chosen rendition needs. Stores nothing. */
     private suspend fun plan(root: KtorMediaIo): Plan {
         val rootName = downloads.name(item.uri)
-        val head = root.peek(HEAD_BYTES).decodeToString().trimStart('\uFEFF', ' ', '\r', '\n', '\t')
+        val first = root.peek(HEAD_BYTES)
+        if (startsLikeMarkupList(first)) refuse(DownloadRefusal.ListOfItems)
+        val head = first.decodeToString().trimStart('\uFEFF', ' ', '\r', '\n', '\t')
         if (head.startsWith("[playlist]", ignoreCase = true)) refuse(DownloadRefusal.ListOfItems)
         if (!head.startsWith("#EXTM3U") && !head.startsWith("<")) {
             if (root.live) refuse(DownloadRefusal.LiveStream)

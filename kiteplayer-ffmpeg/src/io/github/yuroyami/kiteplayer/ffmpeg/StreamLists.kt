@@ -24,6 +24,21 @@ internal fun looksLikePls(formatHint: String?, contentType: String?, address: St
     return path.endsWith(".pls")
 }
 
+/** The media types servers send a list in markup or JSON as (#1880). */
+private val MARKUP_LIST_MEDIA_TYPES = setOf(
+    "video/x-ms-asf", "video/x-ms-asx", "audio/x-ms-wax", "video/x-ms-wax", "video/x-ms-wvx", "audio/x-ms-asx", "application/xspf+xml",
+    "application/jspf+json", "application/vnd.ms-wpl",
+)
+private val MARKUP_LIST_ENDINGS = listOf(".asx", ".wax", ".wvx", ".xspf", ".jspf", ".wpl", ".zpl")
+
+/**
+ * True when the server's [contentType] or the [address] can mean a list in markup or JSON, so its first bytes
+ * are worth a look. They decide: many servers send ASX under the type of the film format ASF.
+ */
+internal fun mayBeAMarkupList(contentType: String?, address: String?): Boolean =
+    contentType?.substringBefore(';')?.trim()?.lowercase() in MARKUP_LIST_MEDIA_TYPES ||
+        address?.substringBefore('#')?.substringBefore('?')?.lowercase()?.let { path -> MARKUP_LIST_ENDINGS.any(path::endsWith) } == true
+
 /** True when the first [length] bytes of [head] start a PLS file: `[playlist]` on its first line. */
 internal fun startsLikePls(head: ByteArray, length: Int = head.size): Boolean {
     var at = 0

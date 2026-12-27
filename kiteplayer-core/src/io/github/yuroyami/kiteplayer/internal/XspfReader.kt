@@ -244,7 +244,7 @@ internal object XspfReader {
     }
 
     /** [raw] with its five predefined entities and its character references decoded. */
-    private fun decodeReferences(raw: String): String {
+    fun decodeReferences(raw: String): String {
         if ('&' !in raw) return raw
         val out = StringBuilder(raw.length)
         var at = 0

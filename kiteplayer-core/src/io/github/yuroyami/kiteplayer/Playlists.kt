@@ -16,6 +16,12 @@ import kotlin.time.Duration
  *   [entries] also gives the length, the picture, the group and the other attributes of each item.
  * - PLS: the `FileN` entries in their number order, with their `TitleN`.
  * - XSPF: each `<track>`'s first `<location>`, with its `<title>`, `<creator>` and `<album>`.
+ * - JSPF, which is XSPF as JSON (#1880).
+ * - ASX, WAX and WVX of Windows Media Player: the first `<Ref>` of each `<Entry>`, with its title, author and length.
+ *   Tags in any case, tags that never close and an `&` with no escape are read, as these files have them.
+ * - WPL and ZPL of Windows Media Player and Groove: each `<media src>` in order.
+ * - The library or the list that iTunes exports as XML, in the order of the list, with the names and the length of each song.
+ *   A song that is only on Apple's servers has no address and is left out.
  * - A cue sheet (#456): each audio track as an item of its file with a [MediaClip], from its
  *   `INDEX 01` to the next track's `INDEX 01`, so a pregap plays once, at the end of the track
  *   before it, and the tracks of one file meet with no gap, with its `TITLE` and `PERFORMER` and the sheet's `TITLE` as its album. So an

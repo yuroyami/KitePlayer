@@ -14,6 +14,8 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
+import io.github.yuroyami.kiteplayer.internal.startsLikeMarkupList
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.StreamListFound
 import io.github.yuroyami.kiteplayer.spi.FirstVariantChoice
@@ -167,11 +169,11 @@ internal suspend fun openItem(
         val address = reader.location ?: item.uri
         val marked = looksLikeHls(item.formatHint, reader.contentType, address) ||
             looksLikePls(item.formatHint, reader.contentType, address)
-        if (marked || item.formatHint != null || !mayBeAPlaylist(reader.contentType)) {
+        if (marked || item.formatHint != null || !mayBeAPlaylist(reader.contentType) && !mayBeAMarkupList(reader.contentType, address)) {
             reader
         } else {
             try {
-                SniffedMediaIo.sniff(reader, HLS_SNIFF_BYTES)
+                SniffedMediaIo.sniff(reader, WEB_PAGE_HEAD)
             } catch (failure: Throwable) {
                 reader.close()
                 throw failure
@@ -190,7 +192,8 @@ internal suspend fun openItem(
         val address = io.location ?: item.uri
         val pls = looksLikePls(item.formatHint, io.contentType, address) || (io is SniffedMediaIo && startsLikePls(io.head))
         val m3u = !pls && (looksLikeHls(item.formatHint, io.contentType, address) || (io is SniffedMediaIo && startsLikeHls(io.head)))
-        if (pls || m3u) {
+        val markup = io is SniffedMediaIo && startsLikeMarkupList(io.head)
+        if (pls || m3u || markup) {
             val bytes = try {
                 readPlaylist(io, item.uri)
             } catch (failure: Throwable) {
@@ -201,6 +204,10 @@ internal suspend fun openItem(
             streamListIn(bytes, text, pls, address)?.let { list ->
                 io.close()
                 throw StreamListFound(list, address)
+            }
+            if (markup) {
+                io.close()
+                throw PlaybackException(PlaybackError.NotMedia(address, "it is a playlist that this player cannot read"))
             }
             // An HLS playlist after all: its text is read, and the HLS path takes it as it is.
             playlistText = text

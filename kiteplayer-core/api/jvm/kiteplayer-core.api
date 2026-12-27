@@ -4706,6 +4706,10 @@ public final class io/github/yuroyami/kiteplayer/internal/LanguageTagsKt {
 	public static final synthetic fun tracksInLanguages (Ljava/util/List;Ljava/util/List;)Ljava/util/Set;
 }
 
+public final class io/github/yuroyami/kiteplayer/internal/OtherPlaylistsKt {
+	public static final synthetic fun startsLikeMarkupList ([B)Z
+}
+
 public final class io/github/yuroyami/kiteplayer/internal/WebPageKt {
 	public static final field WEB_PAGE_HEAD I
 	public static final synthetic fun isWebPage ([B)Z

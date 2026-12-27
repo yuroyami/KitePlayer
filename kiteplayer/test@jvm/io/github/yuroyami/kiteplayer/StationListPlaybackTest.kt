@@ -40,6 +40,10 @@ class StationListPlaybackTest {
             val body = when (path) {
                 "news.m3u" -> "#EXTM3U\n#EXTINF:-1,Nachrichten für alle\n#EXTVLCOPT:http-user-agent=Box/1.0\nseparate.mpd\n"
                     .toByteArray(Charsets.ISO_8859_1)
+                "listen.asx" -> "<ASX version=\"3.0\"><Entry><Title>Station</Title><Ref href=\"ondemand-video.mp4\"/></Entry></ASX>".toByteArray()
+                "list.xspf" -> ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<playlist version=\"1\" xmlns=\"http://xspf.org/ns/0/\">" +
+                    "<trackList><track><location>ondemand-video.mp4</location></track></trackList></playlist>").toByteArray()
+                "weekly" -> "{\"playlist\": {\"track\": [{\"location\": [\"ondemand-video.mp4\"]}]}}".toByteArray()
                 else -> File(media, path).takeIf { it.isFile && it.parentFile == media }?.readBytes()
             }
             // The stream answers only the player its list names, as an IPTV server does.
@@ -52,6 +56,8 @@ class StationListPlaybackTest {
             val first = range?.substringBefore('-')?.toInt() ?: 0
             val last = range?.substringAfter('-')?.toIntOrNull()?.coerceAtMost(body.size - 1) ?: (body.size - 1)
             exchange.responseHeaders.add("Accept-Ranges", "bytes")
+            // Many servers send ASX under the type of ASF, a film format.
+            if (path == "listen.asx") exchange.responseHeaders.add("Content-Type", "video/x-ms-asf")
             if (range != null) exchange.responseHeaders.add("Content-Range", "bytes $first-$last/${body.size}")
             val part = body.copyOfRange(first, last + 1)
             exchange.sendResponseHeaders(if (range != null) 206 else 200, part.size.toLong())
@@ -80,6 +86,14 @@ class StationListPlaybackTest {
         }
         opened(list.absolutePath) { player ->
             assertTrue(player.state.value.tracks.video.isNotEmpty(), "the stream has a picture")
+        }
+    }
+
+    /** A list in markup or JSON on a server opens its stream as a PLS address does (#1880). */
+    @Test
+    fun aListInMarkupOrJsonOpensItsStream() {
+        for (list in listOf("listen.asx", "list.xspf", "weekly")) opened("$root/$list") { player ->
+            assertTrue(player.state.value.tracks.video.isNotEmpty(), "the stream of $list has a picture")
         }
     }
 

@@ -447,7 +447,11 @@ internal class SessionWorkers(
                 session.soundGap.update { gap -> if (gap?.index == readIndex) SoundGap(readIndex, returned = true) else gap }
             }
             when (packet.streamIndex) {
-                session.videoStream?.index -> session.videoQueue?.offer(packet, epoch) ?: packet.close()
+                session.videoStream?.index -> session.videoQueue?.let { queue ->
+                    val startsBeforeUs = if (packet.isKeyframe) packet.pts?.micros else null
+                    queue.offer(packet, epoch)
+                    if (startsBeforeUs != null && startsBeforeUs <= session.pictureRunUpEndsAtUs) queue.dropBeforeKeyframe(session.pictureRunUpEndsAtUs)
+                } ?: packet.close()
                 else -> {
                     // A stream asked for since the open keeps its order behind what it already holds.
                     if (late.waits(packet.streamIndex)) {

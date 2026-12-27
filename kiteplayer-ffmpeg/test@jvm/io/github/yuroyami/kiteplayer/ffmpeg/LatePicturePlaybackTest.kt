@@ -134,7 +134,8 @@ class LatePicturePlaybackTest {
                 "-f", "lavfi", "-i", "aevalsrc='0.5*sin(2*PI*(400+200*floor(t))*t)':s=48000:d=12",
                 "-itsoffset", "4", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=25:duration=8",
                 "-map", "1:v", "-map", "0:a",
-                "-c:v", "libx264", "-preset", "veryfast", "-g", "50", "-pix_fmt", "yuv420p",
+                // Without it FFmpeg 6.1 fills the four seconds before the picture of an MP4 with copies.
+                "-fps_mode", "vfr", "-c:v", "libx264", "-preset", "veryfast", "-g", "50", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", file.absolutePath,
             ).redirectErrorStream(true).start()
             val log = process.inputStream.readBytes().decodeToString()

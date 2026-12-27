@@ -813,7 +813,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   the audio focus back on Android and closed player pages after the first song (#1841).
 - `SleepTimer.EndOfItem` stops a queue at the end of the item. The next item started at once (#1841).
 - `captureFrame` answers at once with the picture on the screen while a film with few pictures plays, such
-  as a recorded lecture. It waited for the next picture (#1836).
+  as a recorded lecture. It waited for the next picture (#1836). A film whose sound goes on after its last
+  picture answers with that picture, where the call failed.
 - A seek in a film with no sound playing arrives while its picture is turned off, where it failed after
   ten seconds. `stepFrame` says then that the picture is off. A paused film gets the picture of its
   position when `setVideoEnabled` turns it on again (#1838).

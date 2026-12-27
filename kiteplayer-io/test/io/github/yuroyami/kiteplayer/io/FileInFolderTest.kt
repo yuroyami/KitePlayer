@@ -46,7 +46,12 @@ class FileInFolderTest {
         for (uri in shares + listOf("D:/films/a.ts", "C:/films/../secret/a.ts", "C:\\films\\..\\secret\\a.ts", "C:a.ts", "/films/a.ts")) {
             refused("C:\\films\\a.m3u8", "C:\\films", uri)
         }
-        refused("//nas/films/a.m3u8", "//nas/films", "//attacker/films/a.ts")
+        // Windows never leaves the share of a path by `..`, so these ask the other computer.
+        for (uri in listOf(
+            "//attacker/films/a.ts", "//attacker/s/../../nas/films/a.ts", "//attacker/s/%2e%2e/%2e%2e/nas/films/a.ts",
+            "//attacker/../nas/films/a.ts", "//?/UNC/attacker/s/../../nas/films/a.ts", "//nas/other/../films/a.ts",
+        )) refused("//nas/films/a.m3u8", "//nas/films", uri)
+        refused("//?/C:/films/a.m3u8", "//?/C:/films", "//?/C:/films/../secret/a.ts")
         refused("films/a.m3u8", "films", "films/../../a.ts")
     }
 
@@ -69,6 +74,8 @@ class FileInFolderTest {
             Triple("C:\\films\\a.m3u8", "C:\\films", "file:///C:/films/a.ts"),
             Triple("C:\\films\\a.m3u8", "C:\\films", "C:\\films/a.ts"),
             Triple("//nas/films/a.m3u8", "//nas/films", "file://nas/films/a.ts"),
+            Triple("//nas/films/one/a.m3u8", "//nas/films/one", "//nas/films/one/two/../a.ts"),
+            Triple("//?/C:/films/a.m3u8", "//?/C:/films", "//?/C:/films/a.ts"),
         )) assertNotNull(FileInFolder(Empty, path, folder, Disk()).openRelated(uri), uri)
     }
 

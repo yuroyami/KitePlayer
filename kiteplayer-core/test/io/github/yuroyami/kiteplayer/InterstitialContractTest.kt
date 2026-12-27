@@ -396,6 +396,30 @@ class InterstitialContractTest {
         return waited to seen
     }
 
+    /** The film stands at its end while the ads after it are looked up. */
+    @Test
+    fun playAndPauseAreHeardWhileTheAdsAfterTheFilmAreLookedUp() = runTest {
+        val range = range("CUE" to "POST", "X-ASSET-LIST" to "https://cdn.test/ads.json")
+        val harness = harness(this, range, PlayerConfig(network = NetworkConfig(ioResolver = adServer(null))))
+        harness.open()
+        harness.core.seek(Pts(7_500_000), SeekMode.Precise)
+        harness.core.play()
+        assertTrue(harness.runUntil(3.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Buffering && harness.core.position() > 7900.milliseconds })
+        harness.core.pause()
+        harness.run(50.milliseconds)
+        assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+        assertFalse(harness.core.snapshots.value.playRequested)
+        harness.core.play()
+        harness.run(50.milliseconds)
+        assertEquals(PlaybackStatus.Buffering, harness.core.snapshots.value.status)
+        assertTrue(harness.core.snapshots.value.playRequested)
+        harness.core.play()
+        harness.run(500.milliseconds)
+        assertTrue(harness.core.position() > 7900.milliseconds, "play started the film again: ${harness.core.position()}")
+        assertTrue(harness.runUntil(10.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Ended })
+        harness.close()
+    }
+
     @Test
     fun aSilentAdServerHoldsNoCommandBeforeTheFilm() = runTest {
         val (waited, seen) = waitForACommand(range("CUE" to "PRE", "X-ASSET-LIST" to "https://cdn.test/ads.json"), 1.seconds)

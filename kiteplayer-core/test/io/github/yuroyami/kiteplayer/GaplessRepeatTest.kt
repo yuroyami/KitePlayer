@@ -515,6 +515,23 @@ class GaplessRepeatTest {
         }
     }
 
+    /** The reads start a little before A for the sound, and A stands on a keyframe. */
+    @Test
+    fun aRoundDecodesNoPicturesOfTheGroupBeforeA() = runTest {
+        val probe = ScriptedVideoProbe()
+        val script = MediaScript(durationUs = 30_000_000, keyframeIntervalUs = 10_000_000, videoProbe = probe)
+        val harness = CoreHarness(this, script = script)
+        harness.openWithRenderer()
+        harness.core.seek(Pts(10_000_000), SeekMode.Precise)
+        harness.setAbLoop(10.seconds, 12.seconds)
+        probe.clear()
+        harness.core.play()
+        assertEquals(4, harness.wrapsOver(9.seconds))
+        assertTrue(probe.decodedUs.count { it < 10_000_000 } < 40, "${probe.decodedUs.count { it < 10_000_000 }} pictures before A")
+        assertTrue(harness.renderer!!.timestamps.drop(1).none { it.micros < 10_000_000 }, "none of them shown")
+        harness.close()
+    }
+
     @Test
     fun anAbLoopWithNoBWrapsFromTheEndToAWithNoGap() = runTest { wrapsFromTheEnd(this, b = null) }
 

@@ -305,6 +305,9 @@ public class VideoPlayback(
      */
     internal fun shownPts(): Pts? = queue.shown?.pts
 
+    /** How long the picture on screen stays, as far as the schedule or the file knows, or 0. */
+    internal val pictureUs: Long get() = maxOf(lastNominalUs, queue.shown?.duration?.micros ?: 0L)
+
     /** The timestamp of the frame that goes out next, or null while none waits. For the scheduler only. */
     internal fun nextPts(): Pts? = queue.peek()?.takeIf { it.generation == generation }?.pts
 
@@ -547,6 +550,9 @@ public class VideoPlayback(
      */
     internal var keepsShownStill: Boolean = false
 
+    /** Whether no picture read so far waits for its decoder. */
+    internal var noPictureWaits: (() -> Boolean)? = null
+
     /** The kept picture that was shown last, or null. */
     internal val shownStill: CapturedFrame? get() = still.value
     private val still: kotlinx.atomicfu.AtomicRef<CapturedFrame?> = kotlinx.atomicfu.atomic(null)
@@ -636,10 +642,13 @@ public class VideoPlayback(
 
     /**
      * Whether [frame] stays on the screen so long that a capture does not wait for the picture after it, as
-     * a slide of a lecture does (#1836). A fast film keeps none, because each kept picture is a copy.
+     * a slide of a lecture does (#1836). A fast film keeps none, because each kept picture is a copy. A picture
+     * with none behind it is kept: the next one can be far away, and the length of a slide in the file can be
+     * wrong. A stream that arrives as it is shown never has one behind it, so there the length decides.
      */
     private fun staysLong(frame: VideoFrame): Boolean {
         val next = queue.peek()?.takeIf { it.generation == frame.generation }
+        if (next == null && noPictureWaits?.invoke() == true) return true
         val mediaUs = next?.let { it.pts.micros - frame.pts.micros } ?: frame.duration?.micros ?: lastNominalUs
         return mediaUs / appliedSpeed > KEPT_PICTURE_US
     }

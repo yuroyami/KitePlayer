@@ -81,6 +81,24 @@ class CaptureNeverWaitsTest {
         }
     }
 
+    /** The next slide is not decoded yet, and the file says that each stays for one picture of a film. */
+    @Test
+    fun aCaptureOfASlideWithTheNextOneFarAwayAnswersAtOnce() = runTest {
+        for (apart in listOf(40, 60, 3_600)) {
+            val slides = List(4) { it * apart * 1_000_000L }
+            val script = MediaScript(durationUs = 4 * apart * 1_000_000L, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), videoPacketUs = 40_000)
+            val harness = CoreHarness(this, script = script)
+            harness.openWithRenderer()
+            harness.core.seek(Pts(slides[1]), SeekMode.Precise)
+            harness.core.play()
+            harness.run(3.seconds)
+            val asked = testScheduler.currentTime
+            assertEquals(Pts(slides[1]), harness.core.captureFrame().pts, "$apart s apart")
+            assertTrue(testScheduler.currentTime - asked < 100, "$apart s apart: ${testScheduler.currentTime - asked} ms")
+            harness.close()
+        }
+    }
+
     /** A song's cover is its only picture, and it is on screen already (#1192). */
     @Test
     fun aCaptureOfACoverAnswersAtOnce() = runTest {
@@ -101,16 +119,17 @@ class CaptureNeverWaitsTest {
         }
     }
 
+    /** The last picture is still on screen while the sound goes on. */
     @Test
-    fun aCaptureAfterTheLastPictureIsRefusedInTime() = runTest {
+    fun aCaptureAfterTheLastPictureAnswersWithIt() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000, videoEndUs = 2_000_000))
         harness.openWithRenderer()
         harness.core.play()
         harness.run(4.seconds)
-        val capture = async(start = CoroutineStart.UNDISPATCHED) { runCatching { harness.core.captureFrame() } }
+        val capture = async(start = CoroutineStart.UNDISPATCHED) { harness.core.captureFrame() }
         harness.run(1.seconds)
         assertTrue(capture.isCompleted, "the capture waits for a picture that never comes")
-        assertTrue(capture.await().exceptionOrNull() is IllegalStateException)
+        assertEquals(Pts(1_960_000), capture.await().pts)
         harness.close()
     }
 }

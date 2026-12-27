@@ -88,7 +88,8 @@ private class PathText private constructor(private val root: String, private val
     val stepsOut: Boolean get() = names.firstOrNull() == ".."
 
     fun isIn(folder: PathText): Boolean =
-        root == folder.root && names.size > folder.names.size && names.subList(0, folder.names.size) == folder.names && names[folder.names.size] != ".."
+        root == folder.root && names.size > folder.names.size && names.subList(0, folder.names.size) == folder.names &&
+            ".." !in names.drop(folder.names.size)
 
     /** The way from [folder] to this path, or null when there is none. */
     fun from(folder: PathText): List<String>? {
@@ -105,6 +106,13 @@ private class PathText private constructor(private val root: String, private val
             // A backslash separates on Windows. Elsewhere it can stand in a name, where this only refuses more.
             val text = path.replace('\\', '/')
             val drive = text.length >= 2 && text[0].isLetter() && text[1] == ':'
+            // Windows takes no `..` out of a share, so the computer and the share are its root.
+            val share = if (text.startsWith("//")) text.split('/').filter { it.isNotEmpty() } else emptyList()
+            if (share.isNotEmpty()) {
+                val root = share.take(2).joinToString("/", "//", "/")
+                // After `//?/` and `//./` Windows reads the rest in ways of its own, and a `..` there is left to refuse.
+                return PathText(root, if (share[0] in "?.") share.drop(2) else joined(root, share.drop(2)))
+            }
             val root = when {
                 text.startsWith("//") -> "//"
                 drive -> text.substring(0, 2).uppercase() + if (text.length > 2 && text[2] == '/') "/" else ""

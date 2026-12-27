@@ -1663,7 +1663,7 @@ internal class PlaybackCore(
         PlaybackStatus.Ended -> when {
             !endUndecided -> status
             // A post-roll follows, and its assets are still looked up (#1471).
-            coldWait != null -> PlaybackStatus.Buffering
+            coldWait != null -> if (playRequested) PlaybackStatus.Buffering else PlaybackStatus.Paused
             else -> snapshotState.value.status
         }
         PlaybackStatus.Opening ->
@@ -1681,7 +1681,7 @@ internal class PlaybackCore(
                 ?: openCarriesPlay
         // The item has opened and the play that goes on is given back in the next step.
         PlaybackStatus.Paused -> openCarriesPlay || playRequested
-        PlaybackStatus.Ended -> endUndecided
+        PlaybackStatus.Ended -> endUndecided && (coldWait == null || playRequested)
         else -> false
     }
     private var loop: LoopMode = LoopMode.Off
@@ -4094,7 +4094,8 @@ internal class PlaybackCore(
                 // The intent flag was already true after a natural end, so pressing play changed
                 // nothing and the player sat in Ended for ever. An unseekable source keeps
                 // today's honest no-op: there is no way back to the beginning.
-                if (status == PlaybackStatus.Ended && session?.source?.seekable == true) {
+                // While the ads after the item are looked up, play waits for them and starts nothing again.
+                if (status == PlaybackStatus.Ended && coldWait == null && session?.source?.seekable == true) {
                     restartFrom(Pts.Zero)
                 }
                 // Waiting for the network, the player buffers until the item is back (#461).
@@ -4443,10 +4444,17 @@ internal class PlaybackCore(
                     // away from the picture on the screen (#1838).
                     val plays = status.isActive || status == PlaybackStatus.Paused
                     if (session?.source?.seekable == true && plays && pendingSeek == null) {
-                        queueSeek(
-                            SeekRequest(SeekTarget.Absolute(currentPosition()), SeekMode.Precise),
-                            CompletableDeferred(),
-                        )
+                        // A paused film that still stands on its picture shows that one again and not the next.
+                        val shown = session?.video?.shownPts()
+                        val behindUs = if (shown == null) Long.MAX_VALUE else currentPosition().micros - shown.micros
+                        if (status == PlaybackStatus.Paused && behindUs <= (session?.video?.pictureUs ?: 0L)) {
+                            session?.let { pendingSeek = redrawRequest(it) }
+                        } else {
+                            queueSeek(
+                                SeekRequest(SeekTarget.Absolute(currentPosition()), SeekMode.Precise),
+                                CompletableDeferred(),
+                            )
+                        }
                     }
                 }
                 command.reply.complete(Unit)
@@ -5958,6 +5966,7 @@ internal class PlaybackCore(
             val videoQueue = videoStream?.let {
                 PacketQueue(it.index, softLimitUs).also { queue -> queue.flushTo(requestedEpoch) }
             }
+            if (!source.realTime) videoPlayback?.noPictureWaits = { videoQueue?.count == 0 }
             val audioQueues = cachedAudioStreams.associate { stream ->
                 stream.index to PacketQueue(stream.index, softLimitUs).also { queue ->
                     queue.flushTo(requestedEpoch)
@@ -7740,6 +7749,7 @@ internal class PlaybackCore(
             created.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             created.sampleCaptureMoment = ::captureMomentNow
             created.keepsShownStill = stream.isCoverArt || stream.isSparse
+            if (!session.source.realTime) created.noPictureWaits = { session.videoQueue?.count == 0 }
             created.speed = effectiveSpeed
         }
         // The lanes are parked, so the frames of the picture before can go, and the schedule starts
@@ -13728,7 +13738,7 @@ internal class PlaybackCore(
             val timeline = active.timeline
             val run = timeline?.runAt(loopA ?: 0L) ?: 0
             val startUs = timeline?.runs?.get(run)?.fileUsAt(loopA ?: 0L) ?: (active.clipStartUs + (loopA ?: 0L))
-            val job = startRepeatBuild(active, passItem, build, startUs, wrapUs, run, if (loopA != null) LOOP_RUN_UP_US else 0L)
+            val job = startRepeatBuild(active, passItem, build, startUs, wrapUs, run, if (loopA != null && active.audioStream != null) LOOP_RUN_UP_US else 0L)
             pendingNext = PendingNext(index, item, active.token, build, job, repeat = true, startUs = startUs, wrapUs = wrapUs)
             wakeIn(WORKER_POLL)
             return
@@ -13878,6 +13888,7 @@ internal class PlaybackCore(
                 // Left in place for the whole pass, where it drops nothing: a video decoder made at
                 // the swap still has the frames between the keyframe and A to throw away.
                 if (startUs > 0L) built.discardBeforeUs.value = startUs
+                if (runUpUs > 0L) built.pictureRunUpEndsAtUs = startUs
                 // The pass's own turn, given before its feeder starts, so a section shorter than the
                 // ring stops at B too. It starts at A, so it is never too near B.
                 wrapUs?.let {
@@ -15203,6 +15214,8 @@ internal class PlaybackCore(
         }
         if (read.assets.isCompleted) return playInterstitialCold(entry, read, request, reply)
         coldWait = ColdWait(entry, read, request, reply)
+        // At the end of the item its status changes only in what is published of it.
+        snapshotDirty = true
         if (status == PlaybackStatus.Playing) {
             setStatus(PlaybackStatus.Buffering)
             main.schedulerMode.value = SCHEDULER_IDLE
@@ -15987,8 +16000,9 @@ internal class PlaybackCore(
                 reply.completeExceptionally(
                     IllegalStateException("the picture is turned off with setVideoEnabled(false), so no frame is drawn to capture"),
                 )
-            // The one picture of a cover or a picture file is kept, so it answers at any time (#1192, #1797).
-            pendingSeek == null && video.shownStill != null -> {
+            // The one picture of a cover or a picture file is kept, so it answers at any time (#1192, #1797). One
+            // that is kept because it stays long answers until the end (#1836).
+            pendingSeek == null && video.shownStill != null && (video.keepsShownStill || status != PlaybackStatus.Ended) -> {
                 val shown = checkNotNull(video.shownStill).again()
                 shown.moment = captureMomentNow()
                 reply.complete(shown)

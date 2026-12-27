@@ -1419,7 +1419,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * Three kinds of media answer in another way:
      * - A picture that stays on the screen for more than half a second, such as a slide of a lecture, is
-     *   kept and answers at once.
+     *   kept and answers at once. So is the last picture of a film whose sound goes on.
      * - A picture file and the cover of a song keep their one picture, which answers at any time: while
      *   the item plays, while it is paused and after its end.
      * - A source that cannot seek, such as a live stream or a camera, cannot read the picture on screen

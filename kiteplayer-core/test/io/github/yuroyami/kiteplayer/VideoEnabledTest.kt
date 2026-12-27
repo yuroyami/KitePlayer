@@ -233,6 +233,33 @@ class VideoEnabledTest {
         harness.close()
     }
 
+    /** Each visit to the background moved a paused film on by a picture. */
+    @Test
+    fun aPausedFilmStandsStillWhileItsPictureGoesOffAndOn() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(3012.milliseconds)
+        harness.core.pause()
+        harness.run(200.milliseconds)
+        val shown = harness.renderer!!.timestamps.last()
+        val at = harness.core.position()
+        repeat(3) {
+            harness.setVideoEnabled(false)
+            harness.run(300.milliseconds)
+            val before = harness.renderer.count
+            harness.setVideoEnabled(true)
+            harness.run(500.milliseconds)
+            assertTrue(harness.renderer.count > before, "the picture came back")
+            assertEquals(shown, harness.renderer.timestamps.last())
+            assertEquals(at, harness.core.position())
+        }
+        harness.core.play()
+        harness.run(1.seconds)
+        assertTrue(harness.core.position() > at + 800.milliseconds, "it plays on: ${harness.core.position()}")
+        harness.close()
+    }
+
     @Test
     fun aStepWithThePictureOffIsRefusedAtOnce() = runTest {
         for (hasAudio in listOf(true, false)) {

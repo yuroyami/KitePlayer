@@ -812,6 +812,13 @@ internal class OpenSession(
      */
     val soundFlushes = atomic(0)
     val discardBeforeUs = atomic(Long.MIN_VALUE)
+
+    /**
+     * The start of a pass whose reads begin a little before it for the sound. The pictures before the last
+     * keyframe up to here are of no use, and decoding them can take as long as the pass has (#1849).
+     */
+    var pictureRunUpEndsAtUs = Long.MIN_VALUE
+
     /**
      * The target of an exact seek whose sound landed while the decoder was still on its way to
      * the picture. The video lane goes on throwing away what comes before it, and lifts it with

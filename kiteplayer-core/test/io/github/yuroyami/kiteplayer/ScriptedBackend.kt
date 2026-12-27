@@ -187,6 +187,8 @@ internal class MediaScript(
      * [videoFrameDurationUs] grid. Each packet lasts until the next timestamp, or until the end.
      */
     val videoTimestampsUs: List<Long>? = null,
+    /** What each video packet says of its own length, where a file states it wrong (#1836). Null is the right one. */
+    val videoPacketUs: Long? = null,
     /** The keyframes among [videoTimestampsUs]. Null keeps the [keyframeIntervalUs] grid. */
     val videoKeyframesUs: Set<Long>? = null,
     /** True makes the only video stream a still image, which must never carry the timeline. */
@@ -1772,7 +1774,7 @@ internal class ScriptedSource(
                     FakePacket(
                         streamIndex = otherAngle ?: checkNotNull(video),
                         pts = Pts(pts),
-                        duration = Pts(next - pts),
+                        duration = Pts(script.videoPacketUs ?: (next - pts)),
                         isKeyframe = script.isVideoKeyframe(pts),
                         ledger = ledger,
                         packetBytes = if (script.videoCaptionsInPackets && video == script.videoIndex) {

@@ -1107,10 +1107,27 @@ internal class OpenSession(
      */
     val pictureRests = atomic(false)
 
+    /** Where a picture that is read again after it was off joins what plays, from its keyframe on (#1859). */
+    val pictureJoinsAtUs = atomic(Long.MIN_VALUE)
+
+    /** True from the wish to read the picture again until the demux lane has emptied its queue for that (#1859). */
+    val pictureReadAgain = atomic(false)
+
+    /** The time of the last picture given to the schedule in this epoch. Video lane only. */
+    var videoOfferedUs = Long.MIN_VALUE
+
     /** Packets the picture's decoder took since its last flush, less the pictures it gave. Video lane only. */
     var videoInDecoder = 0
 
-    val videoDrained: Boolean get() = videoDecoder?.isDrained != false || pictureRests.value
+    val videoDrained: Boolean get() = videoDecoder?.isDrained != false || pictureRests.value || keepsParkedPicture
+
+    /**
+     * True while the picture is off and its packets stay in the queue, from the keyframe before the position on,
+     * so that the picture comes back without a seek and the sound plays on (#1859). They count toward the bytes
+     * of the read-ahead, as they do while the picture plays, and are the first to go when the sound needs room.
+     */
+    val keepsParkedPicture: Boolean
+        get() = videoParked.value && audioLane != null && videoStream?.isCoverArt == false
 
     /** True when the video track alone has ended and shown everything, while the sound may go on. */
     fun pictureIsOver(): Boolean {

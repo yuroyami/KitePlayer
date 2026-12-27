@@ -806,6 +806,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A film of slides that stay long plays with all of its sound. One in Matroska could lose minutes of it, because
   FFmpeg writes the sound before the slides. A jump into a slide could stop the sound for as long as the slide
   stays, and the open could take ten seconds (#1920).
+- The sound plays on without a pause when the picture comes back with `setVideoEnabled(true)`, for example
+  as an app returns from the background. It broke off for about 200 ms each time (#1859).
 - An A-B loop over an FLV file has no pause between its rounds. Such a file rounds its times, so a round could
   seem to pass B a moment before its end. A hardware decoder that refused a film is not asked again at each round
   of its loop, which broke the sound for a moment on some computers (#1852).

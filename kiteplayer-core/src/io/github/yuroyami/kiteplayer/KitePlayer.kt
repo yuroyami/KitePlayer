@@ -699,16 +699,18 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     /**
      * Parks or resumes video decoding in place, without reopening anything.
      *
-     * Parked, video packets are discarded before the decoder and the picture freezes on the last
-     * frame; audio keeps playing and subtitles keep timing, because the container is still being
-     * read. This is what an application going to the background wants, because the decoder stays
+     * Parked, no video packet reaches the decoder and the picture freezes on the last frame; audio
+     * keeps playing and subtitles keep timing, because the container is still being read. While a
+     * sound plays, the packets from the last keyframe on stay in the read-ahead, inside
+     * [BufferPolicy.totalBytes], and go first when the sound needs the room. This is what an application going to the background wants, because the decoder stays
      * and the frozen picture is still there to look at until the new one arrives. Deselecting the
      * video track stops the picture in place too while a sound plays, but it closes the decoder and
      * takes the last picture off the screen, which suits a viewer who chose to only listen.
      *
-     * Resumed, decoding restarts at a keyframe. On a seekable source the engine seeks precisely to
-     * where playback already is, so the picture returns at the right frame rather than at whatever
-     * the container keys next; an unseekable source waits for that next keyframe.
+     * Resumed while a sound plays, the sound goes on untouched and the picture joins it where it is:
+     * the decoder catches up from the kept packets, or from ones read again when they did not fit.
+     * Without a sound, or paused, a seekable source seeks precisely to where playback already is. A
+     * source that cannot seek and kept no packets waits for the next keyframe.
      *
      * Parked frames are not counted as drops. A drop means the engine could not keep up, and this
      * is a decision.

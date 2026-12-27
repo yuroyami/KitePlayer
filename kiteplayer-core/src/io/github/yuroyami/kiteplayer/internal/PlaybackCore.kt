@@ -4414,7 +4414,9 @@ internal class PlaybackCore(
             is CoreCommand.SetVideoEnabled -> {
                 val changed = videoEnabled != command.value
                 videoEnabled = command.value
-                session?.videoParked?.value = !command.value
+                // The picture that comes back is let go below, once the lane can know where it joins.
+                if (!command.value) session?.videoParked?.value = true
+                if (changed) session?.pictureReadAgain?.value = false
                 // Where the sound is a download of its own, the picture off is not read at all, and
                 // read again as it comes back (#595). The seek below, or the next keyframe, then
                 // brings the picture back as for a picture that was only parked.
@@ -4438,13 +4440,14 @@ internal class PlaybackCore(
                 // flush the sound: a music app heard a break on every return to it (#834). Cover art
                 // is one picture at the start, so a seek never brings it back and the song stalled (#1024).
                 if (changed && command.value && session?.let(::showsPicture) == true) {
-                    session?.videoWaitingForKeyframe?.value = true
                     // A seek that waits lands on a keyframe of its own, which the returning picture
                     // takes, and is not replaced by one to the clock's position (#794).
                     // A paused player seeks too: its packets were thrown away, and a jump may have moved it
                     // away from the picture on the screen (#1838).
                     val plays = status.isActive || status == PlaybackStatus.Paused
-                    if (session?.source?.seekable == true && plays && pendingSeek == null) {
+                    val joins = session?.takeIf { status.isActive && it.audioLane != null && pendingSeek == null && !seekPhase.isRunning }
+                    if (joins != null) joinPicture(joins) else session?.videoWaitingForKeyframe?.value = true
+                    if (joins == null && session?.source?.seekable == true && plays && pendingSeek == null) {
                         // A paused film that still stands on its picture shows that one again and not the next.
                         val shown = session?.video?.shownPts()
                         val behindUs = if (shown == null) Long.MAX_VALUE else currentPosition().micros - shown.micros
@@ -4458,6 +4461,7 @@ internal class PlaybackCore(
                         }
                     }
                 }
+                if (command.value) session?.videoParked?.value = false
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetMuted -> {
@@ -8624,6 +8628,24 @@ internal class PlaybackCore(
         endOfStream.keepOpen = false
         session.audioStatus = if (selected) StreamStatus.Syncing else StreamStatus.Ready
         demuxUnderrunSeen = false
+    }
+
+    /**
+     * Has the picture that was off join the sound that plays, with no flush of either (#1859): the decoder runs
+     * through what the queue kept since the keyframe, and shows from the position on. A picture that was not read
+     * or did not fit is read again from there, and one that cannot be comes back at the next keyframe.
+     */
+    private fun joinPicture(session: OpenSession) {
+        val picture = session.videoStream?.index ?: return
+        val atUs = currentPosition().micros
+        val kept = session.videoQueue?.hasHole == false && !session.source.separateAudioRenditions &&
+            !session.videoWaitingForKeyframe.value
+        if (kept) session.latePictureTargetUs.value = atUs else session.pictureJoinsAtUs.value = atUs
+        session.videoWaitingForKeyframe.value = !kept
+        if (!kept && session.source.seekable) {
+            session.pictureReadAgain.value = true
+            askToRead(session, ReadChange(add = setOf(picture), remove = emptySet(), readFromUs = atUs))
+        }
     }
 
     /** Asks the demux lane for [change] to what the source reads, after any change it has not made yet (#455). */
@@ -16862,6 +16884,7 @@ internal class PlaybackCore(
 
             session.owedSeek = null
             session.readsAway.value = null
+            session.readChange.update { waiting -> waiting?.movedTo(aim.micros) }
             startWaitSinceNanos = NO_POSITION
 
             // A silent film whose picture is off reads nothing, so nothing would ever land (#1838). The

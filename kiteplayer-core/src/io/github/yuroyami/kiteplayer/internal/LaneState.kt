@@ -169,6 +169,9 @@ internal class ReadChange(val add: Set<Int>, val remove: Set<Int>, val readFromU
         remove = (remove - later.add) + later.remove,
         readFromUs = later.readFromUs ?: readFromUs,
     )
+
+    /** This change once a seek moved the reads to [atUs]: what it reads again starts there too. */
+    fun movedTo(atUs: Long): ReadChange = if (readFromUs == null) this else ReadChange(add, remove, atUs)
 }
 
 /** An audio file on its way into a session's source (#1297), and its place in an open of one stream run. */

@@ -4,11 +4,13 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.CoreCommand
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -273,6 +275,115 @@ class VideoEnabledTest {
                 assertTrue("picture is turned off" in refusal.message.orEmpty(), refusal.message)
             }
             assertEquals(asked, testScheduler.currentTime)
+            harness.close()
+        }
+    }
+
+    /** The background policy turns the picture off and on around each trip away from the app (#1859). */
+    @Test
+    fun theSoundPlaysOnWhileThePictureGoesOffAndComesBack() = runTest {
+        for (away in listOf(200.milliseconds, 2.seconds, 7.seconds)) for (seekable in listOf(true, false)) for (separate in listOf(false, true)) {
+            val asked = "away $away, seekable $seekable, separate $separate"
+            val media = MediaScript(durationUs = 30_000_000, seekable = seekable, keyframeIntervalUs = 2_000_000, separateAudioRenditions = separate)
+            val harness = CoreHarness(this, script = media)
+            harness.openWithRenderer()
+            harness.core.play()
+            harness.run(3.seconds)
+            val statuses = mutableSetOf<PlaybackStatus>()
+            val watch = backgroundScope.launch { harness.core.snapshots.collect { statuses += it.status } }
+            val began = testScheduler.currentTime
+            val from = harness.core.position()
+            val pictures = harness.renderer!!.timestamps.size
+            harness.setVideoEnabled(false)
+            harness.run(away)
+            harness.setVideoEnabled(true)
+            val backAt = harness.core.position()
+            harness.run(1.seconds)
+            val shown = harness.renderer.timestamps.drop(pictures).map { it.micros }.filter { it >= backAt.inWholeMicroseconds }
+            if (seekable || !separate) {
+                assertTrue(shown.isNotEmpty() && shown.first() < (backAt + 200.milliseconds).inWholeMicroseconds, "$asked: back at $backAt, shown $shown")
+                assertTrue(shown.size > 18, "$asked: back at $backAt, shown $shown")
+            }
+            val lost = (testScheduler.currentTime - began).milliseconds - (harness.core.position() - from)
+            // As in aPictureTooLargeToKeepComesBackToo.
+            assertTrue(lost.absoluteValue < if (separate) 25.milliseconds else 20.milliseconds, "$asked: the position lost $lost")
+            assertEquals(setOf(PlaybackStatus.Playing), statuses, asked)
+            assertTrue(harness.events.none { it is PlayerEvent.SeekCompleted }, asked)
+            harness.run(28.seconds)
+            assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status, "$asked: ${harness.core.debugState}")
+            assertTrue(harness.sink.framesPlayed >= 30L * 48_000 - 1_000, "$asked: heard ${harness.sink.framesPlayed}")
+            watch.cancel()
+            harness.close()
+        }
+    }
+
+    /** A sound alone ends at its end, with the picture off and its packets kept. */
+    @Test
+    fun aFilmEndsWithItsPictureOff() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 5_000_000))
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(1.seconds)
+        harness.setVideoEnabled(false)
+        harness.run(5.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+        harness.close()
+    }
+
+    /** A picture too large to keep gives way to the sound, and is read again as it comes back. */
+    @Test
+    fun aPictureTooLargeToKeepComesBackToo() = runTest {
+        val config = PlayerConfig(buffer = BufferPolicy(totalBytes = 100_000, totalDuration = 5.seconds))
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 30_000_000, keyframeIntervalUs = 4_000_000), config = config)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(2.seconds)
+        harness.setVideoEnabled(false)
+        harness.run(6.seconds)
+        val pictures = harness.renderer!!.timestamps.size
+        val from = harness.core.position()
+        val began = testScheduler.currentTime
+        harness.setVideoEnabled(true)
+        harness.run(2.seconds)
+        assertTrue(harness.renderer.timestamps.size - pictures > 40, "${harness.renderer.timestamps.drop(pictures)}")
+        val lost = (testScheduler.currentTime - began).milliseconds - (harness.core.position() - from)
+        // The script starts the sound it reads again on the keyframe and not on a packet, which costs a part of one.
+        assertTrue(lost.absoluteValue < 25.milliseconds, "the position lost $lost")
+        harness.close()
+    }
+
+    /** Quick changes and jumps between them leave the picture and the sound where the viewer is. */
+    @Test
+    fun aPictureSwitchedQuicklyFollowsEachJump() = runTest {
+        for (separate in listOf(false, true)) for (to in listOf(1.seconds, 20.seconds)) {
+            val asked = "separate $separate, to $to"
+            val media = MediaScript(durationUs = 30_000_000, keyframeIntervalUs = 2_000_000, separateAudioRenditions = separate)
+            val harness = CoreHarness(this, script = media)
+            harness.openWithRenderer()
+            harness.core.play()
+            harness.run(5.seconds)
+            repeat(3) {
+                harness.setVideoEnabled(false)
+                harness.setVideoEnabled(true)
+            }
+            harness.core.seek(io.github.yuroyami.kiteplayer.Pts(to.inWholeMicroseconds), SeekMode.Precise)
+            harness.setVideoEnabled(false)
+            harness.setVideoEnabled(true)
+            harness.run(1.seconds)
+            val pictures = harness.renderer!!.timestamps.size
+            harness.run(1.seconds)
+            val at = harness.core.position()
+            assertTrue(at > to + 1.5.seconds && at < to + 2.1.seconds, "$asked: at $at")
+            val shown = harness.renderer.timestamps.drop(pictures).map { it.micros }
+            assertTrue(shown.size > 18, "$asked: shown $shown")
+            assertTrue(at.inWholeMicroseconds - shown.last() < 100_000, "$asked: at $at, shown $shown")
+            harness.core.post(io.github.yuroyami.kiteplayer.internal.CoreCommand.Pause(kotlinx.coroutines.CompletableDeferred()))
+            harness.setVideoEnabled(false)
+            harness.run(200.milliseconds)
+            harness.setVideoEnabled(true)
+            harness.core.play()
+            harness.run(1.seconds)
+            assertTrue(harness.core.position().inWholeMicroseconds - harness.renderer.timestamps.last().micros < 100_000, "$asked: after a pause")
             harness.close()
         }
     }

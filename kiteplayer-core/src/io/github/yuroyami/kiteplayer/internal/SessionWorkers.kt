@@ -310,6 +310,7 @@ internal class SessionWorkers(
         val lines = LineLook(session, host)
         val queueOf = { index: Int ->
             session.audioQueues[index] ?: session.subtitleQueues[index] ?: session.pictureQueues[index]
+                ?: session.videoQueue?.takeIf { it.streamIndex == index }
         }
         while (true) {
             worker.checkpoint()
@@ -349,7 +350,10 @@ internal class SessionWorkers(
             joinAddedAudio(session, late, lastRead)
             session.readChange.getAndSet(null)?.let { change ->
                 overForNow -= change.add + change.remove
+                everRead -= change.add + change.remove
                 if (changeReading(session, late, change, epoch, queueOf, lastRead, readAgainUpTo, ended)) ended = false
+                // A change with no place to read from came before the wish.
+                if (change.readFromUs != null && session.videoStream?.index in change.add) session.pictureReadAgain.value = false
             }
             if (!late.idle) late.deliver(queueOf, epoch, ended)
             // Behind the picture and the sound of the seek, which have what they need by now (#1387).
@@ -571,8 +575,15 @@ internal class SessionWorkers(
             lastRead.remove(index)
             readAgainUpTo.remove(index)
         }
-        val from = change.readFromUs ?: return false
-        if (!session.source.seekable || change.add.isEmpty()) return false
+        // The flush took the end away, and at the end of the file nothing says it again.
+        fun endAgain() {
+            if (ended) (change.add + change.remove).forEach { queueOf(it)?.signalEndOfStream(epoch) }
+        }
+        val from = change.readFromUs
+        if (from == null || !session.source.seekable || change.add.isEmpty()) {
+            endAgain()
+            return false
+        }
         readAgainUpTo.clear()
         lastRead.forEach { (index, at) -> if (index in next) readAgainUpTo[index] = at }
         try {
@@ -583,6 +594,7 @@ internal class SessionWorkers(
         } catch (failure: Throwable) {
             // The reads stay where they were: the fetched sound starts there, as on a live source.
             readAgainUpTo.clear()
+            endAgain()
             host.warn(PlaybackWarning.CommandRefused("selectTrack", "the reads could not go back for the new sound${causeDetail(failure)}"))
         }
         return true
@@ -699,6 +711,7 @@ internal class SessionWorkers(
         session.pictureQueues.values.forEach { queue ->
             if (queue !== activePicture) queue.dropBeforeKeyframe(positionUs)
         }
+        if (session.keepsParkedPicture) activePicture?.dropBeforeKeyframe(positionUs, elseNothing = true)
     }
 
     fun audioSwitchHistoryUs(): Long = minOf(
@@ -804,7 +817,7 @@ internal class SessionWorkers(
         // the cut built on ones that are gone, and the reads refill it from the next keyframe (#527).
         val keepBytes = when {
             inactiveHoarder == null -> 0L
-            session.pictureQueues.values.any { it === inactiveHoarder } -> 0L
+            inactiveHoarder === session.videoQueue || session.pictureQueues.values.any { it === inactiveHoarder } -> 0L
             else -> inactiveHoarder.bytesBuffered / 2
         }
         if (inactiveHoarder != null && inactiveHoarder.count > 0 && inactiveHoarder.dropFromTail(keepBytes) > 0) {
@@ -855,6 +868,8 @@ internal class SessionWorkers(
                     restarts = worker.releases
                     // A park that keeps the epoch may leave packets in the decoder, so the count goes on.
                     if (epoch != worker.epoch) {
+                        session.videoOfferedUs = Long.MIN_VALUE
+                        session.pictureJoinsAtUs.value = Long.MIN_VALUE
                         session.videoInDecoder = 0
                         session.pictureRests.value = false
                     }
@@ -893,7 +908,7 @@ internal class SessionWorkers(
                     continue
                 }
                 if (drainFrames(session, worker, decoder, video, epoch, held, captions)) continue
-                if (ending && !queue.isEndOfStream) {
+                if (ending && (!queue.isEndOfStream || queue.count > 0)) {
                     // The picture was over only for now and gives packets again (#570). The drained
                     // decoder starts over, on the next keyframe.
                     try {
@@ -909,7 +924,7 @@ internal class SessionWorkers(
                     // Its captions ended with it, and come back with it.
                     session.videoStream?.let { session.captionQueuesOf(it.index) }?.forEach { it.reopen(epoch) }
                 }
-                if (session.pictureRests.value && !queue.isEndOfStream) {
+                if (session.pictureRests.value && (!queue.isEndOfStream || queue.count > 0)) {
                     // The decoder was left as it was, so it goes on with the next packet, keyframe or not.
                     session.pictureRests.value = false
                     session.videoStream?.let { session.captionQueuesOf(it.index) }?.forEach { it.reopen(epoch) }
@@ -958,6 +973,10 @@ internal class SessionWorkers(
                     worker.napUntil(WORKER_POLL, video.departure)
                     continue
                 }
+                if (session.keepsParkedPicture || session.pictureReadAgain.value) {
+                    worker.napUntil(WORKER_POLL, video.departure)
+                    continue
+                }
                 val packet = queue.poll()
                 if (packet == null) {
                     // Nothing taken, so nothing can be lost: the wait is bounded and the poll above is what
@@ -981,6 +1000,9 @@ internal class SessionWorkers(
                         continue
                     }
                     session.videoWaitingForKeyframe.value = false
+                    val joinsAtUs = session.pictureJoinsAtUs.getAndSet(Long.MIN_VALUE)
+                    // Past the pictures from before it was off, which may still wait to be shown.
+                    if (joinsAtUs != Long.MIN_VALUE) session.latePictureTargetUs.value = maxOf(joinsAtUs, session.videoOfferedUs + 1)
                 }
                 if (skipToKeyframe(session, packet, skippingToKeyframe)) {
                     skippingToKeyframe = true
@@ -1396,6 +1418,7 @@ internal class SessionWorkers(
     ): Boolean {
         session.firstVideo.record(epoch, landsAtUs?.let(::Pts) ?: frame.pts)
         session.landingArrived.trySend(Unit)
+        session.videoOfferedUs = frame.pts.micros
         return submitToSchedule(worker, video, frame)
     }
 

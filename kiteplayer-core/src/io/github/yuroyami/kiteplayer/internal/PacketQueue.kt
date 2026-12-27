@@ -40,6 +40,9 @@ internal class PacketQueue(
     private var overForNow = false
     private var newestEnd: Long? = null
 
+    /** True when [dropFromTail] cut the packets that the next one follows. */
+    private var cutAtTail = false
+
     /** Conflated, so a signal sent before the consumer waits is kept rather than lost. */
     private val notEmpty = Channel<Unit>(capacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val drained = Channel<Unit>(capacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -51,6 +54,8 @@ internal class PacketQueue(
         val durationUs: Long,
         val startUs: Long?,
         val endUs: Long?,
+        /** True when the packets right before this one are gone. */
+        val afterCut: Boolean,
     )
 
     val count: Int get() = synchronized(lock) { items.size }
@@ -99,8 +104,10 @@ internal class PacketQueue(
                         durationUs = durationUs,
                         startUs = startUs,
                         endUs = startUs?.let { start -> knownDurationUs?.let { start + it } },
+                        afterCut = cutAtTail,
                     ),
                 )
+                cutAtTail = false
                 bytes += packet.sizeBytes
                 this.durationUs += durationUs
                 val end = startUs?.let { it + durationUs }
@@ -216,6 +223,7 @@ internal class PacketQueue(
             durationUs = 0
             endOfStream = false
             newestEnd = null
+            cutAtTail = false
             this.generation = generation
             pending
         }
@@ -250,6 +258,7 @@ internal class PacketQueue(
                 durationUs -= entry.durationUs
                 toClose += entry.packet
             }
+            if (toClose.isNotEmpty()) cutAtTail = true
         }
         toClose.forEach { it.close() }
         return toClose.size
@@ -303,15 +312,18 @@ internal class PacketQueue(
      * decode. What stays always starts on a keyframe, at or before the position when the cache
      * reaches back that far, so a switch to it shows the picture at the position.
      *
+     * @param elseNothing true for the picture that plays, whose decoder has the packets before the first one here:
+     *        without a keyframe at or before [cutoffUs] everything stays (#1859).
      * @return how many packets were dropped.
      */
-    fun dropBeforeKeyframe(cutoffUs: Long): Int {
+    fun dropBeforeKeyframe(cutoffUs: Long, elseNothing: Boolean = false): Int {
         val toClose = mutableListOf<PlayerPacket>()
         synchronized(lock) {
             val keepFrom = items.indexOfLast { entry ->
                 val start = entry.startUs
                 entry.packet.isKeyframe && start != null && start <= cutoffUs
             }.takeIf { it >= 0 }
+                ?: 0.takeIf { elseNothing }
                 ?: items.indexOfFirst { it.packet.isKeyframe }.takeIf { it >= 0 }
                 ?: items.size
             repeat(keepFrom) {
@@ -325,6 +337,12 @@ internal class PacketQueue(
         toClose.forEach { it.close() }
         return toClose.size
     }
+
+    /** True when a packet that one here is built on was cut, so a decoder cannot run through them all (#1859). */
+    val hasHole: Boolean
+        get() = synchronized(lock) {
+            cutAtTail || items.withIndex().any { (at, entry) -> entry.afterCut && !(at == 0 && entry.packet.isKeyframe) }
+        }
 
     /** True when a keyframe is among the retained packets, so a decoder can start from them (#527). */
     val holdsKeyframe: Boolean get() = synchronized(lock) { items.any { it.packet.isKeyframe } }

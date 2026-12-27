@@ -141,9 +141,14 @@ def counts(text):
     if ran:
         failed = re.search(r"^\[  FAILED  \] (\d+) tests?, listed below", text, re.M)
         return int(ran[1]), int(failed[1]) if failed else 0
-    found = re.findall(r"(\d+) tests? (found|failed)", text)
+    # The JVM ends with a table of numbers, one for each run of its test console.
+    found = re.findall(r"^\[ *(\d+) tests? (found|failed) *\]", text, re.M)
     if found:
         return (sum(int(n) for n, what in found if what == "found"), sum(int(n) for n, what in found if what == "failed"))
+    # A native platform names each test and no number.
+    passed, failed = (len(re.findall(rf"^{word} \S", text, re.M)) for word in ("Passed", "Failed"))
+    if passed or failed:
+        return passed + failed, failed
     return None
 
 

@@ -171,7 +171,7 @@ class KitePlayerUIViewTest {
         view.player = player()
         assertFalse(view.showsControls)
         assertNull(view.controls)
-        assertEquals(0, view.subviews.size)
+        assertEquals(emptyList(), view.besideThePicture())
         assertTrue(view.isAccessibilityElement)
         view.release()
     }
@@ -183,13 +183,14 @@ class KitePlayerUIViewTest {
         // No player yet, so there is nothing to control.
         view.showsControls = true
         assertNull(view.controls)
-        assertEquals(0, view.subviews.size)
+        assertEquals(emptyList(), view.besideThePicture())
 
         view.player = player()
         val model = assertNotNull(view.controls)
         assertTrue(model.state.value.visible)
         val overlay = assertNotNull(view.controlsOverlay?.view as? ControlsOverlayView)
-        assertEquals(listOf<Any?>(overlay), view.subviews)
+        assertEquals(listOf<Any?>(overlay), view.besideThePicture())
+        assertTrue(view.subviews.last() === overlay, "the picture must not cover the controls")
         view.layoutIfNeeded()
         assertEquals(320.0, overlay.frame.useContents { size.width })
         assertEquals(240.0, overlay.frame.useContents { size.height })
@@ -202,7 +203,7 @@ class KitePlayerUIViewTest {
 
         view.showsControls = false
         assertNull(view.controls)
-        assertEquals(0, view.subviews.size)
+        assertEquals(emptyList(), view.besideThePicture())
         assertTrue(view.isAccessibilityElement)
 
         // Releasing the view drops them with the player.
@@ -210,7 +211,7 @@ class KitePlayerUIViewTest {
         assertNotNull(view.controls)
         view.release()
         assertNull(view.controls)
-        assertEquals(0, view.subviews.size)
+        assertEquals(emptyList(), view.besideThePicture())
     }
 
     @Test
@@ -249,7 +250,7 @@ class KitePlayerUIViewTest {
 
         view.removeFromSuperview()
         assertNull(view.controls)
-        assertEquals(0, view.subviews.size)
+        assertEquals(emptyList(), view.besideThePicture())
         assertTrue(view.isAccessibilityElement)
         assertTrue(view.showsControls, "the switch stays as the application set it")
 
@@ -284,6 +285,10 @@ class KitePlayerUIViewTest {
         window.hidden = true
     }
 }
+
+/** The views inside, without the two that hold the picture. */
+private fun KitePlayerUIView.besideThePicture(): List<Any?> =
+    subviews.filter { it !is io.github.yuroyami.kitecanvas.surface.KiteSurfaceUIView }
 
 /** The view keeps its layer hosts private, so the test reads them through its own subview list. */
 private fun KitePlayerUIView.metalLayerHidden(): Boolean =

@@ -31,23 +31,35 @@ class DroppedControlsTest {
 
     @Test
     fun controlsThatWereClosedAreFreed() {
-        val dropped = dropped()
-        // UIKit holds a view until its layout is committed, and Kotlin releases UIKit objects on the main
-        // queue, so both need the main run loop to turn between the collections.
-        repeat(5) {
+        val dropped = dropped(laidOut = true)
+        if (isFreed(dropped)) return
+        // Which part holds them, for a system that only CI has (#1919).
+        val bare = isFreed(dropped(laidOut = false))
+        assertNull(dropped.value, "something still holds the controls. Without a layout they are ${if (bare) "freed" else "held too"}")
+    }
+
+    /**
+     * UIKit holds a view until its layout is committed, and Kotlin releases UIKit objects on the main queue, so both
+     * need the main run loop to turn between the collections. How long that takes is up to the system.
+     */
+    private fun isFreed(view: WeakReference<UIView>): Boolean {
+        repeat(50) {
             GC.collect()
-            autoreleasepool { NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.05)) }
+            if (view.value == null) return true
+            autoreleasepool { NSRunLoop.mainRunLoop.runUntilDate(NSDate.dateWithTimeIntervalSinceNow(0.1)) }
         }
-        assertNull(dropped.value, "a block of a button still holds the controls")
+        return view.value == null
     }
 
     /** In a function of its own, so nothing on the stack holds the controls afterwards. */
-    private fun dropped(): WeakReference<UIView> = autoreleasepool {
+    private fun dropped(laidOut: Boolean): WeakReference<UIView> = autoreleasepool {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val model = PlayerControlsModel(ScriptedControlsPlayer(playingSnapshot()), scope, PlayerControlsStrings.Default, 1.hours, DefaultControlsSpeeds, scope)
         val overlay = playerControlsOverlay(model, scope)
-        overlay.view.setFrame(CGRectMake(0.0, 0.0, 800.0, 450.0))
-        overlay.view.layoutIfNeeded()
+        if (laidOut) {
+            overlay.view.setFrame(CGRectMake(0.0, 0.0, 800.0, 450.0))
+            overlay.view.layoutIfNeeded()
+        }
         overlay.close()
         model.close()
         WeakReference(overlay.view)

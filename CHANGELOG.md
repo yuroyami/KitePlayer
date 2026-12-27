@@ -1050,7 +1050,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   The picture used to skip ahead to that sound, and the position read wrong for a moment (#1840).
 - Fracture stays inside three flashes a second on a drop and on gated chords.
 - On Apple platforms a playlist that its server sends compressed as a range arrives whole. It
-  stopped after its first 16 KiB (#1104).
+  stopped after its first 16 KiB (#1104, #1916).
 - The menus of the ready-made controls name each language in a Kotlin/JS app. They showed the bare
   tag, such as `en`.
 - After a gapless join the visualiser starts the next song from its own loudness. A quiet song after

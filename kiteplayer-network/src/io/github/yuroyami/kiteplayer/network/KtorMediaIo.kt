@@ -30,6 +30,8 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.http.fromHttpToGmtDate
+import io.ktor.util.AttributeKey
+import io.ktor.util.Attributes
 import io.ktor.util.encodeBase64
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteReadChannel
@@ -1294,8 +1296,27 @@ private fun io.ktor.client.request.HttpRequestBuilder.askForPlainBytes(headers: 
 private const val PLAIN_BYTES = "identity"
 
 /** The compression of [response]'s body, such as `gzip`, or null for plain bytes. */
-private fun contentCoding(response: HttpResponse): String? =
-    response.headers[HttpHeaders.ContentEncoding]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != PLAIN_BYTES }
+private fun contentCoding(response: HttpResponse): String? = contentCoding(response.headers, response.call.attributes)
+
+/**
+ * The compression that [headers] name. Where the system decodes the body itself, as on Apple, Ktor takes the coding
+ * and the length out of the headers and lists the coding in [attributes], while the range still counts the packed
+ * bytes (#1916). The list also holds the coding of an answer before a redirect, so it counts only with no length.
+ */
+internal fun contentCoding(headers: io.ktor.http.Headers, attributes: Attributes): String? {
+    val named = headers[HttpHeaders.ContentEncoding] ?: if (headers[HttpHeaders.ContentLength] != null) {
+        null
+    } else {
+        attributes.allKeys.firstOrNull { it.name == TAKEN_CODINGS }?.let { key ->
+            @Suppress("UNCHECKED_CAST")
+            (attributes.getOrNull(key as AttributeKey<Any>) as? List<*>)?.lastOrNull() as? String
+        }
+    }
+    return named?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != PLAIN_BYTES }
+}
+
+/** The name Ktor gives its list of the codings it took out of the headers. */
+private const val TAKEN_CODINGS = "DecompressionListAttribute"
 
 /** The decoded body of [response], which [coding] compressed as a whole, so only its start can be read. */
 private suspend fun decodedWhole(response: HttpResponse, coding: String, from: Long, shown: String): ByteReadChannel {

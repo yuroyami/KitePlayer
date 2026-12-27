@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fails when a waiting call of KitePlayer has no Swift form (#1252). build-xcframework.py runs it first, and
+"""Fails when a waiting call of KitePlayer has no Swift form (#1252), or when the Swift enums of the errors and
+warnings are out of order. build-xcframework.py runs it first, and
 it needs no Mac, so the Linux job of CI runs it too."""
 
 import os
@@ -32,6 +33,13 @@ def main():
         sys.exit("\n".join(
             [f"KitePlayer.{c} has no Swift form: add it to KiteSwift.kt and to swift/Sources/KitePlayer/Calls.swift"
              for c in missing] + [f"KitePlayer.{c} is gone: take it out of UNWRAPPED" for c in stale]))
+    enums = open(os.path.join(ROOT, "swift/Sources/KitePlayer/Generated.swift")).read()
+    # build-xcframework.py writes the names in this order, and the Mac job of CI refuses any other.
+    for kind in ("PlaybackWarning", "PlaybackError"):
+        names = re.findall(rf"case let value as KitePlayerKit\.{kind}\.(\w+):", enums)
+        for name, right in zip(names, sorted(names)):
+            if name != right:
+                sys.exit(f"{kind}.{name} is out of order in swift/Sources/KitePlayer/Generated.swift: {right} comes first")
     print(f"{len(calls - UNWRAPPED)} waiting calls have a Swift form")
 
 

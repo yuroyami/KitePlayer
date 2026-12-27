@@ -74,6 +74,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun readPlaylistEntriesAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public final fun readPlaylistEntriesAsync (Ljava/lang/String;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun readPlaylistEntriesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+	public final fun readSubtitleLinesAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;)Ljava/util/concurrent/CompletableFuture;
 	public final fun reconfigureAsync (Ljava/util/function/Consumer;)Ljava/util/concurrent/CompletableFuture;
 	public final fun reloadExternalSubtitleAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;)Ljava/util/concurrent/CompletableFuture;
 	public final fun reloadExternalSubtitleAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
@@ -129,6 +130,9 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun stepSubtitleDelayAsync (I)Ljava/util/concurrent/CompletableFuture;
 	public final fun stopAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun stopRecordingAsync ()Ljava/util/concurrent/CompletableFuture;
+	public final fun subtitleLines (Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;)Ljava/lang/AutoCloseable;
+	public final fun subtitleLines (Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;Ljava/util/function/Consumer;)Ljava/lang/AutoCloseable;
+	public static synthetic fun subtitleLines$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;Ljava/util/function/Consumer;ILjava/lang/Object;)Ljava/lang/AutoCloseable;
 	public final fun thumbnailAtAsync (J)Ljava/util/concurrent/CompletableFuture;
 	public final fun timeOfDayAtMillis (J)Ljava/lang/Long;
 }

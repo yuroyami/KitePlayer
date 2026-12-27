@@ -257,7 +257,7 @@ public object WebVttParser {
 
 /** The spans of a cue's [body] without the white space at its ends, or none for a body with no text. */
 private fun bodySpans(body: String, sheet: VttStyleSheet, id: String?): List<StyledSpan> =
-    if (body.isBlank()) emptyList() else vttSpans(body.trim(::isXmlSpace), sheet, id)
+    if (body.isBlank()) emptyList() else vttSpans(body.trim(::isXmlSpace).replace("\r\n", "\n").replace('\r', '\n'), sheet, id)
 
 /** The cues of one WebVTT container track, styled by the `STYLE` blocks of its header (#498). */
 public class WebVttTrackParser internal constructor(private val sheet: VttStyleSheet) {

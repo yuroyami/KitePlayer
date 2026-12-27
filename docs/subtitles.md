@@ -74,6 +74,29 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   open. That track shows at the top, or directly above or below the first with
   `secondaryPlacement`.
 
+## The lines as a list
+
+`player.readSubtitleLines(track)` gives every line of a track with its start, its end, its text and its
+styles, for a transcript, a search or a study screen (#1636). It reads a track inside the film through
+an open of its own and plays nothing. That is a read of the whole file, so over a network it costs the
+download. `player.subtitleLines(track)` is a flow of what the player knows so far:
+
+```kotlin
+val track = player.state.value.tracks.selectedSubtitle ?: return
+player.subtitleLines(track).collect { list ->
+    transcript.show(list.lines)                          // SubtitleCue.Text: startMicros, endMicros, spans
+    val now = list.indexAt(player.position(), player.state.value.subtitleDelay)
+    transcript.scrollTo(now)                             // -1 before the first line
+}
+```
+
+- An external file gives all its lines at once. A track inside the film gives the lines that the player
+  read while the track was selected, and `isComplete` is false until the whole track was read.
+- `search("text")` gives the lines that hold a text, with their times. Upper and lower case are the same.
+- Times are times of the item, as `position()` gives them, without the subtitle delay.
+- A live stream has no end to read to, and the captions inside a picture cannot be read ahead, so for
+  those the flow grows and `readSubtitleLines` refuses. A track of pictures has no text, and both refuse.
+
 ## Text and style
 
 - `SubtitleConfig.hearingImpairedNotes` hides the notes of subtitles made for deaf and

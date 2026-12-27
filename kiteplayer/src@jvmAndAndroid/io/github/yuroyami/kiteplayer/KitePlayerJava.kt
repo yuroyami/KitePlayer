@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.launch
 import java.util.concurrent.CompletableFuture
@@ -321,6 +322,30 @@ public class KitePlayerJava(
      */
     public fun stepSubtitleDelayAsync(offset: Int): CompletableFuture<Long> =
         calls.future { player.stepSubtitleDelay(offset).inWholeMilliseconds }
+
+    /**
+     * `KitePlayer.subtitleLines`: calls [onLines] on [executor] with the lines known of the subtitle
+     * track [track], and again as the player reads more (#1636). It ends with the item, and when the
+     * returned [AutoCloseable] is closed. [onFailure] gets the reason when the track has no such list,
+     * for example one of pictures.
+     */
+    @JvmOverloads
+    public fun subtitleLines(
+        track: TrackInfo,
+        executor: Executor,
+        onLines: Consumer<SubtitleLines>,
+        onFailure: Consumer<Throwable>? = null,
+    ): AutoCloseable {
+        val watch = CoroutineScope(root + executor.asCoroutineDispatcher()).launch {
+            // Only the player's own refusal. A failure inside onLines goes on to the executor.
+            player.subtitleLines(track.id).catch { failure -> onFailure?.accept(failure) }.collect { onLines.accept(it) }
+        }
+        return AutoCloseable { watch.cancel() }
+    }
+
+    /** `KitePlayer.readSubtitleLines`: every line of the subtitle track [track], read without playing (#1636). */
+    public fun readSubtitleLinesAsync(track: TrackInfo): CompletableFuture<SubtitleLines> =
+        calls.future { player.readSubtitleLines(track.id) }
 
     /** `KitePlayer.attachRendererAndAwait`. */
     public fun attachRendererAsync(renderer: VideoRenderer): CompletableFuture<Void?> =

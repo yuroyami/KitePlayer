@@ -23,7 +23,7 @@ import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
  */
 
 /** Where the indexes of these tracks start, past any stream a container numbers. */
-private const val CAPTION_TRACK_BASE: Int = 1 shl 24
+internal const val CAPTION_TRACK_BASE: Int = 1 shl 24
 
 /** A caption track's service sits above the video stream's index, which stays below 1 shl 16. */
 private const val SERVICE_SHIFT: Int = 16

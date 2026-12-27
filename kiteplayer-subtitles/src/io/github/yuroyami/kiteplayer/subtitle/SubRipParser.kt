@@ -110,9 +110,10 @@ public object SubRipParser {
         )
     }
 
+    /** A packet keeps the line ends of the file it was made from, and a program such as `ffmpeg` writes Windows ones. */
     private fun markup(body: String): InlineMarkup.Parsed {
         if (body.isBlank()) return InlineMarkup.Parsed(emptyList(), null)
-        val parsed = InlineMarkup.parse(body.trim(::isXmlSpace), braceTags = true)
+        val parsed = InlineMarkup.parse(body.trim(::isXmlSpace).replace(LINE_BREAK, "\n"), braceTags = true)
         return InlineMarkup.Parsed(parsed.spans.decodeSpanEntities(), parsed.alignment)
     }
 }

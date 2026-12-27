@@ -112,7 +112,7 @@ internal suspend fun scanMediaAudio(
 }
 
 /** Opens [item] for a scan, its reader from [resolve] when that gives one. The reader goes with the session. */
-private suspend fun openScanSession(
+internal suspend fun openScanSession(
     backend: MediaBackend,
     item: MediaItem,
     context: io.github.yuroyami.kiteplayer.spi.OpenContext,
@@ -131,7 +131,7 @@ private suspend fun openScanSession(
 }
 
 /** Where one stream run lies on the item's timeline, in microseconds: [endUs] is null for a last run of no stated length. */
-private class ScanRunPlace(val key: String, val atUs: Long, val endUs: Long?)
+internal class ScanRunPlace(val key: String, val atUs: Long, val endUs: Long?)
 
 /**
  * The stream runs of [source]'s item that a scan reads one after another, or null when it reads
@@ -139,7 +139,7 @@ private class ScanRunPlace(val key: String, val atUs: Long, val endUs: Long?)
  * stream, which plays on as one open. A run with no stated length cannot place the runs after it,
  * so they are left out with [io.github.yuroyami.kiteplayer.PlaybackWarning.StreamRunSkipped].
  */
-private fun scanRunPlaces(
+internal fun scanRunPlaces(
     media: MediaItem,
     source: io.github.yuroyami.kiteplayer.spi.PlayerMediaSource,
     warn: (io.github.yuroyami.kiteplayer.PlaybackWarning) -> Unit,
@@ -206,30 +206,7 @@ private class AudioScan(
      * closes the session. [last] is false for a stream run with another after it.
      */
     suspend fun read(session: io.github.yuroyami.kiteplayer.spi.BackendSession, stream: io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo, offsetUs: Long, last: Boolean = true) {
-        // A read can block its thread inside the backend, where a cancellation cannot reach it, so
-        // the caller's cancellation is linked to the source's interrupt for the whole scan (#411). A
-        // child job is cancelled the moment its parent is, even while this thread is blocked, and its
-        // handler runs on the thread that cancelled. It is detached before the session closes, because
-        // an interrupt must never run after the close, and the detach takes the lock the handler holds
-        // while it interrupts: completing the link does not wait for a handler already running on
-        // another thread, so the close could otherwise run under it (#714).
-        val link = currentCoroutineContext()[Job]?.let { Job(it) }
-        val linkLock = kotlinx.atomicfu.locks.SynchronizedObject()
-        var linked = true
-        link?.invokeOnCompletion { cause ->
-            if (cause != null) kotlinx.atomicfu.locks.synchronized(linkLock) { if (linked) session.source.interrupt() }
-        }
-        try {
-            decode(session, stream, offsetUs, last)
-        } catch (failure: Throwable) {
-            // An interrupted read fails with the backend's own error; the caller asked for a cancellation.
-            currentCoroutineContext().ensureActive()
-            throw failure
-        } finally {
-            kotlinx.atomicfu.locks.synchronized(linkLock) { linked = false }
-            link?.complete()
-            session.close()
-        }
+        readInterruptibly(session) { decode(session, stream, offsetUs, last) }
     }
 
     private suspend fun decode(session: io.github.yuroyami.kiteplayer.spi.BackendSession, stream: io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo, offsetUs: Long, last: Boolean) {
@@ -299,6 +276,37 @@ private class AudioScan(
         } finally {
             active.close()
         }
+    }
+}
+
+/**
+ * Runs [read] over [session], which nothing else reads, and closes it after. A cancellation of the
+ * caller ends a read that is waiting inside the backend.
+ */
+internal suspend fun readInterruptibly(session: io.github.yuroyami.kiteplayer.spi.BackendSession, read: suspend () -> Unit) {
+    // A read can block its thread inside the backend, where a cancellation cannot reach it, so
+    // the caller's cancellation is linked to the source's interrupt for the whole scan (#411). A
+    // child job is cancelled the moment its parent is, even while this thread is blocked, and its
+    // handler runs on the thread that cancelled. It is detached before the session closes, because
+    // an interrupt must never run after the close, and the detach takes the lock the handler holds
+    // while it interrupts: completing the link does not wait for a handler already running on
+    // another thread, so the close could otherwise run under it (#714).
+    val link = currentCoroutineContext()[Job]?.let { Job(it) }
+    val linkLock = kotlinx.atomicfu.locks.SynchronizedObject()
+    var linked = true
+    link?.invokeOnCompletion { cause ->
+        if (cause != null) kotlinx.atomicfu.locks.synchronized(linkLock) { if (linked) session.source.interrupt() }
+    }
+    try {
+        read()
+    } catch (failure: Throwable) {
+        // An interrupted read fails with the backend's own error; the caller asked for a cancellation.
+        currentCoroutineContext().ensureActive()
+        throw failure
+    } finally {
+        kotlinx.atomicfu.locks.synchronized(linkLock) { linked = false }
+        link?.complete()
+        session.close()
     }
 }
 

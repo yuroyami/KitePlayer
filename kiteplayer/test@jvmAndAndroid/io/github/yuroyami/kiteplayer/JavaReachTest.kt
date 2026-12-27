@@ -89,7 +89,7 @@ class JavaReachTest {
             "PlaybackWarning.TrackDeselected", "PlayerEvent.FirstFrameRendered", "PlayerEvent.FramePresented",
             "PlayerEvent.SeekCompleted", "PlayerEvent.TrackChosenByPlayer", "PlayerStreamInfo",
             "RendererEvent.FramePresented", "Scte35Splice", "SleepTimer.After", "SleepTimer.At", "SourceEditionPart",
-            "SourceRun", "StreamThumbnail", "TimedMetadata", "TrackChange.Applied", "TrackChange.Superseded",
+            "SourceRun", "StreamThumbnail", "SubtitleLines", "TimedMetadata", "TrackChange.Applied", "TrackChange.Superseded",
             "TrackInfo",
         )
     }

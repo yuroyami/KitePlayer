@@ -15,6 +15,13 @@ class SubRipParserTest {
 
     private fun parse(text: String) = SubRipParser.parse(text)
 
+    /** A Matroska film written by `ffmpeg` holds its lines with Windows line ends (#1636). */
+    @Test
+    fun aPacketWithWindowsLineEndsHasPlainOnes() {
+        assertEquals("one\ntwo", SubRipParser.parseCueBody("one\r\ntwo").joinToString("") { it.text })
+        assertEquals("one\ntwo", WebVttParser.parseCueBody("one\r\ntwo").joinToString("") { it.text })
+    }
+
     @Test
     fun `a normal multi cue file parses`() {
         val cues = parse(

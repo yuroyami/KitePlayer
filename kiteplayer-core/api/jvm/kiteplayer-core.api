@@ -975,6 +975,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public static synthetic fun readPlaylist$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun readPlaylistEntries (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readPlaylistEntries$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun readSubtitleLines-u3zM3e0 (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun reconfigure (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun redrawPicture ()V
 	public final fun reloadExternalSubtitle-EKZIWLs (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1058,6 +1059,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun stepSubtitleDelay-3nIYWDw (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stopRecording (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun subtitleLines-f-2aJC8 (I)Lkotlinx/coroutines/flow/Flow;
 	public final fun supportBundle ()Ljava/lang/String;
 	public final fun thumbnailAt-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun timeOfDayAt-LRDsOJo (J)Ljava/lang/Long;
@@ -3753,6 +3755,20 @@ public final class io/github/yuroyami/kiteplayer/SubtitleConfigBuilder {
 	public final fun setStyle (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
 	public final fun setTypesetting (Z)V
 	public final fun setWithMatchingAudio (Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/SubtitleLines {
+	public synthetic fun <init> (ILjava/util/List;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLines ()Ljava/util/List;
+	public final fun getTrack-fQpssaM ()I
+	public fun hashCode ()I
+	public final fun indexAt-QTBD994 (JJ)I
+	public static synthetic fun indexAt-QTBD994$default (Lio/github/yuroyami/kiteplayer/SubtitleLines;JJILjava/lang/Object;)I
+	public final fun indexAtMillis (JJ)I
+	public final fun isComplete ()Z
+	public final fun search (Ljava/lang/String;)Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/SubtitleSource {

@@ -39,7 +39,7 @@ internal fun secondarySubtitleCandidates(
 }
 
 /** The subtitle formats that carry pictures rather than text. */
-private val PICTURE_SUBTITLE_CODECS: Set<String> =
+internal val PICTURE_SUBTITLE_CODECS: Set<String> =
     setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub")
 
 /**

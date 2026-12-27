@@ -61,6 +61,7 @@ are different there:
 | The waiting calls: `open`, `seek`, `stop`, the tracks, a second subtitle line, added subtitle files, chapters, quality, programs, editions, the queue, playlists, frame steps, captures, recording, `closeAndAwait` | `async throws` calls. Cancelling the Swift task cancels the Kotlin call. |
 | `state` and `progress` | `states` and `progress`, `AsyncStream`s of `KitePlayerState` and `KitePlayerProgress`, with every time in seconds. |
 | `stats` and `subtitleCues` | `AsyncStream`s with the same names. |
+| `subtitleLines` | `subtitleLines(_:)`, an `AsyncThrowingStream` that ends with the item. |
 | `losslessEvents` | `events`, an `AsyncStream` that misses none. The other streams give a slow loop the newest value only. |
 | `PlayerSnapshot` | The published properties `status`, `position`, `duration` and `error`, for SwiftUI. |
 | `SeekMode` | The Swift enum `KitePlayerSeekMode`: `.keyframe`, `.keyframeThenRefine` and `.precise`. |

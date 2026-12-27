@@ -1582,6 +1582,40 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public suspend fun stepSubtitleDelay(offset: Int): Duration = core.stepSubtitleDelay(offset)
 
     /**
+     * The lines of the subtitle track [track] of the open item, for a transcript or a search (#1636).
+     *
+     * An external file gives all its lines at once. A track inside the media gives the lines that the
+     * player has read so far, which it does while the track is selected and a little ahead of the
+     * picture, and a new list as it reads more: [SubtitleLines.isComplete] says which it is, and
+     * [readSubtitleLines] reads the rest without playing it. A live stream always goes on growing, and
+     * keeps the newest lines. A slow collector gets the newest list and misses the ones between.
+     *
+     * The flow gives the first list at once, which can be empty, and ends when the item does. A
+     * [reloadExternalSubtitle] gives a new list. Collecting it fails with an [IllegalStateException]
+     * when nothing is open, with an [IllegalArgumentException] when [track] is not a subtitle track of
+     * the item, and with an [UnsupportedOperationException] for a track of pictures, which has no text.
+     */
+    public fun subtitleLines(track: TrackId): kotlinx.coroutines.flow.Flow<SubtitleLines> = core.subtitleLines(track)
+
+    /**
+     * Reads every line of the subtitle track [track] of the open item, and plays nothing (#1636).
+     *
+     * A track inside the media is read to its end through an open of its own, as [scanAudio] reads a
+     * sound, with the same rule for the item's reader. In a file that is the whole file, so over a slow
+     * network it takes a while and costs the download; a caller that no longer wants it cancels.
+     * [subtitleLines] fills as the read goes on, and holds the whole list after it. The lines of an
+     * external file, and of a track that was read before, are there at once.
+     *
+     * @throws IllegalStateException when nothing is open, or when the item ends first.
+     * @throws IllegalArgumentException when [track] is not a subtitle track of the item.
+     * @throws UnsupportedOperationException for a track of pictures, and for one that cannot be read
+     *         ahead: of a live stream, of the captions inside a picture, and of an edition that plays
+     *         parts of other files. [subtitleLines] gives the lines of those as they play.
+     */
+    @Throws(Exception::class)
+    public suspend fun readSubtitleLines(track: TrackId): SubtitleLines = core.readSubtitleLines(track)
+
+    /**
      * The chapter whose span holds [position], or null before the first chapter or in media with
      * no chapter table. Pure over the published snapshot; pair it with [position] for the
      * chapter now playing.

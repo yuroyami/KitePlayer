@@ -67,6 +67,27 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.reloadExternalSubtitle(player: self.kotlin, track: track.id, encoding: encoding, done: done) }
     }
 
+    /// The lines of the subtitle track `track` that the player knows of, and a new list as it reads more.
+    /// It ends with the item, and throws for a track that has no such list, for example one of pictures.
+    /// A slow loop gets the newest list.
+    public nonisolated func subtitleLines(_ track: TrackInfo) -> AsyncThrowingStream<SubtitleLines, Error> {
+        let player = kotlin
+        return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let box = TaskBox()
+            box.set(KiteSwift.shared.subtitleLines(player: player, track: track.id, onEach: { lines in
+                continuation.yield(lines)
+            }, onEnd: { failure in
+                if let failure { continuation.finish(throwing: swiftError(failure)) } else { continuation.finish() }
+            }))
+            continuation.onTermination = { _ in box.cancel() }
+        }
+    }
+
+    /// Every line of the subtitle track `track`, read without playing. Cancel the task to stop the read.
+    public func readSubtitleLines(_ track: TrackInfo) async throws -> SubtitleLines {
+        try await kotlinCall { done in KiteSwift.shared.readSubtitleLines(player: self.kotlin, track: track.id, done: done) }
+    }
+
     /// Seeks to a line of the subtitles: 0 the one showing, 1 the next, -1 the one before. Returns the new position.
     @discardableResult
     public func seekToSubtitleLine(offset: Int = 0) async throws -> TimeInterval {

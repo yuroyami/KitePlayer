@@ -41,6 +41,9 @@ Canceling a future cancels its call. The other calls, such as `play()`, `pause()
 `setVolume(float)`, are on `getPlayer()`. A listener only receives the events that happen after you
 add it.
 
+`subtitleLines(track, executor, onLines)` calls you with the lines of a subtitle track as the player
+reads them, until the item ends or you close what it returns.
+
 On Android, Java attaches the media session and its notification with builders of their own:
 
 ```java

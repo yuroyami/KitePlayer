@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StepDirection
 import io.github.yuroyami.kiteplayer.StreamThumbnail
+import io.github.yuroyami.kiteplayer.SubtitleLines
 import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.TrackChange
 import io.github.yuroyami.kiteplayer.TrackId
@@ -209,6 +210,16 @@ public object KiteSwift {
 
     public fun addExternalSubtitle(player: KitePlayer, source: SubtitleSource, done: (Int?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.addExternalSubtitle(source).value }
+
+    /**
+     * Calls [onEach] with the lines known of [track] and with each longer list, then [onEnd] once: with
+     * null when the item ended, or with the reason there is no such list (#1636).
+     */
+    public fun subtitleLines(player: KitePlayer, track: Int, onEach: (SubtitleLines) -> Unit, onEnd: (Throwable?) -> Unit): KiteTask =
+        call(onEnd) { player.subtitleLines(TrackId(track)).collect { onEach(it) } }
+
+    public fun readSubtitleLines(player: KitePlayer, track: Int, done: (SubtitleLines?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.readSubtitleLines(TrackId(track)) }
 
     public fun seekToSubtitleLine(player: KitePlayer, offset: Int, done: (Double?, Throwable?) -> Unit): KiteTask =
         callFor(done) { seconds(player.seekToSubtitleLine(offset)) }

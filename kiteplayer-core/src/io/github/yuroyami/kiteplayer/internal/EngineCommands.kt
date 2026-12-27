@@ -300,6 +300,20 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class ExternalSubtitleRead(val adopt: suspend () -> Unit) :
         CoreCommand("addExternalSubtitle", CompletableDeferred(Unit))
 
+    /** A call of [name] that is answered with what [answer] gives on the actor. */
+    class Ask<T>(name: String, private val reply: CompletableDeferred<T>, private val answer: suspend () -> T) : CoreCommand(name, reply) {
+        suspend fun run() {
+            try {
+                reply.complete(answer())
+            } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                reply.completeExceptionally(cancellation)
+                throw cancellation
+            } catch (failure: Exception) {
+                reply.completeExceptionally(failure)
+            }
+        }
+    }
+
     /** An added subtitle file whose selection did not apply comes back out (#795); [reply] is the add's own. */
     class WithdrawExternalSubtitle(val id: TrackId, val failure: Throwable, val reply: CompletableDeferred<TrackId>) :
         CoreCommand("addExternalSubtitle", reply)

@@ -8,6 +8,34 @@
 // - Show declarations: true
 
 // Library unique name: <io.github.yuroyami:kiteplayer-view>
+final enum class io.github.yuroyami.kiteplayer.view/ControlsCommand : kotlin/Enum<io.github.yuroyami.kiteplayer.view/ControlsCommand> { // io.github.yuroyami.kiteplayer.view/ControlsCommand|null[0]
+    enum entry Back // io.github.yuroyami.kiteplayer.view/ControlsCommand.Back|null[0]
+    enum entry Forward // io.github.yuroyami.kiteplayer.view/ControlsCommand.Forward|null[0]
+    enum entry Next // io.github.yuroyami.kiteplayer.view/ControlsCommand.Next|null[0]
+    enum entry Pause // io.github.yuroyami.kiteplayer.view/ControlsCommand.Pause|null[0]
+    enum entry Play // io.github.yuroyami.kiteplayer.view/ControlsCommand.Play|null[0]
+    enum entry Previous // io.github.yuroyami.kiteplayer.view/ControlsCommand.Previous|null[0]
+    enum entry TogglePlay // io.github.yuroyami.kiteplayer.view/ControlsCommand.TogglePlay|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer.view/ControlsCommand.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.view/ControlsCommand> // io.github.yuroyami.kiteplayer.view/ControlsCommand.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.view/ControlsCommand // io.github.yuroyami.kiteplayer.view/ControlsCommand.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.view/ControlsCommand> // io.github.yuroyami.kiteplayer.view/ControlsCommand.values|values#static(){}[0]
+}
+
+final enum class io.github.yuroyami.kiteplayer.view/PictureDrag : kotlin/Enum<io.github.yuroyami.kiteplayer.view/PictureDrag> { // io.github.yuroyami.kiteplayer.view/PictureDrag|null[0]
+    enum entry NotOurs // io.github.yuroyami.kiteplayer.view/PictureDrag.NotOurs|null[0]
+    enum entry Scrubs // io.github.yuroyami.kiteplayer.view/PictureDrag.Scrubs|null[0]
+    enum entry Undecided // io.github.yuroyami.kiteplayer.view/PictureDrag.Undecided|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer.view/PictureDrag.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.view/PictureDrag> // io.github.yuroyami.kiteplayer.view/PictureDrag.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.view/PictureDrag // io.github.yuroyami.kiteplayer.view/PictureDrag.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.view/PictureDrag> // io.github.yuroyami.kiteplayer.view/PictureDrag.values|values#static(){}[0]
+}
+
 final enum class io.github.yuroyami.kiteplayer.view/PlayerControlsMenu : kotlin/Enum<io.github.yuroyami.kiteplayer.view/PlayerControlsMenu> { // io.github.yuroyami.kiteplayer.view/PlayerControlsMenu|null[0]
     enum entry Audio // io.github.yuroyami.kiteplayer.view/PlayerControlsMenu.Audio|null[0]
     enum entry Quality // io.github.yuroyami.kiteplayer.view/PlayerControlsMenu.Quality|null[0]
@@ -21,6 +49,48 @@ final enum class io.github.yuroyami.kiteplayer.view/PlayerControlsMenu : kotlin/
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.view/PlayerControlsMenu> // io.github.yuroyami.kiteplayer.view/PlayerControlsMenu.values|values#static(){}[0]
 }
 
+final enum class io.github.yuroyami.kiteplayer.view/PlayerControlsPlace : kotlin/Enum<io.github.yuroyami.kiteplayer.view/PlayerControlsPlace> { // io.github.yuroyami.kiteplayer.view/PlayerControlsPlace|null[0]
+    enum entry Bottom // io.github.yuroyami.kiteplayer.view/PlayerControlsPlace.Bottom|null[0]
+    enum entry Top // io.github.yuroyami.kiteplayer.view/PlayerControlsPlace.Top|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer.view/PlayerControlsPlace.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.view/PlayerControlsPlace> // io.github.yuroyami.kiteplayer.view/PlayerControlsPlace.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.view/PlayerControlsPlace // io.github.yuroyami.kiteplayer.view/PlayerControlsPlace.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.view/PlayerControlsPlace> // io.github.yuroyami.kiteplayer.view/PlayerControlsPlace.values|values#static(){}[0]
+}
+
+final enum class io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton : kotlin/Enum<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton> { // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton|null[0]
+    enum entry Audio // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.Audio|null[0]
+    enum entry PreviousAndNext // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.PreviousAndNext|null[0]
+    enum entry Quality // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.Quality|null[0]
+    enum entry Speed // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.Speed|null[0]
+    enum entry Subtitles // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.Subtitles|null[0]
+    enum entry Volume // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.Volume|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton> // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton> // io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton.values|values#static(){}[0]
+}
+
+final enum class io.github.yuroyami.kiteplayer.view/SideButton : kotlin/Enum<io.github.yuroyami.kiteplayer.view/SideButton> { // io.github.yuroyami.kiteplayer.view/SideButton|null[0]
+    enum entry Audio // io.github.yuroyami.kiteplayer.view/SideButton.Audio|null[0]
+    enum entry FullScreen // io.github.yuroyami.kiteplayer.view/SideButton.FullScreen|null[0]
+    enum entry Mute // io.github.yuroyami.kiteplayer.view/SideButton.Mute|null[0]
+    enum entry PictureInPicture // io.github.yuroyami.kiteplayer.view/SideButton.PictureInPicture|null[0]
+    enum entry Quality // io.github.yuroyami.kiteplayer.view/SideButton.Quality|null[0]
+    enum entry Speed // io.github.yuroyami.kiteplayer.view/SideButton.Speed|null[0]
+    enum entry Subtitles // io.github.yuroyami.kiteplayer.view/SideButton.Subtitles|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer.view/SideButton.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.view/SideButton> // io.github.yuroyami.kiteplayer.view/SideButton.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.view/SideButton // io.github.yuroyami.kiteplayer.view/SideButton.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.view/SideButton> // io.github.yuroyami.kiteplayer.view/SideButton.values|values#static(){}[0]
+}
+
 abstract interface io.github.yuroyami.kiteplayer.view/PlayerViewRenderer : io.github.yuroyami.kiteplayer.spi/VideoRenderer { // io.github.yuroyami.kiteplayer.view/PlayerViewRenderer|null[0]
     abstract val failedFrames // io.github.yuroyami.kiteplayer.view/PlayerViewRenderer.failedFrames|{}failedFrames[0]
         abstract fun <get-failedFrames>(): kotlin/Long // io.github.yuroyami.kiteplayer.view/PlayerViewRenderer.failedFrames.<get-failedFrames>|<get-failedFrames>(){}[0]
@@ -28,6 +98,48 @@ abstract interface io.github.yuroyami.kiteplayer.view/PlayerViewRenderer : io.gi
         abstract fun <get-presentedFrames>(): kotlin/Long // io.github.yuroyami.kiteplayer.view/PlayerViewRenderer.presentedFrames.<get-presentedFrames>|<get-presentedFrames>(){}[0]
     abstract val supersededFrames // io.github.yuroyami.kiteplayer.view/PlayerViewRenderer.supersededFrames|{}supersededFrames[0]
         abstract fun <get-supersededFrames>(): kotlin/Long // io.github.yuroyami.kiteplayer.view/PlayerViewRenderer.supersededFrames.<get-supersededFrames>|<get-supersededFrames>(){}[0]
+}
+
+sealed interface io.github.yuroyami.kiteplayer.view/MenuChoice { // io.github.yuroyami.kiteplayer.view/MenuChoice|null[0]
+    final class Speed : io.github.yuroyami.kiteplayer.view/MenuChoice { // io.github.yuroyami.kiteplayer.view/MenuChoice.Speed|null[0]
+        constructor <init>(kotlin/Double) // io.github.yuroyami.kiteplayer.view/MenuChoice.Speed.<init>|<init>(kotlin.Double){}[0]
+
+        final val speed // io.github.yuroyami.kiteplayer.view/MenuChoice.Speed.speed|{}speed[0]
+            final fun <get-speed>(): kotlin/Double // io.github.yuroyami.kiteplayer.view/MenuChoice.Speed.speed.<get-speed>|<get-speed>(){}[0]
+    }
+
+    final class Track : io.github.yuroyami.kiteplayer.view/MenuChoice { // io.github.yuroyami.kiteplayer.view/MenuChoice.Track|null[0]
+        constructor <init>(io.github.yuroyami.kiteplayer/TrackKind, io.github.yuroyami.kiteplayer/TrackId?) // io.github.yuroyami.kiteplayer.view/MenuChoice.Track.<init>|<init>(io.github.yuroyami.kiteplayer.TrackKind;io.github.yuroyami.kiteplayer.TrackId?){}[0]
+
+        final val id // io.github.yuroyami.kiteplayer.view/MenuChoice.Track.id|{}id[0]
+            final fun <get-id>(): io.github.yuroyami.kiteplayer/TrackId? // io.github.yuroyami.kiteplayer.view/MenuChoice.Track.id.<get-id>|<get-id>(){}[0]
+        final val kind // io.github.yuroyami.kiteplayer.view/MenuChoice.Track.kind|{}kind[0]
+            final fun <get-kind>(): io.github.yuroyami.kiteplayer/TrackKind // io.github.yuroyami.kiteplayer.view/MenuChoice.Track.kind.<get-kind>|<get-kind>(){}[0]
+
+        final fun endsSecondSubtitle(io.github.yuroyami.kiteplayer/PlayerSnapshot): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/MenuChoice.Track.endsSecondSubtitle|endsSecondSubtitle(io.github.yuroyami.kiteplayer.PlayerSnapshot){}[0]
+    }
+
+    final class Variant : io.github.yuroyami.kiteplayer.view/MenuChoice { // io.github.yuroyami.kiteplayer.view/MenuChoice.Variant|null[0]
+        constructor <init>(kotlin/Int?) // io.github.yuroyami.kiteplayer.view/MenuChoice.Variant.<init>|<init>(kotlin.Int?){}[0]
+
+        final val index // io.github.yuroyami.kiteplayer.view/MenuChoice.Variant.index|{}index[0]
+            final fun <get-index>(): kotlin/Int? // io.github.yuroyami.kiteplayer.view/MenuChoice.Variant.index.<get-index>|<get-index>(){}[0]
+    }
+}
+
+final class io.github.yuroyami.kiteplayer.view/ControlsPlaces { // io.github.yuroyami.kiteplayer.view/ControlsPlaces|null[0]
+    constructor <init>(io.github.yuroyami.kiteplayer.view/SideButtons, kotlin.collections/List<kotlin/Int>, kotlin.collections/List<kotlin/Int>, kotlin.collections/List<kotlin/Int>) // io.github.yuroyami.kiteplayer.view/ControlsPlaces.<init>|<init>(io.github.yuroyami.kiteplayer.view.SideButtons;kotlin.collections.List<kotlin.Int>;kotlin.collections.List<kotlin.Int>;kotlin.collections.List<kotlin.Int>){}[0]
+
+    final val bottom // io.github.yuroyami.kiteplayer.view/ControlsPlaces.bottom|{}bottom[0]
+        final fun <get-bottom>(): kotlin.collections/List<kotlin/Int> // io.github.yuroyami.kiteplayer.view/ControlsPlaces.bottom.<get-bottom>|<get-bottom>(){}[0]
+    final val hasMore // io.github.yuroyami.kiteplayer.view/ControlsPlaces.hasMore|{}hasMore[0]
+        final fun <get-hasMore>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/ControlsPlaces.hasMore.<get-hasMore>|<get-hasMore>(){}[0]
+    final val inMore // io.github.yuroyami.kiteplayer.view/ControlsPlaces.inMore|{}inMore[0]
+        final fun <get-inMore>(): kotlin.collections/List<kotlin/Int> // io.github.yuroyami.kiteplayer.view/ControlsPlaces.inMore.<get-inMore>|<get-inMore>(){}[0]
+    final val side // io.github.yuroyami.kiteplayer.view/ControlsPlaces.side|{}side[0]
+        final fun <get-side>(): io.github.yuroyami.kiteplayer.view/SideButtons // io.github.yuroyami.kiteplayer.view/ControlsPlaces.side.<get-side>|<get-side>(){}[0]
+    final val top // io.github.yuroyami.kiteplayer.view/ControlsPlaces.top|{}top[0]
+        final fun <get-top>(): kotlin.collections/List<kotlin/Int> // io.github.yuroyami.kiteplayer.view/ControlsPlaces.top.<get-top>|<get-top>(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.view/KitePlayerPictureInPicture : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.view/KitePlayerPictureInPicture|null[0]
@@ -51,6 +163,9 @@ final class io.github.yuroyami.kiteplayer.view/KitePlayerPictureInPicture : kotl
 
         // Targets: [wasmJs]
         final fun createOrNull(kotlin.js/JsAny, kotlin/Function3<kotlin/Int, kotlin/Int, kotlin/Float, kotlin/Unit>, kotlin/Function0<kotlin/Unit>, kotlin/Function0<kotlin/Unit>): io.github.yuroyami.kiteplayer.view/KitePlayerPictureInPicture? // io.github.yuroyami.kiteplayer.view/KitePlayerPictureInPicture.Companion.createOrNull|createOrNull(kotlin.js.JsAny;kotlin.Function3<kotlin.Int,kotlin.Int,kotlin.Float,kotlin.Unit>;kotlin.Function0<kotlin.Unit>;kotlin.Function0<kotlin.Unit>){}[0]
+
+        // Targets: [wasmJs]
+        final fun createOrNull(kotlin.js/JsAny, kotlin/Function3<kotlin/Int, kotlin/Int, kotlin/Float, kotlin/Unit>, kotlin/Function0<kotlin/Unit>, kotlin/Function0<kotlin/Unit>, kotlinx.coroutines.flow/Flow<kotlin/Boolean>, kotlinx.coroutines.flow/Flow<kotlin/Any?>): io.github.yuroyami.kiteplayer.view/KitePlayerPictureInPicture? // io.github.yuroyami.kiteplayer.view/KitePlayerPictureInPicture.Companion.createOrNull|createOrNull(kotlin.js.JsAny;kotlin.Function3<kotlin.Int,kotlin.Int,kotlin.Float,kotlin.Unit>;kotlin.Function0<kotlin.Unit>;kotlin.Function0<kotlin.Unit>;kotlinx.coroutines.flow.Flow<kotlin.Boolean>;kotlinx.coroutines.flow.Flow<kotlin.Any?>){}[0]
     }
 
     // Targets: [apple]
@@ -68,6 +183,57 @@ final class io.github.yuroyami.kiteplayer.view/KitePlayerPictureInPicture : kotl
         final fun <get-mode>(): io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode? // io.github.yuroyami.kiteplayer.view/KitePlayerPictureInPicture.mode.<get-mode>|<get-mode>(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.view/MenuEntry { // io.github.yuroyami.kiteplayer.view/MenuEntry|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/Boolean, io.github.yuroyami.kiteplayer.view/MenuChoice) // io.github.yuroyami.kiteplayer.view/MenuEntry.<init>|<init>(kotlin.String;kotlin.String;kotlin.Boolean;io.github.yuroyami.kiteplayer.view.MenuChoice){}[0]
+
+    final val choice // io.github.yuroyami.kiteplayer.view/MenuEntry.choice|{}choice[0]
+        final fun <get-choice>(): io.github.yuroyami.kiteplayer.view/MenuChoice // io.github.yuroyami.kiteplayer.view/MenuEntry.choice.<get-choice>|<get-choice>(){}[0]
+    final val key // io.github.yuroyami.kiteplayer.view/MenuEntry.key|{}key[0]
+        final fun <get-key>(): kotlin/String // io.github.yuroyami.kiteplayer.view/MenuEntry.key.<get-key>|<get-key>(){}[0]
+    final val label // io.github.yuroyami.kiteplayer.view/MenuEntry.label|{}label[0]
+        final fun <get-label>(): kotlin/String // io.github.yuroyami.kiteplayer.view/MenuEntry.label.<get-label>|<get-label>(){}[0]
+    final val selected // io.github.yuroyami.kiteplayer.view/MenuEntry.selected|{}selected[0]
+        final fun <get-selected>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/MenuEntry.selected.<get-selected>|<get-selected>(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.view/PlayerControlsButton { // io.github.yuroyami.kiteplayer.view/PlayerControlsButton|null[0]
+    constructor <init>(kotlin/String, kotlin/String, io.github.yuroyami.kiteplayer.view/PlayerControlsIcon, io.github.yuroyami.kiteplayer.view/PlayerControlsPlace = ..., kotlin/Boolean? = ..., kotlin/Boolean = ..., kotlin/Function0<kotlin/Unit>) // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.<init>|<init>(kotlin.String;kotlin.String;io.github.yuroyami.kiteplayer.view.PlayerControlsIcon;io.github.yuroyami.kiteplayer.view.PlayerControlsPlace;kotlin.Boolean?;kotlin.Boolean;kotlin.Function0<kotlin.Unit>){}[0]
+
+    final val icon // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.icon|{}icon[0]
+        final fun <get-icon>(): io.github.yuroyami.kiteplayer.view/PlayerControlsIcon // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.icon.<get-icon>|<get-icon>(){}[0]
+    final val id // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.id|{}id[0]
+        final fun <get-id>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.id.<get-id>|<get-id>(){}[0]
+    final val isEnabled // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.isEnabled|{}isEnabled[0]
+        final fun <get-isEnabled>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.isEnabled.<get-isEnabled>|<get-isEnabled>(){}[0]
+    final val isOn // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.isOn|{}isOn[0]
+        final fun <get-isOn>(): kotlin/Boolean? // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.isOn.<get-isOn>|<get-isOn>(){}[0]
+    final val name // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.name|{}name[0]
+        final fun <get-name>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.name.<get-name>|<get-name>(){}[0]
+    final val onPress // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.onPress|{}onPress[0]
+        final fun <get-onPress>(): kotlin/Function0<kotlin/Unit> // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.onPress.<get-onPress>|<get-onPress>(){}[0]
+    final val place // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.place|{}place[0]
+        final fun <get-place>(): io.github.yuroyami.kiteplayer.view/PlayerControlsPlace // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.place.<get-place>|<get-place>(){}[0]
+
+    final fun copy(kotlin/String = ..., kotlin/String = ..., io.github.yuroyami.kiteplayer.view/PlayerControlsIcon = ..., io.github.yuroyami.kiteplayer.view/PlayerControlsPlace = ..., kotlin/Boolean? = ..., kotlin/Boolean = ..., kotlin/Function0<kotlin/Unit> = ...): io.github.yuroyami.kiteplayer.view/PlayerControlsButton // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.copy|copy(kotlin.String;kotlin.String;io.github.yuroyami.kiteplayer.view.PlayerControlsIcon;io.github.yuroyami.kiteplayer.view.PlayerControlsPlace;kotlin.Boolean?;kotlin.Boolean;kotlin.Function0<kotlin.Unit>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsButton.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.view/PlayerControlsIcon { // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon|null[0]
+    constructor <init>(kotlin/String, kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon.<init>|<init>(kotlin.String;kotlin.Boolean){}[0]
+
+    final val pathData // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon.pathData|{}pathData[0]
+        final fun <get-pathData>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon.pathData.<get-pathData>|<get-pathData>(){}[0]
+    final val stroked // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon.stroked|{}stroked[0]
+        final fun <get-stroked>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon.stroked.<get-stroked>|<get-stroked>(){}[0]
+
+    final fun copy(kotlin/String = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.view/PlayerControlsIcon // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon.copy|copy(kotlin.String;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsIcon.toString|toString(){}[0]
+}
+
 final class io.github.yuroyami.kiteplayer.view/PlayerControlsModel { // io.github.yuroyami.kiteplayer.view/PlayerControlsModel|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/KitePlayer, kotlinx.coroutines/CoroutineScope, io.github.yuroyami.kiteplayer.view/PlayerControlsStrings = ..., kotlin.time/Duration = ...) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.<init>|<init>(io.github.yuroyami.kiteplayer.KitePlayer;kotlinx.coroutines.CoroutineScope;io.github.yuroyami.kiteplayer.view.PlayerControlsStrings;kotlin.time.Duration){}[0]
 
@@ -77,6 +243,15 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsModel { // io.githu
     final var barShare // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.barShare|{}barShare[0]
         final fun <get-barShare>(): kotlin/Float // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.barShare.<get-barShare>|<get-barShare>(){}[0]
         final fun <set-barShare>(kotlin/Float) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.barShare.<set-barShare>|<set-barShare>(kotlin.Float){}[0]
+    final var buttons // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.buttons|{}buttons[0]
+        final fun <get-buttons>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsButton> // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.buttons.<get-buttons>|<get-buttons>(){}[0]
+        final fun <set-buttons>(kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsButton>) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.buttons.<set-buttons>|<set-buttons>(kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsButton>){}[0]
+    final var hiddenButtons // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.hiddenButtons|{}hiddenButtons[0]
+        final fun <get-hiddenButtons>(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton> // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.hiddenButtons.<get-hiddenButtons>|<get-hiddenButtons>(){}[0]
+        final fun <set-hiddenButtons>(kotlin.collections/Set<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton>) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.hiddenButtons.<set-hiddenButtons>|<set-hiddenButtons>(kotlin.collections.Set<io.github.yuroyami.kiteplayer.view.PlayerControlsStandardButton>){}[0]
+    final var isFullScreen // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.isFullScreen|{}isFullScreen[0]
+        final fun <get-isFullScreen>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.isFullScreen.<get-isFullScreen>|<get-isFullScreen>(){}[0]
+        final fun <set-isFullScreen>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.isFullScreen.<set-isFullScreen>|<set-isFullScreen>(kotlin.Boolean){}[0]
     final var onFullScreen // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.onFullScreen|{}onFullScreen[0]
         final fun <get-onFullScreen>(): kotlin/Function0<kotlin/Unit>? // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.onFullScreen.<get-onFullScreen>|<get-onFullScreen>(){}[0]
         final fun <set-onFullScreen>(kotlin/Function0<kotlin/Unit>?) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.onFullScreen.<set-onFullScreen>|<set-onFullScreen>(kotlin.Function0<kotlin.Unit>?){}[0]
@@ -92,13 +267,19 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsModel { // io.githu
     final fun close() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.close|close(){}[0]
     final fun endScrub() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.endScrub|endScrub(){}[0]
     final fun enterPictureInPicture() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.enterPictureInPicture|enterPictureInPicture(){}[0]
+    final fun goLive() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.goLive|goLive(){}[0]
     final fun hide() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.hide|hide(){}[0]
     final fun hold(kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.hold|hold(kotlin.Boolean){}[0]
     final fun moveScrub(kotlin/Float) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.moveScrub|moveScrub(kotlin.Float){}[0]
     final fun next() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.next|next(){}[0]
+    final fun pause() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.pause|pause(){}[0]
     final fun pictureScrubFraction(kotlin/Float, kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.pictureScrubFraction|pictureScrubFraction(kotlin.Float;kotlin.Float){}[0]
+    final fun play() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.play|play(){}[0]
     final fun poke() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.poke|poke(){}[0]
+    final fun press(io.github.yuroyami.kiteplayer.view/PlayerControlsButton) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.press|press(io.github.yuroyami.kiteplayer.view.PlayerControlsButton){}[0]
     final fun previous() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.previous|previous(){}[0]
+    final fun retry() // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.retry|retry(){}[0]
+    final fun select(io.github.yuroyami.kiteplayer.view/PlayerControlsMenu, io.github.yuroyami.kiteplayer.view/PlayerControlsOption) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.select|select(io.github.yuroyami.kiteplayer.view.PlayerControlsMenu;io.github.yuroyami.kiteplayer.view.PlayerControlsOption){}[0]
     final fun select(io.github.yuroyami.kiteplayer.view/PlayerControlsMenu, kotlin/Int) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.select|select(io.github.yuroyami.kiteplayer.view.PlayerControlsMenu;kotlin.Int){}[0]
     final fun setVolumeLevel(kotlin/Float) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.setVolumeLevel|setVolumeLevel(kotlin.Float){}[0]
     final fun stepBy(kotlin.time/Duration) // io.github.yuroyami.kiteplayer.view/PlayerControlsModel.stepBy|stepBy(kotlin.time.Duration){}[0]
@@ -119,13 +300,17 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsModel { // io.githu
 
 final class io.github.yuroyami.kiteplayer.view/PlayerControlsOption { // io.github.yuroyami.kiteplayer.view/PlayerControlsOption|null[0]
     constructor <init>(kotlin/String, kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.<init>|<init>(kotlin.String;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/String, kotlin/Boolean, kotlin/String = ...) // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.<init>|<init>(kotlin.String;kotlin.Boolean;kotlin.String){}[0]
 
+    final val key // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.key|{}key[0]
+        final fun <get-key>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.key.<get-key>|<get-key>(){}[0]
     final val label // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.label|{}label[0]
         final fun <get-label>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.label.<get-label>|<get-label>(){}[0]
     final val selected // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.selected|{}selected[0]
         final fun <get-selected>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.selected.<get-selected>|<get-selected>(){}[0]
 
     final fun copy(kotlin/String = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.view/PlayerControlsOption // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.copy|copy(kotlin.String;kotlin.Boolean){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Boolean = ..., kotlin/String = ...): io.github.yuroyami.kiteplayer.view/PlayerControlsOption // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.copy|copy(kotlin.String;kotlin.Boolean;kotlin.String){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsOption.toString|toString(){}[0]
@@ -133,11 +318,16 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsOption { // io.gith
 
 final class io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot { // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot|null[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., kotlin.time/Duration? = ..., kotlin/Float = ..., kotlin.collections/List<kotlin.ranges/ClosedFloatingPointRange<kotlin/Float>> = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.time.Duration;kotlin.time.Duration?;kotlin.Boolean;kotlin.time.Duration?;kotlin.Float;kotlin.collections.List<kotlin.ranges.ClosedFloatingPointRange<kotlin.Float>>;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String;kotlin.Float;kotlin.Boolean;kotlin.String;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.Boolean;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., kotlin.time/Duration? = ..., kotlin/Float = ..., kotlin.collections/List<kotlin.ranges/ClosedFloatingPointRange<kotlin/Float>> = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsButton> = ..., kotlin.collections/Set<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton> = ...) // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.time.Duration;kotlin.time.Duration?;kotlin.Boolean;kotlin.time.Duration?;kotlin.Float;kotlin.collections.List<kotlin.ranges.ClosedFloatingPointRange<kotlin.Float>>;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String;kotlin.Float;kotlin.Boolean;kotlin.String;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.Boolean;kotlin.Boolean;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;kotlin.String?;kotlin.Boolean;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsButton>;kotlin.collections.Set<io.github.yuroyami.kiteplayer.view.PlayerControlsStandardButton>){}[0]
 
     final val audioTracks // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.audioTracks|{}audioTracks[0]
         final fun <get-audioTracks>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.audioTracks.<get-audioTracks>|<get-audioTracks>(){}[0]
+    final val behindLive // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.behindLive|{}behindLive[0]
+        final fun <get-behindLive>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.behindLive.<get-behindLive>|<get-behindLive>(){}[0]
     final val buffered // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.buffered|{}buffered[0]
         final fun <get-buffered>(): kotlin.collections/List<kotlin.ranges/ClosedFloatingPointRange<kotlin/Float>> // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.buffered.<get-buffered>|<get-buffered>(){}[0]
+    final val buttons // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.buttons|{}buttons[0]
+        final fun <get-buttons>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsButton> // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.buttons.<get-buttons>|<get-buttons>(){}[0]
     final val canFullScreen // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.canFullScreen|{}canFullScreen[0]
         final fun <get-canFullScreen>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.canFullScreen.<get-canFullScreen>|<get-canFullScreen>(){}[0]
     final val canGoNext // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.canGoNext|{}canGoNext[0]
@@ -150,10 +340,18 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot { // io.gi
         final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.duration.<get-duration>|<get-duration>(){}[0]
     final val durationText // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.durationText|{}durationText[0]
         final fun <get-durationText>(): kotlin/String? // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.durationText.<get-durationText>|<get-durationText>(){}[0]
+    final val errorText // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.errorText|{}errorText[0]
+        final fun <get-errorText>(): kotlin/String? // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.errorText.<get-errorText>|<get-errorText>(){}[0]
     final val fraction // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.fraction|{}fraction[0]
         final fun <get-fraction>(): kotlin/Float // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.fraction.<get-fraction>|<get-fraction>(){}[0]
+    final val fullScreen // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.fullScreen|{}fullScreen[0]
+        final fun <get-fullScreen>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.fullScreen.<get-fullScreen>|<get-fullScreen>(){}[0]
     final val hasQueue // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.hasQueue|{}hasQueue[0]
         final fun <get-hasQueue>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.hasQueue.<get-hasQueue>|<get-hasQueue>(){}[0]
+    final val hiddenButtons // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.hiddenButtons|{}hiddenButtons[0]
+        final fun <get-hiddenButtons>(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton> // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.hiddenButtons.<get-hiddenButtons>|<get-hiddenButtons>(){}[0]
+    final val loading // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.loading|{}loading[0]
+        final fun <get-loading>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.loading.<get-loading>|<get-loading>(){}[0]
     final val muted // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.muted|{}muted[0]
         final fun <get-muted>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.muted.<get-muted>|<get-muted>(){}[0]
     final val position // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.position|{}position[0]
@@ -168,6 +366,8 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot { // io.gi
         final fun <get-scrubText>(): kotlin/String? // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.scrubText.<get-scrubText>|<get-scrubText>(){}[0]
     final val seekBarValueText // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.seekBarValueText|{}seekBarValueText[0]
         final fun <get-seekBarValueText>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.seekBarValueText.<get-seekBarValueText>|<get-seekBarValueText>(){}[0]
+    final val seekLength // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.seekLength|{}seekLength[0]
+        final fun <get-seekLength>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.seekLength.<get-seekLength>|<get-seekLength>(){}[0]
     final val seekable // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.seekable|{}seekable[0]
         final fun <get-seekable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.seekable.<get-seekable>|<get-seekable>(){}[0]
     final val showsPlay // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.showsPlay|{}showsPlay[0]
@@ -184,6 +384,7 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot { // io.gi
         final fun <get-volumeText>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.volumeText.<get-volumeText>|<get-volumeText>(){}[0]
 
     final fun copy(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., kotlin.time/Duration? = ..., kotlin/Float = ..., kotlin.collections/List<kotlin.ranges/ClosedFloatingPointRange<kotlin/Float>> = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.copy|copy(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.time.Duration;kotlin.time.Duration?;kotlin.Boolean;kotlin.time.Duration?;kotlin.Float;kotlin.collections.List<kotlin.ranges.ClosedFloatingPointRange<kotlin.Float>>;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String;kotlin.Float;kotlin.Boolean;kotlin.String;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.Boolean;kotlin.Boolean){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.time/Duration = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., kotlin.time/Duration? = ..., kotlin/Float = ..., kotlin.collections/List<kotlin.ranges/ClosedFloatingPointRange<kotlin/Float>> = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String = ..., kotlin/Float = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsOption> = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.time/Duration? = ..., kotlin.time/Duration? = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsButton> = ..., kotlin.collections/Set<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton> = ...): io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.copy|copy(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.time.Duration;kotlin.time.Duration?;kotlin.Boolean;kotlin.time.Duration?;kotlin.Float;kotlin.collections.List<kotlin.ranges.ClosedFloatingPointRange<kotlin.Float>>;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String;kotlin.Float;kotlin.Boolean;kotlin.String;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsOption>;kotlin.Boolean;kotlin.Boolean;kotlin.time.Duration?;kotlin.time.Duration?;kotlin.Boolean;kotlin.String?;kotlin.Boolean;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsButton>;kotlin.collections.Set<io.github.yuroyami.kiteplayer.view.PlayerControlsStandardButton>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.hashCode|hashCode(){}[0]
     final fun offers(io.github.yuroyami.kiteplayer.view/PlayerControlsMenu): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot.offers|offers(io.github.yuroyami.kiteplayer.view.PlayerControlsMenu){}[0]
@@ -193,15 +394,30 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsSnapshot { // io.gi
 
 final class io.github.yuroyami.kiteplayer.view/PlayerControlsStrings { // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings|null[0]
     constructor <init>(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Function1<kotlin.time/Duration, kotlin/String> = ..., kotlin/Function2<kotlin.time/Duration, kotlin.time/Duration?, kotlin/String> = ..., kotlin/Function1<kotlin/Float, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteplayer/TrackInfo, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteplayer/StreamVariant, kotlin/String> = ..., kotlin/Function1<kotlin/Double, kotlin/String> = ...) // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Function1<kotlin.time.Duration,kotlin.String>;kotlin.Function2<kotlin.time.Duration,kotlin.time.Duration?,kotlin.String>;kotlin.Function1<kotlin.Float,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteplayer.TrackInfo,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteplayer.StreamVariant,kotlin.String>;kotlin.Function1<kotlin.Double,kotlin.String>){}[0]
+    constructor <init>(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Function1<kotlin.time/Duration, kotlin/String> = ..., kotlin/Function2<kotlin.time/Duration, kotlin.time/Duration?, kotlin/String> = ..., kotlin/Function1<kotlin/Float, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteplayer/TrackInfo, kotlin/String> = ..., kotlin/Function1<io.github.yuroyami.kiteplayer/StreamVariant, kotlin/String> = ..., kotlin/Function1<kotlin/Double, kotlin/String> = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Function1<kotlin.time/Duration, kotlin/String> = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Function1<io.github.yuroyami.kiteplayer/PlaybackError, kotlin/String> = ..., kotlin/String = ..., kotlin/Function1<kotlin/Int, kotlin/String> = ..., kotlin/String = ..., kotlin/String = ...) // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Function1<kotlin.time.Duration,kotlin.String>;kotlin.Function2<kotlin.time.Duration,kotlin.time.Duration?,kotlin.String>;kotlin.Function1<kotlin.Float,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteplayer.TrackInfo,kotlin.String>;kotlin.Function1<io.github.yuroyami.kiteplayer.StreamVariant,kotlin.String>;kotlin.Function1<kotlin.Double,kotlin.String>;kotlin.String;kotlin.String;kotlin.Function1<kotlin.time.Duration,kotlin.String>;kotlin.String;kotlin.String;kotlin.Function1<io.github.yuroyami.kiteplayer.PlaybackError,kotlin.String>;kotlin.String;kotlin.Function1<kotlin.Int,kotlin.String>;kotlin.String;kotlin.String){}[0]
 
     final val audio // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.audio|{}audio[0]
         final fun <get-audio>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.audio.<get-audio>|<get-audio>(){}[0]
     final val automaticQuality // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.automaticQuality|{}automaticQuality[0]
         final fun <get-automaticQuality>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.automaticQuality.<get-automaticQuality>|<get-automaticQuality>(){}[0]
+    final val behindLive // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.behindLive|{}behindLive[0]
+        final fun <get-behindLive>(): kotlin/Function1<kotlin.time/Duration, kotlin/String> // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.behindLive.<get-behindLive>|<get-behindLive>(){}[0]
+    final val channelsName // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.channelsName|{}channelsName[0]
+        final fun <get-channelsName>(): kotlin/Function1<kotlin/Int, kotlin/String> // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.channelsName.<get-channelsName>|<get-channelsName>(){}[0]
+    final val exitFullScreen // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.exitFullScreen|{}exitFullScreen[0]
+        final fun <get-exitFullScreen>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.exitFullScreen.<get-exitFullScreen>|<get-exitFullScreen>(){}[0]
+    final val failed // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.failed|{}failed[0]
+        final fun <get-failed>(): kotlin/Function1<io.github.yuroyami.kiteplayer/PlaybackError, kotlin/String> // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.failed.<get-failed>|<get-failed>(){}[0]
     final val fullScreen // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.fullScreen|{}fullScreen[0]
         final fun <get-fullScreen>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.fullScreen.<get-fullScreen>|<get-fullScreen>(){}[0]
     final val hideControls // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.hideControls|{}hideControls[0]
         final fun <get-hideControls>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.hideControls.<get-hideControls>|<get-hideControls>(){}[0]
+    final val live // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.live|{}live[0]
+        final fun <get-live>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.live.<get-live>|<get-live>(){}[0]
+    final val loading // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.loading|{}loading[0]
+        final fun <get-loading>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.loading.<get-loading>|<get-loading>(){}[0]
+    final val more // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.more|{}more[0]
+        final fun <get-more>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.more.<get-more>|<get-more>(){}[0]
     final val mute // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.mute|{}mute[0]
         final fun <get-mute>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.mute.<get-mute>|<get-mute>(){}[0]
     final val next // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.next|{}next[0]
@@ -218,6 +434,8 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsStrings { // io.git
         final fun <get-previous>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.previous.<get-previous>|<get-previous>(){}[0]
     final val quality // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.quality|{}quality[0]
         final fun <get-quality>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.quality.<get-quality>|<get-quality>(){}[0]
+    final val retry // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.retry|{}retry[0]
+        final fun <get-retry>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.retry.<get-retry>|<get-retry>(){}[0]
     final val seekBar // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.seekBar|{}seekBar[0]
         final fun <get-seekBar>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.seekBar.<get-seekBar>|<get-seekBar>(){}[0]
     final val showControls // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.showControls|{}showControls[0]
@@ -226,6 +444,10 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsStrings { // io.git
         final fun <get-speed>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.speed.<get-speed>|<get-speed>(){}[0]
     final val speedName // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.speedName|{}speedName[0]
         final fun <get-speedName>(): kotlin/Function1<kotlin/Double, kotlin/String> // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.speedName.<get-speedName>|<get-speedName>(){}[0]
+    final val stepBack // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.stepBack|{}stepBack[0]
+        final fun <get-stepBack>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.stepBack.<get-stepBack>|<get-stepBack>(){}[0]
+    final val stepForward // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.stepForward|{}stepForward[0]
+        final fun <get-stepForward>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.stepForward.<get-stepForward>|<get-stepForward>(){}[0]
     final val subtitles // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.subtitles|{}subtitles[0]
         final fun <get-subtitles>(): kotlin/String // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.subtitles.<get-subtitles>|<get-subtitles>(){}[0]
     final val subtitlesOff // io.github.yuroyami.kiteplayer.view/PlayerControlsStrings.subtitlesOff|{}subtitlesOff[0]
@@ -249,10 +471,95 @@ final class io.github.yuroyami.kiteplayer.view/PlayerControlsStrings { // io.git
     }
 }
 
+final class io.github.yuroyami.kiteplayer.view/SeekScrub { // io.github.yuroyami.kiteplayer.view/SeekScrub|null[0]
+    constructor <init>(kotlin/Function0<io.github.yuroyami.kiteplayer/PlayerSnapshot>, kotlin/Function0<io.github.yuroyami.kiteplayer/Progress>, kotlin/Function0<kotlin.time/Duration>, kotlin/Function1<kotlin.time/Duration, kotlin/Unit>, kotlin/Function0<kotlin/Unit>, kotlin/Function1<kotlin.time/Duration?, kotlin/Unit> = ...) // io.github.yuroyami.kiteplayer.view/SeekScrub.<init>|<init>(kotlin.Function0<io.github.yuroyami.kiteplayer.PlayerSnapshot>;kotlin.Function0<io.github.yuroyami.kiteplayer.Progress>;kotlin.Function0<kotlin.time.Duration>;kotlin.Function1<kotlin.time.Duration,kotlin.Unit>;kotlin.Function0<kotlin.Unit>;kotlin.Function1<kotlin.time.Duration?,kotlin.Unit>){}[0]
+
+    final val running // io.github.yuroyami.kiteplayer.view/SeekScrub.running|{}running[0]
+        final fun <get-running>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/SeekScrub.running.<get-running>|<get-running>(){}[0]
+    final val seekable // io.github.yuroyami.kiteplayer.view/SeekScrub.seekable|{}seekable[0]
+        final fun <get-seekable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/SeekScrub.seekable.<get-seekable>|<get-seekable>(){}[0]
+    final val span // io.github.yuroyami.kiteplayer.view/SeekScrub.span|{}span[0]
+        final fun <get-span>(): io.github.yuroyami.kiteplayer.view/SeekSpan? // io.github.yuroyami.kiteplayer.view/SeekScrub.span.<get-span>|<get-span>(){}[0]
+
+    final var target // io.github.yuroyami.kiteplayer.view/SeekScrub.target|{}target[0]
+        final fun <get-target>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.view/SeekScrub.target.<get-target>|<get-target>(){}[0]
+
+    final fun begin(kotlin/Float) // io.github.yuroyami.kiteplayer.view/SeekScrub.begin|begin(kotlin.Float){}[0]
+    final fun cancel() // io.github.yuroyami.kiteplayer.view/SeekScrub.cancel|cancel(){}[0]
+    final fun end() // io.github.yuroyami.kiteplayer.view/SeekScrub.end|end(){}[0]
+    final fun endIfItemChanged(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/SeekScrub.endIfItemChanged|endIfItemChanged(){}[0]
+    final fun move(kotlin/Float) // io.github.yuroyami.kiteplayer.view/SeekScrub.move|move(kotlin.Float){}[0]
+    final fun step(kotlin.time/Duration): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/SeekScrub.step|step(kotlin.time.Duration){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.view/SeekSpan { // io.github.yuroyami.kiteplayer.view/SeekSpan|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.time/Duration, kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/SeekSpan.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.Boolean){}[0]
+
+    final val end // io.github.yuroyami.kiteplayer.view/SeekSpan.end|{}end[0]
+        final fun <get-end>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.view/SeekSpan.end.<get-end>|<get-end>(){}[0]
+    final val length // io.github.yuroyami.kiteplayer.view/SeekSpan.length|{}length[0]
+        final fun <get-length>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.view/SeekSpan.length.<get-length>|<get-length>(){}[0]
+    final val live // io.github.yuroyami.kiteplayer.view/SeekSpan.live|{}live[0]
+        final fun <get-live>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/SeekSpan.live.<get-live>|<get-live>(){}[0]
+    final val start // io.github.yuroyami.kiteplayer.view/SeekSpan.start|{}start[0]
+        final fun <get-start>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.view/SeekSpan.start.<get-start>|<get-start>(){}[0]
+
+    final fun at(kotlin/Float): kotlin.time/Duration // io.github.yuroyami.kiteplayer.view/SeekSpan.at|at(kotlin.Float){}[0]
+    final fun fractionOf(kotlin.time/Duration): kotlin/Float // io.github.yuroyami.kiteplayer.view/SeekSpan.fractionOf|fractionOf(kotlin.time.Duration){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.view/SideButtons { // io.github.yuroyami.kiteplayer.view/SideButtons|null[0]
+    constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer.view/SideButton>, kotlin.collections/List<io.github.yuroyami.kiteplayer.view/SideButton>) // io.github.yuroyami.kiteplayer.view/SideButtons.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.view.SideButton>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.SideButton>){}[0]
+
+    final val inMore // io.github.yuroyami.kiteplayer.view/SideButtons.inMore|{}inMore[0]
+        final fun <get-inMore>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/SideButton> // io.github.yuroyami.kiteplayer.view/SideButtons.inMore.<get-inMore>|<get-inMore>(){}[0]
+    final val shown // io.github.yuroyami.kiteplayer.view/SideButtons.shown|{}shown[0]
+        final fun <get-shown>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/SideButton> // io.github.yuroyami.kiteplayer.view/SideButtons.shown.<get-shown>|<get-shown>(){}[0]
+}
+
 final const val io.github.yuroyami.kiteplayer.view/DEFAULT_VIDEO_ACCESSIBILITY_LABEL // io.github.yuroyami.kiteplayer.view/DEFAULT_VIDEO_ACCESSIBILITY_LABEL|{}DEFAULT_VIDEO_ACCESSIBILITY_LABEL[0]
     final fun <get-DEFAULT_VIDEO_ACCESSIBILITY_LABEL>(): kotlin/String // io.github.yuroyami.kiteplayer.view/DEFAULT_VIDEO_ACCESSIBILITY_LABEL.<get-DEFAULT_VIDEO_ACCESSIBILITY_LABEL>|<get-DEFAULT_VIDEO_ACCESSIBILITY_LABEL>(){}[0]
 
+final val io.github.yuroyami.kiteplayer.view/DefaultControlsSpeeds // io.github.yuroyami.kiteplayer.view/DefaultControlsSpeeds|{}DefaultControlsSpeeds[0]
+    final fun <get-DefaultControlsSpeeds>(): kotlin.collections/List<kotlin/Double> // io.github.yuroyami.kiteplayer.view/DefaultControlsSpeeds.<get-DefaultControlsSpeeds>|<get-DefaultControlsSpeeds>(){}[0]
+final val io.github.yuroyami.kiteplayer.view/LoadingDelay // io.github.yuroyami.kiteplayer.view/LoadingDelay|{}LoadingDelay[0]
+    final fun <get-LoadingDelay>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.view/LoadingDelay.<get-LoadingDelay>|<get-LoadingDelay>(){}[0]
+final val io.github.yuroyami.kiteplayer.view/standard // io.github.yuroyami.kiteplayer.view/standard|@io.github.yuroyami.kiteplayer.view.SideButton{}standard[0]
+    final fun (io.github.yuroyami.kiteplayer.view/SideButton).<get-standard>(): io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton? // io.github.yuroyami.kiteplayer.view/standard.<get-standard>|<get-standard>@io.github.yuroyami.kiteplayer.view.SideButton(){}[0]
+
 final fun io.github.yuroyami.kiteplayer.view/accessibilityStateText(io.github.yuroyami.kiteplayer/PlaybackStatus, kotlin.time/Duration, kotlin.time/Duration?): kotlin/String // io.github.yuroyami.kiteplayer.view/accessibilityStateText|accessibilityStateText(io.github.yuroyami.kiteplayer.PlaybackStatus;kotlin.time.Duration;kotlin.time.Duration?){}[0]
+final fun io.github.yuroyami.kiteplayer.view/behindLiveOf(io.github.yuroyami.kiteplayer/PlayerSnapshot, io.github.yuroyami.kiteplayer/Progress): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.view/behindLiveOf|behindLiveOf(io.github.yuroyami.kiteplayer.PlayerSnapshot;io.github.yuroyami.kiteplayer.Progress){}[0]
+final fun io.github.yuroyami.kiteplayer.view/bufferedFractions(io.github.yuroyami.kiteplayer/Progress, io.github.yuroyami.kiteplayer.view/SeekSpan?): kotlin.collections/List<kotlin.ranges/ClosedFloatingPointRange<kotlin/Float>> // io.github.yuroyami.kiteplayer.view/bufferedFractions|bufferedFractions(io.github.yuroyami.kiteplayer.Progress;io.github.yuroyami.kiteplayer.view.SeekSpan?){}[0]
+final fun io.github.yuroyami.kiteplayer.view/countsAsLive(kotlin.time/Duration): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/countsAsLive|countsAsLive(kotlin.time.Duration){}[0]
+final fun io.github.yuroyami.kiteplayer.view/isWaiting(io.github.yuroyami.kiteplayer/PlayerSnapshot): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/isWaiting|isWaiting(io.github.yuroyami.kiteplayer.PlayerSnapshot){}[0]
+final fun io.github.yuroyami.kiteplayer.view/pictureDrag(kotlin/Float, kotlin/Float, kotlin/Float): io.github.yuroyami.kiteplayer.view/PictureDrag // io.github.yuroyami.kiteplayer.view/pictureDrag|pictureDrag(kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+final fun io.github.yuroyami.kiteplayer.view/pictureScrubShare(io.github.yuroyami.kiteplayer.view/SeekSpan): kotlin/Float // io.github.yuroyami.kiteplayer.view/pictureScrubShare|pictureScrubShare(io.github.yuroyami.kiteplayer.view.SeekSpan){}[0]
+final fun io.github.yuroyami.kiteplayer.view/placeControls(kotlin.collections/Collection<io.github.yuroyami.kiteplayer.view/SideButton>, kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsPlace>, kotlin/Float, kotlin/Float, kotlin/Float): io.github.yuroyami.kiteplayer.view/ControlsPlaces // io.github.yuroyami.kiteplayer.view/placeControls|placeControls(kotlin.collections.Collection<io.github.yuroyami.kiteplayer.view.SideButton>;kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsPlace>;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+final fun io.github.yuroyami.kiteplayer.view/placeSideButtons(kotlin.collections/Collection<io.github.yuroyami.kiteplayer.view/SideButton>, kotlin/Float, kotlin/Float): io.github.yuroyami.kiteplayer.view/SideButtons // io.github.yuroyami.kiteplayer.view/placeSideButtons|placeSideButtons(kotlin.collections.Collection<io.github.yuroyami.kiteplayer.view.SideButton>;kotlin.Float;kotlin.Float){}[0]
+final fun io.github.yuroyami.kiteplayer.view/qualityEntries(io.github.yuroyami.kiteplayer/PlayerSnapshot, io.github.yuroyami.kiteplayer.view/PlayerControlsStrings): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/MenuEntry> // io.github.yuroyami.kiteplayer.view/qualityEntries|qualityEntries(io.github.yuroyami.kiteplayer.PlayerSnapshot;io.github.yuroyami.kiteplayer.view.PlayerControlsStrings){}[0]
+final fun io.github.yuroyami.kiteplayer.view/queueStep(io.github.yuroyami.kiteplayer/PlayerSnapshot, kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/queueStep|queueStep(io.github.yuroyami.kiteplayer.PlayerSnapshot;kotlin.Int){}[0]
+final fun io.github.yuroyami.kiteplayer.view/seekSpanOf(io.github.yuroyami.kiteplayer/PlayerSnapshot, io.github.yuroyami.kiteplayer/Progress): io.github.yuroyami.kiteplayer.view/SeekSpan? // io.github.yuroyami.kiteplayer.view/seekSpanOf|seekSpanOf(io.github.yuroyami.kiteplayer.PlayerSnapshot;io.github.yuroyami.kiteplayer.Progress){}[0]
+final fun io.github.yuroyami.kiteplayer.view/showsPlay(io.github.yuroyami.kiteplayer/PlayerSnapshot): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/showsPlay|showsPlay(io.github.yuroyami.kiteplayer.PlayerSnapshot){}[0]
+final fun io.github.yuroyami.kiteplayer.view/speedEntries(io.github.yuroyami.kiteplayer/PlayerSnapshot, kotlin.collections/List<kotlin/Double>, io.github.yuroyami.kiteplayer.view/PlayerControlsStrings): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/MenuEntry> // io.github.yuroyami.kiteplayer.view/speedEntries|speedEntries(io.github.yuroyami.kiteplayer.PlayerSnapshot;kotlin.collections.List<kotlin.Double>;io.github.yuroyami.kiteplayer.view.PlayerControlsStrings){}[0]
+final fun io.github.yuroyami.kiteplayer.view/trackEntries(io.github.yuroyami.kiteplayer/PlayerSnapshot, io.github.yuroyami.kiteplayer/TrackKind, io.github.yuroyami.kiteplayer.view/PlayerControlsStrings): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/MenuEntry> // io.github.yuroyami.kiteplayer.view/trackEntries|trackEntries(io.github.yuroyami.kiteplayer.PlayerSnapshot;io.github.yuroyami.kiteplayer.TrackKind;io.github.yuroyami.kiteplayer.view.PlayerControlsStrings){}[0]
+final fun io.github.yuroyami.kiteplayer.view/volumeLevelOf(kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.view/volumeLevelOf|volumeLevelOf(kotlin.Float){}[0]
+final fun io.github.yuroyami.kiteplayer.view/volumeOf(kotlin/Float): kotlin/Float // io.github.yuroyami.kiteplayer.view/volumeOf|volumeOf(kotlin.Float){}[0]
+
+// Targets: [apple]
+final object io.github.yuroyami.kiteplayer.view/PlayerViewDefaults { // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults|null[0]
+    final var rendererFactory // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory|{}rendererFactory[0]
+        // Targets: [ios]
+        final fun <get-rendererFactory>(): io.github.yuroyami.kiteplayer.view/ApplePlayerViewRendererFactory? // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory.<get-rendererFactory>|<get-rendererFactory>(){}[0]
+
+        // Targets: [ios]
+        final fun <set-rendererFactory>(io.github.yuroyami.kiteplayer.view/ApplePlayerViewRendererFactory?) // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory.<set-rendererFactory>|<set-rendererFactory>(io.github.yuroyami.kiteplayer.view.ApplePlayerViewRendererFactory?){}[0]
+
+        // Targets: [macosArm64]
+        final fun <get-rendererFactory>(): io.github.yuroyami.kiteplayer.view/MacPlayerViewRendererFactory? // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory.<get-rendererFactory>|<get-rendererFactory>(){}[0]
+
+        // Targets: [macosArm64]
+        final fun <set-rendererFactory>(io.github.yuroyami.kiteplayer.view/MacPlayerViewRendererFactory?) // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory.<set-rendererFactory>|<set-rendererFactory>(io.github.yuroyami.kiteplayer.view.MacPlayerViewRendererFactory?){}[0]
+}
 
 // Targets: [ios]
 abstract fun interface io.github.yuroyami.kiteplayer.view/ApplePlayerViewRendererFactory { // io.github.yuroyami.kiteplayer.view/ApplePlayerViewRendererFactory|null[0]
@@ -280,12 +587,24 @@ final class io.github.yuroyami.kiteplayer.view/KitePlayerUIView : platform.UIKit
     final var accessibilityVideoLabel // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.accessibilityVideoLabel|{}accessibilityVideoLabel[0]
         final fun <get-accessibilityVideoLabel>(): kotlin/String // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.accessibilityVideoLabel.<get-accessibilityVideoLabel>|<get-accessibilityVideoLabel>(){}[0]
         final fun <set-accessibilityVideoLabel>(kotlin/String) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.accessibilityVideoLabel.<set-accessibilityVideoLabel>|<set-accessibilityVideoLabel>(value:kotlin.String){}[0]
+    final var controlsButtons // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsButtons|{}controlsButtons[0]
+        final fun <get-controlsButtons>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsButton> // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsButtons.<get-controlsButtons>|<get-controlsButtons>(){}[0]
+        final fun <set-controlsButtons>(kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsButton>) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsButtons.<set-controlsButtons>|<set-controlsButtons>(value:kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsButton>){}[0]
     final var controlsStrings // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsStrings|{}controlsStrings[0]
         final fun <get-controlsStrings>(): io.github.yuroyami.kiteplayer.view/PlayerControlsStrings // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsStrings.<get-controlsStrings>|<get-controlsStrings>(){}[0]
         final fun <set-controlsStrings>(io.github.yuroyami.kiteplayer.view/PlayerControlsStrings) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsStrings.<set-controlsStrings>|<set-controlsStrings>(value:io.github.yuroyami.kiteplayer.view.PlayerControlsStrings){}[0]
+    final var hiddenControlsButtons // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.hiddenControlsButtons|{}hiddenControlsButtons[0]
+        final fun <get-hiddenControlsButtons>(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton> // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.hiddenControlsButtons.<get-hiddenControlsButtons>|<get-hiddenControlsButtons>(){}[0]
+        final fun <set-hiddenControlsButtons>(kotlin.collections/Set<io.github.yuroyami.kiteplayer.view/PlayerControlsStandardButton>) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.hiddenControlsButtons.<set-hiddenControlsButtons>|<set-hiddenControlsButtons>(value:kotlin.collections.Set<io.github.yuroyami.kiteplayer.view.PlayerControlsStandardButton>){}[0]
+    final var isFullScreen // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.isFullScreen|{}isFullScreen[0]
+        final fun <get-isFullScreen>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.isFullScreen.<get-isFullScreen>|<get-isFullScreen>(){}[0]
+        final fun <set-isFullScreen>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.isFullScreen.<set-isFullScreen>|<set-isFullScreen>(value:kotlin.Boolean){}[0]
     final var keepDisplayAwake // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.keepDisplayAwake|{}keepDisplayAwake[0]
         final fun <get-keepDisplayAwake>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.keepDisplayAwake.<get-keepDisplayAwake>|<get-keepDisplayAwake>(){}[0]
         final fun <set-keepDisplayAwake>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.keepDisplayAwake.<set-keepDisplayAwake>|<set-keepDisplayAwake>(value:kotlin.Boolean){}[0]
+    final var matchesDisplayMode // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.matchesDisplayMode|{}matchesDisplayMode[0]
+        final fun <get-matchesDisplayMode>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.matchesDisplayMode.<get-matchesDisplayMode>|<get-matchesDisplayMode>(){}[0]
+        final fun <set-matchesDisplayMode>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.matchesDisplayMode.<set-matchesDisplayMode>|<set-matchesDisplayMode>(value:kotlin.Boolean){}[0]
     final var onFullScreen // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.onFullScreen|{}onFullScreen[0]
         final fun <get-onFullScreen>(): kotlin/Function0<kotlin/Unit>? // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.onFullScreen.<get-onFullScreen>|<get-onFullScreen>(){}[0]
         final fun <set-onFullScreen>(kotlin/Function0<kotlin/Unit>?) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.onFullScreen.<set-onFullScreen>|<set-onFullScreen>(value:kotlin.Function0<kotlin.Unit>?){}[0]
@@ -325,15 +644,42 @@ final class io.github.yuroyami.kiteplayer.view/KiteRoutePicker : platform.UIKit/
 
 // Targets: [ios]
 final object io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay { // io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay|null[0]
-    final fun attach(io.github.yuroyami.kiteplayer/KitePlayer, platform.UIKit/UIWindowScene): kotlin/AutoCloseable // io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay.attach|attach(io.github.yuroyami.kiteplayer.KitePlayer;platform.UIKit.UIWindowScene){}[0]
+    final val players // io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay.players|{}players[0]
+        final fun <get-players>(): kotlinx.coroutines.flow/StateFlow<kotlin.collections/Set<io.github.yuroyami.kiteplayer/KitePlayer>> // io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay.players.<get-players>|<get-players>(){}[0]
+
+    final fun attach(io.github.yuroyami.kiteplayer/KitePlayer, platform.UIKit/UIWindowScene, io.github.yuroyami.kiteplayer.view/ApplePlayerViewRendererFactory? = ...): kotlin/AutoCloseable // io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay.attach|attach(io.github.yuroyami.kiteplayer.KitePlayer;platform.UIKit.UIWindowScene;io.github.yuroyami.kiteplayer.view.ApplePlayerViewRendererFactory?){}[0]
     final fun isAttached(io.github.yuroyami.kiteplayer/KitePlayer): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/KitePlayerExternalDisplay.isAttached|isAttached(io.github.yuroyami.kiteplayer.KitePlayer){}[0]
 }
 
-// Targets: [ios]
-final object io.github.yuroyami.kiteplayer.view/PlayerViewDefaults { // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults|null[0]
-    final var rendererFactory // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory|{}rendererFactory[0]
-        final fun <get-rendererFactory>(): io.github.yuroyami.kiteplayer.view/ApplePlayerViewRendererFactory? // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory.<get-rendererFactory>|<get-rendererFactory>(){}[0]
-        final fun <set-rendererFactory>(io.github.yuroyami.kiteplayer.view/ApplePlayerViewRendererFactory?) // io.github.yuroyami.kiteplayer.view/PlayerViewDefaults.rendererFactory.<set-rendererFactory>|<set-rendererFactory>(io.github.yuroyami.kiteplayer.view.ApplePlayerViewRendererFactory?){}[0]
+// Targets: [macosArm64]
+abstract fun interface io.github.yuroyami.kiteplayer.view/MacPlayerViewRendererFactory { // io.github.yuroyami.kiteplayer.view/MacPlayerViewRendererFactory|null[0]
+    abstract fun create(platform.QuartzCore/CAMetalLayer): io.github.yuroyami.kiteplayer.view/PlayerViewRenderer // io.github.yuroyami.kiteplayer.view/MacPlayerViewRendererFactory.create|create(platform.QuartzCore.CAMetalLayer){}[0]
+}
+
+// Targets: [macosArm64]
+final class io.github.yuroyami.kiteplayer.view/KitePlayerNSView : platform.AppKit/NSView { // io.github.yuroyami.kiteplayer.view/KitePlayerNSView|null[0]
+    constructor <init>() // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.<init>|<init>(){}[0]
+
+    final val failedFrames // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.failedFrames|{}failedFrames[0]
+        final fun <get-failedFrames>(): kotlin/Long // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.failedFrames.<get-failedFrames>|<get-failedFrames>(){}[0]
+    final val presentedFrames // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.presentedFrames|{}presentedFrames[0]
+        final fun <get-presentedFrames>(): kotlin/Long // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.presentedFrames.<get-presentedFrames>|<get-presentedFrames>(){}[0]
+    final val supersededFrames // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.supersededFrames|{}supersededFrames[0]
+        final fun <get-supersededFrames>(): kotlin/Long // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.supersededFrames.<get-supersededFrames>|<get-supersededFrames>(){}[0]
+
+    final var accessibilityVideoLabel // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.accessibilityVideoLabel|{}accessibilityVideoLabel[0]
+        final fun <get-accessibilityVideoLabel>(): kotlin/String // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.accessibilityVideoLabel.<get-accessibilityVideoLabel>|<get-accessibilityVideoLabel>(){}[0]
+        final fun <set-accessibilityVideoLabel>(kotlin/String) // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.accessibilityVideoLabel.<set-accessibilityVideoLabel>|<set-accessibilityVideoLabel>(value:kotlin.String){}[0]
+    final var player // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.player|{}player[0]
+        final fun <get-player>(): io.github.yuroyami.kiteplayer/KitePlayer? // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.player.<get-player>|<get-player>(){}[0]
+        final fun <set-player>(io.github.yuroyami.kiteplayer/KitePlayer?) // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.player.<set-player>|<set-player>(value:io.github.yuroyami.kiteplayer.KitePlayer?){}[0]
+    final var rendererFactory // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.rendererFactory|{}rendererFactory[0]
+        final fun <get-rendererFactory>(): io.github.yuroyami.kiteplayer.view/MacPlayerViewRendererFactory? // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.rendererFactory.<get-rendererFactory>|<get-rendererFactory>(){}[0]
+        final fun <set-rendererFactory>(io.github.yuroyami.kiteplayer.view/MacPlayerViewRendererFactory?) // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.rendererFactory.<set-rendererFactory>|<set-rendererFactory>(value:io.github.yuroyami.kiteplayer.view.MacPlayerViewRendererFactory?){}[0]
+
+    final fun setFrameSize(kotlinx.cinterop/CValue<platform.CoreGraphics/CGSize>) // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.setFrameSize|objc:setFrameSize:[0]
+    final fun viewDidChangeBackingProperties() // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.viewDidChangeBackingProperties|objc:viewDidChangeBackingProperties[0]
+    final fun viewDidMoveToWindow() // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.viewDidMoveToWindow|objc:viewDidMoveToWindow[0]
 }
 
 // Targets: [wasmJs]

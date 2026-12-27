@@ -127,6 +127,10 @@ final object io.github.yuroyami.kiteplayer.subtitle/SubRipParser { // io.github.
     final fun parseCueBody(kotlin/String): kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/StyledSpan> // io.github.yuroyami.kiteplayer.subtitle/SubRipParser.parseCueBody|parseCueBody(kotlin.String){}[0]
 }
 
+final object io.github.yuroyami.kiteplayer.subtitle/SubtitleText { // io.github.yuroyami.kiteplayer.subtitle/SubtitleText|null[0]
+    final fun parse(kotlin/String, kotlin/Boolean): kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue> // io.github.yuroyami.kiteplayer.subtitle/SubtitleText.parse|parse(kotlin.String;kotlin.Boolean){}[0]
+}
+
 final object io.github.yuroyami.kiteplayer.subtitle/TtmlParser { // io.github.yuroyami.kiteplayer.subtitle/TtmlParser|null[0]
     final fun isTtml(kotlin/String): kotlin/Boolean // io.github.yuroyami.kiteplayer.subtitle/TtmlParser.isTtml|isTtml(kotlin.String){}[0]
     final fun parse(kotlin/String): kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue.Text> // io.github.yuroyami.kiteplayer.subtitle/TtmlParser.parse|parse(kotlin.String){}[0]

@@ -27,6 +27,8 @@ final object io.github.yuroyami.kiteplayer.output/AnnexB { // io.github.yuroyami
     final fun toAnnexB(kotlin/ByteArray, kotlin/Int): kotlin/ByteArray? // io.github.yuroyami.kiteplayer.output/AnnexB.toAnnexB|toAnnexB(kotlin.ByteArray;kotlin.Int){}[0]
 }
 
+final fun io.github.yuroyami.kiteplayer.output/adjustRgba(kotlin/ByteArray, io.github.yuroyami.kiteplayer/VideoAdjustments, kotlin/Float = ..., kotlin/ByteArray? = ...): kotlin/ByteArray // io.github.yuroyami.kiteplayer.output/adjustRgba|adjustRgba(kotlin.ByteArray;io.github.yuroyami.kiteplayer.VideoAdjustments;kotlin.Float;kotlin.ByteArray?){}[0]
+
 // Targets: [apple]
 final enum class io.github.yuroyami.kiteplayer.output/AppleAudioSessionPolicy : kotlin/Enum<io.github.yuroyami.kiteplayer.output/AppleAudioSessionPolicy> { // io.github.yuroyami.kiteplayer.output/AppleAudioSessionPolicy|null[0]
     enum entry ApplicationManaged // io.github.yuroyami.kiteplayer.output/AppleAudioSessionPolicy.ApplicationManaged|null[0]
@@ -63,6 +65,7 @@ final class io.github.yuroyami.kiteplayer.output/CoreAudioSink : io.github.yuroy
     final fun close() // io.github.yuroyami.kiteplayer.output/CoreAudioSink.close|close(){}[0]
     final fun latencyNanos(): kotlin/Long // io.github.yuroyami.kiteplayer.output/CoreAudioSink.latencyNanos|latencyNanos(){}[0]
     final fun setContent(io.github.yuroyami.kiteplayer/AudioContent) // io.github.yuroyami.kiteplayer.output/CoreAudioSink.setContent|setContent(io.github.yuroyami.kiteplayer.AudioContent){}[0]
+    final fun setPurpose(io.github.yuroyami.kiteplayer/AudioPurpose) // io.github.yuroyami.kiteplayer.output/CoreAudioSink.setPurpose|setPurpose(io.github.yuroyami.kiteplayer.AudioPurpose){}[0]
     final suspend fun drain() // io.github.yuroyami.kiteplayer.output/CoreAudioSink.drain|drain(){}[0]
     final suspend fun open(io.github.yuroyami.kiteplayer.spi/AudioFormat, io.github.yuroyami.kiteplayer.spi/AudioRenderCallback): io.github.yuroyami.kiteplayer.spi/AudioFormat // io.github.yuroyami.kiteplayer.output/CoreAudioSink.open|open(io.github.yuroyami.kiteplayer.spi.AudioFormat;io.github.yuroyami.kiteplayer.spi.AudioRenderCallback){}[0]
     final suspend fun openWithRing(io.github.yuroyami.kiteplayer.spi/AudioFormat, kotlin/Function1<io.github.yuroyami.kiteplayer.spi/AudioFormat, kotlin/Int>): io.github.yuroyami.kiteplayer.spi/NativeRingHandoff // io.github.yuroyami.kiteplayer.output/CoreAudioSink.openWithRing|openWithRing(io.github.yuroyami.kiteplayer.spi.AudioFormat;kotlin.Function1<io.github.yuroyami.kiteplayer.spi.AudioFormat,kotlin.Int>){}[0]
@@ -79,6 +82,7 @@ final class io.github.yuroyami.kiteplayer.output/CoreAudioSinkFactory : io.githu
     final val name // io.github.yuroyami.kiteplayer.output/CoreAudioSinkFactory.name|{}name[0]
         final fun <get-name>(): kotlin/String // io.github.yuroyami.kiteplayer.output/CoreAudioSinkFactory.name.<get-name>|<get-name>(){}[0]
 
+    final fun holdOutput(): kotlin/AutoCloseable? // io.github.yuroyami.kiteplayer.output/CoreAudioSinkFactory.holdOutput|holdOutput(){}[0]
     final fun outputChannelCount(): kotlin/Int? // io.github.yuroyami.kiteplayer.output/CoreAudioSinkFactory.outputChannelCount|outputChannelCount(){}[0]
     final suspend fun create(): io.github.yuroyami.kiteplayer.spi/AudioSink // io.github.yuroyami.kiteplayer.output/CoreAudioSinkFactory.create|create(){}[0]
 }
@@ -115,6 +119,10 @@ final class io.github.yuroyami.kiteplayer.output/MetalVideoRenderer : io.github.
     final val supersededFrames // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.supersededFrames|{}supersededFrames[0]
         final fun <get-supersededFrames>(): kotlin/Long // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.supersededFrames.<get-supersededFrames>|<get-supersededFrames>(){}[0]
 
+    final var keepDisplayAwake // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.keepDisplayAwake|{}keepDisplayAwake[0]
+        final fun <get-keepDisplayAwake>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.keepDisplayAwake.<get-keepDisplayAwake>|<get-keepDisplayAwake>(){}[0]
+        final fun <set-keepDisplayAwake>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.keepDisplayAwake.<set-keepDisplayAwake>|<set-keepDisplayAwake>(kotlin.Boolean){}[0]
+
     final fun clearPicture() // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.clearPicture|clearPicture(){}[0]
     final fun close() // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.close|close(){}[0]
     final fun projects(io.github.yuroyami.kiteplayer/ProjectionKind): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/MetalVideoRenderer.projects|projects(io.github.yuroyami.kiteplayer.ProjectionKind){}[0]
@@ -148,10 +156,19 @@ final class io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer : io.
         final fun <get-failedFrames>(): kotlin/Long // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.failedFrames.<get-failedFrames>|<get-failedFrames>(){}[0]
     final val presentedFrames // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.presentedFrames|{}presentedFrames[0]
         final fun <get-presentedFrames>(): kotlin/Long // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.presentedFrames.<get-presentedFrames>|<get-presentedFrames>(){}[0]
+    final val showsHdr // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.showsHdr|{}showsHdr[0]
+        final fun <get-showsHdr>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.showsHdr.<get-showsHdr>|<get-showsHdr>(){}[0]
+
+    final var keepDisplayAwake // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.keepDisplayAwake|{}keepDisplayAwake[0]
+        final fun <get-keepDisplayAwake>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.keepDisplayAwake.<get-keepDisplayAwake>|<get-keepDisplayAwake>(){}[0]
+        final fun <set-keepDisplayAwake>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.keepDisplayAwake.<set-keepDisplayAwake>|<set-keepDisplayAwake>(kotlin.Boolean){}[0]
 
     final fun clearPicture() // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.clearPicture|clearPicture(){}[0]
     final fun close() // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.close|close(){}[0]
+    final fun leaveLayer() // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.leaveLayer|leaveLayer(){}[0]
     final fun setFlashGuard(io.github.yuroyami.kiteplayer/FlashGuard) // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.setFlashGuard|setFlashGuard(io.github.yuroyami.kiteplayer.FlashGuard){}[0]
+    final fun setHdrPolicy(io.github.yuroyami.kiteplayer/HdrPolicy) // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.setHdrPolicy|setHdrPolicy(io.github.yuroyami.kiteplayer.HdrPolicy){}[0]
+    final fun setScaleMode(io.github.yuroyami.kiteplayer/VideoScale) // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.setScaleMode|setScaleMode(io.github.yuroyami.kiteplayer.VideoScale){}[0]
     final fun setTransform(io.github.yuroyami.kiteplayer/VideoTransform) // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.setTransform|setTransform(io.github.yuroyami.kiteplayer.VideoTransform){}[0]
     final fun setViewport(kotlin/Int, kotlin/Int, kotlin/Float) // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.setViewport|setViewport(kotlin.Int;kotlin.Int;kotlin.Float){}[0]
     final fun supportedHardwareSurfaces(): kotlin.collections/Set<io.github.yuroyami.kiteplayer.spi/HwSurfaceKind> // io.github.yuroyami.kiteplayer.output/SampleBufferVideoRenderer.supportedHardwareSurfaces|supportedHardwareSurfaces(){}[0]
@@ -303,6 +320,7 @@ final class io.github.yuroyami.kiteplayer.output/AppKitWindow { // io.github.yur
         final fun <get-onCloseRequested>(): kotlin/Function0<kotlin/Unit>? // io.github.yuroyami.kiteplayer.output/AppKitWindow.onCloseRequested.<get-onCloseRequested>|<get-onCloseRequested>(){}[0]
         final fun <set-onCloseRequested>(kotlin/Function0<kotlin/Unit>?) // io.github.yuroyami.kiteplayer.output/AppKitWindow.onCloseRequested.<set-onCloseRequested>|<set-onCloseRequested>(kotlin.Function0<kotlin.Unit>?){}[0]
 
+    final fun close() // io.github.yuroyami.kiteplayer.output/AppKitWindow.close|close(){}[0]
     final fun runEventLoop() // io.github.yuroyami.kiteplayer.output/AppKitWindow.runEventLoop|runEventLoop(){}[0]
     final fun stop() // io.github.yuroyami.kiteplayer.output/AppKitWindow.stop|stop(){}[0]
 }

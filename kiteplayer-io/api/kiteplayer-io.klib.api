@@ -8,6 +8,18 @@
 // - Show declarations: true
 
 // Library unique name: <io.github.yuroyami:kiteplayer-io>
+final enum class io.github.yuroyami.kiteplayer.io/RemoteFailure : kotlin/Enum<io.github.yuroyami.kiteplayer.io/RemoteFailure> { // io.github.yuroyami.kiteplayer.io/RemoteFailure|null[0]
+    enum entry Final // io.github.yuroyami.kiteplayer.io/RemoteFailure.Final|null[0]
+    enum entry Lost // io.github.yuroyami.kiteplayer.io/RemoteFailure.Lost|null[0]
+    enum entry Stale // io.github.yuroyami.kiteplayer.io/RemoteFailure.Stale|null[0]
+
+    final val entries // io.github.yuroyami.kiteplayer.io/RemoteFailure.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.yuroyami.kiteplayer.io/RemoteFailure> // io.github.yuroyami.kiteplayer.io/RemoteFailure.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.io/RemoteFailure // io.github.yuroyami.kiteplayer.io/RemoteFailure.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.io/RemoteFailure> // io.github.yuroyami.kiteplayer.io/RemoteFailure.values|values#static(){}[0]
+}
+
 abstract interface io.github.yuroyami.kiteplayer.io/Connection : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.io/Connection|null[0]
     abstract fun cancel() // io.github.yuroyami.kiteplayer.io/Connection.cancel|cancel(){}[0]
     abstract fun close() // io.github.yuroyami.kiteplayer.io/Connection.close|close(){}[0]
@@ -16,16 +28,61 @@ abstract interface io.github.yuroyami.kiteplayer.io/Connection : kotlin/AutoClos
     open fun confirmPeer() // io.github.yuroyami.kiteplayer.io/Connection.confirmPeer|confirmPeer(){}[0]
 }
 
-final class io.github.yuroyami.kiteplayer.io/MediaIoException : kotlin/Exception { // io.github.yuroyami.kiteplayer.io/MediaIoException|null[0]
-    constructor <init>(kotlin/String) // io.github.yuroyami.kiteplayer.io/MediaIoException.<init>|<init>(kotlin.String){}[0]
+abstract interface io.github.yuroyami.kiteplayer.io/RemoteFile : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.io/RemoteFile|null[0]
+    abstract val data // io.github.yuroyami.kiteplayer.io/RemoteFile.data|{}data[0]
+        abstract fun <get-data>(): kotlin/ByteArray // io.github.yuroyami.kiteplayer.io/RemoteFile.data.<get-data>|<get-data>(){}[0]
+    abstract val dataStart // io.github.yuroyami.kiteplayer.io/RemoteFile.dataStart|{}dataStart[0]
+        abstract fun <get-dataStart>(): kotlin/Int // io.github.yuroyami.kiteplayer.io/RemoteFile.dataStart.<get-dataStart>|<get-dataStart>(){}[0]
+    abstract val fileSize // io.github.yuroyami.kiteplayer.io/RemoteFile.fileSize|{}fileSize[0]
+        abstract fun <get-fileSize>(): kotlin/Long // io.github.yuroyami.kiteplayer.io/RemoteFile.fileSize.<get-fileSize>|<get-fileSize>(){}[0]
+    abstract val readChunk // io.github.yuroyami.kiteplayer.io/RemoteFile.readChunk|{}readChunk[0]
+        abstract fun <get-readChunk>(): kotlin/Int // io.github.yuroyami.kiteplayer.io/RemoteFile.readChunk.<get-readChunk>|<get-readChunk>(){}[0]
+
+    abstract suspend fun read(kotlin/Long, kotlin/Int): kotlin/Int // io.github.yuroyami.kiteplayer.io/RemoteFile.read|read(kotlin.Long;kotlin.Int){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.io/MediaIoException : io.github.yuroyami.kiteplayer/SourceFailure, kotlin/Exception { // io.github.yuroyami.kiteplayer.io/MediaIoException|null[0]
+    constructor <init>(kotlin/String) // io.github.yuroyami.kiteplayer.io/MediaIoException.<init>|<init>(kotlin.String){}[0]
+
+    final val reason // io.github.yuroyami.kiteplayer.io/MediaIoException.reason|{}reason[0]
+        final fun <get-reason>(): io.github.yuroyami.kiteplayer/SourceFailureReason // io.github.yuroyami.kiteplayer.io/MediaIoException.reason.<get-reason>|<get-reason>(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo : io.github.yuroyami.kiteplayer/MediaIo { // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo|null[0]
+    constructor <init>(io.github.yuroyami.kiteplayer.io/RemoteFile?, kotlin/String, kotlinx.coroutines/CoroutineDispatcher, kotlin.time/Duration, kotlin.coroutines/SuspendFunction0<io.github.yuroyami.kiteplayer.io/RemoteFile>, kotlin/Function1<kotlin/Exception, io.github.yuroyami.kiteplayer.io/RemoteFailure>, kotlin/Function1<kotlin/Exception, kotlin/String>) // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.<init>|<init>(io.github.yuroyami.kiteplayer.io.RemoteFile?;kotlin.String;kotlinx.coroutines.CoroutineDispatcher;kotlin.time.Duration;kotlin.coroutines.SuspendFunction0<io.github.yuroyami.kiteplayer.io.RemoteFile>;kotlin.Function1<kotlin.Exception,io.github.yuroyami.kiteplayer.io.RemoteFailure>;kotlin.Function1<kotlin.Exception,kotlin.String>){}[0]
+
+    final val current // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.current|{}current[0]
+        final fun <get-current>(): io.github.yuroyami.kiteplayer.io/RemoteFile? // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.current.<get-current>|<get-current>(){}[0]
+    final val location // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.location|{}location[0]
+        final fun <get-location>(): kotlin/String? // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.location.<get-location>|<get-location>(){}[0]
+    final val seekable // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.seekable|{}seekable[0]
+        final fun <get-seekable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.seekable.<get-seekable>|<get-seekable>(){}[0]
+    final val size // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.size|{}size[0]
+        final fun <get-size>(): kotlin/Long // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.size.<get-size>|<get-size>(){}[0]
+
+    final fun close() // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.close|close(){}[0]
+    final fun setWarningSink(kotlin/Function1<io.github.yuroyami.kiteplayer/PlaybackWarning, kotlin/Unit>) // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.setWarningSink|setWarningSink(kotlin.Function1<io.github.yuroyami.kiteplayer.PlaybackWarning,kotlin.Unit>){}[0]
+    final suspend fun read(kotlin/ByteArray, kotlin/Int, kotlin/Int): kotlin/Int // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.read|read(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    final suspend fun seek(kotlin/Long) // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.seek|seek(kotlin.Long){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.Companion|null[0]
+        final fun reconnectLimit(kotlin.time/Duration): kotlin.time/Duration // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.Companion.reconnectLimit|reconnectLimit(kotlin.time.Duration){}[0]
+        final fun silenceLimit(kotlin.time/Duration): kotlin.time/Duration // io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo.Companion.silenceLimit|silenceLimit(kotlin.time.Duration){}[0]
+    }
+}
+
+final fun io.github.yuroyami.kiteplayer.io/hostAddresses(kotlin/String): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.io/hostAddresses|hostAddresses(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.io/listenUdp(kotlin/Int, kotlin/Int, kotlin/String? = ...): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/listenUdp|listenUdp(kotlin.Int;kotlin.Int;kotlin.String?){}[0]
-final fun io.github.yuroyami.kiteplayer.io/openTcp(kotlin/String, kotlin/Int, kotlin.time/Duration): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/openTcp|openTcp(kotlin.String;kotlin.Int;kotlin.time.Duration){}[0]
+final fun io.github.yuroyami.kiteplayer.io/openTcp(kotlin/String, kotlin/Int, kotlin.time/Duration, kotlin/Function0<kotlin/Boolean> = ...): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/openTcp|openTcp(kotlin.String;kotlin.Int;kotlin.time.Duration;kotlin.Function0<kotlin.Boolean>){}[0]
 final fun io.github.yuroyami.kiteplayer.io/openUdp(kotlin/String, kotlin/Int, kotlin/Int): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/openUdp|openUdp(kotlin.String;kotlin.Int;kotlin.Int){}[0]
+final suspend fun <#A: kotlin/AutoCloseable> io.github.yuroyami.kiteplayer.io/openOn(kotlinx.coroutines/CoroutineDispatcher, kotlin.coroutines/SuspendFunction0<#A>): #A // io.github.yuroyami.kiteplayer.io/openOn|openOn(kotlinx.coroutines.CoroutineDispatcher;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.AutoCloseable>}[0]
+final suspend fun io.github.yuroyami.kiteplayer.io/connectTcp(kotlin/String, kotlin/Int, kotlin.time/Duration): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/connectTcp|connectTcp(kotlin.String;kotlin.Int;kotlin.time.Duration){}[0]
 
 // Targets: [apple, linux]
 final fun (io.github.yuroyami.kiteplayer/MediaIo.Companion).io.github.yuroyami.kiteplayer.io/ofPath(kotlin/String): io.github.yuroyami.kiteplayer/MediaIoFactory // io.github.yuroyami.kiteplayer.io/ofPath|ofPath@io.github.yuroyami.kiteplayer.MediaIo.Companion(kotlin.String){}[0]
+
+// Targets: [apple, linux]
+final fun (io.github.yuroyami.kiteplayer/MediaIo.Companion).io.github.yuroyami.kiteplayer.io/ofPath(kotlin/String, kotlin/String): io.github.yuroyami.kiteplayer/MediaIoFactory // io.github.yuroyami.kiteplayer.io/ofPath|ofPath@io.github.yuroyami.kiteplayer.MediaIo.Companion(kotlin.String;kotlin.String){}[0]
 
 // Targets: [apple]
 final fun (io.github.yuroyami.kiteplayer/MediaIo.Companion).io.github.yuroyami.kiteplayer.io/ofUrl(platform.Foundation/NSURL): io.github.yuroyami.kiteplayer/MediaIoFactory // io.github.yuroyami.kiteplayer.io/ofUrl|ofUrl@io.github.yuroyami.kiteplayer.MediaIo.Companion(platform.Foundation.NSURL){}[0]

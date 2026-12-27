@@ -1,0 +1,68 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.yuroyami:kiteplayer-test>
+final class io.github.yuroyami.kiteplayer.test/TestMedia { // io.github.yuroyami.kiteplayer.test/TestMedia|null[0]
+    constructor <init>(kotlin.time/Duration? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer.test/TestTrack> = ..., kotlin/Boolean = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.time/Duration = ..., io.github.yuroyami.kiteplayer/SourceFailureReason? = ..., kotlin.time/Duration? = ..., io.github.yuroyami.kiteplayer/SourceFailureReason = ...) // io.github.yuroyami.kiteplayer.test/TestMedia.<init>|<init>(kotlin.time.Duration?;kotlin.collections.List<io.github.yuroyami.kiteplayer.test.TestTrack>;kotlin.Boolean;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.time.Duration;io.github.yuroyami.kiteplayer.SourceFailureReason?;kotlin.time.Duration?;io.github.yuroyami.kiteplayer.SourceFailureReason){}[0]
+
+    final val chapters // io.github.yuroyami.kiteplayer.test/TestMedia.chapters|{}chapters[0]
+        final fun <get-chapters>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> // io.github.yuroyami.kiteplayer.test/TestMedia.chapters.<get-chapters>|<get-chapters>(){}[0]
+    final val duration // io.github.yuroyami.kiteplayer.test/TestMedia.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.test/TestMedia.duration.<get-duration>|<get-duration>(){}[0]
+    final val failsAt // io.github.yuroyami.kiteplayer.test/TestMedia.failsAt|{}failsAt[0]
+        final fun <get-failsAt>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.test/TestMedia.failsAt.<get-failsAt>|<get-failsAt>(){}[0]
+    final val failsToOpen // io.github.yuroyami.kiteplayer.test/TestMedia.failsToOpen|{}failsToOpen[0]
+        final fun <get-failsToOpen>(): io.github.yuroyami.kiteplayer/SourceFailureReason? // io.github.yuroyami.kiteplayer.test/TestMedia.failsToOpen.<get-failsToOpen>|<get-failsToOpen>(){}[0]
+    final val failsWith // io.github.yuroyami.kiteplayer.test/TestMedia.failsWith|{}failsWith[0]
+        final fun <get-failsWith>(): io.github.yuroyami.kiteplayer/SourceFailureReason // io.github.yuroyami.kiteplayer.test/TestMedia.failsWith.<get-failsWith>|<get-failsWith>(){}[0]
+    final val openTakes // io.github.yuroyami.kiteplayer.test/TestMedia.openTakes|{}openTakes[0]
+        final fun <get-openTakes>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer.test/TestMedia.openTakes.<get-openTakes>|<get-openTakes>(){}[0]
+    final val seekable // io.github.yuroyami.kiteplayer.test/TestMedia.seekable|{}seekable[0]
+        final fun <get-seekable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.test/TestMedia.seekable.<get-seekable>|<get-seekable>(){}[0]
+    final val tags // io.github.yuroyami.kiteplayer.test/TestMedia.tags|{}tags[0]
+        final fun <get-tags>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer.test/TestMedia.tags.<get-tags>|<get-tags>(){}[0]
+    final val tracks // io.github.yuroyami.kiteplayer.test/TestMedia.tracks|{}tracks[0]
+        final fun <get-tracks>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.test/TestTrack> // io.github.yuroyami.kiteplayer.test/TestMedia.tracks.<get-tracks>|<get-tracks>(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.test/TestPlayer { // io.github.yuroyami.kiteplayer.test/TestPlayer|null[0]
+    constructor <init>(kotlinx.coroutines.test/TestScope, io.github.yuroyami.kiteplayer/PlayerConfig = ...) // io.github.yuroyami.kiteplayer.test/TestPlayer.<init>|<init>(kotlinx.coroutines.test.TestScope;io.github.yuroyami.kiteplayer.PlayerConfig){}[0]
+
+    final val opened // io.github.yuroyami.kiteplayer.test/TestPlayer.opened|{}opened[0]
+        final fun <get-opened>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> // io.github.yuroyami.kiteplayer.test/TestPlayer.opened.<get-opened>|<get-opened>(){}[0]
+    final val player // io.github.yuroyami.kiteplayer.test/TestPlayer.player|{}player[0]
+        final fun <get-player>(): io.github.yuroyami.kiteplayer/KitePlayer // io.github.yuroyami.kiteplayer.test/TestPlayer.player.<get-player>|<get-player>(){}[0]
+
+    final var otherMedia // io.github.yuroyami.kiteplayer.test/TestPlayer.otherMedia|{}otherMedia[0]
+        final fun <get-otherMedia>(): io.github.yuroyami.kiteplayer.test/TestMedia // io.github.yuroyami.kiteplayer.test/TestPlayer.otherMedia.<get-otherMedia>|<get-otherMedia>(){}[0]
+        final fun <set-otherMedia>(io.github.yuroyami.kiteplayer.test/TestMedia) // io.github.yuroyami.kiteplayer.test/TestPlayer.otherMedia.<set-otherMedia>|<set-otherMedia>(io.github.yuroyami.kiteplayer.test.TestMedia){}[0]
+    final var waitsForData // io.github.yuroyami.kiteplayer.test/TestPlayer.waitsForData|{}waitsForData[0]
+        final fun <get-waitsForData>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.test/TestPlayer.waitsForData.<get-waitsForData>|<get-waitsForData>(){}[0]
+        final fun <set-waitsForData>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.test/TestPlayer.waitsForData.<set-waitsForData>|<set-waitsForData>(kotlin.Boolean){}[0]
+
+    final fun play(kotlin/Array<out io.github.yuroyami.kiteplayer/MediaItem>...) // io.github.yuroyami.kiteplayer.test/TestPlayer.play|play(kotlin.Array<out|io.github.yuroyami.kiteplayer.MediaItem>...){}[0]
+    final fun put(kotlin/String, io.github.yuroyami.kiteplayer.test/TestMedia) // io.github.yuroyami.kiteplayer.test/TestPlayer.put|put(kotlin.String;io.github.yuroyami.kiteplayer.test.TestMedia){}[0]
+    final fun run(kotlin.time/Duration) // io.github.yuroyami.kiteplayer.test/TestPlayer.run|run(kotlin.time.Duration){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.test/TestTrack { // io.github.yuroyami.kiteplayer.test/TestTrack|null[0]
+    final val isDefault // io.github.yuroyami.kiteplayer.test/TestTrack.isDefault|{}isDefault[0]
+        final fun <get-isDefault>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.test/TestTrack.isDefault.<get-isDefault>|<get-isDefault>(){}[0]
+    final val kind // io.github.yuroyami.kiteplayer.test/TestTrack.kind|{}kind[0]
+        final fun <get-kind>(): io.github.yuroyami.kiteplayer/TrackKind // io.github.yuroyami.kiteplayer.test/TestTrack.kind.<get-kind>|<get-kind>(){}[0]
+    final val language // io.github.yuroyami.kiteplayer.test/TestTrack.language|{}language[0]
+        final fun <get-language>(): kotlin/String? // io.github.yuroyami.kiteplayer.test/TestTrack.language.<get-language>|<get-language>(){}[0]
+    final val title // io.github.yuroyami.kiteplayer.test/TestTrack.title|{}title[0]
+        final fun <get-title>(): kotlin/String? // io.github.yuroyami.kiteplayer.test/TestTrack.title.<get-title>|<get-title>(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer.test/TestTrack.Companion|null[0]
+        final fun audio(kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.test/TestTrack // io.github.yuroyami.kiteplayer.test/TestTrack.Companion.audio|audio(kotlin.String?;kotlin.String?;kotlin.Boolean){}[0]
+        final fun line(kotlin.time/Duration, kotlin.time/Duration, kotlin/String): io.github.yuroyami.kiteplayer.subtitle/SubtitleCue // io.github.yuroyami.kiteplayer.test/TestTrack.Companion.line|line(kotlin.time.Duration;kotlin.time.Duration;kotlin.String){}[0]
+        final fun subtitles(kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue>, kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.test/TestTrack // io.github.yuroyami.kiteplayer.test/TestTrack.Companion.subtitles|subtitles(kotlin.collections.List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>;kotlin.String?;kotlin.String?;kotlin.Boolean){}[0]
+        final fun video(kotlin/Int = ..., kotlin/Int = ..., kotlin/String? = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.test/TestTrack // io.github.yuroyami.kiteplayer.test/TestTrack.Companion.video|video(kotlin.Int;kotlin.Int;kotlin.String?;kotlin.Boolean){}[0]
+    }
+}

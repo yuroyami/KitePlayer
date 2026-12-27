@@ -11,3 +11,4 @@ final object io.github.yuroyami.kiteplayer.mobile/MobileApplePlayerViewRendererF
 }
 
 final fun (io.github.yuroyami.kiteplayer.view/KitePlayerUIView).io.github.yuroyami.kiteplayer.mobile/installMobileRenderer() // io.github.yuroyami.kiteplayer.mobile/installMobileRenderer|installMobileRenderer@io.github.yuroyami.kiteplayer.view.KitePlayerUIView(){}[0]
+final fun io.github.yuroyami.kiteplayer.mobile/kiteFFmpegPictureResolver(): io.github.yuroyami.kiteplayer.output/MetalPictureResolver // io.github.yuroyami.kiteplayer.mobile/kiteFFmpegPictureResolver|kiteFFmpegPictureResolver(){}[0]

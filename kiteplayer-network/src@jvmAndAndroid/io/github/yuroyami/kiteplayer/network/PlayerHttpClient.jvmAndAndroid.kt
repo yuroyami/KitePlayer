@@ -18,7 +18,9 @@ import okhttp3.Route
 import java.io.EOFException
 import java.net.ConnectException
 import java.net.SocketException
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
     HttpClient(OkHttp) {
@@ -74,5 +76,11 @@ internal actual fun brokeOff(failure: Throwable): Boolean {
 
 internal actual val headersMayBeHidden: Boolean = false
 
-// OkHttp throws the exceptions of Java, which the core knows.
-internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason? = null
+// OkHttp throws the exceptions of Java, which the core knows. For a host with several addresses it throws the failure
+// of the first and keeps those of the others beside it, and a certificate that is not trusted says more than an
+// address where nothing answers.
+internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason? {
+    fun causes(of: Throwable) = generateSequence(of) { it.cause }.take(8)
+    val beside = causes(failure).flatMap { it.suppressed.asSequence() }.flatMap(::causes)
+    return SourceFailureReason.CertificateNotTrusted.takeIf { beside.any { it is CertificateException || it is SSLPeerUnverifiedException } }
+}

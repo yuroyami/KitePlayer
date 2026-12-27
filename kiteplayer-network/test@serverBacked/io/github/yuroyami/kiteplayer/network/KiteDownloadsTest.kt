@@ -13,6 +13,7 @@ import io.github.yuroyami.kiteplayer.network.dash.DashManifestParser
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,13 +28,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -77,6 +78,13 @@ class KiteDownloadsTest {
     /** The files that the store holds now. */
     private fun kept(): Set<String> = files.files.keys.filter { "/v1/" in it }.toSet()
 
+    /** Says where two files part. The runner itself runs out of memory over a message with both of them in it. */
+    private fun assertSameBytes(expected: ByteArray, actual: ByteArray, what: String = "the file") {
+        if (expected.contentEquals(actual)) return
+        val at = expected.indices.firstOrNull { it >= actual.size || expected[it] != actual[it] } ?: expected.size
+        fail("$what has ${actual.size} of ${expected.size} bytes and another one at $at")
+    }
+
     private fun playlist(vararg segments: String) =
         "#EXTM3U\n#EXT-X-TARGETDURATION:4\n" + segments.joinToString("") { "#EXTINF:4,\n$it\n" } + "#EXT-X-ENDLIST\n"
 
@@ -112,7 +120,10 @@ class KiteDownloadsTest {
     }
 
     private suspend fun stopHalfWay(item: MediaItem, film: ByteArray) {
+        // The end is held back, or a fast server has sent it before the stop reaches the download.
+        server.pace = { _, sent -> if (sent > film.size * 0.9) awaitCancellation() }
         val stopped = KiteDownloads.download(item, store = store).first { it.bytesDone >= film.size / 2 }
+        server.pace = { _, _ -> }
         assertFalse(stopped.finished)
         val status = assertNotNull(KiteDownloads.status(item, store))
         assertTrue(status.bytesDone >= stopped.bytesDone && !status.finished, "the status after the stop: $status after $stopped")
@@ -128,7 +139,7 @@ class KiteDownloadsTest {
         assertTrue(download(item).finished)
         val from = server.asked.value.filter { it.path == "/film.mp4" }.map { assertNotNull(it.range).removePrefix("bytes=").removeSuffix("-").toInt() }
         assertTrue(from.single() > film.size * 0.4, "the second run asked again from byte $from of ${film.size}")
-        assertContentEquals(film, offline("/film.mp4", item))
+        assertSameBytes(film, offline("/film.mp4", item))
     }
 
     @Test
@@ -141,7 +152,7 @@ class KiteDownloadsTest {
         val last = download(item)
         assertTrue(last.finished)
         assertEquals(KiteDownloads.status(item, store), last)
-        assertContentEquals(newer, offline("/film.mp4", item))
+        assertSameBytes(newer, offline("/film.mp4", item))
         // Shorter than what is stored: the server has no such byte.
         KiteDownloads.remove(item, store)
         serveOneFile(newer, tag = "\"two\"")
@@ -149,7 +160,7 @@ class KiteDownloadsTest {
         val short = bytes(1024 * 1024, seed = 9)
         serveOneFile(short, tag = "\"three\"")
         assertTrue(download(item).finished)
-        assertContentEquals(short, offline("/film.mp4", item))
+        assertSameBytes(short, offline("/film.mp4", item))
     }
 
     @Test
@@ -165,7 +176,7 @@ class KiteDownloadsTest {
         val asked = server.asked.value.mapNotNull { it.range }
         assertTrue(asked.any { it.removePrefix("bytes=").removeSuffix("-").toInt() >= lesson.size / 2 }, "asked for $asked")
         server.take()
-        assertContentEquals(lesson, offline("/lesson.mp4", item))
+        assertSameBytes(lesson, offline("/lesson.mp4", item))
         assertTrue(download(item).finished)
         assertEquals(emptyList(), server.take())
         KiteDownloads.remove(item, store)
@@ -176,7 +187,7 @@ class KiteDownloadsTest {
     fun aFileWithoutSizeOrRangesIsStoredWhole() = runBlocking {
         server.put("/song.mp3", bytes(300_000), ranged = false)
         assertTrue(download(item("/song.mp3")).finished)
-        assertContentEquals(bytes(300_000), offline("/song.mp3", item("/song.mp3")))
+        assertSameBytes(bytes(300_000), offline("/song.mp3", item("/song.mp3")))
     }
 
     @Test
@@ -399,7 +410,7 @@ class KiteDownloadsTest {
             if (path == "/2.ts" && sent > 100_000 && cuts.getAndUpdate { maxOf(0, it - 1) } > 0) throw IllegalStateException("cut")
         }
         assertTrue(download(item("/film.m3u8")).finished)
-        for (part in 1..2) assertContentEquals(bytes(300_000, seed = part), offline("/$part.ts", item("/film.m3u8")))
+        for (part in 1..2) assertSameBytes(bytes(300_000, seed = part), offline("/$part.ts", item("/film.m3u8")))
         assertEquals(listOf(0, 0), listOf(busy.value, cuts.value))
     }
 
@@ -688,7 +699,7 @@ class KiteDownloadsTest {
             } else {
                 assertEquals(DownloadStatus.Finished, entry.status, entry.request.id)
                 val path = "/film-${entry.request.id}.mp4"
-                assertContentEquals(film(entry.request.id.toInt()), offline(path, item(path)))
+                assertSameBytes(film(entry.request.id.toInt()), offline(path, item(path)))
             }
         }
         manager.removeAll()

@@ -13,6 +13,7 @@
 #   set:<name>        an exclusion set of scripts/run-native-tests.sh
 #   without:<A>+<B>   leaves out these test classes, and another line must run them
 #   only:<A>+<B>      runs these test classes only, and does not count as a run of the module
+#   media             plays real files against a real clock: what fails runs once more, alone
 #   gate              scripts/audioviz-tests.sh gate, which leaves out the rendering surveys
 #
 # set              platform               module                       filter
@@ -49,10 +50,10 @@ macos-jvm          jvm                    kiteplayer-adaptive          all
 macos-jvm          jvm                    kiteplayer-analysis          all
 macos-jvm          jvm                    kiteplayer-test              all
 macos-jvm          jvm                    kiteplayer-network           all
-macos-jvm          jvm                    kiteplayer-ffmpeg            without:LivePlaybackTest
+macos-jvm          jvm                    kiteplayer-ffmpeg            without:LivePlaybackTest,media
 macos-jvm          jvm                    kiteplayer-libass            all
-macos-jvm          jvm                    kiteplayer                   without:VariantChangePlaybackTest+InterstitialPlaybackTest
-macos-jvm          jvm                    kiteplayer-compose-video     all
+macos-jvm          jvm                    kiteplayer                   without:VariantChangePlaybackTest+InterstitialPlaybackTest,media
+macos-jvm          jvm                    kiteplayer-compose-video     all,media
 macos-jvm          jvm                    kiteplayer-compose-ui        all
 macos-jvm          jvm                    kiteplayer-compose-interop   all
 macos-jvm          jvm                    kiteplayer-compose           all
@@ -64,8 +65,8 @@ macos-jvm          jvm                    kiteplayer-smb               all
 macos-jvm          jvm                    kiteplayer-nfs               all
 macos-jvm          jvm                    kiteplayer-audioviz          gate
 
-macos-jvm-timing   jvm                    kiteplayer-ffmpeg            only:LivePlaybackTest
-macos-jvm-timing   jvm                    kiteplayer                   only:VariantChangePlaybackTest+InterstitialPlaybackTest
+macos-jvm-timing   jvm                    kiteplayer-ffmpeg            only:LivePlaybackTest,media
+macos-jvm-timing   jvm                    kiteplayer                   only:VariantChangePlaybackTest+InterstitialPlaybackTest,media
 
 linux-jvm          jvm                    kiteplayer-core              all
 linux-jvm          jvm                    kiteplayer-subtitles         all
@@ -75,14 +76,14 @@ linux-jvm          jvm                    kiteplayer-view              all
 linux-jvm          jvm                    kiteplayer-adaptive          all
 linux-jvm          jvm                    kiteplayer-network           all
 
-linux-jvm-media    jvm                    kiteplayer-ffmpeg            without:LivePlaybackTest
-linux-jvm-media    jvm                    kiteplayer                   without:VariantChangePlaybackTest+InterstitialPlaybackTest
+linux-jvm-media    jvm                    kiteplayer-ffmpeg            without:LivePlaybackTest,media
+linux-jvm-media    jvm                    kiteplayer                   without:VariantChangePlaybackTest+InterstitialPlaybackTest,media
 linux-jvm-media    jvm                    kiteplayer-libass            all
 linux-jvm-media    jvm                    kiteplayer-smb               all
 linux-jvm-media    jvm                    kiteplayer-nfs               all
 
-linux-jvm-timing   jvm                    kiteplayer-ffmpeg            only:LivePlaybackTest
-linux-jvm-timing   jvm                    kiteplayer                   only:VariantChangePlaybackTest+InterstitialPlaybackTest
+linux-jvm-timing   jvm                    kiteplayer-ffmpeg            only:LivePlaybackTest,media
+linux-jvm-timing   jvm                    kiteplayer                   only:VariantChangePlaybackTest+InterstitialPlaybackTest,media
 
 android-host       android                kiteplayer-core              all
 android-host       android                kiteplayer-subtitles         all
@@ -199,7 +200,7 @@ windows-native     mingwX64               kiteplayer-network           all
 
 windows-native-media mingwX64             kiteplayer-ffmpeg            all
 
-windows-jvm        jvm                    kiteplayer-ffmpeg            all
+windows-jvm        jvm                    kiteplayer-ffmpeg            all,media
 
 # scripts/web-tests/run.py runs these four, as --platform js, jsBrowser, wasmJs and wasmJsBrowser.
 web-js             js                     kiteplayer-core              all

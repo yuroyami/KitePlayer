@@ -5,14 +5,21 @@ import com.sun.net.httpserver.HttpsServer
 import io.github.yuroyami.kiteplayer.SourceFailureReason
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.io.IOException
+import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.security.KeyStore
+import java.security.cert.CertificateException
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLHandshakeException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** A server whose certificate nobody signed (#1802). */
@@ -33,6 +40,17 @@ class UntrustedCertificateTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    /** `localhost` has two addresses on a Mac, and the server listens at one of them. */
+    @Test
+    fun aCertificateBehindTheSecondAddressOfAHostIsNotTrusted() {
+        val dead = ConnectException("Failed to connect to localhost/[0:0:0:0:0:0:0:1]:443")
+        assertNull(engineFailureReason(dead))
+        dead.addSuppressed(SSLHandshakeException("PKIX path building failed").apply { initCause(CertificateException("no path")) })
+        val failure = assertIs<KtorMediaIoException>(IOException("wrapped", dead).inOwnWords("film.mkv", null))
+        assertEquals(SourceFailureReason.CertificateNotTrusted, failure.reason)
+        assertFalse(failure.retryable)
     }
 
     private fun context(): SSLContext {

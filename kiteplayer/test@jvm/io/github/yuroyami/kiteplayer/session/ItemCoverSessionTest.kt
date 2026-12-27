@@ -35,6 +35,8 @@ class ItemCoverSessionTest {
 
     @Test
     fun theDesktopShowsTheAppsPicture() = runBlocking {
+        // The session bus is of Linux, and so is the way to the number of this user.
+        if (!File("/proc/self").exists()) return@runBlocking println("no /proc, so no session bus here")
         val withCover = requireTestMedia(media("audio-cover.mp3"), "no audio-cover.mp3; run scripts/testmedia.sh")
         val without = requireTestMedia(media("audio-mp3.mp3"), "no audio-mp3.mp3; run scripts/testmedia.sh")
         val picture = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)

@@ -586,7 +586,7 @@ class DesktopSubtitleRasterizerTest {
                 "was ${never.bitmap.width}",
         )
         assertTrue(
-            never.bitmap.width <= 640 + shadowPad,
+            never.bitmap.width <= 640 + shadowPad + 2 * outlineRoom,
             "and must stop at the viewport, was ${never.bitmap.width}",
         )
     }

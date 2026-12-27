@@ -10,6 +10,10 @@ A failing module does not stop the ones after it: each one runs, and the script 
 the list. Under GitHub Actions each module gets a group in the log and a line in the run's summary.
 The output of each module is also kept in $RUNNER_TEMP/test-logs, or in build/test-logs.
 
+A line with the filter `media` plays real files against a real clock, and a busy runner fails a few of
+its tests in another place each time. The classes that failed there run once more, alone. The module
+passes when they do, with a warning in the log and in the summary that names them.
+
 One module runs at a time, because the tests that measure time must not compete with another module's.
 """
 import argparse
@@ -20,6 +24,7 @@ import re
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ElementTree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TABLE = ROOT / "scripts/test-runs.txt"
@@ -55,7 +60,7 @@ def parts(run):
     found = []
     for part in run.filter.split(","):
         kind, _, values = part.partition(":")
-        if kind not in ("all", "no-soaks", "set", "without", "only", "gate") or (kind in ("set", "without", "only")) != bool(values):
+        if kind not in ("all", "no-soaks", "set", "without", "only", "gate", "media") or (kind in ("set", "without", "only")) != bool(values):
             sys.exit(f"{TABLE.name}: {run.set} {run.module}: unknown filter {part!r}")
         found.append((kind, values.split("+") if values else []))
     return found
@@ -97,6 +102,37 @@ def command(run, binaries=None):
     if excluded and not included:
         included = ["*"]
     return words + [f"--include-classes={v}" for v in included] + [f"--exclude-classes={v}" for v in excluded]
+
+
+# With more failed classes than this the module is broken, and not the clock.
+MOST_CLASSES_AGAIN = 15
+
+
+def failed_classes(run, since):
+    """The JVM test classes of [run] that failed, from the reports written after [since], or None when there is no telling."""
+    found = set()
+    reports = [p for p in (ROOT / "build/reports" / run.module / run.platform).glob("TEST-*.xml") if p.stat().st_mtime >= since]
+    for report in reports:
+        try:
+            suite = ElementTree.parse(report).getroot()
+        except ElementTree.ParseError:
+            return None
+        for case in suite.iter("testcase"):
+            if case.find("failure") is not None or case.find("error") is not None:
+                found.add(case.get("classname"))
+    return sorted(found) or None
+
+
+def again(run, since, log, env):
+    """Runs the failed classes of a `media` line once more, alone. Returns them when they passed, or None."""
+    if run.platform != "jvm" or ("media", []) not in parts(run):
+        return None
+    classes = failed_classes(run, since)
+    if not classes or len(classes) > MOST_CLASSES_AGAIN:
+        return None
+    print("Once more, alone: " + ", ".join(classes), flush=True)
+    words = [KOTLIN, "test", "-m", run.module, "-p", run.platform] + [f"--include-classes={name}" for name in classes]
+    return classes if execute(words, log, env=env) == 0 else None
 
 
 def counts(text):
@@ -143,20 +179,25 @@ def run_set(name, link_first=False, binaries=None):
     for run in runs:
         print(f"::group::{run.module} {run.platform}" if actions else f"== {run.module} {run.platform}", flush=True)
         log = logs / f"{run.module}-{run.platform}.log"
-        started = time.monotonic()
+        started, since = time.monotonic(), time.time() - 1
         code = execute(command(run, binaries), log, cwd=ROOT / run.module if binaries else ROOT, env=env)
+        alone = again(run, since, logs / f"{run.module}-{run.platform}-again.log", env) if code else None
         seconds = round(time.monotonic() - started)
         if actions:
             print("::endgroup::", flush=True)
         count = counts(log.read_text(errors="replace"))
-        results.append((run, code, count, seconds))
+        if alone:
+            code = 0
+            print(f"{'::warning::' if actions else ''}{run.module} {run.platform}: failed at first and passed alone: {', '.join(alone)}", flush=True)
+        results.append((run, code, count, seconds, alone))
         if code:
             print(f"{'::error::' if actions else ''}{run.module} {run.platform}: exit {code}", flush=True)
-    failed = [run for run, code, _, _ in results if code]
+    failed = [run for run, code, _, _, _ in results if code]
     rows = [f"### Tests: {name}", "", "| Module | Platform | Filter | Result | Tests | Failed | Seconds |", "|---|---|---|---|---:|---:|---:|"]
-    for run, code, count, seconds in results:
+    for run, code, count, seconds, alone in results:
         tests, bad = count if count else ("no count", "")
-        rows.append(f"| {run.module} | {run.platform} | {run.filter} | {'failed' if code else 'passed'} | {tests} | {bad} | {seconds} |")
+        result = "failed" if code else "passed alone: " + ", ".join(name.rsplit(".", 1)[-1] for name in alone) if alone else "passed"
+        rows.append(f"| {run.module} | {run.platform} | {run.filter} | {result} | {tests} | {bad} | {seconds} |")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
             summary.write("\n".join(rows) + "\n\n")

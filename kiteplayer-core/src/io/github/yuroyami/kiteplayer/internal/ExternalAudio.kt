@@ -653,6 +653,9 @@ internal class ExternalAudioSource(
     /** Seeks every reader read, as [seekToKeyframe] with a choice does, and answers the media's landing. */
     override suspend fun seekToKeyframe(target: Pts): Pts? = seek(target, null)
 
+    /** The files are read each at its own place, and the sound heard need not be the media's. */
+    override suspend fun seekToSound(target: Pts): Boolean = false
+
     /**
      * Seeks the media by [choice], then each input read to the keyframe before the place the media
      * landed. When the media does not say where it landed, that place is the time of its next

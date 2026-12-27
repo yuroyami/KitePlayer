@@ -376,6 +376,17 @@ public interface PlayerMediaSource : AutoCloseable {
         seekToKeyframe(target)
 
     /**
+     * Moves the read cursor to the sound at [target], or a little before it, wherever the pictures lie.
+     *
+     * A film of slides can hold minutes of sound before the slide shown with it, and [seekToKeyframe] then
+     * lands behind the sound of the place. The engine calls this when it finds that, and drops the packets
+     * it already has.
+     *
+     * @return false when the source cannot, which is the default. The cursor then has to stay where it was.
+     */
+    public suspend fun seekToSound(target: Pts): Boolean = false
+
+    /**
      * The versions of this media at other qualities, such as the variants of an HLS master
      * playlist, or empty for media with one version. The engine lists them in [io.github.yuroyami.kiteplayer.Tracks.variants].
      */

@@ -1029,6 +1029,19 @@ public class KiteFFmpegSource internal constructor(
         return null
     }
 
+    override suspend fun seekToSound(target: Pts): Boolean {
+        val reader = reader ?: error("selectStreams must be called before seeking")
+        // The sound that plays is one of these. A stream in runs or segments keeps its streams together.
+        if (streamRuns != null || hls != null || readStreams.none { it.type == MediaType.Audio }) return false
+        if (!seekBySound(reader, target.micros)) return false
+        dropCopies()
+        dropReadAhead()
+        recorder?.readsMoved()
+        // The next keyframe read may be any, so it does not tell the file's first one.
+        pictureSoughtAt = null
+        return true
+    }
+
     /**
      * Finds the keyframes either side of [target] by reading the first picture after a forward seek
      * and, for [KeyframeChoice.Closest], after a backward one, then lands with a backward seek aimed

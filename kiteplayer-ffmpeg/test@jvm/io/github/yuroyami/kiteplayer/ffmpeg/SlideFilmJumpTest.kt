@@ -1,0 +1,96 @@
+package io.github.yuroyami.kiteplayer.ffmpeg
+
+import io.github.yuroyami.kiteplayer.AudioTap
+import io.github.yuroyami.kiteplayer.Backends
+import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlayerConfig
+import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.spi.AudioFormat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/**
+ * Slides 40 seconds apart with a tone that is another one each second, written by the `ffmpeg` command line,
+ * which puts minutes of sound before the slide shown with it (#1921). Skips where there is no `ffmpeg`.
+ */
+class SlideFilmJumpTest {
+
+    @Test
+    fun aJumpPlaysTheSoundAndTheSlideOfItsPlace() = runBlocking {
+        for (keyframes in listOf("250", "1")) for (extension in listOf("mkv", "mp4")) withFixture(extension, keyframes) { file ->
+            for (at in listOf(20, 90, 130, 300)) jump("$extension, a keyframe each $keyframes slides, to $at s", file, at)
+        }
+    }
+
+    private suspend fun jump(what: String, file: File, at: Int) {
+        val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput())))
+        try {
+            val screen = FlashRecorder()
+            val sound = Tones()
+            player.attachRendererAndAwait(screen)
+            player.attachAudioTap(sound)
+            withTimeout(30.seconds) { player.open(MediaItem(file.absolutePath)) }
+            withTimeout(30.seconds) { player.seek(at.seconds) }
+            player.play()
+            val since = TimeSource.Monotonic.markNow()
+            while (player.position() < (at + 3).seconds) {
+                assertTrue(since.elapsedNow() < 15.seconds, "$what: it stands at ${player.position()}")
+                delay(20)
+            }
+            // The sound can join a moment after the picture on a busy machine.
+            val heard = sound.hertz((at + 1) * 1_000_000L + 100_000, (at + 1) * 1_000_000L + 900_000)
+            val expected = 400 + 10 * (at + 1)
+            assertTrue(abs(heard - expected) < 8, "$what: $heard Hz, expected $expected")
+            assertEquals(at / 40 * 40_000_000L, screen.shownPts.last(), "$what: slides ${screen.shownPts}")
+        } finally {
+            player.closeAndAwait()
+        }
+    }
+
+    private class Tones : AudioTap {
+        private val blocks = CopyOnWriteArrayList<Pair<Long, FloatArray>>()
+        private var rate = 48_000
+
+        override fun onAudio(pts: Pts, interleaved: FloatArray, frames: Int, format: AudioFormat) {
+            rate = format.sampleRate
+            blocks += pts.micros to FloatArray(frames) { interleaved[it * format.channels] }
+        }
+
+        /** The pitch between two media times, from the sign changes of the samples. */
+        fun hertz(fromUs: Long, toUs: Long): Double {
+            val samples = blocks.filter { it.first in fromUs until toUs }.flatMap { it.second.asList() }
+            if (samples.isEmpty()) return 0.0
+            return samples.zipWithNext().count { (a, b) -> a < 0f != b < 0f } / 2.0 * rate / samples.size
+        }
+    }
+
+    private suspend fun withFixture(extension: String, keyframes: String, block: suspend (File) -> Unit) {
+        val ffmpeg = requireTestMedia(ffmpegCli, "no ffmpeg on PATH")
+        val directory = Files.createTempDirectory("slides").toFile()
+        try {
+            val file = File(directory, "slides.$extension")
+            val process = ProcessBuilder(
+                ffmpeg, "-v", "error", "-y",
+                "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=1/40:duration=480",
+                "-f", "lavfi", "-i", "aevalsrc='0.5*sin(2*PI*(400+10*floor(t))*t)':s=48000:d=480",
+                "-c:v", "libx264", "-g", keyframes, "-pix_fmt", "yuv420p", "-c:a", "aac", file.absolutePath,
+            ).redirectErrorStream(true).start()
+            val log = process.inputStream.readBytes().decodeToString()
+            assertEquals(0, process.waitFor(), "ffmpeg could not write the fixture: $log")
+            block(file)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+}

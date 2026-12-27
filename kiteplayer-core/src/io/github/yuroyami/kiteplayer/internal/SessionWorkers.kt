@@ -312,6 +312,8 @@ internal class SessionWorkers(
         // Where the reads were before they last went back, and how far they are since (#1842).
         var hadReadUpTo = Long.MIN_VALUE
         var readAgainAt = Long.MIN_VALUE
+        // Whether the sound of the place still has to be found after the reads moved (#1921).
+        val soundLook = SoundLook()
         // Where each stream had read when a seek cut a read short (#713).
         var cutAt: Map<Int, Long>? = null
         val lines = LineLook(session, host)
@@ -340,6 +342,7 @@ internal class SessionWorkers(
                 session.soundGap.value = null
                 readsFromUs = NO_POSITION
                 pictureGapUs = null
+                soundLook.restarted()
                 // A seek moved the reads, so the rate starts over from where they land.
                 session.readRate.restart()
                 late.dropHeld()
@@ -441,6 +444,21 @@ internal class SessionWorkers(
             // Read before the packet is handed on, which gives it away.
             val readIndex = packet.streamIndex
             val readAtUs = (packet.dts ?: packet.pts)?.micros
+            if (readIndex == session.videoStream?.index && soundLook.pictureRead(packet.pts?.micros, session.discardBeforeUs.value)) {
+                packet.close()
+                continue
+            }
+            if (readAtUs != null && readIndex in session.audioQueues && session.source.seekable && !session.source.realTime) {
+                val fromUs = soundLook.soundRead(readAtUs)
+                if (fromUs != null && lookForSound(session, fromUs)) {
+                    packet.close()
+                    soundLook.wentBack()
+                    // No sound was given yet, and lines that were given are read again.
+                    lastRead.forEach { (index, at) -> if (index in session.subtitleQueues) readAgainUpTo[index] = at }
+                    readsFromUs = NO_POSITION
+                    continue
+                }
+            }
             // The cover's one packet is the picture as the file holds it: copied once, before the
             // lane decodes it or, with the picture parked, throws it away (#425).
             val cover = session.videoStream
@@ -536,6 +554,20 @@ internal class SessionWorkers(
         try {
             session.source.seekToKeyframe(Pts((fromUs - READ_BACK_MARGIN_US).coerceAtLeast(0L)))
             return true
+        } catch (failure: Throwable) {
+            throwIfOwnCancellation(failure)
+            if (session.source.readState != ReadState.NeedsSeek) throw failure
+            return false
+        } finally {
+            session.stallWatch.end()
+        }
+    }
+
+    /** Moves the reads back to the sound at [fromUs]. False when they stay, or when a user's seek cut this one short. */
+    private suspend fun lookForSound(session: OpenSession, fromUs: Long): Boolean {
+        session.stallWatch.begin()
+        try {
+            return session.source.seekToSound(Pts(fromUs))
         } catch (failure: Throwable) {
             throwIfOwnCancellation(failure)
             if (session.source.readState != ReadState.NeedsSeek) throw failure

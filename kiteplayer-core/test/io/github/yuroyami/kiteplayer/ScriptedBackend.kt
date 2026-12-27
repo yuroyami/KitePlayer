@@ -245,6 +245,8 @@ internal class MediaScript(
     val badlyInterleaved: Boolean = false,
     /** True puts every sound packet before the first picture (#1920). */
     val soundBeforePictures: Boolean = false,
+    /** How far the sound beside a picture runs ahead of it in the file. A seek lands beside the picture (#1921). */
+    val soundLeadUs: Long = 0,
     /** How many pictures the decoder keeps back until it has the ones after them, as one with threads does. Two at most. */
     val picturesHeldBack: Int = 0,
     /** Scripted subtitle cues. Non-empty adds a subtitle stream whose packets carry them. */
@@ -1779,7 +1781,7 @@ internal class ScriptedSource(
             audio == null -> true
             script.badlyInterleaved -> true
             script.soundBeforePictures -> false
-            else -> videoAtUs <= audioCursorsUs.getValue(audio.index)
+            else -> videoAtUs <= audioCursorsUs.getValue(audio.index) - script.soundLeadUs
         }
         return when {
             pickVideo -> {
@@ -1827,6 +1829,16 @@ internal class ScriptedSource(
 
     override suspend fun seekToKeyframe(target: Pts): Pts? = seekToKeyframe(target, KeyframeChoice.Before)
 
+    override suspend fun seekToSound(target: Pts): Boolean {
+        if (script.soundLeadUs == 0L) return false
+        val from = target.micros / script.audioBufferDurationUs * script.audioBufferDurationUs
+        script.audioTracks.forEach { audioCursorsUs[it.index] = from }
+        // The picture that lies beside this sound in the file.
+        videoCursorUs = script.firstVideoAtOrAfter((from - script.soundLeadUs).coerceAtLeast(0L))
+        demuxFrontierUs = from
+        return true
+    }
+
     override suspend fun seekToKeyframe(target: Pts, choice: KeyframeChoice): Pts? {
         check(selectCalls > 0) { "selectStreams must be called before seeking" }
         check(choice != KeyframeChoice.InSeekDirection) { "the engine resolves the seek's direction itself" }
@@ -1872,7 +1884,7 @@ internal class ScriptedSource(
         val soundFrom = if (script.seeksBySoundBeforeThePicture && aimed < landing) {
             aimed / script.audioBufferDurationUs * script.audioBufferDurationUs
         } else {
-            landing
+            if (landing == 0L) 0L else landing + script.soundLeadUs
         }
         script.audioTracks.forEach { audioCursorsUs[it.index] = maxOf(soundFrom, it.appearsAtUs ?: 0L) }
         demuxFrontierUs = soundFrom

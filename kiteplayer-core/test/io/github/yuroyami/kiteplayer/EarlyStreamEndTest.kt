@@ -418,4 +418,28 @@ class EarlyStreamEndTest {
         assertTrue(harness.cuts().isEmpty(), "${harness.cuts()}")
         harness.close()
     }
+
+    /** The file holds the sound of a place long before the slide that shows with it (#1921). */
+    @Test
+    fun aJumpInAFilmWithItsSoundFarAheadOfItsSlidesIsHeard() = runTest {
+        val slides = List(12) { it * 40_000_000L }
+        for (lead in listOf(90, 150)) for (mode in listOf(SeekMode.Precise, SeekMode.Keyframe)) for (at in listOf(20, 90, 130, 300)) {
+            val media = MediaScript(
+                durationUs = 480_000_000, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), videoPacketUs = 40_000,
+                soundLeadUs = lead * 1_000_000L,
+            )
+            val harness = CoreHarness(this, script = media)
+            harness.openWithRenderer()
+            harness.core.seek(Pts(at * 1_000_000L), mode)
+            harness.sink.recordsSamples = true
+            harness.core.play()
+            harness.run(6.seconds)
+            val case = "$lead s ahead, $mode at $at s"
+            val heard = harness.sink.recorded.toFloatArray().count { it != 0f }
+            assertTrue(heard > 5 * 48_000, "$case: heard $heard frames, ${harness.core.debugState}")
+            val due = slides.last { it <= harness.core.position().inWholeMicroseconds }
+            assertEquals(due, harness.renderer!!.timestamps.last().micros, "$case: ${harness.renderer.timestamps}")
+            harness.close()
+        }
+    }
 }

@@ -823,6 +823,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A jump in a Matroska film of slides plays the sound of its place, where the file holds minutes of sound before the slide (#1921).
 - A desktop app that ProGuard shrinks, as the release tasks of Compose Desktop do, can open `https`
   addresses and draw ASS subtitles with libass. The desktop jars carry their keep rules, and
   `docs/desktop-proguard.md` has the list to copy, because Compose Desktop reads no rules from a jar (#1740).

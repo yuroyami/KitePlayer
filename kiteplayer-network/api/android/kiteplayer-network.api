@@ -67,11 +67,11 @@ public final class io/github/yuroyami/kiteplayer/network/FileStoreOpening$Opened
 public final class io/github/yuroyami/kiteplayer/network/HttpReaderPolicy {
 	public fun <init> ()V
 	public synthetic fun <init> (JJIJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JJIJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JJIJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJIJJJLkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJIJJJLkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JJIJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-5bAMrg4 (JJIJJJ)Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;
-	public static synthetic fun copy-5bAMrg4$default (Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;JJIJJJILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;
+	public final fun copy-FmjmfPY (JJIJJJLkotlin/time/Duration;)Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;
+	public static synthetic fun copy-FmjmfPY$default (Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;JJIJJJLkotlin/time/Duration;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;
 	public final synthetic fun copy-W6hGRS4 (JJIJJ)Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;
 	public static synthetic fun copy-W6hGRS4$default (Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;JJIJJILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HttpReaderPolicy;
 	public fun equals (Ljava/lang/Object;)Z
@@ -81,6 +81,7 @@ public final class io/github/yuroyami/kiteplayer/network/HttpReaderPolicy {
 	public final fun getMaxReconnects ()I
 	public final fun getReadTimeout-UwyO8pc ()J
 	public final fun getReconnectFor-UwyO8pc ()J
+	public final fun getRetryOpenFor-FghU774 ()Lkotlin/time/Duration;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -122,7 +123,7 @@ public final class io/github/yuroyami/kiteplayer/network/KtorMediaIo$Companion {
 
 public final class io/github/yuroyami/kiteplayer/network/KtorMediaIoException : java/lang/Exception {
 	public fun <init> (Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;ZZLkotlin/time/Duration;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;ZZLkotlin/time/Duration;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
 public final class io/github/yuroyami/kiteplayer/network/KtorMediaIoResolver : io/github/yuroyami/kiteplayer/MediaIoResolver, java/lang/AutoCloseable {

@@ -18873,7 +18873,7 @@ internal class PlaybackCore(
         val network = config.network
         fun set(value: Any?) = if (value == null) "none" else "set"
         appendLine("  network           resolver=${set(network.ioResolver)} autoResolve=${network.autoResolve} " +
-            "recovery=${network.recovery?.maxWait ?: "none"} proxy=${set(network.proxy)} segmentStore=${set(network.segmentStore)} " +
+            "recovery=${network.recovery?.maxWait ?: "none"} retryOpenFor=${network.retryOpenFor} proxy=${set(network.proxy)} segmentStore=${set(network.segmentStore)} " +
             "downloadStore=${set(network.downloadStore)} offline=${network.offline} cache=${network.ioCache}")
         appendLine("  queue             ${config.queue}")
         appendLine("  intervals         progress=${config.progressInterval} stats=${config.statsInterval}")

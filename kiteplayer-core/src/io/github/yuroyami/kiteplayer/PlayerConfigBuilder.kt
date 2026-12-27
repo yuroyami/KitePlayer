@@ -359,6 +359,9 @@ public class NetworkConfigBuilder(from: NetworkConfig = NetworkConfig()) {
     /** See [NetworkConfig.offline]. */
     public var offline: Boolean = from.offline
 
+    /** See [NetworkConfig.retryOpenFor]. */
+    public var retryOpenFor: Duration = from.retryOpenFor
+
     /** Changes [ioCache] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun ioCache(build: IoCachePolicyBuilder.() -> Unit) {
@@ -376,6 +379,7 @@ public class NetworkConfigBuilder(from: NetworkConfig = NetworkConfig()) {
         proxy = proxy,
         downloadStore = downloadStore,
         offline = offline,
+        retryOpenFor = retryOpenFor,
     )
 }
 

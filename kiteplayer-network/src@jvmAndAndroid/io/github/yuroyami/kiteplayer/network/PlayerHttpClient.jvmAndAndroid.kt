@@ -14,6 +14,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
+import java.io.EOFException
+import java.net.ConnectException
+import java.net.SocketException
+import javax.net.ssl.SSLException
 
 internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
     HttpClient(OkHttp) {
@@ -58,3 +62,11 @@ internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteRead
     if (coding == "gzip" || coding == "x-gzip") GZipEncoder.decode(body) else null
 
 internal actual val decodedRangeIsCut: Boolean = false
+
+// OkHttp gives the end of the connection as an EOFException inside its own, and a reset as the socket's
+// failure. A handshake that broke off is left out: it can be the server's answer to an old protocol.
+internal actual fun brokeOff(failure: Throwable): Boolean {
+    val chain = generateSequence(failure) { it.cause }.take(8).toList()
+    if (chain.any { it is SSLException || it is ConnectException }) return false
+    return chain.any { it is EOFException || (it is SocketException && it.message?.contains("reset", ignoreCase = true) == true) }
+}

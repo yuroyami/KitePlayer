@@ -120,11 +120,28 @@ the player's stall timeout ends a session whose server stays silent (#863). To c
 | `readTimeout` | 10 s | The wait for the next bytes of a response that has started. |
 | `maxReconnects` | 5 | The reconnects that one read may make before it fails. It has no effect when `reconnectFor` is set. |
 | `reconnectFor` | 0 s | How long one read may go without a new byte and still reconnect. |
+| `retryOpenFor` | the rule for a read | How long the open of an item goes on while the server answers that it is busy. |
 | `initialBackoff` | 0.5 s | The wait before the first reconnect. Each later wait is twice as long. |
 | `maxBackoff` | 4 s | The longest wait between two reconnects. |
 
 The reader enforces these limits itself, with coroutine timeouts. So they work the same with every
 Ktor engine, and with a client that the application supplies.
+
+## A server that is busy at the open
+
+A server that restarts or has too many visitors answers with 408, 429 or a 5xx status, or drops the
+connection before it answers. The open of an item or a subtitle file then tries again (#1801). It waits
+half a second first, then longer each time, and at least as long as `Retry-After` asks.
+
+`NetworkConfig.retryOpenFor` says for how long. The default is 15 seconds, and `Duration.ZERO` fails at
+the first such answer. When the next try would come after that time, the item fails with the last
+answer. `close`, `stop` and a cancel of the `open` call end the wait at once. A subtitle file is fetched
+beside the item and does not hold up its open.
+
+An unknown host, a closed port, a certificate that is not trusted, and an answer of 400, 401, 403, 404
+or 410 fail at once. Once a server has answered that it is busy, a closed port is taken for a part of
+its restart and is tried again too. A browser does not say why a request failed, so a dropped connection
+fails at once there. A `KtorMediaIoResolver` of your own takes the time from its `HttpReaderPolicy`.
 
 ## Recovery from a dropped connection
 

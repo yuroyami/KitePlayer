@@ -384,6 +384,7 @@ class WorkerProtocolTest {
             recovery = NetworkRecovery(maxWait = 90.seconds),
             proxy = NetworkProxy("http://proxy.example.com:3128", "user", "secret"),
             offline = true,
+            retryOpenFor = 21.seconds,
         ),
         videoEnabled = false,
         deinterlace = DeinterlacePolicy.Always,
@@ -441,7 +442,7 @@ class WorkerProtocolTest {
             "network", "ioCache", "enabled", "readChunkBytes", "backWindowBytes", "forwardWindowBytes", "autoResolve",
             // A proxy's host and port are read from its address, which crosses.
             "recovery", "maxWait", "proxy", "address", "host", "port", "username", "password",
-            "offline",
+            "offline", "retryOpenFor",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
             "interstitials", "interstitialWait", "maxBitrate", "maxVideoHeight",

@@ -240,7 +240,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 28
+internal const val WORKER_PROTOCOL: Int = 29
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1178,6 +1178,7 @@ private fun encodeNetwork(value: NetworkConfig): JsAny = record {
         },
     )
     put("offline", value.offline)
+    put("retryOpenFor", value.retryOpenFor)
 }
 
 private fun encodeQueueConfig(value: QueueConfig): JsAny = record {
@@ -2509,6 +2510,7 @@ private fun decodeNetwork(o: JsAny): NetworkConfig {
             NetworkProxy(proxy.str("address") ?: missing("proxy address"), proxy.str("username"), proxy.str("password"))
         },
         offline = o.bool("offline") ?: default.offline,
+        retryOpenFor = o.micros("retryOpenFor") ?: default.retryOpenFor,
     )
 }
 

@@ -38,6 +38,13 @@ public class HttpReaderPolicy(
      * the default, counts reconnects with [maxReconnects] instead.
      */
     public val reconnectFor: Duration = Duration.ZERO,
+    /**
+     * How long the open of an item goes on while the server answers that it is busy: with 408, 429 or any
+     * 5xx status, or with a connection that it drops before the answer (#1801). Null, the default, goes by
+     * the rule for a read, so by [reconnectFor] or [maxReconnects]. Zero fails at the first such answer. An
+     * unknown host, a closed port and an answer such as 404 always fail at once.
+     */
+    public val retryOpenFor: Duration? = null,
 ) {
     /** The constructor from before [reconnectFor], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -57,6 +64,7 @@ public class HttpReaderPolicy(
         require(maxBackoff >= initialBackoff) {
             "maxBackoff ($maxBackoff) must not be shorter than initialBackoff ($initialBackoff)"
         }
+        require(retryOpenFor == null || retryOpenFor >= Duration.ZERO) { "retryOpenFor must not be negative, was $retryOpenFor" }
         require(reconnectFor >= Duration.ZERO) { "reconnectFor must not be negative, was $reconnectFor" }
     }
 
@@ -103,7 +111,8 @@ public class HttpReaderPolicy(
             maxReconnects == other.maxReconnects &&
             initialBackoff == other.initialBackoff &&
             maxBackoff == other.maxBackoff &&
-            reconnectFor == other.reconnectFor
+            reconnectFor == other.reconnectFor &&
+            retryOpenFor == other.retryOpenFor
     }
 
     override fun hashCode(): Int {
@@ -113,13 +122,14 @@ public class HttpReaderPolicy(
         result = 31 * result + initialBackoff.hashCode()
         result = 31 * result + maxBackoff.hashCode()
         result = 31 * result + reconnectFor.hashCode()
+        result = 31 * result + retryOpenFor.hashCode()
         return result
     }
 
     override fun toString(): String =
         "HttpReaderPolicy(connectTimeout=$connectTimeout, readTimeout=$readTimeout, " +
             "maxReconnects=$maxReconnects, initialBackoff=$initialBackoff, maxBackoff=$maxBackoff, " +
-            "reconnectFor=$reconnectFor)"
+            "reconnectFor=$reconnectFor, retryOpenFor=$retryOpenFor)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -129,6 +139,7 @@ public class HttpReaderPolicy(
         initialBackoff: Duration = this.initialBackoff,
         maxBackoff: Duration = this.maxBackoff,
         reconnectFor: Duration = this.reconnectFor,
+        retryOpenFor: Duration? = this.retryOpenFor,
     ): HttpReaderPolicy = HttpReaderPolicy(
         connectTimeout = connectTimeout,
         readTimeout = readTimeout,
@@ -136,6 +147,7 @@ public class HttpReaderPolicy(
         initialBackoff = initialBackoff,
         maxBackoff = maxBackoff,
         reconnectFor = reconnectFor,
+        retryOpenFor = retryOpenFor,
     )
 
     /** The copy from before [reconnectFor], kept for compiled callers. */

@@ -452,7 +452,20 @@ public class NetworkConfig(
      * open what they like. False, the default, uses the network as before.
      */
     public val offline: Boolean = false,
+    /**
+     * How long the open of an item or a subtitle file goes on while the server answers that it is busy:
+     * with 408, 429 or any 5xx status, or with a connection that it drops before the answer (#1801). Each
+     * wait is a little longer, and at least as long as `Retry-After` asks. The item then fails with the
+     * last answer. [Duration.ZERO] fails at the first one. An unknown host, a closed port and an answer
+     * such as 404 fail at once either way. An explicit [ioResolver] does not read this field:
+     * `KtorMediaIoResolver` takes the time from its `HttpReaderPolicy`.
+     */
+    public val retryOpenFor: Duration = 15.seconds,
 ) {
+    init {
+        require(retryOpenFor >= Duration.ZERO) { "retryOpenFor must not be negative, was $retryOpenFor" }
+    }
+
     /** The constructor from before [proxy], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -473,7 +486,8 @@ public class NetworkConfig(
             segmentStore == other.segmentStore &&
             proxy == other.proxy &&
             downloadStore == other.downloadStore &&
-            offline == other.offline
+            offline == other.offline &&
+            retryOpenFor == other.retryOpenFor
     }
 
     override fun hashCode(): Int {
@@ -485,13 +499,14 @@ public class NetworkConfig(
         result = 31 * result + proxy.hashCode()
         result = 31 * result + downloadStore.hashCode()
         result = 31 * result + offline.hashCode()
+        result = 31 * result + retryOpenFor.hashCode()
         return result
     }
 
     override fun toString(): String =
         "NetworkConfig(ioResolver=$ioResolver, ioCache=$ioCache, autoResolve=$autoResolve, " +
             "recovery=$recovery, segmentStore=$segmentStore, proxy=$proxy, downloadStore=$downloadStore, " +
-            "offline=$offline)"
+            "offline=$offline, retryOpenFor=$retryOpenFor)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -503,6 +518,7 @@ public class NetworkConfig(
         proxy: NetworkProxy? = this.proxy,
         downloadStore: SegmentStore? = this.downloadStore,
         offline: Boolean = this.offline,
+        retryOpenFor: Duration = this.retryOpenFor,
     ): NetworkConfig = NetworkConfig(
         ioResolver = ioResolver,
         ioCache = ioCache,
@@ -512,6 +528,7 @@ public class NetworkConfig(
         proxy = proxy,
         downloadStore = downloadStore,
         offline = offline,
+        retryOpenFor = retryOpenFor,
     )
 
     /** The copy from before [proxy], kept for compiled callers. */

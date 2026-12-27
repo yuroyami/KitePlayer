@@ -917,7 +917,8 @@ public class KtorMediaIo private constructor(
 
         /**
          * Probes [uri] and returns a reader positioned at byte zero. The probe's own response
-         * body becomes the first stream, so a plain open costs exactly one request.
+         * body becomes the first stream, so a plain open costs exactly one request. While the
+         * server answers that it is busy, the open tries again, see [HttpReaderPolicy.retryOpenFor].
          *
          * A null [client] creates a private one on the platform engine (OkHttp on Android and the JVM,
          * Darwin on Apple, fetch on the web), named rather than found on the classpath, and
@@ -930,7 +931,7 @@ public class KtorMediaIo private constructor(
             client: HttpClient? = null,
             headers: Map<String, String> = emptyMap(),
             policy: HttpReaderPolicy = HttpReaderPolicy(),
-        ): KtorMediaIo = open(uri, client, headers, policy, redirects = null)
+        ): KtorMediaIo = whileServerIsBusy(policy) { open(uri, client, headers, policy, redirects = null) }
 
         /**
          * [open], with every redirect of every request this reader makes checked by [redirects]. A
@@ -1123,7 +1124,7 @@ public class KtorMediaIo private constructor(
                                 }.execute { whole ->
                                     redirects?.refuseHidden(whole, shown)
                                     if (whole.status != HttpStatusCode.OK) {
-                                        throw KtorMediaIoException("cannot open $shown: ${whole.status}", mayPass(whole.status), retryAfter = retryAfter(whole), gone = isGone(whole.status))
+                                        throw KtorMediaIoException("cannot open $shown: ${whole.status}", mayPass(whole.status), retryAfter = retryAfter(whole), gone = isGone(whole.status), busy = mayPass(whole.status))
                                     }
                                     readWhole(whole, contentCoding(whole) ?: PLAIN_BYTES)
                                 }
@@ -1177,7 +1178,7 @@ public class KtorMediaIo private constructor(
                                     val retryable = mayPass(response.status)
                                     // An answer that is final leaves nothing stored for the address.
                                     if (!retryable) plan?.refused()
-                                    throw KtorMediaIoException("cannot open $shown: ${response.status}", retryable, retryAfter = retryAfter(response), gone = isGone(response.status))
+                                    throw KtorMediaIoException("cannot open $shown: ${response.status}", retryable, retryAfter = retryAfter(response), gone = isGone(response.status), busy = retryable)
                                 }
                             }
                             copyMeasured(response.bodyAsChannel(), pipe, meter, sent, arriving = arriving)
@@ -1471,6 +1472,8 @@ public class KtorMediaIoException internal constructor(
     /** True when the file has no byte where a read asked for one, which ends nothing in a growing file (#1482). */
     internal val atEnd: Boolean = false,
     gone: Boolean = false,
+    /** True when an open was answered with a status that says to ask again later (#1801). */
+    internal val busy: Boolean = false,
 ) : Exception(message, if (gone) ResourceGone() else null) {
     /** A failure that a reconnect cannot cure. */
     public constructor(message: String) : this(message, retryable = false)
@@ -1556,7 +1559,9 @@ public class KtorMediaIoResolver(
         val merged = this.headers.filterKeys { it.lowercase() !in itemNames } + headers
         return try {
             playableReader(
-                KtorMediaIo.open(uri, shared, merged, policy, redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) }),
+                whileServerIsBusy(policy) {
+                    KtorMediaIo.open(uri, shared, merged, policy, redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) })
+                },
                 currentItemKeys(),
             )
         } catch (failure: Throwable) {

@@ -114,7 +114,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
                 ),
                 network = config.network.copy(
                     ioResolver = if (reads != null) {
-                        WorkerAsyncResolver(config.buffer.stallTimeout)
+                        WorkerAsyncResolver(config.buffer.stallTimeout, config.network.retryOpenFor)
                     } else {
                         SyncHttpResolver(config.buffer.stallTimeout)
                     },

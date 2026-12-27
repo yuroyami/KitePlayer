@@ -50,6 +50,11 @@ public class OpenContext(
      * backend can then open a file that it could not go back in to play (#1889).
      */
     public val readsPackets: Boolean = true,
+    /**
+     * How long an open goes on while the server answers that it is busy, from
+     * [io.github.yuroyami.kiteplayer.NetworkConfig.retryOpenFor]. [Duration.ZERO] fails at the first such answer.
+     */
+    public val retryOpenFor: Duration = Duration.ZERO,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -61,7 +66,8 @@ public class OpenContext(
             offline == other.offline &&
             decoderTuning == other.decoderTuning &&
             itemKeys == other.itemKeys &&
-            readsPackets == other.readsPackets
+            readsPackets == other.readsPackets &&
+            retryOpenFor == other.retryOpenFor
     }
 
     override fun hashCode(): Int {
@@ -73,13 +79,14 @@ public class OpenContext(
         result = 31 * result + decoderTuning.hashCode()
         result = 31 * result + itemKeys.hashCode()
         result = 31 * result + readsPackets.hashCode()
+        result = 31 * result + retryOpenFor.hashCode()
         return result
     }
 
     override fun toString(): String =
         "OpenContext(stallTimeout=$stallTimeout, proxy=$proxy, segmentStore=$segmentStore, " +
             "downloadStore=$downloadStore, offline=$offline, decoderTuning=$decoderTuning, itemKeys=$itemKeys, " +
-            "readsPackets=$readsPackets)"
+            "readsPackets=$readsPackets, retryOpenFor=$retryOpenFor)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -91,6 +98,7 @@ public class OpenContext(
         decoderTuning: DecoderTuning = this.decoderTuning,
         itemKeys: ItemKeys? = this.itemKeys,
         readsPackets: Boolean = this.readsPackets,
+        retryOpenFor: Duration = this.retryOpenFor,
     ): OpenContext = OpenContext(
         stallTimeout = stallTimeout,
         proxy = proxy,
@@ -100,5 +108,6 @@ public class OpenContext(
         decoderTuning = decoderTuning,
         itemKeys = itemKeys,
         readsPackets = readsPackets,
+        retryOpenFor = retryOpenFor,
     )
 }

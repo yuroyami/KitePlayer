@@ -30,6 +30,7 @@ internal suspend fun resolveMediaIo(
         segmentStore = config.segmentStore,
         downloadStore = config.downloadStore,
         offline = config.offline,
+        retryOpenFor = config.retryOpenFor,
     ),
     localFile: suspend (String) -> MediaIo? = MediaIoProviders::resolveLocalFile,
     automatic: suspend (String, Map<String, String>) -> MediaIo? = { uri, headers ->
@@ -80,6 +81,7 @@ internal fun PlayerConfig.openContext(browser: Boolean = browserOwnsSockets, ite
     offline = network.offline,
     decoderTuning = decoderTuning,
     itemKeys = itemKeys,
+    retryOpenFor = network.retryOpenFor,
 )
 
 /**

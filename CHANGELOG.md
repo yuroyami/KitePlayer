@@ -799,6 +799,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An item or a subtitle file opens at a server that is busy for a moment. The open tries again after 408,
+  429, any 5xx answer and a connection that the server dropped, and waits as long as `Retry-After` asks.
+  `NetworkConfig.retryOpenFor` limits the time, 15 seconds by default, and `HttpReaderPolicy.retryOpenFor`
+  does the same for a resolver of your own (#1801).
 - An item whose network went away during an ad comes back when the network does, also without
   `NetworkConfig.recovery`. It failed for good when the ad ended before the network was back (#1877).
 - An ad with a playout limit no longer stands in silence at the limit when the item behind it opens slowly or

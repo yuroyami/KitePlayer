@@ -11,11 +11,13 @@ import kotlin.time.Duration.Companion.seconds
  * next segment leaves the worker free. A `blob` address, which Ktor does not open, gets a reader of
  * synchronous requests. A blob is in the browser's memory, so its requests do not wait for a network.
  */
-internal class WorkerAsyncResolver(stall: Duration) : MediaIoResolver {
+internal class WorkerAsyncResolver(stall: Duration, retryOpenFor: Duration) : MediaIoResolver {
 
     // Each wait at most 10 seconds and at most the stall timeout, as the automatic transport waits (#863).
     private val network = KtorMediaIoResolver(
-        policy = minOf(10.seconds, stall).let { wait -> HttpReaderPolicy(connectTimeout = wait, readTimeout = wait, reconnectFor = stall + wait) },
+        policy = minOf(10.seconds, stall).let { wait -> 
+            HttpReaderPolicy(connectTimeout = wait, readTimeout = wait, reconnectFor = stall + wait, retryOpenFor = retryOpenFor)
+        },
     )
 
     private val blobs = SyncHttpResolver(stall)

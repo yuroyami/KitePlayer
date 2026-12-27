@@ -34,12 +34,13 @@ class OpenContextTest {
 
     private val config = PlayerConfig(
         buffer = BufferPolicy(stallTimeout = 7.seconds),
-        network = NetworkConfig(segmentStore = store, proxy = proxy),
+        network = NetworkConfig(segmentStore = store, proxy = proxy, retryOpenFor = 9.seconds),
         decoderTuning = DecoderTuning(lowDelayDecode = true),
     )
 
     private val expected = OpenContext(
         stallTimeout = 7.seconds, proxy = proxy, segmentStore = store, decoderTuning = DecoderTuning(lowDelayDecode = true),
+        retryOpenFor = 9.seconds,
     )
 
     @Test

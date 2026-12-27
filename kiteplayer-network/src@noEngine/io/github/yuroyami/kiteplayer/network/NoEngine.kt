@@ -31,3 +31,5 @@ internal actual fun landedAt(response: HttpResponse): String = response.call.req
 internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel? = body
 
 internal actual val decodedRangeIsCut: Boolean = false
+
+internal actual fun brokeOff(failure: Throwable): Boolean = false

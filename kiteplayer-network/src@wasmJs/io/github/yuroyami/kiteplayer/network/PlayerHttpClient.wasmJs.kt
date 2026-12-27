@@ -15,3 +15,5 @@ internal actual val clientSendsProxyLogin: Boolean = false
 internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteReadChannel? = body
 
 internal actual val decodedRangeIsCut: Boolean = false
+
+internal actual fun brokeOff(failure: Throwable): Boolean = false

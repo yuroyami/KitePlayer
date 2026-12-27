@@ -1236,6 +1236,9 @@ internal class OpenSession(
     /** True for one picture that is the whole item, as a PNG file is, and not the cover of a song. */
     val isPictureFile: Boolean get() = videoStream?.isSparse == true && audioStream == null
 
+    /** Whether a seek can go back in it. A picture file needs no source for that: its time is the player's own (#1662). */
+    val goesBack: Boolean get() = source.seekable || isPictureFile
+
     val isStillImage: Boolean
         get() = videoStream.let { it != null && audioStream == null && (it.isCoverArt || it.isSparse) }
 }

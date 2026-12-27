@@ -2283,6 +2283,7 @@ internal class PlaybackCore(
     private fun startStillImage(item: MediaItem, open: OpenSession) {
         if (!open.isPictureFile) return
         val startUs = item.startPosition?.takeIf { it > Duration.ZERO && it < open.stillFor }?.inWholeMicroseconds ?: 0L
+        item.startPosition?.takeIf { it >= open.stillFor }?.let { warn(PlaybackWarning.StartPositionIgnored(it, "past the end of the media")) }
         placeStillImage(open.originUs + startUs, open.originUs)
         publishedPositionMicros.value = open.originUs + startUs
     }
@@ -4420,7 +4421,7 @@ internal class PlaybackCore(
         detour?.let { it.mainSeekable || it.mainHasWindow } == true -> null
         // A live stream seeks inside its window by opening again (#677).
         session?.source?.let { liveWindowOf(it) } != null -> null
-        session?.source?.seekable != true -> UnsupportedOperationException(
+        session?.goesBack != true -> UnsupportedOperationException(
             "this source is not seekable, so there is no position to move the cursor to",
         )
         else -> null
@@ -4539,7 +4540,7 @@ internal class PlaybackCore(
                 // nothing and the player sat in Ended for ever. An unseekable source keeps
                 // today's honest no-op: there is no way back to the beginning.
                 // While the ads after the item are looked up, play waits for them and starts nothing again.
-                if (status == PlaybackStatus.Ended && coldWait == null && session?.source?.seekable == true) {
+                if (status == PlaybackStatus.Ended && coldWait == null && session?.goesBack == true) {
                     restartFrom(Pts.Zero)
                     // The time of the address went on while the item stood at its end (#1573).
                     if (session?.let { addressEnded(it) && !it.isPictureFile } == true) pendingRejoin = true
@@ -5120,7 +5121,7 @@ internal class PlaybackCore(
                 // The jump back is an ordinary precise seek, and an unseekable source has no way
                 // to make one: the same refusal, for the same reason, as a live speed change.
                 // Nobody awaits this reply, so the refusal is published as a warning too (#217).
-                if (command.a != null && active != null && !active.source.seekable) {
+                if (command.a != null && active != null && !active.goesBack) {
                     val reason = "the A-B loop jumps back by precise seek, and this source is not seekable"
                     warn(PlaybackWarning.CommandRefused("setAbLoop", reason))
                     command.reply.completeExceptionally(UnsupportedOperationException(reason))
@@ -5936,7 +5937,7 @@ internal class PlaybackCore(
             }
             val startTargetUs = start.fileUs
             // A loop armed before this open survives it, but cannot jump back on this source.
-            if (abLoopA != null && !built.source.seekable) {
+            if (abLoopA != null && !built.goesBack) {
                 warn(
                     PlaybackWarning.CommandRefused(
                         "setAbLoop",
@@ -11104,7 +11105,7 @@ internal class PlaybackCore(
         val loopA = abLoopA
         val loopB = abLoopB
         if (loopA != null && loopB != null && pendingSeek == null &&
-            status == PlaybackStatus.Playing && session.source.seekable
+            status == PlaybackStatus.Playing && session.goesBack
         ) {
             val positionUs = publishedPositionMicros.value
             // Times of the run that plays, so a B in a later run of an ordered edition is not
@@ -12830,7 +12831,7 @@ internal class PlaybackCore(
         val originUs = session?.originUs ?: 0L
         // The item just ended, so how far it played is its real length, whatever it declared.
         val endUs = session?.let { endedAtUs(it) }
-        if (loopA != null && session?.source?.seekable == true &&
+        if (loopA != null && session?.goesBack == true &&
             endUs != null && originUs + loopA.inWholeMicroseconds < endUs
         ) {
             restartFrom(Pts(originUs + loopA.inWholeMicroseconds))
@@ -12845,7 +12846,7 @@ internal class PlaybackCore(
         // The same guard the A-B branch above has: the repeat is a precise seek,
         // and this was the one seek path that never asked. Seeking an unseekable source killed
         // the session with an Internal error; staying Ended with a typed warning is the truth.
-        if (session?.let { it.source.seekable || it.isPictureFile } != true) {
+        if (session?.goesBack != true) {
             if (!loopRefusalWarned) {
                 loopRefusalWarned = true
                 warn(
@@ -15843,7 +15844,7 @@ internal class PlaybackCore(
             mainTimeline = main.timeline,
             mainDuration = publishedDuration(main),
             mainProtectedFrom = publishedProtectedFrom(main),
-            mainSeekable = main.source.seekable,
+            mainSeekable = main.goesBack,
             mainHasWindow = liveWindowOf(main.source) != null,
             video = main.videoStream?.let { StreamChoice.At(it.index) } ?: StreamChoice.None,
             audio = main.audioStream?.let { StreamChoice.At(it.index) } ?: StreamChoice.None,
@@ -19164,7 +19165,7 @@ internal class PlaybackCore(
             durationIsEstimate = playing == null && session?.let { durationStillEstimated(it) } ?: false,
             // A live stream seeks inside its window by opening again there (#677).
             seekable = if (playing != null) playing.mainSeekable || playing.mainHasWindow
-            else session?.let { it.source.seekable || it.isPictureFile || liveWindowOf(it.source) != null } ?: (reconnect?.atUs != null),
+            else session?.let { it.goesBack || liveWindowOf(it.source) != null } ?: (reconnect?.atUs != null),
             videoSize = session?.let(::shownVideoSize),
             // The item's own thumbnail file stands before the stream's pictures (#433).
             tracks = itemThumbnails?.file?.takeIf { itemThumbnails?.source == media?.thumbnails }

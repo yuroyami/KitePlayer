@@ -159,4 +159,38 @@ class StillDurationTest {
             assertEquals(time, PlayerMemento.fromProperties(memento.asProperties()).queue.single().stillDuration)
         }
     }
+
+    @Test
+    fun aPhotoFromASourceThatCannotSeekGoesBackAllTheSame() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 40_000, hasAudio = false, videoIsPicture = true, seekable = false))
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://photo", stillDuration = 10.seconds))
+        assertTrue(harness.core.snapshots.value.seekable)
+        harness.core.play()
+        harness.run(1.seconds)
+        harness.core.seek(Pts(8_000_000), SeekMode.Precise)
+        near(8.seconds, harness.core.position())
+        harness.run(3.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.status)
+        harness.core.play()
+        harness.run(1.seconds)
+        assertEquals(PlaybackStatus.Playing, harness.status)
+        near(1.seconds, harness.core.position())
+        KitePlayer(harness.core).setAbLoop(1.seconds, 2.seconds)
+        harness.run(5500.milliseconds)
+        assertTrue(harness.core.position() in 900.milliseconds..2100.milliseconds, "at ${harness.core.position()}")
+        assertEquals(emptyList(), harness.core.warningHistory().map { it.warning })
+        harness.close()
+    }
+
+    @Test
+    fun aStartPastTheEndOfAPhotoIsReported() = runTest {
+        val harness = opened(MediaItem("scripted://photo", stillDuration = 4.seconds, startPosition = 9.seconds))
+        assertEquals(Duration.ZERO, harness.core.position())
+        assertEquals(
+            listOf<PlaybackWarning>(PlaybackWarning.StartPositionIgnored(9.seconds, "past the end of the media")),
+            harness.core.warningHistory().map { it.warning },
+        )
+        harness.close()
+    }
 }

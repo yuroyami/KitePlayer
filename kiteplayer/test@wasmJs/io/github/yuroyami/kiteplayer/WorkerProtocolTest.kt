@@ -221,6 +221,7 @@ class WorkerProtocolTest {
         pitchSemitones = -2.5,
         skipSilence = true,
         pauseAtItemEnd = true,
+        stoppedAtMarker = Marker(31.seconds, "question", stops = true, resumeAfter = 5.seconds),
         reconnecting = true,
         lyrics = "A line\nAnother line",
         shownAspect = 0.5625f,
@@ -638,7 +639,7 @@ class WorkerProtocolTest {
             Control.SetSleepTimer(SleepTimer.EndOfItem, KitePlayer.DEFAULT_SLEEP_FADE),
             Control.SetSleepTimer(null, KitePlayer.DEFAULT_SLEEP_FADE),
             Control.SetEqualizer(snapshot.equalizer),
-            Control.SetMarkers(listOf(Marker(1.seconds, "a"), Marker(2.seconds, "b"))),
+            Control.SetMarkers(listOf(Marker(1.seconds, "a"), Marker(2.seconds, "b", stops = true, resumeAfter = 3.seconds))),
             Control.SetMarkers(emptyList()),
         )
         for (control in controls) {

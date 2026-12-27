@@ -467,6 +467,19 @@ internal class PlaybackCore(
     /** Positions to announce on crossing, sorted. Player-level: they outlive the item. */
     private var markers: List<Marker> = emptyList()
 
+    /** The marker that paused playback last, with when it lets playback go on by itself (#1814). */
+    private class MarkerStop(val marker: Marker, val token: Long, val resumeAtNanos: Long?)
+
+    private var markerStop: MarkerStop? = null
+
+    /** The last stop in the file of a session, which its turn from there does not stop at again. */
+    private var passedStopUs = NO_POSITION
+    private var passedStopToken = NO_POSITION
+    private var passedStopEpoch: Generation? = null
+
+    /** When the sound before a stop ran out, while the device still plays the last of it. */
+    private var stopDrySinceNanos = NO_POSITION
+
     /** The published position at the last marker pass, and the seek epoch it was read in. */
     private var markerCursorUs: Long = NO_POSITION
     private var markerCursorEpoch: Generation? = null
@@ -2691,6 +2704,7 @@ internal class PlaybackCore(
         Handler("handleOutputChange") { handleOutputChange() },
         Handler("handleReconnect") { handleReconnect() },
         Handler("handleAudioFill") { handleAudioFill() },
+        Handler("handleMarkerStop") { handleMarkerStop() },
         Handler("handleQueueHandoff") { handleQueueHandoff() },
         Handler("handleVideoWrite") { handleVideoWrite() },
         Handler("handlePlaybackRestart") { handlePlaybackRestart() },
@@ -4694,6 +4708,8 @@ internal class PlaybackCore(
             is CoreCommand.SeekToLiveEdge -> seekAskedFor = true
             else -> Unit
         }
+        // A seek leaves the marker that playback stood at (#1814).
+        if (command is CoreCommand.Seek || command is CoreCommand.SeekLater || command is CoreCommand.SeekToLiveEdge) markerStop = null
         rejectionFor(command)?.let {
             // The caller's thread set the mask before this refusal. With no session, no pass will
             // clear it, and position() would answer the refused target (#255).
@@ -4764,10 +4780,12 @@ internal class PlaybackCore(
             is CoreCommand.SkipInterstitial -> command.reply.complete(skipInterstitialNow())
             is CoreCommand.SetMarkers -> {
                 markers = command.markers.sortedBy { it.position }
+                session?.let(::settleTurn)
                 publishSnapshot()
                 command.reply.complete(Unit)
             }
             is CoreCommand.StepFrame -> {
+                markerStop = null
                 // The viewer looks for a place, and playback goes on from the one they found.
                 stopped.value = null
                 when (command.direction) {
@@ -4802,6 +4820,7 @@ internal class PlaybackCore(
                 // the restart handler applies it as soon as the pipeline can honour it.
                 val resumes = !playRequested
                 playRequested = true
+                markerStop = null
                 // A failed item is opened again where it stopped (#1375).
                 media?.takeIf { status == PlaybackStatus.Failed }?.let { failed ->
                     command.reply.complete(Unit)
@@ -4834,6 +4853,8 @@ internal class PlaybackCore(
             is CoreCommand.Pause -> {
                 if (playRequested) stopped.value = StoppedAt(Clock.System.now().toEpochMilliseconds(), clock.nanos())
                 playRequested = false
+                // A pause at a marker holds the player there for good.
+                markerStop = markerStop?.let { MarkerStop(it.marker, it.token, null) }
                 if (reconnect != null) setStatus(PlaybackStatus.Paused) else applyPause()
                 command.reply.complete(Unit)
             }
@@ -11364,8 +11385,16 @@ internal class PlaybackCore(
                 events.firstOrNull { it.position.inWholeMicroseconds > itemPositionUs }?.position?.inWholeMicroseconds ?: Long.MAX_VALUE,
                 breaks.firstOrNull { it.position.inWholeMicroseconds > itemPositionUs }?.position?.inWholeMicroseconds ?: Long.MAX_VALUE,
             )
-            if (nextUs != Long.MAX_VALUE) wakeIn(((nextUs - itemPositionUs) / workers.wakeRate()).toLong().microseconds)
+            if (nextUs != Long.MAX_VALUE) wakeAfter(nextUs - itemPositionUs)
         }
+    }
+
+    /**
+     * Wakes the actor when playback has gone on by [mediaUs]. Never at once: a position that stands still just before
+     * a place, as when the sound ran out there, would wake it for ever (#1814).
+     */
+    private fun wakeAfter(mediaUs: Long) {
+        wakeIn((mediaUs / workers.wakeRate()).toLong().microseconds.coerceAtLeast(1.milliseconds))
     }
 
     private fun handlePlaybackTime() {
@@ -11417,7 +11446,7 @@ internal class PlaybackCore(
                     val endUs = chapter.end?.inWholeMicroseconds ?: Long.MAX_VALUE
                     if (startUs > positionUs) startUs else if (endUs > positionUs) endUs else Long.MAX_VALUE
                 }
-                if (nextUs != Long.MAX_VALUE) wakeIn(((nextUs - positionUs) / workers.wakeRate()).toLong().microseconds)
+                if (nextUs != Long.MAX_VALUE) wakeAfter(nextUs - positionUs)
             }
         }
         // Markers: announced on CROSSING while playing. The cursor is the published reading of the
@@ -11445,7 +11474,7 @@ internal class PlaybackCore(
                 // Wake when the next marker lands rather than a whole pass later, the way the A-B
                 // loop does: media distance over rate is wall distance.
                 markers.firstOrNull { it.position.inWholeMicroseconds > positionUs }?.let { next ->
-                    wakeIn(((next.position.inWholeMicroseconds - positionUs) / workers.wakeRate()).toLong().microseconds)
+                    wakeAfter(next.position.inWholeMicroseconds - positionUs)
                 }
             }
         }
@@ -11504,6 +11533,8 @@ internal class PlaybackCore(
         if (demuxerRanShort(session)) demuxUnderrunSeen = true else if (wellBuffered(session)) demuxUnderrunSeen = false
         if (!playRequested || status != PlaybackStatus.Playing) return
         if (endOfStream.demuxerEnded) return
+        // The sound ran out on purpose, at a marker (#1814).
+        if (session.passEnd.value?.let { it.stops && it.reached.value } == true) return
         // The next picture of a camera shows when it comes, so there is nothing to wait for (#1803).
         if (session.source.showsOnArrival) return
         if (!demuxUnderrunSeen || !outputStarved(session)) return
@@ -13347,6 +13378,8 @@ internal class PlaybackCore(
         // pass, sees Ended, disarms the timer and withdraws play, and a stopped end is not repeated
         // on the passes after it (#216).
         if (sleepTimer == SleepTimer.EndOfItem || !playRequested) return
+        // Ahead of every repeat, and after the advertisements that play at the end.
+        if (!postRollAhead() && stopAtItemEnd()) return
         // The armed A-B loop owns the end of the media: with no B, or a B past the end,
         // the wrap point IS the end, and the jump back to A restarts playback like a repeat,
         // regardless of LoopMode. An A at or past the duration would land straight back on the
@@ -13713,6 +13746,7 @@ internal class PlaybackCore(
         }
         // The timer stopped the queue here in an earlier pass, and it stays stopped (#1841).
         if (!playRequested) return
+        if (stopAtItemEnd()) return
         if (loop == LoopMode.One) return
         if (queueItems.size <= 1) return
         if (neighbourInOrder(1) == null) return
@@ -14039,6 +14073,8 @@ internal class PlaybackCore(
     private fun joinTarget(active: OpenSession): Join? {
         if (!config.queue.gapless || config.queue.preloadNext <= Duration.ZERO) return null
         if (sleepTimer == SleepTimer.EndOfItem || pauseAtItemEnd || abLoopA != null || loop == LoopMode.One) return null
+        // A marker near the start of the next item could not stop sound that joined already (#1814).
+        if (markers.any { it.stops }) return null
         if (queueItems.size <= 1 || active.preloading.value || active.clipEndUs == NO_CLIP_END) return null
         val current = media ?: return null
         val index = neighbourInOrder(1) ?: return null
@@ -14152,6 +14188,8 @@ internal class PlaybackCore(
         val prepared = next.prepared ?: adoptPreload(next, active) ?: return
         // The old path owns the end of the current item; handleQueueAdvance opens this one.
         if (next.coldOnly) return
+        // The player stands at a marker, which can be the very place this follows (#1814).
+        if (heldByMarker() != null) return
         if (active.audioLane == null) {
             stepSilentHandoff(active, next, prepared)
             return
@@ -14257,8 +14295,10 @@ internal class PlaybackCore(
      * The slot counts only when the scheduler published it for the picture on screen, so a slot of
      * the picture before is never read as the last one's.
      */
-    private fun pictureRunsOutAt(active: OpenSession): Long? {
+    private fun pictureRunsOutAt(active: OpenSession, atStop: Boolean = false): Long? {
         val video = active.video ?: return null
+        // Nothing follows a marker that stops playback (#1814).
+        if (!atStop && active.passEnd.value?.stops == true) return null
         if (video.queuedFrames > 0) return null
         val atB = active.passEnd.value?.reached?.value == true
         val queue = active.videoQueue ?: return null
@@ -14283,6 +14323,113 @@ internal class PlaybackCore(
         queueSeek(SeekRequest(SeekTarget.Absolute(Pts(resumeUs)), SeekMode.Precise), null)
         takenBackItemUs = resumeUs - active.originUs
         takenBackEpoch = requestedEpoch.next()
+    }
+
+    /** The first marker that stops playback after [fromUs] of [active]'s file, in that file, or null (#1814). */
+    private fun markerEndFor(active: OpenSession, fromUs: Long): Long? {
+        if (detour != null || markers.none { it.stops }) return null
+        val pending = active.passEnd.value?.takeIf { it.stops }?.us
+        val passed = passedStopUs.takeIf { it != NO_POSITION && passedStopToken == active.token }
+        val afterUs = maxOf(fromUs, passed ?: fromUs)
+        val endUs = active.itemEndUs ?: Long.MAX_VALUE
+        for (marker in markers) {
+            if (!marker.stops) continue
+            val atUs = active.originUs + marker.position.inWholeMicroseconds
+            // The one that playback stands before stays until it stopped there: its sound can be over already.
+            if (atUs != passed && atUs == pending || atUs > afterUs) return atUs.takeIf { it < endUs && it > active.clipStartUs }
+        }
+        return null
+    }
+
+    /** Forgets the last stop for a turn that starts before it. One from a redraw at the stop goes on from it. */
+    private fun forgetPassedStop(active: OpenSession, fromUs: Long) {
+        val nearUs = if (active.audioLane == null) STOP_NEAR_SILENT_US else STOP_NEAR_US
+        if (passedStopToken != active.token || passedStopEpoch != requestedEpoch && fromUs < passedStopUs - nearUs) passedStopUs = NO_POSITION
+        passedStopEpoch = requestedEpoch
+    }
+
+    /** The marker that stops playback at the end of [active], or null. An end that is a guess stops none ahead. */
+    private fun markerAtEnd(active: OpenSession): Marker? {
+        if (detour != null || markers.none { it.stops }) return null
+        val endUs = endedAtUs(active).takeIf { status == PlaybackStatus.Ended } ?: active.itemEndUs ?: return null
+        return markers.firstOrNull { it.stops && active.originUs + it.position.inWholeMicroseconds - endUs in 0L..STOP_NEAR_SILENT_US }
+    }
+
+    /** Pauses the queue at the end of the item for a marker there (#1814). Play goes on as after any wait at an end (#1757). */
+    private fun stopAtItemEnd(): Boolean {
+        val active = session ?: return false
+        if (waitsAtItemEnd) return false
+        val marker = markerAtEnd(active) ?: return false
+        waitsAtItemEnd = true
+        stopAt(active, marker, passed = null)
+        return true
+    }
+
+    /** Playback stands at [marker] from here on. */
+    private fun stopAt(active: OpenSession, marker: Marker, passed: Long?) {
+        val atItemUs = marker.position.inWholeMicroseconds
+        val fromUs = markerCursorUs.takeIf { markerCursorEpoch == requestedEpoch && it != NO_POSITION } ?: (atItemUs - 1)
+        for (each in markers) if (each.position.inWholeMicroseconds in fromUs + 1..atItemUs) emitEvent(PlayerEvent.MarkerReached(each))
+        markerCursorUs = maxOf(fromUs, atItemUs)
+        markerCursorEpoch = requestedEpoch
+        // No [stopped] here: nobody left, so the play after it takes no step back (#1809).
+        playRequested = false
+        markerStop = MarkerStop(marker, active.token, marker.resumeAfter?.let { clock.nanos() + it.inWholeNanoseconds })
+        if (passed != null) {
+            passedStopUs = passed
+            passedStopToken = active.token
+            passedStopEpoch = requestedEpoch
+        }
+        stopDrySinceNanos = NO_POSITION
+        marker.resumeAfter?.let(::wakeIn)
+        snapshotDirty = true
+    }
+
+    /** The marker that holds playback now, for the snapshot. */
+    private fun heldByMarker(): Marker? =
+        markerStop?.takeIf { !playRequested && it.token == session?.token && detour == null }?.marker
+
+    /**
+     * Pauses playback at a marker that stops it, once the last sample and the last picture before it were heard and
+     * shown, and lets it go on after the marker's own time (#1814).
+     */
+    private suspend fun handleMarkerStop() {
+        val active = session ?: return
+        val held = markerStop
+        if (held != null) {
+            if (held.token != active.token || playRequested) {
+                markerStop = null
+            } else if (held.resumeAtNanos != null) {
+                val leftNanos = held.resumeAtNanos - clock.nanos()
+                if (leftNanos > 0) return wakeIn(leftNanos.nanoseconds)
+                markerStop = null
+                playRequested = true
+                snapshotDirty = true
+            }
+        }
+        val end = active.passEnd.value?.takeIf { it.stops } ?: return
+        if (status != PlaybackStatus.Playing || pendingSeek != null || seekPhase.isRunning || !seekMasksHandled()) return
+        val leftUs = end.us - currentPosition().micros
+        val now = clock.nanos()
+        val over = when {
+            active.audioLane == null -> leftUs <= 0 || pictureRunsOutAt(active, atStop = true)?.let { now >= it } == true
+            !end.reached.value -> leftUs <= 0
+            (active.audio?.buffered ?: Duration.ZERO) > Duration.ZERO -> false
+            else -> {
+                if (stopDrySinceNanos == NO_POSITION) stopDrySinceNanos = now
+                // The device still holds the last of it, and one that says nothing more is not waited for.
+                leftUs <= STOP_ROUNDING_US || (now - stopDrySinceNanos).nanoseconds > (active.audio?.deviceHolds ?: Duration.ZERO) + HANDOFF_POLL
+            }
+        }
+        if (!over) {
+            val wait = (leftUs / workers.wakeRate()).toLong().microseconds
+            return wakeIn(if (end.reached.value || wait < HANDOFF_POLL) HANDOFF_POLL / 2 else wait)
+        }
+        val marker = markers.firstOrNull { it.stops && active.originUs + it.position.inWholeMicroseconds == end.us } ?: return
+        stopAt(active, marker, passed = end.us)
+        applyPause()
+        // What follows is read into the ring and the schedule while the player stands, so play goes on at once.
+        startTurn(active, end.us)
     }
 
     /**
@@ -14329,27 +14476,31 @@ internal class PlaybackCore(
      * stops at B too.
      */
     private fun startTurn(active: OpenSession, fromUs: Long) {
+        forgetPassedStop(active, fromUs)
         val loopB = loopEndFor(active)
         // An interstitial ahead stops the turn at its start, for the asset to follow (#1010).
         val interstitialB = interstitialEndFor(active, fromUs)
+        val markerB = markerEndFor(active, fromUs)
         // An asset stops at its playout limit for what follows it.
         val bUs = if (detour != null) {
             playoutEndFor(active)?.takeIf { passMayFollow(active, queueIndex) }
         } else {
-            listOfNotNull(loopB, interstitialB).minOrNull()
+            listOfNotNull(loopB, interstitialB, markerB).minOrNull()
         }
         active.turnDecided = true
         active.turnEndUs = bUs
         val aUs = active.originUs + (abLoopA?.inWholeMicroseconds ?: 0L)
         val late = when {
             bUs == null -> false
+            // Nothing has to be ready for a stop, nor for the pass that is.
+            bUs == markerB || pendingNext?.let { it.wrapUs == bUs && it.prepared != null } == true -> false
             bUs == loopB -> bUs - fromUs < minOf(MIN_PASS_LEAD.inWholeMicroseconds, bUs - aUs)
             // A playout limit is known from the asset's first sample, so its cut is late only when
             // less than half of what plays before it is left.
             detour != null -> bUs - fromUs < minOf(MIN_PASS_LEAD.inWholeMicroseconds, (bUs - active.clipStartUs) / 2)
             else -> bUs - fromUs < MIN_PASS_LEAD.inWholeMicroseconds
         }
-        active.passEnd.value = if (bUs != null && !late) PassEnd(bUs) else null
+        active.passEnd.value = if (bUs != null && !late) PassEnd(bUs, stops = bUs == markerB) else null
     }
 
     /**
@@ -14360,14 +14511,17 @@ internal class PlaybackCore(
      */
     private fun settleTurn(active: OpenSession) {
         if (pendingSeek != null || seekPhase.isRunning) return
-        if (active.turnDecided && turnEndFor(active, publishedPositionMicros.value) == active.turnEndUs) return
-        startTurn(active, publishedPositionMicros.value)
+        val fromUs = publishedPositionMicros.value
+        // A marker can come to stop playback at the very B of the loop, or be taken away there (#1814).
+        val stops = active.turnEndUs != null && markerEndFor(active, fromUs) == active.turnEndUs
+        if (active.turnDecided && turnEndFor(active, fromUs) == active.turnEndUs && stops == (active.passEnd.value?.stops == true)) return
+        startTurn(active, fromUs)
     }
 
     /** Where a turn of [active] from [fromUs] stops, as [startTurn] decides it. */
     private fun turnEndFor(active: OpenSession, fromUs: Long): Long? {
         if (detour != null) return playoutEndFor(active)?.takeIf { passMayFollow(active, queueIndex) }
-        return listOfNotNull(loopEndFor(active), interstitialEndFor(active, fromUs)).minOrNull()
+        return listOfNotNull(loopEndFor(active), interstitialEndFor(active, fromUs), markerEndFor(active, fromUs)).minOrNull()
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -15024,6 +15178,7 @@ internal class PlaybackCore(
     private fun maybeStartPreload(active: OpenSession) {
         // While the queue waits at the end of an item, the next one opens for the play that asks for it (#1757).
         val waits = goesOnFromItemEnd()
+        val stopsAtEnd = pauseAtItemEnd || markerAtEnd(active) != null
         if (status != PlaybackStatus.Playing && status != PlaybackStatus.Paused && !waits) return
         if (pendingSeek != null || seekPhase.isRunning || pendingVideoRecovery != null) return
         if (pendingSelections.isNotEmpty()) return
@@ -15044,6 +15199,8 @@ internal class PlaybackCore(
         if (!passMayFollow(active, index)) return
         val durationUs = active.itemEndUs ?: return
         val wrapUs = loopWrapUs(active)
+        // The repeat starts from the play after the stop (#1814).
+        if (repeat && wrapUs == null && markerAtEnd(active) != null) return
         // A crossfade starts that long before the end, so the next item opens earlier, with time to prime (#434).
         val leadUs = maxOf(
             config.queue.preloadNext.inWholeMicroseconds,
@@ -15060,7 +15217,7 @@ internal class PlaybackCore(
         val item = if (repeat) media ?: return else queueItems[index]
         // A repeat starts in whichever file of an ordered edition plays the start or A (#501).
         val passItem = active.timeline?.let { it.itemFor(it.runAt(loopA ?: 0L), item) } ?: item
-        val refusal = if ((pauseAtItemEnd || waits) && !repeat) null else when {
+        val refusal = if ((stopsAtEnd || waits) && !repeat) null else when {
             // A silent item's join is timed by its picture (#524), so it needs one.
             active.audioLane == null && (active.video == null || active.videoParked.value) ->
                 "the current item has no selected audio track and no picture"
@@ -15120,7 +15277,7 @@ internal class PlaybackCore(
                 Result.failure(failure)
             }
         }
-        pendingNext = PendingNext(index, item, active.token, build, job).also { it.coldOnly = pauseAtItemEnd || waits }
+        pendingNext = PendingNext(index, item, active.token, build, job).also { it.coldOnly = stopsAtEnd || waits }
         wakeIn(WORKER_POLL)
     }
 
@@ -15315,6 +15472,14 @@ internal class PlaybackCore(
         }
         incoming.video?.flush(requestedEpoch)
         incoming.subtitleDecoder?.flush(requestedEpoch)
+        // A marker near its start stops it too, and its sound is written before it becomes the current item (#1814).
+        if (next.detour == null) markerEndFor(incoming, maxOf(incoming.startUs, incoming.discardBeforeUs.value))?.let { atUs ->
+            if (atUs <= (incoming.turnEndUs ?: Long.MAX_VALUE)) {
+                incoming.turnDecided = true
+                incoming.turnEndUs = atUs
+                incoming.passEnd.value = PassEnd(atUs, stops = true)
+            }
+        }
         startPendingWorkers(incoming)
         snapshotDirty = true
         return prepared
@@ -15463,7 +15628,7 @@ internal class PlaybackCore(
     /** True once every decoded sample of the current item is in the ring. */
     private fun currentAudioFinished(active: OpenSession): Boolean {
         // An A-B loop's pass is finished at B, with the sound after it held back (#467).
-        if (active.passEnd.value?.reached?.value == true) return true
+        if (active.passEnd.value?.let { !it.stops && it.reached.value } == true) return true
         val queue = active.audioQueue ?: return false
         return (active.audioDecoder?.isDrained ?: true) && queue.isEndOfStream && queue.count == 0 &&
             active.audioInFlight.value == 0
@@ -15508,6 +15673,8 @@ internal class PlaybackCore(
         if (next.fading || active.crossfadeEpoch == requestedEpoch) return
         if (pendingSeek != null || seekPhase.isRunning) return
         val incoming = prepared.session
+        // The mix knows no stop (#1814).
+        if (active.passEnd.value?.stops == true || incoming.passEnd.value?.stops == true) return
         val fadeUs = crossfadeIntoUs(active, next, incoming) ?: return
         val endUs = active.itemEndUs ?: return
         val audio = active.audio ?: return
@@ -16357,7 +16524,7 @@ internal class PlaybackCore(
             wakeIn(WORKER_POLL)
             return true
         }
-        val end = active.passEnd.value ?: return false
+        val end = active.passEnd.value?.takeIf { !it.stops } ?: return false
         val planned = interstitialAt(active, end.us) ?: return false
         if (!passBeforeBDue(active, end.us, config.queue.preloadNext.inWholeMicroseconds)) return true
         val main = openedMedia() ?: return true
@@ -17271,6 +17438,8 @@ internal class PlaybackCore(
         is CoreCommand.Stop -> stopApplies(command)
         is CoreCommand.SetLoop -> command.mode != loop
         // A repeat's pass does not depend on it.
+        // Every preload was opened for the markers from before.
+        is CoreCommand.SetMarkers -> pendingNext?.handedOff == false && (command.markers + markers).any { it.stops }
         is CoreCommand.SetPauseAtItemEnd -> command.on != pauseAtItemEnd && pendingNext?.let { !it.repeat && it.detour == null } == true
         is CoreCommand.SetSpeed -> command.value != speed
         is CoreCommand.SetPreservePitch -> command.value != preservePitch
@@ -18339,6 +18508,7 @@ internal class PlaybackCore(
                 val stale = session.landingArrived.tryReceive()
             } while (stale.isSuccess)
             // Before the feeder writes a sample of the new position (#467).
+            session.passEnd.value = null
             startTurn(session, soundFromUs)
             releaseWorkers(session, epoch)
             // The refine has shown its keyframe already, so it gives way at once. The way back after a
@@ -19926,6 +20096,7 @@ internal class PlaybackCore(
             queueIndex = queueIndex,
             shuffle = shuffleEnabled,
             pauseAtItemEnd = pauseAtItemEnd,
+            stoppedAtMarker = heldByMarker(),
             queueOrder = queueOrder,
             failedQueueItems = failedQueueIndices,
             markers = markers,
@@ -20782,6 +20953,13 @@ internal class PlaybackCore(
 
         /** How often the gapless handoff looks again while the ring carries the join. */
         val HANDOFF_POLL: Duration = 10.milliseconds
+
+        /** How near before a marker a turn starts that playback stopped at already (#1814). A silent item stands on a picture. */
+        const val STOP_NEAR_US: Long = 10_000L
+
+        /** How far before a marker the position can stand once all sound before it was heard, by rounding. */
+        const val STOP_ROUNDING_US: Long = 2_000L
+        const val STOP_NEAR_SILENT_US: Long = 50_000L
 
         /** The least of the current item the ring must hold while the handoff waits for the next one. */
         val HANDOFF_MARGIN: Duration = 40.milliseconds

@@ -320,7 +320,7 @@ public class AudioPlayback(
         get() = synchronized(lock) { (ring?.bufferedUs ?: 0L).microseconds }
 
     /** Callbacks handed silence because the ring had run dry. Under the lock, as [buffered] is. */
-    public val underruns: Long get() = synchronized(lock) { ring?.underruns ?: 0 }
+    public val underruns: Long get() = synchronized(lock) { (quietSince ?: ring?.underruns ?: 0) - forgivenUnderruns }
 
     /**
      * Rendered frames the ring's peak limiter turned down because they would have passed full
@@ -1090,6 +1090,7 @@ public class AudioPlayback(
             endMarked = false
             starvedHoldUs = null
         }
+        goOnFromStop()
         // The conversion stages hold audio of the position that was abandoned. After a seek,
         // carrying it into the new position would mix the two.
         pipeline?.reset()
@@ -1125,6 +1126,28 @@ public class AudioPlayback(
         writeDated(stage, produced, abort, idle)
         return produced.coerceAtLeast(0)
     }
+
+    /**
+     * The sound stops here for now, as at a marker (#1814): pushes out what the conversion stages hold, as
+     * [finishDecoded] does, and lets the device run dry without counting it, until [goOnFromStop] or a flush.
+     */
+    internal suspend fun finishAtStop(abort: () -> Boolean, idle: suspend (Duration) -> Unit) {
+        val stage = pipeline ?: return
+        if (format == null) return
+        writeDated(stage, stage.finishForNow(), abort, idle)
+        synchronized(lock) { if (quietSince == null) quietSince = ring?.underruns }
+    }
+
+    /** The sound goes on after [finishAtStop]. Belongs to the feeder, before it writes the first sample. */
+    internal fun goOnFromStop(): Unit = synchronized(lock) {
+        val since = quietSince ?: return
+        forgivenUnderruns += (ring?.underruns ?: since) - since
+        quietSince = null
+    }
+
+    /** The underruns when the sound stopped on purpose, and those that such stops made, which are none (#1814). */
+    private var quietSince: Long? = null
+    private var forgivenUnderruns = 0L
 
     /**
      * Tells the audio path that no more audio is coming.

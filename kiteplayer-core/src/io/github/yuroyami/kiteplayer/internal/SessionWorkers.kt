@@ -1881,7 +1881,7 @@ internal class SessionWorkers(
         var carried: AudioBuffer? = rest?.buffer
         var carriedSkip = rest?.skipFrames ?: 0
         var fadeInDone = rest?.done ?: 0L
-        val fadeInFrames = rest?.frames ?: 0L
+        var fadeInFrames = rest?.frames ?: 0L
         try {
             while (true) {
                 // Every park comes before the ring is cleared, by a seek or a track change, or before
@@ -1926,6 +1926,11 @@ internal class SessionWorkers(
                     held = null
                     heldAt = null
                     resumeFromUs = end.us
+                    if (end.stops) {
+                        session.audio?.goOnFromStop()
+                        fadeInDone = 0L
+                        fadeInFrames = waiting.format.sampleRate * STOP_FADE_US / 1_000_000L
+                    }
                     waiting
                 } else {
                     // Not cancellable, for the same reason as the decoder's send: a cancelled select
@@ -2084,7 +2089,7 @@ internal class SessionWorkers(
                         }
                     }
                     if (frames == 0) {
-                        if (keep) end?.reached?.value = true
+                        if (keep) reachEnd(end, audio, worker)
                         continue
                     }
                     // A crossfade into the next item mixes its share in here, before the taps and the
@@ -2095,6 +2100,7 @@ internal class SessionWorkers(
                     if (fadeInDone < fadeInFrames) {
                         fadeInDone = fadeIn(interleaved, frames, buffer.format.channels, fadeInDone, fadeInFrames)
                     }
+                    if (end?.stops == true) fadeToStop(interleaved, frames, buffer.format, end.us - pts.micros)
                     // The landing is the first sample that will be heard, so it is recorded after the trim.
                     session.firstAudio.record(epoch, pts)
                     session.landingArrived.trySend(Unit)
@@ -2112,7 +2118,7 @@ internal class SessionWorkers(
                     fedFormat = buffer.format
                     // Only once the samples before the end are in the ring, because the handoff that
                     // this answer starts parks this worker, and a park abandons what is unwritten.
-                    if (keep) end?.reached?.value = true
+                    if (keep) reachEnd(end, audio, worker)
                     if (switchDiscard != Long.MIN_VALUE) {
                         session.audioSwitchDiscardBeforeUs.compareAndSet(switchDiscard, Long.MIN_VALUE)
                     }
@@ -2222,6 +2228,22 @@ internal class SessionWorkers(
                 0
             }
         }
+    }
+
+    /** Fades the last moment before a stop out, which is [leftUs] after the first frame of [out], so it ends without a click (#1814). */
+    private fun fadeToStop(out: FloatArray, frames: Int, format: AudioFormat, leftUs: Long) {
+        val fade = format.sampleRate * STOP_FADE_US / 1_000_000L
+        val left = leftUs * format.sampleRate / 1_000_000L
+        for (frame in maxOf(0L, left - fade).toInt().coerceAtMost(frames) until frames) {
+            val gain = ((left - frame).toFloat() / fade).coerceIn(0f, 1f)
+            for (c in 0 until format.channels) out[frame * format.channels + c] *= gain
+        }
+    }
+
+    /** Every sample before [end] is written. For a stop, what the conversion stages hold goes out too (#1814). */
+    private suspend fun reachEnd(end: PassEnd?, audio: AudioPlayback, worker: Worker) {
+        if (end?.stops == true) audio.finishAtStop({ worker.quiesceRequested }, worker::nap)
+        end?.reached?.value = true
     }
 
     /**
@@ -2385,6 +2407,9 @@ internal class SessionWorkers(
 
 /** How long a CEA-708 service goes without a packet before it is given an empty one (#880). */
 private const val CAPTION_SERVICE_TICK_US: Long = 100_000L
+
+/** How long the sound fades out before a marker that stops playback, and in after it, in microseconds (#1814). */
+private const val STOP_FADE_US: Long = 3_000L
 
 /** The bytes of a CEA-708 service's tick: none, so it only moves the reader's time on. */
 private val EMPTY_CAPTION_BYTES: ByteArray = ByteArray(0)

@@ -248,7 +248,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 39
+internal const val WORKER_PROTOCOL: Int = 40
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -815,6 +815,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("shownAspect", snapshot.shownAspect)
     put("protectedFrom", snapshot.protectedFrom)
     put("pauseAtItemEnd", snapshot.pauseAtItemEnd)
+    put("stoppedAtMarker", snapshot.stoppedAtMarker?.let(::encodeMarker))
     snapshot.audioOutput?.let { out ->
         put("audioOutput", record {
             put("mode", out.mode)
@@ -963,6 +964,8 @@ private fun encodeEdition(edition: MediaEdition): JsAny = record {
 private fun encodeMarker(marker: Marker): JsAny = record {
     put("position", marker.position)
     put("id", marker.id)
+    put("stops", marker.stops)
+    put("resumeAfter", marker.resumeAfter)
 }
 
 private fun encodeSummary(summary: PlaybackSummary): JsAny = record {
@@ -2238,6 +2241,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         shownAspect = o.float("shownAspect"),
         protectedFrom = o.micros("protectedFrom"),
         pauseAtItemEnd = o.flag("pauseAtItemEnd"),
+        stoppedAtMarker = o.child("stoppedAtMarker")?.let(::decodeMarker),
         audioOutput = o.child("audioOutput")?.let { out ->
             AudioOutputState(
                 out.enum<AudioOutputMode>("mode") ?: missing("mode"),
@@ -2370,7 +2374,12 @@ private fun decodeEdition(o: JsAny): MediaEdition = MediaEdition(
     duration = o.micros("duration"),
 )
 
-private fun decodeMarker(o: JsAny): Marker = Marker(o.micros("position") ?: missing("position"), o.str("id") ?: missing("id"))
+private fun decodeMarker(o: JsAny): Marker = Marker(
+    o.micros("position") ?: missing("position"),
+    o.str("id") ?: missing("id"),
+    stops = o.flag("stops"),
+    resumeAfter = o.micros("resumeAfter"),
+)
 
 private fun decodeSummary(o: JsAny): PlaybackSummary = PlaybackSummary(
     itemId = o.str("itemId"),

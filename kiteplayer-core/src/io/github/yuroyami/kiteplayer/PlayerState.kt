@@ -249,6 +249,11 @@ public class PlayerSnapshot(
     public val protectedFrom: Duration? = null,
     /** Whether the queue stops at the end of each item until `play` (#1757). See [KitePlayer.setPauseAtItemEnd]. */
     public val pauseAtItemEnd: Boolean = false,
+    /**
+     * The marker that paused playback, while the player stands at it, or null (#1814). A `play`, a seek and another
+     * item end it. See [Marker.stops].
+     */
+    public val stoppedAtMarker: Marker? = null,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -430,7 +435,8 @@ public class PlayerSnapshot(
             stereo3dMode == other.stereo3dMode &&
             audioSettings == other.audioSettings &&
             protectedFrom == other.protectedFrom &&
-            pauseAtItemEnd == other.pauseAtItemEnd
+            pauseAtItemEnd == other.pauseAtItemEnd &&
+            stoppedAtMarker == other.stoppedAtMarker
     }
 
     override fun hashCode(): Int {
@@ -496,6 +502,7 @@ public class PlayerSnapshot(
         result = 31 * result + audioSettings.hashCode()
         result = 31 * result + protectedFrom.hashCode()
         result = 31 * result + pauseAtItemEnd.hashCode()
+        result = 31 * result + stoppedAtMarker.hashCode()
         return result
     }
 
@@ -521,7 +528,8 @@ public class PlayerSnapshot(
             "skipSilence=$skipSilence, reconnecting=$reconnecting, flashGuard=$flashGuard, " +
             "editions=$editions, edition=$edition, sphericalView=$sphericalView, " +
             "shownAspect=$shownAspect, audioOutput=$audioOutput, stereo3dMode=$stereo3dMode, " +
-            "audioSettings=$audioSettings, protectedFrom=$protectedFrom, pauseAtItemEnd=$pauseAtItemEnd)"
+            "audioSettings=$audioSettings, protectedFrom=$protectedFrom, pauseAtItemEnd=$pauseAtItemEnd, " +
+            "stoppedAtMarker=$stoppedAtMarker)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -587,6 +595,7 @@ public class PlayerSnapshot(
         audioSettings: AudioSettings = this.audioSettings,
         protectedFrom: Duration? = this.protectedFrom,
         pauseAtItemEnd: Boolean = this.pauseAtItemEnd,
+        stoppedAtMarker: Marker? = this.stoppedAtMarker,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -650,6 +659,7 @@ public class PlayerSnapshot(
         audioSettings = audioSettings,
         protectedFrom = protectedFrom,
         pauseAtItemEnd = pauseAtItemEnd,
+        stoppedAtMarker = stoppedAtMarker,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */
@@ -1787,39 +1797,84 @@ internal fun List<Chapter>.chapterHolding(positionMicros: Long): Chapter? =
  * A position playback announces when it crosses it. Set with
  * [io.github.yuroyami.kiteplayer.KitePlayer.setMarkers], announced as [PlayerEvent.MarkerReached].
  * [id] is the application's own name for it and means nothing to the engine.
+ *
+ * With [stops], playback also pauses there (#1814): the sound ends at [position], the last picture before it stays,
+ * and `play` goes on from there with nothing missing. [PlayerSnapshot.stoppedAtMarker] says which marker it was. A
+ * seek over the marker does not stop, and neither does a start at its position. When the marker is set less
+ * than about half a second ahead of the sound, playback stops a moment after it instead.
+ *
+ * [resumeAfter] lets playback go on by itself after that time. A pause or a seek in between ends the wait, and
+ * the player then stays paused.
  */
-public class Marker(public val position: Duration, public val id: String) {
+public class Marker(
+    public val position: Duration,
+    public val id: String,
+    public val stops: Boolean = false,
+    public val resumeAfter: Duration? = null,
+) {
+    /** The constructor from before [stops], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(position: Duration, id: String) : this(position, id, false, null)
+
+    init {
+        require(resumeAfter == null || resumeAfter >= Duration.ZERO) { "resumeAfter must not be negative, was $resumeAfter" }
+    }
+
     /** [position] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
     public val positionMillis: Long get() = position.inWholeMilliseconds
+
+    /** [resumeAfter] in milliseconds, or null. For Java, which cannot read a [Duration] (#1241). */
+    public val resumeAfterMillis: Long? get() = resumeAfter?.inWholeMilliseconds
 
     public companion object {
         /** A marker [positionMillis] milliseconds into the item. For Java, which cannot make a [Duration] (#1241). */
         @kotlin.jvm.JvmStatic
         public fun ofMillis(positionMillis: Long, id: String): Marker = Marker(positionMillis.milliseconds, id)
+
+        /**
+         * A marker that stops playback [positionMillis] milliseconds into the item, for [resumeAfterMillis] or, with
+         * null, until `play`. For Java, which cannot make a [Duration] (#1241).
+         */
+        @kotlin.jvm.JvmStatic
+        public fun stopAtMillis(positionMillis: Long, id: String, resumeAfterMillis: Long?): Marker =
+            Marker(positionMillis.milliseconds, id, stops = true, resumeAfter = resumeAfterMillis?.milliseconds)
     }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is Marker) return false
         return position == other.position &&
-            id == other.id
+            id == other.id &&
+            stops == other.stops &&
+            resumeAfter == other.resumeAfter
     }
 
     override fun hashCode(): Int {
         var result = position.hashCode()
         result = 31 * result + id.hashCode()
+        result = 31 * result + stops.hashCode()
+        result = 31 * result + resumeAfter.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "Marker(position=$position, id=$id)"
+        "Marker(position=$position, id=$id, stops=$stops, resumeAfter=$resumeAfter)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         position: Duration = this.position,
         id: String = this.id,
+        stops: Boolean = this.stops,
+        resumeAfter: Duration? = this.resumeAfter,
     ): Marker = Marker(
         position = position,
         id = id,
+        stops = stops,
+        resumeAfter = resumeAfter,
     )
+
+    /** The copy from before [stops], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(position: Duration = this.position, id: String = this.id): Marker =
+        copy(position = position, id = id, stops = stops, resumeAfter = resumeAfter)
 }

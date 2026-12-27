@@ -1804,7 +1804,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     /**
      * Positions to announce with [PlayerEvent.MarkerReached] as playback crosses them. Sorted by
      * the engine and replaced wholesale, so an empty list clears them. They belong to the player
-     * rather than to the item: a new item starts with every marker armed.
+     * rather than to the item: a new item starts with every marker armed. Playback pauses at a marker
+     * whose [Marker.stops] is on, and [PlayerSnapshot.stoppedAtMarker] names it until playback goes on.
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun setMarkers(markers: List<Marker>) {

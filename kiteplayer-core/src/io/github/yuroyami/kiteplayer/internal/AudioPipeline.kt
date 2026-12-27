@@ -578,6 +578,17 @@ internal class AudioPipeline(
     val silence: SilenceStage = SilenceStage(targetFormat.channels, targetFormat.sampleRate)
 
     /**
+     * [finish] for a sound that goes on later from where it stops (#1814). The conversions start afresh, because the
+     * silence that emptied them would otherwise stand before what follows.
+     */
+    fun finishForNow(): Int {
+        val frames = finish()
+        beforeBinaural?.reset()
+        resampler?.reset()
+        return frames
+    }
+
+    /**
      * Pushes out what the stages are still holding, for the end of the stream.
      *
      * Three stages hold something. The silence stage holds the pause it has not decided on yet, which

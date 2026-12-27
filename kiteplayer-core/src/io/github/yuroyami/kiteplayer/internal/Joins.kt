@@ -89,8 +89,11 @@ internal class Join(val index: Int, val item: MediaItem, val chainEndUs: Long)
  * keeps the rest of that buffer, and holds it, unwritten, until the next pass takes the ring or
  * the end is lifted, when it carries on from [us] with nothing lost. A new end is a new object,
  * so the feeder tells a lifted end from one given again for the same B.
+ *
+ * With [stops], nothing follows: playback pauses at a marker there (#1814), so the feeder also empties the
+ * conversion stages and lets the last moment of the sound fade out.
  */
-internal class PassEnd(val us: Long) {
+internal class PassEnd(val us: Long, val stops: Boolean = false) {
     /** True once every sample before [us] is written and the feeder holds the rest. */
     val reached = atomic(false)
 }

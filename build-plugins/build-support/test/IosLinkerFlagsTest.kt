@@ -7,9 +7,9 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * The README's Other Linker Flags for a static iOS framework hold every iOS linker option that a
+ * The Other Linker Flags of docs/setup.md for a static iOS framework hold every iOS linker option that a
  * published klib's cinterop declares (#771). Kotlin embeds those only in a dynamic framework, so a
- * flag missing from the README is an undefined symbol in an app that links a static one.
+ * flag missing from that page is an undefined symbol in an app that links a static one.
  */
 class IosLinkerFlagsTest {
 
@@ -35,11 +35,11 @@ class IosLinkerFlagsTest {
     }
 
     @Test
-    fun theReadmeLinksEveryLibraryAStaticFrameworkNeeds() {
-        val readme = File(root, "README.md").readText()
-        val block = readme.substringAfter("which needs these Other Linker Flags", "")
+    fun theSetupGuideLinksEveryLibraryAStaticFrameworkNeeds() {
+        val guide = File(root, "docs/setup.md").readText()
+        val block = guide.substringAfter("which needs these Other Linker Flags", "")
             .substringAfter("```text\n", "").substringBefore("\n```", "")
-        assertTrue(block.isNotBlank(), "the README has no linker flags block")
+        assertTrue(block.isNotBlank(), "docs/setup.md has no linker flags block")
         val listed = flags(block).toSet()
         val defs = root.walkTopDown()
             .onEnter { it.name != "build" && !it.name.startsWith(".") }
@@ -50,6 +50,6 @@ class IosLinkerFlagsTest {
         val needed = (defs + listOfNotNull(sibling)).associateWith(::flagsOf).filterValues { it.isNotEmpty() }
         assertTrue(needed.isNotEmpty(), "no def file declares iOS linker options, so this test reads nothing")
         val missing = needed.flatMap { (def, flags) -> (flags - listed).map { "$it (${def.name})" } }
-        assertTrue(missing.isEmpty(), "the README's static framework flags lack $missing")
+        assertTrue(missing.isEmpty(), "the static framework flags of docs/setup.md lack $missing")
     }
 }

@@ -1,8 +1,43 @@
 # Background playback
 
-The [README](../README.md#background-playback) shows how to set up background playback on Android
-and iOS. This page describes what the Android media notification does, and what each other platform
-does when the app is in the background.
+This page shows how to keep playing when the app is in the background, and what each platform does then.
+
+## Set up Android
+
+Android can stop an app that plays in the background, unless a foreground service keeps it
+running. KitePlayer ships that service, `KitePlayerMediaService`. Declare it in your manifest
+together with its permissions:
+
+```xml
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+<uses-permission android:name="android.permission.WAKE_LOCK" />
+
+<application>
+    <service
+        android:name="io.github.yuroyami.kiteplayer.session.KitePlayerMediaService"
+        android:exported="false"
+        android:foregroundServiceType="mediaPlayback" />
+</application>
+```
+
+Then attach a media session with notification options. The session shows the media notification
+and keeps the app playing in the background. It also takes audio focus, and it closes with the
+player:
+
+```kotlin
+import io.github.yuroyami.kiteplayer.session.MediaNotificationOptions
+import io.github.yuroyami.kiteplayer.session.attachMediaSession
+
+// smallIcon is your monochrome notification icon
+val options = MediaNotificationOptions(smallIcon = R.drawable.ic_notification)
+player.attachMediaSession(context, options)
+```
+
+## Set up iOS
+
+Add `audio` to `UIBackgroundModes` in `Info.plist`, then call `player.attachMediaSession()` for the lock
+screen.
 
 ## The Android notification
 
@@ -36,7 +71,7 @@ does when the app is in the background.
 - `MediaNotificationOptions` also sets the notification channel (`channelId`, `channelName`), the
   `notificationId`, the `contentIntent` that a tap opens, and the translated button `labels`.
 - KitePlayer declares no service and no permission for background playback. Your manifest declares
-  the service and the three permissions that the README lists.
+  the service and the three permissions that [Set up Android](#set-up-android) lists.
 - Android Automotive shows no media notification. There the media session alone shows what plays,
   and a `KitePlayerLibraryService` keeps the app reachable. [Media library for cars](media-library.md)
   shows how to set it up.

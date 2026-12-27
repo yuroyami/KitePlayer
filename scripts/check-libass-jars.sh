@@ -56,7 +56,7 @@ missing() {
     return $status
 }
 
-# The newest glibc symbol version that the Linux libraries may need. The README names it as the oldest
+# The newest glibc symbol version that the Linux libraries may need. docs/platforms.md names it as the oldest
 # glibc of the desktop build (#1183).
 MAX_GLIBC=2.17
 
@@ -67,7 +67,7 @@ too_new() {
     while IFS= read -r entry; do
         newest=$(unzip -p "$jar" "$entry" | LC_ALL=C grep -aoE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/GLIBC_//' | sort -uV | tail -1)
         if [ "$(printf '%s\n%s\n' "$newest" "$MAX_GLIBC" | sort -V | tail -1)" != "$MAX_GLIBC" ]; then
-            echo "$(basename "$jar"): $entry needs glibc $newest, and the README says $MAX_GLIBC"
+            echo "$(basename "$jar"): $entry needs glibc $newest, and docs/platforms.md says $MAX_GLIBC"
             status=1
         fi
     done < <(unzip -Z1 "$jar" | grep '^kiteplayer-libass-native/linux-.*\.so$')

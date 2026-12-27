@@ -5,7 +5,7 @@
 #   kiteplayer-wasm-js-<version>-web.zip          the worker binary that KitePlayerWorker loads
 #   kiteplayer-libass-wasm-js-<version>-web.zip   the libass web module (needs emcc on PATH)
 #
-# A page serves these files beside index.html (see the README's web setup). A Kotlin Toolchain
+# A page serves these files beside index.html (see docs/setup.md). A Kotlin Toolchain
 # publication carries no extra files, so the zips go to the GitHub release page, not Maven Central.
 #
 # The worker binary goes through Binaryen's wasm-opt with the flags that Kotlin's Gradle plugin

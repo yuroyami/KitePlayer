@@ -509,7 +509,7 @@ jobs:
         run: python3 scripts/capabilities.py
 
       # LICENSE has to stay the Apache text, or GitHub names another licence, and an app author reads
-      # the README for what to ship (#1198).
+      # docs/app-size-and-licensing.md for what to ship (#1198).
       - name: The licence texts
         run: python3 scripts/check-licences.py
 

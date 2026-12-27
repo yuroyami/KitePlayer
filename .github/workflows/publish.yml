@@ -32,7 +32,7 @@
 # WEB ZIPS. A Kotlin Toolchain publication carries no extra files, so the two web zips of KitePlayer
 # (the worker binary and the libass web module) are not on Maven Central. The run builds them with
 # scripts/web-zips.sh and keeps them as the web-zips-<version> artifact. Attach them to the GitHub
-# release page, where the README's web setup points.
+# release page, where docs/setup.md points.
 #
 # SWIFT PACKAGE. Package.swift names the zip of the framework on the release page of its own version,
 # with its checksum, and SwiftPM reads the Package.swift of the tag. So the file must be right in the

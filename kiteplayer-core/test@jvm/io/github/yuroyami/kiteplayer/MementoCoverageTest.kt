@@ -13,7 +13,7 @@ class MementoCoverageTest {
         "Markers", "ExternalClock", "KeyframeChoice", "DuckLevel", "SubtitleSafeArea", "ControlsInset", "SleepTimer",
         "ReplayGain", "BinauralDownmix", "OutputMode",
         // Write into the queue's own item, which the memento holds.
-        "ItemDetails", "ItemCover",
+        "ItemDetails", "ItemCover", "ItemChapters",
         // Follows the system, and the binding sets it again (#1303).
         "SystemCaptionLook",
     )

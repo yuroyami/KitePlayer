@@ -8,21 +8,26 @@ import io.ktor.client.engine.darwin.DarwinHttpRequestException
 import io.ktor.http.Url
 import io.ktor.utils.io.ByteReadChannel
 import platform.Foundation.NSURLErrorNetworkConnectionLost
+import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 
 internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
     HttpClient(Darwin) {
-        if (proxy != null) {
-            engine {
-                val url = Url(proxy.address)
+        engine {
+            val proxyUrl = proxy?.let { Url(it.address) }
+            configureSession {
+                // The system's store would keep films on the device, and could answer a request for the whole
+                // file with the part it kept of the request before (#1916). The segment store is the player's own.
+                URLCache = null
+                requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
                 // The string keys of the proxy dictionary, which iOS takes as macOS does.
-                configureSession {
+                if (proxyUrl != null) {
                     connectionProxyDictionary = mapOf<Any?, Any>(
                         "HTTPEnable" to 1,
-                        "HTTPProxy" to url.host,
-                        "HTTPPort" to url.port,
+                        "HTTPProxy" to proxyUrl.host,
+                        "HTTPPort" to proxyUrl.port,
                         "HTTPSEnable" to 1,
-                        "HTTPSProxy" to url.host,
-                        "HTTPSPort" to url.port,
+                        "HTTPSProxy" to proxyUrl.host,
+                        "HTTPSPort" to proxyUrl.port,
                     )
                 }
             }

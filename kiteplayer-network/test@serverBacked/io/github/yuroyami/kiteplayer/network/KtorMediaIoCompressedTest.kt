@@ -91,6 +91,8 @@ class KtorMediaIoCompressedTest {
         val io = KtorMediaIo.open(url)
         try {
             val read = withTimeout(20.seconds) { readAll(io) }
+            // The arrays are too long to print, and the requests tell what the client did.
+            assertEquals(plain.size, read.size, "after ${asked.value.size} requests; the last bytes are ${read.takeLast(20).toByteArray().decodeToString()}")
             assertContentEquals(plain, read)
             assertNull(io.size, "the size of the packed copy is not the size of the bytes")
             assertFalse(io.seekable, "a range of the packed copy names no byte of the file")

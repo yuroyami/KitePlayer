@@ -31,7 +31,8 @@ class PlayerConfigBuilderCoverageTest {
         // Two empty sets would also be equal, so first prove that the fields are really seen.
         assertTrue("hdrPolicy" in fields(PlayerConfig::class), "no fields read from PlayerConfig: ${fields(PlayerConfig::class)}")
         for ((data, builder) in pairs) {
-            assertEquals(fields(data), fields(builder), "${builder.simpleName} against ${data.simpleName}")
+            // What a lookup found is not the app's to set (#1573).
+            assertEquals(fields(data) - "found", fields(builder), "${builder.simpleName} against ${data.simpleName}")
         }
     }
 }

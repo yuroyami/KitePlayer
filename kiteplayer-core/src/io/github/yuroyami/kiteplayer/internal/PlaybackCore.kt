@@ -10546,13 +10546,13 @@ internal class PlaybackCore(
         }
     }
 
+    /** This error of [open] with the address of the queue's item, not the signed one it was open at (#1573). */
+    private fun PlaybackError.of(open: OpenSession): PlaybackError = at(open.openedItem.uri, media?.uri ?: return this)
+
     /**
      * The network error behind [failure], a seek's, or null when it is not one: a source that said
      * so itself, or a demux lane that died on its read.
      */
-    /** This error of [open] with the address of the queue's item, not the signed one it was open at (#1573). */
-    private fun PlaybackError.of(open: OpenSession): PlaybackError = at(open.openedItem.uri, media?.uri ?: return this)
-
     private fun networkLossOf(session: OpenSession, failure: Throwable): PlaybackError? {
         val error = (failure as? PlaybackException)?.error?.of(session)
             ?: session.firstWorkerOutcome.value?.takeIf { it.name == DEMUX_WORKER }

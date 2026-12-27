@@ -55,7 +55,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.movableContentWithReceiverOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -188,7 +190,7 @@ import kotlinx.coroutines.withContext
  * [buttons] are buttons of your own, each with an icon, a name and an action, in the row at the bottom
  * or in one at the top. [hiddenButtons] leaves out buttons of the player, for example the speed for a
  * live channel. [topContent] and [bottomContent] put anything else into the two rows, before your buttons
- * there. Such content takes up to half of the row, and it does not move into the menu for more, so keep it
+ * there. Such content takes up to half of the row, or less in a small player, and it does not move into the menu for more, so keep it
  * small.
  *
  * Nothing is drawn while [player] is null.
@@ -495,6 +497,10 @@ internal fun Controls(
                 val textHeight = with(LocalDensity.current) { (style.textSize * 1.4f).toDp() }
                 // Too low for a play button above the bar, so it goes into the row of buttons (#1493).
                 val own = additions.buttons
+                // Moved and not made again when the mute button leaves the row, so it keeps its state.
+                val bottomNow by rememberUpdatedState(additions.bottomContent)
+                val movable = remember { movableContentWithReceiverOf<RowScope> { bottomNow?.invoke(this) } }
+                val bottomContent = movable.takeIf { additions.bottomContent != null }
                 val hasTopRow = additions.topContent != null || own.any { it.place == PlayerControlsPlace.Top }
                 val topRowHeight = if (hasTopRow) style.buttonSize + 4.dp else 0.dp
                 val joined = tallest < SeekBarHeight + textHeight + style.buttonSize + style.playButtonSize + 4.dp + topRowHeight
@@ -562,10 +568,11 @@ internal fun Controls(
                                 }
                             }
                             // The mute button and the volume stand on the left, and the others on the right.
-                            val halfWidth = this@BoxWithConstraints.maxWidth / 2
+                            // The transport buttons and the menu for more keep their room in a small player.
+                            val most = minOf(this@BoxWithConstraints.maxWidth / 2, roomBeside(0) - style.buttonSize * (transportCount + 1)).coerceAtLeast(0.dp)
                             val ownAtBottom = places.bottom.map { own[it] }
                             if (row.shown.firstOrNull() != SideButton.Mute) {
-                                OwnPart(additions.bottomContent, ownAtBottom, halfWidth, style, visibility) { bottomContentWidth = it }
+                                OwnPart(bottomContent, ownAtBottom, most, style, visibility) { bottomContentWidth = it }
                             }
                             for (button in row.shown) {
                                 val icon = when (button) {
@@ -581,7 +588,7 @@ internal fun Controls(
                                 SideControl(icon, label(button), menu?.let(menuButtons::getValue), style, visibility) { press(button, it) }
                                 if (button == SideButton.Mute) {
                                     if (wide) VolumeSlider(volume, visibility, style, labels)
-                                    OwnPart(additions.bottomContent, ownAtBottom, halfWidth, style, visibility) { bottomContentWidth = it }
+                                    OwnPart(bottomContent, ownAtBottom, most, style, visibility) { bottomContentWidth = it }
                                 }
                             }
                             if (places.hasMore) {

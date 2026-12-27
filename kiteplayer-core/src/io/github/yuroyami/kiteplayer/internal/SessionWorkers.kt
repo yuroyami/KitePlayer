@@ -435,7 +435,7 @@ internal class SessionWorkers(
                 packet?.takeIf { it.streamIndex == measured }?.pts?.micros,
             )
             if (packet == null) {
-                soundLook.takeEarly(null)?.let { early -> queueOf(early.streamIndex)?.offer(early, epoch) ?: early.close() }
+                soundLook.takeAllEarly().forEach { early -> queueOf(early.streamIndex)?.offer(early, epoch) ?: early.close() }
                 // Held packets go ahead of the end, which a queue keeps after what it holds.
                 if (!late.idle) late.deliver(queueOf, epoch, ended = true)
                 session.demuxQueues.forEach { it.signalEndOfStream(epoch) }
@@ -465,7 +465,7 @@ internal class SessionWorkers(
                     soundLook.keepEarly(packet)
                     continue
                 }
-                soundLook.takeEarly(readAtUs)?.let { early -> queueOf(early.streamIndex)?.offer(early, epoch) ?: early.close() }
+                soundLook.takeEarly(readIndex, readAtUs)?.let { early -> queueOf(early.streamIndex)?.offer(early, epoch) ?: early.close() }
             }
             // The cover's one packet is the picture as the file holds it: copied once, before the
             // lane decodes it or, with the picture parked, throws it away (#425).

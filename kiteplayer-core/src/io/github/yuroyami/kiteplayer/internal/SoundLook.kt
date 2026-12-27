@@ -31,29 +31,28 @@ internal class SoundLook {
         private set
 
     /**
-     * The newest sound packet from before the place. When the sound pauses there, the next one is far ahead,
+     * The newest sound packet from before the place, for each stream, because a film with two languages reads
+     * both and the one that is heard may pause first. When the sound pauses there, the next one is far ahead,
      * and the start would wait for it with nothing to say that the sound is silent and not missing.
      */
-    private var early: PlayerPacket? = null
+    private val early = HashMap<Int, PlayerPacket>()
 
     fun keepEarly(packet: PlayerPacket) {
-        early?.close()
-        early = packet
+        early.put(packet.streamIndex, packet)?.close()
     }
 
-    /** The packet of [keepEarly], when the sound goes on only at [nextUs], long after the place, or not at all. */
-    fun takeEarly(nextUs: Long?): PlayerPacket? {
-        val kept = early ?: return null
-        early = null
-        if (nextUs == null || nextUs - fromUs > LATE_US) return kept
+    /** The packet of [keepEarly] of [stream], when its sound goes on only at [nextUs], long after the place. */
+    fun takeEarly(stream: Int, nextUs: Long): PlayerPacket? {
+        val kept = early.remove(stream) ?: return null
+        if (nextUs - fromUs > LATE_US) return kept
         kept.close()
         return null
     }
 
-    fun close() {
-        early?.close()
-        early = null
-    }
+    /** The packets of [keepEarly] whose sound never went on, at the end of the file. */
+    fun takeAllEarly(): List<PlayerPacket> = early.values.toList().also { early.clear() }
+
+    fun close() = takeAllEarly().forEach { it.close() }
 
     /** The reads moved for a seek, so the first sound is looked at again. */
     fun restarted() {

@@ -263,6 +263,8 @@ internal object DBusWire {
         fun variant(): Any = values(text(byte())).single()
 
         fun values(signature: String): List<Any> {
+            // The specification's limit, which also bounds how deep a type can go.
+            if (signature.length > 255) throw IOException("a D-Bus signature of ${signature.length} letters")
             val out = ArrayList<Any>()
             var at = 0
             while (at < signature.length) {

@@ -258,7 +258,11 @@ class RandomButtonsTest {
                 if (wrong.get() != null) break
             }
             awaitAll { pending.isEmpty() }
-            wrong.get() ?: endsWell(rig.player)
+            wrong.get() ?: try {
+                endsWell(rig.player)
+            } catch (refused: Exception) {
+                "a plain open and play at the end threw ${refused.stackTraceToString().lines().take(12).joinToString("\n")}"
+            }
         } finally {
             scope.cancel()
             // A player that hangs can hang here too, and the report matters more.

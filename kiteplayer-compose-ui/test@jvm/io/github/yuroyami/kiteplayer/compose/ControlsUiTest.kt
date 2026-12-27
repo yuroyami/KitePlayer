@@ -201,6 +201,24 @@ class ControlsUiTest {
     }
 
     @Test
+    fun wideContentInASmallPlayerLeavesTheMenuItsRoomAndKeepsItsState() = runComposeUiTest {
+        var size by mutableStateOf(DpSize(360.dp, 202.dp))
+        var made = 0
+        showWithOwn(ScriptedTarget(everything), { size }) {
+            ControlsAdditions(bottomContent = {
+                val _ = remember { ++made }
+                Box(Modifier.width(200.dp).height(20.dp))
+            })
+        }
+        for (next in listOf(DpSize(360.dp, 202.dp), DpSize(320.dp, 180.dp), DpSize(520.dp, 300.dp), DpSize(960.dp, 540.dp), DpSize(360.dp, 400.dp))) {
+            size = next
+            waitForIdle()
+            onAllNodesWithContentDescription("More").fetchSemanticsNodes().forEach { assertEquals(48f, it.boundsInRoot.width, "at $next") }
+        }
+        assertEquals(1, made)
+    }
+
+    @Test
     fun aButtonLeftOutIsNowhere() = runComposeUiTest {
         showWithOwn(ScriptedTarget(everything), { DpSize(960.dp, 540.dp) }) {
             ControlsAdditions(hiddenButtons = PlayerControlsStandardButton.entries.toSet())

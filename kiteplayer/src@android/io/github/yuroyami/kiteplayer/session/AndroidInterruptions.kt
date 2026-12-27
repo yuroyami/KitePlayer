@@ -17,7 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -138,18 +137,6 @@ private class AndroidInterruptionHandle(
                     }
                     false -> audioManager.abandonAudioFocusRequest(focusRequest)
                     null -> Unit
-                }
-            }
-        }
-        scope.launch {
-            // A voice message that moves to the ear keeps its focus, declared for the new purpose (#1808).
-            // Android replaces the request of the same listener, so nothing is given back in between.
-            player.state.map { it.audioSettings.purpose }.distinctUntilChanged().drop(1).collect { purpose ->
-                synchronized(focus) {
-                    if (focus.holds) {
-                        val request = focusRequestFor(player.state.value.audioContent, purpose)
-                        if (audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focusRequest = request
-                    }
                 }
             }
         }

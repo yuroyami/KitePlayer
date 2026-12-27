@@ -444,9 +444,10 @@ internal class AwtPlayerControls(
     fun press(x: Int, y: Int) {
         view.requestFocusInWindow()
         val layout = layout()
-        val hit = layout.hit(x, y)?.takeIf(::takesPresses)
-        pressed = hit
         pressedOwn = layout.hitOwn(x, y)?.takeIf { shown.visible }
+        // In a very low player the top row lies over the seek bar, and one press goes to one of them.
+        val hit = if (pressedOwn != null) null else layout.hit(x, y)?.takeIf(::takesPresses)
+        pressed = hit
         val onBar = shown.visible && (y >= layout.barTop || y < layout.topRowEnd)
         pressedOnPicture = hit == null && pressedOwn == null && !onBar
         when (hit) {

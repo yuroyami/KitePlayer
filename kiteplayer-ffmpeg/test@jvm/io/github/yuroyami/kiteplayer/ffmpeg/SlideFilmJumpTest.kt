@@ -48,17 +48,29 @@ class SlideFilmJumpTest {
     /** A jump into a stretch where the sound pauses plays on, in silence. */
     @Test
     fun aJumpIntoAPauseOfTheSoundPlays() = runBlocking {
-        withFixture("mkv", "1", sound = "aselect='lt(t,10)+gte(t,60)'") { file ->
-            val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput())))
-            try {
-                player.attachRendererAndAwait(FlashRecorder())
-                withTimeout(30.seconds) { player.open(MediaItem(file.absolutePath)) }
-                withTimeout(30.seconds) { player.seek(45.seconds) }
-                player.play()
-                withTimeout(15.seconds) { while (player.position() < 48.seconds) delay(20) }
-            } finally {
-                player.closeAndAwait()
-            }
+        withFixture("mkv", "1", sound = listOf("-af", "aselect='lt(t,10)+gte(t,60)'")) { jumpIntoThePause(it) }
+    }
+
+    /** The other language goes on two seconds longer, so its packet is the last one read before the pause. */
+    @Test
+    fun aJumpIntoAPauseOfTheSoundPlaysBesideASecondLanguage() = runBlocking {
+        val two = "[1:a]asplit[x][y];[x]aselect='lt(t,10)+gte(t,60)'[a];[y]aselect='lt(t,12)+gte(t,60)'[b]"
+        withFixture("mkv", "1", sound = listOf("-filter_complex", two, "-map", "0:v", "-map", "[a]", "-map", "[b]")) { file ->
+            // What the reads meet first differs from run to run.
+            repeat(8) { jumpIntoThePause(file) }
+        }
+    }
+
+    private suspend fun jumpIntoThePause(file: File) {
+        val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput())))
+        try {
+            player.attachRendererAndAwait(FlashRecorder())
+            withTimeout(30.seconds) { player.open(MediaItem(file.absolutePath)) }
+            withTimeout(30.seconds) { player.seek(45.seconds) }
+            player.play()
+            withTimeout(15.seconds) { while (player.position() < 48.seconds) delay(20) }
+        } finally {
+            player.closeAndAwait()
         }
     }
 
@@ -116,7 +128,7 @@ class SlideFilmJumpTest {
         }
     }
 
-    private suspend fun withFixture(extension: String, keyframes: String, seconds: Int = 480, sound: String = "anull", block: suspend (File) -> Unit) {
+    private suspend fun withFixture(extension: String, keyframes: String, seconds: Int = 480, sound: List<String> = emptyList(), block: suspend (File) -> Unit) {
         val ffmpeg = requireTestMedia(ffmpegCli, "no ffmpeg on PATH")
         val directory = Files.createTempDirectory("slides").toFile()
         try {
@@ -125,7 +137,7 @@ class SlideFilmJumpTest {
                 ffmpeg, "-v", "error", "-y",
                 "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=1/40:duration=$seconds",
                 "-f", "lavfi", "-i", "aevalsrc='0.5*sin(2*PI*(400+10*mod(floor(t)\\,500))*t)':s=48000:d=$seconds",
-                "-af", sound, "-c:v", "libx264", "-g", keyframes, "-pix_fmt", "yuv420p", "-c:a", "aac", file.absolutePath,
+                *sound.toTypedArray(), "-c:v", "libx264", "-g", keyframes, "-pix_fmt", "yuv420p", "-c:a", "aac", file.absolutePath,
             ).redirectErrorStream(true).start()
             val log = process.inputStream.readBytes().decodeToString()
             assertEquals(0, process.waitFor(), "ffmpeg could not write the fixture: $log")

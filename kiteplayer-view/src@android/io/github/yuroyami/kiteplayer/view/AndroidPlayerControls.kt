@@ -397,11 +397,12 @@ internal class ControlsOverlay(
             }
         }
         if (views.size == row.childCount && views.indices.all { views[it] === row.getChildAt(it) }) return
-        row.removeAllViews()
-        for (view in views) {
-            // One that moved from the other row leaves it first.
+        // A view that leaves its row loses the focus, so only what changed place does.
+        for (i in row.childCount - 1 downTo 0) if (row.getChildAt(i) !in views) row.removeViewAt(i)
+        views.forEachIndexed { i, view ->
+            if (row.getChildAt(i) === view) return@forEachIndexed
             (view.parent as? ViewGroup)?.removeView(view)
-            row.addView(view, square())
+            row.addView(view, i, square())
         }
     }
 

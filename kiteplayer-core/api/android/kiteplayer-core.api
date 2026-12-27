@@ -3414,6 +3414,8 @@ public final class io/github/yuroyami/kiteplayer/PlayerSnapshot {
 public final class io/github/yuroyami/kiteplayer/PlaylistContents {
 	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
 	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/PlaylistContents;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaylistContents;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaylistContents;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArtwork ()Ljava/lang/String;
 	public final fun getAuthor ()Ljava/lang/String;
@@ -3427,6 +3429,8 @@ public final class io/github/yuroyami/kiteplayer/PlaylistContents {
 public final class io/github/yuroyami/kiteplayer/PlaylistEntry {
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;Lkotlin/time/Duration;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;Lkotlin/time/Duration;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-5_5nbZA (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;Lkotlin/time/Duration;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaylistEntry;
+	public static synthetic fun copy-5_5nbZA$default (Lio/github/yuroyami/kiteplayer/PlaylistEntry;Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/util/Map;Lkotlin/time/Duration;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaylistEntry;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArtwork ()Ljava/lang/String;
 	public final fun getAttributes ()Ljava/util/Map;

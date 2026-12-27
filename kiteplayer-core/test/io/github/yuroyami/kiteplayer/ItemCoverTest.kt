@@ -62,6 +62,17 @@ class ItemCoverTest {
     }
 
     @Test
+    fun aPictureThatNobodyMissesDoesNotWarn() = runTest {
+        val broken = CoverSource.ofBytes("no picture".encodeToByteArray()).copy(preferFile = true)
+        for ((script, warnings) in listOf(song to 0, plain to 1)) {
+            val harness = opened(item(broken), script)
+            harness.run(1.seconds)
+            assertEquals(warnings, harness.unread().size)
+            harness.close()
+        }
+    }
+
+    @Test
     fun aSlowPictureHoldsNothingUpAndTheFilesOwnStandsUntilItComes() = runTest {
         val arrives = CompletableDeferred<Unit>()
         val slow = CoverSource.ofBytes { arrives.await(); png }

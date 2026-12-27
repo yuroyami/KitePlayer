@@ -356,6 +356,23 @@ class PlaylistsTest {
     }
 
     @Test
+    fun aPictureAboveEachItemIsOfThatItem() {
+        fun pictures(list: String) = contents(list, "/m/a.m3u").let { read -> read.artwork to read.entries.map { it.artwork } }
+        assertEquals(null to listOf("/m/1.jpg", "/m/2.jpg"), pictures("#EXTM3U\n#EXTIMG:1.jpg\n#EXTINF:1,A\na.mp3\n#EXTIMG:2.jpg\n#EXTINF:1,B\nb.mp3\n"))
+        assertEquals(null to listOf("/m/1.jpg", null), pictures("#EXTM3U\n#EXTART:A\n#EXTIMG:1.jpg\na.mp3\nb.mp3\n"))
+        assertEquals("/m/l.jpg" to listOf("/m/1.jpg", null), pictures("#EXTM3U\n#EXTIMG:l.jpg\n#EXTINF:1,A\n#EXTIMG:1.jpg\na.mp3\n#EXTINF:1,B\nb.mp3\n"))
+        assertEquals("/m/l.jpg" to listOf(null, null), pictures("#EXTM3U\n#EXTALB:C\n#EXTIMG:l.jpg\n#EXTINF:1,A\na.mp3\n#EXTINF:1,B\nb.mp3\n"))
+    }
+
+    @Test
+    fun aPictureCanHaveAQueryAndAWordIsNone() {
+        val list = "#EXTM3U\n#EXTINF:1,A\n#EXTIMG:a.jpg?w=100\na.mp3\n#EXTINF:1,B\n#EXTIMG:/art?id=5\nb.mp3\n" +
+            "#EXTINF:-1 tvg-logo=\"N/A\",C\nc.ts\n#EXTINF:-1 tvg-logo=\" logos/d.png \",D\nd.ts\n"
+        val pictures = contents(list, "https://lists.test/m/a.m3u").entries.map { it.artwork }
+        assertEquals(listOf("https://lists.test/m/a.jpg?w=100", "https://lists.test/art?id=5", null, "https://lists.test/m/logos/d.png"), pictures)
+    }
+
+    @Test
     fun aPlsListSaysHowLongEachItemIs() {
         val read = contents("[playlist]\nFile1=a.mp3\nTitle1=A\nLength1=215\nFile2=b.mp3\nLength2=-1\nFile3=c.mp3\n", "/m/a.pls")
         assertEquals(listOf(215.seconds, null, null), read.entries.map { it.length })

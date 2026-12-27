@@ -44,6 +44,8 @@ internal object PlaylistText {
         // The picture and the title of the list itself, and the guides it names.
         var listTitle: String? = null
         var listImage: String? = null
+        // Whether this list writes the picture of an item above its #EXTINF line.
+        var picturesLead = false
         val listAttributes = LinkedHashMap<String, String>()
         val headers = mutableMapOf<String, String>()
         val attributes = LinkedHashMap<String, String>()
@@ -63,7 +65,9 @@ internal object PlaylistText {
                 line.startsWith("#PLAYLIST:", ignoreCase = true) -> listTitle = line.substringAfter(':').trim().ifEmpty { null } ?: listTitle
                 line.startsWith("#EXTIMG:", ignoreCase = true) -> line.substringAfter(':').trim().takeIf(::namesPicture)?.let {
                     // Before anything of the first item, it is the picture of the list.
-                    if (entries.isEmpty() && title == null && length == null && attributes.isEmpty()) listImage = it else image = it
+                    val leads = title == null && length == null && attributes.isEmpty()
+                    if (entries.isEmpty() && leads && artist == null) listImage = it else image = it
+                    if (entries.isNotEmpty() && leads) picturesLead = true
                 }
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> vlcOption(line.substringAfter(':'))?.let { (key, value) -> headers[key] = value }
                 line.startsWith("#EXTGRP:", ignoreCase = true) ->
@@ -86,7 +90,7 @@ internal object PlaylistText {
                         ),
                         attributes.toMap(),
                         length,
-                        (image ?: attributes["tvg-logo"])?.trim()?.ifEmpty { null }?.let { playlistAddress(base, it) },
+                        (image ?: attributes["tvg-logo"]?.trim()?.takeIf(::namesPicture))?.let { playlistAddress(base, it) },
                     )
                     attributes.clear()
                     length = null
@@ -99,6 +103,12 @@ internal object PlaylistText {
             }
         }
         if (entries.isEmpty()) return null
+        val first = entries.first()
+        val firstImage = listImage
+        if (picturesLead && firstImage != null && first.artwork == null) {
+            entries[0] = entry(first.item, first.attributes, first.length, playlistAddress(base, firstImage))
+            listImage = null
+        }
         return PlaylistContents(
             entries,
             title = listTitle,
@@ -120,9 +130,10 @@ internal object PlaylistText {
     private fun seconds(text: String): Duration? =
         text.trim().toDoubleOrNull()?.takeIf { it > 0.0 && it <= MAX_LENGTH_SECONDS }?.seconds
 
-    /** Whether the text of an `#EXTIMG` line is an address. Some lists have a word there, such as `front cover`. */
+    /** Whether [text] is the address of a picture. Some lists have a word there, such as `front cover` or `N/A`. */
     private fun namesPicture(text: String): Boolean =
-        "://" in text || text.substringAfterLast('.', "").lowercase() in PICTURE_ENDINGS
+        "://" in text || text.startsWith("/") || text.startsWith("data:image/", ignoreCase = true) ||
+            text.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase() in PICTURE_ENDINGS
 
     /**
      * [line] as its address and the request headers behind a bar, `address|Name=value&Name=value`

@@ -86,6 +86,14 @@ public class PlaylistEntry(
 
     override fun toString(): String =
         "PlaylistEntry(item=$item, attributes=$attributes, length=$length, artwork=${artwork?.let(::redactUri)})"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        item: MediaItem = this.item,
+        attributes: Map<String, String> = this.attributes,
+        length: Duration? = this.length,
+        artwork: String? = this.artwork,
+    ): PlaylistEntry = PlaylistEntry(item, attributes, length, artwork)
 }
 
 /**
@@ -122,6 +130,15 @@ public class PlaylistContents(
     override fun toString(): String =
         "PlaylistContents(entries=$entries, title=$title, author=$author, artwork=${artwork?.let(::redactUri)}, " +
             "guides=${guides.map(::redactUri)})"
+
+    /** Returns a copy of this value with the given properties replaced. */
+    public fun copy(
+        entries: List<PlaylistEntry> = this.entries,
+        title: String? = this.title,
+        author: String? = this.author,
+        artwork: String? = this.artwork,
+        guides: List<String> = this.guides,
+    ): PlaylistContents = PlaylistContents(entries, title, author, artwork, guides)
 }
 
 /**

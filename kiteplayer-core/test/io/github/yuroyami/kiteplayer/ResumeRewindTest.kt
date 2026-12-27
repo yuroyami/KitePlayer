@@ -97,6 +97,67 @@ class ResumeRewindTest {
         }
     }
 
+    /** A seek lands on a sample or on a picture, which is seldom the exact place that was asked for. */
+    @Test
+    fun aPlaceBetweenTwoSamplesOrPicturesStaysToo() = runTest {
+        for (script in listOf(MediaScript(durationUs = 120_000_000, hasVideo = false), MediaScript(durationUs = 120_000_000))) {
+            for (mode in SeekMode.entries) for (paused in listOf(true, false)) {
+                val harness = opened(script = script)
+                harness.reach(3.seconds)
+                if (paused) harness.core.pause()
+                harness.run(20.minutes.takeIf { paused } ?: 1.seconds)
+                harness.core.seek(Pts(61_733_337), mode)
+                harness.core.pause()
+                harness.run(1.seconds)
+                val landed = harness.core.position()
+                harness.run(20.minutes)
+                harness.core.play()
+                harness.run(1.milliseconds)
+                assertTrue(harness.core.position() >= landed - 1.milliseconds, "$mode ${harness.core.position()} after $landed")
+                harness.close()
+            }
+        }
+    }
+
+    /** The scripted window can only be of a source that does not seek, as a live list is. */
+    @Test
+    fun aLiveStreamGoesOnWhereItStood() = runTest {
+        for (live in listOf(MediaScript(durationUs = 120_000_000, hasVideo = false, live = true), MediaScript(durationUs = 120_000_000, hasVideo = false, seekable = false, liveWindow = LiveWindow(0.seconds, 100.seconds)))) {
+            val harness = opened(script = live)
+            harness.reach(20.seconds)
+            val seeks = harness.events.count { it is PlayerEvent.SeekCompleted }
+            harness.core.pause()
+            harness.run(20.minutes)
+            harness.core.play()
+            harness.run(1.seconds)
+            assertTrue(harness.core.position() >= 20.seconds, "${harness.core.position()}")
+            assertEquals(seeks, harness.events.count { it is PlayerEvent.SeekCompleted })
+            harness.close()
+        }
+    }
+
+    /** A seek over an ad that has to play first goes on at its target after the ad. */
+    @Test
+    fun aPlaceBehindAnAdThatPlaysFirstStays() = runTest {
+        val range = HlsDateRange(
+            20.seconds, "ad-1", InterstitialPlayback.CLASS, 1_791_000_003_000L, null, null, false,
+            mapOf("ID" to "ad-1", "CLASS" to InterstitialPlayback.CLASS, "X-ASSET-URI" to "scripted://ad", "X-RESTRICT" to "JUMP"),
+        )
+        val main = MediaScript(durationUs = 120_000_000, hasVideo = false, timedEvents = listOf(0L to listOf<TimedEvent>(range)))
+        val harness = CoreHarness(this, script = main, config = speech)
+        harness.backend.scriptFor = { if (it.uri.endsWith("ad")) MediaScript(durationUs = 2_000_000, hasVideo = false) else null }
+        harness.core.open(MediaItem("scripted://film"))
+        harness.reach(2.seconds)
+        harness.core.seek(Pts(60_000_000), SeekMode.Precise)
+        harness.run(1.seconds)
+        assertEquals("scripted://ad", harness.core.interstitial.value?.assetUri)
+        harness.run(3.seconds)
+        val stood = harness.core.position() - 60.seconds
+        assertTrue(stood in 1.seconds..4.seconds, "$stood")
+        about(stood, harness.stepAfter(1.hours))
+        harness.close()
+    }
+
     @Test
     fun aPlaceThatTheViewerChoseStays() = runTest {
         val harness = opened()

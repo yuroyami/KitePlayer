@@ -3332,7 +3332,8 @@ internal class PlaybackCore(
                     }
                 },
             )
-            if (type == null) {
+            // The file's own picture shows then, and nobody misses this one.
+            if (type == null && !(wanted.preferFile && coverArtState.value != null)) {
                 warn(PlaybackWarning.CoverUnreadable(wanted.uri, (read as? SubtitleBytes.Refused)?.reason ?: "it is not a picture"))
             }
         }
@@ -16579,6 +16580,8 @@ internal class PlaybackCore(
         // The markers and the timed events go on from where the main content resumes, so nothing
         // between the range's start and there fires, and nothing at the resume point fires again.
         val resumeItemUs = (step.resumeFileUs - incoming.originUs).coerceAtLeast(0L)
+        // An asset that opened on its own forgot where the viewer sought to, which is here (#1809).
+        soughtToUs = itemTime(step.resumeFileUs)
         markerCursorUs = resumeItemUs
         markerCursorEpoch = requestedEpoch
         timedCursorUs = resumeItemUs
@@ -16864,6 +16867,8 @@ internal class PlaybackCore(
         playRequested = wasPlaying
         // The item stays the one the caller opened, without the start the resume gave it.
         media = playing.mainItem
+        // The open forgot it, and this is where the viewer sought to or where the break ended (#1809).
+        soughtToUs = targetUs
         snapshotDirty = true
         // A stop came meanwhile, or the return failed.
         if (unreachable == null) playing.choices.end()
@@ -18471,6 +18476,8 @@ internal class PlaybackCore(
             return
         }
         publishedPositionMicros.value = (landed ?: target).micros
+        // A landing can be before the target, and a loop or a restart goes back behind the last seek of the viewer.
+        soughtToUs = minOf(soughtToUs, itemTime((landed ?: target).micros))
         val pictureJoins = joinLatePicture(session, epoch, soundTarget)
         // A backward step lands on a frame the clocks never reached, so the picture holds the
         // position there as it does after a forward step.

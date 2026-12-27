@@ -186,7 +186,11 @@ internal class SrtReceiver(
         val readable = if (Srt.keyFlags(packet) == 0) true else keys?.decrypt(payload, length) ?: false
         if (!readable) undecryptable.bump()
         // Asked last, so a clear packet from another sender cannot move the window (#1039).
-        if (Srt.seqDiff(sequence, deliverFrom) >= MAX_WINDOW) startAgainAt(sequence, readable)
+        if (Srt.seqDiff(sequence, deliverFrom) >= MAX_WINDOW) {
+            // A packet that nobody could decrypt may name any number, so it moves nothing.
+            if (!readable) return
+            startAgainAt(sequence)
+        }
 
         val past = Srt.seqDiff(sequence, highest)
         if (past > 0) {
@@ -213,9 +217,7 @@ internal class SrtReceiver(
      * After an outage of a fast stream, the first packet lies past the window. The packets that wait
      * are handed out in order, the gap counts as skipped, and the stream goes on at [sequence] (#1485).
      */
-    private fun startAgainAt(sequence: Int, readable: Boolean) {
-        // A packet that nobody could decrypt may name any number, so it moves nothing.
-        if (!readable) return
+    private fun startAgainAt(sequence: Int) {
         val gap = Srt.seqDiff(sequence, deliverFrom)
         var given = 0
         for (waiting in buffer.keys.sortedBy { Srt.seqDiff(it, deliverFrom) }) {
@@ -386,19 +388,25 @@ internal class SrtReceiver(
 
         private fun timestamp(started: TimeMark): Int = started.elapsedNow().inWholeMicroseconds.toInt()
 
-        private fun newSocketId(): Int = (secureRandomBytes(4).word(0) and 0x3FFFFFFF).coerceAtLeast(1)
+        private fun newSocketId(random: (Int) -> ByteArray): Int = (random(4).word(0) and 0x3FFFFFFF).coerceAtLeast(1)
 
         /**
          * Dials the sender at [address] and runs the handshake: an induction to get the cookie,
          * then a conclusion that carries the options and, with a passphrase, the stream key.
-         * [active] answers false once the caller gave up waiting.
+         * [active] answers false once the caller gave up waiting. A test gives [dial] a recorded sender,
+         * and [random] the numbers of the recording.
          */
-        fun call(address: SrtAddress, active: () -> Boolean): SrtReceiver {
+        fun call(
+            address: SrtAddress,
+            random: (Int) -> ByteArray = ::secureRandomBytes,
+            dial: (host: String, port: Int) -> Connection = { host, port -> openUdp(host, port, SOCKET_BUFFER) },
+            active: () -> Boolean,
+        ): SrtReceiver {
             val started = TimeSource.Monotonic.markNow()
             val deadline = started + address.connectTimeout
             val where = "${address.host} port ${address.port}"
-            val socketId = newSocketId()
-            val isn = secureRandomBytes(4).word(0) and Srt.SEQ_MASK
+            val socketId = newSocketId(random)
+            val isn = random(4).word(0) and Srt.SEQ_MASK
             val induction = Handshake(4, 0, 2, isn, Srt.HS_INDUCTION, socketId, 0).encode()
             // Each address of the host gets an equal part of the time that is left, because a UDP
             // socket cannot say whether anybody is at an address (#1475).
@@ -407,7 +415,7 @@ internal class SrtReceiver(
             var refused: MediaIoException? = null
             for ((index, host) in hosts.withIndex()) {
                 val share = -deadline.elapsedNow() / (hosts.size - index)
-                val candidate = openUdp(host, address.port, SOCKET_BUFFER)
+                val candidate = dial(host, address.port)
                 try {
                     found = candidate to exchange(candidate, induction, started, TimeSource.Monotonic.markNow() + share, active, where) { it.type == Srt.HS_INDUCTION }
                     break
@@ -424,7 +432,7 @@ internal class SrtReceiver(
                 }
 
                 val latencyMs = address.latency.inWholeMilliseconds.toInt()
-                val created = address.passphrase?.let { KeyMaterial.create(it, address.keyLength) }
+                val created = address.passphrase?.let { KeyMaterial.create(it, address.keyLength, random) }
                 val extensions = buildList {
                     add(Srt.EXT_HSREQ to Handshake.srtOptions(latencyMs, latencyMs))
                     if (created != null) add(Srt.EXT_KM_REQUEST to created.first.encode())
@@ -462,14 +470,20 @@ internal class SrtReceiver(
 
         /**
          * Waits on the port of [address] for a caller, answers its induction with a cookie and its
-         * conclusion with our options, and takes its stream key with the passphrase.
+         * conclusion with our options, and takes its stream key with the passphrase. A test gives [bind]
+         * a recorded caller, and [random] the numbers of the recording.
          */
-        fun listen(address: SrtAddress, active: () -> Boolean): SrtReceiver {
-            val connection = listenUdp(address.port, SOCKET_BUFFER, address.host.ifEmpty { null })
+        fun listen(
+            address: SrtAddress,
+            random: (Int) -> ByteArray = ::secureRandomBytes,
+            bind: (host: String?, port: Int) -> Connection = { host, port -> listenUdp(port, SOCKET_BUFFER, host) },
+            active: () -> Boolean,
+        ): SrtReceiver {
+            val connection = bind(address.host.ifEmpty { null }, address.port)
             try {
                 val started = TimeSource.Monotonic.markNow()
-                val socketId = newSocketId()
-                val cookie = secureRandomBytes(4).word(0)
+                val socketId = newSocketId(random)
+                val cookie = random(4).word(0)
                 val packet = ByteArray(RECEIVE_BUFFER)
                 // A listener waits for its first caller as long as the reader wants. Once a caller
                 // starts a handshake, it has the connect timeout to finish it (#1036).
@@ -542,7 +556,7 @@ internal class SrtReceiver(
             val flags = Srt.FLAG_HS or (if (keys != null) Srt.FLAG_KM else 0)
             val reply = Handshake(5, 0, flags, request.initialSequence, Srt.HS_CONCLUSION, socketId, 0, extensions).encode()
             sendHandshake(connection, reply, started, peer)
-            return SrtReceiver(connection, socketId, peer, request.initialSequence, keys, passphrase, latency, started, reply)
+            return SrtReceiver(connection, socketId, peer, request.initialSequence and Srt.SEQ_MASK, keys, passphrase, latency, started, reply)
         }
 
         private fun sendHandshake(connection: Connection, body: ByteArray, started: TimeMark, destination: Int) {

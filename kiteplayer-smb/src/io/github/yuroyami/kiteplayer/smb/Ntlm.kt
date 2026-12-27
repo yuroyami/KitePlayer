@@ -44,7 +44,7 @@ internal class NtlmSignIn(
         val serverChallenge = challenge.copyOfRange(24, 32)
         val infoLength = challenge.u16(40)
         val infoOffset = challenge.u32(44)
-        if (infoOffset < 0 || infoOffset + infoLength > challenge.size) throw SmbProtocolException("the server's NTLM target information is malformed")
+        if (infoOffset < 0 || infoOffset > challenge.size - infoLength) throw SmbProtocolException("the server's NTLM target information is malformed")
         val targetInfo = challenge.copyOfRange(infoOffset, infoOffset + infoLength)
 
         var flags = OFFERED_FLAGS and serverFlags or NTLMSSP_NEGOTIATE_UNICODE

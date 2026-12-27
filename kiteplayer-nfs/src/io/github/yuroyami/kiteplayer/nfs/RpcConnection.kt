@@ -12,7 +12,7 @@ import kotlin.time.TimeSource
 /**
  * One TCP connection that carries ONC RPC calls (RFC 5531), one at a time, each framed with record
  * marking and sent with `AUTH_SYS` credentials for [uid] and [gid]. A reply whose transaction id is
- * not the call's is skipped.
+ * not the call's is skipped, up to [MAX_PASSED_OVER] in a row.
  */
 internal class RpcConnection private constructor(
     private val connection: Connection,
@@ -68,7 +68,9 @@ internal class RpcConnection private constructor(
         message[3] = sent.toByte()
         connection.write(message, 0, message.size)
 
+        var passedOver = 0
         while (true) {
+            if (++passedOver > MAX_PASSED_OVER) throw NfsProtocolException("the server sent $MAX_PASSED_OVER replies and none was to the call")
             readRecord()
             val reader = XdrReader(record, 0, length)
             length = 0
@@ -101,7 +103,8 @@ internal class RpcConnection private constructor(
     /**
      * Reads one whole record into [record], joining its fragments and going on where a cancelled call
      * stopped. The buffer doubles when it is full, so each byte is copied a bounded number of times
-     * however small the fragments are (#1041).
+     * however small the fragments are (#1041), and it grows with the bytes that arrive, not with the
+     * size a fragment names.
      */
     private suspend fun readRecord() {
         var lastByte = TimeSource.Monotonic.markNow()
@@ -118,9 +121,11 @@ internal class RpcConnection private constructor(
                 if (lastByte.elapsedNow() > responseTimeout) throw NfsTimeoutException(responseTimeout)
             }
         }
+        var empty = 0
         while (true) {
             while (fragmentLeft > 0) {
-                val read = some(record, length, fragmentLeft)
+                if (length == record.size) record = record.copyOf(minOf(MAX_RECORD, maxOf(FIRST_ROOM, record.size * 2)))
+                val read = some(record, length, minOf(fragmentLeft, record.size - length))
                 length += read
                 fragmentLeft -= read
             }
@@ -133,9 +138,8 @@ internal class RpcConnection private constructor(
             val header = XdrReader(mark).u32()
             val size = header and 0x7FFFFFFF
             if (size > MAX_RECORD - length) throw NfsProtocolException("the server sent a record of ${length.toLong() + size} bytes")
-            if (length + size > record.size) {
-                record = record.copyOf(maxOf(length + size, minOf(MAX_RECORD, record.size * 2)))
-            }
+            empty = if (size == 0) empty + 1 else 0
+            if (empty > MAX_PASSED_OVER) throw NfsProtocolException("the server sent a record of empty pieces")
             fragmentLeft = size
             lastFragment = header < 0
         }
@@ -144,11 +148,21 @@ internal class RpcConnection private constructor(
     override fun close() = connection.close()
 
     companion object {
-        suspend fun open(host: String, port: Int, uid: Int, gid: Int, connectTimeout: Duration, responseTimeout: Duration): RpcConnection =
-            RpcConnection(connectTcp(host, port, connectTimeout), uid, gid, responseTimeout)
+        /** A test gives [connect] a recorded server. */
+        suspend fun open(
+            host: String,
+            port: Int,
+            uid: Int,
+            gid: Int,
+            connectTimeout: Duration,
+            responseTimeout: Duration,
+            connect: suspend (host: String, port: Int, timeout: Duration) -> Connection = ::connectTcp,
+        ): RpcConnection = RpcConnection(connect(host, port, connectTimeout), uid, gid, responseTimeout)
 
         private val POLL: Duration = 250.milliseconds
         private const val MAX_RECORD = 4 * 1024 * 1024
+        private const val FIRST_ROOM = 65_536
+        private const val MAX_PASSED_OVER = 1000
         private const val MACHINE_NAME = "kiteplayer"
 
         private const val MESSAGE_CALL = 0

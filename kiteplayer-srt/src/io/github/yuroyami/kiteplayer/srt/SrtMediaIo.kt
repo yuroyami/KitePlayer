@@ -63,7 +63,7 @@ internal class SrtMediaIo private constructor(private val receiver: SrtReceiver)
         suspend fun open(address: SrtAddress): SrtMediaIo = openOn(srtDispatcher) {
             val context = currentCoroutineContext()
             val active = { context.isActive }
-            SrtMediaIo(if (address.listener) SrtReceiver.listen(address, active) else SrtReceiver.call(address, active))
+            SrtMediaIo(if (address.listener) SrtReceiver.listen(address, active = active) else SrtReceiver.call(address, active = active))
         }
     }
 }

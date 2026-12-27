@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer.nfs
 
+import io.github.yuroyami.kiteplayer.io.Connection
 import io.github.yuroyami.kiteplayer.io.RemoteFile
+import io.github.yuroyami.kiteplayer.io.connectTcp
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -43,15 +45,16 @@ internal class NfsClient private constructor(
     companion object {
         /**
          * Finds, mounts and opens the file of [address]. While the server answers that the file is not
-         * ready yet, it is asked again for [patience].
+         * ready yet, it is asked again for [patience]. A test gives [dial] a recorded server.
          */
         suspend fun open(
             address: NfsAddress,
             connectTimeout: Duration = 10.seconds,
             responseTimeout: Duration = 10.seconds,
             patience: Duration = 30.seconds,
+            dial: suspend (host: String, port: Int, timeout: Duration) -> Connection = ::connectTcp,
         ): NfsClient {
-            suspend fun connect(port: Int) = RpcConnection.open(address.host, port, address.uid, address.gid, connectTimeout, responseTimeout)
+            suspend fun connect(port: Int) = RpcConnection.open(address.host, port, address.uid, address.gid, connectTimeout, responseTimeout, dial)
 
             var mountPort = address.mountPort
             var nfsPort = address.nfsPort
@@ -170,6 +173,7 @@ internal class NfsClient private constructor(
             }
             val listed = offered
                 .filter { it == "/" || path == it.trimEnd('/') || path.startsWith(it.trimEnd('/') + "/") }
+                .distinctBy { it.trimEnd('/') }
                 .sortedByDescending { it.length }
             val candidates = listed.ifEmpty {
                 val parts = path.split('/').filter { it.isNotEmpty() }
@@ -216,7 +220,9 @@ internal class NfsClient private constructor(
             if (status != NfsStatus.OK) throw NfsStatusException(status, "attributes")
             val type = reader.u32()
             reader.skip(16) // mode, nlink, uid, gid
-            return type to reader.u64()
+            val size = reader.u64()
+            if (size < 0) throw NfsProtocolException("the server gave the file a size of $size bytes")
+            return type to size
         }
 
         /** The largest read FSINFO allows, at most 1 MiB, or 64 KiB when the server does not say. */

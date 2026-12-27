@@ -48,9 +48,9 @@ internal class KeyMaterial(
             pbkdf2HmacSha1(passphrase.encodeToByteArray(), salt.copyOfRange(salt.size - 8, salt.size), PBKDF2_ITERATIONS, keyLength)
 
         /** A new even stream key of [keyLength] bytes, wrapped for [passphrase]. Returns the message and the key. */
-        fun create(passphrase: String, keyLength: Int): Pair<KeyMaterial, ByteArray> {
-            val salt = secureRandomBytes(16)
-            val key = secureRandomBytes(keyLength)
+        fun create(passphrase: String, keyLength: Int, random: (Int) -> ByteArray = ::secureRandomBytes): Pair<KeyMaterial, ByteArray> {
+            val salt = random(16)
+            val key = random(keyLength)
             val wrapped = aesKeyWrap(kek(passphrase, salt, keyLength), key)
             return KeyMaterial(1, salt, keyLength, wrapped) to key
         }

@@ -26,6 +26,7 @@ internal class SmbClient private constructor(
     private val connection: Connection,
     private val responseTimeout: Duration,
     private val minimumDialect: Int,
+    private val random: (Int) -> ByteArray,
 ) : RemoteFile {
 
     private var messageId = 0L
@@ -50,11 +51,11 @@ internal class SmbClient private constructor(
     private var preauthHash = ByteArray(64)
 
     /** What the negotiate request said, which the negotiation check repeats. */
-    private val clientGuid = secureRandomBytes(16)
+    private val clientGuid = random(16)
     private var offered: List<Int> = emptyList()
     private var securityMode = SECURITY_SIGNING_ENABLED
 
-    private val noncePrefix = secureRandomBytes(4)
+    private val noncePrefix = random(4)
     private var nonceCounter = 0L
 
     private var fileId: ByteArray? = null
@@ -106,7 +107,7 @@ internal class SmbClient private constructor(
         body.putU32(contextOffsetAt, HEADER_SIZE + body.size)
         body.putU16(contextOffsetAt + 4, 2)
         // Preauthentication integrity: SHA-512 with a 32-byte salt.
-        body.u16(1).u16(38).u32(0).u16(1).u16(32).u16(1).bytes(secureRandomBytes(32))
+        body.u16(1).u16(38).u32(0).u16(1).u16(32).u16(1).bytes(random(32))
         body.align(8)
         // Encryption: CCM first where GCM is missing, GCM first where the platform has it.
         val ciphers = if (platformGcm != null) listOf(CIPHER_AES_128_GCM, CIPHER_AES_128_CCM) else listOf(CIPHER_AES_128_CCM)
@@ -134,7 +135,7 @@ internal class SmbClient private constructor(
             val count = r.u16(b + 6)
             var at = r.u32(b + 60)
             repeat(count) {
-                if (at < 0 || at + 8 > r.size) return@repeat
+                if (at < 0 || at > r.size - 8) return@repeat
                 val type = r.u16(at)
                 val length = r.u16(at + 2)
                 if (type == 2 && length >= 4 && at + 12 <= r.size) cipher = r.u16(at + 10)
@@ -149,7 +150,7 @@ internal class SmbClient private constructor(
     // Session setup
 
     private suspend fun signIn(user: String?, password: String, domain: String) {
-        val ntlm = NtlmSignIn(user, password, domain)
+        val ntlm = NtlmSignIn(user, password, domain, random(8))
         var sessionHash = preauthHash
         val first = message(COMMAND_SESSION_SETUP, sessionSetupBody(ntlm.negotiate()), sign = false)
         send(first)
@@ -281,6 +282,7 @@ internal class SmbClient private constructor(
         val response = receive(request.messageId, "file")
         response.requireStatus(STATUS_SUCCESS)
         fileSize = response.u64(HEADER_SIZE + 48)
+        if (fileSize < 0) throw SmbProtocolException("the server gave the file a size of $fileSize bytes")
         fileId = response.copy(HEADER_SIZE + 64, HEADER_SIZE + 80)
     }
 
@@ -444,10 +446,11 @@ internal class SmbClient private constructor(
      * The answer to [id], the [step] request. An interim "pending" answer waits on for the final one.
      * Once the session has a signing key, a plain answer must carry a valid signature, and once it
      * encrypts, every answer must be encrypted. The answer to a request whose caller is gone is
-     * checked like any other and then dropped.
+     * checked like any other and then dropped. A server that sends [MAX_PASSED_OVER] of those in a row
+     * ends the connection.
      */
     private suspend fun receive(id: Long, step: String): Response {
-        while (true) {
+        repeat(MAX_PASSED_OVER) {
             readFrame()
             val sealed = frameSize >= 4 && startsWith(data, 0, TRANSFORM_MAGIC)
             if (encrypting && !sealed) throw SmbProtocolException("the server sent a plain reply in an encrypted session")
@@ -456,19 +459,22 @@ internal class SmbClient private constructor(
                 throw SmbProtocolException("the server sent something that is not an SMB 2 message")
             }
             // An oplock break carries this id. The reader asks for no oplock, so it ignores one.
-            if (response.messageId == UNSOLICITED_ID) continue
+            if (response.messageId == UNSOLICITED_ID) return@repeat
             // An interim answer is never signed (MS-SMB2 3.3.4.1.1), and the reader only waits on past it.
             val interim = (response.flags and FLAG_ASYNC) != 0 && response.status == STATUS_PENDING
             if (!sealed && !interim && signingKey != null) verifySignature(response)
-            credits += response.credits
-            if (response.messageId != id || interim) continue
-            return response
+            credits = minOf(credits + response.credits, MAX_CREDITS)
+            if (response.messageId == id && !interim) return response
         }
+        throw SmbProtocolException("the server sent $MAX_PASSED_OVER messages and none was the answer to the $step request")
     }
 
     private fun startsWith(bytes: ByteArray, at: Int, magic: ByteArray): Boolean = magic.indices.all { bytes[at + it] == magic[it] }
 
-    /** Reads the next frame into [data], going on where a cancelled read stopped. */
+    /**
+     * Reads the next frame into [data], going on where a cancelled read stopped. The buffer grows with the
+     * bytes that arrive, not with the size the frame names.
+     */
     private suspend fun readFrame() {
         var lastByte = TimeSource.Monotonic.markNow()
         suspend fun some(into: ByteArray, from: Int, to: Int): Int {
@@ -488,17 +494,31 @@ internal class SmbClient private constructor(
             while (headRead < 4) headRead += some(frameHead, headRead, 4)
             if (frameHead[0].toInt() != 0) throw SmbProtocolException("the server sent a frame this reader does not know")
             frameSize = (frameHead.u8(1) shl 16) or (frameHead.u8(2) shl 8) or frameHead.u8(3)
+            if (frameSize > MAX_FRAME) throw SmbProtocolException("the server sent a frame of $frameSize bytes")
             frameRead = 0
-            if (data.size < frameSize + TAG_ROOM) data = ByteArray(frameSize + TAG_ROOM)
+            val room = minOf(frameSize, FIRST_ROOM) + TAG_ROOM
+            if (data.size < room) data = ByteArray(room)
         }
-        while (frameRead < frameSize) frameRead += some(data, frameRead, frameSize)
+        while (frameRead < frameSize) {
+            if (frameRead + TAG_ROOM == data.size) data = data.copyOf(minOf(frameSize + TAG_ROOM, data.size * 2))
+            frameRead += some(data, frameRead, minOf(frameSize, data.size - TAG_ROOM))
+        }
         headRead = 0
     }
 
     companion object {
-        /** Connects, signs in, joins the share and opens the file of [address]. */
-        suspend fun open(address: SmbAddress, connectTimeout: Duration = 10.seconds, responseTimeout: Duration = 10.seconds): SmbClient {
-            val client = SmbClient(connectTcp(address.host, address.port, connectTimeout), responseTimeout, address.minimumDialect)
+        /**
+         * Connects, signs in, joins the share and opens the file of [address]. A test gives [connect] a
+         * recorded server, and [random] the numbers of the recording.
+         */
+        suspend fun open(
+            address: SmbAddress,
+            connectTimeout: Duration = 10.seconds,
+            responseTimeout: Duration = 10.seconds,
+            random: (Int) -> ByteArray = ::secureRandomBytes,
+            connect: suspend (host: String, port: Int, timeout: Duration) -> Connection = ::connectTcp,
+        ): SmbClient {
+            val client = SmbClient(connect(address.host, address.port, connectTimeout), responseTimeout, address.minimumDialect, random)
             try {
                 client.negotiate(requireSigning = address.user != null)
                 client.signIn(address.user, address.password, address.domain)
@@ -513,6 +533,12 @@ internal class SmbClient private constructor(
 
         private val POLL: Duration = 250.milliseconds
         private const val MAX_READ = 1_048_576
+
+        /** Room for the largest answer to a read, and for the headers around it. */
+        private const val MAX_FRAME = MAX_READ + 65_536
+        private const val FIRST_ROOM = 65_536
+        private const val MAX_PASSED_OVER = 1000
+        private const val MAX_CREDITS = 65_535
 
         /** Room for a cipher's tag behind the frame. */
         private const val TAG_ROOM = 16

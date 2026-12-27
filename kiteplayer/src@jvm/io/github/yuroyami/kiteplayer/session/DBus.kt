@@ -75,8 +75,15 @@ internal object DBusWire {
         return out.bytes() + body.bytes()
     }
 
-    /** Reads the next message of [channel], or throws [IOException] when the other side went away. */
-    fun read(channel: ByteChannel): DBusMessage {
+    /** Reads the next message of [channel], or throws [IOException] when the other side went away or sent no message. */
+    fun read(channel: ByteChannel): DBusMessage = try {
+        readMessage(channel)
+    } catch (broken: RuntimeException) {
+        // A number past the end of the message, or a field of another type than the format gives it.
+        throw IOException("a D-Bus message this player cannot read", broken)
+    }
+
+    private fun readMessage(channel: ByteChannel): DBusMessage {
         val fixed = fill(channel, 16)
         val order = if (fixed[0].toInt() == 'B'.code) ByteOrder.BIG_ENDIAN else ByteOrder.LITTLE_ENDIAN
         val head = ByteBuffer.wrap(fixed).order(order)
@@ -231,6 +238,9 @@ internal object DBusWire {
     private class Reader(private val from: ByteBuffer) {
         val position: Int get() = from.position()
 
+        /** How many values the current one stands in. */
+        private var depth = 0
+
         fun align(to: Int) {
             while (from.position() % to != 0) from.get()
         }
@@ -263,7 +273,13 @@ internal object DBusWire {
             return out
         }
 
-        private fun value(type: String): Any = when (type[0]) {
+        private fun value(type: String): Any {
+            if (depth == MAX_DEPTH) throw IOException("a D-Bus value more than $MAX_DEPTH levels deep")
+            depth++
+            return valueOf(type).also { depth-- }
+        }
+
+        private fun valueOf(type: String): Any = when (type[0]) {
             'y' -> byte()
             'b' -> int() != 0
             'n', 'q' -> { align(2); from.getShort().toInt() }
@@ -274,7 +290,7 @@ internal object DBusWire {
             'o' -> DBusPath(text(int()))
             'g' -> text(byte())
             'v' -> variant()
-            '(' -> { align(8); values(type.substring(1, type.length - 1)) }
+            '(' -> { if (type == "()") throw IOException("a D-Bus structure of nothing"); align(8); values(type.substring(1, type.length - 1)) }
             '{' -> { align(8); values(type.substring(1, type.length - 1)).let { it[0] to it[1] } }
             'a' -> array(type.substring(1))
             else -> throw IOException("a D-Bus type this player does not read: $type")
@@ -283,8 +299,8 @@ internal object DBusWire {
         private fun array(element: String): Any {
             val length = int()
             align(alignmentOf(element[0]))
+            if (length !in 0..from.remaining()) throw IOException("a D-Bus array that ends after its message")
             val end = from.position() + length
-            if (length < 0 || end > from.limit()) throw IOException("a D-Bus array that ends after its message")
             val items = ArrayList<Any>()
             while (from.position() < end) items += value(element)
             return if (element[0] == '{') items.associate { val pair = it as Pair<*, *>; pair.first to pair.second } else items
@@ -319,6 +335,9 @@ internal object DBusWire {
 
     /** The specification's own limit is 128 MiB. A media session gets a few hundred bytes. */
     private const val MAX_BYTES = 1 shl 20
+
+    /** How deep the specification lets values stand in each other. */
+    private const val MAX_DEPTH = 64
 }
 
 /** A value sent as a variant where it stands alone in a body, as the answer of `Properties.Get` is. */

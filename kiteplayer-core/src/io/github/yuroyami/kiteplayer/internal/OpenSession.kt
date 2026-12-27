@@ -266,6 +266,9 @@ internal class OpenSession(
      */
     val unreadSounds = atomic(unreadSounds)
 
+    /** The pictures with a queue that the source no longer reads, because the viewer chose another one (#1859). Actor only. */
+    var unreadPictures: Set<Int> = emptySet()
+
     /** The change to what the source reads that the actor wants, which the demux lane makes before its next read (#455). */
     val readChange = atomic<ReadChange?>(null)
 

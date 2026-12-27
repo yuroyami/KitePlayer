@@ -387,4 +387,38 @@ class VideoEnabledTest {
             harness.close()
         }
     }
+
+    /** Another angle of the film takes the screen, and the first one comes back, with the sound untouched (#1859). */
+    @Test
+    fun theSoundPlaysOnThroughAChangeOfPicture() = runTest {
+        val media = MediaScript(durationUs = 30_000_000, keyframeIntervalUs = 2_000_000, otherAngleIndex = 7)
+        val harness = CoreHarness(this, script = media)
+        harness.openWithRenderer()
+        harness.core.play()
+        harness.run(3.seconds)
+        val statuses = mutableSetOf<PlaybackStatus>()
+        val watch = backgroundScope.launch { harness.core.snapshots.collect { statuses += it.status } }
+        for (angle in listOf(7, 0, 7)) {
+            val began = testScheduler.currentTime
+            val from = harness.core.position()
+            val pictures = harness.renderer!!.timestamps.size
+            assertEquals(TrackChange.Applied(TrackKind.Video, TrackId(angle)), harness.core.selectTrack(TrackKind.Video, TrackId(angle)))
+            assertEquals(TrackId(angle), harness.core.snapshots.value.tracks.selectedVideo)
+            harness.run(1.seconds)
+            val shown = harness.renderer.timestamps.drop(pictures).map { it.micros }
+            assertTrue(shown.size > 18, "angle $angle: shown $shown")
+            assertTrue(shown.first() >= from.inWholeMicroseconds && shown.first() < (from + 200.milliseconds).inWholeMicroseconds, "angle $angle from $from: shown $shown")
+            val lost = (testScheduler.currentTime - began).milliseconds - (harness.core.position() - from)
+            // As in aPictureTooLargeToKeepComesBackToo.
+            assertTrue(lost.absoluteValue < 25.milliseconds, "angle $angle: the position lost $lost")
+            assertEquals(setOf(angle), harness.source.selectionHistory.last() intersect setOf(0, 7))
+        }
+        assertEquals(setOf(PlaybackStatus.Playing), statuses)
+        harness.core.seek(Pts(28_000_000), SeekMode.Precise)
+        assertEquals(TrackId(7), harness.core.snapshots.value.tracks.selectedVideo)
+        harness.run(3.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+        watch.cancel()
+        harness.close()
+    }
 }

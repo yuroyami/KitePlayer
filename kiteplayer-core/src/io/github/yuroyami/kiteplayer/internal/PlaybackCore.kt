@@ -7523,8 +7523,16 @@ internal class PlaybackCore(
             return
         }
         val index = request.track?.value ?: return
-        val queue = session.pictureQueues[index] ?: return
         if (index == session.videoStream?.index) return
+        pictureToRead(session, index)?.let { stream ->
+            pendingSelections.remove(TrackKind.Video)
+            val refusal = readPictureInPlace(session, stream)
+            request.reply.complete(
+                if (refusal == null) TrackChange.Applied(TrackKind.Video, request.track) else TrackChange.Discarded(refusal),
+            )
+            return
+        }
+        val queue = session.pictureQueues[index]?.takeIf { index !in session.unreadPictures } ?: return
         pendingSelections.remove(TrackKind.Video)
         val stream = session.streams.firstOrNull { it.index == index && it.kind == TrackKind.Video }
         val refusal = if (stream == null) {
@@ -7542,6 +7550,41 @@ internal class PlaybackCore(
     }
 
     /**
+     * The picture at [index] when the source does not read it and can begin to while the sound plays on (#1859), or
+     * null. A silent or paused film, a stream with qualities or programs of its own and a picture with captions
+     * inside keep the rebuild, which makes all of that again.
+     */
+    private fun pictureToRead(session: OpenSession, index: Int): PlayerStreamInfo? {
+        val read = index in session.pictureQueues && index !in session.unreadPictures
+        if (read || !session.source.seekable || session.audioLane == null) return null
+        if (!status.isActive || pendingSeek != null || seekPhase.isRunning || !videoEnabled) return null
+        if (tracks.variants.isNotEmpty() || tracks.programs.size > 1 || session.madeStreams.isNotEmpty()) return null
+        if (session.videoStream?.let { it.isCoverArt || it.isSparse } == true) return null
+        return session.streams.firstOrNull { it.index == index && it.kind == TrackKind.Video && !it.isCoverArt && !it.isSparse }
+    }
+
+    /**
+     * Plays [stream], a picture the source does not read yet, in place of the one that plays (#1859): the reads go
+     * back to its keyframe before the position, and every other stream drops what it already has.
+     *
+     * @return null when the picture plays, or why it does not.
+     */
+    private suspend fun readPictureInPlace(session: OpenSession, stream: PlayerStreamInfo): String? {
+        val index = stream.index
+        if (index !in session.pictureQueues) {
+            val epoch = session.demuxWorker?.epoch ?: requestedEpoch
+            session.addQueue(TrackKind.Video, PacketQueue(index, config.buffer.softTarget.inWholeMicroseconds).also { it.flushTo(epoch) })
+            session.unreadPictures += index
+        }
+        val atUs = currentPosition().micros
+        playPictureInPlace(session, stream, byViewer = true)?.let { return it }
+        val others = session.pictureQueues.keys - index
+        askToRead(session, ReadChange(add = setOf(index), remove = others, readFromUs = atUs))
+        session.unreadPictures = others
+        return null
+    }
+
+    /**
      * Whether choosing [track] as the picture needs no rebuild (#527, #529), so a source that cannot
      * seek can take it: a picture read into a cache that does not play now, or no picture, while none
      * plays or while a sound carries the clock.
@@ -7552,7 +7595,7 @@ internal class PlaybackCore(
         return if (track == null) {
             playing == null || open.audioLane != null
         } else {
-            track.value != playing && track.value in open.pictureQueues
+            track.value != playing && track.value in open.pictureQueues && track.value !in open.unreadPictures
         }
     }
 

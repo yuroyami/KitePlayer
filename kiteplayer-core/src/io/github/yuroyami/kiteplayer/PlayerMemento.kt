@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.microseconds
  * [KitePlayer.setMarkers], [KitePlayer.setExternalClock], [KitePlayer.setKeyframeChoice],
  * [KitePlayer.setDuckLevel], [KitePlayer.setSubtitleSafeArea], [KitePlayer.setControlsInset] and
  * [KitePlayer.setSleepTimer], [KitePlayer.setReplayGain], [KitePlayer.setBinauralDownmix] and
- * [KitePlayer.setOutputMode], as well as the [PlayerConfig] the player was built with. They belong
+ * [KitePlayer.setOutputMode], and [KitePlayer.setSubtitleLineFilter], as well as the [PlayerConfig] the player was built with. They belong
  * to the application or to the moment, not to what the viewer chose. Every other setting travels.
  *
  * Tracks are remembered by LANGUAGE rather than by id, because ids belong to one open of one

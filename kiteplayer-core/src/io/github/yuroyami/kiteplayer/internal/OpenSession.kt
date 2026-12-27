@@ -990,6 +990,13 @@ internal class OpenSession(
         subtitleQueues.keys.associateWith { mutableListOf<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>() }
             .toMutableMap()
 
+    /** The lines of each lane around the position as an app's filter made them (#1638). */
+    val filteredLines = FilteredLines()
+    val filteredLines2 = FilteredLines()
+
+    /** The events of the typeset track that shows, with a filter or before one is set (#1638). */
+    var assEvents: AssEventTable? = null
+
     /** The lookup cache over [subtitleCues]. Derived, so nothing has to keep it in step by hand. */
     val cueIndex: io.github.yuroyami.kiteplayer.subtitle.CueIndex =
         io.github.yuroyami.kiteplayer.subtitle.CueIndex()

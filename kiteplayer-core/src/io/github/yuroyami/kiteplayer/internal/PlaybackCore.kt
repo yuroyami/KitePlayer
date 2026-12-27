@@ -144,6 +144,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -5014,6 +5015,17 @@ internal class PlaybackCore(
                 redrawOnOverlay = status == PlaybackStatus.Paused || status == PlaybackStatus.Ended
                 command.reply.complete(Unit)
             }
+            is CoreCommand.SetSubtitleLineFilter -> {
+                subtitleLineFilter = command.value
+                refreshTypesetting()
+                session?.let { active ->
+                    active.publishedCueKey = null
+                    active.cueIndex.syncTo(emptyList())
+                    active.cue2Index.syncTo(emptyList())
+                }
+                redrawOnOverlay = status == PlaybackStatus.Paused || status == PlaybackStatus.Ended
+                command.reply.complete(Unit)
+            }
             is CoreCommand.SetSubtitleStyle -> {
                 appSubtitleStyle = command.value
                 appCaptionLook.value = io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook(appSubtitleStyle, appSubtitleScale)
@@ -5317,6 +5329,9 @@ internal class PlaybackCore(
      * reason, such as a seek, redraws nothing.
      */
     private var redrawOnOverlay = false
+
+    /** What the app makes of each subtitle line before it shows (#1638). */
+    private var subtitleLineFilter: io.github.yuroyami.kiteplayer.SubtitleLineFilter? = null
 
     /**
      * Tells the attached renderer the stereo layout to draw as an anaglyph, or null (#697). Under
@@ -11563,7 +11578,7 @@ internal class PlaybackCore(
             if (accepted) {
                 // The typesetter reads the event's own bytes; the decoder above read them for the
                 // cue table and the cue flow. Same packet, two readers, one copy each.
-                session.typeset?.let { lane -> stageTypesetEvent(lane, packet) }
+                session.typeset?.let { lane -> typesetEventOf(packet)?.let { stageTypesetEvent(session, lane, it) } }
                 packet.close()
             } else {
                 session.pendingSubtitlePacket = packet
@@ -11779,17 +11794,21 @@ internal class PlaybackCore(
         // The index is a derived cache over the very same list; it extends on an append and
         // rebuilds after a prune, a merge or a clear. Syncing here rather than at every mutation
         // site keeps the cue table's own code unchanged and costs one size compare per pass.
-        session.cueIndex.syncTo(session.subtitleCues)
+        val primaryIndex = shownIndex(session, session.cueIndex, session.subtitleCues, session.filteredLines, positionUs) {
+            session.subtitleStream?.let { TrackId(it.index) } ?: selectedExternalSubtitle
+        }
         // Only the forced pictures, when asked or when the lane only draws those, unless the
         // container says the whole track is forced captions (#513).
         val primaryActive = forcedPicturesOf(
-            session.cueIndex.activeAt(positionUs),
+            primaryIndex.activeAt(positionUs),
             forcedOnly = (forcedPicturesOnly || session.subtitleFallback) && session.subtitleStream?.isForced != true,
         )
         // The secondary lane rides the same clock and the same delay. Its text leaves where its
         // author put it for the place the configuration gives it, so the two tracks can never sit
         // on each other (#494).
-        session.cue2Index.syncTo(session.subtitle2Cues)
+        val secondaryIndex = shownIndex(session, session.cue2Index, session.subtitle2Cues, session.filteredLines2, positionUs) {
+            session.subtitle2Stream?.let { TrackId(it.index) } ?: selectedExternalSubtitle2
+        }
         // The typesetter draws the primary's text where the rasterizer cannot see it, so nothing
         // can stack beside it, and the secondary keeps to the top.
         val placement = if (session.typeset != null) SecondarySubtitlePlacement.Top else config.subtitles.secondaryPlacement
@@ -11798,7 +11817,7 @@ internal class PlaybackCore(
         } else {
             placeSecondaryCues(
                 forcedPicturesOf(
-                    session.cue2Index.activeAt(positionUs),
+                    secondaryIndex.activeAt(positionUs),
                     forcedOnly = forcedPicturesOnly && session.subtitle2Stream?.isForced != true,
                 ),
                 primaryActive,
@@ -11840,19 +11859,114 @@ internal class PlaybackCore(
             // The typesetter owns the primary track's text. Bitmap cues and the secondary lane
             // are still the rasterizer's, drawn beside the typeset images by the same job.
             val others = primaryActive.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Bitmap>() +
-                secondaryActive
+                giveHeldEvents(session, live, positionUs) + secondaryActive
             driveTypesetting(session, live, positionUs, overSystemLook(others))
         }
 
         // Sleep exactly to the next cue edge instead of polling for it, whichever lane's comes
         // first.
         listOfNotNull(
-            session.cueIndex.nextChangeAfter(positionUs),
-            session.cue2Index.nextChangeAfter(positionUs),
+            primaryIndex.nextChangeAfter(positionUs),
+            secondaryIndex.nextChangeAfter(positionUs),
         ).minOrNull()?.let { nextUs ->
             val untilNext = (nextUs - positionUs).microseconds
             if (untilNext > Duration.ZERO) wakeIn(minOf(untilNext, WORKER_POLL))
         }
+        // A line far ahead is asked about in time too.
+        if (subtitleLineFilter != null && status == PlaybackStatus.Playing) wakeIn(WORKER_POLL)
+    }
+
+    /**
+     * The index over what shows of [cues], the table of the track that [track] names. That is the table
+     * itself, or with an app's filter the lines it answered (#1638), and the app is then asked about the
+     * next ones.
+     */
+    private inline fun shownIndex(
+        session: OpenSession,
+        index: io.github.yuroyami.kiteplayer.subtitle.CueIndex,
+        cues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
+        lines: FilteredLines,
+        positionUs: Long,
+        track: () -> TrackId?,
+    ): io.github.yuroyami.kiteplayer.subtitle.CueIndex {
+        val filter = subtitleLineFilter
+        val id = if (filter == null) null else track()
+        val info = id?.let { wanted -> tracks.all.firstOrNull { it.id == wanted } }
+        if (filter == null || info == null) {
+            index.syncTo(cues)
+            return index
+        }
+        val answers = lineBooks.answersOf(filter)
+        val aheadUs = (LINES_ASKED_AHEAD_MICROS * speed.coerceAtLeast(1.0)).toLong()
+        if (lines.follow(cues, subtitleCueMergeBatches, info.id, answers, positionUs, aheadUs, session.originUs)) {
+            redrawOnOverlay = status == PlaybackStatus.Paused || status == PlaybackStatus.Ended
+        }
+        if (answers.running.value < SubtitleLineAnswers.MOST_AT_ONCE) {
+            for (question in lines.unasked(positionUs, aheadUs)) {
+                askAboutLine(answers, info, question)
+                if (answers.running.value >= SubtitleLineAnswers.MOST_AT_ONCE) break
+            }
+        }
+        return lines.index
+    }
+
+    private fun askAboutLine(answers: SubtitleLineAnswers, track: TrackInfo, question: SubtitleLineAnswers.Question) {
+        question.asked = true
+        answers.running.incrementAndGet()
+        answers.started(
+            scope.launch(dispatchers.parse, start = CoroutineStart.ATOMIC) {
+                try {
+                    val lines = withTimeout(LINE_ANSWER_LIMIT) { answers.filter.linesFor(track, question.line) }
+                    question.answer.value = lines.filter { it.endMicros > it.startMicros }.take(SubtitleLineAnswers.MOST_LINES)
+                    answers.revision.incrementAndGet()
+                } catch (failure: Throwable) {
+                    // The player or the filter is gone. A time limit is a cancellation too, and it is not that.
+                    currentCoroutineContext().ensureActive()
+                    if (failure !is Exception) throw failure
+                    io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the filter of subtitle lines failed, so a line shows as it is: $failure")
+                } finally {
+                    answers.running.decrementAndGet()
+                    passWanted.trySend(Unit)
+                }
+            },
+        )
+    }
+
+    /**
+     * Gives the typesetter the events that are due, as the app's filter made them (#1638), and has it forget
+     * an event that an answer changed after it had it. Answers the lines that the app gave another place,
+     * which the rasterizer draws because the event's own tags would hold them where they were.
+     */
+    private fun giveHeldEvents(session: OpenSession, lane: TypesetLane, positionUs: Long): List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> {
+        val held = lane.held ?: return emptyList()
+        val table = session.assEvents ?: return emptyList()
+        val lines = session.filteredLines
+        val nowMillis = positionUs / 1000
+        if (held.wentBack(nowMillis)) {
+            lane.stage(TypesetOp.Clear)
+            held.forget()
+        }
+        val source = lines.generation to table.revision
+        if (held.madeOf != source) {
+            val cues = lines.near.filter { it.cue is io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text }.groupBy { it.cue.startMicros / 1000 }
+                .mapValues { it.value.toMutableList() }
+            val events = table.between(lines.fromUs / 1000, lines.untilUs / 1000).flatMap { event ->
+                val sameStart = cues[event.startMillis]
+                val at = sameStart?.indexOfFirst { (it.cue as io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text).isSaidBy(event) } ?: -1
+                val near = if (at < 0) null else sameStart?.removeAt(at)
+                val answer = near?.answered(lines.originUs) ?: return@flatMap listOf(event.unchanged())
+                val cue = near.cue as io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text
+                answer.mapIndexedNotNull { index, line -> if (line.layout == cue.layout) event.with(line, cue, index) else null }
+            }
+            held.elsewhere = lines.near.flatMap { near ->
+                val layout = (near.cue as? io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text)?.layout
+                near.answered(lines.originUs).orEmpty().filter { it.layout != layout }
+            }
+            if (held.plan(events, nowMillis)) lane.stage(TypesetOp.Clear)
+            held.madeOf = source
+        }
+        held.due(nowMillis + EVENTS_GIVEN_AHEAD_MILLIS).forEach { lane.stage(TypesetOp.Event(it.payload, it.startMillis, it.durationMillis)) }
+        return held.elsewhere.filter { positionUs in it.startMicros until it.endMicros }
     }
 
     /** [decoded] without the notes of hearing-impaired subtitles, unless [stream] is ASS, whose text is often signs (#493). */
@@ -12099,6 +12213,7 @@ internal class PlaybackCore(
         val session = session ?: return
         val stream = session.subtitleStream
         val external = selectedExternalSubtitle?.let { id -> externalSubtitleTracks.firstOrNull { it.id == id } }
+        val filtered = subtitleLineFilter != null
         val target: Pair<String, TypesetOp>? = when {
             !config.subtitles.typesetting || typesetterRefused -> null
             external != null -> external.script?.let { script ->
@@ -12112,15 +12227,27 @@ internal class PlaybackCore(
             stopTypesetting(session)
             return
         }
-        val (key, opener) = target
+        val (track, whole) = target
+        val key = if (filtered) "$track:filtered" else track
         if (session.typeset?.key == key) return
-        if (key in session.typesetRefusedKeys) {
+        if (track in session.typesetRefusedKeys) {
             stopTypesetting(session)
             return
         }
         stopTypesetting(session)
         val provider = io.github.yuroyami.kiteplayer.spi.SubtitleTypesetters.select() ?: return
-        val lane = TypesetLane(key, provider.id, provider::create)
+        val lane = TypesetLane(key, provider.id, provider::create, held = if (filtered) HeldEvents() else null)
+        val script = external?.script
+        // With a filter the events of a script come one by one too, so an answer can change them (#1638).
+        val opener = if (filtered && script != null) {
+            val parts = assScriptOf(script)
+            val shiftUs = if (session.timeline?.runs?.any { it.key != null } == true) session.originUs else 0L
+            session.assEvents = AssEventTable(track).also { it.addAll(parts.events, shiftUs / 1000) }
+            TypesetOp.Header(parts.header.encodeToByteArray())
+        } else {
+            if (session.assEvents?.key != track) session.assEvents = AssEventTable(track)
+            whole
+        }
         // Fonts first, so the header's styles resolve against them: the application's, then the
         // container's own attachments, then the track.
         config.subtitles.fonts.forEach { font -> lane.stage(TypesetOp.Font(font.name, font.data)) }
@@ -12128,6 +12255,8 @@ internal class PlaybackCore(
             lane.stage(TypesetOp.Font(attachment.fileName, attachment.data))
         }
         lane.stage(opener)
+        // The events a filter held are the typesetter's again.
+        if (!filtered) session.assEvents?.all()?.forEach { lane.stage(TypesetOp.Event(it.payload, it.startMillis, it.durationMillis)) }
         session.typeset = lane
         // Whatever the Kotlin tier had on the glass belongs to the old owner of this track.
         session.publishedCueKey = null
@@ -12144,7 +12273,7 @@ internal class PlaybackCore(
     private suspend fun abandonTypesetting(session: OpenSession, lane: TypesetLane, failure: Throwable) {
         if (failure is io.github.yuroyami.kiteplayer.spi.TypesetTrackRefused) {
             // Only this track: the next one may bring what this one lacks (#1363).
-            session.typesetRefusedKeys += lane.key
+            session.typesetRefusedKeys += lane.key.removeSuffix(":filtered")
             warn(PlaybackWarning.TypesetterUnavailable(lane.providerId, failure.message.orEmpty()))
             stopTypesetting(session)
             return
@@ -12181,8 +12310,12 @@ internal class PlaybackCore(
     }
 
     /** One container event for the lane: its bytes and its timing in the typesetter's milliseconds. */
-    private fun stageTypesetEvent(lane: TypesetLane, packet: io.github.yuroyami.kiteplayer.spi.PlayerPacket) {
-        typesetEventOf(packet)?.let(lane::stage)
+    private fun stageTypesetEvent(session: OpenSession, lane: TypesetLane, event: TypesetOp.Event) {
+        session.assEvents?.let { table ->
+            table.prune((currentPosition().micros - subtitleDelay.inWholeMicroseconds - CUE_PRUNE_BEHIND_MICROS) / 1000)
+            table.add(AssEvent(event.payload, event.startMillis, event.durationMillis))
+        }
+        if (lane.held == null) lane.stage(event)
     }
 
     /**
@@ -12201,7 +12334,7 @@ internal class PlaybackCore(
             val record = session.subtitleLineStarts.getOrPut(found.stream.index) { HashSet() }
             if (record.size < MAX_REMEMBERED_LINES) found.cues.forEach { record += it.startMicros }
             session.typeset?.let { lane ->
-                found.events.forEach(lane::stage)
+                found.events.forEach { stageTypesetEvent(session, lane, it) }
                 lane.lastRequestMillis = Long.MIN_VALUE
             }
         }
@@ -17867,7 +18000,8 @@ internal class PlaybackCore(
         // The typesetter keeps its events through a seek as well: it drops one that arrives again, by
         // its ReadOrder (#1387).
         session.typeset?.let { lane ->
-            if (keepLinesAroundUs == null) lane.stage(TypesetOp.Clear)
+            if (keepLinesAroundUs == null || lane.held != null) lane.stage(TypesetOp.Clear)
+            lane.held?.forget()
             lane.lastRequestMillis = Long.MIN_VALUE
         }
         // The secondary lane's mirror of everything above.
@@ -19596,6 +19730,15 @@ internal class PlaybackCore(
          * cues stays well inside it, at eight bytes or so a line.
          */
         const val MAX_REMEMBERED_LINES = 200_000
+
+        /** How early an app's filter is asked about a line, at normal speed (#1638). */
+        const val LINES_ASKED_AHEAD_MICROS = 10_000_000L
+
+        /** After this a line shows as it is, so one call that hangs does not hold up the others. */
+        val LINE_ANSWER_LIMIT = 30.seconds
+
+        /** How early the typesetter has an event that a filter can still change. */
+        const val EVENTS_GIVEN_AHEAD_MILLIS = 500L
 
         /** The codec that a track of the app's own lines says (#1637), as a file's says `external/subrip`. */
         const val OWN_LINES_CODEC = "external/lines"

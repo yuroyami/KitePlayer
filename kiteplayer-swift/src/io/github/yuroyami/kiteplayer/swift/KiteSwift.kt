@@ -15,11 +15,13 @@ import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StepDirection
 import io.github.yuroyami.kiteplayer.StreamThumbnail
+import io.github.yuroyami.kiteplayer.SubtitleLineFilter
 import io.github.yuroyami.kiteplayer.SubtitleLineTrack
 import io.github.yuroyami.kiteplayer.SubtitleLines
 import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.TrackChange
 import io.github.yuroyami.kiteplayer.TrackId
+import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.from
 import io.github.yuroyami.kiteplayer.io.ofUrl
@@ -27,6 +29,7 @@ import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.github.yuroyami.kiteplayer.view.PlayerControlsModel
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -235,6 +238,22 @@ public object KiteSwift {
 
     public fun addSubtitleTrack(player: KitePlayer, title: String, language: String?, select: Boolean, done: (SubtitleLineTrack?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.addSubtitleTrack(title, language, select) }
+
+    /** Has [filter] answer, through the function it gets last, the lines to show for each line (#1638). Null takes it away. */
+    public fun setSubtitleLineFilter(
+        player: KitePlayer,
+        filter: ((TrackInfo, SubtitleCue.Text, (List<SubtitleCue.Text>) -> Unit) -> Unit)?,
+    ) {
+        player.setSubtitleLineFilter(
+            filter?.let { asked ->
+                SubtitleLineFilter { track, line ->
+                    val answer = CompletableDeferred<List<SubtitleCue.Text>>()
+                    asked(track, line) { val _ = answer.complete(it) }
+                    answer.await()
+                }
+            },
+        )
+    }
 
     /** A line for [SubtitleLineTrack.add], from [start] to [end] in seconds of the item (#1637). */
     public fun subtitleLine(text: String, start: Double, end: Double, voice: String?): SubtitleCue.Text =

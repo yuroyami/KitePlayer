@@ -1087,6 +1087,19 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Has [filter] change each line of text subtitles before it shows, on the first and the second
+     * subtitle, in every item, until another filter or null takes its place (#1638). See
+     * [SubtitleLineFilter] for when it is asked.
+     *
+     * [subtitleCues] has the lines that the filter answered. [subtitleLines] has
+     * the lines as the file has them. Picture subtitles have no text and do not go through it.
+     */
+    @Throws(IllegalStateException::class)
+    public fun setSubtitleLineFilter(filter: SubtitleLineFilter?) {
+        core.post(CoreCommand.SetSubtitleLineFilter(filter, CompletableDeferred()))
+    }
+
+    /**
      * Puts the caption look of the system above the app's style and scale, or takes it away again
      * with null. While one is set, [setSubtitleStyle], [setSubtitleScale] and [restore] change only
      * what shows after it, and [memento] keeps the app's own (#1303).

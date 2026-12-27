@@ -65,7 +65,8 @@ import kotlin.time.TimeSource
  *
  * - `subtitleCues`: the worker draws the subtitles on the canvas itself. `subtitleLines` and
  *   `readSubtitleLines`: the lines of a track stay in the worker. `addSubtitleTrack`: the worker plays
- *   files, and has no lines from the page.
+ *   files, and has no lines from the page. `setSubtitleLineFilter`: a function of the page does not
+ *   cross into the worker.
  * - `position()` and `audioClock()`: read [progress] instead. `transportMark` and `awaitClose`.
  * - `timeOfDayAt`, `positionAtTimeOfDay`, `seekToTimeOfDay` and `timeOfDayClock`: read the time
  *   of day of the position, and the first and last moments the stream dates, from [progress].

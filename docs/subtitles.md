@@ -119,6 +119,28 @@ captions.remove(line)
   the player does not draw. The lines of ASS and WebVTT files have it too.
 - The track stays with its item in the queue. A memento leaves it out.
 
+## Change lines before they show
+
+`player.setSubtitleLineFilter` gives each line of text subtitles to a function of your app some seconds before
+it shows, for a translation or to hide words (#1638):
+
+```kotlin
+player.setSubtitleLineFilter { track, line ->
+    listOf(line, line.withText(translate(line.plainText)))
+}
+```
+
+- The answer is the lines to show: one, several, or none.
+- The call can take its time. A line whose answer is late shows as it is, and the answer replaces it on the
+  screen when it arrives. After 30 seconds, or when the call fails, the line stays as it is.
+- Each line is asked about once while its item is in the player, so a seek back costs nothing.
+- `mapText` and `withText` change the words and keep the look and the place. For an ASS line the override
+  tags are not in the text, and the player puts them back around the new words, for libass too.
+- An ASS line that its author placed at a point has one place. A second line for it lies on the first, so
+  write both into one line with a line break between them.
+- A line that you give another `layout` leaves libass and is drawn by the built-in rasterizer.
+- `player.subtitleCues` has the changed lines. `subtitleLines` has the lines of the file.
+
 ## Text and style
 
 - `SubtitleConfig.hearingImpairedNotes` hides the notes of subtitles made for deaf and

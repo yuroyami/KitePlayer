@@ -185,6 +185,60 @@ class SubtitleTypesettingTest {
         assertTrue(fake.closed, "closing the player did not close the typesetter")
     }
 
+    // An app's filter changes the lines that libass draws too, also when it answers late (#1638).
+    @Test
+    fun theTypesetterGetsTheLinesThatAFilterMade() = runTest {
+        for (late in listOf(false, true)) {
+            val fake = FakeTypesetter()
+            SubtitleTypesetters.resetForTesting()
+            SubtitleTypesetters.register(FakeProvider { fake })
+            val harness = CoreHarness(this, script = assScript(listOf(cue(1_000, 3_000, "typeset me"), cue(4_000, 5_000, "hide me"))), config = config())
+            val player = KitePlayer(harness.core)
+            player.setSubtitleLineFilter { _, line ->
+                if (late) kotlinx.coroutines.delay(1_500)
+                if (line.plainText == "hide me") emptyList() else listOf(line.withText("changed"), line.withText("and more"))
+            }
+            harness.openWithRenderer()
+            player.play()
+            harness.run(1_200.milliseconds)
+            val changed = listOf("0,0,Default,,0,0,0,,changed@1000+2000", "1,0,Default,,0,0,0,,and more@1000+2000")
+            if (late) {
+                assertEquals(listOf("0,0,Default,,0,0,0,,typeset me@1000+2000"), fake.events)
+                harness.run(800.milliseconds)
+                assertTrue(fake.clears > 0, "the typesetter still has the line that the answer replaced")
+                assertEquals(changed, fake.events.takeLast(2))
+            } else {
+                assertEquals(changed, fake.events)
+            }
+            harness.run(3.seconds)
+            assertTrue(fake.events.none { "hide me" in it })
+            // Without the filter the rest of the track is the author's again.
+            player.setSubtitleLineFilter(null)
+            harness.run(100.milliseconds)
+            assertTrue(fake.events.any { "hide me" in it })
+            harness.close()
+        }
+    }
+
+    // The tags of the event would hold such a line where it was, so the typesetter does not get it (#1638).
+    @Test
+    fun aLineThatAFilterPlacesElsewhereIsDrawnBesideTheTypesetter() = runTest {
+        val fake = FakeTypesetter()
+        SubtitleTypesetters.register(FakeProvider { fake })
+        val harness = CoreHarness(this, script = assScript(), config = config())
+        val player = KitePlayer(harness.core)
+        val top = io.github.yuroyami.kiteplayer.subtitle.CueLayout(alignment = io.github.yuroyami.kiteplayer.subtitle.CueAlignment.TopCenter)
+        player.setSubtitleLineFilter { _, line -> listOf(line, line.withText("above").copy(layout = top)) }
+        harness.openWithRenderer()
+        player.play()
+        harness.run(1_500.milliseconds)
+        assertEquals(listOf("0,0,Default,,0,0,0,,typeset me@1000+2000"), fake.events)
+        assertEquals(listOf("above"), harness.output.rasterizedCueTexts.last())
+        harness.run(2.seconds)
+        assertTrue(harness.renderer!!.overlays.filterNotNull().last().images.isEmpty(), "the line did not end")
+        harness.close()
+    }
+
     // Reading an external script again in another encoding hands the typesetter the new text (#515).
     @Test
     fun aReloadedExternalScriptReachesTheTypesetterAgain() = runTest {

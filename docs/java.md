@@ -41,6 +41,10 @@ Canceling a future cancels its call. The other calls, such as `play()`, `pause()
 `setVolume(float)`, are on `getPlayer()`. A listener only receives the events that happen after you
 add it.
 
+`addSubtitleTrackAsync(title)` adds a track of your own lines, and `KitePlayerJava.subtitleLine(text, from, to)`
+makes a line with times in milliseconds. `setSubtitleLineFilter((track, line) -> ...)` changes lines before they
+show, and answers a `CompletableFuture` of the lines.
+
 `subtitleLines(track, executor, onLines)` calls you with the lines of a subtitle track as the player
 reads them, until the item ends or you close what it returns.
 

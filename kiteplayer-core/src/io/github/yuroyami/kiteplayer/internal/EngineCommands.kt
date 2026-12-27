@@ -271,6 +271,10 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         val value: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride?,
         val reply: CompletableDeferred<Unit>,
     ) : CoreCommand("setSubtitleStyle", reply)
+    class SetSubtitleLineFilter(
+        val value: io.github.yuroyami.kiteplayer.SubtitleLineFilter?,
+        val reply: CompletableDeferred<Unit>,
+    ) : CoreCommand("setSubtitleLineFilter", reply)
     class SetSystemCaptionLook(
         val value: io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook?,
         val reply: CompletableDeferred<Unit>,

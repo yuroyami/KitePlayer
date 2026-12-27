@@ -1099,6 +1099,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun setStereo3dMode (Lio/github/yuroyami/kiteplayer/Stereo3dMode;)V
 	public final fun setStereoMode (Lio/github/yuroyami/kiteplayer/StereoMode;)V
 	public final fun setSubtitleDelay-LRDsOJo (J)V
+	public final fun setSubtitleLineFilter (Lio/github/yuroyami/kiteplayer/SubtitleLineFilter;)V
 	public final fun setSubtitlePosition (F)V
 	public final fun setSubtitleSafeArea (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleSafeArea;)V
 	public final fun setSubtitleScale (F)V
@@ -3864,6 +3865,10 @@ public final class io/github/yuroyami/kiteplayer/SubtitleConfigBuilder {
 	public final fun setWithMatchingAudio (Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;)V
 }
 
+public abstract interface class io/github/yuroyami/kiteplayer/SubtitleLineFilter {
+	public abstract fun linesFor (Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/github/yuroyami/kiteplayer/SubtitleLineTrack {
 	public final fun add (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;)I
 	public final fun addAll (Ljava/util/List;)Ljava/util/List;
@@ -6295,7 +6300,9 @@ public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text : io/
 	public fun getStartMicros ()J
 	public final fun getVoice ()Ljava/lang/String;
 	public fun hashCode ()I
+	public final fun mapText (Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
 	public fun toString ()Ljava/lang/String;
+	public final fun withText (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleCueKt {

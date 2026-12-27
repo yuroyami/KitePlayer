@@ -61,6 +61,7 @@ are different there:
 | The waiting calls: `open`, `seek`, `stop`, the tracks, a second subtitle line, added subtitle files, chapters, quality, programs, editions, the queue, playlists, frame steps, captures, recording, `closeAndAwait` | `async throws` calls. Cancelling the Swift task cancels the Kotlin call. |
 | `state` and `progress` | `states` and `progress`, `AsyncStream`s of `KitePlayerState` and `KitePlayerProgress`, with every time in seconds. |
 | `stats` and `subtitleCues` | `AsyncStream`s with the same names. |
+| `setSubtitleLineFilter` | `setSubtitleLineFilter(_:)`, with an `async` closure that answers the lines. |
 | `subtitleLines` | `subtitleLines(_:)`, an `AsyncThrowingStream` that ends with the item. |
 | `SubtitleCue.Text` for `addSubtitleTrack` | `KitePlayer.subtitleLine(_:from:to:voice:)`, with times in seconds. |
 | `losslessEvents` | `events`, an `AsyncStream` that misses none. The other streams give a slow loop the newest value only. |

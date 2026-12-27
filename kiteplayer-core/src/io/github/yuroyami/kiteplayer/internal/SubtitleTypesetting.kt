@@ -52,6 +52,8 @@ internal class TypesetLane(
     val providerId: String,
     /** Makes the engine, or answers null where this build has none. Called once, on the raster lane. */
     private val create: () -> SubtitleTypesetter?,
+    /** Set while an app's filter can change the lines: the engine then gives each event when it is due (#1638). Actor only. */
+    val held: HeldEvents? = null,
 ) {
     /**
      * Raster lane only. Made by the first draw, because the first one of a process loads a native

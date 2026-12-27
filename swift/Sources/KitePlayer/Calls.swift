@@ -96,6 +96,19 @@ extension KitePlayer {
         }
     }
 
+    /// Changes each subtitle line before it shows, such as for a translation. `filter` answers the lines to
+    /// show, and none hides the line. It is asked some seconds early, and an answer that comes late takes
+    /// the place of the line on the screen. Nil takes the filter away.
+    public func setSubtitleLineFilter(_ filter: (@Sendable (TrackInfo, SubtitleCue.Text) async -> [SubtitleCue.Text])?) {
+        guard let filter else {
+            KiteSwift.shared.setSubtitleLineFilter(player: kotlin, filter: nil)
+            return
+        }
+        KiteSwift.shared.setSubtitleLineFilter(player: kotlin) { track, line, done in
+            Task { done(await filter(track, line)) }
+        }
+    }
+
     /// A subtitle line that shows from `start` up to `end` of the item, in seconds.
     public nonisolated static func subtitleLine(_ text: String, from start: TimeInterval, to end: TimeInterval, voice: String? = nil) -> SubtitleCue.Text {
         KiteSwift.shared.subtitleLine(text: text, start: start, end: end, voice: voice)

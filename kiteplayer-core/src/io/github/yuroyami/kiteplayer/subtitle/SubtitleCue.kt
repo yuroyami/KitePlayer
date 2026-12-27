@@ -89,6 +89,15 @@ public sealed interface SubtitleCue {
         /** The cue's text with all styling removed. Useful for accessibility and for logging. */
         public val plainText: String get() = spans.joinToString("") { it.text }
 
+        /**
+         * This line with [change] made to its words, and its times, look and place as they were. Each part
+         * of one style comes on its own, so a word that is half italic comes in two calls.
+         */
+        public fun mapText(change: (String) -> String): Text = copy(spans = spans.map { it.copy(text = change(it.text)) })
+
+        /** This line with [text] in place of its words, in the style of its first part, and its times and place as they were. */
+        public fun withText(text: String): Text = copy(spans = listOf(StyledSpan(text, spans.firstOrNull()?.style ?: CueStyle())))
+
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is Text) return false

@@ -15,8 +15,10 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.launch
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
+import java.util.function.BiFunction
 import java.util.function.Consumer
 import java.util.function.Function
 import kotlin.time.Duration
@@ -334,6 +336,14 @@ public class KitePlayerJava(
      */
     public fun stepSubtitleDelayAsync(offset: Int): CompletableFuture<Long> =
         calls.future { player.stepSubtitleDelay(offset).inWholeMilliseconds }
+
+    /**
+     * `KitePlayer.setSubtitleLineFilter`: [filter] answers the lines to show for each subtitle line, at once
+     * with `CompletableFuture.completedFuture` or later (#1638). Null takes the filter away.
+     */
+    public fun setSubtitleLineFilter(filter: BiFunction<TrackInfo, SubtitleCue.Text, CompletionStage<List<SubtitleCue.Text>>>?) {
+        player.setSubtitleLineFilter(filter?.let { asked -> SubtitleLineFilter { track, line -> asked.apply(track, line).await() } })
+    }
 
     /** `KitePlayer.addSubtitleTrack`: a track whose lines the app gives (#1637). [subtitleLine] makes a line. */
     @JvmOverloads

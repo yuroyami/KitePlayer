@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.SubtitleLineFilter
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.github.yuroyami.kiteplayer.subtitle.closeOpenCues
@@ -15,6 +16,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 internal class SubtitleLineBooks {
     private val books = HashMap<TrackId, Book>()
 
+    private var answers: SubtitleLineAnswers? = null
+
+    /** What [filter] made of the lines of this item so far (#1638). Another filter starts from nothing. */
+    fun answersOf(filter: SubtitleLineFilter): SubtitleLineAnswers =
+        answers?.takeIf { it.filter === filter } ?: SubtitleLineAnswers(filter).also {
+            answers?.cancel()
+            answers = it
+        }
+
     fun of(track: TrackId): Book = books.getOrPut(track) { Book() }
 
     /** Says that the lines of [track], which are kept elsewhere, changed. */
@@ -29,6 +39,8 @@ internal class SubtitleLineBooks {
 
     /** The item is gone, so nothing is added any more, and whoever watches a list is told. */
     fun end() {
+        answers?.cancel()
+        answers = null
         books.values.forEach { it.end() }
         books.clear()
     }

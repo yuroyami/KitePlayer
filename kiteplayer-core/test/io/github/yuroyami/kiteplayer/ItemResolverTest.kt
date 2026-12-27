@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -178,5 +180,55 @@ class ItemResolverTest {
         override suspend fun seek(position: Long) = Unit
         override fun takeRefusal(): SourceRefusal? = take()
         override fun close() {}
+    }
+
+    @Test
+    fun theLinesOfASubtitleAreReadFromTheLookedUpAddress() = runTest {
+        val service = Service()
+        val cues = List(12) { SubtitleCue.Text(it * 4_000_000L, it * 4_000_000L + 1_000_000, listOf(StyledSpan("line $it"))) }
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000, subtitleCues = cues), config = PlayerConfig(itemResolver = service))
+        harness.show(pages[0])
+        val track = checkNotNull(harness.state.tracks.selectedSubtitle)
+        assertEquals(12, harness.core.readSubtitleLines(track).lines.size)
+        assertTrue(harness.openedUri.startsWith("https://cdn.test/0?token="), "the lines were read from ${harness.openedUri}")
+        harness.close()
+    }
+
+    @Test
+    fun whatAStreamNamesBesideItIsReadFromTheLookedUpAddress() = runTest {
+        val service = Service()
+        val ad = HlsDateRange(
+            1.seconds, "ad-1", InterstitialPlayback.CLASS, 1_791_000_001_000L, null, null, false,
+            mapOf("ID" to "ad-1", "CLASS" to InterstitialPlayback.CLASS, "X-ASSET-URI" to "ads/one", "X-RESUME-OFFSET" to "0"),
+        )
+        val film = MediaScript(durationUs = 8_000_000, hasVideo = false, timedEvents = listOf(0L to listOf<TimedEvent>(ad)))
+        val harness = CoreHarness(this, script = film, config = PlayerConfig(itemResolver = service))
+        harness.backend.scriptFor = { item -> if ("ads/one" in item.uri) short else null }
+        harness.show(pages[0])
+        harness.core.play()
+        harness.runUntil(5.seconds) { harness.core.interstitial.value != null }
+        assertEquals("https://cdn.test/ads/one", harness.core.interstitial.value?.assetUri)
+        assertEquals(setOf("page://0"), service.asked.toSet(), "an ad of the stream is no item to look up")
+        harness.close()
+    }
+
+    @Test
+    fun theCoverIsAskedForWithTheHeadersOfTheLookup() = runTest {
+        val sent = ArrayList<Map<String, String>>()
+        val service = MediaItemResolver { it.copy(uri = "https://cdn.test/film", headers = mapOf("X-Pass" to "one"), cover = CoverSource("https://cdn.test/cover.png")) }
+        val network = NetworkConfig(
+            ioResolver = object : MediaIoResolver {
+                override suspend fun resolve(uri: String): MediaIo? = null
+                override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
+                    if (uri.endsWith("cover.png")) sent += headers
+                    return null
+                }
+            },
+        )
+        val harness = CoreHarness(this, script = long, config = PlayerConfig(itemResolver = service, network = network))
+        harness.show(pages[0])
+        harness.run(100.milliseconds)
+        assertEquals(listOf(mapOf("X-Pass" to "one")), sent)
+        harness.close()
     }
 }

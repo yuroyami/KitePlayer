@@ -2745,9 +2745,10 @@ internal class PlaybackCore(
             Plan(checkNotNull(media), stream, active.timeline?.takeIf { timeline -> timeline.runs.none { it.key != null } }, lineBooks)
         } ?: return subtitleLines(track).firstOrNull { it.isComplete }
             ?: throw IllegalStateException("the item ended before the subtitle track was read")
+        val opened = lookedUp(plan.media)
         val lines = withContext(blockingWorkDispatcher) {
             readTrackLines(
-                backend, plan.media, plan.stream, plan.timeline, openContext(plan.media),
+                backend, opened, plan.stream, plan.timeline, openContext(opened),
                 resolve = { input -> resolveMediaIo(input, config.network, openContext(input)) },
                 warn = ::reportWarning,
                 shown = ::withoutNotes,
@@ -2759,6 +2760,12 @@ internal class PlaybackCore(
         ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).complete(lines) }
         return io.github.yuroyami.kiteplayer.SubtitleLines(track, lines, isComplete = true)
     }
+
+    /**
+     * [media] with the address and the headers it was opened with, for a read of what lies beside it on
+     * its server (#1573). An asset of an interstitial that plays now is another item.
+     */
+    private fun openedMedia(): MediaItem? = session?.takeIf { detour == null }?.openedItem ?: media
 
     /** [media] as the app's lookup answers it, for an open that plays nothing (#1573). */
     private suspend fun lookedUp(media: MediaItem): MediaItem =
@@ -2955,7 +2962,7 @@ internal class PlaybackCore(
      * file that cannot be read, or holds no picture, warns [PlaybackWarning.ThumbnailsUnreadable].
      */
     private fun readItemThumbnails() {
-        val item = media
+        val item = openedMedia()
         val wanted = item?.thumbnails
         if (wanted == null) {
             itemThumbnails = null
@@ -3060,7 +3067,7 @@ internal class PlaybackCore(
         forgetItemCover()
         val entry = ItemCover(wanted, before)
         itemCover = entry
-        val item = media
+        val item = openedMedia()
         entry.read = scope.launch(looseWork) {
             val read = readCoverBytes(wanted, item)
             val bytes = (read as? SubtitleBytes.Read)?.bytes
@@ -15450,7 +15457,7 @@ internal class PlaybackCore(
      * pre-roll's as soon as the item is open, and any other's [ASSET_LIST_LEAD] ahead (#1471).
      */
     private fun readAssetListAhead(session: OpenSession, itemPositionUs: Long) {
-        val main = media ?: return
+        val main = openedMedia() ?: return
         if (detour != null || coldWait != null || plannedBreaks().isEmpty()) return
         val untilUs = itemPositionUs + ASSET_LIST_LEAD.inWholeMicroseconds
         val next = (if (preRollDone) null else preRoll())
@@ -15573,7 +15580,7 @@ internal class PlaybackCore(
         val end = active.passEnd.value ?: return false
         val planned = interstitialAt(active, end.us) ?: return false
         if (!passBeforeBDue(active, end.us, config.queue.preloadNext.inWholeMicroseconds)) return true
-        val main = media ?: return true
+        val main = openedMedia() ?: return true
         val step = DetourStep.Into(planned, 0)
         val read = assetReadOf(planned, main)
         pendingNext = assetPass(active, MediaItem(resolveUriReference(main.uri, planned.assetSource)), step, end.us) { pending ->
@@ -15800,7 +15807,7 @@ internal class PlaybackCore(
         reply: CompletableDeferred<SeekResult>? = null,
     ): Boolean {
         val main = session ?: return false
-        val mainItem = media ?: return false
+        val mainItem = openedMedia() ?: return false
         val read = if (entry.planned.assetList == null) {
             // Nothing to wait for: the assets are known.
             val primary = interstitialSession ?: newInterstitialSession().also { interstitialSession = it }

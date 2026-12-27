@@ -90,7 +90,8 @@ as [Interstitials](interstitials.md) describes (#1010).
   until the one after it is there.
 - A live playlist that starts again from a lower number, as after a restart of its encoder, plays on from
   three segments before its new end, and `PlaybackWarning.LiveStreamRestarted` says so. A low-latency
-  playlist does not do this yet.
+  playlist does not do this yet. When the sound and the picture count their segments from different numbers and
+  one of them ended earlier before the restart, the sound can jump back by that much at the restart.
 - The player skips a segment that it cannot read, and `PlaybackWarning.SegmentSkipped` says so. A segment
   that is empty, that is a web page such as a login page, or that holds no media counts as one too.
   When the last segments of a stream fail, the stream ends with `PlaybackError.SourceUnavailable`, after

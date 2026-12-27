@@ -47,6 +47,8 @@ internal class HlsContinuity(
         val atMicros: Long,
         /** The lengths of the last segments before the restart, by number, in the list that had the most of them. */
         val lastLengths: Map<Long, Long>,
+        /** Found in a sound or subtitle list, whose numbers can be far from those of the variants. */
+        val byRendition: Boolean,
     ) {
         /** The newest number that a playlist with this step gave. */
         var newestRaw = -1L
@@ -105,7 +107,7 @@ internal class HlsContinuity(
                 state.moveTo(latest, alone)
             } else if (before != null && lastRaw < state.lastRaw) {
                 if (!isRestart(list, state)) return state.text
-                val shift = restart(list, state)
+                val shift = restart(list, state, alone)
                 // One that counts by itself says nothing of the others.
                 if (latest == null || !alone) lastShift = shift
                 restarted = true
@@ -163,7 +165,13 @@ internal class HlsContinuity(
         // Only a cache still has a list from before, and not for long. The new numbers pass the old ones later.
         val oldOnesLeft = elapsedMicros() - shift.atMicros < OLD_LISTS_MICROS
         // One that never started again counts on from there, as the numbers that are served do.
-        val before = if (oldOnesLeft) shift.lastRawBefore else shift.newestRaw + (shift.variantStep ?: shift.sequence)
+        val before = when {
+            // A sound that started again says nothing of the variants while they run on.
+            !alone && shift.byRendition && shift.variantStep == null ->
+                served.filterKeys { it !in renditions }.values.maxOfOrNull { it.lastRaw }?.takeIf { it >= 0 } ?: shift.lastRawBefore
+            oldOnesLeft -> shift.lastRawBefore
+            else -> shift.newestRaw + (shift.variantStep ?: shift.sequence)
+        }
         if (abs(lastRaw - shift.newestRaw) > abs(lastRaw - before)) return false
         if (list.segments.any { state.known[it.sequence]?.let(::plain) == plain(it.address) }) return false
         val last = state.last?.number ?: return true
@@ -189,13 +197,13 @@ internal class HlsContinuity(
 
     private fun plain(address: String) = address.substringBefore('?')
 
-    private fun restart(list: RawPlaylist, state: Served): Shift {
+    private fun restart(list: RawPlaylist, state: Served, alone: Boolean): Shift {
         val segments = list.segments
         // A byte range with no offset goes on from the one before it, so none is left out then.
         val from = if (segments.any { it.leansOnTheOneBefore }) 0 else maxOf(0, segments.size - SEGMENTS_BEHIND)
         val join = segments[from]
         val last = checkNotNull(state.last)
-        return Shift(join.sequence, last.number + 1 - join.sequence, last.discontinuity + 1 - join.discontinuity, state.lastRaw, elapsedMicros(), lengthsNear(last.number))
+        return Shift(join.sequence, last.number + 1 - join.sequence, last.discontinuity + 1 - join.discontinuity, state.lastRaw, elapsedMicros(), lengthsNear(last.number), alone)
     }
 
     /** The lengths of the last segments of the playlist that went on longest, of those that end near [number]. */

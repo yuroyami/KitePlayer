@@ -271,6 +271,24 @@ class HlsContinuityTest {
         }
     }
 
+    /** Only the sound started again. A quality read for the first time then is a part of the stream that runs on. */
+    @Test
+    fun aSoundThatStartsAgainAloneMovesNoPicture() {
+        val other = "https://cdn.test/low.m3u8"
+        continuity.renditions = setOf(sound)
+        val _ = continuity.read(address, list(100, 5))
+        val _ = continuity.read(sound, list(540, 5, name = "s"))
+        val _ = continuity.read(sound, list(0, 5, name = "t"))
+        for (n in 101..111) assertEquals(list(n, 5), continuity.read(address, list(n, 5)))
+        assertEquals(list(111, 5, name = "c"), continuity.read(other, list(111, 5, name = "c")))
+        // And after a pause longer than its list.
+        now += 50_000_000
+        assertEquals(list(131, 5), continuity.read(address, list(131, 5)))
+        // One that does start again then moves.
+        assertEquals("d4.ts", segments(continuity.read(address, list(0, 5, name = "d"))).last())
+        assertTrue("#EXT-X-DISCONTINUITY\n" in continuity.read(address, list(1, 5, name = "d")))
+    }
+
     @Test
     fun aListThatNeverStartedAgainIsNotMovedLongAfterAnotherDid() {
         val other = "https://cdn.test/low.m3u8"

@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -89,7 +90,7 @@ class KiteAdsTest {
         assertEquals(10.seconds, ad.duration)
         assertEquals(5.seconds, ad.skipAfter)
         assertEquals(20.minutes, only.interstitial.at)
-        assertEquals(listOf(MediaItem("https://m.test/a.mp4")), only.interstitial.assets)
+        assertEquals(listOf(MediaItem("https://m.test/a.mp4")), only.interstitial.assets.map { it.copy(id = null) })
         assertEquals(listOf(5.seconds), only.interstitial.assetSkipAfter)
         assertEquals(listOf<String?>("https://shop.test/a"), only.interstitial.links)
         assertTrue(only.interstitial.once)
@@ -304,6 +305,100 @@ class KiteAdsTest {
     fun thePlaceholdersOfAnAddressAreFilledIn() {
         assertEquals("https://t.test/?e=405&p=00%3A01%3A05.250&x=[OTHER]", filledIn("https://t.test/?e=[ERRORCODE]&p=[ADPLAYHEAD]&x=[OTHER]", played = 65_250.milliseconds, error = 405))
         assertEquals("https://t.test/?a=https%3A%2F%2Fm.test%2Fa", filledIn("https://t.test/?a=%5BASSETURI%5D", asset = "https://m.test/a"))
+        val head = "https://t.test/?m=[MEDIAPLAYHEAD]"
+        assertEquals("https://t.test/?m=00%3A20%3A00.000", filledIn(head, played = 5.seconds, place = 20.minutes), "the place in the film and not in the ad")
+        assertEquals(head, filledIn(head, played = 5.seconds))
         assertTrue(Regex("https://t\\.test/\\d{8}").matches(filledIn("https://t.test/[CACHEBUSTING]")))
+    }
+
+    // Servers that hold the film up.
+
+    @Test
+    fun anAnswerThatNamesItselfIsNotAskedForWithoutEnd() = runTest {
+        val self = "https://ads.test/self"
+        servers.answers[self] = vast(*Array(50) { wrapper(self, "w$it") })
+        assertEquals(emptyList(), load(self).breaks)
+        assertEquals(100, servers.asked.size)
+        assertEquals(200, servers.told.size)
+    }
+
+    /** Servers that take [answer] for each answer. */
+    private inner class Slow(val answer: Duration) : AdServer {
+        override suspend fun read(uri: String, headers: Map<String, String>): String {
+            delay(answer)
+            return servers.read(uri, headers)
+        }
+
+        override suspend fun report(call: AdCall) = servers.report(call)
+    }
+
+    @Test
+    fun aSlowLoadEndsWithTheAdsThatCame() = runTest {
+        val breaks = (0 until 40).joinToString("") {
+            "<AdBreak timeOffset=\"00:${it.toString().padStart(2, '0')}:30\"><AdSource><AdTagURI>https://ads.test/$it</AdTagURI></AdSource></AdBreak>"
+        }
+        servers.answers["https://ads.test/film"] = "<VMAP>$breaks</VMAP>"
+        for (each in 0 until 40) servers.answers["https://ads.test/$each"] = vast(inLine("ad$each"))
+        val options = options(filmLength = 60.minutes).copy(loadTimeout = 10.seconds)
+        val ads = AdReader(options, Slow(4.seconds), testScheduler.timeSource).load("https://ads.test/film")
+        assertEquals(10_000L, testScheduler.currentTime)
+        assertEquals("ad0", ads.breaks.first().ads.single().id)
+        assertTrue(ads.breaks.size in 1..39, "${ads.breaks.size}")
+        assertEquals(40, ads.breaks.size + ads.failures.size)
+    }
+
+    @Test
+    fun aFilmHasALimitOfBreaks() = runTest {
+        val vmap = "<VMAP>${"<AdBreak timeOffset=\"start\" repeatAfter=\"00:00:01\"><AdSource><VASTAdData>${vast(inLine("a"))}</VASTAdData></AdSource></AdBreak>".repeat(3)}" +
+            "<AdBreak timeOffset=\"00:10:00.500\" repeatAfter=\"00:00:01\"><AdSource><VASTAdData>${vast(inLine("b"))}</VASTAdData></AdSource></AdBreak></VMAP>"
+        assertEquals(200, read(vmap, options(filmLength = 60.minutes)).breaks.size)
+    }
+
+    @Test
+    fun aReporterIsAskedForOneCallAtATime() = runTest {
+        var open = 0
+        var most = 0
+        val reporter = AdReporter {
+            most = maxOf(most, ++open)
+            delay(10.milliseconds)
+            open--
+        }
+        val breaks = (0 until 8).joinToString("") { "<AdBreak timeOffset=\"00:0$it:30\"><AdSource><VASTAdData><VAST version=\"4.0\"><Error>https://t.test/$it</Error></VAST></VASTAdData></AdSource></AdBreak>" }
+        assertEquals(8, read("<VMAP>$breaks</VMAP>", options().copy(reporter = reporter)).failures.size)
+        assertEquals(1, most)
+    }
+
+    @Test
+    fun theSameFileInTwoSchedulesIsTwoAds() = runTest {
+        val first = read(vast(inLine("a")))
+        val second = read(vast(inLine("a")))
+        val playback = InterstitialPlayback(null, "x", 0, 1, null, 1.seconds, true, first.interstitials.single())
+        assertNotNull(first.adOf(playback))
+        assertNull(second.adOf(playback))
+    }
+
+    @Test
+    fun aProgressCallAtTheEndIsMade() = runTest {
+        val progress = "<Tracking event=\"progress\" offset=\"100%\">https://t.test/a/all</Tracking><Tracking event=\"progress\" offset=\"00:00:11\">https://t.test/a/never</Tracking>"
+        val player = Player(this, read(vast(inLine("a", tracking = progress))))
+        player.start(0, 0)
+        player.event(PlayerEvent.InterstitialProgressed(player.playback(0, 0, 9_984.milliseconds), 100))
+        assertEquals(listOf("a/impression", "a/start", "a/all", "a/complete"), servers.take())
+        player.job.cancel()
+    }
+
+    @Test
+    fun aPlayerThatClosesOrStartsMutedTellsNothingFalse() = runTest {
+        val player = Player(this, read(vast(inLine("a"))))
+        player.set(PlaybackStatus.Playing, muted = true)
+        player.start(0, 0)
+        player.reach(0, 0, 1.seconds)
+        assertEquals(listOf("a/impression", "a/start"), servers.take())
+        player.set(PlaybackStatus.Paused, muted = true)
+        player.set(PlaybackStatus.Buffering, muted = true)
+        assertEquals(listOf("a/pause"), servers.take())
+        player.set(PlaybackStatus.Idle, muted = true)
+        assertEquals(emptyList(), servers.take())
+        player.job.cancel()
     }
 }

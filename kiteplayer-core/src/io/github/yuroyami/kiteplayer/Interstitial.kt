@@ -188,7 +188,7 @@ public class Interstitial @Throws(IllegalArgumentException::class) constructor(
  * @property skippable true when [KitePlayer.skipInterstitial] and a seek may end the asset early now,
  *   which is when [Interstitial.skippable] is true and [Interstitial.skipAfter] or its own
  *   [Interstitial.assetSkipAfter] has played, or the date range's
- *   `X-RESTRICT` does not name `SKIP`.
+ *   `X-RESTRICT` does not name `SKIP`. A seek is still refused while a later asset may never be skipped.
  * @property interstitial the interstitial of [MediaItem.interstitials] that asked for the asset, or
  *   null when a playlist asked for it.
  * @property skippableFrom the [position] from which the asset may be ended early, zero when it may be at once, or null

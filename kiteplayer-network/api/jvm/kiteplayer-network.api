@@ -60,17 +60,19 @@ public final class io/github/yuroyami/kiteplayer/network/AdFailure {
 public final class io/github/yuroyami/kiteplayer/network/AdOptions {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/network/AdOptions$Companion;
 	public fun <init> ()V
-	public synthetic fun <init> (JLkotlin/time/Duration;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLkotlin/time/Duration;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-Gv9me_U (JLkotlin/time/Duration;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
-	public static synthetic fun copy-Gv9me_U$default (Lio/github/yuroyami/kiteplayer/network/AdOptions;JLkotlin/time/Duration;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public synthetic fun <init> (JLkotlin/time/Duration;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;Lio/github/yuroyami/kiteplayer/NetworkProxy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/time/Duration;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-cwIVw-A (JLkotlin/time/Duration;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;Lio/github/yuroyami/kiteplayer/NetworkProxy;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static synthetic fun copy-cwIVw-A$default (Lio/github/yuroyami/kiteplayer/network/AdOptions;JLkotlin/time/Duration;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;Lio/github/yuroyami/kiteplayer/NetworkProxy;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAt-UwyO8pc ()J
 	public final fun getFilmLength-FghU774 ()Lkotlin/time/Duration;
 	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getLoadTimeout-UwyO8pc ()J
 	public final fun getMaxBitrate ()Ljava/lang/Long;
 	public final fun getMaxVideoHeight ()Ljava/lang/Integer;
 	public final fun getMaxWrappers ()I
+	public final fun getProxy ()Lio/github/yuroyami/kiteplayer/NetworkProxy;
 	public final fun getReporter ()Lio/github/yuroyami/kiteplayer/network/AdReporter;
 	public final fun getTimeout-UwyO8pc ()J
 	public fun hashCode ()I
@@ -80,9 +82,11 @@ public final class io/github/yuroyami/kiteplayer/network/AdOptions {
 	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
 	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;I)Lio/github/yuroyami/kiteplayer/network/AdOptions;
 	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJ)Lio/github/yuroyami/kiteplayer/network/AdOptions;
-	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
-	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
-	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJ)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJLjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;Lio/github/yuroyami/kiteplayer/NetworkProxy;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -93,10 +97,12 @@ public final class io/github/yuroyami/kiteplayer/network/AdOptions$Companion {
 	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
 	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;I)Lio/github/yuroyami/kiteplayer/network/AdOptions;
 	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJ)Lio/github/yuroyami/kiteplayer/network/AdOptions;
-	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
-	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
-	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
-	public static synthetic fun ofMillis$default (Lio/github/yuroyami/kiteplayer/network/AdOptions$Companion;JLjava/lang/Long;Ljava/util/Map;IJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJ)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJLjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public final fun ofMillis (JLjava/lang/Long;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;Lio/github/yuroyami/kiteplayer/NetworkProxy;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
+	public static synthetic fun ofMillis$default (Lio/github/yuroyami/kiteplayer/network/AdOptions$Companion;JLjava/lang/Long;Ljava/util/Map;IJJLjava/lang/Integer;Ljava/lang/Long;Lio/github/yuroyami/kiteplayer/network/AdReporter;Lio/github/yuroyami/kiteplayer/NetworkProxy;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/AdOptions;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/network/AdReporter {

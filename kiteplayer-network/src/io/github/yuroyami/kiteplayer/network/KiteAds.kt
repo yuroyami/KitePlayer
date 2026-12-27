@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.Interstitial
 import io.github.yuroyami.kiteplayer.InterstitialPlayback
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlayerEvent
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
@@ -15,8 +16,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * ```kotlin
  * val ads = KiteAds.load("https://ads.example/vmap?slot=film")
+ * scope.launch(start = CoroutineStart.UNDISPATCHED) { ads.track(player) }
  * player.open(ads.addTo(MediaItem(film)))
- * scope.launch { ads.track(player) }
  * ```
  *
  * VAST names the ads of one break, and VMAP the breaks of a whole film. The player plays them as the
@@ -32,7 +33,7 @@ public object KiteAds {
      *
      * A server with no ad, a broken answer and a server that does not answer throw nothing: what went wrong is in
      * [AdSchedule.failures], is reported to the servers that ask for it, and the film plays with the ads that are
-     * left. Each request may take [AdOptions.timeout]. The breaks of a VMAP answer are read together, before the
+     * left. Each request may take [AdOptions.timeout], and all of them together [AdOptions.loadTimeout]. The breaks of a VMAP answer are read together, before the
      * film starts.
      */
     @Throws(CancellationException::class)
@@ -50,7 +51,7 @@ public object KiteAds {
     }
 
     private suspend fun <T> withAdServer(options: AdOptions, block: suspend (AdServer) -> T): T {
-        val server = HttpAdServer(options.timeout)
+        val server = HttpAdServer(options.timeout, options.proxy)
         try {
             return block(server)
         } finally {
@@ -69,13 +70,18 @@ public object KiteAds {
  * @property headers go with the request of [KiteAds.load] alone, and to no other server.
  * @property maxWrappers how many wrappers may stand before an ad. A wrapper is an answer that names another server.
  * @property timeout the most time that one request takes.
+ * @property loadTimeout the most time that the requests of one [KiteAds.load] take together. The ads that came by then
+ *   play. A slow [reporter] can hold the load for longer.
  * @property maxVideoHeight the tallest picture to pick when an ad has several files, in pixels, or null for any.
  * @property maxBitrate the highest bit rate to pick, in bits per second, or null for any. When no file is within the
  *   two, the smallest one plays.
  * @property reporter is asked to make each call that the ads want, or null for the player to make it. [AdReporter.None]
  *   makes none.
+ * @property proxy the proxy that every request and call goes through, or null for none. The ads do not read
+ *   [NetworkConfig.proxy][io.github.yuroyami.kiteplayer.NetworkConfig.proxy] of the player, so an app with a proxy
+ *   gives it here too. A browser ignores it.
  *
- * @throws IllegalArgumentException when [maxWrappers] is negative, when [timeout] is not positive, or when
+ * @throws IllegalArgumentException when [maxWrappers] is negative, when [timeout] or [loadTimeout] is not positive, or when
  *         [maxVideoHeight] or [maxBitrate] is not positive.
  */
 public class AdOptions @Throws(IllegalArgumentException::class) constructor(
@@ -84,13 +90,16 @@ public class AdOptions @Throws(IllegalArgumentException::class) constructor(
     public val headers: Map<String, String> = emptyMap(),
     public val maxWrappers: Int = 5,
     public val timeout: Duration = 5.seconds,
+    public val loadTimeout: Duration = 15.seconds,
     public val maxVideoHeight: Int? = 1080,
     public val maxBitrate: Long? = null,
     public val reporter: AdReporter? = null,
+    public val proxy: NetworkProxy? = null,
 ) {
     init {
         require(maxWrappers >= 0) { "maxWrappers must not be negative, was $maxWrappers" }
         require(timeout > Duration.ZERO) { "timeout must be positive, was $timeout" }
+        require(loadTimeout > Duration.ZERO) { "loadTimeout must be positive, was $loadTimeout" }
         require(maxVideoHeight == null || maxVideoHeight > 0) { "maxVideoHeight must be positive, was $maxVideoHeight" }
         require(maxBitrate == null || maxBitrate > 0) { "maxBitrate must be positive, was $maxBitrate" }
     }
@@ -103,9 +112,11 @@ public class AdOptions @Throws(IllegalArgumentException::class) constructor(
             headers == other.headers &&
             maxWrappers == other.maxWrappers &&
             timeout == other.timeout &&
+            loadTimeout == other.loadTimeout &&
             maxVideoHeight == other.maxVideoHeight &&
             maxBitrate == other.maxBitrate &&
-            reporter == other.reporter
+            reporter == other.reporter &&
+            proxy == other.proxy
     }
 
     override fun hashCode(): Int {
@@ -114,16 +125,18 @@ public class AdOptions @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + headers.hashCode()
         result = 31 * result + maxWrappers
         result = 31 * result + timeout.hashCode()
+        result = 31 * result + loadTimeout.hashCode()
         result = 31 * result + maxVideoHeight.hashCode()
         result = 31 * result + maxBitrate.hashCode()
         result = 31 * result + reporter.hashCode()
+        result = 31 * result + proxy.hashCode()
         return result
     }
 
     /** The values of [headers] are left out, because they can hold a login. */
     override fun toString(): String =
         "AdOptions(at=$at, filmLength=$filmLength, headers=${headers.keys}, maxWrappers=$maxWrappers, timeout=$timeout, " +
-            "maxVideoHeight=$maxVideoHeight, maxBitrate=$maxBitrate, reporter=$reporter)"
+            "loadTimeout=$loadTimeout, maxVideoHeight=$maxVideoHeight, maxBitrate=$maxBitrate, reporter=$reporter, proxy=$proxy)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -133,10 +146,12 @@ public class AdOptions @Throws(IllegalArgumentException::class) constructor(
         headers: Map<String, String> = this.headers,
         maxWrappers: Int = this.maxWrappers,
         timeout: Duration = this.timeout,
+        loadTimeout: Duration = this.loadTimeout,
         maxVideoHeight: Int? = this.maxVideoHeight,
         maxBitrate: Long? = this.maxBitrate,
         reporter: AdReporter? = this.reporter,
-    ): AdOptions = AdOptions(at, filmLength, headers, maxWrappers, timeout, maxVideoHeight, maxBitrate, reporter)
+        proxy: NetworkProxy? = this.proxy,
+    ): AdOptions = AdOptions(at, filmLength, headers, maxWrappers, timeout, loadTimeout, maxVideoHeight, maxBitrate, reporter, proxy)
 
     public companion object {
         /** Options with each time in milliseconds. [atMillis] is [Long.MAX_VALUE] for after the film. For Java, which cannot make a [Duration]. */
@@ -149,11 +164,14 @@ public class AdOptions @Throws(IllegalArgumentException::class) constructor(
             headers: Map<String, String> = emptyMap(),
             maxWrappers: Int = 5,
             timeoutMillis: Long = 5_000L,
+            loadTimeoutMillis: Long = 15_000L,
             maxVideoHeight: Int? = 1080,
             maxBitrate: Long? = null,
             reporter: AdReporter? = null,
+            proxy: NetworkProxy? = null,
         ): AdOptions = AdOptions(
-            atMillis.milliseconds, filmLengthMillis?.milliseconds, headers, maxWrappers, timeoutMillis.milliseconds, maxVideoHeight, maxBitrate, reporter,
+            atMillis.milliseconds, filmLengthMillis?.milliseconds, headers, maxWrappers, timeoutMillis.milliseconds, loadTimeoutMillis.milliseconds,
+            maxVideoHeight, maxBitrate, reporter, proxy,
         )
     }
 }
@@ -337,7 +355,10 @@ public class AdSchedule internal constructor(
     /** The breaks as [MediaItem.interstitials] takes them. */
     public val interstitials: List<Interstitial> get() = breaks.map { it.interstitial }
 
-    /** [item] with the ads beside the interstitials that it already has. */
+    /**
+     * [item] with the ads beside the interstitials that it already has. The player plays one interstitial at each
+     * place, so an ad at the place of one that the item has already does not play.
+     */
     public fun addTo(item: MediaItem): MediaItem = item.copy(interstitials = item.interstitials + interstitials)
 
     /** The ad that [playback] plays, or null when it is none of this schedule. */
@@ -345,7 +366,7 @@ public class AdSchedule internal constructor(
 
     /**
      * Calls the addresses that the ads want while [player] plays them, until the caller is cancelled. Start it
-     * before the item opens, and once for each player. A call that fails is not made again and stops nothing.
+     * before the item opens, and once for each schedule and player. A call that fails is not made again and stops nothing.
      *
      * An ad counts as shown once a part of it played, so one that never opens is reported as failed alone.
      */
@@ -377,7 +398,7 @@ public class AdSchedule internal constructor(
 
     private suspend fun reporting(block: suspend (AdCalls) -> Unit) {
         options.reporter?.let { return block(AdCalls(it)) }
-        val server = HttpAdServer(options.timeout)
+        val server = HttpAdServer(options.timeout, options.proxy)
         try {
             block(AdCalls(server))
         } finally {

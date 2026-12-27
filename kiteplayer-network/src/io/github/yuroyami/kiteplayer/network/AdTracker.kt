@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.InterstitialEnd
 import io.github.yuroyami.kiteplayer.InterstitialPlayback
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerEvent
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
@@ -12,13 +13,20 @@ import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.readByteArray
 import kotlin.random.Random
@@ -34,9 +42,17 @@ internal interface AdServer : AdReporter {
 /** An ad server that did not answer in time. */
 internal class AdServerSilent(message: String) : Exception(message)
 
-/** Asks the servers over HTTP. One client carries the cookies from an answer to the calls of its ads. */
-internal class HttpAdServer(private val timeout: Duration) : AdServer, AutoCloseable {
-    private val opened = lazy { itemClient() }
+/** Asks the servers over HTTP. */
+internal class HttpAdServer(private val timeout: Duration, private val proxy: NetworkProxy? = null) : AdServer, AutoCloseable {
+    private val opened = lazy { itemClient(proxy).also(::keepHeadersOnServer) }
+
+    /** The calls run beside the reading and the ads, so a server that hangs holds neither. */
+    private val beside = SupervisorJob()
+    private val scope = CoroutineScope(beside + Dispatchers.Default)
+    private val atOnce = Semaphore(CALLS_AT_ONCE)
+
+    /** Each server gets its calls in order. [AdCalls] hands over one call at a time, so nothing else guards this. */
+    private val turns = HashMap<String, Mutex>()
 
     override suspend fun read(uri: String, headers: Map<String, String>): String = ask(uri, headers) { response ->
         if (!response.status.isSuccess()) throw IllegalStateException("the server answered ${response.status}")
@@ -45,22 +61,45 @@ internal class HttpAdServer(private val timeout: Duration) : AdServer, AutoClose
         bytes.decodeToString()
     }
 
-    override suspend fun report(call: AdCall) = ask(call.uri, emptyMap()) { }
+    override suspend fun report(call: AdCall) {
+        val turn = turns.getOrPut(call.uri.substringAfter("://").substringBefore('/')) { Mutex() }
+        val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            turn.withLock {
+                atOnce.withPermit {
+                    try {
+                        ask(call.uri, emptyMap()) { }
+                    } catch (_: Exception) {
+                        ensureActive()
+                    }
+                }
+            }
+        }
+    }
 
     private suspend fun <T> ask(uri: String, headers: Map<String, String>, block: suspend (HttpResponse) -> T): T {
         // The answer is boxed, so that a null of the timeout is not one of the block.
         val answer = withTimeoutOrNull(timeout) {
-            listOf(opened.value.prepareGet(uri) { for ((name, value) in headers) this.headers.append(name, value) }.execute { block(it) })
+            listOf(opened.value.prepareGet(uri) {
+                for ((name, value) in headers) this.headers.append(name, value)
+                stayOnServer(headers.keys)
+            }.execute { block(it) })
         }
         return (answer ?: throw AdServerSilent("the server did not answer within $timeout")).single()
     }
 
+    /** The calls that wait still go out, for a few times [timeout] at most. The client closes after the last one. */
     override fun close() {
-        if (opened.isInitialized()) opened.value.close()
+        val _ = beside.complete()
+        val _ = beside.invokeOnCompletion { if (opened.isInitialized()) opened.value.close() }
+        val _ = CoroutineScope(Dispatchers.Default).launch {
+            if (withTimeoutOrNull(timeout * TIMEOUTS_AFTER_CLOSE) { beside.join() } == null) beside.cancel()
+        }
     }
 
     private companion object {
         const val MAX_ANSWER = 4 * 1024 * 1024
+        const val CALLS_AT_ONCE = 6
+        const val TIMEOUTS_AFTER_CLOSE = 3
     }
 }
 
@@ -71,9 +110,12 @@ internal class AdCalls(private val reporter: AdReporter) {
         for (each in tracking) if (each.event == event) one(each, ad, playback, error)
     }
 
+    /** The breaks of a film are read together, and a reporter is told one call at a time. */
+    private val turn = Mutex()
+
     suspend fun one(tracking: AdTracking, ad: Ad?, playback: InterstitialPlayback? = null, error: Int? = null) {
         try {
-            reporter.report(AdCall(tracking.event, filledIn(tracking.uri, ad?.media?.uri, playback?.position, error), ad))
+            turn.withLock { reporter.report(AdCall(tracking.event, filledIn(tracking.uri, ad?.media?.uri, playback?.position, error, playback?.interstitial?.at?.takeIf { it.isFinite() }), ad)) }
         } catch (failure: Exception) {
             // A call that fails stops nothing. A cancel of this call does.
             currentCoroutineContext().ensureActive()
@@ -82,7 +124,7 @@ internal class AdCalls(private val reporter: AdReporter) {
 }
 
 /** [uri] with the placeholders of VAST that the player knows a value for. The others stay as they are. */
-internal fun filledIn(uri: String, asset: String? = null, played: Duration? = null, error: Int? = null): String {
+internal fun filledIn(uri: String, asset: String? = null, played: Duration? = null, error: Int? = null, place: Duration? = null): String {
     if ('[' !in uri && "%5B" !in uri && "%5b" !in uri) return uri
     return PLACEHOLDER.replace(uri) { match ->
         val value = when (match.groupValues[1].uppercase()) {
@@ -90,7 +132,9 @@ internal fun filledIn(uri: String, asset: String? = null, played: Duration? = nu
             "TIMESTAMP" -> Clock.System.now().toString()
             "ERRORCODE" -> error?.toString()
             "ASSETURI" -> asset
-            "ADPLAYHEAD", "CONTENTPLAYHEAD", "MEDIAPLAYHEAD" -> played?.let(::vastTime)
+            "ADPLAYHEAD" -> played?.let(::vastTime)
+            // The film stands at the place of the break meanwhile.
+            "CONTENTPLAYHEAD", "MEDIAPLAYHEAD" -> place?.let(::vastTime)
             else -> null
         }
         value?.encodeURLParameter() ?: match.value
@@ -110,7 +154,7 @@ internal class AdTracker(private val schedule: AdSchedule, private val calls: Ad
     private sealed interface Step {
         class Event(val event: PlayerEvent) : Step
         class Playing(val playback: InterstitialPlayback?) : Step
-        class State(val paused: Boolean, val muted: Boolean) : Step
+        class State(val status: PlaybackStatus, val muted: Boolean) : Step
     }
 
     private var now: AdBreak? = null
@@ -136,7 +180,9 @@ internal class AdTracker(private val schedule: AdSchedule, private val calls: Ad
         }
         launch(start = CoroutineStart.UNDISPATCHED) { playing.collect { steps.send(Step.Playing(it)) } }
         launch(start = CoroutineStart.UNDISPATCHED) {
-            states.collect { steps.send(Step.State(it.status == PlaybackStatus.Paused, it.muted || it.volume == 0f)) }
+            states.collect {
+                steps.send(Step.State(it.status, it.muted || it.volume == 0f))
+            }
         }
         for (step in steps) take(step)
     }
@@ -144,7 +190,17 @@ internal class AdTracker(private val schedule: AdSchedule, private val calls: Ad
     private suspend fun take(step: Step) {
         when (step) {
             is Step.State -> {
-                paused = step.paused
+                when (step.status) {
+                    PlaybackStatus.Paused -> paused = true
+                    PlaybackStatus.Playing -> paused = false
+                    // A player that waits for data is as it was before.
+                    PlaybackStatus.Opening, PlaybackStatus.Buffering -> Unit
+                    // One that stopped or closed did not resume the ad, so nobody is told.
+                    else -> {
+                        paused = false
+                        toldPaused = false
+                    }
+                }
                 muted = step.muted
                 tellState()
             }
@@ -191,7 +247,8 @@ internal class AdTracker(private val schedule: AdSchedule, private val calls: Ad
         if (shown) return
         shown = true
         toldPaused = false
-        toldMuted = false
+        // An ad that starts with no sound was not muted by the viewer.
+        toldMuted = muted
         for (event in listOf(AdEvent.Impression, AdEvent.CreativeView, AdEvent.Start)) tell(event, playback)
         tellState()
     }
@@ -217,6 +274,13 @@ internal class AdTracker(private val schedule: AdSchedule, private val calls: Ad
             50 -> AdEvent.Midpoint
             75 -> AdEvent.ThirdQuartile
             else -> AdEvent.Complete
+        }
+        // The last position can be a little before the length that the answer states.
+        if (event == AdEvent.Complete) {
+            val length = maxOf(ad?.duration ?: Duration.ZERO, playback.duration ?: Duration.ZERO)
+            val (now, never) = offsets.partition { checkNotNull(it.offset) <= length }
+            offsets = never
+            for (each in now) calls.one(each, ad, playback)
         }
         tell(event, playback)
     }

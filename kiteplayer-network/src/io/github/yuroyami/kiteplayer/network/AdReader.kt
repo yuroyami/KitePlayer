@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.subtitle.xml.XmlElement
 import io.github.yuroyami.kiteplayer.subtitle.xml.XmlMini
 import io.github.yuroyami.kiteplayer.subtitle.xml.XmlSyntaxException
+import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -12,10 +13,13 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** The error codes of VAST that the player reports. */
 internal object VastError {
@@ -35,8 +39,13 @@ internal object VastError {
 private class AdRefusal(val code: Int, message: String) : Exception(message)
 
 /** Turns the answers of ad servers into an [AdSchedule] (#1593). */
-internal class AdReader(private val options: AdOptions, private val server: AdServer) {
+internal class AdReader(private val options: AdOptions, private val server: AdServer, time: TimeSource = TimeSource.Monotonic) {
     private val calls = AdCalls(options.reporter ?: server)
+
+    /** An answer can name so many servers that asking them all never ends, so one load has a limit of requests, of calls and of time. */
+    private val requests = atomic(0)
+    private val told = atomic(0)
+    private val until = time.markNow() + options.loadTimeout
 
     /** What the wrappers around an answer add to each ad in it. */
     private class Around(
@@ -107,6 +116,7 @@ internal class AdReader(private val options: AdOptions, private val server: AdSe
                 )
             }
             .sortedBy { it.interstitial.at }
+            .take(MAX_BREAKS)
         return AdSchedule(breaks, found.failures, options)
     }
 
@@ -124,7 +134,7 @@ internal class AdReader(private val options: AdOptions, private val server: AdSe
         val tracking = tracking(element, base)
         suspend fun refused(code: Int, message: String): Found {
             failures += AdFailure(code, message, id)
-            calls.all(AdEvent.Error, null, tracking, error = code)
+            tellFailed(tracking, code)
             return Found(emptyList(), failures)
         }
         // A break of overlays alone has nothing that plays in place of the film.
@@ -176,7 +186,7 @@ internal class AdReader(private val options: AdOptions, private val server: AdSe
     private suspend fun ads(root: XmlElement, base: String?, around: Around, breakId: String?, failures: MutableList<AdFailure>): List<Ad> {
         suspend fun failed(code: Int, message: String, own: List<AdTracking> = emptyList()) {
             failures += AdFailure(code, message, breakId)
-            calls.all(AdEvent.Error, null, own + around.tracking, error = code)
+            tellFailed(own + around.tracking, code)
         }
         if (root.name != "VAST") {
             failed(if (root.name == "VideoAdServingTemplate") VastError.WRONG_VERSION else VastError.WRONG_ANSWER, "the answer is ${root.name} and not VAST 2 to 4")
@@ -240,7 +250,8 @@ internal class AdReader(private val options: AdOptions, private val server: AdSe
             id = ad.attr("id")?.ifBlank { null },
             title = body.child("AdTitle")?.text?.trim()?.ifEmpty { null },
             system = body.child("AdSystem")?.text?.trim()?.ifEmpty { null },
-            media = MediaItem(file),
+            // An id of its own, so that a second schedule with the same file does not take this ad for one of its own.
+            media = MediaItem(file, id = "ad-${Random.nextLong().toULong().toString(16)}"),
             duration = duration,
             skipAfter = linear.attr("skipoffset")?.let { offset(it, duration) },
             link = clicks?.child("ClickThrough")?.let { address(it.text, base) },
@@ -317,8 +328,17 @@ internal class AdReader(private val options: AdOptions, private val server: AdSe
     private fun calls(element: XmlElement, name: String, event: AdEvent, base: String?): List<AdTracking> =
         element.children(name).mapNotNull { each -> address(each.text, base)?.let { AdTracking(event, it) } }
 
+    private suspend fun tellFailed(tracking: List<AdTracking>, code: Int) {
+        for (each in tracking) if (each.event == AdEvent.Error && told.incrementAndGet() <= MAX_CALLS) calls.one(each, null, error = code)
+    }
+
     private suspend fun fetched(uri: String, headers: Map<String, String>): String = try {
-        server.read(filledIn(uri), headers)
+        if (requests.incrementAndGet() > MAX_REQUESTS) throw AdRefusal(VastError.WRAPPER_LIMIT, "the ads took more than $MAX_REQUESTS requests")
+        val left = -until.elapsedNow()
+        if (left <= Duration.ZERO) throw AdServerSilent("the ads took more than ${options.loadTimeout}")
+        withTimeoutOrNull(left) { server.read(filledIn(uri), headers) } ?: throw AdServerSilent("the ads took more than ${options.loadTimeout}")
+    } catch (refusal: AdRefusal) {
+        throw refusal
     } catch (failure: Exception) {
         currentCoroutineContext().ensureActive()
         throw AdRefusal(VastError.WRAPPER_SILENT, "${shownUri(uri)}: ${failure.message ?: failure::class.simpleName}")
@@ -357,6 +377,8 @@ internal class AdReader(private val options: AdOptions, private val server: AdSe
 
     private companion object {
         const val MAX_LENGTH = 4 * 1024 * 1024
+        const val MAX_REQUESTS = 100
+        const val MAX_CALLS = 200
 
         /** More than any film has, so an answer cannot make the player ask without end. */
         const val MAX_BREAKS = 200

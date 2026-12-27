@@ -5,7 +5,7 @@ VAST 2, 3 and 4, which name the ads of one break, and VMAP 1, which names the br
 
 ```kotlin
 val ads = KiteAds.load("https://ads.example/vmap?slot=film", AdOptions(filmLength = 90.minutes))
-scope.launch { ads.track(player) }
+scope.launch(start = CoroutineStart.UNDISPATCHED) { ads.track(player) }
 player.open(ads.addTo(MediaItem(film)))
 player.play()
 ```
@@ -29,7 +29,13 @@ the ones of that page. `ads.adOf(playback)` names the ad that plays. For an answ
 - **Skipping.** Each ad keeps its own `skipoffset`. An ad without one cannot be skipped or sought out of.
 
 All answers are read before the film starts, those of the later breaks too. The addresses in an answer can run out, so
-read them shortly before you open the film. Only `http` and `https` addresses are taken from an answer.
+read them shortly before you open the film. `AdOptions.loadTimeout`, 15 seconds by default, ends a slow load, and the
+ads that came by then play. One load asks at most 100 times. Only `http` and `https` addresses are taken from an answer.
+
+`AdOptions.headers` go to the first server only, and a redirect to another server does not carry them. The requests do
+not use the proxy of the player: give it as `AdOptions.proxy` too, or the ad servers see the viewer's own address.
+
+The player plays one interstitial at each place. An ad at the place of one that the item has already does not play.
 
 Overlays, companion pictures and ads that run code, which are VPAID and SIMID, do not play. VAST 1 is not read.
 
@@ -43,11 +49,12 @@ Overlays, companion pictures and ads that run code, which are VPAID and SIMID, d
 | A quarter, half, three quarters and all of it played | `firstQuartile`, `midpoint`, `thirdQuartile`, `complete` |
 | It reached the offset of a call | `progress` |
 | The viewer skipped, paused or played on | `skip`, `pause`, `resume` |
-| The sound went off or came back | `mute`, `unmute` |
+| The sound went off or came back while the ad played | `mute`, `unmute` |
 | It could not play | `Error` with code 405 |
 | Around the ads of a VMAP break | `breakStart`, `breakEnd` |
 
-Start it before the item opens, once for each player. A click comes from the app, which also opens the address:
+Start it before the item opens, once for each schedule. The calls to one server go out in order, and a server that hangs
+does not hold those of the others. A click comes from the app, which also opens the address:
 
 ```kotlin
 val ad = player.interstitial.value ?: return

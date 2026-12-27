@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="art/readme/kiteplayer-feature-graphic.png">
-    <img src="art/readme/kiteplayer-feature-graphic-light.png" width="100%" alt="KitePlayer, a native media player for Kotlin Multiplatform: video, audio, subtitles, HLS and DASH, HDR, picture-in-picture, and video in Compose or in native views. A player window shows an audio visualizer, a film strip, the subtitle line Subtitles, drawn by libass, with a karaoke sweep, and a control bar. Android, iOS, macOS, desktop JVM and web.">
+    <source media="(prefers-color-scheme: dark)" srcset="art/readme/hero-dark.svg">
+    <img src="art/readme/hero-light.svg" width="100%" alt="KitePlayer for Kotlin Multiplatform. Targets: Android, iOS, macOS, JVM, JS and Wasm. One film plays on four screens at the same time. A whale and its calf swim through a browser window, leap out of a golden sea on a PC monitor, dive into an Android phone and swim home through an iPhone.">
   </picture>
 </p>
 

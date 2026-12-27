@@ -166,7 +166,11 @@ assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
 - `startRecording(path)` starts copying the packets your source reads into a file.
 - `startRecording(sink)` does the same into a `RecordingSink`, for a place with no path. Its default
   throws `UnsupportedOperationException`.
-- `stopRecording()` finishes the file. Closing the source does the same.
+- `recordUpTo(position)` says what the viewer watched, so that the file holds that and not what is
+  read ahead. The engine calls it on a source that can seek, and seeks back to read that part again,
+  so a packet can come twice. Its default does nothing, and the file then holds what is read.
+- `stopRecording()` finishes the file, and throws when it cannot or when the file holds nothing.
+  Closing the source finishes the file too.
 - `recordingPath` is null when no recording runs.
 
 The engine calls these members from its own thread while the demux worker reads, so guard

@@ -4066,6 +4066,7 @@ internal class PlaybackCore(
                 session?.let { awaitReadsBack(it) }
                 try {
                     command.start(recorder)
+                    session?.let { recordWhatPlays(it, recorder) }
                     command.reply.complete(Unit)
                 } catch (refusal: Exception) {
                     // A second start or a file that cannot be created. Playback goes on either way.
@@ -4073,8 +4074,8 @@ internal class PlaybackCore(
                 }
             }
             is CoreCommand.StopRecording -> {
-                session?.let { endRecording(it, reason = null) }
-                command.reply.complete(Unit)
+                val recording = session?.takeIf(::isRecording)
+                if (recording == null) command.reply.complete(Unit) else stopRecording(recording, command.reply)
             }
             is CoreCommand.CaptureFrame -> requestCapture(command.reply)
             is CoreCommand.WithdrawCapture ->
@@ -7578,6 +7579,7 @@ internal class PlaybackCore(
         }
         val atUs = currentPosition().micros
         playPictureInPlace(session, stream, byViewer = true)?.let { return it }
+        endRecording(session, reason = "the video track changed")
         val others = session.pictureQueues.keys - index
         askToRead(session, ReadChange(add = setOf(index), remove = others, readFromUs = atUs))
         session.unreadPictures = others
@@ -16168,6 +16170,7 @@ internal class PlaybackCore(
      * item is over while its sound goes on. A picture that is only late has its packets here already.
      */
     private fun handleCapture() {
+        finishStoppedRecording()
         val active = session ?: return
         val video = active.video ?: return
         if (video.captureRequest.value == null || pendingSeek != null || seekPhase != SeekPhase.Idle) return
@@ -18039,10 +18042,60 @@ internal class PlaybackCore(
     }
 
     /**
+     * Has the recording that just began hold what the viewer watches (#1842): the reads go back to the keyframe
+     * at or before the position, and each stream that plays drops what it already has. A source that cannot
+     * seek, as a live one, records what it reads.
+     */
+    private fun recordWhatPlays(session: OpenSession, recorder: RecordingCapable) {
+        if (!session.source.seekable) return
+        val at = currentPosition()
+        recorder.recordUpTo(at)
+        askToRead(session, ReadChange(add = emptySet(), remove = emptySet(), readFromUs = at.micros))
+        session.recordingReadUs.value = Long.MIN_VALUE
+        session.recordsWatched.value = true
+    }
+
+    /** Ends the recording at the picture on the screen, which the reads may still have to reach. */
+    private fun stopRecording(session: OpenSession, reply: CompletableDeferred<Unit>) {
+        val before = session.recordingStop
+        val at = before?.atUs ?: currentPosition().micros
+        if (before == null && session.recordsWatched.value) {
+            session.recordsWatched.value = false
+            (session.source as RecordingCapable).recordUpTo(Pts(at))
+        }
+        session.recordingStop = RecordingStop(
+            atUs = at,
+            deadlineNanos = before?.deadlineNanos ?: (clock.nanos() + RECORDING_STOP_WAIT.inWholeNanoseconds),
+            replies = before?.replies.orEmpty() + reply,
+        )
+        finishStoppedRecording()
+    }
+
+    /** Finishes a recording that was told to stop, once its last picture is read or waited for long enough. */
+    private fun finishStoppedRecording() {
+        val session = session ?: return
+        val stop = session.recordingStop ?: return
+        val read = session.recordingReadUs.value >= stop.atUs || !session.source.seekable
+        if (read || clock.nanos() >= stop.deadlineNanos) endRecording(session, reason = null) else wakeIn(HANDOFF_POLL)
+    }
+
+    /**
      * Ends the recording that [session]'s source makes, if one runs. A null [reason] is an end the
      * caller asked for and warns nothing. A file that cannot be finished warns in every case.
      */
     private fun endRecording(session: OpenSession, reason: String?) {
+        session.recordsWatched.value = false
+        val stop = session.recordingStop
+        session.recordingStop = null
+        try {
+            // An end the caller already asked for warns of nothing but a failure.
+            finishRecording(session, reason.takeIf { stop == null })
+        } finally {
+            stop?.replies?.forEach { it.complete(Unit) }
+        }
+    }
+
+    private fun finishRecording(session: OpenSession, reason: String?) {
         val recorder = session.source as? RecordingCapable ?: return
         val path = recorder.recordingPath ?: return
         val failure = try {
@@ -19280,6 +19333,9 @@ internal class PlaybackCore(
 
         /** How long a switch waits for a sound that is a download of its own to cover the position (#455). */
         val AUDIO_RENDITION_WAIT: Duration = 10.seconds
+
+        /** How long the stop of a recording waits for the reads to reach the picture it ends on (#1842). */
+        val RECORDING_STOP_WAIT: Duration = 5.seconds
 
         /** How often a switch looks again at a sound being fetched (#455). */
         val AUDIO_ARRIVAL_POLL: Duration = 50.milliseconds

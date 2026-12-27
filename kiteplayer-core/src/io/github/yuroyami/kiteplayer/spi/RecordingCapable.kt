@@ -8,7 +8,8 @@ package io.github.yuroyami.kiteplayer.spi
  *
  * The engine calls these members from its own thread while another thread reads packets, so an
  * implementation guards its recording state itself. The engine ends a recording before it seeks
- * or retires the session, so an implementation never has to put a jump into a file.
+ * or retires the session, so an implementation never has to put a jump into a file. The seeks back that
+ * [recordUpTo] tells of are no jump.
  */
 public interface RecordingCapable {
     /**
@@ -41,10 +42,26 @@ public interface RecordingCapable {
         throw UnsupportedOperationException("this backend records to a file path only")
 
     /**
+     * Has the recording hold what the viewer watches, not what is read (#1842). [position] is what the
+     * screen shows now, on this source's timeline.
+     *
+     * The first call comes right after the start, on a source that can seek. The engine then seeks back
+     * to [position] with [PlayerMediaSource.seekToKeyframe] and reads again from there: the file starts
+     * at the last keyframe at or before [position], and packets read before that seek do not belong to
+     * it. Each later call says how far the viewer got. A packet past that waits, and one that never comes
+     * into reach is not written. The engine seeks back within the recording more than once, so a packet
+     * that comes again is written once. It ends the recording before a jump of the viewer's own.
+     *
+     * The default does nothing, and the file then holds what is read from the start call on.
+     */
+    public fun recordUpTo(position: io.github.yuroyami.kiteplayer.Pts) {}
+
+    /**
      * Stops the recording and finishes the file. Does nothing when no recording runs. Closing the
      * source does the same.
      *
-     * An exception means the file could not be finished. The recording has ended either way.
+     * An exception means the file could not be finished, or that it held nothing and is gone. The recording has ended
+     * either way.
      */
     public fun stopRecording()
 }

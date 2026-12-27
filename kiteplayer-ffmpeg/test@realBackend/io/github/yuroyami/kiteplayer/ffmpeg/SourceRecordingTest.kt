@@ -203,22 +203,6 @@ class SourceRecordingTest {
         }
     }
 
-    @Test
-    fun aRecordingWithNothingInItSaysSo() = runBlocking {
-        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
-        val source = openSource("$mediaDir/sync1080p30.mp4")
-        val warnings = mutableListOf<PlaybackWarning>()
-        source.onWarning = { warnings += it }
-        try {
-            source.selectStreams(source.streams.map { it.index }.toSet())
-            source.startRecording(recordingScratchPath("kiteplayer-recording-empty.mkv"))
-            source.stopRecording()
-        } finally {
-            source.close()
-        }
-        assertTrue("nothing was recorded" in warnings.filterIsInstance<PlaybackWarning.RecordingStopped>().single().reason)
-    }
-
     /** A camera's timecode track is data, which failed the file header and with it the recording (#1086). */
     @Test
     fun aDataStreamIsLeftOutAndTheRestIsRecorded() = runBlocking {
@@ -378,6 +362,76 @@ class SourceRecordingTest {
         } finally {
             recorded.close()
         }
+    }
+
+    private class Copied(val stream: Int, val micros: Long, val bytes: List<Byte>)
+
+    /** Every packet of the file at [path] in reading order, with what it holds. */
+    private suspend fun packetsOf(path: String): List<Copied> {
+        val source = openSource(path)
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            return buildList {
+                while (true) {
+                    val packet = source.readPacket() ?: break
+                    packet.use { add(Copied(it.streamIndex, it.pts!!.micros, it.copyBytes().toList())) }
+                }
+            }
+        } finally {
+            source.close()
+        }
+    }
+
+    /** The reads go ahead of the viewer, back, and back again, and the file holds each watched packet once (#1842). */
+    @Test
+    fun aRecordingOfWhatIsWatchedHoldsThatAlone() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val path = recordingScratchPath("kiteplayer-recording-watched.mkv")
+        val source = openSource("$mediaDir/sync1080p30.mp4")
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.readUntil(6_000_000)
+            source.startRecording(path)
+            source.recordUpTo(Pts(2_500_000))
+            // Read before the engine got to its seek.
+            source.readUntil(7_500_000)
+            source.seekToKeyframe(Pts(2_500_000))
+            source.readUntil(3_500_000)
+            source.recordUpTo(Pts(3_000_000))
+            source.seekToKeyframe(Pts(2_500_000))
+            source.readUntil(8_000_000)
+            source.recordUpTo(Pts(4_500_000))
+            source.stopRecording()
+        } finally {
+            source.close()
+        }
+        val whole = packetsOf("$mediaDir/sync1080p30.mp4")
+        val recorded = packetsOf(path)
+        for (stream in setOf(0, 1)) {
+            val held = recorded.filter { it.stream == stream }
+            val began = whole.filter { it.stream == stream }.dropWhile { it.micros < 2_000_000 }
+            assertEquals(began.take(held.size).map { it.bytes }, held.map { it.bytes }, "stream $stream holds other packets")
+            val endsAt = began[held.size - 1].micros
+            assertTrue(endsAt in 4_400_000..4_700_000, "stream $stream ends at $endsAt")
+        }
+    }
+
+    /** A stop before the first packet says so (#1150), and leaves no file (#1842). */
+    @Test
+    fun aRecordingWithNothingInItLeavesNoFile() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val path = recordingScratchPath("kiteplayer-recording-none.mkv")
+        val source = openSource("$mediaDir/sync1080p30.mp4")
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.startRecording(path)
+            val refusal = assertFailsWith<IllegalStateException> { source.stopRecording() }
+            assertTrue("nothing was recorded" in refusal.message.orEmpty())
+            assertNull(source.recordingPath)
+        } finally {
+            source.close()
+        }
+        assertFailsWith<Exception>("a file of no use was left") { openSource(path).close() }
     }
 
     private suspend fun openSource(path: String): KiteFFmpegSource =

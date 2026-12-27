@@ -167,7 +167,7 @@ internal class ReadChange(val add: Set<Int>, val remove: Set<Int>, val readFromU
     fun then(later: ReadChange): ReadChange = ReadChange(
         add = (add - later.remove) + later.add,
         remove = (remove - later.add) + later.remove,
-        readFromUs = later.readFromUs ?: readFromUs,
+        readFromUs = listOfNotNull(readFromUs, later.readFromUs).minOrNull(),
     )
 
     /** This change once a seek moved the reads to [atUs]: what it reads again starts there too. */
@@ -176,6 +176,9 @@ internal class ReadChange(val add: Set<Int>, val remove: Set<Int>, val readFromU
 
 /** An audio file on its way into a session's source (#1297), and its place in an open of one stream run. */
 internal class JoiningAudio(val input: ExternalAudioInput, val originUs: Long?, val untilUs: Long?)
+
+/** Callers of a stop whose recording ends at [atUs], which the reads must reach by [deadlineNanos] on the player's clock (#1842). */
+internal class RecordingStop(val atUs: Long, val deadlineNanos: Long, val replies: List<kotlinx.coroutines.CompletableDeferred<Unit>>)
 
 /** A sound a switch is fetching, which must cover the position by [deadlineNanos] on the player's clock (#455). */
 internal class ArrivingSound(val index: Int, val deadlineNanos: Long)

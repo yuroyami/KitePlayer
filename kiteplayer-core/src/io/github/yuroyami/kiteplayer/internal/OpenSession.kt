@@ -1053,6 +1053,15 @@ internal class OpenSession(
     var subtitleDrained: Boolean = false
     var subtitleDrainRefusals: Int = 0
 
+    /** True while a recording holds what the viewer watches, so the demux lane tells it how far that is (#1842). */
+    val recordsWatched = atomic(false)
+
+    /** How far the reads for such a recording got, in the file's time. The demux lane writes it. */
+    val recordingReadUs = atomic(Long.MIN_VALUE)
+
+    /** The stop of a recording that waits for the reads to reach the picture it ends on. Actor only. */
+    var recordingStop: RecordingStop? = null
+
     /**
      * Why a recording this session's source still makes ends when the session is released,
      * warned as [PlaybackWarning.RecordingStopped], or null when the caller ended it and nothing

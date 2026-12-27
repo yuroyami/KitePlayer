@@ -1211,6 +1211,13 @@ internal class ScriptedRecordingSource(private val inner: ScriptedSource) :
         recordingPath = sink.name
     }
 
+    /** What the viewer had watched, in microseconds, at each call that said so (#1842). */
+    val watchedUs: MutableList<Long> = mutableListOf()
+
+    override fun recordUpTo(position: Pts) {
+        if (recordingPath != null) watchedUs += position.micros
+    }
+
     /** Runs inside every stop that ends a recording, before it does: a file whose trailer is slow to write. */
     var finishing: (() -> Unit)? = null
 

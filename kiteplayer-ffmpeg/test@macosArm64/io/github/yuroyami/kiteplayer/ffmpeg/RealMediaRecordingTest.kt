@@ -71,8 +71,7 @@ class RealMediaRecordingTest {
         try {
             assertEquals(listOf(TrackKind.Video, TrackKind.Audio), recorded.streams.map { it.kind })
             val seconds = assertNotNull(recorded.duration, "the file must state its duration").micros / 1e6
-            // Three seconds played. The file starts at a keyframe after the read-ahead, so it holds a
-            // little less or a little more, and never the whole ten second clip.
+            // Three seconds played, and the file holds those and not the whole ten second clip.
             assertTrue(seconds in 1.0..5.0, "about three seconds were recorded and the file holds $seconds")
         } finally {
             recorded.close()

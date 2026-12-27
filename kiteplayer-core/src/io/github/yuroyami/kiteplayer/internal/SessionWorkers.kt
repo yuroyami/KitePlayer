@@ -48,6 +48,7 @@ import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.ReadState
+import io.github.yuroyami.kiteplayer.spi.RecordingCapable
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import kotlin.coroutines.CoroutineContext
@@ -306,6 +307,9 @@ internal class SessionWorkers(
         // The time of the first packet read since the reads last moved.
         var readsFromUs = NO_POSITION
         // Where each stream had read when a seek cut a read short (#713).
+        // Where the reads were before they last went back, and how far they are since (#1842).
+        var hadReadUpTo = Long.MIN_VALUE
+        var readAgainAt = Long.MIN_VALUE
         var cutAt: Map<Int, Long>? = null
         val lines = LineLook(session, host)
         val queueOf = { index: Int ->
@@ -327,6 +331,7 @@ internal class SessionWorkers(
                 pastClipEnd.clear()
                 lastRead.clear()
                 readAgainUpTo.clear()
+                hadReadUpTo = Long.MIN_VALUE
                 // The flush took back every end, and the reads may land where the stream has packets.
                 overForNow.clear()
                 session.soundGap.value = null
@@ -352,6 +357,8 @@ internal class SessionWorkers(
                 overForNow -= change.add + change.remove
                 everRead -= change.add + change.remove
                 if (changeReading(session, late, change, epoch, queueOf, lastRead, readAgainUpTo, ended)) ended = false
+                hadReadUpTo = readAgainUpTo.values.maxOrNull() ?: Long.MIN_VALUE
+                readAgainAt = Long.MIN_VALUE
                 // A change with no place to read from came before the wish.
                 if (change.readFromUs != null && session.videoStream?.index in change.add) session.pictureReadAgain.value = false
             }
@@ -361,13 +368,16 @@ internal class SessionWorkers(
                 lines.look(worker, epoch, lastRead) { packet -> takeNews(session, late, packet) }
                 continue
             }
+            if (session.recordsWatched.value) (session.source as? RecordingCapable)?.recordUpTo(Pts(host.positionUs.coerceAtLeast(0L)))
             if (ended) {
+                if (session.readChange.value == null) session.recordingReadUs.value = Long.MAX_VALUE
                 worker.nap(WORKER_POLL)
                 continue
             }
             // A paused player holds a live sender instead of reading it (#441).
             if (session.liveHold.wanted.value && holdLiveReads(session, worker)) continue
-            if (overBudget(session)) {
+            // What the streams already have takes no room.
+            if (readAgainAt >= hadReadUpTo && overBudget(session)) {
                 // Waiting for room is the normal answer. It is the wrong answer when the reason there is no
                 // room is that one stream has read far ahead of another, because then the starved stream's
                 // decoder is what everything is waiting for and more reading is the only way to reach it.
@@ -435,6 +445,10 @@ internal class SessionWorkers(
             }
             // After a seek back for a sound being fetched, what a stream already has is read again
             // and dropped, so the picture and the sound heard go on as they were (#455).
+            if (readAtUs != null) {
+                readAgainAt = maxOf(readAgainAt, readAtUs)
+                if (session.readChange.value == null) session.recordingReadUs.value = readAgainAt
+            }
             readAgainUpTo[readIndex]?.let { upTo ->
                 if (readAtUs == null || readAtUs <= upTo) {
                     packet.close()
@@ -580,7 +594,7 @@ internal class SessionWorkers(
             if (ended) (change.add + change.remove).forEach { queueOf(it)?.signalEndOfStream(epoch) }
         }
         val from = change.readFromUs
-        if (from == null || !session.source.seekable || change.add.isEmpty()) {
+        if (from == null || !session.source.seekable) {
             endAgain()
             return false
         }

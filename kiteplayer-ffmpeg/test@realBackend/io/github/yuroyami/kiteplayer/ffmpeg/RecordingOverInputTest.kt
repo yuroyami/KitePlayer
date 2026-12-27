@@ -111,7 +111,7 @@ class RecordingOverInputTest {
             source.selectStreams(source.streams.map { it.index }.toSet())
             source.startRecording(existing)
             assertContentEquals(before, readTestFile(existing), "the start emptied the file already there")
-            source.stopRecording()
+            assertFailsWith<IllegalStateException> { source.stopRecording() }
         } finally {
             source.close()
         }

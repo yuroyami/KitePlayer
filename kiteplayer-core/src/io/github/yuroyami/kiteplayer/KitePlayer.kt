@@ -1470,17 +1470,23 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * The file holds the selected video track and every audio and subtitle track, because the
      * player reads all of them, and the title and the other tags of the media. An MP4 text track is
      * written as SubRip, without its language. A subtitle format that Matroska cannot hold, such as
-     * teletext, is left out with [PlaybackWarning.RecordingTrackLeftOut]. It starts at the next video keyframe, so its first picture decodes.
+     * teletext, is left out with [PlaybackWarning.RecordingTrackLeftOut].
      *
-     * The recording copies packets as the player reads them, and the player reads ahead of the
-     * picture on screen, by up to [BufferPolicy.totalDuration]. So the file starts and ends that
-     * far ahead of what the viewer saw. On a live stream the read-ahead stays short, because the
-     * data arrives in real time.
+     * The file holds what the viewer watches: it starts at the last video keyframe at or before the
+     * picture on the screen, so its first picture decodes, and ends at the picture on the screen as
+     * it stops. The player reads that part again from its source, which for a stream from a server
+     * is a second download of the read-ahead, up to [BufferPolicy.totalDuration]. What was read and
+     * not watched yet waits in memory, up to [BufferPolicy.totalBytes] beside the read-ahead.
      *
-     * [stopRecording], [stop] and [close] end the recording without a warning. Every other end
-     * warns [PlaybackWarning.RecordingStopped]: a seek, a move to another queue item, a video track
-     * switch, or a write that failed. A seek always ends a recording, because a file with a jump in
-     * it is not a recording.
+     * A source that cannot seek, such as a live stream, is recorded as the player reads it, from the
+     * next keyframe on. That is ahead of the picture on the screen by the read-ahead, which stays
+     * short on a live stream.
+     *
+     * [stopRecording], [stop] and [close] end the recording without a warning, unless the file holds
+     * nothing, and then there is no file. Every other end warns [PlaybackWarning.RecordingStopped]: a
+     * seek, the way back of an A-B loop or of a repeat, a move to another queue item, a video track
+     * switch, or a write that failed. A jump always ends a recording, because a file with a jump in it
+     * is not a recording.
      *
      * A file already at [path] is replaced when the first packet is written, not before. When
      * [path] is the file playing, through any link or spelling of it, the recording ends at that
@@ -1514,7 +1520,10 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.startRecording(sink)
     }
 
-    /** Stops the recording and finishes its file. Does nothing when no recording runs. */
+    /**
+     * Stops the recording and finishes its file. Does nothing when no recording runs. Returns when the
+     * file is whole, which takes up to 5 seconds when the source is slow to give the watched part again.
+     */
     @Throws(Exception::class)
     public suspend fun stopRecording() {
         core.stopRecording()

@@ -200,8 +200,9 @@ class LineBeforeTheSeekTest {
         harness.core.startRecording("/film.mkv")
         val seeks = harness.source.seeks
         harness.run(5.seconds)
-        assertEquals(3, seeks, "the recording began before the reads were back")
-        assertEquals(seeks, harness.source.seeks)
+        assertTrue(seeks >= 3, "the recording began before the reads were back")
+        // The last one goes back to the picture on the screen, where the recording starts (#1842).
+        assertEquals(4, harness.source.seeks)
         assertEquals(listOf("start /film.mkv"), harness.session.recordingSource!!.calls)
         harness.close()
     }

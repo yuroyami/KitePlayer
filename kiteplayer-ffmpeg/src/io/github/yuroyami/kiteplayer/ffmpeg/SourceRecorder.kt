@@ -42,12 +42,13 @@ internal class SourceRecorder(
      * when none is: a keyframe of a stream nobody reads never comes (#1150).
      */
     fun start(path: String, streams: List<StreamInfo>, known: Set<Int>, picture: Int?) {
-        begin(path, streams, known, picture) {
+        var wasEmpty = false
+        begin(path, streams, known, picture, discard = { if (wasEmpty) deleteFile(path) }) {
             // The muxer opens its file only at the first packet, so a bad path would otherwise fail
             // later, as a warning, instead of here. A file already there is left whole until then:
             // it may be the file playing, which the sink refuses when the first packet declares the
             // streams, and nothing of it may be lost before that (#471).
-            createEmptyFile(path)
+            wasEmpty = createEmptyFile(path)
             MediaSink.open(path, format = "matroska")
         }
     }
@@ -64,6 +65,7 @@ internal class SourceRecorder(
         known: Set<Int>,
         picture: Int?,
         bytes: RecordingBytes? = null,
+        discard: () -> Unit = {},
         open: () -> MediaSink,
     ) {
         synchronized(lock) {
@@ -74,7 +76,7 @@ internal class SourceRecorder(
                 throw refusal.asRecordingRefusal(name)
             }
             bytes?.owned = true
-            recording = Recording(name, sink, streams.filter { matroskaHolds(it) || it.isTimedText }, known, picture, bytes)
+            recording = Recording(name, sink, streams.filter { matroskaHolds(it) || it.isTimedText }, known, picture, bytes, discard)
         }
         for (stream in streams) {
             if (stream.type != MediaType.Subtitle || matroskaHolds(stream) || stream.isTimedText) continue
@@ -82,19 +84,28 @@ internal class SourceRecorder(
         }
     }
 
-    /** Finishes the file. Throws when the file cannot be finished; the recording has ended anyway. */
+    /**
+     * Finishes the file. Throws when the file cannot be finished or holds nothing, which no player opens (#1150). The
+     * recording has ended anyway.
+     */
     fun stop() {
         val ended = take() ?: return
-        // The file holds a header at most, which no player opens, so the app hears of it (#1150).
-        if (ended.isEmpty) finish(ended, reason = null) else ended.end()
+        val failure = runCatching { ended.end() }.exceptionOrNull()
+        if (ended.isEmpty) throw IllegalStateException(NOTHING_RECORDED, failure)
+        failure?.let { throw it }
     }
 
     /** Copies [packet] into the file when a recording runs. Called on the demux thread. */
-    fun copy(packet: Packet) {
+    fun copy(packet: Packet) = write { it.copy(packet, source) }
+
+    /** Lets the file have what the viewer saw, up to [micros] of the container's time (#1842). */
+    fun recordUpTo(micros: Long) = write { it.recordUpTo(micros) }
+
+    private fun write(step: (Recording) -> Unit) {
         val (ended, failure) = synchronized(lock) {
             val running = recording ?: return
             try {
-                running.copy(packet, source)
+                step(running)
                 return
             } catch (failure: Exception) {
                 recording = null
@@ -113,9 +124,16 @@ internal class SourceRecorder(
         warn(PlaybackWarning.RecordingStopped(ended.path, why))
     }
 
-    /** Ends a recording before the read position jumps, because a file with a jump in it is not a recording. */
-    fun endForSeek() {
-        finish(take() ?: return, reason = "a seek moved the read position")
+    /**
+     * The read position jumps. A recording of what is read ends, because a file with a jump in it is not a
+     * recording. One of what the viewer watches goes on: the reads only go back for it (#1842).
+     */
+    fun readsMoved() {
+        val ended = synchronized(lock) {
+            if (recording?.readsMoved() == true) return
+            take()
+        }
+        finish(ended ?: return, reason = "a seek moved the read position")
     }
 
     /** Ends a recording quietly when the source closes. Only a file that cannot be finished warns. */
@@ -134,7 +152,7 @@ internal class SourceRecorder(
         }
         val why = when {
             // The file holds a header at most, which no player opens, so the app hears of it (#1150).
-            ended.isEmpty -> "nothing was recorded: it ended before the first picture it could start on"
+            ended.isEmpty -> NOTHING_RECORDED
             failure != null -> "the file could not be finished: ${(ended.bytes?.failure ?: failure).describe()}"
             else -> reason ?: return
         }
@@ -148,15 +166,95 @@ internal class SourceRecorder(
         private val known: Set<Int>,
         private val picture: Int?,
         val bytes: RecordingBytes?,
+        /** Takes the file away again when nothing went into it. */
+        private val discard: () -> Unit,
     ) {
         /** Finishes the file, and closes the caller's sink whether or not the muxer reached it. */
         fun end() {
             try {
-                sink.close()
+                writeWatched()
             } finally {
-                bytes?.close()
+                waiting.forEach { it.close() }
+                waiting.clear()
+                try {
+                    sink.close()
+                } finally {
+                    bytes?.close()
+                    if (isEmpty) discard()
+                }
             }
         }
+
+        /** What was on the screen as the recording began, or null for a recording of what is read (#1842). */
+        private var fromMicros: Long? = null
+        private var upToMicros = Long.MIN_VALUE
+
+        /** True once the reads went back to [fromMicros]. What came before is from far ahead. */
+        private var readsWentBack = false
+
+        /** True when no later keyframe can be the start. */
+        private var startIsFinal = false
+
+        /** The newest packet taken of each stream, in decode order, because the reads can go back again. */
+        private val takenUpTo = HashMap<Int, Long>()
+
+        /** What was read and not watched yet, in the order it was read. */
+        private val waiting = ArrayDeque<Packet>()
+
+        fun recordUpTo(micros: Long) {
+            if (fromMicros == null) fromMicros = micros
+            upToMicros = micros
+            if (startIsFinal) writeWatched()
+        }
+
+        /** False when this is a recording of what is read, which a jump ends. */
+        fun readsMoved(): Boolean {
+            if (fromMicros == null) return false
+            readsWentBack = true
+            return true
+        }
+
+        private fun writeWatched() {
+            if (startMicros == null) return
+            val later = ArrayList<Packet>()
+            try {
+                while (waiting.isNotEmpty()) {
+                    val packet = waiting.removeFirst()
+                    if (packet.order > upToMicros) later += packet else packet.use(::write)
+                }
+            } finally {
+                waiting.addAll(0, later)
+            }
+        }
+
+        private fun takeWatched(packet: Packet, from: Long) {
+            if (!readsWentBack) return
+            val stream = packet.streamIndex
+            val order = packet.order
+            if (order <= (takenUpTo[stream] ?: Long.MIN_VALUE)) return
+            takenUpTo[stream] = order
+            val at = packet.ptsMicros ?: order
+            if (!startIsFinal) {
+                if (picture == null) {
+                    if (at + (packet.durationMicros ?: 0L) <= from) return
+                    startMicros = at
+                    startIsFinal = true
+                } else if (stream == picture && packet.isKeyframe && (at <= from || startMicros == null)) {
+                    startMicros = at
+                    waiting.removeAll { early ->
+                        (early.streamIndex == picture || (early.ptsMicros ?: early.order) < at).also { if (it) early.close() }
+                    }
+                }
+                if (stream == picture && startMicros != null && order > from) startIsFinal = true
+            }
+            // Sound of before the first keyframe waits to know where that is.
+            val start = startMicros
+            if (if (start == null) stream == picture else at < start) return
+            waiting += packet.copy()
+            if (startIsFinal) writeWatched()
+        }
+
+        private val Packet.order: Long get() = dtsMicros ?: ptsMicros ?: Long.MIN_VALUE
 
         private var copies: Map<Int, CopyStream>? = null
 
@@ -166,11 +264,12 @@ internal class SourceRecorder(
         private var startMicros: Long? = null
 
         /** True while no packet has gone into the file. */
-        val isEmpty: Boolean get() = startMicros == null
+        var isEmpty = true
+            private set
 
         fun copy(packet: Packet, source: MediaSource) {
             val copies = this.copies ?: declare(source).also { this.copies = it }
-            val copy = copies[packet.streamIndex] ?: run {
+            if (packet.streamIndex !in copies) {
                 // A stream left out on purpose is not copied. One that appeared after the start
                 // cannot join a Matroska file that has begun, and dropping its packets in silence
                 // left a file with the picture only (#868).
@@ -179,6 +278,7 @@ internal class SourceRecorder(
             }
             // The muxer refuses a packet with no time at all.
             val at = packet.ptsMicros ?: packet.dtsMicros ?: return
+            fromMicros?.let { return takeWatched(packet, it) }
             val start = startMicros ?: run {
                 // The file starts on a picture it can decode. Without a picture it starts at once.
                 if (picture != null && (packet.streamIndex != picture || !packet.isKeyframe)) return
@@ -187,6 +287,12 @@ internal class SourceRecorder(
             // Read after the keyframe but timed before it: sound with no picture yet, or a picture
             // that needs frames from before the keyframe.
             if (at < start) return
+            write(packet)
+        }
+
+        private fun write(packet: Packet) {
+            val copy = checkNotNull(copies).getValue(packet.streamIndex)
+            isEmpty = false
             if (packet.streamIndex !in timedText) return copy.write(packet)
             val text = timedTextAsSubRip(packet.copyBytes(), timedText[packet.streamIndex]) ?: return
             val written = Packet.of(
@@ -271,6 +377,8 @@ internal fun matroskaHolds(stream: StreamInfo): Boolean = when (stream.type) {
 /** MP4's own text, which is written as SubRip (#1843). */
 private val StreamInfo.isTimedText: Boolean get() = type == MediaType.Subtitle && codec.name == "mov_text"
 
+private const val NOTHING_RECORDED = "nothing was recorded: it ended before the first picture it could start on"
+
 /** What a container says of itself, which is wrong in another one. */
 private val TAGS_OF_THE_CONTAINER = setOf("major_brand", "minor_version", "compatible_brands", "encoder", "duration")
 
@@ -278,8 +386,16 @@ private val MATROSKA_SUBTITLES = setOf(
     "subrip", "text", "ass", "webvtt", "dvd_subtitle", "dvb_subtitle", "hdmv_pgs_subtitle", "hdmv_text_subtitle",
 )
 
-/** Creates an empty file at [path], or throws what a recording that cannot start throws. */
-internal expect fun createEmptyFile(path: String)
+/**
+ * Creates an empty file at [path], or throws what a recording that cannot start throws. A file already there stays as
+ * it is.
+ *
+ * @return true when the file at [path] holds nothing, so that nothing is lost with it.
+ */
+internal expect fun createEmptyFile(path: String): Boolean
+
+/** Deletes the file at [path], if it can. */
+internal expect fun deleteFile(path: String)
 
 /** Unsupported means this platform writes no files at all. Anything else is about [path]. */
 private fun FFmpegException.asRecordingRefusal(path: String): RuntimeException = when (error) {

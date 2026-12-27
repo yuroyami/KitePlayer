@@ -671,6 +671,10 @@ public class KiteFFmpegSource internal constructor(
         )
     }
 
+    override fun recordUpTo(position: Pts) {
+        recorder?.recordUpTo(mapper.containerMicros(position))
+    }
+
     override fun stopRecording() {
         recorder?.stop()
     }
@@ -977,7 +981,7 @@ public class KiteFFmpegSource internal constructor(
     override suspend fun seekToKeyframe(target: Pts): Pts? {
         val reader = reader ?: error("selectStreams must be called before seeking")
         dropCopies()
-        recorder?.endForSeek()
+        recorder?.readsMoved()
         // [target] needs no conversion. KiteFFmpeg's seek already speaks the content-relative
         // timeline, and every timestamp this class produces is now on that same timeline.
         // The segments at the target, together. A stream in runs counts its time in the run that plays.
@@ -1007,7 +1011,7 @@ public class KiteFFmpegSource internal constructor(
         val picture = readStreams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
             ?: return seekToKeyframe(target)
         dropCopies()
-        recorder?.endForSeek()
+        recorder?.readsMoved()
         val after = keyframeAfter(reader, picture.index, target.micros)
         val aim = when {
             after == null -> target.micros
@@ -1255,6 +1259,9 @@ internal class TimestampMapper(private val containerStartMicros: Long) {
 
     /** A point on the timeline. Null in, null out: an absent timestamp is not a timestamp of zero. */
     fun mapTimestamp(micros: Long?): Pts? = micros?.let { Pts(it - containerStartMicros) }
+
+    /** The container's own time of [position], a point this mapper gave. */
+    fun containerMicros(position: Pts): Long = position.micros + containerStartMicros
 
     /** A point on [stream]'s timeline, with that stream's resume shift. */
     fun mapTimestamp(micros: Long?, stream: Int): Pts? {

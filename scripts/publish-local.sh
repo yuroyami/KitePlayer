@@ -62,3 +62,5 @@ for module in "$@"; do
 done
 [ ${#standard[@]} -eq 0 ] || kotlin publish mavenLocal --non-transitive "${standard[@]}"
 [ ${#kar[@]} -eq 0 ] || kotlin do publishKarToMavenLocal "${kar[@]}"
+# The toolchain leaves the keep rules out of the Android archives (#1927).
+[ "$dry_run" = true ] || python3 scripts/android-keep-rules.py "$@"

@@ -1342,7 +1342,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   artifacts` is now `filters` (#1275).
 - The names of warnings, errors and renderers in logs stay readable in a minified Android app
   (#1127). `kiteplayer-core` now ships an R8 rule, so `PlaybackWarning.fields["warning"]` is
-  `FrameDropping` in a release build too, and an app needs no rule of its own.
+  `FrameDropping` in a release build too, and an app needs no rule of its own. The Android archives now
+  hold this rule and the ones of the other modules where the Android build looks for them (#1927).
 - The warning for a VobSub `.idx` file that does not load names what is missing: its `.sub` file
   beside it on a local path (#1269). It blamed the build.
 - On Android, the address of a bundled resource fails with an error that names the missing manifest

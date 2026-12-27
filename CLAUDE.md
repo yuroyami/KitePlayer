@@ -108,6 +108,9 @@ Each line is something that bit someone. Delete a line when it stops being true.
   `scripts/publish-local.sh` calls it. `./kotlin publish mavenLocal` still writes the older format with one
   artifact for each platform, and `./kotlin publish mavenCentral` is switched off. The Kotlin Toolchain does not
   see that a KAR changed under the same version, so a second build of one version stays unseen there (#1922).
+- The Kotlin Toolchain writes no `proguard.txt` into an AAR, and the Android build reads keep rules from nowhere else
+  in it. `scripts/publish-local.sh` adds the file with `scripts/android-keep-rules.py` (#1927). A plain
+  `./kotlin publish mavenLocal` gives an archive with no rules.
 
 - A published module needs at least one source file in its common `src/` folder. A target with no source makes
   no klib, and its publication then fails with `FileNotFoundException` naming the missing klib.

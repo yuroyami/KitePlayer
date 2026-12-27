@@ -1,6 +1,5 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
-import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteplayer.Backends
 import io.github.yuroyami.kiteplayer.BufferPolicy
 import io.github.yuroyami.kiteplayer.KitePlayer
@@ -140,8 +139,8 @@ class LivePlaybackTest {
             while (true) {
                 try {
                     return KiteFFmpegMediaBackend().open(item).use { it.source.realTime }
-                } catch (refused: FFmpegException) {
-                    // The backend's own open, which the engine would wrap.
+                } catch (refused: PlaybackException) {
+                    // The sender may not listen yet.
                     if (!retry || started.elapsedNow() > 30.seconds) throw refused
                     delay(200)
                 }

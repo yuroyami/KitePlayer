@@ -12,6 +12,11 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
+import platform.UIKit.UIActivityIndicatorView
+import platform.UIKit.UIActivityIndicatorViewStyleLarge
+import platform.UIKit.UIButton
+import platform.UIKit.UILabel
+import platform.UIKit.UIProgressView
 import platform.UIKit.UIView
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.ref.WeakReference
@@ -34,8 +39,24 @@ class DroppedControlsTest {
         val dropped = dropped(laidOut = true)
         if (isFreed(dropped)) return
         // Which part holds them, for a system that only CI has (#1919).
-        val bare = isFreed(dropped(laidOut = false))
-        assertNull(dropped.value, "something still holds the controls. Without a layout they are ${if (bare) "freed" else "held too"}")
+        val held = listOf(
+            "without a layout" to dropped(laidOut = false),
+            "a view with nothing in it" to plain {},
+            "with a button" to plain { addSubview(UIButton(frame = bounds)) },
+            "with a label" to plain { addSubview(UILabel(frame = bounds)) },
+            "with a progress bar" to plain { addSubview(UIProgressView(frame = bounds)) },
+            "with a spinner" to plain { addSubview(UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)) },
+        ).filterNot { (_, view) -> isFreed(view) }.map { it.first }
+        assertNull(dropped.value, "something still holds the controls. Held as well: $held")
+    }
+
+    /** A Kotlin view with one part of the system in it. */
+    private class PlainView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0))
+
+    private fun plain(fill: UIView.() -> Unit): WeakReference<UIView> = autoreleasepool {
+        val view = PlainView()
+        view.fill()
+        WeakReference(view)
     }
 
     /**

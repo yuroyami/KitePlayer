@@ -41,7 +41,7 @@ func kotlinThrows(_ call: () throws -> Void) throws {
 
 /// Holds the Kotlin task of a call or a watch, so a Swift cancellation that comes first or later reaches
 /// it. A Kotlin task can be cancelled from any thread.
-private final class TaskBox: @unchecked Sendable {
+final class TaskBox: @unchecked Sendable {
     private let lock = NSLock()
     private var task: KiteTask?
     private var cancelled = false

@@ -196,6 +196,7 @@ jobs:
           ./scripts/publish-local.sh
           ./kotlin check publication
           ./scripts/check-libass-jars.sh
+          python3 scripts/android-keep-rules.py --check
           python3 scripts/central-bundle.py check
 
       - name: The web zips for the release page

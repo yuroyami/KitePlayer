@@ -810,6 +810,7 @@ jobs:
           ./kotlin check publication
           ./scripts/check-libass-jars.sh
           ./scripts/check-libass-jars.sh --falsify
+          python3 scripts/android-keep-rules.py --check
           python3 scripts/central-bundle.py check
 
   # ---------------------------------------------------------------------------------------------

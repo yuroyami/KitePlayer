@@ -105,6 +105,12 @@ extension MediaItemBuilder {
     public func startPosition(seconds: TimeInterval) -> MediaItemBuilder {
         startPosition(position: KiteSwift.shared.duration(seconds: seconds))
     }
+
+    /// How long a photo stays on the screen, in seconds. `stillForever()` keeps it until the viewer goes on.
+    @discardableResult
+    public func stillDuration(seconds: TimeInterval) -> MediaItemBuilder {
+        stillDurationMillis(millis: Int64(seconds * 1000))
+    }
 }
 
 extension BufferPolicyBuilder {

@@ -30,6 +30,7 @@ import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.atomicfu.AtomicLong
@@ -357,6 +358,7 @@ internal class OpenSession(
         clipStartUs = item.clip.startUs
         clipEndUs = item.clip.endUs
         lanesEndUs.value = clipEndUs
+        itemStill = item.stillDuration
     }
 
     /**
@@ -454,13 +456,20 @@ internal class OpenSession(
      * Where the item ends in its file, in microseconds (#456): its clip's end, or the media's
      * length when that comes first or the clip has no end, or null when neither is known.
      */
-    val itemEndUs: Long? get() = itemEndUs(clipEndUs, source)
+    val itemEndUs: Long?
+        get() = if (isPictureFile) stillFor.takeIf { it.isFinite() }?.let { clipStartUs + it.inWholeMicroseconds } else itemEndUs(clipEndUs, source)
+
+    /** What the item says of [stillFor], or null for the player's own setting (#1662). Actor only. */
+    var itemStill: Duration? = null
+
+    /** How long the picture of a picture file stays on the screen, which is the item's length (#1662). Actor only. */
+    var stillFor: Duration = Duration.INFINITE
 
     /** Whether [itemEndUs] is the media's estimated length (#422) rather than a clip end or a stated length. */
-    val itemEndIsEstimate: Boolean get() = itemEndIsEstimate(clipEndUs, source)
+    val itemEndIsEstimate: Boolean get() = !isPictureFile && itemEndIsEstimate(clipEndUs, source)
 
     /** How far a seek may go, in microseconds of the file: the item's end, unless that is an estimate. */
-    val seekCeilingUs: Long? get() = itemSeekCeilingUs(clipEndUs, source)
+    val seekCeilingUs: Long? get() = if (isPictureFile) itemEndUs else itemSeekCeilingUs(clipEndUs, source)
 
     /** Where this session started reading, in microseconds of its file: a pass's A, or the item's start. Actor only. */
     var startUs: Long = 0L

@@ -21,6 +21,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - An app can read all lines of a subtitle track, for a transcript or a search. `KitePlayer.readSubtitleLines`
   reads a whole track without playing it, and `subtitleLines` gives the lines known so far and grows as
   the player reads (#1636).
+- `MediaItem.stillDuration` says how long a photo stays on the screen before the queue goes on, and
+  `Duration.INFINITE` keeps it until the viewer goes on. `PlayerConfig.stillDuration` is the default, five
+  seconds as before. The time is the length of the item, so the seek bar moves through a photo, and a pause
+  holds it (#1662).
 - `MediaItem.chapters` gives an item chapters of the app's own, in place of the file's or beside them with
   `keepsFileChapters`. `KitePlayer.setItemChapters` gives them while the item plays. `Chapters.parse`
   reads a podcast chapters file, a WebVTT file and lines such as `02:15 The bridge`. `Chapter` can carry a

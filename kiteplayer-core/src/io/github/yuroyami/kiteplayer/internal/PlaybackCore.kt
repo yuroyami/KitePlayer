@@ -2269,6 +2269,45 @@ internal class PlaybackCore(
         stillImageCountedAtNanos = null
         stillImageFinished = false
     }
+
+    /** Puts the time of a picture file at [atUs], a place in its file, which is where it starts or was sought to. */
+    private fun placeStillImage(atUs: Long, originUs: Long) {
+        resetStillImage()
+        stillImageShownNanos = (atUs - originUs).coerceAtLeast(0L).microseconds.inWholeNanoseconds
+    }
+
+    /** Puts a photo at the start position of its [item], which no container can seek to (#1662). */
+    private fun startStillImage(item: MediaItem, open: OpenSession) {
+        if (!open.isPictureFile) return
+        val startUs = item.startPosition?.takeIf { it > Duration.ZERO && it < open.stillFor }?.inWholeMicroseconds ?: 0L
+        placeStillImage(open.originUs + startUs, open.originUs)
+        publishedPositionMicros.value = open.originUs + startUs
+    }
+
+    /** Counts the time that the picture of a still image was shown while the player played (#1227). */
+    private fun countStillImage(session: OpenSession) {
+        if (!session.isStillImage) return
+        // The setting can change while the photo shows, and a cover without its song keeps its own time.
+        val length = if (session.isPictureFile) session.itemStill ?: config.stillDuration else COVER_ALONE_DURATION
+        if (session.isPictureFile && session.stillFor != length) {
+            session.stillFor = length
+            snapshotDirty = true
+        }
+        if (session.framesOut(session.video) == 0L) return
+        val now = clock.nanos()
+        stillImageCountedAtNanos?.let { stillImageShownNanos += now - it }
+        stillImageCountedAtNanos = now.takeIf { status == PlaybackStatus.Playing }
+        if (status != PlaybackStatus.Playing) return
+        val left = length - stillImageShownNanos.nanoseconds
+        if (left <= Duration.ZERO) stillImageFinished = true else if (left.isFinite()) wakeIn(left)
+    }
+
+    /** Where a photo stands: its time on the screen, up to its end. Null for anything else (#1662). */
+    private fun stillPositionUs(session: OpenSession): Long? {
+        if (!session.isPictureFile) return null
+        val us = session.originUs + stillImageShownNanos.nanoseconds.inWholeMicroseconds
+        return session.itemEndUs?.let { minOf(us, it) } ?: us
+    }
     private var firstFrameSeen = false
     private var openedAtNanos: Long = 0
     private var lastProgressAtNanos: Long = 0
@@ -3592,7 +3631,7 @@ internal class PlaybackCore(
 
     /** Lets [position] read the clock of [session] until the next pass, when that clock moves the position. */
     private fun publishLivePosition(session: OpenSession) {
-        val moves = status == PlaybackStatus.Playing && !session.pictureHoldsPosition && session.heldPositionUs == NO_POSITION
+        val moves = status == PlaybackStatus.Playing && !session.isPictureFile && !session.pictureHoldsPosition && session.heldPositionUs == NO_POSITION
         livePosition.value = if (!moves) {
             null
         } else {
@@ -5580,8 +5619,10 @@ internal class PlaybackCore(
         timeline: EditionTimeline?,
         report: (PlaybackWarning) -> Unit = ::warn,
     ): ItemStart {
-        val requested = media.startPosition?.takeIf { it > Duration.ZERO }
         val clipStartUs = media.clip.startUs
+        // A photo has nothing to seek to, so its open puts its time there itself (#1662).
+        if (media.externalAudio.isEmpty() && source.isPhoto()) return ItemStart(0, clipStartUs.takeIf { it > 0L })
+        val requested = media.startPosition?.takeIf { it > Duration.ZERO }
         val ceilingUs = itemSeekCeilingUs(media.clip.endUs, source)
         // The media's own start point (#627), only when the item names none, and quietly dropped
         // where it cannot be honoured, since nobody asked for it by name.
@@ -5610,6 +5651,10 @@ internal class PlaybackCore(
         }
         return ItemStart(0, (clipStartUs + (honoured ?: 0L)).takeIf { it > 0L })
     }
+
+    /** Whether the media is one picture and nothing else, as [OpenSession.isPictureFile] says of an open one. */
+    private fun PlayerMediaSource.isPhoto(): Boolean =
+        streams.any { it.kind == TrackKind.Video && it.isSparse } && streams.none { it.kind == TrackKind.Audio }
 
     /**
      * Forgets what was chosen and measured for one item, at an ordinary open and at a gapless move
@@ -5848,6 +5893,7 @@ internal class PlaybackCore(
                 publishedPositionMicros.value = startTargetUs
                 built.startUs = startTargetUs
             }
+            startStillImage(command.media, built)
             startWorkers(built)
             var recoveredAndPresented = false
             try {
@@ -6406,6 +6452,7 @@ internal class PlaybackCore(
                 overlayGeneration = overlayGenerations,
             ).also { built ->
                 built.applyClip(item)
+                built.stillFor = item.stillDuration ?: config.stillDuration
                 // A live stream's time counts from its window's start at the item's first open (#677).
                 source.liveWindow?.takeIf { timeline == null }?.let { window ->
                     val origin = (if (pending == null) liveOriginUs else pending.liveOriginUs) ?: window.start.inWholeMicroseconds
@@ -10837,6 +10884,7 @@ internal class PlaybackCore(
 
     private fun handlePlaybackTime() {
         val session = session ?: return
+        countStillImage(session)
         // The mask lives exactly as long as a request is queued or held. drainCommands runs before
         // this handler, so a newly accepted request re-arms the mask before this pass can clear it,
         // and the clock resumes publishing only once the machine has actually drained.
@@ -10917,18 +10965,6 @@ internal class PlaybackCore(
         }
         if (detour == null) announceTimedEvents(session, itemPositionUs)
         readAssetListAhead(session, itemPositionUs)
-        if (session.isStillImage && session.framesOut(session.video) > 0) {
-            if (status == PlaybackStatus.Playing) {
-                val now = clock.nanos()
-                stillImageCountedAtNanos?.let { stillImageShownNanos += now - it }
-                stillImageCountedAtNanos = now
-                val shownFor = stillImageShownNanos.nanoseconds
-                if (shownFor >= STILL_IMAGE_DURATION) stillImageFinished = true
-                else wakeIn(STILL_IMAGE_DURATION - shownFor)
-            } else {
-                stillImageCountedAtNanos = null
-            }
-        }
         // The A-B loop's B crossing: compared on the published reading like the chapters,
         // so a wrap is impossible while a seek is in flight and the pass after one starts clean.
         // Playing only: a paused player may be seeked past B and inspected there. The wrap is an
@@ -12366,7 +12402,7 @@ internal class PlaybackCore(
         // A still image runs out of packets on its first frame, which is not a reason to end anything.
         // Album art is meant to be looked at, so the media lasts as long as the image is shown for.
         if (session.isStillImage && !stillImageFinished) {
-            wakeIn(WORKER_POLL)
+            if (session.stillFor.isFinite() || !session.isPictureFile) wakeIn(WORKER_POLL)
             return
         }
 
@@ -12562,7 +12598,7 @@ internal class PlaybackCore(
         // The same guard the A-B branch above has: the repeat is a precise seek,
         // and this was the one seek path that never asked. Seeking an unseekable source killed
         // the session with an Internal error; staying Ended with a typed warning is the truth.
-        if (session?.source?.seekable != true) {
+        if (session?.let { it.source.seekable || it.isPictureFile } != true) {
             if (!loopRefusalWarned) {
                 loopRefusalWarned = true
                 warn(
@@ -14949,6 +14985,7 @@ internal class PlaybackCore(
         // A silent item reads no position until its first picture is shown, and starts where its
         // pass starts (#524).
         publishedPositionMicros.value = if (incoming.audioLane == null) incoming.startUs else currentPosition().micros
+        startStillImage(next.item, incoming)
         progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO)
         next.build.warnings.release()
         next.build.events.forEach(::emitEvent)
@@ -17212,7 +17249,8 @@ internal class PlaybackCore(
             session.heldPositionUs = NO_POSITION
         }
         endOfStream.reset()
-        resetStillImage()
+        // Reading a photo again for a new look or a capture moves none of its time.
+        if (!session.isPictureFile) resetStillImage() else if (!request.redraw) placeStillImage(target.micros, session.originUs)
         // A target in another run of the ordered edition: the session plays that run from here on,
         // with every lane parked, and the reads stop at its end (#501).
         if (targetRun != null && targetRun != session.run) moveToRun(session, targetRun)
@@ -17584,8 +17622,7 @@ internal class PlaybackCore(
             return
         }
         endOfStream.reset()
-        resetStillImage()
-        stillImageShownNanos = (target.micros - session.originUs).coerceAtLeast(0L) * 1_000L
+        placeStillImage(target.micros, session.originUs)
         session.pictureHoldsPosition = false
         session.heldPositionUs = NO_POSITION
         session.lastVideoPtsUs.value = target.micros
@@ -18862,7 +18899,7 @@ internal class PlaybackCore(
             durationIsEstimate = playing == null && session?.let { durationStillEstimated(it) } ?: false,
             // A live stream seeks inside its window by opening again there (#677).
             seekable = if (playing != null) playing.mainSeekable || playing.mainHasWindow
-            else session?.source?.let { it.seekable || liveWindowOf(it) != null } ?: (reconnect?.atUs != null),
+            else session?.let { it.source.seekable || it.isPictureFile || liveWindowOf(it.source) != null } ?: (reconnect?.atUs != null),
             videoSize = session?.let(::shownVideoSize),
             // The item's own thumbnail file stands before the stream's pictures (#433).
             tracks = itemThumbnails?.file?.takeIf { itemThumbnails?.source == media?.thumbnails }
@@ -19326,6 +19363,8 @@ internal class PlaybackCore(
 
     private fun currentPosition(): Pts {
         val session = session ?: return Pts(publishedPositionMicros.value)
+        // A photo has no clock of its own: its position is the time it was shown (#1662).
+        stillPositionUs(session)?.let { return Pts(it) }
         // Paused after a frame step, the clocks still read where playback stopped.
         if (session.pictureHoldsPosition) session.video?.shownPts()?.let { return it }
         // A redraw decoded the picture again and moved no clock the viewer can see (#438).
@@ -19583,8 +19622,8 @@ internal class PlaybackCore(
         /** How long a pause is quiet before the loop and the workers rest. */
         val REST_AFTER: Duration = 2.seconds
 
-        /** How long a still image or a piece of cover art stays on screen before it counts as finished. */
-        val STILL_IMAGE_DURATION: Duration = 5.seconds
+        /** How long the cover of a song stays before it counts as finished, when its sound is not played. */
+        val COVER_ALONE_DURATION: Duration = 5.seconds
 
         /** The ceiling on any wait inside a worker, which is what makes quiescence bounded. */
         val WORKER_POLL: Duration = 50.milliseconds

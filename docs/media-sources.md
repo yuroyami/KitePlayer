@@ -204,6 +204,30 @@ player.setItemCover(CoverSource(songPictureUrl))
 - A picture that cannot be read changes nothing on screen, and the player sends the warning
   `CoverUnreadable`.
 
+## Photos
+
+A queue can mix films and photos. A photo stays for five seconds, and then the queue goes on.
+`PlayerConfig.stillDuration` changes that for every photo, and `MediaItem.stillDuration` for one:
+
+```kotlin
+player.openQueue(
+    listOf(
+        MediaItem("beach.jpg"),
+        MediaItem("map.png", stillDuration = 20.seconds),
+        MediaItem("film.mp4"),
+        // This one stays until the viewer goes on.
+        MediaItem("menu.png", stillDuration = Duration.INFINITE),
+    ),
+)
+```
+
+- The time is the length of the item. The position moves through it, a pause holds it, and a seek moves
+  in it. A photo that stays has no length, as a live stream has none.
+- It counts real time, whatever the speed.
+- The next item follows as a cut. A crossfade joins sound to sound, and a photo has none.
+- A song with a cover picture is not a photo and keeps its own length. So does a photo with a sound file in
+  `externalAudio`.
+
 ## Chapters of your own
 
 Podcasts publish their chapters in a small file beside the sound, and video sites write them in the

@@ -90,6 +90,7 @@ class WorkerProtocolTest {
         id = "film-7",
         chapters = listOf(Chapter(0, 5.seconds, null, "Theme", ChapterSkipType.OpeningCredits, "https://example.com/1.png", "https://example.com/1")),
         keepsFileChapters = true,
+        stillDuration = kotlin.time.Duration.INFINITE,
         cover = CoverSource("https://example.com/cover.png", preferFile = true),
         extras = mapOf("page" to "7", "drm.key.1" to ""),
     )
@@ -407,6 +408,7 @@ class WorkerProtocolTest {
         flashGuard = FlashGuard.On,
         interstitials = false,
         interstitialWait = 9.seconds,
+        stillDuration = 8.seconds,
         maxBitrate = 2_000_000,
         maxVideoHeight = 480,
         decoderTuning = DecoderTuning(lowDelayDecode = true, options = mapOf("skip_frame" to "nokey")),
@@ -451,7 +453,7 @@ class WorkerProtocolTest {
             "offline", "retryOpenFor",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
-            "interstitials", "interstitialWait", "maxBitrate", "maxVideoHeight",
+            "interstitials", "interstitialWait", "stillDuration", "maxBitrate", "maxVideoHeight",
             // The last is the option that the test's own config sets.
             "decoderTuning", "lowDelayDecode", "options", "skip_frame",
         )

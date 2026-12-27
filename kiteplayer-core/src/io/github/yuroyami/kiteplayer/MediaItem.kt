@@ -267,6 +267,14 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * that starts at the same time, the app's shows. False, the default, shows only the app's.
      */
     public val keepsFileChapters: Boolean = false,
+    /**
+     * How long a photo stays on the screen before the queue goes on (#1662), or null, the default, for
+     * [PlayerConfig.stillDuration]. [Duration.INFINITE] keeps it until the viewer goes on. It is the
+     * length of the item, so the position moves through it, a pause holds it and a seek moves in it. It
+     * counts real time, whatever the speed. Only an item that is a single picture reads it: a film and a
+     * song with a cover do not.
+     */
+    public val stillDuration: Duration? = null,
 ) {
     public companion object {}
 
@@ -325,6 +333,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         cover = null,
         chapters = emptyList(),
         keepsFileChapters = false,
+        stillDuration = null,
     )
 
     init {
@@ -333,6 +342,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
 
     @OptIn(KitePlayerLowLevelApi::class)
     private fun refuseSeekBreakingOptions() {
+        require(stillDuration == null || stillDuration > Duration.ZERO) { "stillDuration must be positive, was $stillDuration" }
         require(replayGainDb == null || replayGainDb.isFinite()) { "replayGainDb must be finite, was $replayGainDb" }
         // MP3 seeking is only correct when the table of contents is used AND fast seek is unset.
         // Either key on its own gives seeking that lands in the wrong place, looks like a player
@@ -387,11 +397,15 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (cover != null) append(", cover=").append(redactUri(cover.uri))
         if (chapters.isNotEmpty()) append(", chapters=").append(chapters.size)
         if (keepsFileChapters) append(", keepsFileChapters")
+        if (stillDuration != null) append(", stillDuration=").append(stillDuration)
         append(")")
     }
 
     /** [startPosition] in milliseconds, or null when there is none. For Java, which cannot read a [Duration] (#1241). */
     public val startPositionMillis: Long? get() = startPosition?.inWholeMilliseconds
+
+    /** [stillDuration] in milliseconds, or null. [Long.MAX_VALUE] stands for no end. For Java, which cannot read a [Duration]. */
+    public val stillDurationMillis: Long? get() = stillDuration?.inWholeMilliseconds
 
     @OptIn(KitePlayerLowLevelApi::class)
     override fun equals(other: Any?): Boolean {
@@ -425,7 +439,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             extras == other.extras &&
             cover == other.cover &&
             chapters == other.chapters &&
-            keepsFileChapters == other.keepsFileChapters
+            keepsFileChapters == other.keepsFileChapters &&
+            stillDuration == other.stillDuration
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -459,6 +474,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + cover.hashCode()
         result = 31 * result + chapters.hashCode()
         result = 31 * result + keepsFileChapters.hashCode()
+        result = 31 * result + stillDuration.hashCode()
         return result
     }
 
@@ -495,6 +511,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         cover: CoverSource? = this.cover,
         chapters: List<Chapter> = this.chapters,
         keepsFileChapters: Boolean = this.keepsFileChapters,
+        stillDuration: Duration? = this.stillDuration,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -525,6 +542,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         cover = cover,
         chapters = chapters,
         keepsFileChapters = keepsFileChapters,
+        stillDuration = stillDuration,
     )
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -582,6 +600,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         cover = cover,
         chapters = chapters,
         keepsFileChapters = keepsFileChapters,
+        stillDuration = stillDuration,
     )
 }
 

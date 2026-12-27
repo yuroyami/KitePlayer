@@ -134,6 +134,11 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * the next asset or the item plays. [Duration.INFINITE] waits as long as for an item.
      */
     public val interstitialWait: Duration = 5.seconds,
+    /**
+     * How long a photo in the queue stays on the screen when its [MediaItem.stillDuration] does not
+     * say (#1662). [Duration.INFINITE] keeps each one until the viewer goes on.
+     */
+    public val stillDuration: Duration = 5.seconds,
 ) {
     init {
         checkVariantLimits(maxBitrate, maxVideoHeight)
@@ -142,6 +147,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         require(progressInterval > Duration.ZERO) { "progressInterval must be positive, was $progressInterval" }
         require(statsInterval > Duration.ZERO) { "statsInterval must be positive, was $statsInterval" }
         require(interstitialWait > Duration.ZERO) { "interstitialWait must be positive, was $interstitialWait" }
+        require(stillDuration > Duration.ZERO) { "stillDuration must be positive, was $stillDuration" }
     }
 
     override fun equals(other: Any?): Boolean {
@@ -170,7 +176,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             maxBitrate == other.maxBitrate &&
             maxVideoHeight == other.maxVideoHeight &&
             decoderTuning == other.decoderTuning &&
-            interstitialWait == other.interstitialWait
+            interstitialWait == other.interstitialWait &&
+            stillDuration == other.stillDuration
     }
 
     override fun hashCode(): Int {
@@ -198,6 +205,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + maxVideoHeight.hashCode()
         result = 31 * result + decoderTuning.hashCode()
         result = 31 * result + interstitialWait.hashCode()
+        result = 31 * result + stillDuration.hashCode()
         return result
     }
 
@@ -210,7 +218,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "hdrPolicy=$hdrPolicy, externalClock=$externalClock, keyframeChoice=$keyframeChoice, " +
             "flashGuard=$flashGuard, interstitials=$interstitials, " +
             "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
-            "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait)"
+            "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -285,6 +293,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         maxVideoHeight: Int? = this.maxVideoHeight,
         decoderTuning: DecoderTuning = this.decoderTuning,
         interstitialWait: Duration = this.interstitialWait,
+        stillDuration: Duration = this.stillDuration,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -310,6 +319,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         maxVideoHeight = maxVideoHeight,
         decoderTuning = decoderTuning,
         interstitialWait = interstitialWait,
+        stillDuration = stillDuration,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -360,6 +370,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         maxVideoHeight = maxVideoHeight,
         decoderTuning = decoderTuning,
         interstitialWait = interstitialWait,
+        stillDuration = stillDuration,
     )
 }
 

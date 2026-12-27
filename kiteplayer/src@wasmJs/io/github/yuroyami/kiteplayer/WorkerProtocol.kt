@@ -242,7 +242,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 32
+internal const val WORKER_PROTOCOL: Int = 33
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -651,6 +651,7 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     item.thumbnails?.let { put("thumbnails", it.uri) }
     put("chapters", item.chapters.encodeEach(::encodeChapter))
     put("keepsFileChapters", item.keepsFileChapters)
+    put("stillDuration", item.stillDuration)
     put("cover", item.cover?.let(::encodeCoverSource))
     if (item.runsIntoNext) put("runsIntoNext", true)
     item.replayGainDb?.let { put("replayGainDb", it) }
@@ -1106,6 +1107,7 @@ private fun encodeConfig(config: PlayerConfig): JsAny = record {
     put("flashGuard", config.flashGuard)
     put("interstitials", config.interstitials)
     put("interstitialWait", config.interstitialWait)
+    put("stillDuration", config.stillDuration)
     put("maxBitrate", config.maxBitrate)
     put("maxVideoHeight", config.maxVideoHeight)
     put("lowDelayDecode", config.decoderTuning.lowDelayDecode)
@@ -2028,6 +2030,7 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     thumbnails = o.str("thumbnails")?.let { ThumbnailSource(it) },
     chapters = o.list("chapters", ::decodeChapter).orEmpty(),
     keepsFileChapters = o.flag("keepsFileChapters"),
+    stillDuration = o.micros("stillDuration"),
     cover = o.child("cover")?.let(::decodeCoverSource),
     runsIntoNext = o.flag("runsIntoNext"),
     replayGainDb = o.float("replayGainDb"),
@@ -2444,6 +2447,7 @@ private fun decodeConfig(o: JsAny): PlayerConfig {
         flashGuard = o.enum<FlashGuard>("flashGuard") ?: default.flashGuard,
         interstitials = o.bool("interstitials") ?: default.interstitials,
         interstitialWait = o.micros("interstitialWait") ?: default.interstitialWait,
+        stillDuration = o.micros("stillDuration") ?: default.stillDuration,
         maxBitrate = o.long("maxBitrate"),
         maxVideoHeight = o.int("maxVideoHeight"),
         decoderTuning = DecoderTuning(

@@ -47,6 +47,7 @@ public class MediaItemBuilder(private val uri: String) {
     private var cover: CoverSource? = null
     private var chapters: List<Chapter> = emptyList()
     private var keepsFileChapters: Boolean = false
+    private var stillDuration: Duration? = null
 
     /** Adds one request header. See [MediaItem.headers]. */
     public fun header(name: String, value: String): MediaItemBuilder = apply {
@@ -320,6 +321,17 @@ public class MediaItemBuilder(private val uri: String) {
         keepsFileChapters = keep
     }
 
+    /** See [MediaItem.stillDuration]. */
+    public fun stillDuration(length: Duration?): MediaItemBuilder = apply {
+        stillDuration = length
+    }
+
+    /** [MediaItem.stillDuration] in milliseconds, for Java, which cannot make a [Duration]. */
+    public fun stillDurationMillis(millis: Long): MediaItemBuilder = stillDuration(millis.milliseconds)
+
+    /** Keeps a photo until the viewer goes on, as an endless [MediaItem.stillDuration] does. */
+    public fun stillForever(): MediaItemBuilder = stillDuration(Duration.INFINITE)
+
     /** The item these settings describe, checked as its constructor checks it. */
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -353,6 +365,7 @@ public class MediaItemBuilder(private val uri: String) {
         cover = cover,
         chapters = chapters.toList(),
         keepsFileChapters = keepsFileChapters,
+        stillDuration = stillDuration,
     )
 }
 

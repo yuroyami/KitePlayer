@@ -176,6 +176,7 @@ public class PlayerMemento(
      * `.added` for one that was added while the item played,
      * for each linked file `queue.N.linkedFile.M.uri`, `queue.N.thumbnails.uri` and
      * `queue.N.thumbnailsFromVideo`, `queue.N.cover.uri`, `queue.N.cover.preferFile`, `queue.N.keepsFileChapters`,
+     * `queue.N.stillDuration`,
      * for each chapter `queue.N.chapter.M.start`, `end`, `title`, `skipType`, `imageUri` and `link`, and for each interstitial `queue.N.interstitial.M.at`,
      * `.skippable`, `.once`, `.resumeOffset` and `.playoutLimit`, with the keys of each asset after
      * `queue.N.interstitial.M.asset.K.`; then `queueOrder` as space-separated
@@ -309,7 +310,7 @@ public class PlayerMemento(
             // video, version 12 nothing about a growing item, the flash guard or the A-B loop,
             // and version 13 nothing about an item's subtitle and thumbnail files, its interstitials,
             // the pictures made from its video, the keys of a protected item, the app's own id, texts,
-            // cover and chapters of an item or the 3D mode.
+            // cover and chapters of an item, how long a photo stays or the 3D mode.
             // Each reads back with the defaults for those, which is what a player that had never
             // been told about them would have had anyway.
             require(version != null && version in 1..FORMAT_VERSION) {
@@ -420,6 +421,7 @@ public class PlayerMemento(
                             link = properties["${into}link"],
                         )
                     }.toList(),
+                stillDuration = properties["${at}stillDuration"]?.let(::durationFromMemento),
                 keepsFileChapters = properties["${at}keepsFileChapters"]?.toBooleanStrict() ?: false,
                 thumbnailsFromVideo = properties["${at}thumbnailsFromVideo"]?.toBooleanStrict(),
                 replayGainDb = properties["${at}replayGainDb"]?.toFloat(),
@@ -986,6 +988,7 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         chapter.imageUri?.let { put("${into}imageUri", address(it)) }
         chapter.link?.let { put("${into}link", address(it)) }
     }
+    item.stillDuration?.let { put("${at}stillDuration", it.asMemento()) }
     if (item.keepsFileChapters) put("${at}keepsFileChapters", "true")
     item.thumbnailsFromVideo?.let { put("${at}thumbnailsFromVideo", it.toString()) }
     item.replayGainDb?.let { put("${at}replayGainDb", it.toString()) }

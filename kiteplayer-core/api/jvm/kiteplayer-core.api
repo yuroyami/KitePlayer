@@ -3503,12 +3503,31 @@ public final class io/github/yuroyami/kiteplayer/PlaylistException : java/lang/E
 	public final fun getUri ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/PlaylistFormat : java/lang/Enum {
+	public static final field M3u8 Lio/github/yuroyami/kiteplayer/PlaylistFormat;
+	public static final field Pls Lio/github/yuroyami/kiteplayer/PlaylistFormat;
+	public static final field Xspf Lio/github/yuroyami/kiteplayer/PlaylistFormat;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaylistFormat;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/PlaylistFormat;
+}
+
 public final class io/github/yuroyami/kiteplayer/Playlists {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/Playlists;
 	public final fun contents (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaylistContents;
 	public final fun entries (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 	public final fun parse (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
 	public final fun resolve (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun write (Lio/github/yuroyami/kiteplayer/PlaylistContents;)Ljava/lang/String;
+	public final fun write (Lio/github/yuroyami/kiteplayer/PlaylistContents;Lio/github/yuroyami/kiteplayer/PlaylistFormat;)Ljava/lang/String;
+	public final fun write (Lio/github/yuroyami/kiteplayer/PlaylistContents;Lio/github/yuroyami/kiteplayer/PlaylistFormat;Ljava/lang/String;)Ljava/lang/String;
+	public final fun write (Lio/github/yuroyami/kiteplayer/PlaylistContents;Lio/github/yuroyami/kiteplayer/PlaylistFormat;Ljava/lang/String;Z)Ljava/lang/String;
+	public final fun write (Ljava/util/List;)Ljava/lang/String;
+	public final fun write (Ljava/util/List;Lio/github/yuroyami/kiteplayer/PlaylistFormat;)Ljava/lang/String;
+	public final fun write (Ljava/util/List;Lio/github/yuroyami/kiteplayer/PlaylistFormat;Ljava/lang/String;)Ljava/lang/String;
+	public final fun write (Ljava/util/List;Lio/github/yuroyami/kiteplayer/PlaylistFormat;Ljava/lang/String;Z)Ljava/lang/String;
+	public static synthetic fun write$default (Lio/github/yuroyami/kiteplayer/Playlists;Lio/github/yuroyami/kiteplayer/PlaylistContents;Lio/github/yuroyami/kiteplayer/PlaylistFormat;Ljava/lang/String;ZILjava/lang/Object;)Ljava/lang/String;
+	public static synthetic fun write$default (Lio/github/yuroyami/kiteplayer/Playlists;Ljava/util/List;Lio/github/yuroyami/kiteplayer/PlaylistFormat;Ljava/lang/String;ZILjava/lang/Object;)Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/PreviousPress : java/lang/Enum {

@@ -71,7 +71,7 @@ internal object XspfReader {
      * escapes decoded. A location is a URI reference in XSPF, so `My%20Song.flac` beside a list on
      * disk is `My Song.flac`, as it is not in an M3U list.
      */
-    private fun address(base: String, reference: String): String {
+    fun address(base: String, reference: String): String {
         val resolved = resolveUriReference(base, reference)
         return if (resolved.startsWith("file:", ignoreCase = true)) FileUri.localPath(resolved) ?: resolved else resolved
     }
@@ -80,7 +80,7 @@ internal object XspfReader {
      * [base] as a URI to resolve against: itself when it has a scheme, and for a path on disk the
      * `file:` URI of it, its `%` and spaces escaped so that a folder named with them survives.
      */
-    private fun baseUriOf(base: String): String {
+    fun baseUriOf(base: String): String {
         val drive = base.length >= 3 && base[0].isLetter() && base[1] == ':' && (base[2] == '\\' || base[2] == '/')
         if (!drive && SCHEME_PREFIX.matchesAt(base, 0)) return base
         val path = base.replace('\\', '/').replace("%", "%25").replace(" ", "%20")

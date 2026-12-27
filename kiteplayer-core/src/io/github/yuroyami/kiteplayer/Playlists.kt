@@ -10,7 +10,8 @@ import kotlin.time.Duration
  * - M3U and M3U8 that are not HLS, which always carries `#EXT-X-` tags: each line that is not a
  *   comment names an item. `#EXTINF` gives the title of the item after it, `#EXTART` and `#EXTALB`
  *   its artist and album, and `#EXTVLCOPT` lines for `http-referrer` and `http-user-agent` its
- *   `Referer` and `User-Agent` headers, as IPTV lists write them. Headers written behind a bar in
+ *   `Referer` and `User-Agent` headers, as IPTV lists write them. `start-time` and `stop-time` there, in seconds,
+ *   are the [MediaClip] of the item, as VLC writes them. Headers written behind a bar in
  *   the address, `https://host/a.m3u8|User-Agent=Box&Referer=...`, are read as headers too.
  *   [entries] also gives the length, the picture, the group and the other attributes of each item.
  * - PLS: the `FileN` entries in their number order, with their `TitleN`.
@@ -60,6 +61,58 @@ public object Playlists {
      */
     public fun resolve(base: String, entry: String): String =
         io.github.yuroyami.kiteplayer.internal.playlistAddress(base, entry)
+
+    /**
+     * The text of a playlist file with [contents], for the app to save as UTF-8 (#1684). [entries] and the other
+     * readers here give the same items back from it, and other players open it.
+     *
+     * [base] is the address that the list will have. An address in its folder, or in a folder that both share, is
+     * then written relative to it, so the list can move together with its files. A file
+     * name with `%`, `#` or `?` keeps its whole address in M3U8 and PLS, because players read these two ways. Null writes each address as it is.
+     *
+     * Request headers, a name and password in an address, and the license lines of protected streams are left out.
+     * [withSecrets] writes them where the format has a place, which is M3U8 for all but the addresses. A token in
+     * the query of an address is part of the address and stays.
+     *
+     * What each format holds is said at [PlaylistFormat]. Anything else of an item, such as its subtitle files or
+     * its own reader, is not written.
+     */
+    @kotlin.jvm.JvmOverloads
+    public fun write(
+        contents: PlaylistContents,
+        format: PlaylistFormat = PlaylistFormat.M3u8,
+        base: String? = null,
+        withSecrets: Boolean = false,
+    ): String = io.github.yuroyami.kiteplayer.internal.PlaylistWriter(base, withSecrets).write(contents, format)
+
+    /** [write] for plain items, such as [PlayerSnapshot.queue]. The picture of an item is its [MediaItem.cover]. */
+    @kotlin.jvm.JvmOverloads
+    public fun write(
+        items: List<MediaItem>,
+        format: PlaylistFormat = PlaylistFormat.M3u8,
+        base: String? = null,
+        withSecrets: Boolean = false,
+    ): String = write(
+        PlaylistContents(items.map { PlaylistEntry(it, length = it.clip?.length, artwork = it.cover?.uri) }),
+        format,
+        base,
+        withSecrets,
+    )
+}
+
+/** The kind of file that [Playlists.write] makes. */
+public enum class PlaylistFormat {
+    /**
+     * M3U in UTF-8, which nearly every player reads. It holds all that [PlaylistContents] has but the author: titles, artists,
+     * albums, lengths, pictures, the attributes of a TV list, and the part of a file that an item plays.
+     */
+    M3u8,
+
+    /** XSPF, an XML list. It holds titles, artists, albums, lengths, pictures, and the author of the list. */
+    Xspf,
+
+    /** PLS, the list of older radio stations. It holds addresses, titles and lengths. */
+    Pls,
 }
 
 /** One item of a playlist, and what the list says about it. See [Playlists.entries]. */

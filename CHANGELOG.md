@@ -73,6 +73,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A marker can stop playback at its exact moment, for a question in a lesson or a sentence to repeat. The sound ends at
   the marker without a click, `play` goes on with nothing missing, and `Marker.resumeAfter` lets playback go on by
   itself. `PlayerSnapshot.stoppedAtMarker` says which marker it was (#1814).
+- `Playlists.write` makes the text of a playlist file from a queue or from `PlaylistContents`, as M3U8, XSPF or PLS,
+  with addresses relative to the place of the list. Headers and passwords are left out unless the app asks for them.
+  An M3U list with VLC's `start-time` and `stop-time` lines now plays that part of the file (#1684).
 - `PlayerSnapshot.pauseReason` says why the player is paused: the app, the viewer, a press from outside the app, a
   call, headphones that were pulled out, the background, the sleep timer, a marker, a loop or the end of an item.
   `resumesByItself` says whether it goes on by itself, and the ready made controls show the turning mark while it

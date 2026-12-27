@@ -40,6 +40,9 @@ internal object PlaylistText {
         var artist: String? = null
         var album: String? = null
         var length: Duration? = null
+        // The part of the file to play, as VLC writes it (#1684).
+        var clipStart: Duration? = null
+        var clipEnd: Duration? = null
         var image: String? = null
         // The picture and the title of the list itself, and the guides it names.
         var listTitle: String? = null
@@ -69,6 +72,8 @@ internal object PlaylistText {
                     if (entries.isEmpty() && leads && artist == null) listImage = it else image = it
                     if (entries.isNotEmpty() && leads) picturesLead = true
                 }
+                line.startsWith("#EXTVLCOPT:start-time=", ignoreCase = true) -> clipStart = seconds(line.substringAfter('='))
+                line.startsWith("#EXTVLCOPT:stop-time=", ignoreCase = true) -> clipEnd = seconds(line.substringAfter('='))
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> vlcOption(line.substringAfter(':'))?.let { (key, value) -> headers[key] = value }
                 line.startsWith("#EXTGRP:", ignoreCase = true) ->
                     line.substringAfter(':').trim().takeIf { it.isNotEmpty() && "group-title" !in attributes }?.let { attributes["group-title"] = it }
@@ -87,6 +92,7 @@ internal object PlaylistText {
                             artist = artist,
                             album = album,
                             headers = headers + barred,
+                            clip = clipOf(clipStart, clipEnd),
                         ),
                         attributes.toMap(),
                         length,
@@ -98,6 +104,8 @@ internal object PlaylistText {
                     title = null
                     artist = null
                     album = null
+                    clipStart = null
+                    clipEnd = null
                     headers.clear()
                 }
             }
@@ -129,6 +137,13 @@ internal object PlaylistText {
     /** [text] as a length in seconds, or null when it is none. A list writes 0 or -1 for a length it does not know. */
     private fun seconds(text: String): Duration? =
         text.trim().toDoubleOrNull()?.takeIf { it > 0.0 && it <= MAX_LENGTH_SECONDS }?.seconds
+
+    /** The part from [start] to [end] of a file, or null for all of it and for an end that is not after the start. */
+    private fun clipOf(start: Duration?, end: Duration?): MediaClip? {
+        val from = start ?: Duration.ZERO
+        val until = end?.takeIf { it > from }
+        return if (from == Duration.ZERO && until == null) null else MediaClip(from, until)
+    }
 
     /** Whether [text] is the address of a picture. Some lists have a word there, such as `front cover` or `N/A`. */
     private fun namesPicture(text: String): Boolean =

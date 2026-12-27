@@ -120,6 +120,9 @@ class SubtitleLineTrackTest {
         harness.run(1.seconds)
         assertEquals(setOf("film", "mine", "more"), player.showing().toSet())
         assertEquals(listOf("mine", "more"), player.subtitleLines(track.id).first().lines.map { it.plainText })
+        // The app can write one more at any time.
+        assertFalse(player.subtitleLines(track.id).first().isComplete)
+        assertEquals(listOf("mine", "more"), player.readSubtitleLines(track.id).lines.map { it.plainText })
         harness.close()
     }
 

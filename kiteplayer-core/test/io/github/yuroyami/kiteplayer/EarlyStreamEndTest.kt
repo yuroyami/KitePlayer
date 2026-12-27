@@ -442,4 +442,48 @@ class EarlyStreamEndTest {
             harness.close()
         }
     }
+
+    /** The index of a file often lists the pictures alone, so a seek by the sound reads all of it up to there (#1921). */
+    @Test
+    fun aJumpFarIntoAFilmOfSlidesFindsItsSoundByThePictures() = runTest {
+        val slides = List(90) { it * 40_000_000L }
+        for (mode in listOf(SeekMode.Precise, SeekMode.Keyframe)) for (at in listOf(1_000, 1_039, 3_000)) {
+            val media = MediaScript(
+                durationUs = 3_600_000_000, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), videoPacketUs = 40_000,
+                soundLeadUs = 90_000_000,
+            )
+            val harness = CoreHarness(this, script = media)
+            harness.openWithRenderer()
+            harness.core.seek(Pts(at * 1_000_000L), mode)
+            harness.sink.recordsSamples = true
+            harness.core.play()
+            harness.run(6.seconds)
+            val heard = harness.sink.recorded.toFloatArray().count { it != 0f }
+            assertTrue(heard > 5 * 48_000, "$mode at $at s: heard $heard frames, ${harness.core.debugState}")
+            assertEquals(0, harness.source.soundSeeks, "$mode at $at s: ${harness.source.seekTargets}")
+            harness.close()
+        }
+    }
+
+    /** The look back for a line brings the reads back to the last slide, however far the sound is ahead of it (#1921). */
+    @Test
+    fun aFilmOfSlidesWithSubtitlesPlaysOnAfterAJump() = runTest {
+        val slides = List(60) { it * 40_000_000L }
+        val lines = List(480) { SubtitleCue.Text("line $it", (it * 5).seconds, (it * 5 + 4).seconds) }
+        val media = MediaScript(
+            durationUs = 2_400_000_000, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), videoPacketUs = 40_000,
+            soundLeadUs = 90_000_000, subtitleCues = lines,
+        )
+        val harness = CoreHarness(this, script = media)
+        harness.openWithRenderer()
+        harness.core.seek(Pts(1_003_000_000L), SeekMode.Precise)
+        harness.sink.recordsSamples = true
+        harness.core.play()
+        harness.run(400.seconds)
+        val heard = harness.sink.recorded.toFloatArray().count { it != 0f }
+        assertTrue(heard > 398 * 48_000, "heard ${heard / 48_000} s, ${harness.core.debugState}")
+        val shown = harness.renderer!!.timestamps.map { it.micros }.filter { it >= 1_000_000_000L }.distinct()
+        assertEquals(slides.filter { it in 1_000_000_000L..1_400_000_000L }, shown)
+        harness.close()
+    }
 }

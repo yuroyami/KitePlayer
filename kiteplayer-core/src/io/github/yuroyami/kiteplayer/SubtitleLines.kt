@@ -19,7 +19,7 @@ public class SubtitleLines(
     public val track: TrackId,
     /** The lines, sorted by their start. */
     public val lines: List<SubtitleCue.Text>,
-    /** True when these are all lines of the track, and false when more can come. */
+    /** True when these are all lines of the track, and false when more can come, as into a track that the app writes. */
     public val isComplete: Boolean,
 ) {
     /**

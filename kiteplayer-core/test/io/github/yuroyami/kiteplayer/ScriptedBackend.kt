@@ -1526,6 +1526,9 @@ internal class ScriptedSource(
     var reads: Int = 0
         private set
     var seeks: Int = 0
+
+    /** The seeks that went by the sound, each of which reads a real file up to the place. */
+    var soundSeeks: Int = 0
         private set
     val seekTargets: MutableList<Long> = mutableListOf()
 
@@ -1831,6 +1834,7 @@ internal class ScriptedSource(
 
     override suspend fun seekToSound(target: Pts): Boolean {
         if (script.soundLeadUs == 0L) return false
+        soundSeeks++
         val from = target.micros / script.audioBufferDurationUs * script.audioBufferDurationUs
         script.audioTracks.forEach { audioCursorsUs[it.index] = from }
         // The picture that lies beside this sound in the file.

@@ -352,7 +352,7 @@ internal class SessionWorkers(
             // At the end of the media nothing more is read, so the reads may stay where the look left them.
             session.readsAway.value?.takeUnless { ended }?.let { at ->
                 cutAt = null
-                if (!bringReadsBack(session, at)) return@let
+                if (!bringReadsBack(session, at, soundLook.leadUs + (pictureGapUs ?: 0L))) return@let
                 session.readsAway.value = null
                 readAgainUpTo.clear()
                 readAgainUpTo.putAll(at)
@@ -444,18 +444,23 @@ internal class SessionWorkers(
             // Read before the packet is handed on, which gives it away.
             val readIndex = packet.streamIndex
             val readAtUs = (packet.dts ?: packet.pts)?.micros
-            if (readIndex == session.videoStream?.index && soundLook.pictureRead(packet.pts?.micros, session.discardBeforeUs.value)) {
+            val looksForSound = session.source.seekable && !session.source.realTime && session.audioQueues.isNotEmpty()
+            if (looksForSound && readIndex == session.videoStream?.index && soundLook.pictureRead(packet.pts?.micros, session.discardBeforeUs.value)) {
                 packet.close()
                 continue
             }
-            if (readAtUs != null && readIndex in session.audioQueues && session.source.seekable && !session.source.realTime) {
-                val fromUs = soundLook.soundRead(readAtUs)
-                if (fromUs != null && lookForSound(session, fromUs)) {
+            if (looksForSound && readAtUs != null && readIndex in session.audioQueues) {
+                val answer = soundLook.soundRead(readAtUs)
+                if (answer is SoundLook.Answer.GoBack && lookForSound(session, answer)) {
                     packet.close()
-                    soundLook.wentBack()
+                    soundLook.wentBack(answer)
                     // No sound was given yet, and lines that were given are read again.
                     lastRead.forEach { (index, at) -> if (index in session.subtitleQueues) readAgainUpTo[index] = at }
                     readsFromUs = NO_POSITION
+                    continue
+                }
+                if (answer == SoundLook.Answer.Drop) {
+                    packet.close()
                     continue
                 }
             }
@@ -545,13 +550,15 @@ internal class SessionWorkers(
     /**
      * Seeks back to where the reads were before a [LineLook], to the packets after [at] of each
      * stream. The caller drops the ones before. Answers false when a user's seek cut this one short.
+     * The picture of a film of slides can lie [pictureBehindUs] behind the sound read with it (#1921).
      */
-    private suspend fun bringReadsBack(session: OpenSession, at: Map<Int, Long>): Boolean {
+    private suspend fun bringReadsBack(session: OpenSession, at: Map<Int, Long>, pictureBehindUs: Long): Boolean {
         val playing = at.filterKeys { it !in session.subtitleQueues }.values
         val newestUs = playing.maxOrNull() ?: host.positionUs
         // A stream that ended long ago has nothing more to give. The packets right after a keyframe
         // can come without a decode time, so the reads start a little before the last one.
-        val fromUs = playing.filter { it >= newestUs - INTERLEAVE_REACH_US }.minOrNull() ?: newestUs
+        val pictureUs = session.videoStream?.let { at[it.index] }?.takeIf { it >= newestUs - INTERLEAVE_REACH_US - pictureBehindUs }
+        val fromUs = (playing.filter { it >= newestUs - INTERLEAVE_REACH_US } + listOfNotNull(pictureUs)).minOrNull() ?: newestUs
         session.stallWatch.begin()
         try {
             session.source.seekToKeyframe(Pts((fromUs - READ_BACK_MARGIN_US).coerceAtLeast(0L)))
@@ -565,11 +572,13 @@ internal class SessionWorkers(
         }
     }
 
-    /** Moves the reads back to the sound at [fromUs]. False when they stay, or when a user's seek cut this one short. */
-    private suspend fun lookForSound(session: OpenSession, fromUs: Long): Boolean {
+    /** Moves the reads back to where [place] says. False when they stay, or when a user's seek cut this one short. */
+    private suspend fun lookForSound(session: OpenSession, place: SoundLook.Answer.GoBack): Boolean {
         session.stallWatch.begin()
         try {
-            return session.source.seekToSound(Pts(fromUs))
+            if (place.pictureUs == null) return session.source.seekToSound(Pts(place.soundUs))
+            session.source.seekToKeyframe(Pts(place.pictureUs))
+            return true
         } catch (failure: Throwable) {
             throwIfOwnCancellation(failure)
             if (session.source.readState != ReadState.NeedsSeek) throw failure

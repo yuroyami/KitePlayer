@@ -2668,7 +2668,7 @@ internal class PlaybackCore(
             timeline.runs.any { it.key != null } -> lines
             else -> linesOnTimeline(lines, timeline)
         }
-        return io.github.yuroyami.kiteplayer.SubtitleLines(track, closedLines(placed), isComplete = file.reading == null)
+        return io.github.yuroyami.kiteplayer.SubtitleLines(track, closedLines(placed), isComplete = file.reading == null && file.source.lines == null)
     }
 
     /** The subtitle track [track] of the open item, whose lines a call asks for. */
@@ -2721,6 +2721,11 @@ internal class PlaybackCore(
     /** Every line of [track], read without playing. See [io.github.yuroyami.kiteplayer.KitePlayer.readSubtitleLines] (#1636). */
     suspend fun readSubtitleLines(track: TrackId): io.github.yuroyami.kiteplayer.SubtitleLines {
         class Plan(val media: MediaItem, val stream: PlayerStreamInfo, val timeline: EditionTimeline?, val books: SubtitleLineBooks)
+        // The app can always write one more line, so its track is never complete (#1637).
+        ask("readSubtitleLines") {
+            val _ = textTrack(track)
+            if (externalSubtitleTracks.any { it.id == track && it.source.lines != null }) knownLines(track) else null
+        }?.let { return it }
         val plan = ask("readSubtitleLines") {
             val _ = textTrack(track)
             val active = checkNotNull(session)

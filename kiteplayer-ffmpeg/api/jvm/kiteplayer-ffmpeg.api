@@ -57,6 +57,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun getSegmentUid ()Ljava/lang/String;
 	public fun getSelectedVariant ()Ljava/lang/Integer;
 	public fun getSeparateAudioRenditions ()Z
+	public fun getShowsOnArrival ()Z
 	public fun getStreamDivergences ()Ljava/util/List;
 	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/spi/SourceRuns;
 	public fun getStreams ()Ljava/util/List;
@@ -70,6 +71,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun pauseReading ()Z
 	public fun positionAtTimeOfDay-iQ5BAKg (J)Lio/github/yuroyami/kiteplayer/Pts;
 	public fun readPacket (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun recordUpTo-gzNCz5I (J)V
 	public fun resumeReading ()Z
 	public fun seekToKeyframe-HwpeAyI (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun seekToKeyframe-h5-aQVI (JLio/github/yuroyami/kiteplayer/KeyframeChoice;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

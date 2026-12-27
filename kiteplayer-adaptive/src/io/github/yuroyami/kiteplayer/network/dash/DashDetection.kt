@@ -29,11 +29,12 @@ internal object DashDetection {
 
     /**
      * True when nothing about [contentType] rules out a manifest: no type, or one that is not
-     * audio, video, an image or an HLS playlist, which the backend recognises itself.
+     * audio, video, an image, the pictures of a camera, which can take seconds to fill the bytes looked at
+     * (#1803), or an HLS playlist, which the backend recognises itself.
      */
     fun worthSniffing(contentType: String?): Boolean {
         val type = typeOf(contentType) ?: return true
-        if (type.startsWith("video/") || type.startsWith("audio/") || type.startsWith("image/")) return false
+        if (MEDIA_KINDS.any(type::startsWith)) return false
         return type !in HLS_TYPES
     }
 
@@ -73,6 +74,8 @@ internal object DashDetection {
 
     private fun typeOf(contentType: String?): String? =
         contentType?.substringBefore(';')?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+
+    private val MEDIA_KINDS = listOf("video/", "audio/", "image/", "multipart/")
 
     private val HLS_TYPES = setOf("application/vnd.apple.mpegurl", "audio/mpegurl", "application/x-mpegurl", "audio/x-mpegurl")
 }

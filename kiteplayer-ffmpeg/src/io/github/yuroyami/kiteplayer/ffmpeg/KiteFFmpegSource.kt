@@ -584,7 +584,15 @@ public class KiteFFmpegSource internal constructor(
      * file: a sender pushes it at the pace it plays. An RTMP server's recording has a duration and
      * is not one, and neither is anything read through the item's own reader.
      */
-    override val realTime: Boolean = realTimeScheme && duration == null
+    override val realTime: Boolean = (realTimeScheme || source.formatName == CAMERA_FORMAT) && duration == null
+
+    /**
+     * A row of JPEG pictures over HTTP has no times, and FFmpeg counts 25 of them for each second whatever
+     * the camera sends, so each one gets the time of its arrival (#1803).
+     */
+    private val arrivals: PictureArrivals? = if (realTime && source.formatName == CAMERA_FORMAT) PictureArrivals(mapper) else null
+
+    override val showsOnArrival: Boolean get() = arrivals != null
 
     /** FFmpeg seeks a Matroska or WebM file as a whole, from one keyframe on, for every stream (#1387). */
     override val subtitlesStoredOnce: Boolean = source.formatName.contains("matroska")
@@ -731,12 +739,13 @@ public class KiteFFmpegSource internal constructor(
 
     /**
      * KiteFFmpeg's pause (#441): RTSP's PAUSE once and then its keepalive whenever one is due, or
-     * RTMP's pause command. Every other input answers false.
+     * RTMP's pause command. A camera that sends pictures over HTTP is only not read, so it is not shown
+     * what it sent during the pause. Every other input answers false.
      */
-    override fun pauseReading(): Boolean = source.pause()
+    override fun pauseReading(): Boolean = arrivals?.pause() ?: source.pause()
 
     /** KiteFFmpeg's resume, which asks the sender to play on only while a pause is in effect. */
-    override fun resumeReading(): Boolean = source.resume().also { lifted -> if (lifted) resumeShift.resumed() }
+    override fun resumeReading(): Boolean = arrivals?.resume() ?: source.resume().also { lifted -> if (lifted) resumeShift.resumed() }
 
     /** Every stream and programme of the container, as the last packet that changed them said. */
     private var knownStreams: List<StreamInfo> = source.streams
@@ -831,6 +840,7 @@ public class KiteFFmpegSource internal constructor(
             }
             return readPacket()
         }
+        arrivals?.read(packet.streamIndex, packet.ptsMicros)
         // Only a live source is ever paused at its sender, so only its streams can need the shift.
         if (realTime) resumeShift.read(packet.streamIndex, packet.dtsMicros ?: packet.ptsMicros)
         recorder?.copy((packet as BlockingPacket).native)
@@ -1276,6 +1286,10 @@ internal class TimestampMapper(private val containerStartMicros: Long) {
     @Volatile
     var resumeShifts: Map<Int, Long> = emptyMap()
 
+    /** For pictures that are dated on arrival, the time of each of the last ones by the time FFmpeg gave it. */
+    @Volatile
+    var arrivals: Map<Long, Long>? = null
+
     /** A point on the timeline. Null in, null out: an absent timestamp is not a timestamp of zero. */
     fun mapTimestamp(micros: Long?): Pts? = micros?.let { Pts(it - containerStartMicros) }
 
@@ -1284,6 +1298,7 @@ internal class TimestampMapper(private val containerStartMicros: Long) {
 
     /** A point on [stream]'s timeline, with that stream's resume shift. */
     fun mapTimestamp(micros: Long?, stream: Int): Pts? {
+        arrivals?.get(micros)?.let { return Pts(it) }
         val shifts = resumeShifts
         val shift = if (shifts.isEmpty()) 0L else shifts[stream] ?: 0L
         return micros?.let { Pts(it - containerStartMicros + shift) }
@@ -1334,6 +1349,51 @@ internal class ResumeShift(
             mapper.resumeShifts += stream to shift
         }
         last[stream] = LastRead(micros + shift, now)
+    }
+}
+
+/**
+ * Dates pictures that have no time of their own by when they arrive, counted from the first one and
+ * without the time that the player was paused (#1803). Demux lane only.
+ */
+internal class PictureArrivals(
+    private val mapper: TimestampMapper,
+    private val clock: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+) {
+    private var started: ComparableTimeMark? = null
+    private var pausedAt: ComparableTimeMark? = null
+    private var stream = -1
+    private var last = -1L
+
+    fun pause(): Boolean {
+        if (pausedAt == null) pausedAt = clock.markNow()
+        return true
+    }
+
+    fun resume(): Boolean {
+        val since = pausedAt ?: return false
+        pausedAt = null
+        started = started?.let { it + since.elapsedNow() }
+        return true
+    }
+
+    /** Takes in a picture just read, which FFmpeg gave the time [micros]. */
+    fun read(index: Int, micros: Long?) {
+        if (micros == null) return
+        if (stream == -1) stream = index
+        if (index != stream) return
+        val first = started ?: clock.markNow().also { started = it }
+        // Pictures that waited together arrive together, and no two of them may have one time.
+        last = maxOf(first.elapsedNow().inWholeMicroseconds, last + 1)
+        val kept = LinkedHashMap(mapper.arrivals.orEmpty())
+        kept[micros] = last
+        if (kept.size > KEPT) kept.remove(kept.keys.first())
+        mapper.arrivals = kept
+    }
+
+    private companion object {
+        /** More pictures than ever wait in the queue and in the decoder. */
+        const val KEPT = 256
     }
 }
 

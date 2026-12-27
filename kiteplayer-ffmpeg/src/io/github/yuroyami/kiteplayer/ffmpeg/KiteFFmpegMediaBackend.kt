@@ -136,7 +136,7 @@ public class KiteFFmpegMediaBackend(
         source.onWarning = onWarning
         early.forEach(onWarning)
         source.videoDecoderOptions = decoderOptions + tuning.options
-        source.videoLowDelay = lowDelayDecode || tuning.lowDelayDecode
+        source.videoLowDelay = lowDelayDecode || tuning.lowDelayDecode || source.showsOnArrival
         source.refusedHardware = refusedHardware.begin(media)
         return KiteFFmpegBackendSession(source, early)
     }

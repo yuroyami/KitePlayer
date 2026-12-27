@@ -157,6 +157,14 @@ public interface PlayerMediaSource : AutoCloseable {
     public val realTime: Boolean get() = false
 
     /**
+     * True for a [realTime] stream of pictures that say no time of their own, as a camera that sends JPEG
+     * pictures over HTTP (#1803). The source dates each one when it arrives. The engine then shows a
+     * picture as soon as it has it, keeps none in reserve, and does not take the wait for the next one for
+     * a stream that ran dry. Defaulted to false, so an existing source keeps compiling and buffers as before.
+     */
+    public val showsOnArrival: Boolean get() = false
+
+    /**
      * True when each alternate sound arrives by a download of its own, as an HLS or a DASH audio
      * rendition does (#455), rather than in the same bytes as the picture, as every track of a file
      * does. Reading such a sound costs bandwidth whether anyone hears it or not, so the engine then

@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
 import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.MediaSource
@@ -140,10 +141,11 @@ internal suspend fun openItem(
     readsPackets: Boolean = true,
 ): OpenedItem {
     // Before anything native: a refused item never loads the codec library (#637).
-    val options = preOpenOptions(item)
+    val asked = preOpenOptions(item)
     FFmpegLogForwarding.install()
     // Called once per open: the reader it makes belongs to this source and is closed with it.
     val opened = item.io?.open()?.let { streamInFolder(it, item.formatHint, itemKeys) }
+    val options = asked + cameraOptions(item, opened?.contentType).filterKeys { it !in asked }
     // A reader that cuts its stream into runs is told the run to serve before its first read
     // (#706). Asked here, before any wrapper of the backend's own stands between.
     val runs = opened?.streamRuns
@@ -275,6 +277,21 @@ internal suspend fun openItem(
         }
     }
 }
+
+/**
+ * What makes the open of a camera that sends JPEG pictures over HTTP end at its first picture (#1803).
+ * Its content type names the format, so FFmpeg does not look at the bytes to find it, and it reads no
+ * more pictures to guess a frame rate, which such pictures do not have.
+ */
+private fun cameraOptions(item: MediaItem, contentType: String?): Map<String, String> {
+    val sent = contentType?.substringBefore(';')?.trim().equals("multipart/x-mixed-replace", ignoreCase = true)
+    val camera = if (item.formatHint == null) sent else item.formatHint == CAMERA_FORMAT
+    if (!camera) return emptyMap()
+    return DemuxOptions(format = CAMERA_FORMAT).compile().toMap() + ("fpsprobesize" to "0")
+}
+
+/** FFmpeg's name for a row of JPEG pictures, each with a header of its own. */
+internal const val CAMERA_FORMAT: String = "mpjpeg"
 
 /**
  * Runs [open] and calls [interrupt] the moment the calling coroutine is cancelled. The open blocks

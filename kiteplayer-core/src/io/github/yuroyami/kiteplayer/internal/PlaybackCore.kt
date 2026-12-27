@@ -5972,6 +5972,7 @@ internal class PlaybackCore(
             val videoQueue = videoStream?.let {
                 PacketQueue(it.index, softLimitUs).also { queue -> queue.flushTo(requestedEpoch) }
             }
+            videoPlayback?.showsOnArrival = source.showsOnArrival
             if (!source.realTime) videoPlayback?.noPictureWaits = { videoQueue?.count == 0 }
             val audioQueues = cachedAudioStreams.associate { stream ->
                 stream.index to PacketQueue(stream.index, softLimitUs).also { queue ->
@@ -7799,6 +7800,7 @@ internal class PlaybackCore(
             created.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             created.sampleCaptureMoment = ::captureMomentNow
             created.keepsShownStill = stream.isCoverArt || stream.isSparse
+            created.showsOnArrival = session.source.showsOnArrival
             if (!session.source.realTime) created.noPictureWaits = { session.videoQueue?.count == 0 }
             created.speed = effectiveSpeed
         }
@@ -10608,6 +10610,8 @@ internal class PlaybackCore(
         if (demuxerRanShort(session)) demuxUnderrunSeen = true else if (wellBuffered(session)) demuxUnderrunSeen = false
         if (!playRequested || status != PlaybackStatus.Playing) return
         if (endOfStream.demuxerEnded) return
+        // The next picture of a camera shows when it comes, so there is nothing to wait for (#1803).
+        if (session.source.showsOnArrival) return
         if (!demuxUnderrunSeen || !outputStarved(session)) return
         rebuffers++
         if (outputSeen) wantLiveReserve(session)
@@ -18978,6 +18982,7 @@ internal class PlaybackCore(
      * budget with one queue empty is the starved stream it exists for (#570).
      */
     private fun queuesReady(session: OpenSession): Boolean {
+        if (session.source.showsOnArrival) return pictureArrived(session)
         val readyUs = readyUs(session)
         val packets = readyPackets(session)
         if (session.selectedQueues().all { session.isReady(it, readyUs, packets, publishedPositionMicros.value) }) return true
@@ -18986,11 +18991,15 @@ internal class PlaybackCore(
 
     /** [queuesReady] for one queue, so the stream statuses agree with the gate. */
     private fun queueReady(session: OpenSession, queue: PacketQueue): Boolean =
-        session.isReady(queue, readyUs(session), readyPackets(session), publishedPositionMicros.value) ||
+        (session.source.showsOnArrival && pictureArrived(session)) || session.isReady(queue, readyUs(session), readyPackets(session), publishedPositionMicros.value) ||
             (config.buffer.liveDelay != null && session.source.realTime && workers.overBudget(session))
+
+    /** Whether a stream whose pictures show on arrival has given its first one, which is all it needs (#1803). */
+    private fun pictureArrived(session: OpenSession): Boolean = session.firstVideo.of(requestedEpoch) != null
 
     private fun everySelectedStreamReady(session: OpenSession): Boolean {
         if (!queuesReady(session)) return false
+        if (session.source.showsOnArrival) return true
         // Decoded output too: a queue full of compressed packets proves nothing about a decoder
         // that is producing nothing, and declaring readiness on packets alone started playback
         // into an underrun or a blank first frame. A stream that already ended is

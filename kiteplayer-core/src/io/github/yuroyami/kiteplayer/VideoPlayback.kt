@@ -379,6 +379,20 @@ public class VideoPlayback(
             return Duration.ZERO
         }
 
+        if (showsOnArrival) {
+            // The newest picture is what the camera sees now, and an older one that waits is only delay.
+            if (queue.peekNext()?.generation == generation) {
+                queue.dropNext()
+                droppedLate++
+                departures.trySend(Unit)
+                return Duration.ZERO
+            }
+            startAtNanos.value = NO_START
+            started = true
+            frameTimerNanos = clock.nanos()
+            return present(frameTimerNanos, masterClock)
+        }
+
         val now = clock.nanos()
         if (!started) {
             // The first frame of a generation establishes the schedule rather than being timed
@@ -549,6 +563,12 @@ public class VideoPlayback(
      * Any other picture is kept only when it stays long (#1836).
      */
     internal var keepsShownStill: Boolean = false
+
+    /**
+     * True for a camera whose pictures are dated by their arrival: each one is shown at once, with no
+     * schedule, and an older one that still waits is dropped (#1803).
+     */
+    internal var showsOnArrival: Boolean = false
 
     /** Whether no picture read so far waits for its decoder. */
     internal var noPictureWaits: (() -> Boolean)? = null

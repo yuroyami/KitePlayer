@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A camera that sends JPEG pictures over HTTP, as `multipart/x-mixed-replace`, shows each picture as it
+  arrives, whatever its rate. It opens at the first picture, a slow camera is no longer shown as
+  buffering, and after a pause it goes on with the newest picture. A custom `MediaSource` of that kind
+  says so with `showsOnArrival` (#1803).
 - `PlayerSnapshot.hasNext` and `hasPrevious` say whether the queue has an item to go to (#1841).
 - `PlaybackError.DownloadRefused` says why an address cannot be downloaded: it is a live stream, a list
   of items or Smooth Streaming (#1874).

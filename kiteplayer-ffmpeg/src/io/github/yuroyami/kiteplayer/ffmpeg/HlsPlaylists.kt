@@ -48,12 +48,12 @@ private val HLS_TAG = "#EXTM3U".encodeToByteArray()
 
 /**
  * True when nothing about [contentType] rules out a playlist, so the bytes are worth a look: no
- * type, or one that is not audio, video or an image. A server that sends an HLS playlist sends it
+ * type, or one that is not audio, video, an image or a camera's row of pictures. A server that sends an HLS playlist sends it
  * as one of the HLS types, as text, or as bytes.
  */
 internal fun mayBeAPlaylist(contentType: String?): Boolean {
     val type = contentType?.substringBefore(';')?.trim()?.lowercase() ?: return true
-    return !(type.startsWith("video/") || type.startsWith("audio/") || type.startsWith("image/"))
+    return !(type.startsWith("video/") || type.startsWith("audio/") || type.startsWith("image/") || type.startsWith("multipart/"))
 }
 
 /**

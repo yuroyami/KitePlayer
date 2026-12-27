@@ -30,6 +30,7 @@ class DashDetectionTest {
         assertFalse(DashDetection.worthSniffing("video/mp4"))
         assertFalse(DashDetection.worthSniffing("audio/mpeg"))
         assertFalse(DashDetection.worthSniffing("image/jpeg"))
+        assertFalse(DashDetection.worthSniffing("multipart/x-mixed-replace; boundary=frame"))
         // An HLS playlist is the backend's to recognise.
         assertFalse(DashDetection.worthSniffing("application/vnd.apple.mpegurl"))
         assertFalse(DashDetection.worthSniffing("application/x-mpegURL"))

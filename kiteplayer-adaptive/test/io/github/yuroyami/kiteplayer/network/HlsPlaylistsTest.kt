@@ -127,6 +127,56 @@ class HlsPlaylistsTest {
         assertEquals(0, chooseHlsVariant(listOf(variants[0]), null, null, VariantFit(showsHdr = true)).tagLine)
     }
 
+    private fun master(vararg attributes: String) =
+        "#EXTM3U\n" + attributes.withIndex().joinToString("") { (at, text) -> "#EXT-X-STREAM-INF:$text\nv$at.m3u8\n" }
+
+    /** `SCORE` is the order of the service, and counts only when every variant has one (#1709). */
+    @Test
+    fun theScoreOfTheServiceDecidesInPlaceOfTheBitrate() {
+        val scored = master(
+            "BANDWIDTH=9000000,RESOLUTION=1920x1080,CODECS=\"avc1.640028\",SCORE=2",
+            "BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS=\"hvc1.2.4.L123\",SCORE=3.5",
+            "BANDWIDTH=2000000,RESOLUTION=1280x720,CODECS=\"hvc1.2.4.L93\",SCORE=1",
+        )
+        val kept = keepOneHlsVariant(scored, null, null)!!
+        assertEquals(1, kept.chosen)
+        assertEquals(listOf(2.0, 3.5, 1.0), kept.variants.map { it.score })
+        // Among those that fit only.
+        assertEquals(2, keepOneHlsVariant(scored, null, maxVideoHeight = 720)!!.chosen)
+        assertEquals(0, keepOneHlsVariant(scored.replace(",SCORE=1", ""), null, null)!!.chosen)
+    }
+
+    /** Dolby Vision or HDR10+ on top of the same picture plays where the output shows HDR (#1709). */
+    @Test
+    fun theVersionWithDolbyVisionOnTopPlaysOnAnHdrScreen() {
+        val both = master(
+            "BANDWIDTH=9000000,RESOLUTION=1920x1080,CODECS=\"hvc1.2.4.L123\",VIDEO-RANGE=PQ",
+            "BANDWIDTH=8500000,RESOLUTION=1920x1080,CODECS=\"hvc1.2.4.L123\",VIDEO-RANGE=PQ,SUPPLEMENTAL-CODECS=\"dvh1.08.07/db4h\"",
+            "BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS=\"hvc1.2.4.L93\",VIDEO-RANGE=PQ,SUPPLEMENTAL-CODECS=\"dvh1.08.07/db4h\"",
+        )
+        fun chosen(text: String, hdr: Boolean) = keepOneHlsVariant(text, null, null, fit = VariantFit(showsHdr = hdr))!!
+        assertEquals(1, chosen(both, hdr = true).chosen)
+        assertEquals("dvh1.08.07/db4h", chosen(both, hdr = true).variants[1].supplementalCodecs)
+        assertEquals(0, chosen(both, hdr = false).chosen)
+        // Never for a smaller picture.
+        assertEquals(0, chosen(master(*both.lines().filter { "BANDWIDTH" in it && "=8500000" !in it }.map { it.substringAfter(':') }.toTypedArray()), hdr = true).chosen)
+    }
+
+    /** The HLS specification leaves out a variant whose layout has a word the player does not know (#1709). */
+    @Test
+    fun aLayoutThatNothingKnowsIsLeftOut() {
+        val spatial = master(
+            "BANDWIDTH=20000000,RESOLUTION=3840x2160,REQ-VIDEO-LAYOUT=\"CH-STEREO/PROJ-SOMETHING\"",
+            "BANDWIDTH=12000000,RESOLUTION=3840x2160,REQ-VIDEO-LAYOUT=\"CH-STEREO/PROJ-HEQU,CH-MONO\"",
+            "BANDWIDTH=6000000,RESOLUTION=1920x1080,REQ-VIDEO-LAYOUT=\"CH-MONO\"",
+        )
+        val kept = keepOneHlsVariant(spatial, null, null, wanted = 0)!!
+        assertEquals(2, kept.chosen, "the flat picture plays")
+        assertEquals(setOf(1, 2), playableHlsVariants(kept.variants))
+        assertEquals(1, keepOneHlsVariant(spatial, null, null, wanted = 1)!!.chosen, "a 3D one plays when it is asked for")
+        assertFalse("v0.m3u8" in kept.playlist)
+    }
+
     /**
      * A ladder to 2160p plays nothing larger than the smallest variant that fills the view without
      * being scaled up (#447): a 720p view gets 720p, and a 1080p one 1080p.

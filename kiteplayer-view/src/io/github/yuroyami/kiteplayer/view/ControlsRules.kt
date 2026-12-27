@@ -342,11 +342,20 @@ private fun trackDetails(words: PlayerControlsStrings): List<(TrackInfo) -> Stri
 )
 
 private val VariantDetails: List<(StreamVariant) -> String?> = listOf(
-    { variant -> if (variant.hdr) "HDR" else null },
+    { variant -> if (variant.isStereo3d) "3D" else null },
+    { variant -> variant.degrees?.let { "$it\u00B0" } },
+    { variant -> supplementalName(variant.supplementalCodecs) ?: if (variant.hdr) "HDR" else null },
     { variant -> variant.frameRate?.let { "${it.roundToInt()} fps" } },
     { variant -> bitrateText(variant.bitrate) },
     { variant -> codecFamily(variant.codecs) },
 )
+
+/** What the codecs on top of an HDR picture are called, or null. */
+private fun supplementalName(codecs: String?): String? {
+    val names = codecs?.split(',')?.map { it.trim().lowercase() } ?: return null
+    if (names.any { it.startsWith("dv") || it.startsWith("dav1") }) return "Dolby Vision"
+    return if (names.any { it.substringAfter('/', "").split('/').any { brand -> brand.startsWith("cdm4") } }) "HDR10+" else null
+}
 
 /** The picture codec of an RFC 6381 list as a viewer may know it. */
 private fun codecFamily(codecs: String?): String? {

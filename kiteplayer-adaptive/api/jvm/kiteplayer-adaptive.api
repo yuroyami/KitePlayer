@@ -116,6 +116,7 @@ public final class io/github/yuroyami/kiteplayer/network/HlsPlaylistsKt {
 	public static final synthetic fun parseHlsAttributes (Ljava/lang/String;)Ljava/util/Map;
 	public static final synthetic fun parseHlsByteRange (Ljava/lang/String;)Lkotlin/Pair;
 	public static final synthetic fun parseProgramDateTimeMicros (Ljava/lang/String;)Ljava/lang/Long;
+	public static final synthetic fun playableHlsVariants (Ljava/util/List;)Ljava/util/Set;
 	public static final synthetic fun readDatedPlaylist (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/network/DatedPlaylist;
 	public static final synthetic fun readSwitchablePlaylist (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Lio/github/yuroyami/kiteplayer/network/HlsMediaPlaylist;
 	public static synthetic fun readSwitchablePlaylist$default (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsMediaPlaylist;
@@ -211,12 +212,16 @@ public final class io/github/yuroyami/kiteplayer/network/HlsVariant {
 	public final fun getCodecs ()Ljava/util/List;
 	public final fun getDolbyVisionOnly ()Z
 	public final fun getFrameRate ()Ljava/lang/Double;
+	public final fun getHasKnownLayout ()Z
 	public final fun getHdr ()Z
 	public final fun getHeight ()Ljava/lang/Integer;
+	public final fun getScore ()Ljava/lang/Double;
 	public final fun getSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
+	public final fun getSupplementalCodecs ()Ljava/lang/String;
 	public final fun getTagLine ()I
 	public final fun getUriLine ()I
 	public final fun getVideoCodec ()Ljava/lang/String;
+	public final fun getVideoLayout ()Ljava/lang/String;
 	public final fun getWidth ()Ljava/lang/Integer;
 }
 

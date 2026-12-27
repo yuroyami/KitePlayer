@@ -32,6 +32,7 @@ import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
 import io.github.yuroyami.kiteplayer.network.hlsSuggestedStartUs
 import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
+import io.github.yuroyami.kiteplayer.network.playableHlsVariants
 import io.github.yuroyami.kiteplayer.spi.FirstVariantChoice
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.ProtectedPart
@@ -183,6 +184,9 @@ private fun HlsVariant.asStreamVariant(index: Int): StreamVariant = StreamVarian
     frameRate = frameRate,
     codecs = attributes["CODECS"],
     hdr = hdr,
+    supplementalCodecs = supplementalCodecs,
+    score = score,
+    videoLayout = videoLayout,
 )
 
 /** Keeps the variant that a stream starts on: the one [item] names, or the one the app's rule [asks] for (#1579), or our own choice. */
@@ -194,7 +198,8 @@ private class FirstVariant(private val item: MediaItem, private val asks: FirstV
         if (asks == null || item.demux.variant != null) return kept(master, refused, item.demux.variant)
         answers.firstOrNull { it !in refused }?.let { return kept(master, refused, it) }
         val own = kept(master, refused, null) ?: return null
-        val there = own.variants.withIndex().filter { (index, _) -> index !in refused }
+        val known = playableHlsVariants(own.variants)
+        val there = own.variants.withIndex().filter { (index, _) -> index !in refused && index in known }
         if (own.variants.size < 2 || there.isEmpty()) return own
         val plays = there.filter { (_, variant) -> variant.codecs.all(::hlsCodecDecodable) }.ifEmpty { there }
         val answer = asks.choose(plays.map { (index, variant) -> variant.asStreamVariant(index) }, own.chosen)
@@ -392,9 +397,10 @@ private suspend fun openHls(
         times.anchorAtStart(base)
         null
     }
+    val known = playableHlsVariants(master?.variants.orEmpty())
     val variants = master?.variants.orEmpty().mapIndexedNotNull { index, variant ->
-        // A variant that no key opens is not offered (#1514).
-        if (index in offer.refused) return@mapIndexedNotNull null
+        // A variant that no key opens is not offered (#1514), nor one with a layout nothing here knows (#1709).
+        if (index in offer.refused || index !in known) return@mapIndexedNotNull null
         variant.asStreamVariant(index)
     }
     // An open behind the live edge counts its segments in the media playlist that plays (#677):

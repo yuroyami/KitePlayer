@@ -248,7 +248,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 42
+internal const val WORKER_PROTOCOL: Int = 43
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -939,6 +939,9 @@ private fun encodeVariant(variant: StreamVariant): JsAny = record {
     put("frameRate", variant.frameRate)
     put("codecs", variant.codecs)
     if (variant.hdr) put("hdr", true)
+    put("supplementalCodecs", variant.supplementalCodecs)
+    put("score", variant.score)
+    put("videoLayout", variant.videoLayout)
 }
 
 private fun encodeProgram(program: MediaProgram): JsAny = record {
@@ -2365,6 +2368,9 @@ private fun decodeVariant(o: JsAny): StreamVariant = StreamVariant(
     frameRate = o.num("frameRate"),
     codecs = o.str("codecs"),
     hdr = o.flag("hdr"),
+    supplementalCodecs = o.str("supplementalCodecs"),
+    score = o.num("score"),
+    videoLayout = o.str("videoLayout"),
 )
 
 private fun decodeProgram(o: JsAny): MediaProgram = MediaProgram(

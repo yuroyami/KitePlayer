@@ -799,4 +799,32 @@ class SelectVariantTest {
         harness.close()
         assertEquals(0, harness.ledger.liveCount)
     }
+
+    /** The steps climb by the score of the service, and never into a 3D version (#1709). */
+    @Test
+    fun theStepsFollowTheScoreAndKeepTheLayout() = runTest {
+        val scored = listOf(
+            StreamVariant(0, 1_000_000, 640, 360, score = 1.0),
+            StreamVariant(1, 9_000_000, 1920, 1080, score = 2.0),
+            StreamVariant(2, 6_000_000, 1920, 1080, score = 3.0),
+            StreamVariant(3, 5_000_000, 1920, 1080, score = 4.0, videoLayout = "CH-STEREO"),
+        )
+        val script = MediaScript(durationUs = 240_000_000, variants = scored, linkBitsPerSecond = { 50_000_000 })
+        val harness = CoreHarness(this, script = script)
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://media", io = { LinkIo(script, harness.clock) }))
+        harness.core.play()
+        harness.run(100.seconds)
+        assertEquals(2, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.close()
+    }
+
+    @Test
+    fun aVariantTellsItsLayout() {
+        val half = StreamVariant(0, 1, videoLayout = "CH-STEREO/PROJ-HEQU,CH-MONO")
+        assertEquals(true to 180, half.isStereo3d to half.degrees)
+        assertEquals(360, half.copy(videoLayout = "PROJ-EQUI").degrees)
+        val flat = StreamVariant(0, 1)
+        assertEquals(false to null, flat.isStereo3d to flat.degrees)
+    }
 }

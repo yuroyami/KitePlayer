@@ -77,6 +77,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   playlists. An address that answers with an XSPF, JSPF, ASX or WPL list plays its stream, as a PLS address does (#1880).
 - `readPlaylist` and `openPlaylist` find a file that a list on disk names another way: with percent escapes, by a
   path of another computer, in other letters, or in a cue sheet with the ending from before the album was compressed (#1879).
+- `StreamVariant` has `supplementalCodecs`, `score` and `videoLayout` of an HLS variant. The score of the service decides
+  among the variants that fit, a screen with HDR gets the version with Dolby Vision or HDR10+ on top, and a variant
+  with a layout the player does not know is left out (#1709).
 - `MediaItem.thumbnails` takes a BIF file, the seek pictures of Roku and Plex, and reads only its index and the
   pictures that are asked for (#1712).
 - `Playlists.write` makes the text of a playlist file from a queue or from `PlaylistContents`, as M3U8, XSPF or PLS,
@@ -327,7 +330,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 42, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 43, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

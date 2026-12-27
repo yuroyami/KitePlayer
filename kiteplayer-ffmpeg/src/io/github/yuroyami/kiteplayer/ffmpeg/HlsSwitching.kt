@@ -1271,6 +1271,7 @@ internal class HlsVariantSwitch(
          */
         fun sameKind(from: HlsVariant, to: HlsVariant): Boolean =
             from.audioOnly == to.audioOnly && from.hdr == to.hdr && from.dolbyVisionOnly == to.dolbyVisionOnly &&
+                from.videoLayout == to.videoLayout &&
                 from.videoCodec == to.videoCodec && (from.attributes["AUDIO"] == null) == (to.attributes["AUDIO"] == null)
 
         /**

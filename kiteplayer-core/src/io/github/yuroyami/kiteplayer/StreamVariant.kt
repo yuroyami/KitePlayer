@@ -19,7 +19,38 @@ public class StreamVariant(
     public val codecs: String? = null,
     /** True for a PQ or HLG picture, as the playlist or the manifest states it (#447). */
     public val hdr: Boolean = false,
+    /**
+     * The codecs that a decoder of [codecs] may also use, with the brands they fit, such as `dvh1.08.07/db4h` for
+     * Dolby Vision on top of HDR, or null when not stated. HLS calls them `SUPPLEMENTAL-CODECS` (#1709).
+     */
+    public val supplementalCodecs: String? = null,
+    /**
+     * How much the service wants this variant to play, a larger number more, or null when not stated. When every variant
+     * of an HLS stream has one, it decides among those that fit the screen and the network, in place of [bitrate] (#1709).
+     */
+    public val score: Double? = null,
+    /** The layout a 3D or a 360 degree picture needs, as HLS writes it, such as `CH-STEREO/PROJ-HEQU`, or null (#1709). */
+    public val videoLayout: String? = null,
 ) {
+    /** True when [videoLayout] states a picture for each eye. */
+    public val isStereo3d: Boolean get() = "CH-STEREO" in layoutWords
+
+    /** How many degrees around the viewer [videoLayout] states, 360 or 180, or null for a flat picture. */
+    public val degrees: Int? get() = if ("PROJ-EQUI" in layoutWords) 360 else if ("PROJ-HEQU" in layoutWords) 180 else null
+
+    private val layoutWords get() = videoLayout.orEmpty().split(',', '/').map { it.trim() }
+
+    @Deprecated("Use the constructor with supplementalCodecs", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        index: Int,
+        bitrate: Long,
+        width: Int? = null,
+        height: Int? = null,
+        frameRate: Double? = null,
+        codecs: String? = null,
+        hdr: Boolean = false,
+    ) : this(index, bitrate, width, height, frameRate, codecs, hdr, supplementalCodecs = null)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is StreamVariant) return false
@@ -29,7 +60,10 @@ public class StreamVariant(
             height == other.height &&
             frameRate == other.frameRate &&
             codecs == other.codecs &&
-            hdr == other.hdr
+            hdr == other.hdr &&
+            supplementalCodecs == other.supplementalCodecs &&
+            score == other.score &&
+            videoLayout == other.videoLayout
     }
 
     override fun hashCode(): Int {
@@ -40,12 +74,16 @@ public class StreamVariant(
         result = 31 * result + frameRate.hashCode()
         result = 31 * result + codecs.hashCode()
         result = 31 * result + hdr.hashCode()
+        result = 31 * result + supplementalCodecs.hashCode()
+        result = 31 * result + score.hashCode()
+        result = 31 * result + videoLayout.hashCode()
         return result
     }
 
     override fun toString(): String =
         "StreamVariant(index=$index, bitrate=$bitrate, width=$width, height=$height, " +
-            "frameRate=$frameRate, codecs=$codecs, hdr=$hdr)"
+            "frameRate=$frameRate, codecs=$codecs, hdr=$hdr, supplementalCodecs=$supplementalCodecs, " +
+            "score=$score, videoLayout=$videoLayout)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -56,6 +94,9 @@ public class StreamVariant(
         frameRate: Double? = this.frameRate,
         codecs: String? = this.codecs,
         hdr: Boolean = this.hdr,
+        supplementalCodecs: String? = this.supplementalCodecs,
+        score: Double? = this.score,
+        videoLayout: String? = this.videoLayout,
     ): StreamVariant = StreamVariant(
         index = index,
         bitrate = bitrate,
@@ -64,5 +105,19 @@ public class StreamVariant(
         frameRate = frameRate,
         codecs = codecs,
         hdr = hdr,
+        supplementalCodecs = supplementalCodecs,
+        score = score,
+        videoLayout = videoLayout,
     )
+
+    @Deprecated("Use the copy with supplementalCodecs", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        index: Int = this.index,
+        bitrate: Long = this.bitrate,
+        width: Int? = this.width,
+        height: Int? = this.height,
+        frameRate: Double? = this.frameRate,
+        codecs: String? = this.codecs,
+        hdr: Boolean = this.hdr,
+    ): StreamVariant = copy(index, bitrate, width, height, frameRate, codecs, hdr, supplementalCodecs = this.supplementalCodecs)
 }

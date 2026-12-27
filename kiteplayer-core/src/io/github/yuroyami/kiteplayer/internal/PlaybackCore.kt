@@ -11969,7 +11969,7 @@ internal class PlaybackCore(
         if (item.demux.variant != null && !variantChosenByPlayer) return
         if (!mayChangeVariant(session)) return
         val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return
-        val lower = lowerVariants(current).maxByOrNull { it.bitrate } ?: return
+        val lower = lowerVariants(current).maxWithOrNull(byWorth()) ?: return
         lowerVariant(current, lower, "playback waited ${waited.inWholeMilliseconds} ms for data at ${current.bitrate} bits per second")
     }
 
@@ -12001,7 +12001,7 @@ internal class PlaybackCore(
         val linkBits = (measured?.toDouble() ?: (read * current.bitrate)) / speed
         val lower = lowerVariants(current)
         if (lower.isEmpty()) return
-        val target = lower.filter { it.bitrate * VARIANT_FIT_HEADROOM <= linkBits }.maxByOrNull { it.bitrate }
+        val target = lower.filter { it.bitrate * VARIANT_FIT_HEADROOM <= linkBits }.maxWithOrNull(byWorth())
             ?: lower.minBy { it.bitrate }
         lowerVariant(
             current,
@@ -12025,8 +12025,17 @@ internal class PlaybackCore(
     private fun decodableVariants(): List<StreamVariant> {
         val source = session?.source
         val decodable = if (source == null) tracks.variants else tracks.variants.filter { source.decodesVariant(it.index) }.ifEmpty { tracks.variants }
+        // A step keeps the layout that plays: 3D or 360 degrees is another film for the viewer (#1709). Sound only has none.
+        val plays = tracks.variants.firstOrNull { it.index == tracks.selectedVariant }
         return decodable.filterNot { isLeftOut(it.index) }
+            .filter { plays == null || it.height == null || plays.height == null || it.isStereo3d == plays.isStereo3d && it.degrees == plays.degrees }
     }
+
+    /**
+     * Which variant is the better one: by the score of the service when every variant has one, and by the bitrate (#1709).
+     */
+    private fun byWorth(): Comparator<StreamVariant> =
+        if (tracks.variants.all { it.score != null }) compareBy({ it.score }, { it.bitrate }) else compareBy { it.bitrate }
 
     private fun isLeftOut(variant: Int): Boolean = variantsLeftOut[variant]?.let { clock.nanos() < it } == true
 
@@ -12110,7 +12119,7 @@ internal class PlaybackCore(
         if (!withinCaps(current, item.demux)) {
             val lower = decodableVariants().filter { it.bitrate < current.bitrate && it.hdr == current.hdr }
             // The lowest one when none is inside, as at an open.
-            val inside = lower.filter { withinCaps(it, item.demux) }.maxByOrNull { it.bitrate }
+            val inside = lower.filter { withinCaps(it, item.demux) }.maxWithOrNull(byWorth())
                 ?: lower.minByOrNull { it.bitrate } ?: return
             variantChosenByPlayer = true
             lastStepWasUp = false
@@ -12124,7 +12133,7 @@ internal class PlaybackCore(
         if (current.hdr != wantsHdr) {
             val other = decodableVariants()
                 .filter { it.hdr == wantsHdr && withinCaps(it, item.demux) }
-                .maxByOrNull { it.bitrate }
+                .maxWithOrNull(byWorth())
             if (other != null) {
                 variantChosenByPlayer = true
                 lastStepWasUp = false
@@ -12134,9 +12143,12 @@ internal class PlaybackCore(
         }
         if (stepUpNotBeforeNanos != NO_POSITION && clock.nanos() < stepUpNotBeforeNanos) return
         // Within the range that plays: a step is a matter of bitrate, never of SDR or HDR (#447).
+        val worth = byWorth()
         val higher = decodableVariants()
-            .filter { it.bitrate > current.bitrate && it.hdr == current.hdr && withinCaps(it, item.demux) }
-            .minByOrNull { it.bitrate } ?: return
+            .filter { worth.compare(it, current) > 0 && it.hdr == current.hdr && withinCaps(it, item.demux) }
+            // The same picture without the Dolby Vision or HDR10+ that plays is no step up (#1709).
+            .filter { it.score != null || current.supplementalCodecs == null || it.supplementalCodecs != null || it.height != current.height }
+            .minWithOrNull(worth) ?: return
         if (!wellBuffered(session)) return
         val linkBits = session.networkIo?.networkBitsPerSecond() ?: return
         if (linkBits / speed < higher.bitrate * VARIANT_STEP_UP_HEADROOM) return

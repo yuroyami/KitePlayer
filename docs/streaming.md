@@ -57,6 +57,11 @@ as [Interstitials](interstitials.md) describes (#1010).
   view grows. The player reads the display and the view from the attached renderer at each open
   and each step. Set `DemuxPolicy.fit` to choose the cap yourself, or `VariantFit()` for no cap.
   A DASH manifest's transfer characteristics property counts as HLS's `VIDEO-RANGE`.
+- Where every variant has a `SCORE`, the one that the service scores highest plays among those that fit, in place of
+  the one with the highest bitrate. A screen that shows HDR gets the version with Dolby Vision or HDR10+ on top of
+  the same picture (`SUPPLEMENTAL-CODECS`). A flat picture plays before a 3D or a 360 degree one, which
+  `StreamVariant.isStereo3d` and `degrees` tell apart. A variant whose `REQ-VIDEO-LAYOUT` has a word the player does
+  not know is left out.
 - The player steps down when the stream reads slower than it plays, or when playback has waited
   4 s for data. `PlaybackWarning.VariantLowered` says so.
 - The player steps up when the network carries one and a half times the bitrate of the next higher

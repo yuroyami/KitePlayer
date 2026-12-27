@@ -96,9 +96,27 @@ public class HlsVariant(public val tagLine: Int, public val uriLine: Int, public
      */
     public val dolbyVisionOnly: Boolean = codecs.any { it.startsWith("dvh1.05") || it.startsWith("dvhe.05") }
 
+    /** The codecs on top of [codecs], as written, such as `dvh1.08.07/db4h`, or null (#1709). */
+    public val supplementalCodecs: String? = attributes["SUPPLEMENTAL-CODECS"]?.takeIf { it.isNotBlank() }
+
+    /** How much the service wants this variant to play, or null (#1709). */
+    public val score: Double? = attributes["SCORE"]?.toDoubleOrNull()?.takeIf { it >= 0.0 && it.isFinite() }
+
+    /** The layout a 3D or a 360 degree picture needs, or null (#1709). */
+    public val videoLayout: String? = attributes["REQ-VIDEO-LAYOUT"]?.takeIf { it.isNotBlank() }
+
+    /** False when [videoLayout] has a word that no renderer here knows, and the HLS specification forbids such a variant. */
+    public val hasKnownLayout: Boolean = videoLayout == null || videoLayout.split(',', '/').all { it.trim() in KNOWN_LAYOUTS }
+
     /** The network this variant is on, which content steering chooses by (#1426). */
     internal val pathway: String get() = attributes["PATHWAY-ID"] ?: "."
 }
+
+/** The layouts of `REQ-VIDEO-LAYOUT` that play: one eye or two, flat, all around and the half in front. */
+private val KNOWN_LAYOUTS = setOf("CH-MONO", "CH-STEREO", "PROJ-RECT", "PROJ-EQUI", "PROJ-HEQU")
+
+/** The layouts that show as a plain flat picture. */
+private val FLAT_LAYOUTS = setOf("CH-MONO", "PROJ-RECT")
 
 /**
  * The family of the video codec that [name], an entry of a variant's `CODECS`, names: `avc`, `hevc`
@@ -129,6 +147,10 @@ public fun hlsVideoCodecFamily(name: String): String? = when (name.trim().lowerc
  * otherwise (#447). Among the rest, the variant with the highest bitrate within [maxBitrate],
  * [maxVideoHeight] and [fit]'s pixel cap plays, and the first one listed wins a tie.
  * When none fits, the one with the lowest bitrate plays.
+ *
+ * A variant with a layout this does not know never plays beside one it knows, and a flat one wins over a 3D or a 360 degree one.
+ * Where every variant has a `SCORE`, the highest one decides in place of the bitrate. Where none has, an output that shows
+ * HDR gets the version of the picture chosen that has Dolby Vision or HDR10+ on top (#1709).
  */
 @HiddenFromObjC
 @JvmSynthetic
@@ -145,8 +167,10 @@ public fun chooseHlsVariant(
     fun prefer(keep: (HlsVariant) -> Boolean) {
         pool.filter(keep).takeIf { it.isNotEmpty() }?.let { pool = it }
     }
+    prefer { it.hasKnownLayout }
     prefer { variant -> variant.codecs.all(decodable) }
     prefer { !it.audioOnly }
+    prefer { it.videoLayout == null || it.videoLayout.split(',', '/').all { word -> word.trim() in FLAT_LAYOUTS } }
     prefer { !it.dolbyVisionOnly }
     val showsHdr = fit?.showsHdr == true
     prefer { it.hdr == showsHdr }
@@ -157,7 +181,13 @@ public fun chooseHlsVariant(
             (pixelCap == null || variant.size == null || variant.size.width.toLong() * variant.size.height <= pixelCap)
     }
     if (fitting.isEmpty()) return pool.minBy { it.bandwidth }
-    return fitting.maxWith(compareBy<HlsVariant> { it.bandwidth }.thenBy { it.height ?: 0 })
+    if (variants.all { it.score != null }) {
+        return fitting.maxWith(compareBy<HlsVariant> { it.score }.thenBy { it.bandwidth }.thenBy { it.height ?: 0 })
+    }
+    val best = fitting.maxWith(compareBy<HlsVariant> { it.bandwidth }.thenBy { it.height ?: 0 })
+    if (!showsHdr || best.supplementalCodecs != null) return best
+    return fitting.filter { it.supplementalCodecs != null && it.hdr && it.size == best.size && it.frameRate == best.frameRate }
+        .maxByOrNull { it.bandwidth } ?: best
 }
 
 /**
@@ -257,6 +287,13 @@ internal fun hlsVariants(lines: List<String>): List<HlsVariant> {
     return variants
 }
 
+/** The places in [variants] of those whose layout is known, or of all of them when none is (#1709). */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun playableHlsVariants(variants: List<HlsVariant>): Set<Int> =
+    variants.indices.filterTo(LinkedHashSet()) { variants[it].hasKnownLayout }.ifEmpty { variants.indices.toSet() }
+
 /**
  * [text] with only the chosen variant left, or null when [text] is not a master playlist. The
  * variant at [wanted] in playlist order is kept when there is one; otherwise [chooseHlsVariant]
@@ -286,7 +323,8 @@ public fun keepOneHlsVariant(
     val lines = hlsLines(text)
     val variants = hlsVariants(lines)
     if (variants.isEmpty()) return null
-    val offered = variants.filterIndexed { at, _ -> at !in refused }.ifEmpty { variants }
+    val plays = playableHlsVariants(variants)
+    val offered = variants.filterIndexed { at, _ -> at !in refused && at in plays }.ifEmpty { variants }
     val chosen = wanted?.let(variants::getOrNull)?.takeIf { it in offered } ?: chooseHlsVariant(offered, maxBitrate, maxVideoHeight, fit, decodable)
     // The rendition group of each type that the chosen variant names, if any.
     val groups = listOf("AUDIO", "VIDEO", "SUBTITLES", "CLOSED-CAPTIONS").associateWith { chosen.attributes[it] }

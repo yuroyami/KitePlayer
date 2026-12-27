@@ -138,7 +138,7 @@ class WorkerProtocolTest {
         selectedAudio = TrackId(1),
         selectedSubtitle = TrackId(2),
         selectedSecondarySubtitle = TrackId(-1),
-        variants = listOf(StreamVariant(0, 800_000L, 640, 360, 30.0, "avc1.4d401e"), StreamVariant(1, 3_000_000L, hdr = true)),
+        variants = listOf(StreamVariant(0, 800_000L, 640, 360, 30.0, "avc1.4d401e"), StreamVariant(1, 3_000_000L, hdr = true, supplementalCodecs = "dvh1.08.07/db4h", score = 1.5, videoLayout = "CH-STEREO")),
         selectedVariant = 1,
         programs = listOf(
             MediaProgram(101, listOf(TrackId(0), TrackId(1)), "ChannelA", "Kite", mapOf("service_name" to "ChannelA")),

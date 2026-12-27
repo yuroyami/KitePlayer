@@ -63,7 +63,11 @@ internal class WebMediaSessionBridge(private val session: JsAny) {
     fun publishMetadata(metadata: MediaSessionMetadata, artworkUrl: String?) {
         lastMetadata = metadata to artworkUrl
         if (!owns) return
-        webSetMetadata(session, metadata.title ?: "", metadata.artist ?: "", metadata.album ?: "", artworkUrl ?: "")
+        val chapters = webChapterList()
+        for (chapter in metadata.chapters) {
+            webAddChapter(chapters, chapter.title ?: "", chapter.start.toDouble(DurationUnit.SECONDS), chapter.imageUri ?: "")
+        }
+        webSetMetadata(session, metadata.title ?: "", metadata.artist ?: "", metadata.album ?: "", artworkUrl ?: "", chapters)
     }
 
     fun publishPlayback(state: MediaSessionState) {
@@ -169,11 +173,20 @@ internal external fun navigatorMediaSession(): JsAny?
 // MediaMetadata exists only where a media session does. Node has neither, so the plain object stands
 // in there, which lets a test read the fields back the same way in both.
 @JsFun(
-    "(s, title, artist, album, art) => {" +
+    "(s, title, artist, album, art, chapters) => {" +
         " const init = { title: title, artist: artist, album: album, artwork: art ? [{ src: art }] : [] };" +
-        " s.metadata = (typeof MediaMetadata !== 'undefined') ? new MediaMetadata(init) : init; }",
+        " const make = (i) => (typeof MediaMetadata !== 'undefined') ? new MediaMetadata(i) : i;" +
+        // A browser that refuses a chapter still shows the title.
+        " try { s.metadata = make(chapters.length ? { ...init, chapterInfo: chapters } : init); }" +
+        " catch (e) { s.metadata = make(init); } }",
 )
-private external fun webSetMetadata(s: JsAny, title: String, artist: String, album: String, art: String)
+private external fun webSetMetadata(s: JsAny, title: String, artist: String, album: String, art: String, chapters: JsAny)
+
+@JsFun("() => []")
+private external fun webChapterList(): JsAny
+
+@JsFun("(list, title, start, art) => { list.push({ title: title, startTime: start, artwork: art ? [{ src: art }] : [] }); }")
+private external fun webAddChapter(list: JsAny, title: String, start: Double, art: String)
 
 @JsFun("(s) => { s.metadata = null; }")
 private external fun webClearMetadata(s: JsAny)

@@ -204,6 +204,14 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.setItemDetails(player: self.kotlin, title: title, artist: artist, album: album, done: done) }
     }
 
+    /// Gives the item that plays a list of chapters, or goes back to the file's own with an empty one.
+    /// `Chapter.companion.ofMillis` makes a chapter, and `Chapters.shared.parse` reads a list.
+    public func setItemChapters(_ chapters: [Chapter], keepsFileChapters: Bool = false) async throws {
+        try await kotlinCall { done in
+            KiteSwift.shared.setItemChapters(player: self.kotlin, chapters: chapters, keepsFileChapters: keepsFileChapters, done: done)
+        }
+    }
+
     /// Changes the picture of the item that plays, or goes back to the file's own with nil.
     public func setItemCover(_ cover: CoverSource?) async throws {
         try await kotlinCall { done in KiteSwift.shared.setItemCover(player: self.kotlin, cover: cover, done: done) }

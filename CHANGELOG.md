@@ -21,6 +21,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - An app can read all lines of a subtitle track, for a transcript or a search. `KitePlayer.readSubtitleLines`
   reads a whole track without playing it, and `subtitleLines` gives the lines known so far and grows as
   the player reads (#1636).
+- `MediaItem.chapters` gives an item chapters of the app's own, in place of the file's or beside them with
+  `keepsFileChapters`. `KitePlayer.setItemChapters` gives them while the item plays. `Chapters.parse`
+  reads a podcast chapters file, a WebVTT file and lines such as `02:15 The bridge`. `Chapter` can carry a
+  picture and a link, and the media session of a browser and of Apple's platforms gets the list (#1682).
 - `MediaItem.cover` gives an item a picture, by address or as bytes, for a radio station, a podcast or a
   file with none. It shows in `coverArt`, on the lock screen and in the media controls of every platform.
   `CoverSource.preferFile` lets the file's own win. `KitePlayer.setItemCover` changes the picture while

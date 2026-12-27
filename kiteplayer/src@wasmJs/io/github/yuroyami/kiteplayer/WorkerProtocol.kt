@@ -109,6 +109,7 @@ internal sealed class Command(val member: String) {
     data class SeekToSubtitleLine(val offset: Int) : Command("seekToSubtitleLine")
     data class StepSubtitleDelay(val offset: Int) : Command("stepSubtitleDelay")
     data class SetItemDetails(val title: String?, val artist: String?, val album: String?) : Command("setItemDetails")
+    data class SetItemChapters(val chapters: List<Chapter>, val keepsFileChapters: Boolean) : Command("setItemChapters")
     data class SetItemCover(val cover: CoverSource?) : Command("setItemCover")
 
     /** Takes a memento, answered with [Answer.Memento] (#902). */
@@ -241,7 +242,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 31
+internal const val WORKER_PROTOCOL: Int = 32
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -436,6 +437,10 @@ private fun encodeCommand(command: Command): JsAny = record {
             put("title", command.title)
             put("artist", command.artist)
             put("album", command.album)
+        }
+        is Command.SetItemChapters -> {
+            put("chapters", command.chapters.encodeEach(::encodeChapter))
+            put("keepsFileChapters", command.keepsFileChapters)
         }
         is Command.SetItemCover -> put("cover", command.cover?.let(::encodeCoverSource))
         is Command.Restore -> {
@@ -644,6 +649,8 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     }
     item.growth?.let { growth -> put("growthEndsAfter", growth.endsAfter) }
     item.thumbnails?.let { put("thumbnails", it.uri) }
+    put("chapters", item.chapters.encodeEach(::encodeChapter))
+    put("keepsFileChapters", item.keepsFileChapters)
     put("cover", item.cover?.let(::encodeCoverSource))
     if (item.runsIntoNext) put("runsIntoNext", true)
     item.replayGainDb?.let { put("replayGainDb", it) }
@@ -914,6 +921,8 @@ private fun encodeChapter(chapter: Chapter): JsAny = record {
     put("end", chapter.end)
     put("title", chapter.title)
     put("skipType", chapter.skipType)
+    put("imageUri", chapter.imageUri)
+    put("link", chapter.link)
 }
 
 private fun encodeEdition(edition: MediaEdition): JsAny = record {
@@ -1880,6 +1889,7 @@ private fun decodeCommand(o: JsAny): Command? = when (o.str("t")) {
     "seekToSubtitleLine" -> Command.SeekToSubtitleLine(o.int("offset") ?: missing("offset"))
     "stepSubtitleDelay" -> Command.StepSubtitleDelay(o.int("offset") ?: missing("offset"))
     "setItemDetails" -> Command.SetItemDetails(o.str("title"), o.str("artist"), o.str("album"))
+    "setItemChapters" -> Command.SetItemChapters(o.list("chapters", ::decodeChapter).orEmpty(), o.flag("keepsFileChapters"))
     "setItemCover" -> Command.SetItemCover(o.child("cover")?.let(::decodeCoverSource))
     "stop" -> Command.Stop
     "seekToLiveEdge" -> Command.SeekToLiveEdge
@@ -2016,6 +2026,8 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     clip = o.micros("clipStart")?.let { start -> MediaClip(start, o.micros("clipEnd")) },
     growth = o.micros("growthEndsAfter")?.let(::FileGrowth),
     thumbnails = o.str("thumbnails")?.let { ThumbnailSource(it) },
+    chapters = o.list("chapters", ::decodeChapter).orEmpty(),
+    keepsFileChapters = o.flag("keepsFileChapters"),
     cover = o.child("cover")?.let(::decodeCoverSource),
     runsIntoNext = o.flag("runsIntoNext"),
     replayGainDb = o.float("replayGainDb"),
@@ -2259,6 +2271,8 @@ private fun decodeChapter(o: JsAny): Chapter = Chapter(
     end = o.micros("end"),
     title = o.str("title"),
     skipType = o.enum<ChapterSkipType>("skipType"),
+    imageUri = o.str("imageUri"),
+    link = o.str("link"),
 )
 
 private fun decodeEdition(o: JsAny): MediaEdition = MediaEdition(

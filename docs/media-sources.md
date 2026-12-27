@@ -204,6 +204,38 @@ player.setItemCover(CoverSource(songPictureUrl))
 - A picture that cannot be read changes nothing on screen, and the player sends the warning
   `CoverUnreadable`.
 
+## Chapters of your own
+
+Podcasts publish their chapters in a small file beside the sound, and video sites write them in the
+description. `MediaItem.chapters` gives such a list to an item, and `setItemChapters` gives it to the
+item that plays, for a list that arrives late. `Chapters.parse` reads the common forms:
+
+- the podcast chapters file, `application/json+chapters`
+- a WebVTT file whose cues are the chapters
+- lines that begin with a time, such as `02:15 The bridge`
+
+```kotlin
+val chapters = Chapters.parse(text, base = chaptersAddress)
+if (chapters != null) player.setItemChapters(chapters)
+
+// An intro to skip, beside the chapters of the file.
+MediaItem(
+    episode,
+    chapters = listOf(Chapter(start = 12.seconds, end = 55.seconds, skipType = ChapterSkipType.OpeningCredits)),
+    keepsFileChapters = true,
+)
+```
+
+- Your list takes the place of the file's own. `keepsFileChapters = true` shows both, in the order of
+  their times.
+- The order of the list does not matter. A chapter with no end lasts until the next one starts, and the
+  last one lasts until the end of the item.
+- The times count from the start of the item, which for an item with a `clip` is the start of the clip.
+- `chapterAt`, `nextChapter`, `previousChapter` and `PlayerEvent.ChapterChanged` follow the list. A
+  browser's media session and Apple's now playing card are told of it.
+- `imageUri` and `link` are for your own screens. The player does not load them.
+- `inspect` still reports the chapters in the file.
+
 ## Files that are still growing
 
 A file that is still being written, such as a recording in progress or a download that plays as it

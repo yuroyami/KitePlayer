@@ -35,6 +35,8 @@ internal fun List<Chapter>.inClip(startUs: Long, endUs: Long?): List<Chapter> {
             end = end?.let { (it - startUs).microseconds },
             title = chapter.title,
             skipType = chapter.skipType,
+            imageUri = chapter.imageUri,
+            link = chapter.link,
         )
     }
     return clipped
@@ -120,6 +122,8 @@ internal fun continuesInFile(current: MediaItem, next: MediaItem): Boolean {
         id = current.id,
         extras = current.extras,
         cover = current.cover,
+        chapters = current.chapters,
+        keepsFileChapters = current.keepsFileChapters,
         // How a crossfade treats the join is no part of which file is played (#434).
         runsIntoNext = current.runsIntoNext,
     )

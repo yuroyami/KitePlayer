@@ -280,6 +280,11 @@ public class KitePlayerJava(
     public fun setItemDetailsAsync(title: String?, artist: String?, album: String?): CompletableFuture<Void?> =
         launchCall { player.setItemDetails(title, artist, album) }
 
+    /** `KitePlayer.setItemChapters`: chapters for the item that plays, in place of the file's own or beside them (#1682). */
+    @JvmOverloads
+    public fun setItemChaptersAsync(chapters: List<Chapter>, keepsFileChapters: Boolean = false): CompletableFuture<Void?> =
+        launchCall { player.setItemChapters(chapters, keepsFileChapters) }
+
     /** `KitePlayer.setItemCover`: the picture of the item that plays, or null for the file's own (#1681). */
     public fun setItemCoverAsync(cover: CoverSource?): CompletableFuture<Void?> = launchCall { player.setItemCover(cover) }
 

@@ -88,6 +88,20 @@ class WebMediaSessionBridgeTest {
     }
 
     @Test
+    fun metadataCarriesTheChapters() {
+        val session = fakeSession()
+        val bridge = WebMediaSessionBridge(session)
+        val chapters = listOf(
+            io.github.yuroyami.kiteplayer.Chapter(0, 1.5.seconds, null, "Bridge", null, "https://example.com/1.png"),
+            io.github.yuroyami.kiteplayer.Chapter(1, 9.seconds),
+        )
+        bridge.publishMetadata(MediaSessionMetadata("Song", null, null, 60.seconds, false, chapters = chapters), null)
+        // A browser older than chapterInfo drops it from its metadata.
+        if (chapterText(session) != "none") assertEquals("Bridge@1.5:1,@9:0", chapterText(session))
+        assertEquals("Song", metadataTitle(session))
+    }
+
+    @Test
     fun onlyTheActionsTheStateCanHonourAreOffered() {
         val session = fakeSession()
         val bridge = bridgeWithEveryAction(session)
@@ -206,6 +220,12 @@ private external fun metadataArtist(s: JsAny): String
 
 @JsFun("(s) => (s.metadata && s.metadata.artwork && s.metadata.artwork.length) ? String(s.metadata.artwork[0].src) : ''")
 private external fun artworkSrc(s: JsAny): String
+
+@JsFun(
+    "(s) => s.metadata && s.metadata.chapterInfo ? Array.from(s.metadata.chapterInfo)" +
+        ".map((c) => c.title + '@' + c.startTime + ':' + c.artwork.length).join(',') : 'none'",
+)
+private external fun chapterText(s: JsAny): String
 
 @JsFun("(s, n) => typeof s.handlers[n] === 'function'")
 private external fun hasHandler(s: JsAny, n: String): Boolean

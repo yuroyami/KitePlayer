@@ -216,6 +216,11 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         val album: String?,
         val reply: CompletableDeferred<Unit>,
     ) : CoreCommand("setItemDetails", reply)
+    class SetItemChapters(
+        val chapters: List<io.github.yuroyami.kiteplayer.Chapter>,
+        val keepsFile: Boolean,
+        val reply: CompletableDeferred<Unit>,
+    ) : CoreCommand("setItemChapters", reply)
     class SetItemCover(val cover: io.github.yuroyami.kiteplayer.CoverSource?, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setItemCover", reply)
     class SetVideoEnabled(val value: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setVideoEnabled", reply), LatestValueSetting

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.redactUri
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.ZERO
 import kotlin.time.Duration.Companion.milliseconds
@@ -30,7 +31,8 @@ public class PlayerSnapshot(
     public val videoSize: VideoSize? = null,
     public val tracks: Tracks = Tracks.Empty,
     /**
-     * The chapters of the current media item, in container order. Empty for media with no chapter
+     * The chapters of the current media item, the app's own from [MediaItem.chapters] or those of the
+     * file in container order. Empty for media with no chapter
      * table.
      */
     public val chapters: List<Chapter> = emptyList(),
@@ -1604,7 +1606,7 @@ public enum class FrameDropPolicy {
     LateAndDecode,
 }
 
-/** What a chapter is, as a Matroska file states it in its `ChapterSkipType` (#1294). See [Chapter.skipType]. */
+/** What a chapter is, as a Matroska file states it in its `ChapterSkipType` (#1294) or as the app says. See [Chapter.skipType]. */
 public enum class ChapterSkipType {
     /** The opening credits, which a "Skip intro" button skips. */
     OpeningCredits,
@@ -1629,20 +1631,33 @@ public enum class ChapterSkipType {
 }
 
 /**
- * One chapter of the current media item, read from the container's own table and
- * surfaced on the facade with [io.github.yuroyami.kiteplayer.KitePlayer.chapterAt],
+ * One chapter of the current media item, from the file's own table or from the app's list in
+ * [MediaItem.chapters], and surfaced with [io.github.yuroyami.kiteplayer.KitePlayer.chapterAt],
  * seekToChapter and [PlayerEvent.ChapterChanged].
+ *
+ * An app that makes one for [MediaItem.chapters] needs only a start:
+ *
+ * ```kotlin
+ * Chapter(start = 90.seconds, title = "The bridge")
+ * Chapter(start = 12.seconds, end = 55.seconds, skipType = ChapterSkipType.OpeningCredits)
+ * ```
  */
 public class Chapter(
-    public val index: Int,
+    /** The place in [PlayerSnapshot.chapters]. The player numbers an app's list itself. */
+    public val index: Int = 0,
     public val start: Duration,
-    public val end: Duration?,
-    public val title: String?,
+    /** Where it ends, or null when the list does not say, as for the last one. */
+    public val end: Duration? = null,
+    public val title: String? = null,
     /**
-     * What the file says this chapter is, such as the opening credits, for a button that skips it,
-     * or null when it says nothing (#1294).
+     * What the file or the app says this chapter is, such as the opening credits, for a button that
+     * skips it, or null when it says nothing (#1294).
      */
     public val skipType: ChapterSkipType? = null,
+    /** The address of a picture for this chapter, from the app's list, or null (#1682). The player does not load it. */
+    public val imageUri: String? = null,
+    /** The address of a page about this chapter, from the app's list, or null (#1682). */
+    public val link: String? = null,
 ) {
     /** The constructor from before [skipType], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -1652,7 +1667,7 @@ public class Chapter(
         end: Duration?,
         title: String?,
     ) : this(
-        index, start, end, title, skipType = null,
+        index, start, end, title, skipType = null, imageUri = null, link = null,
     )
 
     /**
@@ -1679,7 +1694,9 @@ public class Chapter(
             start == other.start &&
             end == other.end &&
             title == other.title &&
-            skipType == other.skipType
+            skipType == other.skipType &&
+            imageUri == other.imageUri &&
+            link == other.link
     }
 
     override fun hashCode(): Int {
@@ -1688,11 +1705,14 @@ public class Chapter(
         result = 31 * result + end.hashCode()
         result = 31 * result + title.hashCode()
         result = 31 * result + skipType.hashCode()
+        result = 31 * result + imageUri.hashCode()
+        result = 31 * result + link.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "Chapter(index=$index, start=$start, end=$end, title=$title, skipType=$skipType)"
+        "Chapter(index=$index, start=$start, end=$end, title=$title, skipType=$skipType, " +
+            "imageUri=${imageUri?.let(::redactUri)}, link=${link?.let(::redactUri)})"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1701,12 +1721,16 @@ public class Chapter(
         end: Duration? = this.end,
         title: String? = this.title,
         skipType: ChapterSkipType? = this.skipType,
+        imageUri: String? = this.imageUri,
+        link: String? = this.link,
     ): Chapter = Chapter(
         index = index,
         start = start,
         end = end,
         title = title,
         skipType = skipType,
+        imageUri = imageUri,
+        link = link,
     )
 
     /** The copy from before [skipType], kept for compiled callers. */
@@ -1717,8 +1741,29 @@ public class Chapter(
         end: Duration? = this.end,
         title: String? = this.title,
     ): Chapter = Chapter(
-        index, start, end, title, skipType = this.skipType,
+        index, start, end, title, skipType = this.skipType, imageUri = this.imageUri, link = this.link,
     )
+
+    public companion object {
+        /** A chapter with its times in milliseconds, for [MediaItem.chapters]. For Java, which cannot make a [Duration]. */
+        @kotlin.jvm.JvmStatic
+        @kotlin.jvm.JvmOverloads
+        public fun ofMillis(
+            startMillis: Long,
+            endMillis: Long? = null,
+            title: String? = null,
+            skipType: ChapterSkipType? = null,
+            imageUri: String? = null,
+            link: String? = null,
+        ): Chapter = Chapter(
+            start = startMillis.milliseconds,
+            end = endMillis?.milliseconds,
+            title = title,
+            skipType = skipType,
+            imageUri = imageUri,
+            link = link,
+        )
+    }
 }
 
 /**

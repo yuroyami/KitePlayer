@@ -45,6 +45,8 @@ public class MediaItemBuilder(private val uri: String) {
     private var id: String? = null
     private val extras = LinkedHashMap<String, String>()
     private var cover: CoverSource? = null
+    private var chapters: List<Chapter> = emptyList()
+    private var keepsFileChapters: Boolean = false
 
     /** Adds one request header. See [MediaItem.headers]. */
     public fun header(name: String, value: String): MediaItemBuilder = apply {
@@ -308,6 +310,16 @@ public class MediaItemBuilder(private val uri: String) {
     /** The picture at [uri] as the item's cover. See [MediaItem.cover]. */
     public fun cover(uri: String): MediaItemBuilder = cover(CoverSource(uri))
 
+    /** See [MediaItem.chapters]. */
+    public fun chapters(list: List<Chapter>): MediaItemBuilder = apply {
+        chapters = list
+    }
+
+    /** See [MediaItem.keepsFileChapters]. */
+    public fun keepsFileChapters(keep: Boolean = true): MediaItemBuilder = apply {
+        keepsFileChapters = keep
+    }
+
     /** The item these settings describe, checked as its constructor checks it. */
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -339,6 +351,8 @@ public class MediaItemBuilder(private val uri: String) {
         id = id,
         extras = extras.toMap(),
         cover = cover,
+        chapters = chapters.toList(),
+        keepsFileChapters = keepsFileChapters,
     )
 }
 

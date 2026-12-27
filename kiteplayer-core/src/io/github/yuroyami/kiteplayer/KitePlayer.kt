@@ -553,6 +553,20 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Gives the item that is playing a list of chapters, without opening it again (#1682), for a list
+     * that arrives after the item started. The item in [PlayerSnapshot.media] and in the queue holds
+     * [chapters] as its [MediaItem.chapters] from then on, and [keepsFileChapters] as its
+     * [MediaItem.keepsFileChapters]. An empty list goes back to the file's own. [Chapters] reads the
+     * common forms of a list. [PlayerEvent.ChapterChanged] then says which chapter plays now.
+     *
+     * @throws IllegalStateException when nothing is open.
+     */
+    @Throws(IllegalStateException::class)
+    public suspend fun setItemChapters(chapters: List<Chapter>, keepsFileChapters: Boolean = false) {
+        core.setItemChapters(chapters, keepsFileChapters)
+    }
+
+    /**
      * Turns the night mode on or off (#442): the quiet parts of the sound are brought up and the
      * loud parts down, so speech can be followed at a volume that does not wake the house, as a
      * receiver's night mode or mpv's `dynaudnorm` does. It acts on the output after the downmix, with

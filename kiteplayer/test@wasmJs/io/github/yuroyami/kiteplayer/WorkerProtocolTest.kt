@@ -88,6 +88,8 @@ class WorkerProtocolTest {
         ),
         thumbnailsFromVideo = false,
         id = "film-7",
+        chapters = listOf(Chapter(0, 5.seconds, null, "Theme", ChapterSkipType.OpeningCredits, "https://example.com/1.png", "https://example.com/1")),
+        keepsFileChapters = true,
         cover = CoverSource("https://example.com/cover.png", preferFile = true),
         extras = mapOf("page" to "7", "drm.key.1" to ""),
     )
@@ -545,6 +547,7 @@ class WorkerProtocolTest {
             Command.SetItemDetails(null, null, null),
             Command.SetItemCover(CoverSource("https://example.com/song.jpg")),
             Command.SetItemCover(null),
+            Command.SetItemChapters(listOf(Chapter(3, 5.seconds, 9.seconds, "Bridge", null, "https://example.com/2.png", "https://example.com/2")), true),
             Command.Memento,
             Command.Restore(mapOf("version" to "3", "queue.size" to "1", "queue.0.uri" to "https://example.com/a b.mkv"), listOf(item)),
         )
@@ -552,7 +555,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Call(id, command)
             assertEquals(message, message.roundTrip(), "the call ${command.member} changed on the way")
         }
-        assertEquals(33, commands.map { it.member }.distinct().size, "every command is here")
+        assertEquals(34, commands.map { it.member }.distinct().size, "every command is here")
     }
 
     @Test

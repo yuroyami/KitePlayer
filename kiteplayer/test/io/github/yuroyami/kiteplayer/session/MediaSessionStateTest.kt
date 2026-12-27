@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.session
 
+import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.LiveWindow
 import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaItem
@@ -31,7 +32,9 @@ class MediaSessionStateTest {
         loop: LoopMode = LoopMode.Off,
         metadata: Map<String, String> = emptyMap(),
         media: MediaItem = MediaItem(uri = "/films/holiday.mkv"),
+        chapters: List<Chapter> = emptyList(),
     ) = PlayerSnapshot(
+        chapters = chapters,
         status = status,
         media = media,
         duration = 60.seconds,
@@ -42,6 +45,17 @@ class MediaSessionStateTest {
         queueIndex = queueIndex,
         queueOrder = queueOrder,
     )
+
+    /** The session has the list the player shows, the app's own included, and is told of each crossing (#1682). */
+    @Test
+    fun theSessionFollowsTheChapters() {
+        val list = listOf(Chapter(0, 5.seconds, 20.seconds, "one"), Chapter(1, 20.seconds, null, "two"))
+        val at = { seconds: Int -> snapshot(PlaybackStatus.Playing, chapters = list).toMediaSessionState(Progress(position = seconds.seconds)) }
+        assertEquals(list, at(0).metadata().chapters)
+        assertEquals(listOf(null, "one", "two"), listOf(0, 5, 20).map { at(it).chapter?.title })
+        assertTrue(at(20).needsPush(at(19), 1.seconds), "a crossing is news")
+        assertFalse(at(7).needsPush(at(6), 1.seconds))
+    }
 
     /** A radio station's song is the title, and the station moves to the artist line (#423). */
     @Test

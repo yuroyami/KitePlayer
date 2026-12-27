@@ -3045,6 +3045,48 @@ internal class PlaybackCore(
         return readSubtitleBytes(SubtitleSource(cover.uri, io = cover.io), item, CoverFileLimit)
     }
 
+    /** What [shownChapters] last answered, and what it answered for. Actor only. */
+    private class ShownChapters(
+        val given: List<io.github.yuroyami.kiteplayer.Chapter>,
+        val file: List<io.github.yuroyami.kiteplayer.Chapter>,
+        val keepsFile: Boolean,
+        val shown: List<io.github.yuroyami.kiteplayer.Chapter>,
+    )
+
+    private var shownChapters: ShownChapters? = null
+
+    /** The chapters of the item that plays: the app's, the file's or both, as the item says (#1682). */
+    private fun shownChapters(session: OpenSession): List<io.github.yuroyami.kiteplayer.Chapter> {
+        val file = session.chapters
+        val given = media?.chapters.orEmpty()
+        if (given.isEmpty()) return file
+        val keepsFile = media?.keepsFileChapters == true
+        // The callers ask on every pass, so the answer is made once for each list.
+        shownChapters?.takeIf { it.given == given && it.keepsFile == keepsFile && (!keepsFile || it.file == file) }
+            ?.let { return it.shown }
+        return given.over(file, keepsFile).also { shownChapters = ShownChapters(given, file, keepsFile, it) }
+    }
+
+    /** Puts the chapters of [command] in place of the playing item's, without opening the item again. */
+    private fun applyItemChapters(command: CoreCommand.SetItemChapters) {
+        val item = media
+        val open = session
+        if (open == null || item == null) {
+            command.reply.completeExceptionally(IllegalStateException("setItemChapters needs an open media item"))
+            return
+        }
+        val before = shownChapters(open)
+        changeItem(queueIndex, item) { it.copy(chapters = command.chapters, keepsFileChapters = command.keepsFile) }
+        val after = shownChapters(open)
+        if (after != before) {
+            // The next pass says which chapter plays in the new list, and an empty one says it here.
+            if (after.isEmpty() && lastChapterIndex >= 0) emitEvent(PlayerEvent.ChapterChanged(null))
+            lastChapterIndex = Int.MIN_VALUE
+        }
+        publishSnapshot()
+        command.reply.complete(Unit)
+    }
+
     /** Puts the picture of [command] in place of the playing item's, without opening the item again. */
     private fun applyItemCover(command: CoreCommand.SetItemCover) {
         val item = media
@@ -3357,6 +3399,13 @@ internal class PlaybackCore(
     suspend fun setItemDetails(title: String?, artist: String?, album: String?) {
         val reply = CompletableDeferred<Unit>()
         send(CoreCommand.SetItemDetails(title, artist, album, reply))
+        awaitReply(reply)
+    }
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.setItemChapters] (#1682). */
+    suspend fun setItemChapters(chapters: List<io.github.yuroyami.kiteplayer.Chapter>, keepsFile: Boolean) {
+        val reply = CompletableDeferred<Unit>()
+        send(CoreCommand.SetItemChapters(chapters.toList(), keepsFile, reply))
         awaitReply(reply)
     }
 
@@ -4653,6 +4702,7 @@ internal class PlaybackCore(
             }
             is CoreCommand.SetItemDetails -> applyItemDetails(command)
             is CoreCommand.SetItemCover -> applyItemCover(command)
+            is CoreCommand.SetItemChapters -> applyItemChapters(command)
             is CoreCommand.SetPitch -> {
                 pitchSemitones = command.semitones
                 session?.audio?.pitchSemitones = command.semitones
@@ -10814,7 +10864,7 @@ internal class PlaybackCore(
         val itemPositionUs = (publishedPositionMicros.value - session.originUs).coerceAtLeast(0L)
         // An interstitial's asset is not the item: its time crosses none of the item's chapters,
         // markers or timed events (#1010).
-        val chapters = if (detour != null) emptyList() else session.chapters
+        val chapters = if (detour != null) emptyList() else shownChapters(session)
         if (chapters.isNotEmpty()) {
             val positionUs = itemPositionUs
             // The same shared reading the facade uses, so an event and a query can never disagree
@@ -18817,7 +18867,7 @@ internal class PlaybackCore(
             // The item's own thumbnail file stands before the stream's pictures (#433).
             tracks = itemThumbnails?.file?.takeIf { itemThumbnails?.source == media?.thumbnails }
                 ?.let { tracks.copy(thumbnails = it.set) } ?: tracks,
-            chapters = session?.chapters ?: emptyList(),
+            chapters = session?.let(::shownChapters) ?: emptyList(),
             editions = session?.mediaEditions ?: emptyList(),
             edition = session?.edition,
             metadata = session?.shownTags ?: emptyMap(),

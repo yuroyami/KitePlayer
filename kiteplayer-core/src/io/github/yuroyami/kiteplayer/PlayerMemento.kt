@@ -175,7 +175,8 @@ public class PlayerMemento(
      * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding`, `.selectImmediately` and
      * `.added` for one that was added while the item played,
      * for each linked file `queue.N.linkedFile.M.uri`, `queue.N.thumbnails.uri` and
-     * `queue.N.thumbnailsFromVideo`, `queue.N.cover.uri` and `queue.N.cover.preferFile`, and for each interstitial `queue.N.interstitial.M.at`,
+     * `queue.N.thumbnailsFromVideo`, `queue.N.cover.uri`, `queue.N.cover.preferFile`, `queue.N.keepsFileChapters`,
+     * for each chapter `queue.N.chapter.M.start`, `end`, `title`, `skipType`, `imageUri` and `link`, and for each interstitial `queue.N.interstitial.M.at`,
      * `.skippable`, `.once`, `.resumeOffset` and `.playoutLimit`, with the keys of each asset after
      * `queue.N.interstitial.M.asset.K.`; then `queueOrder` as space-separated
      * positions when there is one, one key per setting, durations in microseconds, and
@@ -307,8 +308,8 @@ public class PlayerMemento(
             // or the edition it plays, version 11 nothing about the view into a 360 degree
             // video, version 12 nothing about a growing item, the flash guard or the A-B loop,
             // and version 13 nothing about an item's subtitle and thumbnail files, its interstitials,
-            // the pictures made from its video, the keys of a protected item, the app's own id, texts and
-            // cover of an item or the 3D mode.
+            // the pictures made from its video, the keys of a protected item, the app's own id, texts,
+            // cover and chapters of an item or the 3D mode.
             // Each reads back with the defaults for those, which is what a player that had never
             // been told about them would have had anyway.
             require(version != null && version in 1..FORMAT_VERSION) {
@@ -405,6 +406,21 @@ public class PlayerMemento(
                         )
                     }
                     .toList(),
+                chapters = generateSequence(0) { it + 1 }
+                    .map { m -> "${at}chapter.$m." }
+                    .takeWhile { properties["${it}start"] != null }
+                    .mapIndexed { m, into ->
+                        Chapter(
+                            index = m,
+                            start = need("${into}start").toLong().microseconds,
+                            end = properties["${into}end"]?.toLong()?.microseconds,
+                            title = properties["${into}title"],
+                            skipType = properties["${into}skipType"]?.let(ChapterSkipType::valueOf),
+                            imageUri = properties["${into}imageUri"],
+                            link = properties["${into}link"],
+                        )
+                    }.toList(),
+                keepsFileChapters = properties["${at}keepsFileChapters"]?.toBooleanStrict() ?: false,
                 thumbnailsFromVideo = properties["${at}thumbnailsFromVideo"]?.toBooleanStrict(),
                 replayGainDb = properties["${at}replayGainDb"]?.toFloat(),
                 drm = drmKeys[at]?.let { DrmConfig(keys = it) },
@@ -960,6 +976,17 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         asked.playoutLimit?.let { put("${into}playoutLimit", it.asMemento()) }
         asked.assets.forEachIndexed { k, asset -> putItem("${into}asset.$k.", asset, includeSecrets) }
     }
+    // The places come back as the app gave them, and the player numbers them again as it shows them.
+    item.chapters.forEachIndexed { m, chapter ->
+        val into = "${at}chapter.$m."
+        put("${into}start", chapter.start.inWholeMicroseconds.toString())
+        chapter.end?.let { put("${into}end", it.inWholeMicroseconds.toString()) }
+        chapter.title?.let { put("${into}title", it) }
+        chapter.skipType?.let { put("${into}skipType", it.name) }
+        chapter.imageUri?.let { put("${into}imageUri", address(it)) }
+        chapter.link?.let { put("${into}link", address(it)) }
+    }
+    if (item.keepsFileChapters) put("${at}keepsFileChapters", "true")
     item.thumbnailsFromVideo?.let { put("${at}thumbnailsFromVideo", it.toString()) }
     item.replayGainDb?.let { put("${at}replayGainDb", it.toString()) }
 }

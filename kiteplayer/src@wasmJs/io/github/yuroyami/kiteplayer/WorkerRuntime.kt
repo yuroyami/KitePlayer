@@ -234,6 +234,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Command.SeekToSubtitleLine -> return Answer.Time(seekToSubtitleLine(command.offset))
             is Command.StepSubtitleDelay -> return Answer.Time(stepSubtitleDelay(command.offset))
             is Command.SetItemDetails -> setItemDetails(command.title, command.artist, command.album)
+            is Command.SetItemChapters -> setItemChapters(command.chapters, command.keepsFileChapters)
             is Command.SetItemCover -> setItemCover(command.cover)
             Command.Memento -> {
                 val memento = memento()

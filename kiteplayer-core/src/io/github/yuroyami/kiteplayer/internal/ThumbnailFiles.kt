@@ -64,7 +64,7 @@ internal fun parseThumbnailVtt(text: String, base: String): List<ThumbnailCue> {
 }
 
 /** A WebVTT timestamp, `hh:mm:ss.ttt` or `mm:ss.ttt`, in microseconds, or null when it is not one. */
-private fun vttTime(text: String): Long? {
+internal fun vttTime(text: String): Long? {
     val parts = text.split(':')
     if (parts.size !in 2..3) return null
     val seconds = parts.last()

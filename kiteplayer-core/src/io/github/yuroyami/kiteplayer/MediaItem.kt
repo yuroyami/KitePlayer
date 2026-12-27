@@ -254,6 +254,19 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * it while the item plays.
      */
     public val cover: CoverSource? = null,
+    /**
+     * Chapters of the app's own for this item (#1682), such as a podcast's list or an intro to skip. They
+     * take the place of the file's in [PlayerSnapshot.chapters], and so in every call that reads
+     * chapters. [Chapters] reads the common forms of a list. The times count from the start of the item.
+     * The player sorts and numbers them itself, and a chapter with no end lasts until the next one.
+     * [KitePlayer.setItemChapters] gives a list while the item plays.
+     */
+    public val chapters: List<Chapter> = emptyList(),
+    /**
+     * Shows the file's own chapters beside [chapters], in the order of their times. Where both have one
+     * that starts at the same time, the app's shows. False, the default, shows only the app's.
+     */
+    public val keepsFileChapters: Boolean = false,
 ) {
     public companion object {}
 
@@ -310,6 +323,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         id = null,
         extras = emptyMap(),
         cover = null,
+        chapters = emptyList(),
+        keepsFileChapters = false,
     )
 
     init {
@@ -370,6 +385,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (id != null) append(", id=").append(id)
         if (extras.isNotEmpty()) append(", extras=").append(extras.keys)
         if (cover != null) append(", cover=").append(redactUri(cover.uri))
+        if (chapters.isNotEmpty()) append(", chapters=").append(chapters.size)
+        if (keepsFileChapters) append(", keepsFileChapters")
         append(")")
     }
 
@@ -406,7 +423,9 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             drm == other.drm &&
             id == other.id &&
             extras == other.extras &&
-            cover == other.cover
+            cover == other.cover &&
+            chapters == other.chapters &&
+            keepsFileChapters == other.keepsFileChapters
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -438,6 +457,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + id.hashCode()
         result = 31 * result + extras.hashCode()
         result = 31 * result + cover.hashCode()
+        result = 31 * result + chapters.hashCode()
+        result = 31 * result + keepsFileChapters.hashCode()
         return result
     }
 
@@ -472,6 +493,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         id: String? = this.id,
         extras: Map<String, String> = this.extras,
         cover: CoverSource? = this.cover,
+        chapters: List<Chapter> = this.chapters,
+        keepsFileChapters: Boolean = this.keepsFileChapters,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -500,6 +523,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         id = id,
         extras = extras,
         cover = cover,
+        chapters = chapters,
+        keepsFileChapters = keepsFileChapters,
     )
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -555,6 +580,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         id = id,
         extras = extras,
         cover = cover,
+        chapters = chapters,
+        keepsFileChapters = keepsFileChapters,
     )
 }
 

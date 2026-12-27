@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import platform.Foundation.NSNumber
 import platform.Foundation.numberWithBool
 import platform.Foundation.numberWithDouble
+import platform.Foundation.numberWithInt
 import platform.Foundation.numberWithUnsignedLong
 import platform.MediaPlayer.MPChangePlaybackPositionCommandEvent
 import platform.MediaPlayer.MPMediaItemArtwork
@@ -24,6 +25,8 @@ import platform.MediaPlayer.MPMediaItemPropertyTitle
 import platform.MediaPlayer.MPNowPlayingInfoCenter
 import platform.MediaPlayer.MPNowPlayingInfoMediaTypeAudio
 import platform.MediaPlayer.MPNowPlayingInfoMediaTypeVideo
+import platform.MediaPlayer.MPNowPlayingInfoPropertyChapterCount
+import platform.MediaPlayer.MPNowPlayingInfoPropertyChapterNumber
 import platform.MediaPlayer.MPNowPlayingInfoPropertyElapsedPlaybackTime
 import platform.MediaPlayer.MPNowPlayingInfoPropertyExternalContentIdentifier
 import platform.MediaPlayer.MPNowPlayingInfoPropertyIsLiveStream
@@ -125,6 +128,8 @@ internal class AppleNowPlaying(
         info[MPMediaItemPropertyArtist] = metadata.artist
         info[MPMediaItemPropertyAlbumTitle] = metadata.album
         info[MPNowPlayingInfoPropertyExternalContentIdentifier] = metadata.mediaId
+        info[MPNowPlayingInfoPropertyChapterCount] =
+            metadata.chapters.size.takeIf { it > 0 }?.let { NSNumber.numberWithInt(it) }
         // The live flag tells the card to draw no scrub bar at all.
         info[MPMediaItemPropertyPlaybackDuration] =
             metadata.duration?.let { NSNumber.numberWithDouble(it.toDouble(DurationUnit.SECONDS)) }
@@ -154,6 +159,8 @@ internal class AppleNowPlaying(
     }
 
     private fun putPosition(state: MediaSessionState) {
+        // Counted from zero, as the index is (#1682).
+        info[MPNowPlayingInfoPropertyChapterNumber] = state.chapter?.let { NSNumber.numberWithInt(it.index) }
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] =
             NSNumber.numberWithDouble(state.position.toDouble(DurationUnit.SECONDS))
         // The card walks the position on at this rate, so anything but playing must report zero

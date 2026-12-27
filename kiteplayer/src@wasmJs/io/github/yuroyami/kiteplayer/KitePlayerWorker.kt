@@ -441,6 +441,11 @@ public class KitePlayerWorker private constructor(
         call(Command.SetItemCover(cover?.let { it.copy(uri = pageAddress(it.uri)) }))
     }
 
+    /** Gives the item that plays a list of chapters, as `KitePlayer.setItemChapters` does. */
+    public suspend fun setItemChapters(chapters: List<Chapter>, keepsFileChapters: Boolean = false) {
+        call(Command.SetItemChapters(chapters, keepsFileChapters))
+    }
+
     /** Sets the playback rate. */
     public fun setSpeed(value: Double): Unit = send(Control.SetSpeed(value))
 

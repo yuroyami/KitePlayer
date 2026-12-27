@@ -27,6 +27,7 @@ class TagLettersTest {
     fun czechTitlesGetTheirLetters() {
         assertEquals("Antonín Dvořák", read("Antonín Dvoøák", "Novosvìtská nº 9"))
         assertEquals("Jiří Dvořák", read("Jiøí Dvoøák", "Píseò o pøíteli"))
+        assertEquals("Píseň o příteli", read("Píseò o pøíteli", "© 1996 Bonton"))
     }
 
     @Test
@@ -96,6 +97,15 @@ class TagLettersTest {
             Jørn Lande|Río
             José González|Røst
             Café Rygekupé|Rasmus Nøhr
+            Più bella cosa|Eros Ramazzotti|© 1996 BMG Ricordi
+            Così celeste|Zucchero|© 1995 Polydor
+            Où va le monde|La Femme|© 2016 Disque Pointu
+            Où va le monde|® La Femme
+            Perché no|Lucio Battisti|(© 1977 Numero Uno)
+            Così celeste|Zucchero|©1995 Polydor
+            £1|¡Hola!
+            § 1|·
+            São Tomé ja Príncipe|Süüria|Prantsuse Lõunaalad|Türkmenistan|Türgi
             Ø
             Él
             ß

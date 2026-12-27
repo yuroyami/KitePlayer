@@ -49,11 +49,13 @@ public fun tagLettersOf(
 
 /** The encoding that [texts] are certainly in, or null. */
 private fun charsetOf(texts: List<String>, language: String?, eastAsian: (ByteArray, String) -> String?): String? {
-    // "Sinfonia nº 9" says nothing of the alphabet, and its sign is a letter in Polish and Romanian.
-    val together = texts.joinToString("\n").replace(NUMBER_SIGN, "o")
+    // "Sinfonia nº 9" and "© 1996" say nothing of the alphabet, and their signs are letters in another one.
+    val together = texts.joinToString("\n").replace(NUMBER_SIGN, "$1o").withoutSigns()
     val guess = decodeSubtitleBytes(together.legacyBytes() ?: return null, language, eastAsian = eastAsian)
     if (!guess.confident || guess.charset.startsWith("UTF")) return null
     if (guess.charset in CENTRAL_EUROPEAN && language == null && restsOnONordic(together, guess.text)) return null
+    // No language has both the Romanian letter and one of the two Hungarian ones. Portuguese and Estonian have what they were.
+    if (guess.charset in CENTRAL_EUROPEAN && guess.text.any { it in "\u0102\u0103" } && guess.text.any { it in "\u0150\u0151\u0170\u0171" }) return null
     return guess.charset
 }
 
@@ -69,8 +71,17 @@ private fun restsOnONordic(text: String, read: String): Boolean {
 
 private val WORD_END = Regex("[^\\p{L}]+")
 
-/** The sign of "nº 9" and "1ª", which no letter follows. */
-private val NUMBER_SIGN = Regex("(?<=[nN0-9])[\u00BA\u00AA](?![\\p{L}])")
+/** The sign of "nº 9" and "1ª", which no letter follows. No lookbehind, which Safari has only from 16.4. */
+private val NUMBER_SIGN = Regex("([nN0-9])[\u00BA\u00AA](?![\\p{L}])")
+
+/** Signs that a title uses on their own, where no letter of any alphabet stands: © ® £ § ° ± · « » and more. */
+private const val SIGNS = "\u00A2\u00A3\u00A5\u00A7\u00A9\u00AB\u00AC\u00AE\u00B0\u00B1\u00B6\u00B7\u00BB\u00D7\u00F7"
+
+/** This text with a full stop for each of [SIGNS] that touches no letter and no other byte above ASCII. */
+private fun String.withoutSigns(): String {
+    fun touches(at: Int) = getOrNull(at)?.let { it.isLetter() || it.code >= 0x40 } == true
+    return CharArray(length) { if (this[it] in SIGNS && !touches(it - 1) && !touches(it + 1)) '.' else this[it] }.concatToString()
+}
 
 private val CENTRAL_EUROPEAN = setOf("windows-1250", "ISO-8859-2")
 

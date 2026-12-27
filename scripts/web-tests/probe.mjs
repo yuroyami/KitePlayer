@@ -222,6 +222,29 @@ export function probeHandler(root) {
       sendLimited(request, response, file, Number(parsed.searchParams.get("bits") || "20000000"));
       return true;
     }
+    // 1000 numbered bytes from a server that lets every page read it and exposes no header, so a page
+    // sees no Content-Range and no Accept-Ranges (#1782). `plain/whole` answers `bytes=0-` with 200, as some
+    // servers do, `plain/none` serves no range at all, and `plain/short` leaves out the last 100 bytes.
+    if (name.startsWith("plain/")) {
+      const kind = name.slice("plain/".length);
+      keep(name, request.headers.range || null);
+      response.removeHeader("Access-Control-Expose-Headers");
+      const body = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 251));
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range || "");
+      if (!range || kind === "none" || (kind === "whole" && range[0] === "bytes=0-")) {
+        response.writeHead(200, { "Content-Type": "video/mp4", "Content-Length": "1000", "Cache-Control": "no-store" });
+        response.end(body);
+        return true;
+      }
+      const start = Number(range[1]);
+      let end = range[2] ? Math.min(Number(range[2]), 999) : 999;
+      if (kind === "short" && start > 0) end = Math.min(end, 899);
+      response.writeHead(206, {
+        "Content-Type": "video/mp4", "Content-Range": `bytes ${start}-${end}/1000`, "Content-Length": String(end - start + 1), "Cache-Control": "no-store",
+      });
+      response.end(body.subarray(start, end + 1));
+      return true;
+    }
     if (name.startsWith("moved/")) {
       keep(name);
       response.writeHead(302, { Location: "/testmedia/" + name.slice("moved/".length) });

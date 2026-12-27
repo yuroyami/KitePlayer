@@ -70,3 +70,5 @@ internal actual fun brokeOff(failure: Throwable): Boolean {
     if (chain.any { it is SSLException || it is ConnectException }) return false
     return chain.any { it is EOFException || (it is SocketException && it.message?.contains("reset", ignoreCase = true) == true) }
 }
+
+internal actual val headersMayBeHidden: Boolean = false

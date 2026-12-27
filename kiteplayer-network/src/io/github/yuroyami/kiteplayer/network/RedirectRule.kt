@@ -135,6 +135,13 @@ internal expect fun landedAt(response: HttpResponse): String
 /** The header in which a browser's fetch wrapper names the address that answered. */
 internal const val LANDED_HEADER: String = "x-kite-landed"
 
+/** The header in which a browser's fetch wrapper repeats `Content-Length`, which Ktor drops there (#1782). */
+internal const val LENGTH_HEADER: String = "x-kite-length"
+
+/** How many bytes [response] says that it holds, or null. */
+internal fun statedLength(response: HttpResponse): Long? =
+    (response.headers[LENGTH_HEADER] ?: response.headers[HttpHeaders.ContentLength])?.toLongOrNull()
+
 /** Scheme, host and port of [url], as a request to it connects. */
 internal fun originOf(url: Url): String = "${url.protocol.name}://${url.host.lowercase()}:${url.port}"
 

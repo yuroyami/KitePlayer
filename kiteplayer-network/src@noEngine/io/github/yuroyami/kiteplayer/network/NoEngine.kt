@@ -33,3 +33,5 @@ internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteRead
 internal actual val decodedRangeIsCut: Boolean = false
 
 internal actual fun brokeOff(failure: Throwable): Boolean = false
+
+internal actual val headersMayBeHidden: Boolean = false

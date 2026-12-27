@@ -41,3 +41,9 @@ internal expect fun decodedBody(coding: String, body: ByteReadChannel): ByteRead
  * with no range (#1104).
  */
 internal expect val decodedRangeIsCut: Boolean
+
+/**
+ * True in a browser, which hides most headers of an answer from another server unless that server
+ * names them in `Access-Control-Expose-Headers` (#1782).
+ */
+internal expect val headersMayBeHidden: Boolean

@@ -799,6 +799,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- In a browser, a file or a stream of another server opens when that server hides `Content-Range` from the
+  page, and a server that answers with the whole file can be jumped in when it proves that it serves
+  ranges. Many servers send only `Access-Control-Allow-Origin` (#1782).
 - An item or a subtitle file opens at a server that is busy for a moment. The open tries again after 408,
   429, any 5xx answer and a connection that the server dropped, and waits as long as `Retry-After` asks.
   `NetworkConfig.retryOpenFor` limits the time, 15 seconds by default, and `HttpReaderPolicy.retryOpenFor`

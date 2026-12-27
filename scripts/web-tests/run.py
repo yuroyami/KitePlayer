@@ -126,6 +126,9 @@ def browser_setup(module):
                                  "libass": "/kiteass.mjs"}}
         flags.append("--autoplay-policy=no-user-gesture-required")
         probe = True
+    elif module == "kiteplayer-network":
+        config = {"kiteProbe": True}
+        probe = True
     elif module == "kiteplayer-compose-video":
         # The WebGL that Chrome gives a machine without a GPU.
         flags += ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]

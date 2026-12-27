@@ -14,6 +14,7 @@ import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
@@ -725,6 +726,7 @@ public class KtorMediaIo private constructor(
                 guarded(client, redirects) { mark ->
                     client.prepareGet(uri) {
                         mark()
+                        askWhereItLands()
                         sendHeaders(requestHeaders, related)
                         askForTitles(requestHeaders)
                         if (!live) {
@@ -823,7 +825,7 @@ public class KtorMediaIo private constructor(
         // splice in the wrong place (#283). RFC 9110, 14.4: Content-Range names the
         // range the body holds, so a 206 without a valid one proves nothing.
         val total = if (response.status == HttpStatusCode.PartialContent) {
-            val range = parseContentRange(response.headers[HttpHeaders.ContentRange])
+            val range = answeredRange(response, target, until = null)
                 ?: throw KtorMediaIoException(
                     "server answered a ranged read at byte $target of $shown with no valid Content-Range",
                 )
@@ -834,7 +836,7 @@ public class KtorMediaIo private constructor(
             }
             range.complete
         } else {
-            response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+            statedLength(response)
         }
         val known = size
         // A larger total is the same file with more in it, and its tag and date moved along (#1482).
@@ -1134,7 +1136,7 @@ public class KtorMediaIo private constructor(
                                 HttpStatusCode.PartialContent -> {
                                     // Content-Range: bytes from-last/total, total possibly "*". A range that
                                     // does not start where it was asked would be read at the wrong byte (#283).
-                                    val range = parseContentRange(response.headers[HttpHeaders.ContentRange])
+                                    val range = answeredRange(response, from, until)
                                     if (range == null || range.first != from) {
                                         throw KtorMediaIoException(
                                             "cannot open $shown: it answered the read from byte $from with the range " +
@@ -1153,7 +1155,9 @@ public class KtorMediaIo private constructor(
                                     )
                                 }
                                 HttpStatusCode.OK -> {
-                                    val total = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                                    // A browser may hide that the length counts compressed bytes, so there it
+                                    // is only the size to prove below.
+                                    var total = if (headersMayBeHidden) null else statedLength(response)
                                     val kept = plan?.let {
                                         storeAnswer(it, response, headers, location, total, ranged = false, type, interval == null && !radio, requestSeconds)
                                     }
@@ -1163,12 +1167,20 @@ public class KtorMediaIo private constructor(
                                     // proves it, in checkRangedAnswer.
                                     val offersRanges = response.headers.getAll(HttpHeaders.AcceptRanges).orEmpty()
                                         .flatMap { it.split(',') }.any { it.trim().equals("bytes", ignoreCase = true) }
-                                    val seekable = offersRanges && total != null && interval == null && !radio
+                                    // A browser hides that header of another server too, so the last byte is
+                                    // asked for instead, which proves the ranges and the size (#1782). Only the
+                                    // item itself is worth the request, and a playlist is read whole anyway.
+                                    val toProve = statedLength(response).takeIf {
+                                        headersMayBeHidden && from == 0L && until == null && related.isItem(uri) && isWorthSeeking(type) &&
+                                            (offersRanges || response.headers[HttpHeaders.AcceptRanges] == null)
+                                    }
+                                    if (toProve != null && toProve > 1 && servesLastByte(http, uri, headers, related, toProve, mark)) total = toProve
+                                    val seekable = (offersRanges || headersMayBeHidden) && total != null && interval == null && !radio
                                     handOver(
                                         Probe(
                                             total, seekable = seekable, tag, location, type, date, live = total == null && radio, interval, station,
                                             lastModified = response.headers[HttpHeaders.LastModified], stored = kept,
-                                            rangesUnproven = seekable,
+                                            rangesUnproven = seekable && !headersMayBeHidden,
                                         ),
                                     )
                                 }
@@ -1431,7 +1443,11 @@ internal class RelatedRequests(
     /** What was downloaded for offline playback (#680), which every reader of the item asks first, or null. */
     val downloads: Downloads? = null,
 ) {
+    private val item = itemUri
     private val itemOrigin = originOrNull(itemUri)
+
+    /** Whether [uri] is the item's own address, and not one that its playlist or manifest names. */
+    fun isItem(uri: String): Boolean = uri == item
 
     /**
      * The newest 401 or 403 that a reader of this item had answered after the item opened (#453),
@@ -1623,6 +1639,61 @@ internal fun shownUri(uri: String): String = MediaItem(uri).label
 
 /** A `Content-Range: bytes first-last/complete` header. [complete] is null for an unknown length. */
 internal data class ContentRange(val first: Long, val last: Long, val complete: Long?)
+
+/**
+ * The range that the 206 [response] to a read from byte [from], to [until] or the end, holds.
+ *
+ * A browser hides `Content-Range` of another server unless that server exposes it, and
+ * `Content-Length` it always shows. The length of an answer that runs to the end of the file gives its
+ * place and its size, so it stands in for the hidden header (#1782). Null when nothing tells the range.
+ */
+private fun answeredRange(response: HttpResponse, from: Long, until: Long?): ContentRange? {
+    val stated = response.headers[HttpHeaders.ContentRange]
+    if (stated != null || !headersMayBeHidden) return parseContentRange(stated)
+    return rangeByLength(statedLength(response), from, until)
+}
+
+/** The range that [length] bytes are, in answer to a read from byte [from], to [until] or the end. */
+internal fun rangeByLength(length: Long?, from: Long, until: Long?): ContentRange? {
+    if (length == null || length <= 0) return null
+    val last = from + length - 1
+    if (until != null && last > until) return null
+    // All that was asked for says nothing of what lies after it. A shorter answer met the end of the file.
+    return ContentRange(from, last, complete = (last + 1).takeIf { until == null || last < until })
+}
+
+/** Whether a jump inside a file of [contentType] is likely, which it is not in a playlist, a manifest or a text. */
+private fun isWorthSeeking(contentType: String?): Boolean {
+    val type = contentType?.lowercase() ?: return true
+    return !type.startsWith("text/") && "mpegurl" !in type && "xml" !in type
+}
+
+/** Whether the server of [uri] answers a request for the last of its [size] bytes with that byte alone. */
+private suspend fun servesLastByte(
+    http: HttpClient,
+    uri: String,
+    headers: Map<String, String>,
+    related: RelatedRequests,
+    size: Long,
+    mark: HttpRequestBuilder.() -> Unit,
+): Boolean =
+    try {
+        withTimeoutOrNull(RANGE_PROOF_WAIT) {
+            http.prepareGet(uri) {
+                mark()
+                askWhereItLands()
+                sendHeaders(headers, related)
+                askForPlainBytes(headers)
+                header(HttpHeaders.Range, "bytes=${size - 1}-")
+            }.execute { it.status == HttpStatusCode.PartialContent && statedLength(it) == 1L }
+        } == true
+    } catch (failure: Exception) {
+        currentCoroutineContext().ensureActive()
+        false
+    }
+
+/** How long the open waits for the proof that a server serves ranges, while the first response is held. */
+private val RANGE_PROOF_WAIT = 2.seconds
 
 /** Parses [header] as RFC 9110, 14.4 defines a byte range, or returns null when it is missing or malformed. */
 internal fun parseContentRange(header: String?): ContentRange? {

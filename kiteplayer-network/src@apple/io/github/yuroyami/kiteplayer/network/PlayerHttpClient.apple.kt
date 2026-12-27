@@ -41,3 +41,5 @@ internal actual val decodedRangeIsCut: Boolean = true
 // NSURLErrorNetworkConnectionLost is the server's hang-up. A closed port and an unknown host have codes of their own.
 internal actual fun brokeOff(failure: Throwable): Boolean =
     generateSequence(failure) { it.cause }.take(8).any { (it as? DarwinHttpRequestException)?.origin?.code == NSURLErrorNetworkConnectionLost }
+
+internal actual val headersMayBeHidden: Boolean = false

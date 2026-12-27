@@ -17,3 +17,8 @@ internal actual fun decodedBody(coding: String, body: ByteReadChannel): ByteRead
 internal actual val decodedRangeIsCut: Boolean = false
 
 internal actual fun brokeOff(failure: Throwable): Boolean = false
+
+// Node shows every header.
+internal actual val headersMayBeHidden: Boolean = notInNode()
+
+private fun notInNode(): Boolean = js("typeof process === 'undefined' || !process.versions || !process.versions.node")

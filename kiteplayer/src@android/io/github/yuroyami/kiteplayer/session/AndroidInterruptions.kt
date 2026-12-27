@@ -105,7 +105,7 @@ private class AndroidInterruptionHandle(
         scope.launch {
             // An item with no audio track selected asks for nothing, so a muted preview leaves
             // another app's music playing (#436).
-            player.state.map { it.status to (it.tracks.selectedAudio != null) }.distinctUntilChanged().collect { (status, hasSound) ->
+            player.state.map { it.statusForFocus to (it.tracks.selectedAudio != null) }.distinctUntilChanged().collect { (status, hasSound) ->
                 when (synchronized(focus) { focus.on(status, hasSound) }) {
                     true -> {
                         // A blocking platform call, which cancelling the scope does not stop, so the

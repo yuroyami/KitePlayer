@@ -159,7 +159,7 @@ public final class KitePlayer: ObservableObject {
         try kotlinThrows {
             try KiteSwift.shared.setAbLoop(
                 player: kotlin, a: start, b: end.map { KotlinDouble(value: $0) },
-                count: rounds.map { KotlinInt(int: Int32($0)) }, pause: pause, speedStep: speedStep,
+                count: rounds.map { KotlinInt(int: Int32(clamping: $0)) }, pause: pause, speedStep: speedStep,
                 endSpeed: endSpeed.map { KotlinDouble(value: $0) }, pausesAfterLast: pausesAfterLast
             )
         }

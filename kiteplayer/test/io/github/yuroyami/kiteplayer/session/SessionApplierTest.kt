@@ -1,8 +1,12 @@
 package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.PauseReason
+import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * The doing half, which is where a reversible duck either works or quietly does not.
@@ -203,5 +207,17 @@ class SessionApplierTest {
         assertEquals(PauseReason.Background to true, target.reason to target.resumes)
         applier.release()
         assertEquals(false, target.resumes)
+    }
+
+    /** The silence between two rounds and the wait at a marker end by themselves, so the sound stays held (#1763). */
+    @Test
+    fun aSilenceThatEndsByItselfCountsAsPlayback() {
+        val silent = PlayerSnapshot(status = PlaybackStatus.Ended, pauseReason = PauseReason.LoopRounds, resumesByItself = true)
+        assertTrue(silent.waitsToGoOn)
+        assertEquals(PlaybackStatus.Paused, silent.statusForFocus)
+        assertFalse(silent.copy(resumesByItself = false).waitsToGoOn)
+        assertEquals(PlaybackStatus.Ended, silent.copy(resumesByItself = false).statusForFocus)
+        // A guard's own pause for a call is a pause, or the next guard would take it over.
+        assertFalse(silent.copy(status = PlaybackStatus.Paused, pauseReason = PauseReason.Interruption).waitsToGoOn)
     }
 }

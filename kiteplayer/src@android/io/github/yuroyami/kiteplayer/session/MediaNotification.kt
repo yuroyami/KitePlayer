@@ -452,7 +452,7 @@ internal class MediaNotificationHandle(
         if (closed) return
         val previous = content
         content = next
-        wakeLocks.onActive(next.playing)
+        wakeLocks.onActive(next.playing || next.waitsToGoOn)
         // Playback starting again is a new chance for a foreground that Android refused.
         if (next.playing && previous?.playing != true) refused = false
         when (previous?.status) {

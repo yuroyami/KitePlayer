@@ -333,4 +333,38 @@ class LoopRoundsTest {
         assertEquals(2.0, LoopRounds(speedStep = 0.1, endSpeed = 1.5).speedAfter(2.0), "a speed past the end stays")
         assertEquals(4.0, LoopRounds(speedStep = 1.0).speedAfter(3.5))
     }
+
+    @Test
+    fun theSilenceOfARepeatedItemSaysThatItGoesOn() = runTest {
+        val harness = CoreHarness(this, script = sound)
+        harness.open()
+        harness.repeat(LoopRounds(count = 2, pause = 2.seconds))
+        harness.core.play()
+        harness.run(5.seconds)
+        assertEquals(PlaybackStatus.Ended, state(harness).status)
+        assertEquals(PauseReason.LoopRounds, state(harness).pauseReason)
+        assertTrue(state(harness).resumesByItself)
+        harness.run(2.seconds)
+        assertEquals(PlaybackStatus.Playing, state(harness).status)
+        assertNull(state(harness).pauseReason)
+        harness.run(5.seconds)
+        assertEquals(PlaybackStatus.Ended, state(harness).status)
+        assertNull(state(harness).pauseReason, "the last round is a plain end")
+        harness.close()
+    }
+
+    @Test
+    fun aRefusedStepInTheSilenceKeepsTheNextRound() = runTest {
+        val harness = CoreHarness(this, script = sound)
+        harness.open()
+        harness.loopRounds(1.seconds, 2.seconds, LoopRounds(count = 2, pause = 1.seconds))
+        harness.core.play()
+        harness.run(2_300.milliseconds)
+        assertEquals(PlaybackStatus.Paused, state(harness).status)
+        assertFailsWith<UnsupportedOperationException> { harness.core.stepFrame() }
+        harness.run(1.seconds)
+        assertEquals(PlaybackStatus.Playing, state(harness).status)
+        assertEquals(2, state(harness).loopRound)
+        harness.close()
+    }
 }

@@ -53,10 +53,21 @@ internal fun KitePlayer.pauseFromRemote() {
 internal val PlayerSnapshot.playsPicture: Boolean
     get() = tracks.selectedTrack(TrackKind.Video)?.isCoverArt == false
 
+/**
+ * Whether the player is silent for a moment at a marker or between two rounds, and goes on by itself (#1763). For
+ * another app, for headphones and for the processor that is playback, and not a pause.
+ */
+internal val PlayerSnapshot.waitsToGoOn: Boolean
+    get() = resumesByItself && (pauseReason == PauseReason.Marker || pauseReason == PauseReason.LoopRounds)
+
+/** The status that decides who holds the sound: an item that starts again by itself has not ended. */
+internal val PlayerSnapshot.statusForFocus: PlaybackStatus
+    get() = if (status == PlaybackStatus.Ended && waitsToGoOn) PlaybackStatus.Paused else status
+
 internal class PlayerSessionTarget(private val player: KitePlayer) : SessionTarget {
     // Buffering and a queue's next open count: the engine starts the sound by itself once data
     // arrives, so a guard that waited for Playing let it start over a call (#226).
-    override val playing: Boolean get() = player.state.value.playRequested
+    override val playing: Boolean get() = player.state.value.let { it.playRequested || it.waitsToGoOn }
     override val transportMark: Long get() = player.transportMark
     override val videoEnabled: Boolean get() = player.state.value.videoEnabled
     override val hasPicture: Boolean

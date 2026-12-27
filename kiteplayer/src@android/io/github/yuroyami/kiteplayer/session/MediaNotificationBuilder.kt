@@ -32,6 +32,8 @@ internal data class MediaNotificationContent(
     val artwork: Bitmap?,
     /** The session's own buttons, from [KitePlayerMediaSession.setCustomActions]. */
     val customActions: List<MediaNotificationAction> = emptyList(),
+    /** Silent for a moment, and the player goes on by itself, so the processor stays awake (#1763). */
+    val waitsToGoOn: Boolean = false,
 ) {
     /** True while the player is trying to play, so the middle button pauses. */
     val playing: Boolean get() = status.isActive
@@ -50,6 +52,7 @@ internal fun PlayerSnapshot.toMediaNotificationContent(
         hasNext = state.hasNext,
         artwork = artwork,
         customActions = customActions,
+        waitsToGoOn = waitsToGoOn,
     )
 }
 

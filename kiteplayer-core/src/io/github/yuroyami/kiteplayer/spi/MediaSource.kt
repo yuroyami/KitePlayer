@@ -160,7 +160,7 @@ public interface PlayerMediaSource : AutoCloseable {
      * True for a [realTime] stream of pictures that say no time of their own, as a camera that sends JPEG
      * pictures over HTTP (#1803). The source dates each one when it arrives. The engine then shows a
      * picture as soon as it has it, keeps none in reserve, and does not take the wait for the next one for
-     * a stream that ran dry. Defaulted to false, so an existing source keeps compiling and buffers as before.
+     * a stream that ran dry. When a keyframe arrives, the packets still waiting for the decoder are dropped. Defaulted to false, so an existing source keeps compiling and buffers as before.
      */
     public val showsOnArrival: Boolean get() = false
 

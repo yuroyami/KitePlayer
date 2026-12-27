@@ -51,6 +51,8 @@ internal data class OpenedItem(
      * when a reader serves an item of one of [realTimeReaderSchemes].
      */
     val realTimeScheme: Boolean = false,
+    /** True for a camera's pictures when nothing says that they are a whole file: no size of the reader, or no seek. */
+    val endless: Boolean = false,
     /** The reader of a file still being written, which the source tells when to wait at its end (#430). */
     val growing: GrowingMediaIo? = null,
     /** The seek bar pictures an HLS stream names (#433). */
@@ -145,7 +147,7 @@ internal suspend fun openItem(
     FFmpegLogForwarding.install()
     // Called once per open: the reader it makes belongs to this source and is closed with it.
     val opened = item.io?.open()?.let { streamInFolder(it, item.formatHint, itemKeys) }
-    val options = asked + cameraOptions(item, opened?.contentType).filterKeys { it !in asked }
+    val options = asked + cameraOptions(item, opened).filterKeys { it !in asked }
     // A reader that cuts its stream into runs is told the run to serve before its first read
     // (#706). Asked here, before any wrapper of the backend's own stands between.
     val runs = opened?.streamRuns
@@ -264,6 +266,7 @@ internal suspend fun openItem(
                 growing = growing, thumbnails = hls?.thumbnails, times = hls?.times, switch = hls?.switch,
                 suggestedStartUs = hls?.suggestedStartUs, protectedPart = hls?.protectedPart ?: { null }, runs = runs, window = hls?.window,
                 realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
+                endless = input.formatName == CAMERA_FORMAT && io.size == null,
             )
         }
         // No protocol reads the descriptor now, so no protocol is left to consume its key.
@@ -273,7 +276,7 @@ internal suspend fun openItem(
             // Refused before anything is opened, so a scheme with no protocol sends nothing anywhere.
             requireFallbackScheme(item.uri)
             val source = openCancellably(cancel::interrupt) { openUrlFallback(item.uri, item.formatHint, options, readTimeout, cancel) }
-            OpenedItem(BlockingInput(source), null, cancel, realTimeScheme = fallbackScheme(item.uri) in realTimeSchemes || source.formatName == "sdp")
+            OpenedItem(BlockingInput(source), null, cancel, realTimeScheme = fallbackScheme(item.uri) in realTimeSchemes || source.formatName == "sdp", endless = source.formatName == CAMERA_FORMAT && !source.isSeekable)
         }
     }
 }
@@ -281,12 +284,14 @@ internal suspend fun openItem(
 /**
  * What makes the open of a camera that sends JPEG pictures over HTTP end at its first picture (#1803).
  * Its content type names the format, so FFmpeg does not look at the bytes to find it, and it reads no
- * more pictures to guess a frame rate, which such pictures do not have.
+ * more pictures to guess a frame rate, which such pictures do not have. Pictures saved in a file, whose size
+ * [reader] states, open as any film does.
  */
-private fun cameraOptions(item: MediaItem, contentType: String?): Map<String, String> {
-    val sent = contentType?.substringBefore(';')?.trim().equals("multipart/x-mixed-replace", ignoreCase = true)
+private fun cameraOptions(item: MediaItem, reader: MediaIo?): Map<String, String> {
+    val sent = reader?.contentType?.substringBefore(';')?.trim().equals("multipart/x-mixed-replace", ignoreCase = true)
     val camera = if (item.formatHint == null) sent else item.formatHint == CAMERA_FORMAT
-    if (!camera) return emptyMap()
+    // Asked last: a reader of stream runs starts its first one to answer it (#706).
+    if (!camera || reader?.size != null) return emptyMap()
     return DemuxOptions(format = CAMERA_FORMAT).compile().toMap() + ("fpsprobesize" to "0")
 }
 

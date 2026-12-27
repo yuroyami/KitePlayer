@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteffmpeg.MediaSink
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.MediaType
 import io.github.yuroyami.kiteffmpeg.Packet
+import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteffmpeg.StreamInfo
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.RecordingSink
@@ -95,8 +96,18 @@ internal class SourceRecorder(
         failure?.let { throw it }
     }
 
-    /** Copies [packet] into the file when a recording runs. Called on the demux thread. */
-    fun copy(packet: Packet) = write { it.copy(packet, source) }
+    /**
+     * Copies [packet] into the file when a recording runs. Called on the demux thread. [arrivedAt] is the time
+     * in microseconds that the packet plays at when its own time says nothing, as with a camera's pictures (#1803).
+     */
+    fun copy(packet: Packet, arrivedAt: Long? = null) = write { running ->
+        if (arrivedAt == null) return@write running.copy(packet, source)
+        val dated = Packet.of(
+            packet.copyBytes(), Rational(1, 1_000_000), arrivedAt, arrivedAt,
+            isKeyframe = packet.isKeyframe, duration = 0L, streamIndex = packet.streamIndex,
+        )
+        dated.use { running.copy(it, source) }
+    }
 
     /** Lets the file have what the viewer saw, up to [micros] of the container's time (#1842). */
     fun recordUpTo(micros: Long) = write { it.recordUpTo(micros) }
@@ -301,7 +312,7 @@ internal class SourceRecorder(
         }
 
         private fun write(packet: Packet) {
-            val copies = this.copies ?: declare(checkNotNull(source)).also { this.copies = it }
+            val copies = this.copies ?: declare(checkNotNull(source), packet).also { this.copies = it }
             val copy = copies.getValue(packet.streamIndex)
             isEmpty = false
             if (packet.streamIndex !in timedText) return copy.write(packet)
@@ -315,15 +326,20 @@ internal class SourceRecorder(
 
         /**
          * The copy streams of the file. The sink refuses them when [path] is the file [source]
-         * reads, through any link or spelling of it, before it writes anything there.
+         * reads, through any link or spelling of it, before it writes anything there. A camera's
+         * [first] packet counts in units of its own, which its copy stream takes for all of them.
          */
-        private fun declare(source: MediaSource): Map<Int, CopyStream> = try {
+        private fun declare(source: MediaSource, first: Packet): Map<Int, CopyStream> = try {
             val tags = source.metadata.filterKeys { it.lowercase() !in TAGS_OF_THE_CONTAINER }
             if (tags.isNotEmpty()) sink.setMetadata(tags)
             streams.associate { stream ->
                 // A packet stream takes no language, and a sink no chapters at its end (yuroyami/KiteFFmpeg#600).
-                stream.index to if (!stream.isTimedText) sink.addCopyStream(source, stream) else {
-                    sink.addPacketStream(CodecId("subrip"), timeBase = stream.timeBase, streamIndex = stream.index)
+                stream.index to when {
+                    stream.isTimedText -> sink.addPacketStream(CodecId("subrip"), timeBase = stream.timeBase, streamIndex = stream.index)
+                    first.streamIndex == stream.index && first.timeBase != stream.timeBase -> sink.addPacketStream(
+                        stream.codec, stream.codecExtradata, stream.video, stream.audio, first.timeBase, stream.index,
+                    )
+                    else -> sink.addCopyStream(source, stream)
                 }
             }
         } catch (refusal: Exception) {

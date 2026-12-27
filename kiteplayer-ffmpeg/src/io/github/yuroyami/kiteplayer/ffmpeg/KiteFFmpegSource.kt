@@ -99,7 +99,7 @@ import kotlin.time.TimeSource
  */
 internal suspend fun OpenedItem.toSource(tagEncoding: String? = null): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -163,6 +163,8 @@ public class KiteFFmpegSource internal constructor(
     private val followedBy: () -> io.github.yuroyami.kiteplayer.spi.ProtectedPart? = { null },
     /** The encoding the item names for its tags, or null to decide it from their letters (#1822). */
     private val tagEncoding: String? = null,
+    /** True for a camera's pictures that are no saved file, see [OpenedItem.endless]. */
+    endless: Boolean = false,
 ) : PlayerMediaSource, RecordingCapable {
 
     /**
@@ -584,11 +586,12 @@ public class KiteFFmpegSource internal constructor(
      * file: a sender pushes it at the pace it plays. An RTMP server's recording has a duration and
      * is not one, and neither is anything read through the item's own reader.
      */
-    override val realTime: Boolean = (realTimeScheme || source.formatName == CAMERA_FORMAT) && duration == null
+    override val realTime: Boolean = (realTimeScheme || endless) && duration == null
 
     /**
      * A row of JPEG pictures over HTTP has no times, and FFmpeg counts 25 of them for each second whatever
-     * the camera sends, so each one gets the time of its arrival (#1803).
+     * the camera sends, so each one gets the time of its arrival (#1803). The same pictures saved in a file
+     * all arrive at once, so they keep FFmpeg's times.
      */
     private val arrivals: PictureArrivals? = if (realTime && source.formatName == CAMERA_FORMAT) PictureArrivals(mapper) else null
 
@@ -841,10 +844,10 @@ public class KiteFFmpegSource internal constructor(
             }
             return readPacket()
         }
-        arrivals?.read(packet.streamIndex, packet.ptsMicros)
+        val arrivedAt = arrivals?.read(packet.streamIndex, packet.ptsMicros)
         // Only a live source is ever paused at its sender, so only its streams can need the shift.
         if (realTime) resumeShift.read(packet.streamIndex, packet.dtsMicros ?: packet.ptsMicros)
-        recorder?.copy((packet as BlockingPacket).native)
+        recorder?.copy((packet as BlockingPacket).native, arrivedAt)
         absorbLayout(packet)
         // The whole new set, from this packet on (#423), with an Ogg's comments over its container's.
         packet.newContainerTags?.let { containerTags = inTheirLetters(it) }
@@ -1300,9 +1303,15 @@ internal class TimestampMapper(private val containerStartMicros: Long) {
     @Volatile
     var resumeShifts: Map<Int, Long> = emptyMap()
 
-    /** For pictures that are dated on arrival, the time of each of the last ones by the time FFmpeg gave it. */
+    /** For pictures that are dated on arrival, the time of each of the last ones by the time FFmpeg gave it, oldest first. */
     @Volatile
     var arrivals: Map<Long, Long>? = null
+
+    /** The arrival of the picture of [micros]. One older than all that are kept came no later than the oldest of them. */
+    private fun arrivalOf(micros: Long): Long? {
+        val kept = arrivals ?: return null
+        return kept[micros] ?: kept.entries.firstOrNull()?.takeIf { micros < it.key }?.value
+    }
 
     /** A point on the timeline. Null in, null out: an absent timestamp is not a timestamp of zero. */
     fun mapTimestamp(micros: Long?): Pts? = micros?.let { Pts(it - containerStartMicros) }
@@ -1312,7 +1321,7 @@ internal class TimestampMapper(private val containerStartMicros: Long) {
 
     /** A point on [stream]'s timeline, with that stream's resume shift. */
     fun mapTimestamp(micros: Long?, stream: Int): Pts? {
-        arrivals?.get(micros)?.let { return Pts(it) }
+        micros?.let(::arrivalOf)?.let { return Pts(it) }
         val shifts = resumeShifts
         val shift = if (shifts.isEmpty()) 0L else shifts[stream] ?: 0L
         return micros?.let { Pts(it - containerStartMicros + shift) }
@@ -1391,11 +1400,11 @@ internal class PictureArrivals(
         return true
     }
 
-    /** Takes in a picture just read, which FFmpeg gave the time [micros]. */
-    fun read(index: Int, micros: Long?) {
-        if (micros == null) return
+    /** Takes in a picture just read, which FFmpeg gave the time [micros], and answers when it arrived. */
+    fun read(index: Int, micros: Long?): Long? {
+        if (micros == null) return null
         if (stream == -1) stream = index
-        if (index != stream) return
+        if (index != stream) return null
         val first = started ?: clock.markNow().also { started = it }
         // Pictures that waited together arrive together, and no two of them may have one time.
         last = maxOf(first.elapsedNow().inWholeMicroseconds, last + 1)
@@ -1403,10 +1412,11 @@ internal class PictureArrivals(
         kept[micros] = last
         if (kept.size > KEPT) kept.remove(kept.keys.first())
         mapper.arrivals = kept
+        return last
     }
 
     private companion object {
-        /** More pictures than ever wait in the queue and in the decoder. */
+        /** More pictures than arrive while a decoder has one, except after a pause. */
         const val KEPT = 256
     }
 }

@@ -499,6 +499,8 @@ internal class SessionWorkers(
                 session.videoStream?.index -> session.videoQueue?.let { queue ->
                     val startsBeforeUs = if (packet.isKeyframe) packet.pts?.micros else null
                     queue.offer(packet, epoch)
+                    // The newest picture of a camera is the only one worth a decode, or a slow decoder shows it later and later (#1803).
+                    if (startsBeforeUs != null && session.source.showsOnArrival) queue.dropBeforeKeyframe(startsBeforeUs)
                     if (startsBeforeUs != null && startsBeforeUs <= session.pictureRunUpEndsAtUs) queue.dropBeforeKeyframe(session.pictureRunUpEndsAtUs)
                 } ?: packet.close()
                 else -> {

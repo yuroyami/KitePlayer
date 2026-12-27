@@ -1,6 +1,9 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.spi.SourceEdition
+import io.github.yuroyami.kiteplayer.spi.SourceRun
+import io.github.yuroyami.kiteplayer.spi.SourceRuns
+import io.github.yuroyami.kiteplayer.spi.SubtitleFileReading
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import kotlinx.coroutines.CompletableDeferred
@@ -28,14 +31,17 @@ class AddedInABreakTest {
     private fun edition(uid: Long, first: Boolean) = SourceEdition(uid, "e$uid", first, false, false, emptyList(), null)
     private fun KitePlayer.showing(): List<String> = subtitleCues.value.map { (it as SubtitleCue.Text).plainText }
 
-    private suspend fun TestScope.inTheBreak(film: MediaItem, config: PlayerConfig = PlayerConfig()): Pair<CoreHarness, KitePlayer> {
+    private suspend fun TestScope.inTheBreak(film: MediaItem, config: PlayerConfig = PlayerConfig(), prepare: (CoreHarness) -> Unit = {}, beforeIt: (KitePlayer) -> Unit = {}): Pair<CoreHarness, KitePlayer> {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000), config = config)
         harness.backend.scriptFor = { item -> MediaScript(durationUs = if (item.uri.endsWith("ad")) 5_000_000 else 20_000_000) }
+        prepare(harness)
         val player = KitePlayer(harness.core)
         harness.core.attachRenderer(checkNotNull(harness.renderer))
         player.openQueue(listOf(film.copy(interstitials = listOf(Interstitial(at = 2.seconds, assets = listOf(MediaItem("scripted://ad")))))))
         player.play()
-        harness.run(3.seconds)
+        harness.run(1.seconds)
+        beforeIt(player)
+        harness.run(2.seconds)
         assertNotNull(player.interstitial.value, "no break plays")
         return harness to player
     }
@@ -162,7 +168,7 @@ class AddedInABreakTest {
     /** A sound chosen in the last moment before the break is the film's, whichever way the break begins. */
     @Test
     fun aSoundAddedJustBeforeTheBreakPlaysWhenTheFilmReturns() = runTest {
-        for (gapless in listOf(true, false)) for (early in listOf(20, 60, 120, 200)) {
+        for (gapless in listOf(true, false)) for (early in listOf(20, 60, 120, 180, 200, 260, 300)) {
             val config = PlayerConfig(queue = QueueConfig(gapless = gapless))
             val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000), config = config)
             harness.backend.scriptFor = { item -> MediaScript(durationUs = if (item.uri.endsWith("ad")) 3_000_000 else 20_000_000) }
@@ -173,7 +179,9 @@ class AddedInABreakTest {
             val _ = harness.runUntil(5.seconds) { player.position() >= 2.seconds - early.milliseconds }
             val adding = async { runCatching { player.addExternalAudio(AudioSource("scripted://sound")) } }
             val what = "gapless $gapless, $early ms early"
-            assertTrue(harness.runUntil(5.seconds) { player.interstitial.value != null }, "no break plays, $what")
+            var last = kotlin.time.Duration.ZERO
+            assertTrue(harness.runUntil(5.seconds) { (player.interstitial.value != null).also { if (!it) last = player.position() } }, "no break plays, $what")
+            assertTrue(last in 1950.milliseconds..2050.milliseconds, "the break came at $last, $what")
             harness.endBreak(player)
             assertEquals(adding.await().getOrThrow(), player.state.value.tracks.selectedAudio, what)
             harness.close()
@@ -263,5 +271,88 @@ class AddedInABreakTest {
         assertTrue(added.await() is TrackChange.Applied)
         assertEquals(external, player.state.value.tracks.selectedSubtitle)
         harness.close()
+    }
+
+    /** A lookup may list files of its own, so a sound of the item is known by its file and not by its place. */
+    @Test
+    fun aSoundAddedBeforeTheBreakIsTheSameOneAfterIt() = runTest {
+        val own = AudioSource("scripted://own", title = "own")
+        val lookup = MediaItemResolver { item ->
+            if (item.uri.endsWith("ad")) item else item.copy(uri = "scripted://film", externalAudio = item.externalAudio + own)
+        }
+        for (gapless in listOf(true, false)) {
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000), config = PlayerConfig(itemResolver = lookup, queue = QueueConfig(gapless = gapless)))
+            harness.backend.scriptFor = { item -> MediaScript(durationUs = if (item.uri.endsWith("ad")) 3_000_000 else 20_000_000) }
+            val player = KitePlayer(harness.core)
+            harness.core.attachRenderer(checkNotNull(harness.renderer))
+            player.openQueue(listOf(MediaItem("page://film", interstitials = listOf(Interstitial(at = 2.seconds, assets = listOf(MediaItem("scripted://ad")))))))
+            player.play()
+            harness.run(300.milliseconds)
+            val adding = async { player.addExternalAudio(AudioSource("scripted://sound", title = "sound")) }
+            harness.run(500.milliseconds)
+            val _ = adding.await()
+            assertTrue(harness.runUntil(5.seconds) { player.interstitial.value != null })
+            harness.endBreak(player)
+            val tracks = player.state.value.tracks
+            assertEquals("sound", tracks.audio.single { it.id == tracks.selectedAudio }.title, "gapless $gapless: ${tracks.audio}")
+            harness.close()
+        }
+    }
+
+    /** A file that counts frames is timed by the film's picture, also while an ad has the film's place. */
+    @Test
+    fun theLinesOfAFileThatCountsFramesHaveTheFilmsTimesInTheBreak() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val late = SubtitleSource("memory://late.sub", io = MediaIoFactory { gate.await(); MediaIo.ofBytes("{240}{264}Hello".encodeToByteArray()).open() })
+        var row = TrackId(0)
+        lateinit var reading: kotlinx.coroutines.Deferred<SubtitleLines>
+        val (harness, player) = inTheBreak(MediaItem("scripted://film", externalSubtitles = listOf(late)), prepare = { harness ->
+            harness.backend.otherSubtitleReader = { _, _, _ ->
+                SubtitleFileReading(listOf(SubtitleCue.Text(10_000_000, 11_000_000, listOf(StyledSpan("Hello")))), "microdvd", assumedFrameRate = 24.0)
+            }
+        }) { player ->
+            row = player.state.value.tracks.subtitles.single { it.id.value < 0 }.id
+            reading = async { player.readSubtitleLines(row) }
+        }
+        gate.complete(Unit)
+        harness.run(500.milliseconds)
+        assertTrue(reading.isCompleted)
+        val told = reading.await().lines.single().startMicros
+        harness.endBreak(player)
+        assertEquals(player.readSubtitleLines(row).lines.single().startMicros, told)
+        assertTrue(told != 10_000_000L, "the film has the rate that the file assumes")
+        harness.close()
+    }
+
+    /** What cannot be told in the break is told once the film is back. */
+    @Test
+    fun whoeverWaitsForLinesInTheBreakOfAStreamInRunsHearsOfThemAfterIt() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val late = SubtitleSource("memory://late.srt", io = MediaIoFactory { gate.await(); MediaIo.ofBytes(text).open() })
+        val runs = listOf(SourceRun("a", Pts(10_000_000)), SourceRun("b", Pts(20_000_000)))
+        for (gapless in listOf(true, false)) {
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 10_000_000), config = PlayerConfig(queue = QueueConfig(gapless = gapless)))
+            harness.backend.scriptFor = { item ->
+                val at = if (item.demux.streamRun == "b") 1 else 0
+                if (item.uri.endsWith("ad")) MediaScript(durationUs = 3_000_000) else {
+                    MediaScript(durationUs = checkNotNull(runs[at].duration).micros, streamRuns = { SourceRuns(runs, at, runs[at].duration, live = false) })
+                }
+            }
+            val player = KitePlayer(harness.core)
+            harness.core.attachRenderer(checkNotNull(harness.renderer))
+            player.openQueue(listOf(MediaItem("scripted://film", externalSubtitles = listOf(late), interstitials = listOf(Interstitial(at = 2.seconds, assets = listOf(MediaItem("scripted://ad")))))))
+            player.play()
+            harness.run(1.seconds)
+            val reading = async { player.readSubtitleLines(player.state.value.tracks.subtitles.single { it.id.value < 0 }.id) }
+            assertTrue(harness.runUntil(3.seconds) { player.interstitial.value != null }, "no break plays, gapless $gapless")
+            assertTrue(player.position() in 1950.milliseconds..2050.milliseconds, "the break came at ${player.position()}")
+            gate.complete(Unit)
+            harness.endBreak(player)
+            assertTrue(reading.isCompleted, "nobody told of the lines, gapless $gapless")
+            assertEquals(1, reading.await().lines.size)
+            assertTrue(harness.runUntil(40.seconds) { player.state.value.status == PlaybackStatus.Ended }, "the film did not play to its end")
+            assertEquals(30.seconds, player.state.value.duration)
+            harness.close()
+        }
     }
 }

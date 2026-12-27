@@ -1142,9 +1142,9 @@ internal class PlaybackCore(
      * seconds into a 24 frame video, not the reader's guess. The track as it is when nothing was
      * assumed or the video names no rate, which the reader's guess then stands for.
      */
-    private fun onVideoFrameRate(track: ExternalSubtitleTrack): ExternalSubtitleTrack {
+    private fun onVideoFrameRate(track: ExternalSubtitleTrack, frameRate: Double? = session?.videoStream?.frameRate): ExternalSubtitleTrack {
         val assumed = track.assumedFrameRate ?: return track
-        val actual = session?.videoStream?.frameRate?.takeIf { it.isFinite() && it > 0.0 } ?: return track
+        val actual = frameRate?.takeIf { it.isFinite() && it > 0.0 } ?: return track
         val scale = assumed / actual
         val cues = track.cues.map { cue ->
             val start = (cue.startMicros * scale).roundToLong()
@@ -1427,7 +1427,9 @@ internal class PlaybackCore(
     }
 
     /** Selects [track] of a file just added, and answers [reply] once it plays. */
-    private fun selectAdded(track: TrackId, reply: CompletableDeferred<TrackId>) {
+    private suspend fun selectAdded(track: TrackId, reply: CompletableDeferred<TrackId>) {
+        // What follows was made ready while the file joined, and may have the ring, which the change of sound clears.
+        dropPending(null)
         soundOffByViewer = false
         rememberWantedStream(TrackKind.Audio, track)
         val selection = CompletableDeferred<TrackChange>()
@@ -2849,9 +2851,9 @@ internal class PlaybackCore(
         if (lineBooks === books) return knownLines(track)
         val kept = listOfNotNull(detour?.choices, reconnect?.choices).firstOrNull { it.lines === books } ?: return null
         // Placed on the item's timeline once the item is back; until then only what no timeline changes is told.
-        val file = kept.externals.firstOrNull { it.id == track } ?: return null
-        val playing = detour
-        if (file.reading != null || playing == null || playing.mainTimeline != null) return null
+        val playing = detour ?: return null
+        val file = kept.externals.firstOrNull { it.id == track }?.let { onVideoFrameRate(it, playing.mainFrameRate) } ?: return null
+        if (file.reading != null || playing.mainTimeline != null) return null
         val from = playing.heldFileUs - playing.heldItemUs
         val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>()
         val placed = if (file.source.lines != null) lines else lines.mapNotNull { it.onItemTime(from, playing.mainClipEndUs) }
@@ -6025,6 +6027,8 @@ internal class PlaybackCore(
         tagLyricsText = kept.lyrics
         lineBooks.end()
         lineBooks = kept.lines
+        // A file that arrived while the item was away may have had no answer then.
+        externalSubtitleTracks.forEach { lineBooks.changed(it.id) }
         listedSubtitleReads?.cancel()
         listedSubtitleReads = kept.reads
         kept.taken = true
@@ -15821,6 +15825,8 @@ internal class PlaybackCore(
         val mainDuration: Duration?,
         /** Where the item's clip ends in its file, for the lines of its subtitle files (#1636). */
         val mainClipEndUs: Long,
+        /** The frame rate of its picture, which a subtitle file that counts frames is timed by, or null. */
+        val mainFrameRate: Double?,
         val mainProtectedFrom: Duration?,
         val mainSeekable: Boolean,
         /** True for a live stream that seeks inside its window by opening again there (#677). */
@@ -16080,10 +16086,11 @@ internal class PlaybackCore(
 
     /**
      * Where the main content's turn from [fromUs] stops for an interstitial, in its file, or null:
-     * none ahead, or no pass can follow it.
+     * none ahead, or no pass can follow it. None follows in media that plays as a timeline, whose return is an
+     * open of the run that holds the place, so an interstitial there plays by a new open.
      */
     private fun interstitialEndFor(active: OpenSession, fromUs: Long): Long? {
-        if (active.audioLane == null || !passMayFollow(active, queueIndex)) return null
+        if (active.audioLane == null || active.timeline != null || !passMayFollow(active, queueIndex)) return null
         val planned = upcomingInterstitial(fromUs - active.originUs) ?: return null
         val atUs = active.originUs + planned.position.inWholeMicroseconds
         val endUs = active.itemEndUs ?: return null
@@ -16147,8 +16154,8 @@ internal class PlaybackCore(
                 wakeIn(WORKER_POLL)
                 return true
             }
-            // After a post-roll the main content ends, which no pass plays.
-            if (playing.post) return true
+            // After a post-roll the main content ends, which no pass plays, and one that plays as a timeline opens again.
+            if (playing.post || playing.mainTimeline != null) return true
             // Nor for a resume past the end, where no sound is left to join: the asset's end opens the
             // main content a moment before its end instead (#1114).
             val resumeItemUs = resumeItemUs(playing, playedUs)
@@ -16253,6 +16260,17 @@ internal class PlaybackCore(
         emitEvent(PlayerEvent.InterstitialEnded(playback, io.github.yuroyami.kiteplayer.InterstitialEnd.Failed))
     }
 
+    /**
+     * The choice of the sound at [index] of [main] for an open to come. One of an audio file is named by its
+     * file, since a lookup of the item can list its files in another order then.
+     */
+    private fun soundChoice(main: OpenSession, index: Int): StreamChoice {
+        val at = StreamChoice.At(index)
+        if (index < EXTERNAL_AUDIO_STREAM_BASE) return at
+        val file = main.openedItem.externalAudio.getOrNull((index - EXTERNAL_AUDIO_STREAM_BASE) / EXTERNAL_AUDIO_STREAM_SPAN)
+        return if (file == null) at else StreamChoice.Added(file, index, otherwise = at)
+    }
+
     /** The main content's state that an interstitial taking it over keeps for its return. */
     private fun detourFrom(
         main: OpenSession,
@@ -16267,10 +16285,10 @@ internal class PlaybackCore(
             planned.dateRange, assets.firstOrNull()?.uri ?: "", 0, assets.size, null, Duration.ZERO, planned.skippable, planned.interstitial,
         )
         val choices = itemChoices()
-        var audio = main.audioStream?.let { StreamChoice.At(it.index) } ?: StreamChoice.None
+        var audio = main.audioStream?.let { soundChoice(main, it.index) } ?: StreamChoice.None
         // A sound chosen just before the break plays when the item returns: the assets have no such track.
         pendingSelections.remove(TrackKind.Audio)?.let { asked ->
-            audio = asked.track?.let { StreamChoice.At(it.value) } ?: StreamChoice.None
+            audio = asked.track?.let { soundChoice(main, it.value) } ?: StreamChoice.None
             asked.reply.complete(TrackChange.Applied(TrackKind.Audio, asked.track))
         }
         return Detour(
@@ -16283,6 +16301,7 @@ internal class PlaybackCore(
             mainTimeline = main.timeline,
             mainDuration = publishedDuration(main),
             mainClipEndUs = main.clipEndUs,
+            mainFrameRate = main.videoStream?.frameRate,
             mainProtectedFrom = publishedProtectedFrom(main),
             mainSeekable = main.goesBack,
             mainHasWindow = liveWindowOf(main.source) != null,

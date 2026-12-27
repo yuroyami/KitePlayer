@@ -71,19 +71,7 @@ public class KiteFFmpegMediaBackend(
     override fun subtitleFileParser(): io.github.yuroyami.kiteplayer.spi.SubtitleFileParser =
         object : io.github.yuroyami.kiteplayer.spi.SubtitleFileParser {
             override fun parse(text: String, vttHint: Boolean): List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> =
-                when {
-                    // A TTML or DFXP document is known by its root element, whatever its name (#492).
-                    io.github.yuroyami.kiteplayer.subtitle.TtmlParser.isTtml(text) ->
-                        io.github.yuroyami.kiteplayer.subtitle.TtmlParser.parse(text)
-                    // An ASS document announces itself; the hint flags are SRT/VTT's business.
-                    text.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("[Script Info]", ignoreCase = true) ->
-                        io.github.yuroyami.kiteplayer.subtitle.AssParser.parse(text)
-                    vttHint -> io.github.yuroyami.kiteplayer.subtitle.WebVttParser.parse(text)
-                    // Synced lyrics open with a tag and stamp their lines (#443).
-                    io.github.yuroyami.kiteplayer.subtitle.LrcParser.isLrc(text) ->
-                        io.github.yuroyami.kiteplayer.subtitle.LrcParser.parse(text)
-                    else -> io.github.yuroyami.kiteplayer.subtitle.SubRipParser.parse(text)
-                }
+                io.github.yuroyami.kiteplayer.subtitle.SubtitleText.parse(text, vttHint)
 
             override fun decode(bytes: ByteArray, encoding: String): String? =
                 io.github.yuroyami.kiteplayer.subtitle.EastAsianText.decode(bytes, encoding)

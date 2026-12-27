@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.compose.KiteRenderPath
 import io.github.yuroyami.kiteplayer.test.TestMedia
@@ -61,5 +62,18 @@ class SampleScreenTest {
         assertEquals(PlaybackStatus.Playing, test.player.state.value.status)
         test.player.close()
         step(test)
+    }
+
+    /** The app has a reader of network addresses, and the media of a test at such an address is made up all the same. */
+    @Test
+    fun aFilmAtANetworkAddressIsNotReadFromThere() {
+        val test = TestPlayer(TestScope())
+        // Nothing listens there, so an open that reads it fails.
+        val address = "http://127.0.0.1:1/film.mp4"
+        test.put(address, TestMedia(duration = 3.minutes))
+        test.play(MediaItem(address))
+        test.run(2.seconds)
+        assertEquals(PlaybackStatus.Playing, test.player.state.value.status)
+        assertEquals(listOf(address), test.opened.map { it.uri })
     }
 }

@@ -30,6 +30,7 @@ apply:
 
 dependencies:
   - //kiteplayer-core: exported
+  - //kiteplayer-subtitles
   - $libs.kotlinx.coroutines.test: exported
 
 settings:

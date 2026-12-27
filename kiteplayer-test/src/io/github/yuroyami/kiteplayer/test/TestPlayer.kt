@@ -61,7 +61,8 @@ public class TestPlayer(private val scope: TestScope, config: PlayerConfig = Pla
     public val player: KitePlayer = playerOn(
         StandardTestDispatcher(scope.testScheduler),
         scope.backgroundScope.coroutineContext[Job],
-        config.copy(backends = Backends(backend, device)),
+        // The media is made up at a network address too, so nothing is to be read there.
+        config.copy(backends = Backends(backend, device), network = config.network.copy(autoResolve = false)),
     )
 
     /** Puts [item] at the address [uri]. */

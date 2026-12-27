@@ -1,11 +1,14 @@
 package io.github.yuroyami.kiteplayer.test
 
+import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerEvent
 import io.github.yuroyami.kiteplayer.SourceFailureReason
+import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.ofBytes
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -156,5 +159,17 @@ class TestPlayerTest {
         test.player.close()
         test.run(1.seconds)
         assertEquals(PlaybackStatus.Idle, test.status)
+    }
+
+    @Test
+    fun aSubtitleFileOfTheItemShowsItsLines() = runTest {
+        val test = TestPlayer(this)
+        val file = MediaIo.ofBytes("1\n00:00:01,000 --> 00:00:09,000\nHello\n\n".encodeToByteArray())
+        test.play(MediaItem("film", externalSubtitles = listOf(SubtitleSource("memory://a.srt", io = file))))
+        test.run(1.seconds)
+        val row = test.player.state.value.tracks.subtitles.single { it.id.value < 0 }.id
+        backgroundScope.launch { test.player.selectTrack(TrackKind.Subtitle, row) }
+        test.run(2.seconds)
+        assertEquals(listOf("Hello"), test.player.subtitleCues.value.map { (it as SubtitleCue.Text).plainText })
     }
 }

@@ -28,10 +28,13 @@ import io.github.yuroyami.kiteplayer.spi.SampleFormat
 import io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame
 import io.github.yuroyami.kiteplayer.spi.SubtitleDecoder
 import io.github.yuroyami.kiteplayer.spi.SubtitleDecoderFactory
+import io.github.yuroyami.kiteplayer.spi.SubtitleFileParser
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
+import io.github.yuroyami.kiteplayer.subtitle.EastAsianText
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -48,6 +51,11 @@ private const val HELD = 3
 internal class TestBackend(private val waits: StateFlow<Boolean>, private val find: (MediaItem) -> TestMedia) : MediaBackend {
 
     val opened = mutableListOf<MediaItem>()
+
+    override fun subtitleFileParser(): SubtitleFileParser = object : SubtitleFileParser {
+        override fun parse(text: String, vttHint: Boolean): List<SubtitleCue> = SubtitleText.parse(text, vttHint)
+        override fun decode(bytes: ByteArray, encoding: String): String? = EastAsianText.decode(bytes, encoding)
+    }
 
     override suspend fun open(media: MediaItem): BackendSession {
         opened += media

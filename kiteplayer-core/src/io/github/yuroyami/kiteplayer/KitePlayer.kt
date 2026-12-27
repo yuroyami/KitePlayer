@@ -1257,6 +1257,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * Opens an audio file or stream during playback to play beside the media, such as a dub, adds its
      * tracks to [PlayerSnapshot.tracks], selects the first, and returns its id once it plays (#1297). While an
      * interstitial plays in the place of the item, it returns the id at once, and the file plays when the item returns.
+     * With a [PlayerConfig.itemResolver] that lists audio files of its own, the track can have another id then, which
+     * [Tracks.selectedAudio] gives.
      *
      * It plays as an input of [MediaItem.externalAudio] does: see [AudioSource]. The picture goes on
      * meanwhile. The item then holds [source] in its [MediaItem.externalAudio], so a later open of

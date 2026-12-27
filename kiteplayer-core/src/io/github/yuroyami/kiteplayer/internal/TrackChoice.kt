@@ -50,8 +50,10 @@ internal fun resolveStreamChoice(
     is StreamChoice.Like -> matchingStream(choice, streams)
     is StreamChoice.Added -> {
         val number = files.lastIndexOf(choice.source)
-        val from = if (number < 0) choice.index else externalAudioStreamIndex(number, 0)
-        streams.firstOrNull { it.kind == kind && it.index in from until from + EXTERNAL_AUDIO_STREAM_SPAN } ?: resolveStreamChoice(choice.otherwise, streams, kind, warn, files, auto)
+        val own = (choice.index - EXTERNAL_AUDIO_STREAM_BASE).mod(EXTERNAL_AUDIO_STREAM_SPAN)
+        val from = if (number < 0) choice.index - own else externalAudioStreamIndex(number, 0)
+        streams.firstOrNull { it.kind == kind && it.index == from + own }
+            ?: streams.firstOrNull { it.kind == kind && it.index in from until from + EXTERNAL_AUDIO_STREAM_SPAN } ?: resolveStreamChoice(choice.otherwise, streams, kind, warn, files, auto)
     }
     is StreamChoice.At -> streams.firstOrNull { it.index == choice.index }
         ?: run {

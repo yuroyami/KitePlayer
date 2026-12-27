@@ -875,6 +875,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An interstitial in the middle of a stream whose codec changes along it plays with gapless playback on too. The
+  item played on without it (#1637).
 - A subtitle track added during an interstitial belongs to the film: it is listed and shows when the film
   returns. It went onto the interstitial and was lost with it (#1637).
 - An added subtitle track whose item leaves before it shows takes nothing from the next item. It could take

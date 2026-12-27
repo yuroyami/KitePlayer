@@ -17,6 +17,7 @@ dependencies:
 
 test-dependencies@jvm:
   - $compose.desktop.currentOs
+  - $compose.uiTest
 
 settings:
   android:

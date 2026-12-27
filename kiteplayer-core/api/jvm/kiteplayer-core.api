@@ -3205,6 +3205,11 @@ public final class io/github/yuroyami/kiteplayer/PlayerEvent$Warning : io/github
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/PlayerForKt {
+	public static final fun playerOn (Lkotlinx/coroutines/CoroutineDispatcher;Lkotlinx/coroutines/Job;Lio/github/yuroyami/kiteplayer/PlayerConfig;)Lio/github/yuroyami/kiteplayer/KitePlayer;
+	public static final fun previewPlayer ()Lio/github/yuroyami/kiteplayer/KitePlayer;
+}
+
 public final class io/github/yuroyami/kiteplayer/PlayerMemento {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/PlayerMemento$Companion;
 	public static final field FORMAT_VERSION I

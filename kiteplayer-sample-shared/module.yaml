@@ -17,6 +17,11 @@ dependencies:
   - $compose.ui
   - $compose.foundation
 
+test-dependencies@jvm:
+  - $compose.desktop.currentOs
+  - $compose.uiTest
+  - //kiteplayer-test
+
 settings:
   android:
     namespace: io.github.yuroyami.kiteplayer.sample.shared

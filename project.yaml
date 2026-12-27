@@ -43,6 +43,7 @@ modules:
   - kiteplayer-sample-web
   - kiteplayer-subtitles
   - kiteplayer-swift
+  - kiteplayer-test
   - kiteplayer-view
   - kiteplayer-view-bindings
   - kiteplayer-web-worker

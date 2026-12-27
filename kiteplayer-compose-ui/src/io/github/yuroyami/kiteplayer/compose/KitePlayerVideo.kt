@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -53,6 +54,8 @@ import kotlin.time.Duration
  * [accessibilityVideoLabel] and [accessibilityStateFormat] are what a screen reader says about the
  * video, on both paths: the label, and the state built from the status, the position and the
  * duration. Null keeps the English default, "Video" and `accessibilityStateText`.
+ *
+ * In the preview of an IDE, where `LocalInspectionMode` is true, a still placeholder stands in its place.
  */
 @Composable
 public fun KitePlayerVideo(
@@ -65,6 +68,11 @@ public fun KitePlayerVideo(
     accessibilityVideoLabel: String? = null,
     accessibilityStateFormat: ((PlaybackStatus, Duration, Duration?) -> String)? = null,
 ) {
+    if (LocalInspectionMode.current) {
+        // It draws a still placeholder there, and touches no player and no renderer.
+        KitePlayerSurface(null, modifier)
+        return
+    }
     val effective = resolveRenderPath(path)
     val currentOnEffectivePath by rememberUpdatedState(onEffectivePath)
     val currentOnRendererAttached by rememberUpdatedState(onRendererAttached)

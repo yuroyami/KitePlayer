@@ -28,6 +28,7 @@
 #   kiteplayer-sample-shared
 #   kiteplayer-sample-web
 #   kiteplayer-subtitles
+#   kiteplayer-test
 #   kiteplayer-view
 #   kiteplayer-view-bindings
 #   kiteplayer-web-worker

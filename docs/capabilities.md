@@ -31,6 +31,7 @@ A tick is every target of the platform; otherwise the cell names the targets the
 | `kiteplayer-smb` | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `kiteplayer-srt` | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `kiteplayer-subtitles` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `kiteplayer-test` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `kiteplayer-view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `kiteplayer-view-bindings` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | androidNativeArm32, androidNativeArm64, androidNativeX64 | ✓ | ✓ |
 

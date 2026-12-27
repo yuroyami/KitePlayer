@@ -13,6 +13,7 @@ found.
 | `kiteplayer-compose-ui` | `KitePlayerVideo`, which accepts an existing player, and `KitePlayerControls`, default controls drawn over it. Does not depend on the playback assembly or automatically add networking. It depends on the two path modules with `implementation`, so their composables are not on a consumer's compile classpath; an app that calls `KitePlayerSurface` or `KiteVideo` directly depends on that module itself. |
 | `kiteplayer-analysis` | The sound analysis of a player: the spectrum, the level, the hits, the beat, the key and the song scan. Depends on `kiteplayer-core` only, with no Compose, and builds for the same platforms. `kiteplayer-audioviz` depends on it with `api` and keeps the public names it had, because the package is still `io.github.yuroyami.kiteplayer.audioviz`. |
 | `kiteplayer-core` | Engine and service contracts. Does not depend on FFmpeg, Ktor or Compose. |
+| `kiteplayer-test` | `TestPlayer`: the engine on made-up media and the time of a test, for the tests of an app. Depends on `kiteplayer-core` and `kotlinx-coroutines-test`, and belongs in the test dependencies of an app. |
 
 The individual backend, network, view and Compose renderer modules remain available for custom
 assemblies. Public signatures that expose core types keep `api(core)`; hiding that edge would

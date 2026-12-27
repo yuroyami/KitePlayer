@@ -128,8 +128,8 @@ Android Native means `androidNativeArm32`, `androidNativeArm64` and `androidNati
 ## watchOS and other engine-only targets
 
 The engine modules `kiteplayer-core`, `kiteplayer-io` and `kiteplayer-subtitles` also build for watchOS and Android
-Native. So do `kiteplayer-output`, `kiteplayer-view`, `kiteplayer-adaptive`, `kiteplayer-analysis` and
-`kiteplayer-network`. Where a platform has no audio output, video view or HTTP engine yet, these modules hold the
+Native. So do `kiteplayer-output`, `kiteplayer-view`, `kiteplayer-adaptive`, `kiteplayer-analysis`,
+`kiteplayer-network` and `kiteplayer-test`. Where a platform has no audio output, video view or HTTP engine yet, these modules hold the
 common types only, and your app can supply its own.
 
 ## Limits on every platform

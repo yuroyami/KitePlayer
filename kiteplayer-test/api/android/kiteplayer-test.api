@@ -1,0 +1,47 @@
+public final class io/github/yuroyami/kiteplayer/test/TestMedia {
+	public fun <init> ()V
+	public synthetic fun <init> (Lkotlin/time/Duration;Ljava/util/List;ZLjava/util/List;Ljava/util/Map;JLio/github/yuroyami/kiteplayer/SourceFailureReason;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/SourceFailureReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlin/time/Duration;Ljava/util/List;ZLjava/util/List;Ljava/util/Map;JLio/github/yuroyami/kiteplayer/SourceFailureReason;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/SourceFailureReason;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getChapters ()Ljava/util/List;
+	public final fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getFailsAt-FghU774 ()Lkotlin/time/Duration;
+	public final fun getFailsToOpen ()Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public final fun getFailsWith ()Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public final fun getOpenTakes-UwyO8pc ()J
+	public final fun getSeekable ()Z
+	public final fun getTags ()Ljava/util/Map;
+	public final fun getTracks ()Ljava/util/List;
+}
+
+public final class io/github/yuroyami/kiteplayer/test/TestPlayer {
+	public fun <init> (Lkotlinx/coroutines/test/TestScope;Lio/github/yuroyami/kiteplayer/PlayerConfig;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/test/TestScope;Lio/github/yuroyami/kiteplayer/PlayerConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getOpened ()Ljava/util/List;
+	public final fun getOtherMedia ()Lio/github/yuroyami/kiteplayer/test/TestMedia;
+	public final fun getPlayer ()Lio/github/yuroyami/kiteplayer/KitePlayer;
+	public final fun getWaitsForData ()Z
+	public final fun play ([Lio/github/yuroyami/kiteplayer/MediaItem;)V
+	public final fun put (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/test/TestMedia;)V
+	public final fun run-LRDsOJo (J)V
+	public final fun setOtherMedia (Lio/github/yuroyami/kiteplayer/test/TestMedia;)V
+	public final fun setWaitsForData (Z)V
+}
+
+public final class io/github/yuroyami/kiteplayer/test/TestTrack {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/test/TestTrack$Companion;
+	public final fun getKind ()Lio/github/yuroyami/kiteplayer/TrackKind;
+	public final fun getLanguage ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun isDefault ()Z
+}
+
+public final class io/github/yuroyami/kiteplayer/test/TestTrack$Companion {
+	public final fun audio (Ljava/lang/String;Ljava/lang/String;Z)Lio/github/yuroyami/kiteplayer/test/TestTrack;
+	public static synthetic fun audio$default (Lio/github/yuroyami/kiteplayer/test/TestTrack$Companion;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/test/TestTrack;
+	public final fun line-NqJ4yvY (JJLjava/lang/String;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue;
+	public final fun subtitles (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Z)Lio/github/yuroyami/kiteplayer/test/TestTrack;
+	public static synthetic fun subtitles$default (Lio/github/yuroyami/kiteplayer/test/TestTrack$Companion;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/test/TestTrack;
+	public final fun video (IILjava/lang/String;Z)Lio/github/yuroyami/kiteplayer/test/TestTrack;
+	public static synthetic fun video$default (Lio/github/yuroyami/kiteplayer/test/TestTrack$Companion;IILjava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/test/TestTrack;
+}
+

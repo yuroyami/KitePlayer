@@ -125,6 +125,7 @@ yet*.
 | `kiteplayer-carplay` | Your media library in [CarPlay](media-library.md). An `iosMain` dependency *(not released yet)*. |
 | `kiteplayer-smb`, `kiteplayer-nfs` | Files on [a network share](media-sources.md#files-on-a-network-share) *(not released yet)* |
 | `kiteplayer-srt` | [`srt://` streams](streaming.md#srt) *(not released yet)* |
+| `kiteplayer-test` | [A real player on made-up media](testing.md) for the tests of your own screens. A test dependency *(not released yet)*. |
 
 To build a smaller stack of your own, the [module contract](module-contract.md) explains what each module
 brings in.

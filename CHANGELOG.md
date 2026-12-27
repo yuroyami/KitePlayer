@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `kiteplayer-test`, a new module for the tests of an app. `TestPlayer` is a real player on made-up media and on
+  the virtual time of a test: the test says which tracks there are, how long the media is, and when it waits or
+  fails. It needs no file, no sound device and no native library. In the preview of an IDE, `rememberKitePlayer`
+  gives a player that stays idle, and the video composables draw a still placeholder (#1631).
 - `PlayerEvent.ItemFinished` says how each item went, in one `PlaybackSummary`: the time to the first picture,
   the time played, paused and spent loading, the number of stops and seeks, the time in each quality, dropped
   pictures, bytes read, and why it ended. `playbackSummary()` reads it at any time, and `toJson()` writes it

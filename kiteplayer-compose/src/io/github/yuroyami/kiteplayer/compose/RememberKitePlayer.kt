@@ -3,9 +3,12 @@ package io.github.yuroyami.kiteplayer.compose
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalInspectionMode
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlayerConfig
+import io.github.yuroyami.kiteplayer.previewPlayer
 
 /**
  * A player that belongs to this place in the composition: built with `KitePlayer(config)` the
@@ -37,11 +40,17 @@ import io.github.yuroyami.kiteplayer.PlayerConfig
  * activity, so its composition leaves and this player closes. Hold the player in a `ViewModel`
  * when it must outlive that.
  *
+ * In the preview of an IDE, where `LocalInspectionMode` is true, this is a player that stays idle, opens
+ * nothing and loads no native library, so the preview of a screen with a player works.
+ *
  * @throws PlaybackException as `KitePlayer(config)` does, when the platform has no default stack.
  */
+@OptIn(KitePlayerInternalApi::class)
 @Composable
-public fun rememberKitePlayer(config: PlayerConfig = PlayerConfig()): KitePlayer =
-    remember { ComposedPlayer(KitePlayer(config)) }.player
+public fun rememberKitePlayer(config: PlayerConfig = PlayerConfig()): KitePlayer {
+    val inPreview = LocalInspectionMode.current
+    return remember { ComposedPlayer(if (inPreview) previewPlayer() else KitePlayer(config)) }.player
+}
 
 /** Closes the player when the composition forgets it, and also when it never kept it. */
 private class ComposedPlayer(val player: KitePlayer) : RememberObserver {

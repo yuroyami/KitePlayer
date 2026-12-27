@@ -28,6 +28,7 @@ dependencies@wasmJs:
 test-dependencies@jvm:
   - $compose.desktop.currentOs
   - $compose.uiTest
+  - //kiteplayer-test
 
 settings:
   android:

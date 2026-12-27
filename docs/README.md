@@ -72,6 +72,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   the call that turns it, and which renderers draw it.
 - [Stereo 3D video](stereo-video.md): how a side by side or top and bottom video shows one eye, or
   both as an anaglyph.
+- [Testing your app](testing.md): a real player on made-up media for the tests of your screens and view
+  models, and what a Compose preview shows.
 - [Capabilities](capabilities.md): the platforms of each module and what each renderer can do, built
   from the code.
 

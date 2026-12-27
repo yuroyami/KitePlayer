@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 
 /**
  * The FLAGSHIP Compose path: video as a true Compose primitive.
@@ -30,10 +31,12 @@ import androidx.compose.ui.Modifier
  *
  * Per frame, the UI tree does nothing: the frame state is read only inside the draw phase, so a
  * new frame invalidates drawing alone, never composition or layout.
+ *
+ * In the preview of an IDE, where `LocalInspectionMode` is true, a still placeholder stands in its place.
  */
 @Composable
 public fun KiteVideo(state: KiteVideoState, modifier: Modifier = Modifier) {
-    PlatformKiteVideo(state, modifier)
+    if (LocalInspectionMode.current) PreviewVideo(modifier) else PlatformKiteVideo(state, modifier)
 }
 
 /** The platform's half of [KiteVideo]: a worker and a drawn image, or the web's WebGL pass. */

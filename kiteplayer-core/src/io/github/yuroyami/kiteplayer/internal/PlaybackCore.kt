@@ -18750,7 +18750,9 @@ internal class PlaybackCore(
      * Releases the actor's owned dispatchers only after its coroutine has returned.
      *
      * [GlobalScope] is deliberate here: this one-shot finalizer must have no caller, actor or worker job
-     * as its parent, and [Dispatchers.Default] is not one of the six dispatchers it is about to close.
+     * as its parent, and [Dispatchers.Default] is not one of the six dispatchers it is about to close. A
+     * core that closes no dispatcher finishes where its actor ended, so a player on the time of a test
+     * reports its last state in that time and not whenever a real thread gets to it (#1631).
      * The returned deferred retains any scheduling failure so the completion hook can turn it into the
      * same typed terminal result instead of reporting an uncaught coroutine failure.
      */
@@ -18771,7 +18773,7 @@ internal class PlaybackCore(
         }
         val reply = outcome?.reply ?: terminalCloseResult
         val finalizer = GlobalScope.async(
-            context = Dispatchers.Default + CoroutineName("kiteplayer-close-finalizer"),
+            context = (if (closeDispatchers) Dispatchers.Default else Dispatchers.Unconfined) + CoroutineName("kiteplayer-close-finalizer"),
         ) {
             try {
                 // Never under a release that is still running: those threads ARE the dispatchers,

@@ -63,7 +63,7 @@ EXCUSED = {
         "the sample's media choice is plain Kotlin, which its JVM and Android host runs already cover",
     **{(module, "androidNativeX64"): FOUR_ON_ANDROID_NATIVE for module in (
         "kiteplayer", "kiteplayer-adaptive", "kiteplayer-analysis", "kiteplayer-ffmpeg", "kiteplayer-libass",
-        "kiteplayer-network", "kiteplayer-output", "kiteplayer-view")},
+        "kiteplayer-network", "kiteplayer-output", "kiteplayer-test", "kiteplayer-view")},
 }
 
 # The JVM tests run on three operating systems, and a line lost from one of them would hide behind

@@ -32,7 +32,7 @@ internal class AddressEnd(private val atNanos: Long, private val at: Instant) {
     fun isPast(nowNanos: Long): Boolean = nowNanos >= atNanos || Clock.System.now() >= at
 }
 
-/** Asks this resolver for [asked]. [nowNanos] reads the player's clock. Every failure is a [PlaybackException]. */
+/** Asks this resolver for `asked`. [nowNanos] reads the player's clock. Every failure is a [PlaybackException]. */
 internal suspend fun MediaItemResolver.lookUp(item: MediaItem, nowNanos: () -> Long): LookedUpItem {
     // What an earlier lookup found goes first, because its picture addresses end as the item's does.
     val asked = item.ownWords()

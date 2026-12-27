@@ -156,4 +156,16 @@ class PlaylistReadingTest {
         assertEquals(CoverSource("${folder.absolutePath}/one.png", preferFile = true), harness.core.snapshots.value.queue.single().cover)
         harness.close()
     }
+
+    @Test
+    fun aSheetFromBeforeTheAlbumWasCompressedFindsIt() = runTest {
+        val flac = file("Album 1.flac", "x")
+        file("My Song.mp3", "x")
+        val sheet = file("album.cue", "FILE \"C:\\rip\\Album 1.wav\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nTRACK 02 AUDIO\nINDEX 01 01:00:00\n")
+        val list = file("escaped.m3u", "My%20Song.mp3\ngone.mp3\n")
+        val harness = CoreHarness(this)
+        assertEquals(listOf(flac.absolutePath, flac.absolutePath), harness.core.readPlaylist(sheet.absolutePath, emptyMap()).map { it.uri })
+        assertEquals(listOf("My Song.mp3", "gone.mp3"), harness.core.readPlaylist(list.absolutePath, emptyMap()).map { it.uri.substringAfterLast('/') })
+        harness.close()
+    }
 }

@@ -3883,8 +3883,9 @@ internal class PlaybackCore(
             )
         }
         return withContext(dispatchers.parse) {
-            backend.listContents(bytes, uri, headers, config.subtitles.fallbackEncoding)
+            val contents = backend.listContents(bytes, uri, headers, config.subtitles.fallbackEncoding)
                 ?: throw playlistRefused(uri, "it is no playlist this player reads; an HLS playlist plays as one item, through open")
+            contents.withEntries(ListedFiles(uri, ::namesInFolder).match(contents.entries))
         }
     }
 

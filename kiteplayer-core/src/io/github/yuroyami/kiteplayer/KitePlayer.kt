@@ -1418,6 +1418,10 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * keeps its titles. A list it names is read in its place, one level deep, and the items it names
      * from the playlist's own server carry [headers] too.
      *
+     * A list on disk is often older than the files beside it. An entry whose file is not there as written is looked for
+     * with its percent escapes decoded, by the last parts of its path at the list, and for a cue sheet under the ending
+     * of another sound file (#1879). One that is not found stays as the list has it. [Playlists] alone does none of this.
+     *
      * @throws PlaybackException with [PlaybackError.SourceUnavailable] when the list cannot be
      *         read, and with [PlaybackError.NotMedia] when it is no playlist, names nothing, or names
      *         itself, the reason in its detail (#654).

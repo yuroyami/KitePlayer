@@ -188,8 +188,9 @@ public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionS
             PlaybackStatus.Playing -> MediaSessionPhase.Playing
             PlaybackStatus.Paused -> MediaSessionPhase.Paused
             PlaybackStatus.Opening, PlaybackStatus.Buffering -> MediaSessionPhase.Buffering
-            // A queue that waits at the end of an item goes on with a play, as a paused one does (#1757).
-            PlaybackStatus.Ended -> if (pauseAtItemEnd && hasNext) MediaSessionPhase.Paused else MediaSessionPhase.Stopped
+            // A queue that waits at the end of an item goes on with a play, as a paused one does (#1757). A repeated
+            // item goes on by itself after the silence of a round (#1763).
+            PlaybackStatus.Ended -> if (resumesByItself || pauseAtItemEnd && hasNext) MediaSessionPhase.Paused else MediaSessionPhase.Stopped
             PlaybackStatus.Idle, PlaybackStatus.Failed -> MediaSessionPhase.Stopped
         },
         position = progress.position,

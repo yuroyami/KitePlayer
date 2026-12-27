@@ -2011,7 +2011,9 @@ internal class PlaybackCore(
         PlaybackStatus.Paused -> pauseReason.takeIf { !publishedPlayIntent() }
         // An end is no pause, but for a queue that something keeps there.
         PlaybackStatus.Ended -> pauseReason.takeIf {
-            !playRequested && (it == PauseReason.SleepTimer || it == PauseReason.ItemEnd || it == PauseReason.LoopRounds)
+            !playRequested && (it == PauseReason.SleepTimer || it == PauseReason.ItemEnd || it == PauseReason.LoopRounds ||
+                // A pause in the silence between two rounds holds a loop that goes on with a play (#1763).
+                roundWaitUntilNanos != NO_POSITION && rounds != null)
         } ?: PauseReason.LoopRounds.takeIf { waitsForRepeat() }
         else -> null
     }
@@ -4955,7 +4957,8 @@ internal class PlaybackCore(
                     command.reply.complete(Unit)
                     return
                 }
-                if (status == PlaybackStatus.Ended && roundWaitUntilNanos != NO_POSITION) {
+                // With the loop off and nothing after the item, the play is one at a plain end, below.
+                if (status == PlaybackStatus.Ended && roundWaitUntilNanos != NO_POSITION && (rounds != null || neighbourInOrder(1) != null)) {
                     roundWaitUntilNanos = clock.nanos()
                     command.reply.complete(Unit)
                     return
@@ -18229,6 +18232,8 @@ internal class PlaybackCore(
         // A restore was for the item that is left.
         turn.incrementAndGet()
         val wasPlaying = playRequested || waitsForNextRound()
+        // The guard that paused the item before plays nothing after a move, so its promise ends here too (#1758).
+        withdrawPlayOfOlderItem()
         val from = queueIndex
         queueIndex = target
         queueMoved(from)
@@ -18402,6 +18407,8 @@ internal class PlaybackCore(
             return
         }
         val wasPlaying = playRequested || waitsForNextRound()
+        // A call goes on over an edit, and its end plays the item that took the place (#1758).
+        if (!pauseResumes) withdrawPlayOfOlderItem()
         queueIndex = next
         openCarriesPlay = wasPlaying
         try {

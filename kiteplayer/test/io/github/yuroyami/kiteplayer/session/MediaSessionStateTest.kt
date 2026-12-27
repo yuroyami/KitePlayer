@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.LiveWindow
 import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
@@ -193,6 +194,12 @@ class MediaSessionStateTest {
             .toMediaSessionState(Progress()).phase
         assertEquals(MediaSessionPhase.Paused, phaseAt(0))
         assertEquals(MediaSessionPhase.Stopped, phaseAt(1))
+    }
+
+    @Test
+    fun theSilenceBeforeARepeatedItemStartsAgainIsPaused() {
+        val silent = snapshot().copy(status = PlaybackStatus.Ended, pauseReason = PauseReason.LoopRounds, resumesByItself = true)
+        assertEquals(MediaSessionPhase.Paused, silent.toMediaSessionState(Progress()).phase)
     }
 
     @Test

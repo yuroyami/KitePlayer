@@ -161,6 +161,79 @@ class PlaylistWriterTest {
     }
 
     @Test
+    fun aPictureStaysWithItsItem() {
+        val places = listOf(
+            "/m/list.m3u" to listOf("/m/a.jpg", "/m/covers/abc", "/other/cover"),
+            "C:\\M\\list.m3u" to listOf("C:\\M\\covers\\a.png"),
+            "https://example.com/tv/list.m3u" to listOf("https://example.com/tv/art?id=5", "https://example.com/tv/a.jpg"),
+        )
+        for ((base, pictures) in places) for (picture in pictures) for (title in listOf(null, "A")) for (logo in listOf(false, true)) {
+            val attributes = if (logo) mapOf("tvg-logo" to picture) else emptyMap()
+            val one = PlaylistEntry(MediaItem("https://example.com/tv/1.ts", title = title), attributes, artwork = picture)
+            val bare = PlaylistEntry(MediaItem("https://example.com/tv/2.ts"))
+            for (entries in listOf(listOf(one), listOf(bare, one), listOf(one, bare))) for (own in listOf(null, "/m/list.jpg")) {
+                val again = Playlists.contents(Playlists.write(PlaylistContents(entries, artwork = own), base = base), base)!!
+                assertEquals(entries.map { it.artwork }, again.entries.map { it.artwork }, "$picture at $base")
+                if (own != null) assertEquals(own, again.artwork, "the picture of the list at $base")
+            }
+        }
+    }
+
+    @Test
+    fun songsNamedFileAndTrackAreNoCueSheet() {
+        val items = listOf(file("/m/File 1.mp3"), file("/m/Track 2.mp3", "Two"))
+        assertEquals(items.map { it.uri }, back(items, PlaylistFormat.M3u8, "/m/list.m3u")?.map { it.uri })
+    }
+
+    @Test
+    fun headersKeysAndPasswordsInAttributesAreSecretsToo() {
+        val item = MediaItem("https://example.com/a.mpd", title = "A")
+        val secrets = mapOf(
+            "inputstream.adaptive.manifest_headers" to "Authorization=hidden", "inputstream.adaptive.common_headers" to "Cookie=hidden",
+            "inputstream.adaptive.drm_legacy" to "org.w3.clearkey|hidden:hidden", "inputstream.adaptive.drm" to "{hidden}",
+            "inputstream.adaptive.License_Key" to "hidden", "user-agent" to "hidden", "http-referrer" to "https://hidden/",
+        )
+        val places = mapOf(
+            "catchup-source" to "https://me:hidden@example.com/{utc}",
+            "tvg-url" to "https://me:hidden@example.com/a.xml,https://me:hidden@example.com/b.xml",
+        )
+        val written = Playlists.write(PlaylistContents(listOf(PlaylistEntry(item, secrets + places))))
+        assertFalse("hidden" in written, written)
+        val kept = mapOf("catchup-source" to "https://example.com/{utc}", "tvg-url" to "https://example.com/a.xml,https://example.com/b.xml")
+        assertEquals(kept, Playlists.entries(written, "/x/list.m3u")!!.single().attributes)
+        val all = Playlists.write(PlaylistContents(listOf(PlaylistEntry(item, secrets))), withSecrets = true)
+        assertEquals(secrets.mapKeys { it.key.lowercase() }, Playlists.entries(all, "/x/list.m3u")!!.single().attributes)
+    }
+
+    @Test
+    fun theNamesOfKodiStayOnLinesOfTheirOwn() {
+        val attributes = mapOf("inputstream" to "inputstream.adaptive", "mimetype" to "application/dash+xml", "tvg-id" to "one")
+        val written = Playlists.write(PlaylistContents(listOf(PlaylistEntry(MediaItem("https://example.com/a.mpd"), attributes))))
+        assertTrue("\n#KODIPROP:inputstream=inputstream.adaptive\n#KODIPROP:mimetype=application/dash+xml\n" in written, written)
+        assertEquals(attributes, Playlists.entries(written, "/x/list.m3u")!!.single().attributes)
+    }
+
+    @Test
+    fun aMulticastGroupKeepsItsSign() {
+        for (format in PlaylistFormat.entries) for (uri in listOf("udp://@239.0.0.1:1234", "rtp://10.0.0.1@232.1.1.1:5000")) {
+            assertEquals(listOf(uri), back(listOf(file(uri)), format, null)?.map { it.uri }, "$format")
+        }
+    }
+
+    @Test
+    fun aShareWrittenWithSlashesIsNoFolderOfTheDiskOfTheList() {
+        for (format in PlaylistFormat.entries) {
+            assertEquals(listOf("//nas/films/a.mkv"), back(listOf(file("file://nas/films/a.mkv")), format, "C:\\M\\list.m3u")?.map { it.uri }, "$format")
+        }
+    }
+
+    @Test
+    fun anItemWithNoAddressGivesNothingToTheNext() {
+        val again = Playlists.entries(Playlists.write(listOf(file("", "Nothing"), file("/m/b.mp3"))), "/x/list.m3u")!!
+        assertEquals(listOf(null), again.map { it.item.title })
+    }
+
+    @Test
     fun textsWithLineBreaksCannotAddLines() {
         val item = MediaItem("/m/a.mp3", title = "one\n#EXTINF:1,two\r\n/etc/passwd", artist = "x\ny")
         for (format in PlaylistFormat.entries) assertEquals(listOf("/m/a.mp3"), back(listOf(item), format, null)?.map { it.uri }, "$format")

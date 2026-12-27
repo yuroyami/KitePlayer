@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerEvent
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import kotlinx.coroutines.CoroutineScope
@@ -105,7 +106,7 @@ public class KitePlayerPictureInPicture internal constructor(
             canvas = canvas,
             setViewport = renderer::setViewport,
             play = player::play,
-            pause = player::pause,
+            pause = { player.pause(PauseReason.Viewer) },
             playRequested = player.state.map { it.playRequested },
             seeks = player.events.filterIsInstance<PlayerEvent.SeekCompleted>(),
         )

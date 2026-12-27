@@ -217,6 +217,8 @@ class SessionApplierTest {
         assertEquals(PlaybackStatus.Paused, silent.statusForFocus)
         assertFalse(silent.copy(resumesByItself = false).waitsToGoOn)
         assertEquals(PlaybackStatus.Ended, silent.copy(resumesByItself = false).statusForFocus)
+        // A call in the silence of a repeated item keeps the sound, or its end is not told and nothing goes on.
+        assertEquals(PlaybackStatus.Paused, silent.copy(pauseReason = PauseReason.Interruption).statusForFocus)
         // A guard's own pause for a call is a pause, or the next guard would take it over.
         assertFalse(silent.copy(status = PlaybackStatus.Paused, pauseReason = PauseReason.Interruption).waitsToGoOn)
     }

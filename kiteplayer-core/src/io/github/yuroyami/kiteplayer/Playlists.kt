@@ -76,8 +76,8 @@ public object Playlists {
      * then written relative to it, so the list can move together with its files. A file
      * name with `%`, `#` or `?` keeps its whole address in M3U8 and PLS, because players read these two ways. Null writes each address as it is.
      *
-     * Request headers, a name and password in an address, and the license lines of protected streams are left out.
-     * [withSecrets] writes them where the format has a place, which is M3U8 for all but the addresses. A token in
+     * Request headers, a name and password in an address, and the license lines of protected streams are left out,
+     * also where [PlaylistEntry.attributes] hold them. [withSecrets] writes them where the format has a place, which is M3U8 for all but the addresses. A token in
      * the query of an address is part of the address and stays.
      *
      * What each format holds is said at [PlaylistFormat]. Anything else of an item, such as its subtitle files or

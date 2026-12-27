@@ -60,9 +60,12 @@ internal val PlayerSnapshot.playsPicture: Boolean
 internal val PlayerSnapshot.waitsToGoOn: Boolean
     get() = resumesByItself && (pauseReason == PauseReason.Marker || pauseReason == PauseReason.LoopRounds)
 
-/** The status that decides who holds the sound: an item that starts again by itself has not ended. */
+/**
+ * The status that decides who holds the sound: an item that starts again by itself has not ended, and neither has one
+ * that a call paused in the silence before it does. A sound given back during the call would never come back.
+ */
 internal val PlayerSnapshot.statusForFocus: PlaybackStatus
-    get() = if (status == PlaybackStatus.Ended && waitsToGoOn) PlaybackStatus.Paused else status
+    get() = if (status == PlaybackStatus.Ended && resumesByItself) PlaybackStatus.Paused else status
 
 internal class PlayerSessionTarget(private val player: KitePlayer) : SessionTarget {
     // Buffering and a queue's next open count: the engine starts the sound by itself once data

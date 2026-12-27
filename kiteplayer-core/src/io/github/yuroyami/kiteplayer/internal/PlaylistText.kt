@@ -28,7 +28,8 @@ internal object PlaylistText {
             start.startsWith("<") -> XspfReader.read(body, base) ?: OtherPlaylists.markup(body, base)
             // JSON is never an M3U (#1880).
             start.startsWith("{") || start.startsWith("[") && start.drop(1).trimStart().startsWith("{") -> OtherPlaylists.jspf(body, base)
-            isCueSheet(body) -> cueSheet(body, base)
+            // A song can be called `File 1.mp3` and the next one `Track 2.mp3` (#1684).
+            !start.startsWith("#EXTM3U", ignoreCase = true) && isCueSheet(body) -> cueSheet(body, base)
             else -> m3u(body, base)
         }
     }
@@ -50,6 +51,8 @@ internal object PlaylistText {
         // The picture and the title of the list itself, and the guides it names.
         var listTitle: String? = null
         var listImage: String? = null
+        // Whether an #EXTINF line stood since the last item, which can say nothing (#1684).
+        var described = false
         // Whether this list writes the picture of an item above its #EXTINF line.
         var picturesLead = false
         val listAttributes = LinkedHashMap<String, String>()
@@ -61,6 +64,7 @@ internal object PlaylistText {
                 line.isEmpty() -> Unit
                 line.startsWith("#EXT-X-", ignoreCase = true) -> return null
                 line.startsWith("#EXTINF:", ignoreCase = true) -> {
+                    described = true
                     title = extinfTitle(line)
                     length = extinfLength(line)
                     attributesOf(line, line.indexOf(':') + 1, attributes)
@@ -71,7 +75,7 @@ internal object PlaylistText {
                 line.startsWith("#PLAYLIST:", ignoreCase = true) -> listTitle = line.substringAfter(':').trim().ifEmpty { null } ?: listTitle
                 line.startsWith("#EXTIMG:", ignoreCase = true) -> line.substringAfter(':').trim().takeIf(::namesPicture)?.let {
                     // Before anything of the first item, it is the picture of the list.
-                    val leads = title == null && length == null && attributes.isEmpty()
+                    val leads = !described && title == null && length == null && attributes.isEmpty()
                     if (entries.isEmpty() && leads && artist == null) listImage = it else image = it
                     if (entries.isNotEmpty() && leads) picturesLead = true
                 }
@@ -102,6 +106,7 @@ internal object PlaylistText {
                         (image ?: attributes["tvg-logo"]?.trim()?.takeIf(::namesPicture))?.let { playlistAddress(base, it) },
                     )
                     attributes.clear()
+                    described = false
                     length = null
                     image = null
                     title = null
@@ -149,7 +154,7 @@ internal object PlaylistText {
     }
 
     /** Whether [text] is the address of a picture. Some lists have a word there, such as `front cover` or `N/A`. */
-    private fun namesPicture(text: String): Boolean =
+    fun namesPicture(text: String): Boolean =
         "://" in text || text.startsWith("/") || text.startsWith("data:image/", ignoreCase = true) ||
             text.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase() in PICTURE_ENDINGS
 

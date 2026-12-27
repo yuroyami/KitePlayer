@@ -115,6 +115,46 @@ class PauseReasonTest {
     }
 
     @Test
+    fun aMoveInTheQueueEndsThePromiseOfACall() = runTest {
+        val harness = CoreHarness(this, script = sound)
+        harness.core.openQueue(listOf(MediaItem("scripted://a"), MediaItem("scripted://b"), MediaItem("scripted://c")), 0)
+        harness.core.play()
+        harness.run(1.seconds)
+        harness.core.pause(PauseReason.Interruption, resumes = true)
+        harness.run(100.milliseconds)
+        // The guard keeps its claim over an edit, and gives it up over a move.
+        harness.core.removeFromQueue(0)
+        harness.run(500.milliseconds)
+        assertEquals(PauseReason.Interruption to true, harness.why())
+        harness.core.queueNext()
+        harness.run(500.milliseconds)
+        assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
+        assertEquals(null to false, harness.why())
+        harness.close()
+    }
+
+    @Test
+    fun aCallInTheSilenceOfARepeatedItemSaysSo() = runTest {
+        val harness = playing()
+        harness.command { CoreCommand.SetLoop(LoopMode.One, it, LoopRounds(count = 3, pause = 2.seconds)) }
+        harness.run(4.seconds)
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+        assertEquals(PauseReason.LoopRounds to true, harness.why())
+        harness.core.pause(PauseReason.Interruption, resumes = true)
+        harness.run(5.seconds)
+        assertEquals(PauseReason.Interruption to true, harness.why())
+        harness.core.play()
+        harness.run(1.seconds)
+        assertEquals(2, harness.core.snapshots.value.loopRound)
+        assertNull(harness.why().first)
+        harness.run(4.seconds)
+        harness.core.pause(PauseReason.HeadphonesUnplugged)
+        harness.run(100.milliseconds)
+        assertEquals(PauseReason.HeadphonesUnplugged to false, harness.why())
+        harness.close()
+    }
+
+    @Test
     fun theSilenceBetweenTwoRoundsGoesOnAndThePauseAfterTheLastDoesNot() = runTest {
         val harness = playing()
         val rounds = LoopRounds(count = 2, pause = 2.seconds, pausesAfterLast = true)

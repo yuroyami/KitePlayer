@@ -28,28 +28,31 @@ internal class PlaylistWriter(private val base: String?, private val withSecrets
         if (list.guides.isNotEmpty()) append(" url-tvg=\"").append(list.guides.joinToString(",") { quoted(plain(it)).replace(",", "%2C") }).append('"')
         append('\n')
         list.title?.let { tag("#PLAYLIST:", it) }
-        list.artwork?.let { tag("#EXTIMG:", plain(it)) }
+        list.artwork?.let { tag("#EXTIMG:", picture(it)) }
         for (entry in list.entries) m3uEntry(entry)
     }
 
     private fun StringBuilder.m3uEntry(entry: PlaylistEntry) {
         val item = entry.item
+        val address = plain(item.uri)
+        // An item with no address, such as one with a reader of its own, would give its lines to the next one.
+        if (address.isBlank()) return
         val attributes = LinkedHashMap<String, String>()
         val properties = LinkedHashMap<String, String>()
         for ((name, value) in entry.attributes) {
             if (name.isEmpty() || name.any { it <= ' ' || it == '=' }) continue
-            // A key for protected media is as much a secret as a password.
-            if (!withSecrets && ("license" in name || "stream_headers" in name)) continue
-            val fits = name[0].isLetter() && name.all { it.isLetterOrDigit() || it == '-' || it == '_' }
-            (if (fits) attributes else properties)[name] = value
+            if (!withSecrets && isSecret(name)) continue
+            // Kodi reads its own names only from lines of their own.
+            val fits = name[0].isLetter() && !name.startsWith("inputstream") && name != "mimetype" && name.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+            (if (fits) attributes else properties)[name] = withoutUser(value)
         }
-        val artwork = entry.artwork?.let(::plain)
+        val artwork = entry.artwork?.let(::picture)
         // The logo of a TV list is the picture, so it is written against the new place of the list.
         val asLogo = artwork != null && "tvg-logo" in attributes && '"' !in artwork
         if (asLogo) attributes["tvg-logo"] = artwork.orEmpty()
         if (item.title != null || entry.length != null || attributes.isNotEmpty() || artwork != null) {
             append("#EXTINF:").append(entry.length?.let(::seconds) ?: "-1")
-            for ((name, value) in attributes) append(' ').append(name).append("=\"").append(quoted(line(value))).append('"')
+            for ((name, value) in attributes) append(' ').append(name).append("=\"").append(quoted(oneLine(value))).append('"')
             append(',').append(line(item.title.orEmpty())).append('\n')
         }
         if (artwork != null && !asLogo) tag("#EXTIMG:", artwork)
@@ -68,7 +71,7 @@ internal class PlaylistWriter(private val base: String?, private val withSecrets
                 else -> if (name.isNotEmpty() && name.all { it.isLetterOrDigit() || it == '-' || it == '_' }) barred[name] = value
             }
         }
-        append(plain(item.uri))
+        append(address)
         if (barred.isNotEmpty() && isWeb(item.uri)) {
             append('|').append(barred.entries.joinToString("&") { (name, value) -> "$name=${escaped(value, HEADER_SAFE)}" })
         }
@@ -143,7 +146,16 @@ internal class PlaylistWriter(private val base: String?, private val withSecrets
         // A name that begins as a comment, as markup or as a scheme does is told apart by its folder.
         return relative(address)?.let { listOf(it, "./$it") }.orEmpty()
             .firstOrNull { isPlainLine(it) && reads(base, it, address) }
-            ?: whole
+            // Beside a list on a Windows disk, `//nas/films` would be a folder of that disk.
+            ?: whole.takeIf { isWindows(it) || reads(base, it, address) } ?: fileUri(address) ?: whole
+    }
+
+    /** [uri] of a picture for M3U, whose reader takes a name with no ending of a picture only as a whole address. */
+    private fun picture(uri: String): String {
+        val near = plain(uri)
+        if (base == null || PlaylistText.namesPicture(near)) return near
+        val address = open(uri)
+        return if (isDisk(address)) fileUri(address) ?: near else webLine(address, near = false)
     }
 
     /** Whether [written] in a list at [list] names [address]. */
@@ -153,10 +165,10 @@ internal class PlaylistWriter(private val base: String?, private val withSecrets
         text == text.trim() && text.none { it < ' ' } && !text.startsWith("#") && !text.startsWith("<") && (isWindows(text) || '\\' !in text)
 
     /** An address on a server, against [base] when they share a folder. What would end or split the line is escaped. */
-    private fun webLine(address: String): String {
+    private fun webLine(address: String, near: Boolean = true): String {
         val clean = address.trim().map { if (it <= ' ') escaped(it.toString(), "") else it.toString() }.joinToString("")
         val written = if (isWeb(clean)) clean.replace("|", "%7C") else clean
-        val list = base ?: return written
+        val list = base?.takeIf { near } ?: return written
         return relative(written)?.let { listOf(it, "./$it") }.orEmpty().firstOrNull { isPlainLine(it) && reads(list, it, written) } ?: written
     }
 
@@ -175,13 +187,24 @@ internal class PlaylistWriter(private val base: String?, private val withSecrets
     }
 
     /** [uri] without the name and the password in it, and a `file:` address as the path it names. */
-    private fun open(uri: String): String {
-        if (uri.startsWith("file:", ignoreCase = true)) return FileUri.localPath(uri) ?: uri
-        val start = uri.indexOf("://")
-        if (withSecrets || start < 0) return uri
-        val end = uri.indexOfAny(charArrayOf('/', '?', '#'), start + 3).let { if (it < 0) uri.length else it }
-        val at = uri.lastIndexOf('@', end - 1)
-        return if (at > start) uri.substring(0, start + 3) + uri.substring(at + 1) else uri
+    private fun open(uri: String): String =
+        if (uri.startsWith("file:", ignoreCase = true)) FileUri.localPath(uri) ?: uri else withoutUser(uri)
+
+    /** [text] with no name and no password in an address it holds, unless the app asked for the secrets. */
+    private fun withoutUser(text: String): String {
+        if (withSecrets) return text
+        val out = StringBuilder()
+        var from = 0
+        while (true) {
+            val start = text.indexOf("://", from)
+            if (start < 0) return out.append(text.substring(from)).toString()
+            out.append(text.substring(from, start + 3))
+            val end = text.indexOfAny(charArrayOf('/', '?', '#'), start + 3).let { if (it < 0) text.length else it }
+            val at = text.substring(start + 3, end).lastIndexOf('@')
+            // `udp://@239.0.0.1:1234` is how VLC writes a group to listen to, with a sender or nothing before the sign.
+            val group = text.substring(from, start).takeLastWhile { it.isLetterOrDigit() }.lowercase() in GROUP_SCHEMES
+            from = if (at < 0 || group) start + 3 else start + 3 + at + 1
+        }
     }
 
     /** The way from the folder of [base] to [address] when they share one, or null. The caller checks that it reads back. */
@@ -229,8 +252,19 @@ internal class PlaylistWriter(private val base: String?, private val withSecrets
         const val PATH_SAFE = "-._~/!$'()*,;=@+"
         const val HEADER_SAFE = "-._~"
 
+        /** The schemes with a multicast group, whose addresses hold no password. */
+        val GROUP_SCHEMES = setOf("udp", "rtp")
+
+        /** What the names of attributes with a request header or with a key for protected media have in them. */
+        val SECRETS = listOf("license", "headers", "drm", "user-agent", "referer", "referrer", "cookie", "authorization")
+
+        fun isSecret(name: String): Boolean = name.lowercase().let { lower -> SECRETS.any { it in lower } }
+
         /** [text] on one line. */
-        fun line(text: String): String = text.map { if (it < ' ') ' ' else it }.joinToString("").trim()
+        fun line(text: String): String = oneLine(text).trim()
+
+        /** [text] with its line breaks as spaces. */
+        fun oneLine(text: String): String = text.map { if (it < ' ') ' ' else it }.joinToString("")
 
         /** [text] inside quotes that have no way to hold one. */
         fun quoted(text: String): String = text.replace('"', '\'')

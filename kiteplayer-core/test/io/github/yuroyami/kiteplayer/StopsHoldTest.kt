@@ -275,6 +275,20 @@ class StopsHoldTest {
     }
 
     @Test
+    fun anItemPlaysAgainAfterItsLoopWasSwitchedOffDuringAPauseInTheSilence() = runTest {
+        val harness = opened(short)
+        harness.repeat(LoopMode.One, LoopRounds(count = 3, pause = 2.seconds))
+        harness.core.play()
+        harness.run(2500.milliseconds)
+        harness.core.pause()
+        harness.repeat(LoopMode.Off, null)
+        harness.core.play()
+        harness.run(500.milliseconds)
+        assertEquals(PlaybackStatus.Playing, harness.now.status)
+        harness.ended()
+    }
+
+    @Test
     fun aLoopThatPlaybackDidNotReachStaysWithItsItem() = runTest {
         for (section in listOf(true, false)) {
             val harness = opened(sound, listOf(MediaItem("scripted://a"), MediaItem("scripted://b")))

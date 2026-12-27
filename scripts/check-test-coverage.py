@@ -182,7 +182,8 @@ def workflow_gaps(runs, text):
     sets = {run.set for run in runs}
     named = set(re.findall(r"test_runs\.py (?:run|modules) ([\w-]+)", code))
     if re.search(r"web-tests/run\.py", code):
-        named |= {f"web-{p}" for p in re.findall(r"--platform (\w+)", code)}
+        # The policy run is a second pass over tests that the browser set already runs (#1785).
+        named |= {f"web-{p}" for p in re.findall(r"--platform (\w+)", code) if p != "policy"}
     gaps = [f"test-runs.txt: no step of ci.yml runs the set {name}" for name in sorted(sets - named)]
     gaps += [f"ci.yml names the set {name}, which test-runs.txt does not have" for name in sorted(named - sets)]
     for line in code.splitlines():

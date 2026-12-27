@@ -18999,6 +18999,8 @@ internal class PlaybackCore(
         val videoReady = video == null ||
             !session.pictureComes ||
             video.queuedFrames > 0 ||
+            // The picture on the screen stands on, and the next one is minutes away (#1920).
+            session.pictureStands(maxOf(publishedPositionMicros.value, session.originUs) + readyUs(session)) ||
             session.videoQueue?.isEndOfStream == true
         val audio = session.audio
         val audioReady = session.audioLane == null ||

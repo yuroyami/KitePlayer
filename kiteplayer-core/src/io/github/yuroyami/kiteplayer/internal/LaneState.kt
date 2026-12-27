@@ -264,3 +264,31 @@ internal fun causeDetail(cause: Throwable): String =
 
 /** How many transport commands callers gave, and when the newest one came. */
 internal class TransportStamp(val mark: Long, val atNanos: Long)
+
+/**
+ * The times of the pictures a decoder took packets of and has not given yet. The video lane changes it, and
+ * [firstUs] can be read from any thread.
+ */
+internal class OwedPictures {
+    private val times = ArrayList<Long>()
+    private val first = kotlinx.atomicfu.atomic(Long.MAX_VALUE)
+
+    /** When the first of them is due, or [Long.MAX_VALUE] when the decoder owes none. */
+    val firstUs: Long get() = first.value
+
+    fun took(ptsUs: Long) {
+        times += ptsUs
+        if (ptsUs < first.value) first.value = ptsUs
+    }
+
+    /** A decoder gives its pictures in the order they are shown, so one before [ptsUs] is not to come any more. */
+    fun gave(ptsUs: Long) {
+        times.removeAll { it <= ptsUs }
+        first.value = times.minOrNull() ?: Long.MAX_VALUE
+    }
+
+    fun clear() {
+        times.clear()
+        first.value = Long.MAX_VALUE
+    }
+}

@@ -243,6 +243,8 @@ internal class MediaScript(
     val badlyInterleaved: Boolean = false,
     /** True puts every sound packet before the first picture (#1920). */
     val soundBeforePictures: Boolean = false,
+    /** How many pictures the decoder keeps back until it has the ones after them, as one with threads does. Two at most. */
+    val picturesHeldBack: Int = 0,
     /** Scripted subtitle cues. Non-empty adds a subtitle stream whose packets carry them. */
     val subtitleCues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> = emptyList(),
     val subtitleLanguage: String = "eng",
@@ -1994,7 +1996,7 @@ internal class ScriptedVideoDecoder(
         if (failAfter != null && hardware != HwdecStatus.Software && delivered >= failAfter) {
             throw faults.videoDecodeFailure ?: IllegalStateException("scripted hardware video decode failed after $delivered frames")
         }
-        val frame = pending.removeFirstOrNull()
+        val frame = if (!ending && pending.size <= script.picturesHeldBack) null else pending.removeFirstOrNull()
         if (frame == null && ending) drained = true
         if (frame != null) {
             lastOut = frame as? FakeVideoFrame

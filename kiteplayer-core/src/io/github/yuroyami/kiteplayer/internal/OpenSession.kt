@@ -1016,17 +1016,37 @@ internal class OpenSession(
         io.github.yuroyami.kiteplayer.subtitle.CueIndex()
 
     /**
-     * Whether [queue] is full enough to play from [positionUs]. A picture whose packets already reach [readyUs]
-     * past it is, however few they are: the slides of a lecture stand a minute apart, and waiting for a second
-     * of them held the sound (#1920). A live stream has no position to measure from at its start.
+     * Whether [queue] is full enough to play from [positionUs]. A picture that stands for [readyUs] past it is
+     * enough, however few packets there are: the slides of a lecture stand a minute apart, and waiting for a
+     * second of them held the sound (#1920).
      */
     fun isReady(queue: PacketQueue, readyUs: Long, readyPackets: Int, positionUs: Long): Boolean {
         if (queue.isReady(readyUs, readyPackets)) return true
-        if (queue !== videoQueue || preloading.value || source.realTime) return false
-        // Before the first picture the decoder may hold it back until it has more packets.
-        if (video == null || firstVideo.of(queue.epoch) == null) return false
-        return (queue.newestEndUs ?: return false) >= maxOf(positionUs, originUs) + readyUs
+        return queue === videoQueue && pictureStands(maxOf(positionUs, originUs) + readyUs)
     }
+
+    /**
+     * Whether the last picture the decoder gave stands on the screen until [untilUs]: it says that it lasts that
+     * long, or the next one, which waits in the queue or in the decoder, is only due then. A decoder keeps a
+     * picture back until it has the packets after it, so one that is due sooner needs more reads (#1920).
+     * A live stream has no position to measure from at its start.
+     */
+    fun pictureStands(untilUs: Long): Boolean {
+        val queue = videoQueue ?: return false
+        val pictures = video ?: return false
+        if (preloading.value || source.realTime || firstVideo.of(queue.epoch) == null) return false
+        // One is out and waits for its time, so the others that were read follow it.
+        if (pictures.queuedFrames > 0 && (queue.newestEndUs ?: Long.MIN_VALUE) >= untilUs) return true
+        val next = videoOwed.firstUs
+        if (next != Long.MAX_VALUE) return next >= untilUs
+        return pictureLastsToUs.value >= untilUs || (queue.firstStartUs ?: return false) >= untilUs
+    }
+
+    /** Until when the last picture the decoder gave says that it lasts. The video lane writes it. */
+    val pictureLastsToUs = atomic(Long.MIN_VALUE)
+
+    /** The times of the pictures the decoder took and has not given yet. */
+    val videoOwed = OwedPictures()
 
     /**
      * A subtitle packet the decoder refused because its output side was full, retained so the
@@ -1130,6 +1150,27 @@ internal class OpenSession(
 
     /** Packets the picture's decoder took since its last flush, less the pictures it gave. Video lane only. */
     var videoInDecoder = 0
+        private set
+
+    /** The decoder took a packet whose picture is due at [ptsUs], or at no time it states. Video lane only. */
+    fun decoderTook(ptsUs: Long?) {
+        videoInDecoder++
+        if (ptsUs != null) videoOwed.took(ptsUs)
+    }
+
+    /** The decoder gave [frame]. Video lane only. */
+    fun decoderGave(frame: io.github.yuroyami.kiteplayer.spi.VideoFrame) {
+        videoInDecoder--
+        pictureLastsToUs.value = frame.pts.micros + (frame.duration?.micros ?: 0L)
+        videoOwed.gave(frame.pts.micros)
+    }
+
+    /** The decoder starts over, and holds nothing. Video lane only. */
+    fun decoderEmptied() {
+        videoInDecoder = 0
+        pictureLastsToUs.value = Long.MIN_VALUE
+        videoOwed.clear()
+    }
 
     val videoDrained: Boolean get() = videoDecoder?.isDrained != false || pictureRests.value || keepsParkedPicture
 

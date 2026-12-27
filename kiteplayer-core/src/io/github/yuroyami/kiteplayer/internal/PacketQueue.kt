@@ -360,6 +360,8 @@ internal class PacketQueue(
      * decoder has taken it since, or null when it was given none. A stream whose newest end lies
      * behind the position has run out (#509).
      */
+    val firstStartUs: Long? get() = synchronized(lock) { items.firstOrNull()?.startUs }
+
     val newestEndUs: Long? get() = synchronized(lock) { newestEnd }
 
     /**

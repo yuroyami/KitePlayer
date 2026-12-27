@@ -343,6 +343,48 @@ class EarlyStreamEndTest {
         }
     }
 
+    /** MP4 says how long each slide stands, and a decoder gives one only after it has the next ones (#1920). */
+    @Test
+    fun slidesWithTheirTrueLengthPlayWhole() = runTest {
+        val slides = List(8) { it * 40_000_000L }
+        fun media(heldBack: Int) = MediaScript(
+            durationUs = 320_000_000, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), picturesHeldBack = heldBack,
+        )
+        for (heldBack in listOf(0, 2)) {
+            val harness = CoreHarness(this, script = media(heldBack))
+            harness.openWithRenderer()
+            harness.core.play()
+            harness.run(39.seconds)
+            assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status, "$heldBack held back: ${harness.core.debugState}")
+            harness.run(3.seconds)
+            assertEquals(40_000_000L, harness.renderer!!.timestamps.last().micros, "$heldBack held back, at ${harness.core.position()}")
+            harness.run(280.seconds)
+            assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+            assertEquals(slides, harness.renderer.timestamps.map { it.micros })
+            assertTrue(harness.cuts().isEmpty(), "${harness.cuts()}")
+            harness.close()
+        }
+    }
+
+    @Test
+    fun aJumpIntoSlidesWithTheirTrueLengthPlaysOn() = runTest {
+        val slides = List(8) { it * 40_000_000L }
+        fun media(heldBack: Int) = MediaScript(
+            durationUs = 320_000_000, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), picturesHeldBack = heldBack,
+        )
+        for (heldBack in listOf(0, 2)) for (at in listOf(45, 90, 118)) {
+            val harness = CoreHarness(this, script = media(heldBack))
+            harness.openWithRenderer()
+            harness.core.seek(Pts(at * 1_000_000L), SeekMode.Precise)
+            harness.core.play()
+            harness.run(6.seconds)
+            assertTrue(harness.core.position() > (at + 4).seconds, "$heldBack held back, at $at s: ${harness.core.debugState}")
+            val due = slides.last { it <= harness.core.position().inWholeMicroseconds }
+            assertEquals(due, harness.renderer!!.timestamps.last().micros, "$heldBack held back, at $at s: ${harness.renderer.timestamps}")
+            harness.close()
+        }
+    }
+
     /** A film of slides may have one keyframe in all, so the decoder has to go on where it was (#1920). */
     @Test
     fun aSlideThatIsNoKeyframeShowsAfterALongOne() = runTest {

@@ -792,7 +792,14 @@ internal class SessionWorkers(
         // A selected queue held UNDER readiness by the budget is the deadlock: playback cannot
         // start, so nothing will ever drain, so the budget can never free itself.
         val readyUs = host.readyUs(session)
-        if (queues.all { session.isReady(it, readyUs, host.readyPackets(session), host.positionUs) }) return Relief.None
+        if (queues.all { session.isReady(it, readyUs, host.readyPackets(session), host.positionUs) }) {
+            // The next slide is due soon, and its decoder may give it only once it has the slides after it (#1920).
+            val pictures = session.videoQueue ?: return Relief.None
+            val dueUs = session.videoOwed.firstUs
+            val slideIsDue = pictures.count == 0 && !pictures.isEndOfStream && dueUs != Long.MAX_VALUE &&
+                !session.pictureStands(maxOf(host.positionUs, session.originUs) + INTERLEAVE_REACH_US)
+            return if (slideIsDue && session.allPacketQueues.sumOf { it.bytesBuffered } < config.buffer.totalBytes) Relief.ReadOn else Relief.None
+        }
         queues.firstOrNull { it.count == 0 && !it.isEndOfStream && it.streamIndex in everRead }?.let { over ->
             // How much of the other streams was read since this one last gave a packet. A stream
             // with no packet since the reads moved counts from where they started.
@@ -802,7 +809,8 @@ internal class SessionWorkers(
             val held = session.allPacketQueues.sumOf { it.bytesBuffered }
             if (behindUs < INTERLEAVE_REACH_US && held < 2 * config.buffer.totalBytes) return Relief.ReadOn
             // A slide that is still to come can wait in the decoder for a packet stored a minute later (#1920).
-            val toCome = over === session.videoQueue && (over.newestEndUs ?: Long.MIN_VALUE) > maxOf(host.positionUs, session.discardBeforeUs.value)
+            val toCome = over === session.videoQueue &&
+                (session.videoOwed.firstUs != Long.MAX_VALUE || (over.newestEndUs ?: Long.MIN_VALUE) > maxOf(host.positionUs, session.discardBeforeUs.value))
             if (toCome && behindUs < SLIDE_REACH_US && held < config.buffer.totalBytes) return Relief.ReadOn
             // Before the end, so the actor never sees an ended queue without the gap that explains it.
             if (session.audioLane?.queue === over) session.soundGap.value = SoundGap(over.streamIndex, returned = false)
@@ -884,7 +892,7 @@ internal class SessionWorkers(
                     if (epoch != worker.epoch) {
                         session.videoOfferedUs = Long.MIN_VALUE
                         session.pictureJoinsAtUs.value = Long.MIN_VALUE
-                        session.videoInDecoder = 0
+                        session.decoderEmptied()
                         session.pictureRests.value = false
                     }
                     epoch = worker.epoch
@@ -905,7 +913,7 @@ internal class SessionWorkers(
                     if (current !== decoder) {
                         skippingNonReference = false
                         toldSpeed = 1.0
-                        session.videoInDecoder = 0
+                        session.decoderEmptied()
                         captions = PacketCaptions.forLane(session.videoStream, current)
                     }
                     decoder = current
@@ -933,7 +941,7 @@ internal class SessionWorkers(
                         throw VideoDecoderRuntimeFailure("flush", failure)
                     }
                     ending = false
-                    session.videoInDecoder = 0
+                    session.decoderEmptied()
                     session.videoWaitingForKeyframe.value = true
                     // Its captions ended with it, and come back with it.
                     session.videoStream?.let { session.captionQueuesOf(it.index) }?.forEach { it.reopen(epoch) }
@@ -1078,7 +1086,7 @@ internal class SessionWorkers(
             while (!videoDecoderSend(decoder, packet).also { taken ->
                     if (taken) {
                         session.decoderWatch.worked()
-                        session.videoInDecoder++
+                        session.decoderTook(packet.pts?.micros)
                     }
                 }) {
                 // False means the decoder did NOT take this packet. A synchronous codec usually
@@ -1179,7 +1187,7 @@ internal class SessionWorkers(
         val startedNanos = clock.nanos()
         val frame = videoDecoderReceive(decoder)
         if (frame != null) {
-            session.videoInDecoder--
+            session.decoderGave(frame)
             session.decoderWatch.worked()
             noteUnfittedCrop(session, frame)
             val endedNanos = clock.nanos()

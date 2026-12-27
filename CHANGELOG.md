@@ -77,6 +77,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   playlists. An address that answers with an XSPF, JSPF, ASX or WPL list plays its stream, as a PLS address does (#1880).
 - `readPlaylist` and `openPlaylist` find a file that a list on disk names another way: with percent escapes, by a
   path of another computer, in other letters, or in a cue sheet with the ending from before the album was compressed (#1879).
+- `MediaItem.thumbnails` takes a BIF file, the seek pictures of Roku and Plex, and reads only its index and the
+  pictures that are asked for (#1712).
 - `Playlists.write` makes the text of a playlist file from a queue or from `PlaylistContents`, as M3U8, XSPF or PLS,
   with addresses relative to the place of the list. Headers and passwords are left out unless the app asks for them.
   An M3U list with VLC's `start-time` and `stop-time` lines now plays that part of the file (#1684).

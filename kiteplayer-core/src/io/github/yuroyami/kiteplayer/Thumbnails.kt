@@ -4,7 +4,7 @@ import kotlin.time.Duration
 
 /**
  * The pictures a stream carries for a seek bar's preview (#433): a DASH adaptation set of
- * thumbnail tiles, an HLS image playlist, or a WebVTT thumbnail file the item names in
+ * thumbnail tiles, an HLS image playlist, or a WebVTT or BIF thumbnail file the item names in
  * [MediaItem.thumbnails], or else pictures made from the film ([MediaItem.thumbnailsFromVideo]).
  * Each image is a grid of tiles, one tile for each stretch of time.
  * [Tracks.thumbnails] lists the set, and [KitePlayer.thumbnailAt] gives the tile for a position.
@@ -81,6 +81,9 @@ public class StreamThumbnail(
  * time. [uri] is where the file is, and [io], when set, reads it instead, as
  * [SubtitleSource.io] does. The images are read through the file's own reader, or else the
  * player's network, with the item's headers for an image on the item's own server.
+ *
+ * [uri] can also be a BIF file, the format of Roku and Plex (#1712), which is known by its first bytes. Its index is
+ * read first and each picture only when it is asked for, so [io] must be [seekable][MediaIo.seekable] for one.
  */
 public class ThumbnailSource(
     public val uri: String,

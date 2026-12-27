@@ -1,5 +1,18 @@
 package io.github.yuroyami.kiteplayer.internal
 
+internal actual fun readExternalRange(path: String, from: Long, length: Int): ByteArray? {
+    val file = java.io.File(path)
+    if (!file.isFile || !file.canRead()) return null
+    return runCatching {
+        java.io.RandomAccessFile(file, "r").use { input ->
+            val bytes = ByteArray(minOf(length.toLong(), (input.length() - from).coerceAtLeast(0L)).toInt())
+            input.seek(from)
+            input.readFully(bytes)
+            bytes
+        }
+    }.getOrNull()
+}
+
 internal actual fun readExternalFile(path: String, limit: FileLimit): ExternalFile {
     val file = java.io.File(path)
     if (!file.isFile || !file.canRead()) return ExternalFile.Unreadable

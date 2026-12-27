@@ -3,10 +3,31 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.convert
 import platform.posix.EOF
 import platform.posix.FILE
+import platform.posix.SEEK_SET
 import platform.posix.fclose
 import platform.posix.fgetc
+import platform.posix.fseek
+
+internal actual fun readExternalRange(path: String, from: Long, length: Int): ByteArray? {
+    val file = openForReading(path) ?: return null
+    try {
+        // The position is a C long, whose width differs by target, and this many bytes fit in each.
+        if (from > Int.MAX_VALUE || fseek(file, from.convert(), SEEK_SET) != 0) return null
+        val bytes = ByteArray(length)
+        var read = 0
+        while (read < length) {
+            val value = fgetc(file)
+            if (value == EOF) break
+            bytes[read++] = value.toByte()
+        }
+        return if (read == length) bytes else bytes.copyOf(read)
+    } finally {
+        fclose(file)
+    }
+}
 
 internal actual fun readExternalFile(path: String, limit: FileLimit): ExternalFile {
     // fgetc and nothing else, deliberately. fseek, ftell and fread all speak platform-width

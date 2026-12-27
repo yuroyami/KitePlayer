@@ -829,6 +829,7 @@ internal class PlaybackCore(
         source: SubtitleSource,
         parent: MediaItem?,
         limit: FileLimit = SubtitleFileLimit,
+        part: FilePart? = null,
     ): SubtitleBytes {
         // The stall limit starts before the reader exists, so a factory or a resolver that never
         // answers is bounded as a silent read is (#412).
@@ -840,12 +841,12 @@ internal class PlaybackCore(
                 SubtitleReader.TimedOut -> return SubtitleBytes.Refused("its reader did not open within $stallLimit")
                 is SubtitleReader.Failed -> return SubtitleBytes.Refused("its reader failed${causeDetail(opened.cause)}")
             }
-            return readOrRefuse(reader, source.uri, limit) { "its reader failed${causeDetail(it)}" }
+            return readOrRefuse(reader, source.uri, limit, part) { "its reader failed${causeDetail(it)}" }
         }
         val path = localPathOf(source.uri)
         val barePath = path != null && !source.uri.startsWith("file:", ignoreCase = true)
         if (barePath) {
-            val local = withContext(dispatchers.parse) { readLocalSubtitle(path, limit) }
+            val local = withContext(dispatchers.parse) { readLocalSubtitle(path, limit, part) }
             if (local != null || config.network.ioResolver == null) return local ?: SubtitleBytes.Refused(NO_SUCH_FILE)
         }
         val headers = if (parent != null && sameHttpOrigin(source.uri, parent.uri)) parent.headers else emptyMap()
@@ -858,17 +859,30 @@ internal class PlaybackCore(
             is SubtitleReader.Failed ->
                 return SubtitleBytes.Refused("the address could not be reached${causeDetail(opened.cause)}")
         }
-        if (reader != null) return readOrRefuse(reader, source.uri, limit) { "the address could not be read${causeDetail(it)}" }
+        if (reader != null) return readOrRefuse(reader, source.uri, limit, part) { "the address could not be read${causeDetail(it)}" }
         if (path == null) {
             return SubtitleBytes.Refused(
                 "nothing here can fetch an address; add the network module or give the source its own reader",
             )
         }
-        return (if (barePath) null else withContext(dispatchers.parse) { readLocalSubtitle(path, limit) }) ?: SubtitleBytes.Refused(NO_SUCH_FILE)
+        return (if (barePath) null else withContext(dispatchers.parse) { readLocalSubtitle(path, limit, part) }) ?: SubtitleBytes.Refused(NO_SUCH_FILE)
     }
 
     /** The file at [path], or null when there is none to read. */
-    private fun readLocalSubtitle(path: String, limit: FileLimit): SubtitleBytes? = when (val file = readExternalFile(path, limit)) {
+    private fun readLocalSubtitle(path: String, limit: FileLimit, part: FilePart?): SubtitleBytes? {
+        var bytes = ByteArray(0)
+        while (part != null) {
+            val wanted = part.wanted(bytes, bytes.size) ?: break
+            if (bytes.size >= wanted) return SubtitleBytes.Read(bytes)
+            val more = readExternalRange(path, part.from + bytes.size, wanted - bytes.size) ?: return null
+            // The file ends before the part does. A short text file is still read whole below.
+            if (more.isEmpty()) if (part.from == 0L && !isBif(bytes)) break else return SubtitleBytes.Read(bytes)
+            bytes += more
+        }
+        return readLocalWhole(path, limit)
+    }
+
+    private fun readLocalWhole(path: String, limit: FileLimit): SubtitleBytes? = when (val file = readExternalFile(path, limit)) {
         is ExternalFile.Read -> SubtitleBytes.Read(file.bytes)
         ExternalFile.TooLarge ->
             SubtitleBytes.Refused("it holds more than ${limit.bytes} bytes, and a ${limit.noun} that large is not one")
@@ -908,8 +922,14 @@ internal class PlaybackCore(
     }
 
     /** [readWholly], with a failure read as a refusal that [reason] words, and the task's own cancellation thrown on. */
-    private suspend fun readOrRefuse(reader: MediaIo, uri: String, limit: FileLimit, reason: (Throwable) -> String): SubtitleBytes = try {
-        readWholly(reader, uri, limit)
+    private suspend fun readOrRefuse(
+        reader: MediaIo,
+        uri: String,
+        limit: FileLimit,
+        part: FilePart? = null,
+        reason: (Throwable) -> String,
+    ): SubtitleBytes = try {
+        readWholly(reader, uri, limit, part)
     } catch (failure: Throwable) {
         throwIfOwnCancellation(failure)
         SubtitleBytes.Refused(reason(failure))
@@ -920,8 +940,10 @@ internal class PlaybackCore(
      *
      * Subtitles are small. The cap is what stops a wrong address, or a server answering with a
      * film, from being pulled entirely into memory before anything notices it is not text.
+     *
+     * With [part], only that part of the file is read, and what is there of it when the file is shorter.
      */
-    private suspend fun readWholly(reader: MediaIo, uri: String, limit: FileLimit): SubtitleBytes = reader.use { io ->
+    private suspend fun readWholly(reader: MediaIo, uri: String, limit: FileLimit, part: FilePart? = null): SubtitleBytes = reader.use { io ->
         val declared = io.size
         var bytes = ByteArray(0)
         var total = 0
@@ -934,8 +956,14 @@ internal class PlaybackCore(
         // A 0 means "nothing yet, more may come", as MediaIo.read says. Only -1 ends the file, and
         // a run of zeros shares the same stall bound (#215).
         var waitingSinceNanos: Long? = null
+        if (part != null && part.from > 0) {
+            if (!io.seekable) return@use SubtitleBytes.Refused("a part of it was asked for, and its reader only reads forward")
+            withTimeoutOrNull(stallLimit) { io.seek(part.from) } ?: return@use SubtitleBytes.Refused("no bytes arrived for $stallLimit")
+        }
         while (true) {
-            val read = withTimeoutOrNull(stallLimit) { io.read(chunk, 0, chunk.size) }
+            val wanted = part?.wanted(bytes, total)
+            if (wanted != null && total >= wanted) break
+            val read = withTimeoutOrNull(stallLimit) { io.read(chunk, 0, if (wanted == null) chunk.size else minOf(chunk.size, wanted - total)) }
                 ?: return@use SubtitleBytes.Refused("no bytes arrived for $stallLimit")
             if (read < 0) break
             if (read == 0) {
@@ -955,7 +983,7 @@ internal class PlaybackCore(
             chunk.copyInto(bytes, total, 0, read)
             total += read
             if (total >= SUBTITLE_HEAD_BYTES) most = limit.of(bytes, total)
-            if (declared != null && declared > most) {
+            if (declared != null && declared > most && part?.wanted(bytes, total) == null) {
                 return@use SubtitleBytes.Refused(
                     "it declares $declared bytes, and a ${limit.noun} over $most is not one",
                 )
@@ -3297,7 +3325,7 @@ internal class PlaybackCore(
      * after it failed. Actor only.
      */
     private class ItemThumbnails(val source: io.github.yuroyami.kiteplayer.ThumbnailSource) {
-        var file: FileThumbnails? = null
+        var file: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? = null
     }
 
     private var itemThumbnails: ItemThumbnails? = null
@@ -3318,14 +3346,24 @@ internal class PlaybackCore(
         val entry = ItemThumbnails(wanted)
         itemThumbnails = entry
         scope.launch(looseWork) {
-            val reason = when (val read = readSubtitleBytes(io.github.yuroyami.kiteplayer.SubtitleSource(wanted.uri, io = wanted.io), item)) {
+            val source = io.github.yuroyami.kiteplayer.SubtitleSource(wanted.uri, io = wanted.io)
+            val reason = when (val read = readSubtitleBytes(source, item, part = ThumbnailFileStart)) {
                 is SubtitleBytes.Refused -> read.reason
                 is SubtitleBytes.Read -> {
-                    val cues = parseThumbnailVtt(read.bytes.decodeToString(), wanted.uri)
-                    if (cues.isEmpty()) {
-                        "it holds no cue that names an image"
+                    val isBif = isBif(read.bytes)
+                    val file = if (isBif) {
+                        parseBif(read.bytes)?.let { index ->
+                            BifThumbnails(index) { from, length ->
+                                (readSubtitleBytes(source, item, CoverFileLimit, FilePart(from) { _, _ -> length }) as? SubtitleBytes.Read)?.bytes
+                            }
+                        }
                     } else {
-                        val file = FileThumbnails(cues) { image -> readThumbnailImage(wanted, image, item) }
+                        parseThumbnailVtt(read.bytes.decodeToString(), wanted.uri).takeIf { it.isNotEmpty() }
+                            ?.let { cues -> FileThumbnails(cues) { image -> readThumbnailImage(wanted, image, item) } }
+                    }
+                    if (file == null) {
+                        if (isBif) "the index of its pictures is damaged" else "it holds no cue that names an image"
+                    } else {
                         commands.trySend(
                             CoreCommand.ThumbnailsRead {
                                 if (itemThumbnails === entry) {

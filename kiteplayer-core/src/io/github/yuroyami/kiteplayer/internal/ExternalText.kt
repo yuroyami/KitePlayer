@@ -25,6 +25,12 @@ internal sealed interface ExternalFile {
  */
 internal expect fun readExternalFile(path: String, limit: FileLimit = SubtitleFileLimit): ExternalFile
 
+/**
+ * Up to [length] bytes of the file at [path] from [from] on: fewer at its end, none past it, and null when there is no
+ * such file to read (#1712).
+ */
+internal expect fun readExternalRange(path: String, from: Long, length: Int): ByteArray?
+
 /** The most bytes a file of one kind may have, and what its refusal calls it (#1254). */
 internal class FileLimit(val bytes: Int, val noun: String, private val pictureBytes: Int = bytes) {
     /** The limit of a file whose first [length] bytes are in [head]. Pictures may take more (#1094). */

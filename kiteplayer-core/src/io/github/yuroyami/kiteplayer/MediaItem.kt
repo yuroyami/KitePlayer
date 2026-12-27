@@ -183,7 +183,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      */
     public val growth: FileGrowth? = null,
     /**
-     * A WebVTT thumbnail file whose pictures a seek bar shows for this item, or null (#433). A
+     * A WebVTT or BIF thumbnail file whose pictures a seek bar shows for this item, or null (#433). A
      * stream that carries thumbnails of its own needs none: [KitePlayer.thumbnailAt] answers from
      * this file when it is set, and from the stream otherwise. See [ThumbnailSource].
      */

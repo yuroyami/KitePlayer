@@ -48,6 +48,9 @@ kotlin {
                 // The HLS and DASH readers in the tests' io.github.yuroyami.kiteplayer.network package. A plain
                 // dependency of kiteplayer-ffmpeg, so its POM does not put it on this compile classpath.
                 implementation("io.github.yuroyami:kiteplayer-adaptive:$kiteplayerVersion")
+                // The same goes for the letters of East Asian texts and for atomicfu.
+                implementation("io.github.yuroyami:kiteplayer-subtitles:$kiteplayerVersion")
+                implementation(libs.kotlinx.atomicfu)
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
             }

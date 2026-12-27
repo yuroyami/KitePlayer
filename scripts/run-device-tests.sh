@@ -27,7 +27,7 @@ version="$(sed -n 's/^    version:[[:space:]]*//p' "$ROOT/library.module-templat
 if [ "$stage" = true ]; then
     "$ROOT/scripts/stage-verification-maven.sh" --with-dependencies \
         kiteplayer-io kiteplayer-output kiteplayer-ffmpeg kiteplayer-libass kiteplayer-compose-video \
-        kiteplayer-compose kiteplayer-compose-interop kiteplayer-audioviz
+        kiteplayer-compose kiteplayer-compose-interop kiteplayer-audioviz kiteplayer-media3
 fi
 [ -d "$ROOT/build/verification-maven" ] || { echo "Nothing staged. Run without --no-stage first." >&2; exit 2; }
 

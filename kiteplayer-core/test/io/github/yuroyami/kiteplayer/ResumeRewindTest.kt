@@ -13,7 +13,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -22,7 +21,8 @@ import kotlin.time.Duration.Companion.seconds
 class ResumeRewindTest {
 
     private val talk = MediaScript(durationUs = 120_000_000, hasVideo = false)
-    private val speech = PlayerConfig(resumeRewind = ResumeRewind.Speech)
+    /** [ResumeRewind.Speech] with its pauses ten times shorter: a paused player still costs a slow machine real time. */
+    private val speech = PlayerConfig(resumeRewind = listOf(ResumeRewind(6.seconds, 5.seconds), ResumeRewind(60.seconds, 15.seconds), ResumeRewind(8_640.seconds, 30.seconds)))
 
     private suspend fun TestScope.opened(
         item: MediaItem = MediaItem("scripted://talk"),
@@ -66,10 +66,10 @@ class ResumeRewindTest {
         for (script in listOf(talk, MediaScript(durationUs = 120_000_000))) {
             val harness = opened(script = script)
             harness.reach(50.seconds)
-            about(Duration.ZERO, harness.stepAfter(50.seconds))
-            about(5.seconds, harness.stepAfter(61.seconds))
-            about(15.seconds, harness.stepAfter(10.minutes))
-            about(15.seconds, harness.stepAfter(2.hours))
+            about(Duration.ZERO, harness.stepAfter(5.seconds))
+            about(5.seconds, harness.stepAfter(6100.milliseconds))
+            about(15.seconds, harness.stepAfter(1.minutes))
+            about(15.seconds, harness.stepAfter(2.minutes))
             harness.close()
         }
     }
@@ -78,7 +78,7 @@ class ResumeRewindTest {
     fun withNoTableItGoesOnWhereItWas() = runTest {
         val harness = opened(config = PlayerConfig())
         harness.reach(20.seconds)
-        about(Duration.ZERO, harness.stepAfter(2.hours))
+        about(Duration.ZERO, harness.stepAfter(2.minutes))
         assertNull(KitePlayer(harness.core).memento().stoppedAtMillis)
         harness.close()
     }
@@ -89,7 +89,7 @@ class ResumeRewindTest {
             val harness = opened(MediaItem("scripted://talk", clip = clip))
             harness.reach(3.seconds)
             harness.core.pause()
-            harness.run(20.minutes)
+            harness.run(2.minutes)
             harness.core.play()
             harness.run(1.milliseconds)
             assertTrue(harness.core.position() < 50.milliseconds, "${harness.core.position()}")
@@ -105,12 +105,12 @@ class ResumeRewindTest {
                 val harness = opened(script = script)
                 harness.reach(3.seconds)
                 if (paused) harness.core.pause()
-                harness.run(20.minutes.takeIf { paused } ?: 1.seconds)
+                harness.run(2.minutes.takeIf { paused } ?: 1.seconds)
                 harness.core.seek(Pts(61_733_337), mode)
                 harness.core.pause()
                 harness.run(1.seconds)
                 val landed = harness.core.position()
-                harness.run(20.minutes)
+                harness.run(2.minutes)
                 harness.core.play()
                 harness.run(1.milliseconds)
                 assertTrue(harness.core.position() >= landed - 1.milliseconds, "$mode ${harness.core.position()} after $landed")
@@ -127,7 +127,7 @@ class ResumeRewindTest {
             harness.reach(20.seconds)
             val seeks = harness.events.count { it is PlayerEvent.SeekCompleted }
             harness.core.pause()
-            harness.run(20.minutes)
+            harness.run(2.minutes)
             harness.core.play()
             harness.run(1.seconds)
             assertTrue(harness.core.position() >= 20.seconds, "${harness.core.position()}")
@@ -154,7 +154,7 @@ class ResumeRewindTest {
         harness.run(3.seconds)
         val stood = harness.core.position() - 60.seconds
         assertTrue(stood in 1.seconds..4.seconds, "$stood")
-        about(stood, harness.stepAfter(1.hours))
+        about(stood, harness.stepAfter(2.minutes))
         harness.close()
     }
 
@@ -164,19 +164,19 @@ class ResumeRewindTest {
         harness.reach(5.seconds)
         harness.core.seek(Pts(40_000_000), SeekMode.Precise)
         harness.reach(42.seconds)
-        about(2.seconds, harness.stepAfter(1.hours))
+        about(2.seconds, harness.stepAfter(2.minutes))
         // During the pause.
         harness.core.pause()
-        harness.run(20.minutes)
+        harness.run(2.minutes)
         harness.core.seek(Pts(70_000_000), SeekMode.Precise)
-        harness.run(20.minutes)
+        harness.run(2.minutes)
         harness.core.play()
         harness.run(1.milliseconds)
         about(70.seconds, harness.core.position())
         // A seek back below the last one counts from there.
         harness.core.seek(Pts(10_000_000), SeekMode.Precise)
         harness.reach(30.seconds)
-        about(15.seconds, harness.stepAfter(1.hours))
+        about(15.seconds, harness.stepAfter(2.minutes))
         harness.close()
     }
 
@@ -185,8 +185,8 @@ class ResumeRewindTest {
         val harness = opened()
         harness.reach(30.seconds)
         harness.core.pause()
-        harness.run(9.minutes)
-        about(15.seconds, harness.stepAfter(2.minutes))
+        harness.run(54.seconds)
+        about(15.seconds, harness.stepAfter(12.seconds))
         harness.close()
     }
 
@@ -198,7 +198,7 @@ class ResumeRewindTest {
         harness.core.play()
         harness.run(17.seconds)
         assertNull(harness.core.interstitial.value)
-        about(5.seconds, harness.stepAfter(1.hours))
+        about(5.seconds, harness.stepAfter(2.minutes))
         assertNull(harness.core.interstitial.value)
         harness.close()
     }
@@ -207,7 +207,7 @@ class ResumeRewindTest {
     fun whatCannotGoBackIsLeftAlone() = runTest {
         val harness = opened(script = MediaScript(durationUs = 120_000_000, hasVideo = false, seekable = false))
         harness.reach(30.seconds)
-        about(Duration.ZERO, harness.stepAfter(1.hours))
+        about(Duration.ZERO, harness.stepAfter(2.minutes))
         harness.close()
     }
 
@@ -217,7 +217,7 @@ class ResumeRewindTest {
         harness.core.openQueue(listOf(MediaItem("scripted://a"), MediaItem("scripted://b", startPosition = 40.seconds)), 0)
         harness.reach(20.seconds)
         harness.core.pause()
-        harness.run(1.hours)
+        harness.run(2.minutes)
         harness.core.queueNext()
         harness.core.play()
         harness.run(1.milliseconds)
@@ -233,7 +233,7 @@ class ResumeRewindTest {
         harness.run(12.seconds)
         assertEquals(PlaybackStatus.Paused, harness.core.snapshots.value.status)
         val stood = harness.core.position()
-        harness.run(1.hours)
+        harness.run(2.minutes)
         harness.core.play()
         harness.run(1.milliseconds)
         about(stood - 15.seconds, harness.core.position())
@@ -272,5 +272,6 @@ class ResumeRewindTest {
         assertFailsWith<IllegalArgumentException> { ResumeRewind(1.seconds, Duration.INFINITE) }
         assertEquals(ResumeRewind(60.seconds, 5.seconds), ResumeRewind.ofMillis(60_000, 5_000))
         assertEquals(emptyList(), PlayerConfig().resumeRewind)
+        assertEquals(listOf(60 to 5, 600 to 15, 86_400 to 30), ResumeRewind.Speech.map { it.after.inWholeSeconds.toInt() to it.back.inWholeSeconds.toInt() })
     }
 }

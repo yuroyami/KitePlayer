@@ -670,6 +670,18 @@ internal class OpenSession(
     /** The CEA-708 packets of the picture, read across pictures (#678). Video lane only. */
     val captionServices: DtvccServices = DtvccServices()
 
+    /** Each caption track made so far, by its index. Video lane only. */
+    private val captionTracks = HashMap<Int, PlayerStreamInfo>()
+
+    /** The track of a caption channel or service inside [video], with what the stream says of it (#1643). Video lane only. */
+    fun captionTrack(video: PlayerStreamInfo, digital: Boolean, number: Int): PlayerStreamInfo {
+        val made = if (digital) cea708StreamOf(video, number) else captionStreamOf(video, number)
+        return captionTracks.getOrPut(made.index) {
+            val said = saidOfCaptions(source, video.index, digital, number) ?: return@getOrPut made
+            if (digital) cea708StreamOf(video, number, said) else captionStreamOf(video, number, said)
+        }
+    }
+
     /** The CEA-608 channels past CC1 seen so far, as bit n for CCn (#892). Video lane only. */
     var captionChannels: Int = 0
 

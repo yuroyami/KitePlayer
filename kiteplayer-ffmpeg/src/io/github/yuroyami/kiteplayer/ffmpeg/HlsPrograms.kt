@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo
+
 /*
  * What an MPEG-TS segment carries, by its program map (#1020).
  *
@@ -23,18 +25,39 @@ internal const val TS_PROGRAM_PROBE_BYTES: Long = 64L * 1024
  * bytes are not MPEG-TS or hold no whole program map.
  */
 internal fun tsProgramOf(bytes: ByteArray, length: Int = bytes.size): String? {
+    var mapPid: Int? = null
+    var found: String? = null
+    val _ = eachTsSection(bytes, length, { it == 0 || it == mapPid }) { pid, section ->
+        val table = section[0].toInt() and 0xFF
+        if (pid == 0 && table == 0) {
+            mapPid = programMaps(section).firstOrNull()?.second
+            mapPid != null
+        } else if (pid != 0 && table == 2) {
+            found = streamsOf(section)
+            false
+        } else {
+            true
+        }
+    }
+    return found
+}
+
+/**
+ * Gives [take] each whole section of the PIDs that [wants] names in the MPEG-TS packets of [bytes], until it answers false.
+ * Answers false itself when the bytes are not MPEG-TS.
+ */
+private inline fun eachTsSection(bytes: ByteArray, length: Int, wants: (Int) -> Boolean, take: (Int, ByteArray) -> Boolean): Boolean {
     var start = (0 until minOf(length, TS_PACKET)).firstOrNull { at ->
         bytes[at] == SYNC && (at + TS_PACKET >= length || bytes[at + TS_PACKET] == SYNC)
-    } ?: return null
-    var mapPid: Int? = null
+    } ?: return false
     val sections = HashMap<Int, ByteArray>()
     while (start + TS_PACKET <= length) {
         val packet = start
         start += TS_PACKET
-        if (bytes[packet] != SYNC) return null
+        if (bytes[packet] != SYNC) return false
         val b1 = bytes[packet + 1].toInt() and 0xFF
         val pid = ((b1 and 0x1F) shl 8) or (bytes[packet + 2].toInt() and 0xFF)
-        if (pid != 0 && pid != mapPid) continue
+        if (!wants(pid)) continue
         val unitStart = b1 and 0x40 != 0
         val control = (bytes[packet + 3].toInt() ushr 4) and 0x3
         if (control and 0x1 == 0) continue
@@ -51,18 +74,73 @@ internal fun tsProgramOf(bytes: ByteArray, length: Int = bytes.size): String? {
         sections[pid] = payload
         val section = completeSection(payload) ?: continue
         sections.remove(pid)
-        if (pid == 0) {
-            if (section[0].toInt() and 0xFF != 0x00) continue
-            mapPid = firstProgramMap(section) ?: return null
-        } else {
-            if (section[0].toInt() and 0xFF != 0x02) continue
-            return streamsOf(section)
-        }
+        if (!take(pid, section)) return true
     }
-    return null
+    return true
 }
 
-private const val SYNC: Byte = 0x47
+/**
+ * The closed captions that the program maps in [bytes], the start of an MPEG-TS stream, announce with a caption service
+ * descriptor (ATSC A/65, 6.9.2), each with the number of its program (#1643).
+ */
+internal fun tsCaptionServices(bytes: ByteArray): List<CaptionServiceInfo> {
+    val maps = HashMap<Int, Int>()
+    val done = HashSet<Int>()
+    val out = ArrayList<CaptionServiceInfo>()
+    val _ = eachTsSection(bytes, bytes.size, { it == 0 || it in maps }) { pid, section ->
+        val table = section[0].toInt() and 0xFF
+        if (pid == 0 && table == 0) {
+            programMaps(section).forEach { (program, map) -> maps[map] = program }
+        } else if (pid != 0 && table == 2 && section.size >= 16) {
+            val program = ((section[3].toInt() and 0xFF) shl 8) or (section[4].toInt() and 0xFF)
+            if (done.add(program)) out += captionsOf(section, program)
+        }
+        maps.isEmpty() || done.size < maps.size
+    }
+    return out.distinctBy { Triple(it.program, it.digital, it.number) }
+}
+
+/** The caption services of a program map [section], from the descriptors of the program and of its streams. */
+private fun captionsOf(section: ByteArray, program: Int): List<CaptionServiceInfo> {
+    val out = ArrayList<CaptionServiceInfo>()
+    fun u8(at: Int) = section[at].toInt() and 0xFF
+    fun descriptors(from: Int, length: Int) {
+        var at = from
+        val end = minOf(from + length, section.size - 4)
+        while (at + 2 <= end) {
+            val next = at + 2 + u8(at + 1)
+            if (u8(at) == CAPTION_SERVICE_DESCRIPTOR && next <= end && next > at + 2) {
+                val count = u8(at + 2) and 0x1F
+                for (service in 0 until count) {
+                    val s = at + 3 + 6 * service
+                    if (s + 6 > next) break
+                    val language = section.decodeToString(s, s + 3).trim { it <= ' ' }.takeIf { it.length == 3 && it.all(Char::isLetter) }?.lowercase()
+                    val digital = u8(s + 3) and 0x80 != 0
+                    // A line 21 service names only its field: CC1 is the first of the one, and CC3 of the other.
+                    val number = if (digital) u8(s + 3) and 0x3F else if (u8(s + 3) and 1 == 0) 1 else 3
+                    if (number == 0) continue
+                    out += CaptionServiceInfo(digital, number, language, easyReader = u8(s + 4) and 0x80 != 0, wide = u8(s + 4) and 0x40 != 0, program = program)
+                }
+            }
+            at = next
+        }
+    }
+    val infoLength = ((u8(10) and 0x0F) shl 8) or u8(11)
+    descriptors(12, infoLength)
+    var at = 12 + infoLength
+    while (at + 5 <= section.size - 4) {
+        val esInfo = ((u8(at + 3) and 0x0F) shl 8) or u8(at + 4)
+        descriptors(at + 5, esInfo)
+        at += 5 + esInfo
+    }
+    return out
+}
+
+private const val CAPTION_SERVICE_DESCRIPTOR = 0x86
+
+/** The byte that each MPEG-TS packet starts with. */
+internal const val TS_SYNC: Byte = 0x47
+private const val SYNC: Byte = TS_SYNC
 
 /** The section at the start of [payload] once all of it is there, else null. */
 private fun completeSection(payload: ByteArray): ByteArray? {
@@ -72,17 +150,18 @@ private fun completeSection(payload: ByteArray): ByteArray? {
     return payload.copyOf(3 + length)
 }
 
-/** The PID of the first program map a program association table names, past the network PID of program 0. */
-private fun firstProgramMap(section: ByteArray): Int? {
+/** The number and the program map's PID of each program that a program association table names, past the network PID of program 0. */
+private fun programMaps(section: ByteArray): List<Pair<Int, Int>> {
     // The table's header is 8 bytes, and the CRC takes the last 4.
     var at = 8
+    val out = ArrayList<Pair<Int, Int>>()
     while (at + 4 <= section.size - 4) {
         val program = ((section[at].toInt() and 0xFF) shl 8) or (section[at + 1].toInt() and 0xFF)
         val pid = ((section[at + 2].toInt() and 0x1F) shl 8) or (section[at + 3].toInt() and 0xFF)
-        if (program != 0) return pid
+        if (program != 0) out += program to pid
         at += 4
     }
-    return null
+    return out
 }
 
 /** The `pid:type` list of a program map section. */

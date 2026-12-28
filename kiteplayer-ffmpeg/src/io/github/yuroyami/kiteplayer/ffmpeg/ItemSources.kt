@@ -76,6 +76,8 @@ internal data class OpenedItem(
     val window: HlsLiveWindow? = null,
     /** What the main playlist of an HLS stream carries for the app (#1590). */
     val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> = emptyList(),
+    /** What the stream says of the closed captions inside its pictures (#1643). */
+    val captionServices: List<io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo> = emptyList(),
     /** Which kind of file or stream it is, and how many bytes it has when something says so (#1776). */
     val container: MediaContainer? = null,
     val sizeBytes: Long? = null,
@@ -284,7 +286,7 @@ internal suspend fun openItem(
                 input, lifetime, if (readerOpener != null) null else cancel, hls?.ledger, hls?.variants.orEmpty(), hls?.selectedVariant,
                 growing = growing, thumbnails = hls?.thumbnails, times = hls?.times, switch = hls?.switch,
                 suggestedStartUs = hls?.suggestedStartUs, protectedPart = hls?.protectedPart ?: { null }, runs = runs, window = hls?.window,
-                sessionData = hls?.sessionData.orEmpty(), related = if (hls == null) null else io,
+                sessionData = hls?.sessionData.orEmpty(), captionServices = hls?.captionServices ?: captionsOf(input, read.tsHead), related = if (hls == null) null else io,
                 realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
                 endless = input.formatName == CAMERA_FORMAT && io.size == null,
                 container = hls?.container ?: containerOf(input, read.head),
@@ -295,7 +297,7 @@ internal suspend fun openItem(
         descriptor != null -> {
             val head = headOf(descriptor)
             val input = BlockingInput(openCancellably(cancel::interrupt) { MediaSource.open(descriptor, options - "fd", cancel) })
-            OpenedItem(input, null, cancel, container = containerOf(input, head), sizeBytes = descriptor.size.takeIf { item.growth == null && input.formatName !in STREAM_FORMATS })
+            OpenedItem(input, null, cancel, container = containerOf(input, head), captionServices = captionsOf(input, head), sizeBytes = descriptor.size.takeIf { item.growth == null && input.formatName !in STREAM_FORMATS })
         }
         else -> {
             // Refused before anything is opened, so a scheme with no protocol sends nothing anywhere.
@@ -305,10 +307,14 @@ internal suspend fun openItem(
             // FFmpeg read the file itself, so its size and its first bytes are looked up beside it.
             val file = if (source.formatName in STREAM_FORMATS) null else FileUri.localPath(item.uri)?.let(::localFileFacts)
             val facts = file.takeIf { item.growth == null }
-            OpenedItem(input, null, cancel, container = containerOf(input, file?.head), sizeBytes = facts?.size, realTimeScheme = fallbackScheme(item.uri) in realTimeSchemes || source.formatName == "sdp", endless = source.formatName == CAMERA_FORMAT && !source.isSeekable)
+            OpenedItem(input, null, cancel, container = containerOf(input, file?.head), captionServices = captionsOf(input, file?.head), sizeBytes = facts?.size, realTimeScheme = fallbackScheme(item.uri) in realTimeSchemes || source.formatName == "sdp", endless = source.formatName == CAMERA_FORMAT && !source.isSeekable)
         }
     }
 }
+
+/** The captions that the program maps in [head], the start of the bytes of [input], announce (#1643). */
+private fun captionsOf(input: SourceInput, head: ByteArray?): List<io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo> =
+    if (head == null || input.formatName != "mpegts") emptyList() else tsCaptionServices(head)
 
 /** The first bytes of [file], which then stands at its start again. A file that cannot be read says so in its open. */
 private fun headOf(file: MediaByteSource): ByteArray? = try {

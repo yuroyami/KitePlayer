@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -77,5 +78,24 @@ class HlsProgramsTest {
         fun programOf(descriptor: Int) = tsProgramOf(packet(0, pat) + packet(0x1000, map(descriptor)) + packet(0x100, ByteArray(0)))
         assertEquals("257:6/6a", programOf(0x6A))
         assertNotEquals(programOf(0x6A), programOf(0x7A))
+    }
+
+    /** The caption service descriptor of ATSC A/65: CC1 in English, service 1 in English and service 2 in Spanish (#1643). */
+    @Test
+    fun theCaptionServiceDescriptorNamesEachLanguage() {
+        fun entry(language: String, type: Int, flags: Int = 0x3F) = language.map { it.code } + listOf(type, flags, 0xFF)
+        val entries = entry("eng", 0x7E) + entry("eng", 0xC1) + entry("spa", 0xC2, 0xFF)
+        val descriptor = listOf(0x86, 1 + entries.size, 0xE0 or 3) + entries
+        val picture = listOf(0x1B, 0xE1, 0x00, 0xF0, descriptor.size) + descriptor
+        val map = section(0x02, listOf(0, 1, 0xC1, 0, 0, 0xE1, 0x00, 0xF0, 0) + picture)
+        val expected = listOf(
+            CaptionServiceInfo(false, 1, "eng", program = 1),
+            CaptionServiceInfo(true, 1, "eng", program = 1),
+            CaptionServiceInfo(true, 2, "spa", easyReader = true, wide = true, program = 1),
+        )
+        assertEquals(expected, tsCaptionServices(packet(0, pat) + packet(0x1000, map)))
+        val ofProgram = section(0x02, listOf(0, 1, 0xC1, 0, 0, 0xE1, 0x00, 0xF0, descriptor.size) + descriptor + listOf(0x1B, 0xE1, 0x00, 0xF0, 0))
+        assertEquals(expected, tsCaptionServices(packet(0, pat) + packet(0x1000, ofProgram)))
+        assertEquals(emptyList(), tsCaptionServices(segment(0x1B)))
     }
 }

@@ -23,6 +23,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import io.github.yuroyami.kiteplayer.network.hlsSteering
+import io.github.yuroyami.kiteplayer.network.hlsClosedCaptions
 import io.github.yuroyami.kiteplayer.network.hlsSessionData
 import io.github.yuroyami.kiteplayer.network.streamKindOf
 import io.github.yuroyami.kiteplayer.HlsSessionData
@@ -105,6 +106,8 @@ internal class HlsOpen(
     val protectedPart: () -> ProtectedPart? = { null },
     /** What the main playlist carries for the app (#1590). */
     val sessionData: List<HlsSessionData> = emptyList(),
+    /** What the main playlist says of the closed captions inside the picture (#1643). */
+    val captionServices: List<io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo> = emptyList(),
     /** What the playlist stands for: HLS itself, DASH or Smooth Streaming (#1776). */
     val container: MediaContainer = MediaContainer.Hls,
 ) {
@@ -441,6 +444,7 @@ private suspend fun openHls(
         keys = io.keys,
         protectedPart = { io.protectedPart },
         sessionData = hlsSessionData(whole, base),
+        captionServices = hlsClosedCaptions(master?.playlist ?: text, base),
         container = streamKindOf(whole),
     )
 }

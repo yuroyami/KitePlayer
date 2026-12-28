@@ -35,6 +35,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun decodesVariant (I)Z
 	public fun fromSegmentTime-tjdgUQw (J)J
 	public fun getAttachments ()Ljava/util/List;
+	public fun getCaptionServices ()Ljava/util/List;
 	public fun getChapters ()Ljava/util/List;
 	public fun getContainer ()Lio/github/yuroyami/kiteplayer/MediaContainer;
 	public fun getContainerBitrateBps ()Ljava/lang/Long;

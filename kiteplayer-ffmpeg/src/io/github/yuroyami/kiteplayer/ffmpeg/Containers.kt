@@ -5,8 +5,8 @@ import io.github.yuroyami.kiteplayer.MediaContainer
 /** What a file on the disk says without FFmpeg: its [size], and its first bytes, [FILE_HEAD_BYTES] at most. */
 internal class LocalFileFacts(val size: Long, val head: ByteArray)
 
-/** Enough for the header of a Matroska file. */
-internal const val FILE_HEAD_BYTES: Int = 64
+/** Enough for the program maps of a transport stream. */
+internal const val FILE_HEAD_BYTES: Int = 64 * 1024
 
 /** Reads the file at [path], or answers null when it is no plain file or cannot be read. */
 internal expect fun localFileFacts(path: String): LocalFileFacts?
@@ -37,7 +37,10 @@ private fun movContainer(brand: String?): MediaContainer = when (brand?.trim()) 
 
 /** True when the header in [head] has the document type `webm`, which element 4282 holds. */
 private fun isWebM(head: ByteArray): Boolean =
-    (0..head.size - WEBM.size).any { at -> WEBM.indices.all { head[at + it] == WEBM[it] } }
+    (0..minOf(head.size, WEBM_HEAD) - WEBM.size).any { at -> WEBM.indices.all { head[at + it] == WEBM[it] } }
+
+/** Enough for the header of a Matroska file. */
+private const val WEBM_HEAD = 64
 
 private val WEBM = byteArrayOf(0x42, 0x82.toByte(), 0x84.toByte()) + "webm".encodeToByteArray()
 

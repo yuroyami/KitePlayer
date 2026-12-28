@@ -39,8 +39,7 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   FFmpeg and gives them with its pictures.
 - CC2, CC3 and CC4 are tracks of their own beside CC1, each from the first picture that carries a
   control code of its channel (#892). US broadcasts often carry Spanish on CC3. Each track shows
-  only its own channel. Only CC1 takes the picture's language, because the stream names no
-  language for a CEA-608 channel.
+  only its own channel. When the stream names no language, only CC1 takes the picture's.
 - The CEA-708 caption services in the same bytes become tracks of their own, Service 1, Service 2
   and so on, one for each service that carries data, read in Kotlin on every platform (#678). A
   broadcast often has its second language only there. Each visible window shows at the place its
@@ -48,8 +47,14 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   written while hidden shows when the stream displays it. Text printed other than left to right,
   the font style, flashing, borders and the justification of a window's lines are not read: the
   lines follow the horizontal part of the window's anchor. A picture whose bytes carry CEA-708 and
-  no CEA-608 makes no CC1. Only Service 1 takes the picture's language, because the stream names
-  the others' languages only in a transport stream descriptor the player does not read.
+  no CEA-608 makes no CC1. When the stream names no language, only Service 1 takes the picture's.
+- The languages of the captions inside the picture come from the caption service descriptor of an
+  MPEG-TS file or stream, the `CLOSED-CAPTIONS` renditions of an HLS main playlist, or the
+  `Accessibility` elements of a DASH manifest, so the menu and the viewer's preferred languages know
+  each one (#1643). A name in the playlist follows the title, as in `CC3 Español`. The track's
+  metadata holds `caption_easy_reader` or `caption_wide` when the stream marks it so. A stream that FFmpeg opens
+  by itself, such as `udp` or `rtp`, still names none. Other backends say the same with
+  `PlayerMediaSource.captionServices`.
 - Synced lyrics: an `.lrc` file, or LRC lines in a song's own tags (an ID3 `USLT` frame, a Vorbis
   or Matroska `LYRICS`, an MP4 `©lyr`), become a track that shows line by line through
   `subtitleCues`. The player selects that track when no other track is selected. The track from the

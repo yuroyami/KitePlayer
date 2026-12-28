@@ -347,4 +347,24 @@ class CaptionsInsideVideoTest {
         assertEquals(emptyList(), harness.tracks.all.filter { it.kind == TrackKind.Subtitle }.map { it.title })
         harness.close()
     }
+
+    /** What the stream says of its services gives each track its language, and the viewer's language picks one (#1643). */
+    @Test
+    fun theStreamNamesTheLanguageOfEachService() = runTest {
+        val said = listOf(
+            io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo(true, 1, "eng"),
+            io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo(true, 2, "spa", "Fácil", easyReader = true, wide = true),
+        )
+        val script = MediaScript(durationUs = 10_000_000, videoCaptionBytes = services().videoCaptionBytes, captionServices = said)
+        val harness = opened(script, PlayerConfig(subtitles = SubtitleConfig(preferredLanguages = listOf("es"))))
+        harness.core.play()
+        harness.run(1500.milliseconds)
+        val first = assertNotNull(harness.tracks.find(service1))
+        val second = assertNotNull(harness.tracks.find(service2))
+        assertEquals("eng" to "Service 1", first.language to first.title)
+        assertEquals("spa" to "Service 2 Fácil", second.language to second.title)
+        assertEquals(mapOf("caption_easy_reader" to "1", "caption_wide" to "1"), second.metadata)
+        assertEquals(service2, harness.tracks.selectedSubtitle, "the viewer's language picks the service")
+        harness.close()
+    }
 }

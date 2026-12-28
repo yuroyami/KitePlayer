@@ -1313,15 +1313,15 @@ internal class SessionWorkers(
         // CEA-708 alone, which would make it a track that never shows anything (#678). The empty pairs
         // of a program without captions make no track either (#1348).
         if (carriesCea608(bytes)) session.captionChannels = session.captionChannels or (1 shl 1)
-        if (session.captionChannels and (1 shl 1) != 0 && !onlyCea708(bytes)) offerCaptions(session, captionStreamOf(video), bytes, pts, epoch)
+        if (session.captionChannels and (1 shl 1) != 0 && !onlyCea708(bytes)) offerCaptions(session, session.captionTrack(video, digital = false, 1), bytes, pts, epoch)
         // CC2, CC3 and CC4 each read the whole of the bytes too, from the first code of their channel.
         session.captionChannels = session.captionChannels or cea608Channels(bytes)
         for (channel in 2..4) {
-            if (session.captionChannels and (1 shl channel) != 0) offerCaptions(session, captionStreamOf(video, channel), bytes, pts, epoch)
+            if (session.captionChannels and (1 shl channel) != 0) offerCaptions(session, session.captionTrack(video, digital = false, channel), bytes, pts, epoch)
         }
         // Each CEA-708 service is a track of its own, from the packets this picture completed.
         for ((service, data) in session.captionServices.read(bytes, epoch)) {
-            offerCaptions(session, cea708StreamOf(video, service), data, pts, epoch)
+            offerCaptions(session, session.captionTrack(video, digital = true, service), data, pts, epoch)
             session.captionServiceTicks[service] = pts.micros
         }
     }
@@ -1341,7 +1341,7 @@ internal class SessionWorkers(
         for (entry in session.captionServiceTicks.entries) {
             val last = entry.value
             if (pts.micros >= last && pts.micros - last < CAPTION_SERVICE_TICK_US) continue
-            offerCaptions(session, cea708StreamOf(video, entry.key), EMPTY_CAPTION_BYTES, pts, epoch)
+            offerCaptions(session, session.captionTrack(video, digital = true, entry.key), EMPTY_CAPTION_BYTES, pts, epoch)
             entry.setValue(pts.micros)
         }
     }

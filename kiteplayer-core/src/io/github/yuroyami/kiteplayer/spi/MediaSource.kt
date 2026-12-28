@@ -469,6 +469,13 @@ public interface PlayerMediaSource : AutoCloseable {
      */
     public val thumbnails: PlayerThumbnails? get() = null
 
+    /**
+     * What the stream says of the closed captions inside its pictures, or empty, the default, when it says nothing
+     * (#1643). The engine gives each caption track the language from here. Asked from the lane that decodes the
+     * pictures too, so it answers at once.
+     */
+    public val captionServices: List<CaptionServiceInfo> get() = emptyList()
+
     /** What the stream carries for the app, such as the `EXT-X-SESSION-DATA` entries of an HLS main playlist (#1590). */
     public val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> get() = emptyList()
 

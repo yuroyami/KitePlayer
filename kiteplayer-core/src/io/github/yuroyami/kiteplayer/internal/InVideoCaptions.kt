@@ -1,9 +1,12 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.spi.CEA708_CAPTIONS_CODEC
 import io.github.yuroyami.kiteplayer.spi.CLOSED_CAPTIONS_CODEC
+import io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo
+import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 
@@ -46,21 +49,41 @@ internal fun captionVideoOf(index: Int): Int = (index - CAPTION_TRACK_BASE) and 
 
 /**
  * The track of CEA-708 [service] inside [video] (#678). Service 1 is the primary caption service,
- * which speaks the picture's language; the others name no language, because only the transport
- * stream's caption service descriptor does, and the engine reads none. It carries the size of the
- * picture, because the grid that places a caption is narrower on a 4:3 one (#1355).
+ * which speaks the picture's language when the stream does not say (#1643). [said] is what it says
+ * of this one. It carries the size of the picture, because the grid that places a caption is narrower on a 4:3 one (#1355).
  */
-internal fun cea708StreamOf(video: PlayerStreamInfo, service: Int): PlayerStreamInfo = PlayerStreamInfo(
+internal fun cea708StreamOf(video: PlayerStreamInfo, service: Int, said: CaptionServiceInfo? = null): PlayerStreamInfo = PlayerStreamInfo(
     index = captionTrackIndex(video.index, service),
     kind = TrackKind.Subtitle,
     codec = CEA708_CAPTIONS_CODEC,
-    language = video.language.takeIf { service == 1 },
-    title = "Service $service",
+    language = said?.language ?: video.language.takeIf { service == 1 },
+    title = captionTitle("Service $service", said),
     isAccessibility = true,
     isHearingImpaired = true,
     videoSize = video.visibleVideoSize,
     isSparse = true,
+    metadata = captionTags(said),
 )
+
+/** The title of a caption track: [place], which its decoder reads, and then the name that the stream gives it. */
+private fun captionTitle(place: String, said: CaptionServiceInfo?): String {
+    val name = said?.name?.takeUnless { it.replace(" ", "").equals(place.replace(" ", ""), ignoreCase = true) } ?: return place
+    return "$place $name"
+}
+
+private fun captionTags(said: CaptionServiceInfo?): Map<String, String> = buildMap {
+    if (said?.easyReader == true) put("caption_easy_reader", "1")
+    if (said?.wide == true) put("caption_wide", "1")
+}
+
+/** What [source] says of the caption channel or [digital] service [number] inside the picture at [video] (#1643). */
+internal fun saidOfCaptions(source: PlayerMediaSource, video: Int, digital: Boolean, number: Int): CaptionServiceInfo? {
+    val listed = source.captionServices.filter { it.digital == digital && it.number == number }
+    if (listed.isEmpty()) return null
+    return listed.firstOrNull { said ->
+        said.program == null || source.programs.any { it.number == said.program && TrackId(video) in it.tracks }
+    } ?: listed.singleOrNull()?.takeIf { source.programs.isEmpty() }
+}
 
 /**
  * True when [triplets] are whole `cc_data` triplets that carry CEA-708 and no valid CEA-608 pair
@@ -89,18 +112,19 @@ internal fun carriesCea608(triplets: ByteArray): Boolean = triplets.size % 3 != 
 
 /**
  * The track of CEA-608 [channel] 1 to 4 inside [video] (#892). Its title names the channel, which
- * the decoder reads. CC1 speaks the picture's language, and the others name none, because they
- * often carry a second language.
+ * the decoder reads. CC1 speaks the picture's language when [said], what the stream says of the
+ * channel (#1643), names none, and the others often carry a second language.
  */
-internal fun captionStreamOf(video: PlayerStreamInfo, channel: Int = 1): PlayerStreamInfo = PlayerStreamInfo(
+internal fun captionStreamOf(video: PlayerStreamInfo, channel: Int = 1, said: CaptionServiceInfo? = null): PlayerStreamInfo = PlayerStreamInfo(
     index = if (channel == 1) captionTrackIndex(video.index) else captionTrackIndex(video.index, CEA608_CHANNEL_SLOT + channel),
     kind = TrackKind.Subtitle,
     codec = CLOSED_CAPTIONS_CODEC,
-    language = video.language.takeIf { channel == 1 },
-    title = "CC$channel",
+    language = said?.language ?: video.language.takeIf { channel == 1 },
+    title = captionTitle("CC$channel", said),
     isAccessibility = true,
     isHearingImpaired = true,
     isSparse = true,
+    metadata = captionTags(said),
 )
 
 /**

@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The captions inside a TV picture have the language that the stream names, from an MPEG-TS caption service descriptor, the
+  `CLOSED-CAPTIONS` renditions of HLS or the `Accessibility` elements of DASH, so the menu and the preferred languages know
+  them. Other backends say the same with `PlayerMediaSource.captionServices` (#1643).
 - Low-latency DASH keeps to the range and the speeds of its manifest: `Latency@min`, `Latency@max` and `PlaybackRate` of the
   `ServiceDescription` for this player. Too far behind, the player jumps to the target. Other backends say the same with
   `PlayerMediaSource.liveLimits` (#1582).

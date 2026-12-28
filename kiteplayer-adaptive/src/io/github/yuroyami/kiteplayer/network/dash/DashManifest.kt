@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo
 import io.github.yuroyami.kiteplayer.spi.LiveLimits
 import io.github.yuroyami.kiteplayer.DashEvent
 import io.github.yuroyami.kiteplayer.network.xml.XmlElement
@@ -431,6 +432,9 @@ public class DashAdaptationSet(
     /** The key id that keeps this protected set from playing, when the item has keys and not that one (#1514). It takes no part in [equals]. */
     internal var missingKeyId: String? = null
 
+    /** The closed captions inside the pictures of the set (#1643). It takes no part in [equals]. */
+    internal var captionServices: List<CaptionServiceInfo> = emptyList()
+
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
         contentType: String?,
@@ -511,7 +515,7 @@ public class DashAdaptationSet(
         inbandEventSchemes = inbandEventSchemes,
         switchableSetIds = switchableSetIds,
         viewpoints = viewpoints,
-    )
+    ).also { it.captionServices = captionServices }
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -1197,7 +1201,9 @@ public object DashManifestParser {
                             .filter { it.attr("schemeIdUri")?.trim().equals(SWITCHING_SCHEME, ignoreCase = true) }
                             .flatMap { it.attr("value").orEmpty().split(',') }.map(String::trim).filter(String::isNotEmpty).distinct(),
                         viewpoints = set.children("Viewpoint").mapNotNull { it.attr("value")?.trim() }.distinct(),
-                    )
+                    ).also { read ->
+                        read.captionServices = set.children("Accessibility").flatMap { DashCaptions.read(it.attr("schemeIdUri"), it.attr("value")) }
+                    }
                 },
                 startMicros = period.attr("start")?.let(::parseIsoDurationMicros),
                 id = period.attr("id"),

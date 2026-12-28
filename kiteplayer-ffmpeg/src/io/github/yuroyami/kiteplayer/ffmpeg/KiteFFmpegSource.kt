@@ -100,7 +100,7 @@ import kotlin.time.TimeSource
  */
 internal suspend fun OpenedItem.toSource(tagEncoding: String? = null): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes, related)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes, related, captionServices)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -171,6 +171,7 @@ public class KiteFFmpegSource internal constructor(
     override val sizeBytes: Long? = null,
     /** What opens the addresses that the stream names, or null, see [OpenedItem.related]. The reader of the playlist closes it. */
     private val related: io.github.yuroyami.kiteplayer.MediaIo? = null,
+    override val captionServices: List<io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo> = emptyList(),
 ) : PlayerMediaSource, RecordingCapable {
 
     /**

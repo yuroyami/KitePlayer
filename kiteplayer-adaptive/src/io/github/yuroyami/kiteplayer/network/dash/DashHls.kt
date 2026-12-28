@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.network.WIDE_CAPTIONS
+import io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo
 import io.github.yuroyami.kiteplayer.spi.LiveLimits
 import io.github.yuroyami.kiteplayer.network.STAND_IN_DASH
 import io.github.yuroyami.kiteplayer.network.STAND_IN_TAG
@@ -273,6 +275,8 @@ internal object DashHls {
             for ((index, rendition) in subtitles.withIndex()) {
                 append(rendition("SUBTITLES", SUBTITLE_GROUP, rendition, subtitleNames[index], isDefault = false))
             }
+            val captions = videoSets.flatMap { it.value.captionServices }.distinctBy { it.digital to it.number }
+            captions.forEach { append(closedCaptions(it)) }
             for ((rank, variant) in variants.withIndex()) {
                 val group = groups.getOrNull(groupOf(rank)).orEmpty()
                 // A variant that carries its own sound is not also paying for an alternative it replaces.
@@ -288,6 +292,7 @@ internal object DashHls {
                 rep.videoRange?.let { attributes += "VIDEO-RANGE=$it" }
                 if (audio.isNotEmpty()) attributes += "AUDIO=\"${groupId(groupOf(rank))}\""
                 if (subtitles.isNotEmpty()) attributes += "SUBTITLES=\"$SUBTITLE_GROUP\""
+                if (captions.isNotEmpty()) attributes += "CLOSED-CAPTIONS=\"$CAPTION_GROUP\""
                 append("#EXT-X-STREAM-INF:").append(attributes.joinToString(",")).append('\n')
                 append(variant.address).append('\n')
             }
@@ -509,6 +514,18 @@ internal object DashHls {
         if (withUri) attributes += "URI=\"${track.address}\""
         return "#EXT-X-MEDIA:" + attributes.joinToString(",") + "\n"
     }
+
+    /** The rendition of captions inside the picture, which has no address (#1643). */
+    private fun closedCaptions(said: CaptionServiceInfo): String {
+        val id = if (said.digital) "SERVICE${said.number}" else "CC${said.number}"
+        val attributes = mutableListOf("TYPE=CLOSED-CAPTIONS", "GROUP-ID=\"$CAPTION_GROUP\"", "NAME=\"$id\"", "INSTREAM-ID=\"$id\"")
+        said.language?.let { attributes += "LANGUAGE=\"${quoted(it)}\"" }
+        if (said.easyReader) attributes += "CHARACTERISTICS=\"public.easy-to-read\""
+        if (said.wide) attributes += "$WIDE_CAPTIONS=YES"
+        return "#EXT-X-MEDIA:" + attributes.joinToString(",") + "\n"
+    }
+
+    private const val CAPTION_GROUP = "cc"
 
     /** [text] with what cannot stand inside an HLS quoted string, a quote or a line break, replaced. */
     private fun quoted(text: String): String = text.replace('"', '\'').replace('\n', ' ').replace('\r', ' ')

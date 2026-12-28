@@ -334,6 +334,8 @@ internal class MediaScript(
     val measuredBitsPerSecond: Long? = null,
     /** The delay behind the live edge that the source asks for, as a low-latency stream does. */
     val liveHoldBack: Duration? = null,
+    /** What the source says of the captions inside its pictures (#1643). */
+    val captionServices: List<io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo> = emptyList(),
     /** How far from that delay the source lets a player go (#1582). */
     val liveLimits: io.github.yuroyami.kiteplayer.spi.LiveLimits? = null,
     /** The live window at a call, in place of [liveWindow], for one that moves. */
@@ -1527,6 +1529,7 @@ internal class ScriptedSource(
     override val liveWindow: LiveWindow? get() = script.liveWindowNow?.invoke() ?: script.liveWindow
     override val liveLimits: io.github.yuroyami.kiteplayer.spi.LiveLimits? get() = script.liveLimits
     override val liveHoldBack: Duration? get() = script.liveHoldBack
+    override val captionServices: List<io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo> get() = script.captionServices
     override val liveReserve: Duration? get() = script.liveReserve
 
     override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns? get() = script.streamRuns?.invoke()

@@ -36,7 +36,7 @@ internal class KiteFFmpegCaptionDecoderFactory(
 
     /** The channel the track's title names, CC1 for a track with no such title (#892). */
     private fun channelOf(stream: PlayerStreamInfo): io.github.yuroyami.kiteffmpeg.CaptionChannel =
-        io.github.yuroyami.kiteffmpeg.CaptionChannel.entries.firstOrNull { it.name == stream.title }
+        io.github.yuroyami.kiteffmpeg.CaptionChannel.entries.firstOrNull { it.name == stream.title?.substringBefore(' ') }
             ?: io.github.yuroyami.kiteffmpeg.CaptionChannel.CC1
 
     /** Null for a KiteFFmpeg build without FFmpeg's caption decoder, which leaves the track to another factory. */

@@ -62,6 +62,10 @@ public final class io/github/yuroyami/kiteplayer/network/HlsBackup {
 	public final fun getPrimary ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/network/HlsClosedCaptionsKt {
+	public static final synthetic fun hlsClosedCaptions (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
+}
+
 public final class io/github/yuroyami/kiteplayer/network/HlsInit {
 	public fun <init> (Ljava/lang/String;JLjava/lang/Long;Ljava/lang/String;Ljava/lang/String;[BJ)V
 	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/Long;Ljava/lang/String;Ljava/lang/String;[BJILkotlin/jvm/internal/DefaultConstructorMarker;)V

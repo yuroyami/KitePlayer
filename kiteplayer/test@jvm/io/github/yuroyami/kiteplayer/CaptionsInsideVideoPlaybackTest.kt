@@ -245,6 +245,130 @@ class CaptionsInsideVideoPlaybackTest {
         }
     }
 
+    private val folder = java.nio.file.Files.createTempDirectory("captions").toFile()
+
+    @AfterTest
+    fun removeTheStreams() {
+        folder.deleteRecursively()
+    }
+
+    /** The pictures with CEA-708 services 1 and 2, copied by the `ffmpeg` command line into [out]. */
+    private fun muxed(vararg out: String): Boolean {
+        val file = writeCaptioned(requireTestMedia(base, "no $MEDIA to play; run scripts/testmedia.sh").readBytes(), ::cea708Sei)
+        val command = listOf("ffmpeg", "-v", "error", "-y", "-r", "30", "-i", file.path, "-c", "copy") + out
+        val process = try {
+            ProcessBuilder(command).directory(folder).redirectErrorStream(true).redirectOutput(File(folder, "ffmpeg.log")).start()
+        } catch (_: java.io.IOException) {
+            println("skipped: no ffmpeg on PATH")
+            return false
+        }
+        check(process.waitFor() == 0) { File(folder, "ffmpeg.log").readText() }
+        return true
+    }
+
+    /** Both services have the language that the stream names, and the viewer's own language picks the second (#1643). */
+    private fun bothServicesHaveTheirLanguage(address: String) = runBlocking {
+        val player = KitePlayer(PlayerConfig(subtitles = SubtitleConfig(preferredLanguages = listOf("es"))))
+        try {
+            player.open(MediaItem(address))
+            player.play()
+            withTimeoutOrNull(10.seconds) {
+                while (player.state.value.tracks.let { tracks -> tracks.selectedSubtitle == null || tracks.all.count { it.title.orEmpty().startsWith("Service") } < 2 }) delay(20)
+            }
+            val tracks = player.state.value.tracks
+            val services = tracks.all.filter { it.title.orEmpty().startsWith("Service") }.sortedBy { it.title }
+            assertEquals(listOf("Service 1" to "eng", "Service 2" to "spa"), services.map { it.title!!.take(9) to it.language }, "${tracks.all}")
+            assertEquals(services[1].id, tracks.selectedSubtitle, "the viewer's language picks service 2")
+        } finally {
+            withTimeout(15.seconds) { player.closeAndAwait() }
+        }
+    }
+
+    private fun served(test: (String) -> Unit) {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            val file = File(folder, exchange.requestURI.path.trimStart('/'))
+            if (file.isFile) {
+                exchange.sendResponseHeaders(200, file.length())
+                exchange.responseBody.use { file.inputStream().copyTo(it) }
+            } else {
+                exchange.sendResponseHeaders(404, -1)
+            }
+            exchange.close()
+        }
+        server.start()
+        try {
+            test("http://127.0.0.1:${server.address.port}")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aTransportStreamNamesTheLanguageOfEachService() {
+        if (!muxed("film.ts")) return
+        val file = File(folder, "film.ts")
+        file.writeBytes(withCaptionDescriptor(file.readBytes()))
+        bothServicesHaveTheirLanguage(file.path)
+        served { bothServicesHaveTheirLanguage("$it/film.ts") }
+    }
+
+    @Test
+    fun anHlsStreamNamesTheLanguageOfEachService() {
+        if (!muxed("-f", "hls", "-hls_time", "2", "-hls_list_size", "0", "-hls_playlist_type", "vod", "v.m3u8")) return
+        File(folder, "main.m3u8").writeText(
+            """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="English",LANGUAGE="eng",INSTREAM-ID="SERVICE1"
+            #EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="Español",LANGUAGE="spa",INSTREAM-ID="SERVICE2"
+            #EXT-X-STREAM-INF:BANDWIDTH=1000000,CLOSED-CAPTIONS="cc"
+            v.m3u8
+            """.trimIndent() + "\n",
+        )
+        served { bothServicesHaveTheirLanguage("$it/main.m3u8") }
+    }
+
+    @Test
+    fun aDashStreamNamesTheLanguageOfEachService() {
+        if (!muxed("-f", "dash", "-seg_duration", "2", "film.mpd")) return
+        val manifest = File(folder, "film.mpd")
+        val text = manifest.readText()
+        val at = text.indexOf('>', text.indexOf("<AdaptationSet")) + 1
+        manifest.writeText(
+            text.substring(0, at) +
+                "<Accessibility schemeIdUri=\"urn:scte:dash:cc:cea-708:2015\" value=\"1=lang:eng;2=lang:spa\"/>" + text.substring(at),
+        )
+        served { bothServicesHaveTheirLanguage("$it/film.mpd") }
+    }
+
+    /** [ts] with a caption service descriptor for services 1 and 2 on the first stream of its program maps. */
+    private fun withCaptionDescriptor(ts: ByteArray): ByteArray {
+        fun entry(language: String, service: Int) = language.encodeToByteArray() + byteArrayOf((0xC0 or service).toByte(), 0x7F, 0xFF.toByte())
+        val entries = entry("eng", 1) + entry("spa", 2)
+        val descriptor = byteArrayOf(0x86.toByte(), (1 + entries.size).toByte(), 0xE2.toByte()) + entries
+        var changed = 0
+        for (packet in ts.indices step 188) {
+            val pid = (ts[packet + 1].toInt() and 0x1F shl 8) or (ts[packet + 2].toInt() and 0xFF)
+            val start = packet + 5
+            if (pid != 0x1000 || ts[start].toInt() != 2) continue
+            val length = (ts[start + 1].toInt() and 0x0F shl 8) or (ts[start + 2].toInt() and 0xFF)
+            val stream = start + 12 + (ts[start + 11].toInt() and 0xFF)
+            val body = ts.copyOfRange(start, stream + 5) + descriptor + ts.copyOfRange(stream + 5, start + 3 + length - 4)
+            val own = stream + 4 - start
+            body[own] = (body[own] + descriptor.size).toByte()
+            body[2] = (length + descriptor.size).toByte()
+            var crc = -1
+            for (byte in body) {
+                crc = crc xor (byte.toInt() shl 24)
+                repeat(8) { crc = if (crc < 0) (crc shl 1) xor 0x04C11DB7 else crc shl 1 }
+            }
+            (body + ByteArray(4) { (crc ushr (24 - 8 * it)).toByte() }).copyInto(ts, start)
+            changed++
+        }
+        check(changed > 0) { "no program map found" }
+        return ts
+    }
+
     private companion object {
         const val MEDIA = "cc-base.h264"
     }

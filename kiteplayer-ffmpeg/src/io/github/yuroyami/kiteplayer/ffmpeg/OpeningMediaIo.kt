@@ -27,6 +27,11 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
     /** The first bytes of the file, [WEB_PAGE_HEAD] at most, as far as reads that go on from its start gave them. */
     var head: ByteArray? = null
         private set
+
+    /** The start of a transport stream, [TS_PROGRAM_PROBE_BYTES] at most, for what its program maps say, or null. */
+    val tsHead: ByteArray? get() = tsBytes?.copyOf(tsCount)
+    private var tsBytes: ByteArray? = null
+    private var tsCount = 0
     private var position = 0L
 
     /** Whether the bytes are a web page, such as the one where a network asks for a login (#1802). */
@@ -46,6 +51,7 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
                 val from = offset + (known.size - position).toInt()
                 head = known + into.copyOfRange(from, minOf(offset + count, from + WEB_PAGE_HEAD - known.size))
             }
+            keepTsHead(into, offset, count)
             position += count
         }
         val order = boxes ?: return count
@@ -59,6 +65,16 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
             }
         }
         return count
+    }
+
+    private fun keepTsHead(from: ByteArray, offset: Int, count: Int) {
+        if (position == 0L && tsBytes == null && from[offset] == TS_SYNC) tsBytes = ByteArray(TS_PROGRAM_PROBE_BYTES.toInt())
+        val kept = tsBytes ?: return
+        if (position > tsCount || position + count <= tsCount || tsCount == kept.size) return
+        val skipped = (tsCount - position).toInt()
+        val taken = minOf(count - skipped, kept.size - tsCount)
+        from.copyInto(kept, tsCount, offset + skipped, offset + skipped + taken)
+        tsCount += taken
     }
 
     override suspend fun seek(position: Long) {

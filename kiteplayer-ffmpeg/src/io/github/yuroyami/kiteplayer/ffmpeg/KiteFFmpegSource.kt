@@ -1174,6 +1174,9 @@ public class KiteFFmpegSource internal constructor(
         return null
     }
 
+    /** What carries the connection of [source] through a SOCKS proxy (#1577). */
+    internal var relay: ProxyRelay? = null
+
     override fun close() {
         isClosed = true
         closeInOrder(
@@ -1185,6 +1188,8 @@ public class KiteFFmpegSource internal constructor(
             { reader = null },
             { refusedHardware?.close() },
             source::close,
+            // Last, so a camera still hears that the player leaves.
+            { relay?.close() },
         )
     }
 

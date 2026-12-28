@@ -8,6 +8,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteplayer.DecoderTuning
 import io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
@@ -92,7 +93,8 @@ public class KiteFFmpegMediaBackend(
      * Opens [media] as [open] does. With [OpenContext.proxy] set, an `http` item that FFmpeg reads
      * itself goes through the proxy (#703). Any other item that FFmpeg would read over its own
      * network protocols fails with [PlaybackError.ConfigurationInvalid] before anything connects
-     * (#1005). An item with a reader, a local file and a descriptor still open.
+     * (#1005). With a SOCKS proxy it is the other way round: `rtmp`, `rtsp` with its media over TCP, and `tcp` go through it, and
+     * a plain `http` item without a reader fails (#1577). An item with a reader, a local file and a descriptor still open.
      *
      * An item that FFmpeg reads over its own network protocols waits [OpenContext.stallTimeout]
      * for a quiet sender, in place of the 10 seconds of [open] (#863). udp and rtp wait one second
@@ -103,8 +105,37 @@ public class KiteFFmpegMediaBackend(
      * Video decoders open with [OpenContext.decoderTuning] over this backend's own settings (#1266).
      */
     override suspend fun open(media: MediaItem, context: OpenContext): BackendSession {
-        val item = context.proxy?.let { throughProxy(media, it) } ?: media
-        return open(item, stallReadTimeout(item.uri, context.stallTimeout), context.decoderTuning, context.itemKeys ?: itemKeysOf(item.drm), context.readsPackets, context.firstVariant)
+        val proxy = context.proxy
+        val timeout = stallReadTimeout(media.uri, context.stallTimeout)
+        val keys = context.itemKeys ?: itemKeysOf(media.drm)
+        if (proxy != null && proxy.isSocks && media.io == null && fallbackScheme(media.uri) in socksSchemes) {
+            return openThroughRelay(media, proxy) { relay, relayed ->
+                open(media, timeout, context.decoderTuning, keys, context.readsPackets, context.firstVariant, relayed, relay)
+            }
+        }
+        val item = proxy?.let { throughProxy(media, it) } ?: media
+        return open(item, timeout, context.decoderTuning, keys, context.readsPackets, context.firstVariant)
+    }
+
+    /** Runs [open] with [media] as FFmpeg reaches it through the SOCKS [proxy], and the relay that carries it (#1577). */
+    private suspend fun openThroughRelay(media: MediaItem, proxy: NetworkProxy, open: suspend (ProxyRelay, MediaItem) -> BackendSession): BackendSession {
+        fun refuse(detail: String): Nothing = throw PlaybackException(PlaybackError.ConfigurationInvalid(detail))
+        socksRefusal(media)?.let { refuse(it) }
+        val server = streamServer(media.uri) ?: refuse("a SOCKS proxy needs the host and the port of a stream")
+        val relay = try {
+            openProxyRelay(server, proxy)
+        } catch (failure: Exception) {
+            refuse(failure.message ?: "the player cannot listen on this device")
+        } ?: refuse("this platform cannot carry ${server.scheme} through a SOCKS proxy")
+        try {
+            return open(relay, throughRelay(media, server, relay))
+        } catch (failure: Throwable) {
+            val why = relay.failure
+            relay.close()
+            // FFmpeg only saw its connection end.
+            if (why == null || failure is kotlinx.coroutines.CancellationException) throw failure
+            throw PlaybackException(PlaybackError.SourceUnavailable(media.uri, failure, why, io.github.yuroyami.kiteplayer.SourceFailureReason.NoAnswer))
+        }
     }
 
     override suspend fun open(media: MediaItem): BackendSession = open(media, URL_FALLBACK_READ_TIMEOUT, DecoderTuning(), itemKeysOf(media.drm))
@@ -112,7 +143,7 @@ public class KiteFFmpegMediaBackend(
     @OptIn(KitePlayerLowLevelApi::class)
     private suspend fun open(
         media: MediaItem, readTimeout: Duration?, tuning: DecoderTuning, itemKeys: ItemKeys?,
-        readsPackets: Boolean = true, firstVariant: FirstVariantChoice? = null,
+        readsPackets: Boolean = true, firstVariant: FirstVariantChoice? = null, reached: MediaItem = media, relay: ProxyRelay? = null,
     ): BackendSession {
         // MediaSource.open is where KiteFFmpeg's FFmpeg identity gate runs, before its first allocation.
         // A rejection there is not about this file and never will be: it means the linked FFmpeg does not
@@ -121,8 +152,9 @@ public class KiteFFmpegMediaBackend(
         // say the bytes could not be reached. See FFmpegRuntimeCheck.kt. Media FFmpeg cannot read
         // becomes NotMedia there too, with FFmpeg's reason.
         val source = typingOpenFailures(media) {
-            stallingOpen(media, readTimeout) { openItem(media, readTimeout, readerOpener, itemKeys, typesLostSegments = true, readsPackets, firstVariant).toSource(media.demux.tagEncoding) }
+            stallingOpen(media, readTimeout) { openItem(reached, readTimeout, readerOpener, itemKeys, typesLostSegments = true, readsPackets, firstVariant).toSource(media.demux.tagEncoding) }
         }
+        source.relay = relay
         // What the open itself warned of reaches both listeners, the engine's too, which comes later (#1828).
         val early = ArrayList<PlaybackWarning>()
         source.onWarning = { early += it }

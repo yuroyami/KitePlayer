@@ -528,7 +528,7 @@ HTTP client exists until network media opens, and the reader that created one cl
 
 ## Through a proxy
 
-`NetworkConfig.proxy` names one HTTP proxy for the player:
+`NetworkConfig.proxy` names one HTTP or SOCKS5 proxy for the player:
 
 ```kotlin
 val player = KitePlayer {
@@ -536,7 +536,7 @@ val player = KitePlayer {
 }
 ```
 
-With a proxy set, every `http` and `https` request goes through it:
+With an HTTP proxy set, every `http` and `https` request goes through it:
 
 - The automatic transport of `kiteplayer-network` makes each item's client with the proxy, on
   OkHttp (Android and the JVM) and on Darwin (Apple platforms). An `https` item goes through a
@@ -549,10 +549,28 @@ With a proxy set, every `http` and `https` request goes through it:
   never asks for the login. On Apple platforms, a proxy with a `username` therefore makes each
   item of the automatic transport fail with `ConfigurationInvalid`. A proxy with no login works.
 
+A SOCKS5 proxy, as SSH, Tor and many company networks give, has an address of its own kind:
+
+```kotlin
+NetworkProxy("socks5://127.0.0.1:1080")
+NetworkProxy("socks5h://127.0.0.1:9050")   // the proxy looks up the names, as Tor needs
+```
+
+- With `socks5` the device looks up the address of each server and sends that to the proxy. With `socks5h` the proxy gets
+  the name, and the device looks up nothing.
+- The automatic transport sends every request through it, on OkHttp and on Darwin. On Darwin the system
+  gives the proxy the names with both forms, and a login fails as it does with an HTTP proxy.
+- `rtmp` items, `tcp` items, and `rtsp` items with their media over TCP go through it too, with the login on every
+  platform. FFmpeg cannot speak to such a proxy, so it connects to a relay on the device itself, which does.
+  The player turns `rtsp_transport` to `tcp` for them. A camera is asked for the address of the relay, which
+  almost all of them ignore, and a camera that sends the player to another address fails.
+- Plain `http` needs `kiteplayer-network`: FFmpeg's own `http` reader does not go through a SOCKS proxy.
+- A native Windows build has no relay, so those items fail there.
+
 The player never connects past the proxy. An item that the proxy cannot carry fails with
 `PlaybackError.ConfigurationInvalid` before anything connects:
 
-- an `rtmp`, `rtmps`, `rtsp`, `rtsps`, `rtp`, `udp`, `tcp`, `srt`, `smb` or `nfs` item;
+- an `rtmps`, `rtsps`, `rtp`, `udp`, `srt`, `smb` or `nfs` item, and with an HTTP proxy an `rtmp`, `rtsp` or `tcp` item too;
 - an item that a reader provider would read, when that provider cannot carry the proxy, for
   example the automatic transport on Apple platforms with a proxy login;
 - an item that FFmpeg would read over its other network protocols, and a local SDP file, which
@@ -598,4 +616,4 @@ Without `NetworkConfig.proxy`, what reaches a proxy depends on the transport.
 - **Addresses FFmpeg reads itself**, such as `rtmp`, `rtsp`, or plain `http` with the automatic
   transport off, never see that client. FFmpeg's `http` reader takes the `http_proxy` environment
   variable of the process, or the `http_proxy` option in `MediaItem.openOptions`, for one item. Its
-  `rtmp` and `rtsp` readers take no proxy.
+  `rtmp` and `rtsp` readers take no proxy there, and go only through the SOCKS proxy of `NetworkConfig.proxy`.

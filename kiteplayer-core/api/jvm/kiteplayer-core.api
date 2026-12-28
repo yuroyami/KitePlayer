@@ -1871,9 +1871,13 @@ public final class io/github/yuroyami/kiteplayer/NetworkProxy {
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/NetworkProxy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/NetworkProxy;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAddress ()Ljava/lang/String;
+	public final synthetic fun getHost ()Ljava/lang/String;
+	public final synthetic fun getLooksUpNames ()Z
 	public final fun getPassword ()Ljava/lang/String;
+	public final synthetic fun getPort ()I
 	public final fun getUsername ()Ljava/lang/String;
 	public fun hashCode ()I
+	public final synthetic fun isSocks ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -5294,6 +5298,25 @@ public final class io/github/yuroyami/kiteplayer/internal/LanguageTagsKt {
 
 public final class io/github/yuroyami/kiteplayer/internal/OtherPlaylistsKt {
 	public static final synthetic fun startsLikeMarkupList ([B)Z
+}
+
+public final class io/github/yuroyami/kiteplayer/internal/Socks5Kt {
+	public static final synthetic fun socksConnect (Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/internal/SocksTarget;ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/internal/SocksRefusal : java/lang/Exception {
+	public fun <init> (Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getServerUnreachable ()Z
+}
+
+public final class io/github/yuroyami/kiteplayer/internal/SocksTarget {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/internal/SocksTarget$Companion;
+}
+
+public final class io/github/yuroyami/kiteplayer/internal/SocksTarget$Companion {
+	public final synthetic fun address ([B)Lio/github/yuroyami/kiteplayer/internal/SocksTarget;
+	public final synthetic fun name (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/internal/SocksTarget;
 }
 
 public final class io/github/yuroyami/kiteplayer/internal/SubtitleFileNamesKt {

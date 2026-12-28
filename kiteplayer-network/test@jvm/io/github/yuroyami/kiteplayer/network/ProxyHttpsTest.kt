@@ -103,33 +103,6 @@ class ProxyHttpsTest {
         }
     }
 
-    private class Tls(val context: SSLContext, val trust: X509TrustManager) {
-        val serverSocketFactory get() = context.serverSocketFactory
-        val socketFactory get() = context.socketFactory
-    }
-
-    /** A TLS context with a fresh certificate for origin.kite.test, and a trust manager that trusts only it. */
-    private fun tlsContext(): Tls {
-        val folder = Files.createTempDirectory("kite-proxy-tls").toFile()
-        val store = File(folder, "origin.p12")
-        val keytool = File(System.getProperty("java.home"), "bin/keytool").path
-        val process = ProcessBuilder(
-            keytool, "-genkeypair", "-alias", "origin", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
-            "-dname", "CN=origin.kite.test", "-ext", "SAN=dns:origin.kite.test",
-            "-keystore", store.path, "-storetype", "PKCS12", "-storepass", "changeit", "-keypass", "changeit",
-        ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        check(process.waitFor() == 0) { "keytool failed: $output" }
-        val keys = KeyStore.getInstance("PKCS12").apply { store.inputStream().use { load(it, "changeit".toCharArray()) } }
-        folder.deleteRecursively()
-        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
-            .apply { init(keys, "changeit".toCharArray()) }.keyManagers
-        val trustManagers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-            .apply { init(keys) }.trustManagers
-        val context = SSLContext.getInstance("TLS").apply { init(keyManagers, trustManagers, null) }
-        return Tls(context, trustManagers.filterIsInstance<X509TrustManager>().first())
-    }
-
     private object NoOutput : OutputBackend {
         override val clock: MonotonicClock = MonotonicClock.System
         override val audioSink: AudioSinkFactory = object : AudioSinkFactory {
@@ -137,4 +110,31 @@ class ProxyHttpsTest {
             override suspend fun create(): AudioSink = error("fixture never decodes")
         }
     }
+}
+
+internal class Tls(val context: SSLContext, val trust: X509TrustManager) {
+    val serverSocketFactory get() = context.serverSocketFactory
+    val socketFactory get() = context.socketFactory
+}
+
+/** A TLS context with a fresh certificate for origin.kite.test, and a trust manager that trusts only it. */
+internal fun tlsContext(): Tls {
+    val folder = Files.createTempDirectory("kite-proxy-tls").toFile()
+    val store = File(folder, "origin.p12")
+    val keytool = File(System.getProperty("java.home"), "bin/keytool").path
+    val process = ProcessBuilder(
+        keytool, "-genkeypair", "-alias", "origin", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
+        "-dname", "CN=origin.kite.test", "-ext", "SAN=dns:origin.kite.test",
+        "-keystore", store.path, "-storetype", "PKCS12", "-storepass", "changeit", "-keypass", "changeit",
+    ).redirectErrorStream(true).start()
+    val output = process.inputStream.bufferedReader().readText()
+    check(process.waitFor() == 0) { "keytool failed: $output" }
+    val keys = KeyStore.getInstance("PKCS12").apply { store.inputStream().use { load(it, "changeit".toCharArray()) } }
+    folder.deleteRecursively()
+    val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+        .apply { init(keys, "changeit".toCharArray()) }.keyManagers
+    val trustManagers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        .apply { init(keys) }.trustManagers
+    val context = SSLContext.getInstance("TLS").apply { init(keyManagers, trustManagers, null) }
+    return Tls(context, trustManagers.filterIsInstance<X509TrustManager>().first())
 }

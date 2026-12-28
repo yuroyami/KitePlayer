@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.SourceFailureReason
@@ -17,6 +19,7 @@ import okhttp3.Response
 import okhttp3.Route
 import java.io.EOFException
 import java.net.ConnectException
+import java.net.Proxy
 import java.net.SocketException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
@@ -26,9 +29,15 @@ internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClient
     HttpClient(OkHttp) {
         if (proxy != null) {
             engine {
-                this.proxy = ProxyBuilder.http(Url(proxy.address))
+                if (!proxy.isSocks) this.proxy = ProxyBuilder.http(Url(proxy.address))
                 config {
-                    proxy.username?.let { proxyAuthenticator(ProxyLogin(it, proxy.password.orEmpty())) }
+                    if (proxy.isSocks) {
+                        // Java's own SOCKS client asks one login of the whole process and falls back to the name of the user (#1577).
+                        val _ = proxy(Proxy.NO_PROXY).socketFactory(SocksSocketFactory(proxy))
+                        if (proxy.looksUpNames) { val _ = dns(NamesForTheProxy) }
+                    } else {
+                        proxy.username?.let { proxyAuthenticator(ProxyLogin(it, proxy.password.orEmpty())) }
+                    }
                     proxyClientTuning?.invoke(this)
                 }
             }

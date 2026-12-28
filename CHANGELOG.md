@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- **A SOCKS5 proxy.** `NetworkProxy` takes `socks5://` and `socks5h://` addresses, and with the second the proxy looks up the names,
+  as Tor needs. Web requests go through it, and so do RTMP, and RTSP over TCP, which no HTTP proxy carries (#1577).
 - A subtitle track can be saved as a file (#1635). `KitePlayer.exportSubtitles` writes SubRip, WebVTT or ASS, keeps the
   format of the track when none is named, gives the fonts of an ASS track, writes the pictures of a Blu-ray as `.sup`,
   and works on an item that is not open.

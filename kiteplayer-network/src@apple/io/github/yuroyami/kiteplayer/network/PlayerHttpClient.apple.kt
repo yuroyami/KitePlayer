@@ -1,5 +1,5 @@
 // An error code has 32 bits on one watch platform, so each is compared as a Long.
-@file:OptIn(kotlinx.cinterop.UnsafeNumber::class, kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class, kotlinx.cinterop.UnsafeNumber::class, kotlinx.cinterop.ExperimentalForeignApi::class)
 
 package io.github.yuroyami.kiteplayer.network
 
@@ -27,12 +27,20 @@ import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
     HttpClient(Darwin) {
         engine {
-            val proxyUrl = proxy?.let { Url(it.address) }
+            val proxyUrl = proxy?.takeUnless { it.isSocks }?.let { Url(it.address) }
             configureSession {
                 // The system's store would keep films on the device, and could answer a request for the whole
                 // file with the part it kept of the request before (#1916). The segment store is the player's own.
                 URLCache = null
                 requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
+                // NSURLSession hands the names of servers to a SOCKS proxy (#1577), as `socks5h` asks and `socks5` allows.
+                if (proxy != null && proxy.isSocks) {
+                    connectionProxyDictionary = mapOf<Any?, Any>(
+                        "SOCKSEnable" to 1,
+                        "SOCKSProxy" to proxy.host.removeSurrounding("[", "]"),
+                        "SOCKSPort" to proxy.port,
+                    )
+                }
                 // The string keys of the proxy dictionary, which iOS takes as macOS does.
                 if (proxyUrl != null) {
                     connectionProxyDictionary = mapOf<Any?, Any>(

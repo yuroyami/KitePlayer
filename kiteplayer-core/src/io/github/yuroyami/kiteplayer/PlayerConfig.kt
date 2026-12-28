@@ -498,7 +498,7 @@ public class NetworkConfig(
      */
     public val segmentStore: SegmentStore? = null,
     /**
-     * The HTTP proxy that every network request goes through (#703), or null, the default, to
+     * The HTTP or SOCKS5 proxy that every network request goes through (#703), or null, the default, to
      * connect directly. With a proxy set, an item that the proxy cannot carry fails with
      * [PlaybackError.ConfigurationInvalid] rather than connect past it. [NetworkProxy] has the rule.
      * An item's own [MediaItem.io] and an explicit [ioResolver] are the app's own, and the player

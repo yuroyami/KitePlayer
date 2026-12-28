@@ -1,3 +1,5 @@
+@file:OptIn(KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer
 
 import kotlin.test.Test
@@ -20,7 +22,8 @@ class NetworkProxyTest {
     fun anAddressThatIsNotOneHttpHostIsRefused() {
         val refused = listOf(
             "https://proxy.test:3128",
-            "socks5://proxy.test:1080",
+            "socks4://proxy.test:1080",
+            "socks5://ana:s3cret@proxy.test:1080",
             "proxy.test:3128",
             "http://",
             "http://:3128",
@@ -33,6 +36,21 @@ class NetworkProxyTest {
         )
         refused.forEach { address -> assertFailsWith<IllegalArgumentException>(address) { NetworkProxy(address) } }
         assertFailsWith<IllegalArgumentException> { NetworkProxy("http://proxy.test", password = "s3cret") }
+    }
+
+    @Test
+    fun aSocksAddressSaysWhoLooksUpTheNames() {
+        val here = NetworkProxy("socks5://proxy.test")
+        assertEquals("NetworkProxy(host=proxy.test, port=1080)", here.toString())
+        assertEquals(listOf(true, false), listOf(here.isSocks, here.looksUpNames))
+        val there = NetworkProxy("SOCKS5H://127.0.0.1:9050", "ana")
+        assertEquals("NetworkProxy(host=127.0.0.1, port=9050)", there.toString())
+        assertEquals(listOf(true, true), listOf(there.isSocks, there.looksUpNames))
+        assertEquals(listOf(false, false), NetworkProxy("http://proxy.test").let { listOf(it.isSocks, it.looksUpNames) })
+        // One byte holds the length of each in the protocol.
+        val _ = assertFailsWith<IllegalArgumentException> { NetworkProxy("socks5://proxy.test", "a".repeat(256)) }
+        val _ = assertFailsWith<IllegalArgumentException> { NetworkProxy("socks5://proxy.test", "ana", "a".repeat(256)) }
+        val _ = assertFailsWith<IllegalArgumentException> { NetworkProxy("socks5://proxy.test", "") }
     }
 
     @Test

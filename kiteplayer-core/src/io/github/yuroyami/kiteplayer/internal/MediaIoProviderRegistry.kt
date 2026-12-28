@@ -1,4 +1,4 @@
-@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.internal
 
@@ -50,6 +50,8 @@ internal class MediaIoProviderRegistry {
         if (context.offline) refuseOffline(uri, DIRECT_SCHEMES)
         if (context.proxy == null) return firstAnswer(localFiles = false, uri, headers, context)
         val scheme = schemeOf(uri)
+        // The backend carries these itself, through a SOCKS proxy, or refuses them (#1577).
+        if (context.proxy.isSocks && scheme in SOCKS_SCHEMES) return null
         if (scheme in DIRECT_SCHEMES) refuse("an $scheme item cannot go through the proxy")
         var declined: MediaIoResolverProvider? = null
         for (entry in snapshot(localFiles = false)) {
@@ -99,12 +101,15 @@ internal class MediaIoProviderRegistry {
 }
 
 /**
- * The schemes whose reader connects to the sender directly. No proxy carries them, so an item of one
+ * The schemes whose reader connects to the sender directly. No HTTP proxy carries them, so an item of one
  * fails when a proxy is set (#1005), and no download store answers for them, so it fails on a player
  * that makes no network request (#1215).
  */
 internal val DIRECT_SCHEMES: Set<String> =
     setOf("rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "tcp", "srt", "smb", "nfs")
+
+/** Those of [DIRECT_SCHEMES] that a SOCKS proxy can carry, which speak over one TCP connection each. */
+private val SOCKS_SCHEMES: Set<String> = setOf("rtmp", "rtsp", "tcp")
 
 /** Every scheme that needs the network: [DIRECT_SCHEMES], and the ones the network module serves. */
 internal val NETWORK_SCHEMES: Set<String> = DIRECT_SCHEMES + setOf("http", "https", "ftp")

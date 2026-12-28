@@ -91,7 +91,7 @@ private fun schemeAdvice(scheme: String): String? = when {
 private val localFallbackSchemes: Set<String> = setOf("file", "fd", "pipe", "data")
 
 /**
- * [item] as it opens while a [proxy] is set (#1005, #703). An item with a reader is read through that
+ * [item] as it opens while a [proxy] is set (#1005, #703). What a SOCKS proxy carries through a [ProxyRelay] never comes here. An item with a reader is read through that
  * reader, and a local file opens as before. An `http` item goes through the proxy: FFmpeg's own
  * http reader takes it as its `http_proxy` option, and an HLS playlist hands that option on to
  * each segment it opens.
@@ -110,6 +110,7 @@ internal fun throughProxy(item: MediaItem, proxy: NetworkProxy): MediaItem {
     if (item.io != null) return item
     val scheme = fallbackScheme(item.uri)
     val detail = when {
+        proxy.isSocks && scheme == "http" -> "FFmpeg's own http reader cannot go through a SOCKS proxy, and kiteplayer-network can"
         scheme == "http" && "http_proxy" in item.openOptions ->
             "MediaItem.openOptions sets http_proxy, and NetworkConfig.proxy sets it too"
         scheme == "http" && !processEnvironment("no_proxy").isNullOrBlank() ->

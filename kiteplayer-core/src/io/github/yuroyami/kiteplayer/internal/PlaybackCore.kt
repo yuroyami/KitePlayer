@@ -2076,7 +2076,7 @@ internal class PlaybackCore(
 
     /** [PlayerSnapshot.playRequested]: playing, buffering, or opening with play carried over. */
     private fun publishedPlayIntent(): Boolean = when (status) {
-        PlaybackStatus.Playing, PlaybackStatus.Buffering -> true
+        PlaybackStatus.Playing, PlaybackStatus.Buffering -> pauseAfterFade == null
         // A play or a pause asked for during the open waits for its end, and is the intent already (#1248).
         PlaybackStatus.Opening ->
             heldCommands.lastOrNull { it is CoreCommand.Play || it is CoreCommand.Pause }?.let { it is CoreCommand.Play }
@@ -2204,8 +2204,23 @@ internal class PlaybackCore(
     private var preservePitch: Boolean = config.audio.preservePitch
     private var volume: Float = 1.0f
 
+    /** The change of the volume that is on its way, and the level it has reached; [volume] is where it goes (#1759). */
+    private var volumeFade: SoundFade? = null
+    private var heardVolume: Float = 1.0f
+
     /** The duck multiplier the session guards set, kept for every audio path this core builds. */
     private var duckLevel: Float = 1f
+
+    /** The fade of a pause, a play or a seek, and the level it has reached (#1759). At most one runs. */
+    private var pressFade: SoundFade? = null
+    private var pressLevel: Float = 1f
+
+    /** The pause that comes at the end of [pressFade], or null when that fade ends in no pause. */
+    private var pauseAfterFade: CoreCommand.Pause? = null
+
+    /** Whether [pendingSeek] is one that somebody asked for, which fades, and whether its fade out runs. */
+    private var seekFades = false
+    private var seekWaitsForFade = false
     private var muted: Boolean = false
     private var balance: Float = 0f
 
@@ -2880,6 +2895,7 @@ internal class PlaybackCore(
         Handler("handleLoop") { handleLoop() },
         Handler("handleExternalClock") { handleExternalClock() },
         Handler("handleLiveDelay") { handleLiveDelay() },
+        Handler("handleSoundFades") { handleSoundFades() },
         Handler("handleSleepTimer") { handleSleepTimer() },
         Handler("handleQueueAdvance") {
             val before = session
@@ -4926,13 +4942,18 @@ internal class PlaybackCore(
         when (command) {
             is CoreCommand.Seek -> {
                 seekAskedFor = true
+                seekFades = true
                 seekMaskHandled(command.maskWrite)
             }
             is CoreCommand.SeekLater -> {
                 seekAskedFor = true
+                seekFades = true
                 seekMaskHandled(command.maskWrite)
             }
-            is CoreCommand.SeekToLiveEdge -> seekAskedFor = true
+            is CoreCommand.SeekToLiveEdge -> {
+                seekAskedFor = true
+                seekFades = true
+            }
             else -> Unit
         }
         rejectionFor(command)?.let {
@@ -4940,8 +4961,13 @@ internal class PlaybackCore(
             // clear it, and position() would answer the refused target (#255).
             if (command is CoreCommand.Seek) clearSeekMaskUnlessPending()
             seekAskedFor = false
+            seekFades = seekFades && pendingSeek != null
             command.fail(it)
             return
+        }
+        // Whatever changes the item, its place or its lanes finds a player that is paused, and not one on its way there.
+        if (command !is CoreCommand.Play && command !is CoreCommand.Pause && command !is CoreCommand.ApplyLatest && command !is LatestValueSetting) {
+            pauseAfterFade?.let { pauseNow(it) }
         }
         // A seek leaves the marker that playback stood at (#1814).
         if (command is CoreCommand.Seek || command is CoreCommand.SeekLater || command is CoreCommand.SeekToLiveEdge) {
@@ -5054,7 +5080,12 @@ internal class PlaybackCore(
             is CoreCommand.Play -> {
                 // Idempotent in its own state, and queued rather than refused while opening or seeking:
                 // the restart handler applies it as soon as the pipeline can honour it.
+                if (turnPauseRound()) {
+                    command.reply.complete(Unit)
+                    return
+                }
                 val resumes = !playRequested
+                if (resumes && config.audio.fades.play > Duration.ZERO) fadeIn(config.audio.fades.play, from = 0f)
                 playRequested = true
                 // Between two rounds, a play goes on with the next one at once (#1763).
                 val betweenRounds = resumes && markerStop?.let { it.marker == null && it.token == session?.token } == true
@@ -5112,11 +5143,7 @@ internal class PlaybackCore(
                 command.reply.complete(Unit)
             }
             is CoreCommand.Pause -> {
-                if (playRequested) stopped.value = StoppedAt(Clock.System.now().toEpochMilliseconds(), clock.nanos())
-                withdrawPlay(command.reason, command.resumes)
-                // A pause at a marker holds the player there for good.
-                markerStop = markerStop?.let { MarkerStop(it.marker, it.token, null) }
-                if (reconnect != null) setStatus(PlaybackStatus.Paused) else applyPause()
+                if (!fadesOutFirst(command)) pauseNow(command)
                 command.reply.complete(Unit)
             }
             is CoreCommand.Seek -> if (detour != null) {
@@ -5337,7 +5364,12 @@ internal class PlaybackCore(
             }
             is CoreCommand.SetVolume -> {
                 volume = command.value
-                session?.audio?.volume = command.value
+                volumeFade = SoundFade(heardVolume, command.value, command.over).takeIf { command.over > Duration.ZERO && session?.audio != null }
+                volumeFade?.advance(clock.nanos())
+                if (volumeFade == null) {
+                    heardVolume = command.value
+                    session?.audio?.volume = command.value
+                }
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetBalance -> {
@@ -7013,7 +7045,8 @@ internal class PlaybackCore(
                 createdPlayback.preservePitch = preservePitch
                 negotiated = openOutput(createdPlayback, createdSink, audioDecoder)
                 warnIfOutputModeRefused(createdSink)
-                createdPlayback.volume = volume
+                createdPlayback.volume = heardVolume
+                createdPlayback.setPressLevel(pressLevel)
                 createdPlayback.setDuckLevel(duckLevel)
                 createdPlayback.muted = muted
                 createdPlayback.replayGain = replayGainFor(audioStream, source.metadata, item.replayGainDb)
@@ -9756,7 +9789,8 @@ internal class PlaybackCore(
             playback.preservePitch = preservePitch
             val negotiated = openOutput(playback, createdSink, decoder)
             warnIfOutputModeRefused(createdSink)
-            playback.volume = volume
+            playback.volume = heardVolume
+            playback.setPressLevel(pressLevel)
             playback.setDuckLevel(duckLevel)
             playback.muted = muted
             playback.replayGain = replayGainFor(stream, session?.source?.metadata ?: emptyMap(), session?.itemGainDb)
@@ -11569,6 +11603,107 @@ internal class PlaybackCore(
         return picture.micros - sound.micros > SyncLaw.SYNC_THRESHOLD_MAX_US
     }
 
+    /** What a pause does, at once or at the end of its fade. */
+    private suspend fun pauseNow(command: CoreCommand.Pause) {
+        pauseAfterFade = null
+        if (playRequested) stopped.value = StoppedAt(Clock.System.now().toEpochMilliseconds(), clock.nanos())
+        withdrawPlay(command.reason, command.resumes)
+        // A pause at a marker holds the player there for good.
+        markerStop = markerStop?.let { MarkerStop(it.marker, it.token, null) }
+        if (reconnect != null) setStatus(PlaybackStatus.Paused) else applyPause()
+        endPressFade()
+    }
+
+    /** Whether somebody hears a sound that this player can turn down. */
+    private fun soundIsHeard(): Boolean =
+        status == PlaybackStatus.Playing && playRequested && !muted && heardVolume > 0f && session?.audioLane != null &&
+            session?.audio?.passthroughOpened == null && session?.audio != null
+
+    /**
+     * Starts the fade that [command] waits for (#1759), and says whether there is one. The player plays on until it
+     * ends, so the place where it stops is the last one heard, and no sample is lost or comes again.
+     */
+    private fun fadesOutFirst(command: CoreCommand.Pause): Boolean {
+        val asked = command.reason == PauseReason.App || command.reason == PauseReason.Viewer || command.reason == PauseReason.Remote
+        if (!asked || config.audio.fades.pause == Duration.ZERO || !soundIsHeard() || pendingSeek != null || reconnect != null) return false
+        if (pauseAfterFade == null) {
+            pressFade = SoundFade(pressLevel, 0f, config.audio.fades.pause * pressLevel.toDouble())
+            pressFade?.advance(clock.nanos())
+        }
+        pauseAfterFade = command
+        snapshotDirty = true
+        wakeIn(Duration.ZERO)
+        return true
+    }
+
+    /** Takes back a pause whose fade still runs, and lets the sound rise from where it is. False when there is none. */
+    private fun turnPauseRound(): Boolean {
+        if (pauseAfterFade == null) return false
+        pauseAfterFade = null
+        fadeIn(config.audio.fades.play.takeIf { it > Duration.ZERO } ?: config.audio.fades.pause, from = pressLevel)
+        snapshotDirty = true
+        return true
+    }
+
+    /** Lets the sound rise to its full level, [from] a part of it, once it is heard. [whole] is the time from silence. */
+    private fun fadeIn(whole: Duration, from: Float) {
+        pressFade = SoundFade(from, 1f, whole * (1.0 - from))
+        pressLevel = from
+        session?.audio?.setPressLevel(from)
+    }
+
+    private fun endPressFade() {
+        pressFade = null
+        seekWaitsForFade = false
+        pressLevel = 1f
+        session?.audio?.setPressLevel(1f)
+    }
+
+    /** Moves the fades on, one pass at a time, and pauses at the end of one that a pause waits for (#1759). */
+    private suspend fun handleSoundFades() {
+        val now = clock.nanos()
+        volumeFade?.let { fade ->
+            fade.advance(now)
+            heardVolume = fade.level
+            session?.audio?.volume = heardVolume
+            if (fade.done) volumeFade = null else wakeIn(FADE_STEP)
+        }
+        val fade = pressFade ?: return
+        val pause = pauseAfterFade
+        // An open, a stop or a failure took the play away, and the next sound starts at its full level.
+        if (!playRequested) {
+            pauseAfterFade = null
+            endPressFade()
+            snapshotDirty = true
+            return
+        }
+        val heard = soundIsHeard()
+        if (pause != null && (!heard || pendingSeek != null)) {
+            pauseNow(pause)
+            return
+        }
+        fade.advance(now, runs = heard)
+        pressLevel = fade.level
+        session?.audio?.setPressLevel(pressLevel)
+        when {
+            !fade.done -> if (heard) wakeIn(FADE_STEP)
+            pause != null -> pauseNow(pause)
+            !seekWaitsForFade -> pressFade = null
+        }
+    }
+
+    /** Whether [request] waits for the sound to fade out first (#1759). After the seek the sound fades in again. */
+    private fun seekWaits(request: SeekRequest): Boolean {
+        val time = config.audio.fades.seek
+        if (!seekFades || request.redraw || time == Duration.ZERO || !soundIsHeard()) return false
+        if (!seekWaitsForFade) {
+            seekWaitsForFade = true
+            pressFade = SoundFade(pressLevel, 0f, time * pressLevel.toDouble())
+            pressFade?.advance(clock.nanos())
+        }
+        return pressFade?.done == false
+    }
+
     private suspend fun applyPause() {
         val session = session ?: return
         // Parking the scheduler is what freezes the picture. The frame timer is wall time, so a paused
@@ -11579,6 +11714,7 @@ internal class PlaybackCore(
         // first, so a late callback cannot re-anchor a clock that is already frozen.
         session.audio?.anchorClock()
         session.audio?.pause()
+        endPressFade()
         if (status == PlaybackStatus.Playing || status == PlaybackStatus.Buffering) {
             setStatus(PlaybackStatus.Paused)
         }
@@ -16500,7 +16636,8 @@ internal class PlaybackCore(
             playback.preservePitch = preservePitch
             val negotiated = openOutput(playback, createdSink, lane.decoder)
             warnIfOutputModeRefused(createdSink)
-            playback.volume = volume
+            playback.volume = heardVolume
+            playback.setPressLevel(pressLevel)
             playback.setDuckLevel(duckLevel)
             playback.muted = muted
             playback.replayGain = replayGainFor(lane.stream, target.source.metadata, target.itemGainDb)
@@ -18654,6 +18791,16 @@ internal class PlaybackCore(
             seekPhase = SeekPhase.Pending
             wakeIn(WORKER_POLL)
             return
+        }
+        if (seekWaits(request)) {
+            seekPhase = SeekPhase.Pending
+            wakeIn(FADE_STEP)
+            return
+        }
+        seekFades = false
+        if (seekWaitsForFade) {
+            seekWaitsForFade = false
+            fadeIn(config.audio.fades.seek, from = 0f)
         }
         seekHeldSinceNanos = 0
         seekPhase = SeekPhase.Idle
@@ -21597,6 +21744,9 @@ internal class PlaybackCore(
          * unless the section is shorter (#467). A turn that starts nearer B goes back by the seek.
          */
         val MIN_PASS_LEAD: Duration = 1.seconds
+
+        /** How often a fade moves the level (#1759). The ring walks each step over its own ramp. */
+        val FADE_STEP: Duration = 5.milliseconds
 
         /** How far an asset may play past its playout limit before a new open ends it (#1010). */
         const val PLAYOUT_LIMIT_SLACK_US = 100_000L

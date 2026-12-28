@@ -235,7 +235,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * Asks for a pause, and returns at once.
      *
      * The engine freezes its clocks only after the device is quiet and its last anchor has been consumed,
-     * so resuming does not jump.
+     * so resuming does not jump. With [AudioFades.pause] set, the player stops at the end of that fade.
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun pause() {
@@ -506,6 +506,23 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             "volume must be between 0 and $ceiling, was $value"
         }
         core.post(CoreCommand.SetVolume(value, CompletableDeferred()))
+    }
+
+    /**
+     * Moves the volume to [value] over the time [over] (#1759), as an app does to turn the music down slowly under a
+     * voice. [PlayerSnapshot.volume] is [value] from the start, and what is heard goes there evenly. The next
+     * [setVolume] goes on from the level that is heard then. A paused player goes on with the change.
+     *
+     * @throws IllegalArgumentException when [value] is refused by [setVolume], or [over] is negative or infinite.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setVolume(value: Float, over: Duration) {
+        val ceiling = core.volumeCeiling
+        require(value.isFinite() && value >= 0f && value <= ceiling) {
+            "volume must be between 0 and $ceiling, was $value"
+        }
+        require(over.isFinite() && !over.isNegative()) { "a change of the volume takes a finite time of zero or more, was $over" }
+        core.post(CoreCommand.SetVolume(value, CompletableDeferred(), over))
     }
 
     /**

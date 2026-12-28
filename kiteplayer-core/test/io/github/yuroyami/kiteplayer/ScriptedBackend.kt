@@ -2302,6 +2302,10 @@ internal class ScriptedSink(
     private val outputModes: Set<io.github.yuroyami.kiteplayer.AudioOutputMode>? = null,
 ) : io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink {
 
+    /** True makes the engine fade the sound out before it stops this device, as on macOS, iOS and the desktop (#486). */
+    var cutsSound: Boolean = false
+    override val cutsSoundOnStop: Boolean get() = cutsSound
+
     /** The compressed formats this device passes to a receiver (#180). None by default. */
     var passthroughEncodings: Set<io.github.yuroyami.kiteplayer.AudioEncoding> = emptySet()
 

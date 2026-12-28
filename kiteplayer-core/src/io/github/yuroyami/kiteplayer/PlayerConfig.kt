@@ -1239,6 +1239,8 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
      * player runs. [outputMode] applies to [AudioPurpose.Media] only: any other purpose plays PCM.
      */
     public val purpose: AudioPurpose = AudioPurpose.Media,
+    /** How long the sound fades at a pause, a play and a seek (#1759). No fade by default. */
+    public val fades: AudioFades = AudioFades.None,
 ) {
     /** The constructor from before [outputMode], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -1290,7 +1292,8 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             outputMode == other.outputMode &&
             binauralDownmix == other.binauralDownmix &&
             passthrough == other.passthrough &&
-            purpose == other.purpose
+            purpose == other.purpose &&
+            fades == other.fades
     }
 
     override fun hashCode(): Int {
@@ -1309,6 +1312,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + binauralDownmix.hashCode()
         result = 31 * result + passthrough.hashCode()
         result = 31 * result + purpose.hashCode()
+        result = 31 * result + fades.hashCode()
         return result
     }
 
@@ -1318,7 +1322,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             "replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
             "replayGainFallbackDb=$replayGainFallbackDb, resampler=$resampler, upmix=$upmix, " +
             "matchOutputChannels=$matchOutputChannels, outputMode=$outputMode, binauralDownmix=$binauralDownmix, " +
-            "passthrough=$passthrough, purpose=$purpose)"
+            "passthrough=$passthrough, purpose=$purpose, fades=$fades)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1338,6 +1342,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         binauralDownmix: Boolean = this.binauralDownmix,
         passthrough: PassthroughConfig = this.passthrough,
         purpose: AudioPurpose = this.purpose,
+        fades: AudioFades = this.fades,
     ): AudioConfig = AudioConfig(
         preferredLanguages = preferredLanguages,
         preservePitch = preservePitch,
@@ -1354,6 +1359,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         binauralDownmix = binauralDownmix,
         passthrough = passthrough,
         purpose = purpose,
+        fades = fades,
     )
 
     /** The copy from before [outputMode], kept for compiled callers. */

@@ -209,7 +209,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class Stop(val reply: CompletableDeferred<Unit>, val owner: Any? = null, val restore: Long? = null) : CoreCommand("stop", reply)
     class Close(val reply: CompletableDeferred<Unit>) : CoreCommand("close", reply)
     class SetSpeed(val value: Double, val reply: CompletableDeferred<Unit>) : CoreCommand("setSpeed", reply), LatestValueSetting
-    class SetVolume(val value: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setVolume", reply), LatestValueSetting
+    class SetVolume(val value: Float, val reply: CompletableDeferred<Unit>, val over: kotlin.time.Duration = kotlin.time.Duration.ZERO) :
+        CoreCommand("setVolume", reply), LatestValueSetting
     class SetBalance(val value: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setBalance", reply), LatestValueSetting
     class SetStereoMode(val mode: StereoMode, val reply: CompletableDeferred<Unit>) : CoreCommand("setStereoMode", reply), LatestValueSetting
     class SetNightMode(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setNightMode", reply), LatestValueSetting

@@ -1412,7 +1412,7 @@ public class AudioPlayback(
      * only a boost, because the ring's gain is heard only after that buffer (#14).
      */
     private fun pushGain(): Unit = synchronized(lock) {
-        val target = if (wantedMute.value) 0f else wantedVolume.value * fadeLevel.value * duckLevel.value
+        val target = if (wantedMute.value) 0f else wantedVolume.value * fadeLevel.value * duckLevel.value * pressLevel.value
         val deviceGain = if (target < 1f) target else 1f
         val takesGain = sink.setDeviceGain(deviceGain)
         val ringGain = if (takesGain) {
@@ -1440,6 +1440,13 @@ public class AudioPlayback(
      * make a UI bound to the volume slide to the bottom while they watched.
      */
     private val fadeLevel = atomic(1f)
+
+    /** The factor of a fade at a pause, a play or a seek (#1759), apart from the timer's, which can run at the same time. */
+    private val pressLevel = atomic(1f)
+
+    internal fun setPressLevel(level: Float) {
+        if (pressLevel.getAndSet(level) != level) pushGain()
+    }
 
     /** Sets the engine's own fade multiplier. 1 is no fade. Rides the ring's ramp, so it never clicks. */
     internal fun setFadeLevel(level: Float) {

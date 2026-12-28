@@ -133,6 +133,9 @@ public class KitePlayerJava(
     /** `KitePlayer.positionAtTimeOfDay` in milliseconds, or null where the stream states no time (#444). */
     public fun positionAtTimeOfDayMillis(epochMillis: Long): Long? = player.positionAtTimeOfDay(epochMillis)?.inWholeMilliseconds
 
+    /** `KitePlayer.setVolume`: moves the volume to [value] over [overMillis] milliseconds (#1759). */
+    public fun setVolumeMillis(value: Float, overMillis: Long): Unit = player.setVolume(value, overMillis.milliseconds)
+
     // ---- Futures --------------------------------------------------------------------------------
 
     /** `KitePlayer.open`. Completes once [media] is open and paused on its first frame. */

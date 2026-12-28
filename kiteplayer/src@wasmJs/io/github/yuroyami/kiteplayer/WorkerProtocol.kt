@@ -145,7 +145,7 @@ internal sealed class Control(val member: String) {
     data class SetSpeed(val value: Double) : Control("setSpeed")
     data class SetPreservePitch(val value: Boolean) : Control("setPreservePitch")
     data class SetKeyframeChoice(val choice: KeyframeChoice) : Control("setKeyframeChoice")
-    data class SetVolume(val value: Float) : Control("setVolume")
+    data class SetVolume(val value: Float, val over: Duration = Duration.ZERO) : Control("setVolume")
     data class SetDuckLevel(val level: Float) : Control("setDuckLevel")
     data class SetBalance(val value: Float) : Control("setBalance")
     data class SetStereoMode(val mode: StereoMode) : Control("setStereoMode")
@@ -251,7 +251,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 50
+internal const val WORKER_PROTOCOL: Int = 51
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -512,7 +512,10 @@ private fun encodeControl(control: Control): JsAny = record {
         is Control.SetSpeed -> put("value", control.value)
         is Control.SetPreservePitch -> put("value", control.value)
         is Control.SetKeyframeChoice -> put("choice", control.choice)
-        is Control.SetVolume -> put("value", control.value)
+        is Control.SetVolume -> {
+            put("value", control.value)
+            put("over", control.over)
+        }
         is Control.SetDuckLevel -> put("value", control.level)
         is Control.SetBalance -> put("value", control.value)
         is Control.SetStereoMode -> put("value", control.mode)
@@ -1261,6 +1264,9 @@ private fun encodeAudioConfig(value: AudioConfig): JsAny = record {
     put("binauralDownmix", value.binauralDownmix)
     put("passthrough", encodePassthrough(value.passthrough))
     put("purpose", value.purpose)
+    put("fadePause", value.fades.pause)
+    put("fadePlay", value.fades.play)
+    put("fadeSeek", value.fades.seek)
 }
 
 private fun encodePassthrough(value: PassthroughConfig): JsAny = record {
@@ -2077,7 +2083,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "setSpeed" -> Control.SetSpeed(o.num("value") ?: missing("value"))
     "setPreservePitch" -> Control.SetPreservePitch(o.flag("value"))
     "setKeyframeChoice" -> Control.SetKeyframeChoice(o.enum<KeyframeChoice>("choice") ?: missing("choice"))
-    "setVolume" -> Control.SetVolume(o.float("value") ?: missing("value"))
+    "setVolume" -> Control.SetVolume(o.float("value") ?: missing("value"), o.micros("over") ?: Duration.ZERO)
     "setDuckLevel" -> Control.SetDuckLevel(o.float("value") ?: missing("value"))
     "setBalance" -> Control.SetBalance(o.float("value") ?: missing("value"))
     "setStereoMode" -> Control.SetStereoMode(o.enum<StereoMode>("value") ?: missing("value"))
@@ -2712,6 +2718,9 @@ private fun decodeAudioConfig(o: JsAny): AudioConfig {
         binauralDownmix = o.bool("binauralDownmix") ?: default.binauralDownmix,
         passthrough = o.child("passthrough")?.let(::decodePassthrough) ?: default.passthrough,
         purpose = o.enum<AudioPurpose>("purpose") ?: default.purpose,
+        fades = AudioFades(
+            o.micros("fadePause") ?: Duration.ZERO, o.micros("fadePlay") ?: Duration.ZERO, o.micros("fadeSeek") ?: Duration.ZERO,
+        ),
     )
 }
 

@@ -79,7 +79,7 @@ classes:
   `DownloadRules`, `DownloadConditions`, `AdOptions`, `DashUrlPolicy`, `VideoAdjustments`, `VideoTransform`, `RenderQuality`,
   `SphericalView`, `SubtitleStyleOverride`, `InterruptionPolicy`, `MediaNotificationOptions`,
   `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
-  `FloatingWindowLabels`, `LoopRounds`, `NetworkProxy`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,
+  `FloatingWindowLabels`, `AudioFades`, `LoopRounds`, `NetworkProxy`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,
   `LibraryLoad.Failed`, `LibraryPick.Queue`, `LibraryPick.Refused` and `CarPlayLabels`.
 - The service interface: `PlayerStreamInfo`, `StreamReplayGain`, `AudioFormat`, `AudioSinkEvent.FormatChangeRequested`, `ColorSpaceInfo`, `OpenContext`, `SourceEdition`,
   `SourceEditionPart`, `SourceRun`, `SourceRuns`, `StreamDivergence`, `SubtitleOverlay` and

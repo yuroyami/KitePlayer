@@ -140,6 +140,11 @@ public final class KitePlayer: ObservableObject {
     /// The volume, from 0 to 1.
     public func setVolume(_ value: Float) throws { try kotlinThrows { try kotlin.setVolume(value: value) } }
 
+    /// Moves the volume to `value` evenly over `seconds`, as for music that gives way to a voice.
+    public func setVolume(_ value: Float, over seconds: TimeInterval) throws {
+        try kotlinThrows { try KiteSwift.shared.setVolume(player: kotlin, value: value, seconds: seconds) }
+    }
+
     /// Plays from `start` to `end` again and again, in seconds. Nil for both ends it.
     public func setLoop(from start: TimeInterval?, to end: TimeInterval? = nil) throws {
         try kotlinThrows {

@@ -258,6 +258,9 @@ public class AudioConfigBuilder(from: AudioConfig = AudioConfig()) {
     /** See [AudioConfig.purpose]. */
     public var purpose: AudioPurpose = from.purpose
 
+    /** See [AudioConfig.fades]. */
+    public var fades: AudioFades = from.fades
+
     /** The [AudioConfig] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): AudioConfig = AudioConfig(
@@ -276,6 +279,7 @@ public class AudioConfigBuilder(from: AudioConfig = AudioConfig()) {
         binauralDownmix = binauralDownmix,
         passthrough = passthrough,
         purpose = purpose,
+        fades = fades,
     )
 }
 

@@ -82,6 +82,7 @@ class ValueTypeContractTest {
         LinkedFile("file:///a.idx"),
         Marker(1.seconds, "m"),
         LoopRounds(),
+        AudioFades(),
         MediaEdition(0, "Main", 7L, true, false, true, 2.seconds),
         MediaInspection(3.seconds, Tracks(), mapOf("title" to "t"), listOf(chapter), true),
         InspectedRun(20.seconds, 20.seconds, Tracks(), listOf(chapter)),
@@ -185,6 +186,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(92, samples.size)
+        assertEquals(93, samples.size)
     }
 }

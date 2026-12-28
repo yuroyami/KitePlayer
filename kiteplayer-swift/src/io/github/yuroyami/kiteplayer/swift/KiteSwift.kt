@@ -80,6 +80,12 @@ public object KiteSwift {
         return PlayerControlsModel(player, own)
     }
 
+    /** Moves the volume to [value] over [seconds] (#1759). */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setVolume(player: KitePlayer, value: Float, seconds: Double) {
+        player.setVolume(value, duration(seconds))
+    }
+
     /**
      * Sets the A-B loop in seconds, null for no such end. Swift cannot make the nullable [Duration]
      * that [KitePlayer.setAbLoop] takes, and a plain number passed for one is read wrongly (#1085).

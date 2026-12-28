@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `AudioConfig.fades` lets the sound fade at a pause, a play and a seek. The picture stops with the sound at the end of
+  the fade, and a play during it turns it round. `KitePlayer.setVolume(value, over)` moves the volume over a time (#1759).
 - `setDialogueLevel` works for a stereo film too: the player finds the voices in the middle of the sound and moves
   them, and music at the sides stays nearly as it was. A recording in mono moves by half of the level, in the
   range of a voice. `PlayerSnapshot.dialogueSource` says which way is in use (#1789).
@@ -414,7 +416,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 50, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 51, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

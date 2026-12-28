@@ -476,6 +476,13 @@ public class KitePlayerWorker private constructor(
         send(Control.SetVolume(value))
     }
 
+    /** Moves the volume to [value] over the time [over]; see [KitePlayer.setVolume]. */
+    public fun setVolume(value: Float, over: Duration) {
+        volumeWanted = value
+        tellAudible()
+        send(Control.SetVolume(value, over))
+    }
+
     private var volumeWanted = 1f
     private var mutedWanted = false
 

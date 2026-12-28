@@ -387,6 +387,7 @@ class WorkerProtocolTest {
             binauralDownmix = true,
             passthrough = PassthroughConfig(setOf(AudioEncoding.Ac3, AudioEncoding.DtsHd), dtsCoreFallback = false),
             purpose = AudioPurpose.Game,
+            fades = AudioFades(500.milliseconds, 300.milliseconds, 80.milliseconds),
         ),
         subtitles = SubtitleConfig(
             preferredLanguages = listOf("ja"),
@@ -471,6 +472,7 @@ class WorkerProtocolTest {
             "audio", "preferredLanguages", "preservePitch", "downmix", "normalize", "includeLfe", "volumeCeiling",
             "equalizer", "gainsDb", "preampDb", "replayGain", "replayGainPreampDb", "replayGainFallbackDb", "upmix",
             "matchOutputChannels", "outputMode", "binauralDownmix", "passthrough", "encodings", "dtsCoreFallback", "purpose",
+            "fades", "pause", "play", "seek",
             "subtitles", "autoSelectForced", "autoSelect", "delay", "fontScale", "style", "typesetting", "fonts",
             "hearingImpairedNotes", "fallbackEncoding", "withMatchingAudio", "forcedPicturesOnly",
             "forcedPicturesWhenOff", "assColorMatching", "secondaryLanguages", "secondaryPlacement",
@@ -480,7 +482,7 @@ class WorkerProtocolTest {
             "recovery", "maxWait", "proxy", "address", "host", "port", "username", "password",
             "offline", "retryOpenFor",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
-            "crossfade", "shuffleRule", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
+            "crossfade", "keepTrackChoice", "shuffleRule", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
             "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "maxBitrate", "maxVideoHeight",
             // The last is the option that the test's own config sets.
             "decoderTuning", "lowDelayDecode", "options", "skip_frame",
@@ -608,6 +610,7 @@ class WorkerProtocolTest {
             Control.SetPreservePitch(true),
             Control.SetKeyframeChoice(KeyframeChoice.Closest),
             Control.SetVolume(0.5f),
+            Control.SetVolume(0.2f, 2.seconds),
             Control.SetDuckLevel(0.2f),
             Control.SetBalance(-0.75f),
             Control.SetStereoMode(StereoMode.LeftOnly),
@@ -773,7 +776,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(61, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(62, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

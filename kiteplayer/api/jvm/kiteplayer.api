@@ -136,6 +136,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public static synthetic fun setSleepTimer$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/SleepTimer;JILjava/lang/Object;)V
 	public final fun setSubtitleDelay (J)V
 	public final fun setSubtitleLineFilter (Ljava/util/function/BiFunction;)V
+	public final fun setVolumeMillis (FJ)V
 	public final fun skipInterstitialAsync ()Ljava/util/concurrent/CompletableFuture;
 	public static final fun sleepAfter (J)Lio/github/yuroyami/kiteplayer/SleepTimer;
 	public static final fun sleepAt (J)Lio/github/yuroyami/kiteplayer/SleepTimer;

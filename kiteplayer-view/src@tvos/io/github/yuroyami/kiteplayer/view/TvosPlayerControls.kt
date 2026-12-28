@@ -180,7 +180,7 @@ internal class TvosControlsOverlayView(
         if (shown.loading) spinner.startAnimating() else spinner.stopAnimating()
         errorLabel.hidden = shown.errorText == null
         errorLabel.text = shown.errorText
-        retryButton.hidden = shown.errorText == null
+        retryButton.hidden = !shown.canRetry
         retryButton.setTitle(strings.retry, forState = UIControlStateNormal)
         setNeedsLayout()
         // The bar came or went, so the view that has the focus may be gone. Outside a window there is no focus,

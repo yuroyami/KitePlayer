@@ -58,6 +58,7 @@ with another one.
 | `DrmUnsupported` | A stream is protected in a way that the player does not play, with keys or without. `system` names the protection when the stream says it. A stream that starts clear fails with it only after its clear part. | Protected films do not play here, or hand the item to a platform player. | No. |
 | `DrmKeyMissing` | The media is protected, and `MediaItem.drm` holds no key for it. `keyId` names the missing key when it is known. | This film cannot be unlocked here. | Yes, after the app sets the key. |
 | `DownloadRefused` | `KiteDownloads` was given an address that it does not take. `reason` says what it holds: a live stream, a list of items or Smooth Streaming. | This cannot be saved for later. | No. For a list, download each of its items. |
+| `StoreFailed` | A download could not be kept, as when the disk is full. | There is no room to save this. | Yes, after making room. |
 | `NotDownloaded` | The player is offline and a part of the item is not in the download store. | Download the film first, or go online. | Yes, after the download or with the network on. |
 | `DecoderFailed` | A decoder opened and then failed. `codec` names it. | The film could not be played further. | Sometimes. Opening again builds a new decoder. |
 | `AudioDeviceUnavailable` | The audio device that the player was bound to is gone or cannot be opened. | The chosen speaker is not available. Offer the other devices. | Yes, with another device or with none chosen. |
@@ -65,6 +66,9 @@ with another one.
 | `ConfigurationInvalid` | The player or the item is set up in a way that cannot work. `detail` says how. | Nothing useful for a viewer. Fix the app. | No. |
 | `RuntimeCompromised` | A shutdown did not finish in its time, so threads or devices may still be held. | Ask the viewer to restart the app when playback does not come back. | Not in this process. |
 | `Internal` | The player met a state that it does not know. | The film could not be played. Please [report it](https://github.com/yuroyami/KitePlayer/issues). | Perhaps. |
+
+The ready-made controls say these words by themselves, in Compose and in the native views, and show a
+button to try again where that can help. `PlayerControlsStrings.failed` replaces the words.
 
 `message` and `toString()` cut every address to its file name, so a signed address does not reach a
 log. The fields of the error, such as `uri`, hold the whole address.
@@ -76,7 +80,7 @@ log. The fields of the error, such as `uri`, hold the whole address.
 | Reason | What happened | What to show | Try again |
 | --- | --- | --- | --- |
 | `NotFound` | There is no such file. The server answered 404 or 410, or the file on the device or the share is missing. | This film is gone. | No. |
-| `NotAllowed` | The server answered 401, 402, 403, 407 or 451, or a share refused the login. | Please sign in again. | After a new login or a new address. |
+| `NotAllowed` | The server answered 401, 402, 403, 407 or 451, or a share refused the login. | Please sign in again, or for 402, 403 and 451, you are not allowed to play this. | After a new login or a new address. |
 | `ServerBusy` | The server answered 408, 429 or 5xx, but not 501 or 505. | The service is busy. | Yes. `retryAfter` holds the wait when the server names one. |
 | `NoNetwork` | The device has no network. | You are offline. | Yes, once the network is back. |
 | `UnknownHost` | No server has the name in the address. | The service cannot be found. | Rarely. |

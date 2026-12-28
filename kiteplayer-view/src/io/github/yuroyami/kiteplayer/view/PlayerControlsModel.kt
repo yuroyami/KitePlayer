@@ -153,6 +153,8 @@ public class PlayerControlsSnapshot(
      * What to say of an item that failed, or null. [PlayerControlsModel.retry] opens it again.
      */
     public val errorText: String? = null,
+    /** True when a failed item may play when it is opened again, so the button to try again has a place. */
+    public val canRetry: Boolean = false,
     /**
      * True while the application shows the player full screen, as
      * [PlayerControlsModel.isFullScreen] says.
@@ -245,6 +247,7 @@ public class PlayerControlsSnapshot(
             seekLength == other.seekLength &&
             loading == other.loading &&
             errorText == other.errorText &&
+            canRetry == other.canRetry &&
             fullScreen == other.fullScreen &&
             buttons == other.buttons &&
             hiddenButtons == other.hiddenButtons
@@ -279,6 +282,7 @@ public class PlayerControlsSnapshot(
         result = 31 * result + seekLength.hashCode()
         result = 31 * result + loading.hashCode()
         result = 31 * result + errorText.hashCode()
+        result = 31 * result + canRetry.hashCode()
         result = 31 * result + fullScreen.hashCode()
         result = 31 * result + buttons.hashCode()
         result = 31 * result + hiddenButtons.hashCode()
@@ -295,7 +299,8 @@ public class PlayerControlsSnapshot(
             "subtitleTracks=$subtitleTracks, qualities=$qualities, speeds=$speeds, " +
             "canFullScreen=$canFullScreen, canPictureInPicture=$canPictureInPicture, " +
             "behindLive=$behindLive, seekLength=$seekLength, loading=$loading, " +
-            "errorText=$errorText, fullScreen=$fullScreen, buttons=$buttons, hiddenButtons=$hiddenButtons)"
+            "errorText=$errorText, canRetry=$canRetry, fullScreen=$fullScreen, buttons=$buttons, " +
+            "hiddenButtons=$hiddenButtons)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -327,6 +332,7 @@ public class PlayerControlsSnapshot(
         seekLength: Duration? = this.seekLength,
         loading: Boolean = this.loading,
         errorText: String? = this.errorText,
+        canRetry: Boolean = this.canRetry,
         fullScreen: Boolean = this.fullScreen,
         buttons: List<PlayerControlsButton> = this.buttons,
         hiddenButtons: Set<PlayerControlsStandardButton> = this.hiddenButtons,
@@ -359,6 +365,7 @@ public class PlayerControlsSnapshot(
         seekLength = seekLength,
         loading = loading,
         errorText = errorText,
+        canRetry = canRetry,
         fullScreen = fullScreen,
         buttons = buttons,
         hiddenButtons = hiddenButtons,
@@ -979,6 +986,7 @@ public class PlayerControlsModel internal constructor(
         val behind = span?.takeIf { it.live }?.let { (it.end - shown).coerceAtLeast(Duration.ZERO) }
         val behindText = behind?.let { if (countsAsLive(it)) words.live else words.behindLive(it) }
         val level = volumeLevelOf(player.volume)
+        val failure = player.error?.takeIf { player.status == PlaybackStatus.Failed }
         return PlayerControlsSnapshot(
             visible = visible,
             showsPlay = showsPlay(player),
@@ -1009,7 +1017,8 @@ public class PlayerControlsModel internal constructor(
             behindLive = behind,
             seekLength = span?.length,
             loading = loading,
-            errorText = player.error?.takeIf { player.status == PlaybackStatus.Failed }?.let(words.failed),
+            errorText = failure?.let(words.failed),
+            canRetry = failure?.let(::retryHelps) ?: false,
             fullScreen = isFullScreen,
             buttons = buttons,
             hiddenButtons = hiddenButtons,

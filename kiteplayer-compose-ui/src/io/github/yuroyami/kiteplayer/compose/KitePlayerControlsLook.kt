@@ -117,7 +117,10 @@ public class KitePlayerControlsLabels(
     public val more: String = DefaultStrings.more,
     /** What a screen reader says of the mark that shows while the player opens or waits for data. */
     public val loading: String = DefaultStrings.loading,
-    /** What the controls say of an item that cannot play. */
+    /**
+     * What the controls say of an item that cannot play. By default a short sentence for each kind of
+     * error, such as `You are offline`, with no address in it.
+     */
     public val failed: (PlaybackError) -> String = DefaultStrings.failed,
     /** The button that opens a failed item again. */
     public val retry: String = DefaultStrings.retry,

@@ -152,7 +152,7 @@ import kotlinx.coroutines.withContext
  * queue, the seek bar with its buffered ranges and the times, the volume, menus for the audio and
  * subtitle tracks, the quality and the speed, a button to the live edge of a live stream, a mark
  * while the player opens or waits for data, what went wrong with an item that cannot play and a
- * button to try it again, and full screen and picture-in-picture buttons when
+ * button to try it again where that can help, and full screen and picture-in-picture buttons when
  * [onFullScreen] and [onPictureInPicture] are given. Pass it as the controls of [KitePlayerVideo],
  * `KitePlayerVideo(player) { KitePlayerControls(player) }`, or place it over a video yourself; it
  * fills what it is given.
@@ -843,7 +843,7 @@ private fun FailedItem(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (queue) ControlButton(ControlIcons.Previous, labels.previous, style, visibility, transport::previous, enabled = transport.canGoPrevious)
-                TextButton(labels.retry, labels.retry, null, style, visibility, status::retry, Modifier.background(style.menuColor, CircleShape))
+                if (status.canRetry) TextButton(labels.retry, labels.retry, null, style, visibility, status::retry, Modifier.background(style.menuColor, CircleShape))
                 if (queue) ControlButton(ControlIcons.Next, labels.next, style, visibility, transport::next, enabled = transport.canGoNext)
             }
         }

@@ -348,7 +348,7 @@ internal class ControlsOverlay(
         loading.contentDescription = words.loading
         error.visibility = if (now.errorText != null) VISIBLE else GONE
         errorText.showText(now.errorText)
-        retry.showText(words.retry)
+        retry.showText(words.retry.takeIf { now.canRetry })
 
         seekBar.visibility = if (now.seekable) VISIBLE else GONE
         seekBar.show(now, words.seekBar)

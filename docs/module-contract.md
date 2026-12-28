@@ -531,7 +531,7 @@ members, and the controls are off until the application asks:
 in it. Its `state` is a `StateFlow` of `PlayerControlsSnapshot`, one immutable value with all a
 set of controls draws: `visible`, `showsPlay`, the queue flags, `position`, `duration`,
 `seekable`, `scrubTarget`, `fraction`, `buffered`, the texts of the times, `volumeLevel`,
-`muted`, `behindLive`, `loading`, `errorText`, `fullScreen`, `buttons`, `hiddenButtons`, and the choices of the four menus of
+`muted`, `behindLive`, `loading`, `errorText`, `canRetry`, `fullScreen`, `buttons`, `hiddenButtons`, and the choices of the four menus of
 `PlayerControlsMenu` as `PlayerControlsOption` values. Its commands are `togglePlay`, `play`,
 `pause`, `retry`, `previous`, `next`, `goLive`, `beginScrub`, `moveScrub`, `endScrub`,
 `cancelScrub`, `stepBy`, `setVolumeLevel`, `toggleMute`, `select(menu, option)`, `press(button)`, `toggleFullScreen`,

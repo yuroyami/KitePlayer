@@ -119,6 +119,7 @@ public final class io/github/yuroyami/kiteplayer/compose/KiteRenderPath : java/l
 
 public final class io/github/yuroyami/kiteplayer/compose/PlaybackStatusState {
 	public static final field $stable I
+	public final fun getCanRetry ()Z
 	public final fun getError ()Lio/github/yuroyami/kiteplayer/PlaybackError;
 	public final fun getLoading ()Z
 	public final fun retry ()V

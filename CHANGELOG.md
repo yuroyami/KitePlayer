@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The ready-made controls say why an item cannot play, such as `You are offline` or `This format does not play
+  here`, where they said `This cannot be played` for each error. The button to try again shows only where
+  that can help, and `PlayerControlsSnapshot.canRetry` and `PlaybackStatusState.canRetry` tell controls of
+  your own (#1729).
 - `KiteAds` reads the answers of ad servers, VAST 2 to 4 and VMAP 1, and gives the ads to a player as interstitials.
   It follows wrappers, plays pods with a stand-in for an ad that gives nothing, keeps the skip time of each ad, and
   tells the servers what played. `Interstitial.assetSkipAfter` gives each ad of a break a skip rule of its own, and

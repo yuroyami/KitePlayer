@@ -311,7 +311,8 @@ internal class AwtPlayerControls(
             AwtControl.Volume -> words.volume
             AwtControl.Seek -> words.seekBar
             AwtControl.Live -> words.live
-            AwtControl.Retry -> words.retry
+            // Without a button the place still tells a screen reader what went wrong.
+            AwtControl.Retry -> if (shown.canRetry) words.retry else shown.errorText.orEmpty()
             AwtControl.More -> words.more
             else -> control.side?.label(shown, words).orEmpty()
         }
@@ -322,7 +323,7 @@ internal class AwtPlayerControls(
         AwtControl.Seek -> shown.seekBarValueText
         AwtControl.Volume -> shown.volumeText
         AwtControl.Live -> shown.positionText
-        AwtControl.Retry -> shown.errorText
+        AwtControl.Retry -> shown.errorText?.takeIf { shown.canRetry }
         else -> null
     }
 
@@ -527,7 +528,7 @@ internal class AwtPlayerControls(
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
         g.font = TextFont
         if (now.loading) paintLoading(g, width, height)
-        now.errorText?.let { paintError(g, it, layout.parts.getValue(AwtControl.Retry), width) }
+        now.errorText?.let { paintError(g, it, layout.parts.getValue(AwtControl.Retry), width, now.canRetry) }
         if (!now.visible) return
         g.color = Scrim
         g.fillRect(0, layout.barTop, width, height - layout.barTop)
@@ -563,6 +564,7 @@ internal class AwtPlayerControls(
     private fun enabled(control: AwtControl, now: PlayerControlsSnapshot): Boolean = when (control) {
         AwtControl.Previous -> now.canGoPrevious
         AwtControl.Next -> now.canGoNext
+        AwtControl.Retry -> now.canRetry
         else -> true
     }
 
@@ -574,15 +576,21 @@ internal class AwtPlayerControls(
         g.draw(Arc2D.Float(width / 2f - 18, height / 2f - 18, 36f, 36f, -turned, 270f, Arc2D.OPEN))
     }
 
-    /** What went wrong, above the button that tries again. */
-    private fun paintError(g: Graphics2D, text: String, button: Rectangle, width: Int) {
+    /** What went wrong, above the button that tries again where that can help. */
+    private fun paintError(g: Graphics2D, text: String, button: Rectangle, width: Int, canRetry: Boolean) {
+        val metrics = g.fontMetrics
+        if (canRetry) paintRetry(g, button)
+        g.color = Content
+        g.drawString(text, ((width - metrics.stringWidth(text)) / 2).coerceAtLeast(0), button.y - 12)
+    }
+
+    private fun paintRetry(g: Graphics2D, button: Rectangle) {
         val metrics = g.fontMetrics
         g.color = MenuColor
         g.fill(RoundRectangle2D.Float(button.x.toFloat(), button.y.toFloat(), button.width.toFloat(), button.height.toFloat(), 8f, 8f))
         g.color = Content
         val label = model.strings.retry
         g.drawString(label, button.x + (button.width - metrics.stringWidth(label)) / 2, button.centerY.toInt() + 5)
-        g.drawString(text, ((width - metrics.stringWidth(text)) / 2).coerceAtLeast(0), button.y - 12)
     }
 
     private fun paintBar(

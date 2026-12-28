@@ -367,6 +367,14 @@ class AwtPlayerControlsTest {
         click(retry)
         assertTrue(press(KeyEvent.VK_R))
         assertEquals(listOf("play", "play"), player.commands)
+        // A film that is gone says so and has nothing to press.
+        player.state.value = player.state.value.copy(
+            error = io.github.yuroyami.kiteplayer.PlaybackError.SourceUnavailable(
+                "https://a.test/film.mp4", null, null, io.github.yuroyami.kiteplayer.SourceFailureReason.NotFound, 404,
+            ),
+        )
+        assertEquals("This is not there any more", controls.name(AwtControl.Retry))
+        assertFalse(controls.enabled(AwtControl.Retry))
         controls.close()
     }
 

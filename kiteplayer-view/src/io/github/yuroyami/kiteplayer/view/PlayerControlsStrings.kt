@@ -72,8 +72,11 @@ public class PlayerControlsStrings(
     public val more: String = "More",
     /** What a screen reader says of the mark that shows while the player opens or waits for data. */
     public val loading: String = "Loading",
-    /** What the controls say of an item that cannot play. */
-    public val failed: (PlaybackError) -> String = { "This cannot be played" },
+    /**
+     * What the controls say of an item that cannot play. By default a short sentence for each kind of
+     * error, such as `You are offline`, with no address in it.
+     */
+    public val failed: (PlaybackError) -> String = ::failureText,
     /** The button that opens a failed item again. */
     public val retry: String = "Try again",
     /** The channels of an audio track, where two tracks are equal without them. `5.1` for six by default. */

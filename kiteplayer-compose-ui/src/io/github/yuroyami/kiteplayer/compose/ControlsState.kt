@@ -31,6 +31,7 @@ import io.github.yuroyami.kiteplayer.view.countsAsLive
 import io.github.yuroyami.kiteplayer.view.isWaiting
 import io.github.yuroyami.kiteplayer.view.qualityEntries
 import io.github.yuroyami.kiteplayer.view.queueStep
+import io.github.yuroyami.kiteplayer.view.retryHelps
 import io.github.yuroyami.kiteplayer.view.showsPlay
 import io.github.yuroyami.kiteplayer.view.speedEntries
 import io.github.yuroyami.kiteplayer.view.trackEntries
@@ -330,6 +331,9 @@ public class PlaybackStatusState internal constructor(private val source: Contro
 
     /** Why the item cannot play, or null while it can. */
     public val error: PlaybackError? get() = source.snapshot.let { player -> player.error?.takeIf { player.status == PlaybackStatus.Failed } }
+
+    /** True when the item of [error] may play when it is opened again. False while there is no error. */
+    public val canRetry: Boolean get() = error?.let(::retryHelps) ?: false
 
     /** Opens the failed item again, where it stopped, and plays it. */
     public fun retry() {

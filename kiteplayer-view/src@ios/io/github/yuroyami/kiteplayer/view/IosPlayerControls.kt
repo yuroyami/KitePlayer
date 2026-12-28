@@ -324,7 +324,7 @@ internal class ControlsOverlayView(
             UIKeyboardHIDUsageKeyboardN -> if (shown.canGoNext) model.next() else return false
             UIKeyboardHIDUsageKeyboardB -> if (shown.canGoPrevious) model.previous() else return false
             UIKeyboardHIDUsageKeyboardL -> if (shown.behindLive != null) model.goLive() else return false
-            UIKeyboardHIDUsageKeyboardR -> if (shown.errorText != null) model.retry() else return false
+            UIKeyboardHIDUsageKeyboardR -> if (shown.canRetry) model.retry() else return false
             UIKeyboardHIDUsageKeyboardM -> if (SideButton.Mute in shown.sideButtons()) model.toggleMute() else return false
             UIKeyboardHIDUsageKeyboardF -> if (shown.canFullScreen) model.toggleFullScreen() else return false
             UIKeyboardHIDUsageKeyboardP -> if (shown.canPictureInPicture) model.enterPictureInPicture() else return false
@@ -353,7 +353,8 @@ internal class ControlsOverlayView(
         val words = model.strings
         val layoutChanged = now.visible != shown.visible || now.seekable != shown.seekable || now.hasQueue != shown.hasQueue ||
             now.sideButtons() != shown.sideButtons() || !now.buttons.lookLike(shown.buttons) || now.timesText.length != shown.timesText.length ||
-            (now.behindLive == null) != (shown.behindLive == null) || now.errorText != shown.errorText
+            (now.behindLive == null) != (shown.behindLive == null) || now.errorText != shown.errorText ||
+            now.canRetry != shown.canRetry
         shown = now
         bar.hidden = !now.visible
         picture.setAccessibilityHint(if (now.visible) words.hideControls else words.showControls)
@@ -404,7 +405,7 @@ internal class ControlsOverlayView(
         if (now.loading) spinner.startAnimating() else spinner.stopAnimating()
         errorLabel.hidden = now.errorText == null
         errorLabel.text = now.errorText
-        retryButton.hidden = now.errorText == null
+        retryButton.hidden = !now.canRetry
         retryButton.setTitle(words.retry, forState = UIControlStateNormal)
         scrubLabel.hidden = now.scrubText == null
         now.scrubText?.let { scrubLabel.text = it }

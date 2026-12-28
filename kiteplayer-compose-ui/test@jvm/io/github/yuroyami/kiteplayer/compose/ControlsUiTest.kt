@@ -692,6 +692,10 @@ class ControlsUiTest {
         assertTrue(visibility.visible, "the controls hid the failure")
         onNodeWithContentDescription("Try again").performClick()
         assertEquals(listOf("play"), target.commands())
+        target.snapshot.value = target.snapshot.value.copy(error = PlaybackError.SchemeUnsupported("rtsp://cam.test/1", "rtsp"))
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("This kind of link does not play here").assertExists()
+        onNodeWithContentDescription("Try again").assertDoesNotExist()
     }
 
     @Test

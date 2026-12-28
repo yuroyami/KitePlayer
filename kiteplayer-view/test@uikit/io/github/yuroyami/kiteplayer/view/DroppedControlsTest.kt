@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer.view
 
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCAction
 import kotlinx.cinterop.autoreleasepool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,17 +13,22 @@ import kotlinx.coroutines.launch
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
+import platform.Foundation.NSSelectorFromString
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
+import platform.QuartzCore.CALayer
 import platform.UIKit.UIAction
 import platform.UIKit.UIActivityIndicatorView
 import platform.UIKit.UIActivityIndicatorViewStyleLarge
 import platform.UIKit.UIButton
 import platform.UIKit.UIButtonTypeSystem
 import platform.UIKit.UIControlEventPrimaryActionTriggered
+import platform.UIKit.UIFont
+import platform.UIKit.UIFontMetrics
 import platform.UIKit.UILabel
 import platform.UIKit.UIMenu
 import platform.UIKit.UIProgressView
+import platform.UIKit.UITapGestureRecognizer
 import platform.UIKit.UIView
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.ref.WeakReference
@@ -66,6 +72,13 @@ class DroppedControlsTest {
             "with a part in a field" to autoreleasepool { WeakReference<UIView>(FieldView()) },
             "with a coroutine that is over" to autoreleasepool { WeakReference<UIView>(WatchingView().apply { watch.cancel() }) },
             "with a spinner" to plain { addSubview(UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)) },
+            "with a tap that calls it" to autoreleasepool { WeakReference<UIView>(TappedView()) },
+            "with a Kotlin view in it" to plain { addSubview(PlainView()) },
+            "with a Kotlin view in a field" to autoreleasepool { WeakReference<UIView>(KotlinFieldView()) },
+            "with a layer in a field" to autoreleasepool { WeakReference<UIView>(LayerView()) },
+            "with a scaled font" to plain {
+                addSubview(UILabel(frame = bounds).apply { font = UIFontMetrics.defaultMetrics.scaledFontForFont(UIFont.systemFontOfSize(14.0), maximumPointSize = 22.0) })
+            },
         ).filterNot { (_, view) -> isFreed(view) }.map { it.first }
         assertNull(dropped.value, "something still holds the controls. Held as well: $held")
     }
@@ -75,6 +88,23 @@ class DroppedControlsTest {
 
     private class FieldView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
         val part = UIView(frame = bounds).also { addSubview(it) }
+    }
+
+    private class TappedView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
+        init {
+            addGestureRecognizer(UITapGestureRecognizer(target = this, action = NSSelectorFromString("tapped")))
+        }
+
+        @ObjCAction
+        fun tapped() = Unit
+    }
+
+    private class KotlinFieldView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
+        val part = PlainView().also { addSubview(it) }
+    }
+
+    private class LayerView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
+        val part = CALayer().also { layer.addSublayer(it) }
     }
 
     private class WatchingView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {

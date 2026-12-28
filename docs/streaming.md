@@ -15,6 +15,10 @@ reads HTTP, HLS, DASH, radio and SRT streams, and how it recovers when the netwo
   the `headers` of a `KtorMediaIoResolver`. In a browser, the browser follows redirects and applies
   its own rules. FFmpeg's own `http` protocol, which reads plain `http` when no resolver answers,
   keeps the headers on a redirect.
+- An address can hold a login, `http://user:password@host/film.mkv`, with special characters written as `%XX`. The
+  player sends it as a Basic login, and answers a server that wants HTTP digest, with MD5 or SHA-256. It then
+  uses digest for each further request to that server. The first request still carries the Basic login, so use
+  `https` where others can read the network. A login never goes to another server.
 - Your app declares the `INTERNET` permission. Your app's own policy decides about cleartext
   HTTP. Also declare `ACCESS_NETWORK_STATE`, which Android grants at install, and the provider of
   `kiteplayer-network` that keeps the application context, or call `KitePlayer.install(context)`. The

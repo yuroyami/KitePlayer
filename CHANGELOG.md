@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- HTTP digest sign in, with MD5 and SHA-256. An address with a user name and a password now opens on cameras,
+  recorders and WebDAV servers that refuse a plain login. (#1562)
 - WebVTT `REGION` blocks. Live captions roll up in their rows: a new line comes in at the bottom and pushes the
   others up, and the oldest leaves at the top. The rows grow with the viewer's text size. A viewer who asked the
   system for less motion sees the lines jump, and `SubtitleConfig.reduceMotion` decides it by hand. (#1641)

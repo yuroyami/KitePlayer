@@ -182,7 +182,7 @@ internal fun HttpRequestBuilder.stayOnServer(names: Set<String>) {
  * off stays off, even if the chain comes back: the other server chose that address.
  *
  * Ktor cannot take a step off a client, so a client keeps this one, and it acts only on a request
- * that [stayOnServer] or [READS_CODINGS] tagged. The caller's own requests on a shared client are left alone. A
+ * that [stayOnServer], [READS_CODINGS] or [mayAnswerDigest] tagged. The caller's own requests on a shared client are left alone. A
  * browser follows a redirect by itself and shows nothing of it, so there its own rules apply.
  */
 internal fun keepHeadersOnServer(client: HttpClient) {
@@ -193,7 +193,7 @@ internal fun keepHeadersOnServer(client: HttpClient) {
             request.attributes.getOrNull(SERVER_HEADERS)?.let { own ->
                 if (!sameServer(own.address, request.url.build())) own.names.forEach { request.headers.remove(it) }
             }
-            execute(request)
+            executeWithLogin(client, request)
         }
     }
 }

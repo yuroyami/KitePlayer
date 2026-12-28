@@ -1280,6 +1280,7 @@ public class KtorMediaIo private constructor(
 private fun io.ktor.client.request.HttpRequestBuilder.sendHeaders(headers: Map<String, String>, related: RelatedRequests) {
     headers.forEach { (key, value) -> header(key, value) }
     stayOnServer(related.itemNames(headers))
+    mayAnswerDigest()
 }
 
 /**

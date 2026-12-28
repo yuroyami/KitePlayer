@@ -16,7 +16,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SHOWN = re.compile(r"(<!-- example: (\S+?)#([^>]+?) -->\n```kotlin\n)(.*?)(```\n)", re.S)
+SHOWN = re.compile(r"(<!-- example: (\S+?)#([^>]+?) -->\n```(?:kotlin|swift)\n)(.*?)(```\n)", re.S)
 MARK = re.compile(r"<!-- example: ")
 PART = re.compile(r"^// example: (.+?)\n(.*?)^// end$", re.S | re.M)
 
@@ -32,7 +32,7 @@ def main():
         text = guide.read_text()
         name = guide.relative_to(ROOT)
         if len(MARK.findall(text)) != len(SHOWN.findall(text)):
-            found.append(f"{name}: a mark has no kotlin block right behind it")
+            found.append(f"{name}: a mark has no block of code right behind it")
 
         def compare(match):
             path, part = match.group(2), match.group(3).strip()
@@ -51,7 +51,8 @@ def main():
         written = SHOWN.sub(compare, text)
         if write and written != text:
             guide.write_text(written)
-    for path in ROOT.glob("kiteplayer-sample*/src*/**/*.kt"):
+    samples = [*ROOT.glob("kiteplayer-sample*/src*/**/*.kt"), *ROOT.glob("swift/Tests/**/*.swift")]
+    for path in samples:
         relative = str(path.relative_to(ROOT))
         for part in parts(path.read_text()):
             if (relative, part) not in shown:

@@ -7,6 +7,8 @@ The Swift package lets an iOS or macOS app use KitePlayer from Swift alone. It h
 - `KitePlayer`, a thin Swift layer over that framework. It holds no player logic of its own: every
   call goes to the Kotlin player.
 
+[Moving from AVPlayer](from-avplayer.md) has the calls of AVFoundation beside these.
+
 ## Add the package
 
 The package is not released yet. No release holds the framework, so Xcode finds no version to add.

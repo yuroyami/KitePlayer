@@ -528,6 +528,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/check-doc-examples.py
 
+      # The tables for people who come from ExoPlayer or AVPlayer name real calls (#1547).
+      - name: The migration guides name calls that exist
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-doc-calls.py
+
       # A hidden constructor or copy that no release had would stay for ever once one ships it (#1256).
       - name: Hidden members match a released shape
         if: ${{ !cancelled() }}

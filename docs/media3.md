@@ -2,7 +2,8 @@
 
 `kiteplayer-media3` gives a KitePlayer the `Player` interface of AndroidX Media3. An app whose screens,
 media session and statistics are written for that interface can then play some of its files with
-KitePlayer and keep ExoPlayer for the rest. The module is for Android only.
+KitePlayer and keep ExoPlayer for the rest. The module is for Android only. [Moving from ExoPlayer](from-exoplayer.md) has the calls of
+both side by side.
 
 ```kotlin
 androidMain.dependencies {

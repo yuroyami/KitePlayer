@@ -9,6 +9,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
 
 - [Setup](setup.md): what an Android, iOS or web app needs beside the install line, and the optional
   modules.
+- [Moving from ExoPlayer](from-exoplayer.md) and [moving from AVPlayer](from-avplayer.md): their calls beside
+  ours, with examples and a list of what has no equal.
 - [What a web page must allow](web-page-rules.md): the content security policy, the frame, the headers of a media
   server, and caching for the web player.
 - [Platforms](platforms.md): what works on each platform, the oldest versions, and the limits.

@@ -6230,6 +6230,7 @@ public final class io/github/yuroyami/kiteplayer/spi/MediaIoProviders {
 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/MediaIoResolverProvider {
 	public abstract fun create ()Lio/github/yuroyami/kiteplayer/MediaIoResolver;
+	public fun createForDownloads (Lio/github/yuroyami/kiteplayer/spi/OpenContext;Lio/github/yuroyami/kiteplayer/MediaIoResolver;)Lio/github/yuroyami/kiteplayer/MediaIoResolver;
 	public fun createWith (Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/MediaIoResolver;
 	public fun createWith (Lio/github/yuroyami/kiteplayer/spi/OpenContext;)Lio/github/yuroyami/kiteplayer/MediaIoResolver;
 	public abstract fun getId ()Ljava/lang/String;
@@ -6238,6 +6239,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/MediaIoResolve
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/MediaIoResolverProvider$DefaultImpls {
+	public static fun createForDownloads (Lio/github/yuroyami/kiteplayer/spi/MediaIoResolverProvider;Lio/github/yuroyami/kiteplayer/spi/OpenContext;Lio/github/yuroyami/kiteplayer/MediaIoResolver;)Lio/github/yuroyami/kiteplayer/MediaIoResolver;
 	public static fun createWith (Lio/github/yuroyami/kiteplayer/spi/MediaIoResolverProvider;Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/MediaIoResolver;
 	public static fun createWith (Lio/github/yuroyami/kiteplayer/spi/MediaIoResolverProvider;Lio/github/yuroyami/kiteplayer/spi/OpenContext;)Lio/github/yuroyami/kiteplayer/MediaIoResolver;
 	public static fun getServesLocalFiles (Lio/github/yuroyami/kiteplayer/spi/MediaIoResolverProvider;)Z

@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.network.DownloadPicture
 import io.github.yuroyami.kiteplayer.network.DownloadProgress
 import io.github.yuroyami.kiteplayer.network.DownloadSelection
 import io.github.yuroyami.kiteplayer.network.KiteDownloads
+import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
 import io.github.yuroyami.kiteplayer.network.fileDownloadStore
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -144,7 +145,7 @@ class OfflineDownloadPlaybackTest {
     }
 
     /** Plays [uri] offline from [directory]: past 1.5 s, then from [seekTo] to the end. Returns the pictures. */
-    private suspend fun playOffline(directory: File, uri: String, seekTo: Duration): List<Picture> {
+    private suspend fun playOffline(directory: File, uri: String, seekTo: Duration, own: MediaIoResolver? = null): List<Picture> {
         val store = openStore(directory)
         val backend = ObservedBackend()
         val output = CapturingOutput()
@@ -152,7 +153,7 @@ class OfflineDownloadPlaybackTest {
         val player = KitePlayer.create(
             PlayerConfig(
                 backends = Backends(backend, output),
-                network = NetworkConfig(downloadStore = store, offline = true),
+                network = NetworkConfig(ioResolver = own, downloadStore = store, offline = own == null),
                 hardwareDecode = HwdecPolicy.Off,
                 buffer = BufferPolicy(totalDuration = 4.seconds, stallTimeout = 10.seconds),
                 progressInterval = 20.milliseconds,
@@ -205,6 +206,35 @@ class OfflineDownloadPlaybackTest {
                 val pictures = playOffline(directory, uri, seekTo = 8.seconds)
                 assertEquals(emptyList(), server.take(), "the offline player asked the server")
                 assertEquals(setOf(VideoSize(320, 180)), pictures.map { it.size }.toSet(), "the pictures of another rendition")
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun anAppWithItsOwnReaderPlaysWhatItDownloaded() = runBlocking {
+        val media = fixtures("dash", "separate.mpd")
+        val directory = Files.createTempDirectory("kite-downloads").toFile()
+        try {
+            Server(media).use { server ->
+                val uri = "${server.root}/separate.mpd"
+                val asked = CopyOnWriteArrayList<String>()
+                val network = KtorMediaIoResolver()
+                val own = MediaIoResolver { address ->
+                    asked += address
+                    network.resolve(address)
+                }
+                val store = openStore(directory)
+                val last = KiteDownloads.download(MediaItem(uri), store = store, reader = own).last()
+                store.close()
+                assertTrue(last.finished, "$last")
+                assertEquals(uri, asked.first())
+                asked.clear()
+                val _ = server.take()
+                val _ = playOffline(directory, uri, seekTo = 64.seconds, own = own)
+                assertEquals(emptyList(), asked, "the app's reader was asked for a stored film")
+                assertEquals(emptyList(), server.take(), "the player asked the server")
             }
         } finally {
             directory.deleteRecursively()

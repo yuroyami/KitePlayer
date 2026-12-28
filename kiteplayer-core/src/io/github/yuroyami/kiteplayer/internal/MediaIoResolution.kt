@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.NetworkConfig
 import io.github.yuroyami.kiteplayer.PlayerConfig
@@ -35,6 +36,9 @@ internal suspend fun resolveMediaIo(
         retryOpenFor = config.retryOpenFor,
     ),
     localFile: suspend (String) -> MediaIo? = MediaIoProviders::resolveLocalFile,
+    downloaded: suspend (String, Map<String, String>, MediaIoResolver) -> MediaIo? = { uri, headers, reader ->
+        MediaIoProviders.resolveDownload(uri, headers, context, reader)
+    },
     automatic: suspend (String, Map<String, String>) -> MediaIo? = { uri, headers ->
         MediaIoProviders.resolve(uri, headers, context)
     },
@@ -42,7 +46,9 @@ internal suspend fun resolveMediaIo(
     val live = LiveItem(item.isLive, context.stallTimeout.inWholeMicroseconds)
     val io = when {
         item.io != null -> item.io.open()
-        config.ioResolver != null -> withItemKeys(context.itemKeys) { withLiveItem(live) { config.ioResolver.resolve(item.uri, item.headers) } }
+        // What was downloaded answers first, and the app's reader brings only what is not stored (#1529).
+        config.ioResolver != null -> (if (context.downloadStore == null) null else downloaded(item.uri, item.headers, config.ioResolver))
+            ?: withItemKeys(context.itemKeys) { withLiveItem(live) { config.ioResolver.resolve(item.uri, item.headers) } }
         config.autoResolve -> withLiveItem(live) { automatic(item.uri, item.headers) }
             ?: localPathOf(item.uri)?.takeIf { item.growth != null || namesAStream(item, it) }?.let { localFile(it) }
         else -> null

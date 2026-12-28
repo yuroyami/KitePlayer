@@ -59,6 +59,14 @@ public interface MediaIoResolverProvider {
      */
     public fun createWith(context: OpenContext): MediaIoResolver? =
         if (context.proxy != null) null else context.segmentStore?.let(::createWith)
+
+    /**
+     * A resolver for a player that reads through the app's own [reader] and has a
+     * [OpenContext.downloadStore] (#1529), or null, the default, when this provider reads no store. It
+     * answers only for an item that is stored there, and null for every other. What the stored item lacks
+     * comes from [reader], or fails when the player is [OpenContext.offline]. Called at each open, so it must be cheap.
+     */
+    public fun createForDownloads(context: OpenContext, reader: MediaIoResolver): MediaIoResolver? = null
 }
 
 /**
@@ -79,6 +87,12 @@ public object MediaIoProviders {
     internal suspend fun resolve(uri: String, headers: Map<String, String>, context: OpenContext = OpenContext()): MediaIo? {
         discovered
         return registry.resolve(uri, headers, context)
+    }
+
+    /** A reader of the item at [uri] from the download store, over the app's own [reader], or null when it is not there (#1529). */
+    internal suspend fun resolveDownload(uri: String, headers: Map<String, String>, context: OpenContext, reader: MediaIoResolver): MediaIo? {
+        discovered
+        return registry.resolveDownload(uri, headers, context, reader)
     }
 
     internal suspend fun resolveLocalFile(path: String): MediaIo? {

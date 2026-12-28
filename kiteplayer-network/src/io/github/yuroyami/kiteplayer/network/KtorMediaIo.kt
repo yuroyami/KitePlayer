@@ -996,6 +996,8 @@ public class KtorMediaIo private constructor(
             wanted: LongRange? = null,
             /** What the item says of being live (#1893), or null to go by the answer. */
             isLive: Boolean? = null,
+            /** Whether the reader closes the client at its end, as it does with one that it made. */
+            ownsClient: Boolean = client == null,
         ): KtorMediaIo {
             // A user name and password in the address become its login, sent to the item's own
             // origin as the item's headers are, and the address is requested without them (#448).
@@ -1006,7 +1008,7 @@ public class KtorMediaIo private constructor(
             val http = client ?: itemClient(proxy)
             keepHeadersOnServer(http)
             return open(
-                requested, http, ownsClient = client == null, itemHeaders, related, policy, redirects, meter, reuse,
+                requested, http, ownsClient, itemHeaders, related, policy, redirects, meter, reuse,
                 from = wanted?.first ?: 0L, until = wanted?.last, arriving = arriving,
             )
         }
@@ -1134,7 +1136,7 @@ public class KtorMediaIo private constructor(
                             // A weak tag cannot make a range request conditional, so only a strong one is kept.
                             val tag = response.headers[HttpHeaders.ETag]?.takeUnless { it.startsWith("W/") }
                             // The request that answered, after every redirect Ktor or the browser followed.
-                            val location = landedAt(response)
+                            val location = if (http.engine is ReaderEngine) response.headers[LANDED_HEADER] ?: uri else landedAt(response)
                             val type = response.headers[HttpHeaders.ContentType]
                             val date = response.headers[HttpHeaders.Date]
                             // Shoutcast and Icecast name the station in headers of their own (#508).

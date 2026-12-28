@@ -390,8 +390,8 @@ public final class io/github/yuroyami/kiteplayer/network/KiteAds {
 }
 
 public final class io/github/yuroyami/kiteplayer/network/KiteDownloadManager {
-	public fun <init> (Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/network/DownloadRules;Lio/github/yuroyami/kiteplayer/network/DownloadDevice;Lkotlin/jvm/functions/Function1;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lkotlin/jvm/functions/Function2;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/network/DownloadRules;Lio/github/yuroyami/kiteplayer/network/DownloadDevice;Lkotlin/jvm/functions/Function1;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/network/DownloadRules;Lio/github/yuroyami/kiteplayer/network/DownloadDevice;Lkotlin/jvm/functions/Function1;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/network/DownloadRules;Lio/github/yuroyami/kiteplayer/network/DownloadDevice;Lkotlin/jvm/functions/Function1;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun add (Lio/github/yuroyami/kiteplayer/network/DownloadRequest;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun add$default (Lio/github/yuroyami/kiteplayer/network/KiteDownloadManager;Lio/github/yuroyami/kiteplayer/network/DownloadRequest;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getDownloads ()Lkotlinx/coroutines/flow/StateFlow;
@@ -414,9 +414,9 @@ public final class io/github/yuroyami/kiteplayer/network/KiteDownloadManager {
 public final class io/github/yuroyami/kiteplayer/network/KiteDownloads {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/network/KiteDownloads;
 	public final synthetic fun download (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;)Lkotlinx/coroutines/flow/Flow;
-	public final fun download (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;)Lkotlinx/coroutines/flow/Flow;
+	public final fun download (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/MediaIoResolver;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun download$default (Lio/github/yuroyami/kiteplayer/network/KiteDownloads;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public static synthetic fun download$default (Lio/github/yuroyami/kiteplayer/network/KiteDownloads;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun download$default (Lio/github/yuroyami/kiteplayer/network/KiteDownloads;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/MediaIoResolver;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun downloaded (Lio/github/yuroyami/kiteplayer/SegmentStore;)Ljava/util/List;
 	public final fun getGivesWay ()Z
 	public final fun getMaxBitsPerSecond ()Ljava/lang/Long;

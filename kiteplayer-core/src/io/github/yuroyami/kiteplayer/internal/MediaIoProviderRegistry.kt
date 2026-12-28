@@ -67,6 +67,10 @@ internal class MediaIoProviderRegistry {
         return null
     }
 
+    /** The first provider that finds [uri] in the download store of [context] answers, over the app's own [reader] (#1529). */
+    suspend fun resolveDownload(uri: String, headers: Map<String, String>, context: OpenContext, reader: MediaIoResolver): MediaIo? =
+        snapshot(localFiles = false).firstNotNullOfOrNull { it.provider.createForDownloads(context, reader)?.resolve(uri, headers) }
+
     /**
      * A Kotlin reader of the local file [path], from the first provider that serves local files, for
      * an item that needs one (#430).

@@ -1,9 +1,12 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.NetworkConfig
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.SourceFailure
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import kotlinx.coroutines.CancellationException
@@ -98,21 +101,27 @@ public object KiteDownloads {
      * With a [proxy], such as the [NetworkConfig.proxy] of the player, every request goes through it, with its
      * login, and none past it (#1528). On Apple platforms a proxy with a login cannot be served, so the
      * download fails with [PlaybackError.ConfigurationInvalid] before any request. A browser applies its own proxy settings.
+     *
+     * With a [reader], such as the [NetworkConfig.ioResolver] of the player, that reader brings every byte and this
+     * module opens no connection (#1529). [proxy] is then left out. The first reader it gives opens the
+     * playlists and the segments through [MediaIo.openRelated], and an address that this one refuses goes to the
+     * resolver again. Let a failure implement [SourceFailure], so that a missing segment is told from a broken network.
      */
     public fun download(
         item: MediaItem,
         selection: DownloadSelection = DownloadSelection(),
         store: SegmentStore,
         proxy: NetworkProxy? = null,
+        reader: MediaIoResolver? = null,
     ): Flow<DownloadProgress> = flow {
-        if (proxy?.username != null && !clientSendsProxyLogin) {
+        if (reader == null && proxy?.username != null && !clientSendsProxyLogin) {
             throw PlaybackException(
                 PlaybackError.ConfigurationInvalid("this platform cannot send the login of the proxy $proxy, and a download does not go past it"),
             )
         }
         val files = ReportingStore(store, item.uri)
         val downloads = Downloads(files, offline = false, item.uri)
-        val client = itemClient(proxy)
+        val client = if (reader != null) readerClient(reader) else itemClient(proxy)
         try {
             Downloader(item, selection, files, downloads).run(client) { emit(it) }
         } catch (failure: CancellationException) {

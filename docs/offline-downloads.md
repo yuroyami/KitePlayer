@@ -273,6 +273,23 @@ proxy login, so there a download with one fails with `ConfigurationInvalid` befo
 applies its own proxy settings and ignores this one, as it does for playback. See
 [streaming.md](streaming.md#through-a-proxy).
 
+## With your own network code
+
+An app that must read through its own client gives its resolver to the download and to the player (#1529):
+
+```kotlin
+KiteDownloads.download(lesson, store = downloads, reader = companyResolver).collect { showProgress(it) }
+
+val player = KitePlayer(PlayerConfig(network = NetworkConfig(ioResolver = companyResolver, downloadStore = downloads)))
+```
+
+- The store answers first. Your reader gets only what is not stored, and an item that is not downloaded goes to it as before.
+- With `offline = true` a downloaded item plays from the store alone. Every other item still goes to your resolver.
+- The first reader that your resolver gives opens the addresses inside a playlist or a manifest through `MediaIo.openRelated`,
+  as it does online. An address that it refuses goes to the resolver again.
+- `KiteDownloadManager` takes the same `reader`.
+- Leave `downloadStore` out when your resolver reads a store of its own.
+
 ## Scheduling
 
 The download runs while its collection runs, so the app decides when. On Android, collect in a
@@ -285,4 +302,3 @@ collect again when it is given time.
 
 - The web has no durable file store, so `fileDownloadStore` answers null there.
 - Smooth Streaming plays, and it is not downloaded.
-- An explicit `NetworkConfig.ioResolver` does not read the download store.

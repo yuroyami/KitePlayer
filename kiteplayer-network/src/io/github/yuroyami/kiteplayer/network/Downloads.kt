@@ -81,8 +81,12 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
 
     /** True when an open of [uri] answers from here, by its bytes or, when [offline], by refusing. */
     fun mayAnswer(uri: String): Boolean {
-        if (offline) return true
-        val found = find(uri) ?: return false
+        return offline || holds(uri)
+    }
+
+    /** True when [uri] is stored whole. */
+    fun holds(uri: String): Boolean {
+        val found = find(basicLogin(uri)?.uri ?: uri) ?: return false
         found.second.close()
         return true
     }

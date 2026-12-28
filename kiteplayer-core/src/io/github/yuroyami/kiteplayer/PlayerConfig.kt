@@ -510,7 +510,8 @@ public class NetworkConfig(
      * Where `KiteDownloads.download` put the renditions an app downloaded for offline playback
      * (#680), or null, the default, for none. The automatic transport answers from it before the
      * network and before [segmentStore], and a player can use both at once. Unlike [segmentStore]
-     * it never evicts. An explicit [ioResolver] does not read this field.
+     * it never evicts. With an explicit [ioResolver] a downloaded item plays from here too, and your
+     * resolver brings only what is not stored (#1529). Leave this null when your resolver reads its own store.
      */
     public val downloadStore: SegmentStore? = null,
     /**
@@ -518,7 +519,7 @@ public class NetworkConfig(
      * manifest, segment and key from [downloadStore], and anything that is not there fails the item
      * with [PlaybackError.NotDownloaded]. So does every item of another network address, a share in
      * the home network over `smb` or `nfs` included. Your own [ioResolver] and `MediaItem.io` still
-     * open what they like. False, the default, uses the network as before.
+     * open what they like, but for an item that [downloadStore] holds, which plays from there alone. False, the default, uses the network as before.
      */
     public val offline: Boolean = false,
     /**

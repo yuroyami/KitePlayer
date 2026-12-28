@@ -36,6 +36,22 @@ internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
         return resolver(context.segmentStore, proxy, readerPolicy(context.stallTimeout).copy(retryOpenFor = context.retryOpenFor), context.downloadStore, context.offline, context.itemKeys)
     }
 
+    override fun createForDownloads(context: OpenContext, reader: MediaIoResolver): MediaIoResolver? {
+        val store = context.downloadStore ?: return null
+        return object : MediaIoResolver {
+            override suspend fun resolve(uri: String): MediaIo? = resolve(uri, emptyMap())
+
+            override suspend fun resolve(uri: String, headers: Map<String, String>): MediaIo? {
+                if (!uri.isHttpUri()) return null
+                val downloads = Downloads(store, context.offline, uri)
+                if (!downloads.holds(uri)) return null
+                val policy = readerPolicy(context.stallTimeout)
+                val io = KtorMediaIo.open(uri, readerClient(reader), headers, policy, redirects = null, downloads = downloads, ownsClient = true)
+                return playableReader(io, context.itemKeys)
+            }
+        }
+    }
+
     private fun resolver(
         store: SegmentStore?,
         proxy: NetworkProxy?,

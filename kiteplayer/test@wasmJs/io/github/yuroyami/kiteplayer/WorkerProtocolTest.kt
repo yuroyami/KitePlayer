@@ -215,7 +215,10 @@ class WorkerProtocolTest {
         balance = -0.5f,
         videoEnabled = false,
         sleepTimer = SleepTimer.After(15.minutes),
-        equalizer = EqualizerSettings(listOf(1f, 2f, 3f, 4f, 5f, -1f, -2f, -3f, -4f, -5.5f), -3f),
+        equalizer = EqualizerSettings(
+            listOf(1f, 2f, 3f, 4f, 5f, -1f, -2f, -3f, -4f, -5.5f), -3f,
+            listOf(EqualizerFilter(EqualizerFilterKind.LowShelf, 105f, 6.5f, 0.7f), EqualizerFilter(EqualizerFilterKind.HighCut, 18_000f)),
+        ),
         shuffle = true,
         queueOrder = listOf(1, 0),
         playRequested = true,

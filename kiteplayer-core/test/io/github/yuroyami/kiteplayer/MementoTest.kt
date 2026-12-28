@@ -512,7 +512,10 @@ class MementoTest {
             subtitlesOff = false,
             secondarySubtitleLanguage = "fra",
             balance = -0.5f,
-            equalizer = EqualizerSettings(gainsDb = List(10) { it.toFloat() }, preampDb = 1.5f),
+            equalizer = EqualizerSettings(
+                gainsDb = List(10) { it.toFloat() }, preampDb = 1.5f,
+                filters = listOf(EqualizerFilter(EqualizerFilterKind.Peak, 1_234.5f, -2.5f, 3f), EqualizerFilter(EqualizerFilterKind.LowCut, 20f)),
+            ),
             subtitleScale = 1.3f,
             subtitlePosition = 0.7f,
             forcedPicturesOnly = true,

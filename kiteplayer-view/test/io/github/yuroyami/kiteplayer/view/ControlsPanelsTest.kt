@@ -86,6 +86,20 @@ class ControlsPanelsTest {
     }
 
     @Test
+    fun aHeadphoneProfileStaysUnderTheBands() = runTest {
+        val profile = EqualizerSettings.parse("Preamp: -6 dB\nFilter 1: ON PK Fc 125 Hz Gain -2.7 dB Q 0.55")
+        val player = ScriptedControlsPlayer(film.copy(equalizer = profile))
+        val model = controlsModel(player)
+        model.options = allSound
+        model.openPanel(PlayerControlsPanel.Sound)
+        model.setRow("band 9", 16)
+        assertEquals(profile.filters, player.state.value.equalizer.filters)
+        assertEquals(-10f, player.state.value.equalizer.preampDb)
+        model.pressRow("curve Flat")
+        assertEquals(profile, player.state.value.equalizer)
+    }
+
+    @Test
     fun aChangeOfTheAppShowsInTheOpenPanel() = runTest {
         val player = ScriptedControlsPlayer(film)
         val model = controlsModel(player)

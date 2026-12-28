@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.EqualizerProfile
 import io.github.yuroyami.kiteplayer.internal.GAIN_MAX
 import io.github.yuroyami.kiteplayer.internal.SubtitleEncodings
 import io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory
@@ -1442,7 +1443,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
 }
 
 /**
- * A ten-band graphic equaliser, in dB per band.
+ * A ten-band graphic equaliser, in dB per band, and any [filters] of your own after it.
  *
  * The bands are the ISO octave centres from 31 Hz to 16 kHz, the ten every hardware equaliser has
  * had since the 1970s, so a preset written for one of those means the same thing here.
@@ -1463,19 +1464,33 @@ public class EqualizerSettings @Throws(IllegalArgumentException::class) construc
      * everything down first. Negative values are the useful ones.
      */
     public val preampDb: Float = 0f,
+    /**
+     * Filters with a frequency, a width and a gain of their own, after the ten bands and in this order (#1672). Up to
+     * [MAX_FILTERS]. [parse] reads them from the text of a headphone profile.
+     */
+    public val filters: List<EqualizerFilter> = emptyList(),
 ) {
+    /** The constructor from before [filters], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        gainsDb: List<Float> = List(10) { 0f },
+        preampDb: Float = 0f,
+    ) : this(gainsDb, preampDb, emptyList())
+
     init {
+        require(filters.size <= MAX_FILTERS) { "an equaliser takes up to $MAX_FILTERS filters, got ${filters.size}" }
         require(gainsDb.size == Bands.size) { "an equaliser has ${Bands.size} bands, got ${gainsDb.size}" }
         require(gainsDb.all { it.isFinite() && it in -12f..12f }) {
             "every band gain must be finite and within -12 to 12 dB, got $gainsDb"
         }
-        require(preampDb.isFinite() && preampDb in -12f..12f) {
-            "the preamp must be finite and within -12 to 12 dB, was $preampDb"
+        require(preampDb.isFinite() && preampDb in -40f..12f) {
+            "the preamp must be finite and within -40 to 12 dB, was $preampDb"
         }
     }
 
     /** True when this changes nothing, in which case the engine skips the filters entirely. */
-    public val isFlat: Boolean get() = preampDb == 0f && gainsDb.all { it == 0f }
+    public val isFlat: Boolean get() = preampDb == 0f && gainsDb.all { it == 0f } && filters.all { it.isFlat }
 
     /** The band layout, and the setting that changes nothing. */
     public companion object {
@@ -1491,33 +1506,80 @@ public class EqualizerSettings @Throws(IllegalArgumentException::class) construc
 
         /** No change at all. The default. */
         public val Flat: EqualizerSettings = EqualizerSettings()
+
+        /** How many [filters] one equaliser takes. */
+        public const val MAX_FILTERS: Int = 64
+
+        /**
+         * Reads a headphone profile in the text form that Equalizer APO, AutoEq and Room EQ Wizard share (#1672):
+         *
+         * ```
+         * Preamp: -6.3 dB
+         * Filter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70
+         * Filter 2: ON PK Fc 125 Hz Gain -2.7 dB Q 0.55
+         * ```
+         *
+         * It knows peaks (`PK`), shelves (`LS`, `LSC`, `HS`, `HSC`) and cuts (`HP`, `LP`), and a line `GraphicEQ:` with
+         * many points, as [graphic] draws it. Notes and filters that are off are skipped.
+         *
+         * @throws IllegalArgumentException when [text] holds no line of a profile, or one that this equaliser has no
+         *         filter for, such as a notch or a gain for one channel only. The message names the line.
+         */
+        @kotlin.jvm.JvmStatic
+        @Throws(IllegalArgumentException::class)
+        public fun parse(text: String): EqualizerSettings = EqualizerProfile.parse(text)
+
+        /**
+         * An equaliser that draws a curve through [points], each a gain in decibels at a frequency in hertz (#1672).
+         *
+         * The curve is a straight line over the octaves between two points and goes on level outside of them. 31
+         * filters a third of an octave apart draw it, so a turn narrower than that is rounded off. What the whole
+         * curve has in common becomes [preampDb].
+         *
+         * @throws IllegalArgumentException when there is no point, or one with a gain of more than 40 dB either way.
+         */
+        @kotlin.jvm.JvmStatic
+        @Throws(IllegalArgumentException::class)
+        public fun graphic(points: Map<Float, Float>): EqualizerSettings = EqualizerProfile.graphic(points)
     }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is EqualizerSettings) return false
         return gainsDb == other.gainsDb &&
-            preampDb.compareTo(other.preampDb) == 0
+            preampDb.compareTo(other.preampDb) == 0 &&
+            filters == other.filters
     }
 
     override fun hashCode(): Int {
         var result = gainsDb.hashCode()
         result = 31 * result + preampDb.hashCode()
+        result = 31 * result + filters.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "EqualizerSettings(gainsDb=$gainsDb, preampDb=$preampDb)"
+        "EqualizerSettings(gainsDb=$gainsDb, preampDb=$preampDb, filters=$filters)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
     public fun copy(
         gainsDb: List<Float> = this.gainsDb,
         preampDb: Float = this.preampDb,
+        filters: List<EqualizerFilter> = this.filters,
     ): EqualizerSettings = EqualizerSettings(
         gainsDb = gainsDb,
         preampDb = preampDb,
+        filters = filters,
     )
+
+    /** The copy from before [filters], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        gainsDb: List<Float> = this.gainsDb,
+        preampDb: Float = this.preampDb,
+    ): EqualizerSettings = copy(gainsDb = gainsDb, preampDb = preampDb, filters = this.filters)
 }
 
 /**

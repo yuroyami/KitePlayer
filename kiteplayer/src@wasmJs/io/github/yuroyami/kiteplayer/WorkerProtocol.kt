@@ -257,7 +257,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 62
+internal const val WORKER_PROTOCOL: Int = 63
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1232,6 +1232,14 @@ private fun encodeSleepTimer(timer: SleepTimer): JsAny = record {
 private fun encodeEqualizer(value: EqualizerSettings): JsAny = record {
     put("gainsDb", numbers(value.gainsDb.map(Float::toDouble)))
     put("preampDb", value.preampDb)
+    put("filters", value.filters.encodeEach(::encodeEqualizerFilter))
+}
+
+private fun encodeEqualizerFilter(value: EqualizerFilter): JsAny = record {
+    put("kind", value.kind)
+    put("frequencyHz", value.frequencyHz)
+    put("gainDb", value.gainDb)
+    put("q", value.q)
 }
 
 /** Every field of [config] that is a plain value (#902). [crossingRefusal] refuses the rest before it gets here. */
@@ -2731,6 +2739,14 @@ private fun decodeSleepTimer(o: JsAny): SleepTimer = when (o.str("t")) {
 private fun decodeEqualizer(o: JsAny): EqualizerSettings = EqualizerSettings(
     gainsDb = o.numbers("gainsDb")?.map(Double::toFloat) ?: missing("gainsDb"),
     preampDb = o.float("preampDb") ?: 0f,
+    filters = o.list("filters", ::decodeEqualizerFilter).orEmpty(),
+)
+
+private fun decodeEqualizerFilter(o: JsAny): EqualizerFilter = EqualizerFilter(
+    o.enum<EqualizerFilterKind>("kind") ?: missing("kind"),
+    o.float("frequencyHz") ?: missing("frequencyHz"),
+    o.float("gainDb") ?: 0f,
+    o.float("q") ?: EqualizerFilter.DEFAULT_Q,
 )
 
 /** What [encodeConfig] wrote. A field that is absent reads as its default. */

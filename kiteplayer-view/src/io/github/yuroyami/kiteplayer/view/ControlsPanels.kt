@@ -466,7 +466,7 @@ public fun pressChanges(panel: PlayerControlsPanel, row: PlayerControlsRow, play
     row.key.startsWith(SECOND) ->
         player.tracks.all.filter { it.kind == TrackKind.Subtitle && "$SECOND${it.id.value}" == row.key }.map { PanelChange.SecondSubtitle(it.id) }
     row.key.startsWith(CURVE) ->
-        PlayerControlsCurve.entries.filter { "$CURVE${it.name}" == row.key }.map { PanelChange.Equalizer(roomFor(it.gainsDb)) }
+        PlayerControlsCurve.entries.filter { "$CURVE${it.name}" == row.key }.map { PanelChange.Equalizer(roomFor(player.equalizer, it.gainsDb)) }
     else -> emptyList()
 }
 
@@ -487,14 +487,21 @@ public fun slideChanges(row: PlayerControlsRow, step: Int, player: PlayerSnapsho
         BOX -> PanelChange.SubtitleStyle(boxed(player.subtitleStyle, to))
         else -> {
             val band = row.key.removePrefix(BAND).toIntOrNull() ?: return emptyList()
-            PanelChange.Equalizer(roomFor(player.equalizer.gainsDb.mapIndexed { index, gain -> if (index == band) (to - BAND_MOST_DB).toFloat() else gain }))
+            PanelChange.Equalizer(roomFor(player.equalizer, player.equalizer.gainsDb.mapIndexed { index, gain -> if (index == band) (to - BAND_MOST_DB).toFloat() else gain }))
         }
     }
     return listOf(change)
 }
 
-/** [gainsDb] with the whole sound turned down by the highest of them, so a boost never passes full scale. */
-private fun roomFor(gainsDb: List<Float>): EqualizerSettings = EqualizerSettings(gainsDb, preampDb = -(gainsDb.max().coerceAtLeast(0f)))
+/**
+ * [now] with the bands at [gainsDb] and the whole sound turned down by the highest of them, so a boost never passes full
+ * scale. The filters of a headphone profile stay, and so does the level that the profile takes off (#1672).
+ */
+private fun roomFor(now: EqualizerSettings, gainsDb: List<Float>): EqualizerSettings {
+    fun room(gains: List<Float>) = gains.max().coerceAtLeast(0f)
+    val profile = if (now.filters.isEmpty()) 0f else now.preampDb + room(now.gainsDb)
+    return EqualizerSettings(gainsDb, (profile - room(gainsDb)).coerceIn(-40f, 12f), now.filters)
+}
 
 /** [style] with a box of [step] behind the text, in its own colour or black, and null when nothing is left of it. */
 private fun boxed(style: SubtitleStyleOverride?, step: Int): SubtitleStyleOverride? {

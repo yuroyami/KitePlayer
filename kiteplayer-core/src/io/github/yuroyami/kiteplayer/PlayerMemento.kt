@@ -260,6 +260,9 @@ public class PlayerMemento(
         put("skipSilence", skipSilence.toString())
         put("equalizer.preampDb", equalizer.preampDb.toString())
         put("equalizer.gainsDb", equalizer.gainsDb.joinToString(" "))
+        if (equalizer.filters.isNotEmpty()) {
+            put("equalizer.filters", equalizer.filters.joinToString(";") { "${it.kind.name} ${it.frequencyHz} ${it.gainDb} ${it.q}" })
+        }
         put("subtitleScale", subtitleScale.toString())
         put("subtitlePosition", subtitlePosition.toString())
         put("forcedPicturesOnly", forcedPicturesOnly.toString())
@@ -548,6 +551,10 @@ public class PlayerMemento(
                         ?.split(" ")?.filter { it.isNotBlank() }?.map { it.toFloat() }
                         ?: EqualizerSettings.Flat.gainsDb,
                     preampDb = properties["equalizer.preampDb"]?.toFloat() ?: 0f,
+                    filters = properties["equalizer.filters"]?.split(";")?.map { filter ->
+                        val (kind, hertz, gain, q) = filter.split(" ")
+                        EqualizerFilter(EqualizerFilterKind.valueOf(kind), hertz.toFloat(), gain.toFloat(), q.toFloat())
+                    } ?: emptyList(),
                 ),
                 subtitleScale = properties["subtitleScale"]?.toFloat() ?: 1f,
                 subtitlePosition = properties["subtitlePosition"]?.toFloat() ?: 1f,

@@ -956,7 +956,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
-     * Sets the ten-band equaliser. [EqualizerSettings.Flat] turns it off.
+     * Sets the equaliser: ten bands, or filters of your own, such as those of a headphone profile that
+     * [EqualizerSettings.parse] reads. [EqualizerSettings.Flat] turns it off.
      *
      * Flat is not just neutral, it is free: the filters are skipped entirely rather than run with
      * coefficients that happen to be the identity, so a player nobody has equalised pays nothing.

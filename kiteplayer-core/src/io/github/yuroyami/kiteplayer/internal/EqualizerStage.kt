@@ -1,13 +1,13 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.EqualizerFilterKind
 import io.github.yuroyami.kiteplayer.EqualizerSettings
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.tan
+import kotlin.math.sqrt
 
 /**
  * Ten peaking filters per channel, in series.
@@ -23,6 +23,8 @@ import kotlin.math.tan
  * [isFlat] is what makes that true: with every gain at zero the stage is skipped entirely rather
  * than running twenty multiply-accumulates per sample against coefficients that happen to be the
  * identity, so an ordinary file pays nothing at all.
+ *
+ * The filters of [EqualizerSettings.filters] run after the ten bands, each as it is written (#1672).
  *
  * State is per band per channel, which is what stops the left channel's history leaking into the
  * right one. The coefficients and the history are `Double`: the poles of a low band sit so close to
@@ -49,11 +51,56 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
 
     /** One setting's filters and what they remember. */
     private inner class Filters {
+        /** The ten bands, and after them the filters of the settings (#1672). */
+        var count = bandCount
+            private set
+
+        /** Which of them run. The ten bands stand aside while they are level and there are other filters. */
+        var active = BooleanArray(bandCount)
+            private set
+
         /** Per band: b0, b1, b2, a1, a2, already normalised by a0. */
-        val coefficients = DoubleArray(bandCount * 5)
+        var coefficients = DoubleArray(bandCount * 5)
+            private set
 
         /** Per band per channel: x1, x2, y1, y2. */
-        val history = DoubleArray(bandCount * channels * 4)
+        var history = DoubleArray(bandCount * channels * 4)
+            private set
+
+        /** Makes room for [next] bands. What the first of them remember stays. */
+        fun size(next: Int) {
+            if (next == count) return
+            count = next
+            active = active.copyOf(next)
+            coefficients = coefficients.copyOf(next * 5)
+            history = history.copyOf(next * channels * 4)
+        }
+
+        /**
+         * Goes on from what [old] remembers. A band that did not run there starts from the sound that the last
+         * band before it gave, as if it had been level until now.
+         */
+        fun follow(old: Filters) {
+            if (old.flat) return history.fill(0.0)
+            for (channel in 0 until channels) {
+                var x1 = 0.0
+                var x2 = 0.0
+                for (band in 0 until count) {
+                    if (!active[band]) continue
+                    val h = (band * channels + channel) * 4
+                    if (band < old.count && old.active[band]) {
+                        old.history.copyInto(history, h, h, h + 4)
+                    } else {
+                        history[h] = x1
+                        history[h + 1] = x2
+                        history[h + 2] = x1
+                        history[h + 3] = x2
+                    }
+                    x1 = history[h + 2]
+                    x2 = history[h + 3]
+                }
+            }
+        }
 
         var preamp = 1.0
 
@@ -107,8 +154,8 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
         now = before
         before = old
         // The new filters go on from what the old ones remember, so they start in the sound.
-        old.history.copyInto(now.history)
         configure(now, next)
+        now.follow(old)
         rampLeft = rampFrames
     }
 
@@ -119,9 +166,25 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
             filters.history.fill(0.0)
             return
         }
-        val gains = filterGains(settings.gainsDb)
-        for (band in 0 until bandCount) {
-            if (bandActive[band]) writeCoefficients(filters.coefficients, band, EqualizerSettings.Bands[band], gains[band])
+        val extra = settings.filters
+        filters.size(bandCount + extra.size)
+        val banded = extra.isEmpty() || settings.gainsDb.any { it != 0f }
+        for (band in 0 until bandCount) filters.active[band] = banded && bandActive[band]
+        if (banded) {
+            val gains = filterGains(settings.gainsDb)
+            for (band in 0 until bandCount) {
+                if (bandActive[band]) writeCoefficients(filters.coefficients, band, EqualizerFilterKind.Peak, EqualizerSettings.Bands[band].toDouble(), gains[band], Q)
+            }
+        }
+        for ((index, filter) in extra.withIndex()) {
+            val band = bandCount + index
+            // What a low shelf or a low cut above the sound does, it does to all of it, and the other kinds nothing.
+            val reaches = filter.frequencyHz * 2.0 < sampleRate
+            val low = filter.kind == EqualizerFilterKind.LowShelf || filter.kind == EqualizerFilterKind.LowCut
+            filters.active[band] = !filter.isFlat && (reaches || low)
+            if (!filters.active[band]) continue
+            val hertz = minOf(filter.frequencyHz.toDouble(), sampleRate * 0.49)
+            writeCoefficients(filters.coefficients, band, filter.kind, hertz, filter.gainDb.toDouble(), filter.q.toDouble())
         }
     }
 
@@ -138,7 +201,7 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
      */
     private fun filterGains(sliders: List<Float>): DoubleArray {
         val active = (0 until bandCount).filter { bandActive[it] }
-        val inverse = unmix ?: invert(
+        val inverse = unmix ?: inverseOf(
             Array(active.size) { at ->
                 DoubleArray(active.size) { responseDb(active[it], PROBE_DB, active[at]) / PROBE_DB }
             },
@@ -157,42 +220,59 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
     }
 
     /** The gain in decibels that band [band], set to [gainDb], has at the centre of band [at]. */
-    private fun responseDb(band: Int, gainDb: Double, at: Int): Double {
-        val a = 10.0.pow(gainDb / 40.0)
-        // The frequency as the analogue filter behind the cookbook's sees it, in units of its centre.
-        val w = tan(PI * EqualizerSettings.Bands[at] / sampleRate) / tan(PI * EqualizerSettings.Bands[band] / sampleRate)
-        val off = (1.0 - w * w).pow(2)
-        return 10.0 * log10((off + (a * w / Q).pow(2)) / (off + (w / (a * Q)).pow(2)))
-    }
+    private fun responseDb(band: Int, gainDb: Double, at: Int): Double =
+        peakDb(EqualizerSettings.Bands[band].toDouble(), Q, gainDb, EqualizerSettings.Bands[at].toDouble(), sampleRate)
 
-    /** The inverse of [matrix], by elimination. The largest share of every band is at its own centre. */
-    private fun invert(matrix: Array<DoubleArray>): Array<DoubleArray> {
-        val size = matrix.size
-        val rows = Array(size) { row -> DoubleArray(2 * size) { if (it < size) matrix[row][it] else if (it - size == row) 1.0 else 0.0 } }
-        for (pivot in 0 until size) {
-            val scale = rows[pivot][pivot]
-            for (at in rows[pivot].indices) rows[pivot][at] /= scale
-            for (row in 0 until size) {
-                if (row == pivot) continue
-                val factor = rows[row][pivot]
-                for (at in rows[row].indices) rows[row][at] -= factor * rows[pivot][at]
+    /** The cookbook filter of [kind] at [hertz], normalised by its a0. A peak has exactly [gainDb] there. */
+    private fun writeCoefficients(coefficients: DoubleArray, band: Int, kind: EqualizerFilterKind, hertz: Double, gainDb: Double, q: Double) {
+        val a = 10.0.pow(gainDb / 40.0)
+        val w0 = 2.0 * PI * hertz / sampleRate
+        val alpha = sin(w0) / (2.0 * q)
+        val c = cos(w0)
+        val b0: Double
+        val b1: Double
+        val b2: Double
+        val a0: Double
+        val a1: Double
+        val a2: Double
+        when (kind) {
+            EqualizerFilterKind.Peak -> {
+                b0 = 1.0 + alpha * a
+                b1 = -2.0 * c
+                b2 = 1.0 - alpha * a
+                a0 = 1.0 + alpha / a
+                a1 = -2.0 * c
+                a2 = 1.0 - alpha / a
+            }
+            EqualizerFilterKind.LowShelf, EqualizerFilterKind.HighShelf -> {
+                // A high shelf is a low one with the frequencies mirrored, which turns the sign of the cosine.
+                val side = if (kind == EqualizerFilterKind.LowShelf) 1.0 else -1.0
+                val m = side * c
+                val slope = 2.0 * sqrt(a) * alpha
+                b0 = a * (a + 1 - (a - 1) * m + slope)
+                b1 = side * 2.0 * a * (a - 1 - (a + 1) * m)
+                b2 = a * (a + 1 - (a - 1) * m - slope)
+                a0 = a + 1 + (a - 1) * m + slope
+                a1 = side * -2.0 * (a - 1 + (a + 1) * m)
+                a2 = a + 1 + (a - 1) * m - slope
+            }
+            EqualizerFilterKind.LowCut, EqualizerFilterKind.HighCut -> {
+                val low = kind == EqualizerFilterKind.LowCut
+                val edge = if (low) 1.0 + c else 1.0 - c
+                b0 = edge / 2.0
+                b1 = if (low) -edge else edge
+                b2 = edge / 2.0
+                a0 = 1.0 + alpha
+                a1 = -2.0 * c
+                a2 = 1.0 - alpha
             }
         }
-        return Array(size) { rows[it].copyOfRange(size, 2 * size) }
-    }
-
-    /** The cookbook peaking filter. At [centre] its magnitude is exactly [gainDb]. */
-    private fun writeCoefficients(coefficients: DoubleArray, band: Int, centre: Float, gainDb: Double) {
-        val a = 10.0.pow(gainDb / 40.0)
-        val w0 = 2.0 * PI * centre / sampleRate
-        val alpha = sin(w0) / (2.0 * Q)
-        val a0 = 1.0 + alpha / a
         val at = band * 5
-        coefficients[at] = (1.0 + alpha * a) / a0
-        coefficients[at + 1] = (-2.0 * cos(w0)) / a0
-        coefficients[at + 2] = (1.0 - alpha * a) / a0
-        coefficients[at + 3] = (-2.0 * cos(w0)) / a0
-        coefficients[at + 4] = (1.0 - alpha / a) / a0
+        coefficients[at] = b0 / a0
+        coefficients[at + 1] = b1 / a0
+        coefficients[at + 2] = b2 / a0
+        coefficients[at + 3] = a1 / a0
+        coefficients[at + 4] = a2 / a0
     }
 
     /**
@@ -258,8 +338,8 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
         val values = frames * channels
         val preamp = filters.preamp
         for (index in 0 until values) block[index] = samples[start + index] * preamp
-        for (band in 0 until bandCount) {
-            if (!bandActive[band]) continue
+        for (band in 0 until filters.count) {
+            if (!filters.active[band]) continue
             var channel = 0
             while (channel + 1 < channels) {
                 filterPair(filters, band, channel, values)
@@ -368,8 +448,8 @@ internal class EqualizerStage(private val channels: Int, private val sampleRate:
         val coefficients = filters.coefficients
         val history = filters.history
         var value = sample * filters.preamp
-        for (band in 0 until bandCount) {
-            if (!bandActive[band]) continue
+        for (band in 0 until filters.count) {
+            if (!filters.active[band]) continue
             val c = band * 5
             val h = (band * channels + channel) * 4
             val x1 = history[h]

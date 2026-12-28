@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
 import platform.Foundation.NSSelectorFromString
+import platform.QuartzCore.CALayer
 import platform.UIKit.NSTextAlignmentCenter
 import platform.UIKit.UIAction
 import platform.UIKit.UIActivityIndicatorView
@@ -27,6 +28,7 @@ import platform.UIKit.UIFontMetrics
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageSymbolConfiguration
 import platform.UIKit.UILabel
+import platform.UIKit.UIMenu
 import platform.UIKit.UIPress
 import platform.UIKit.UIPressTypeLeftArrow
 import platform.UIKit.UIPressTypePlayPause
@@ -82,16 +84,22 @@ internal class TvosControlsOverlayView(
         if (!playButton.respondsToSelector(NSSelectorFromString("setShowsMenuAsPrimaryAction:"))) {
             emptyMap()
         } else {
-            SideButton.entries.filter { it.menu != null }.associateWith { side ->
+            SideButton.entries.filter { it.menu != null && !it.onlyInMore }.associateWith { side ->
                 button(iconImage(side.icon(model.state.value), BUTTON_ICON)) {}.apply { showsMenuAsPrimaryAction = true }
             }
         }
+
+    /** Holds the menus that few viewers need often: the chapters, the picture size and the sleep timer. */
+    internal val moreButton: UIButton? =
+        if (menuButtons.isEmpty()) null else button(iconImage(ControlIconShapes.More, BUTTON_ICON)) {}.apply { showsMenuAsPrimaryAction = true }
+    private var moreShown: List<Pair<PlayerControlsMenu, List<PlayerControlsOption>>> = emptyList()
 
     /** The time that a step reached while the bar is hidden. */
     internal val stepLabel = UILabel(frame = CGRectZero.readValue()).apply {
         textColor = UIColor.whiteColor
         font = scaledFont()
         textAlignment = NSTextAlignmentCenter
+        numberOfLines = 2
         backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.6)
         hidden = true
     }
@@ -109,6 +117,7 @@ internal class TvosControlsOverlayView(
     private var menusShown: Map<SideButton, List<PlayerControlsOption>> = emptyMap()
     private val buttons = listOf(previousButton, backButton, playButton, forwardButton, nextButton, liveButton)
     private val overlayScope = scope
+    private val markLayers = mutableListOf<CALayer>()
 
     private val watch = scope.launch { model.state.collect { render(it) } }
 
@@ -121,6 +130,7 @@ internal class TvosControlsOverlayView(
         addSubview(topBar)
         buttons.forEach { bar.addSubview(it) }
         menuButtons.values.forEach { bar.addSubview(it) }
+        moreButton?.let { bar.addSubview(it) }
         bar.addSubview(progress)
         bar.addSubview(timeLabel)
         spinner.color = UIColor.whiteColor
@@ -146,7 +156,7 @@ internal class TvosControlsOverlayView(
         val moved = bar.hidden == shown.visible
         bar.hidden = !shown.visible
         if (shown.visible) stepLabel.hidden = true
-        stepLabel.text = shown.positionText
+        stepLabel.text = shown.chapterText?.let { "${shown.positionText}\n$it" } ?: shown.positionText
         playButton.setImage(iconImage(if (shown.showsPlay) ControlIconShapes.Play else ControlIconShapes.Pause, BUTTON_ICON), forState = UIControlStateNormal)
         playButton.setAccessibilityLabel(if (shown.showsPlay) strings.play else strings.pause)
         previousButton.hidden = !shown.hasQueue
@@ -172,6 +182,20 @@ internal class TvosControlsOverlayView(
             if (menusShown[side] != options) button.menu = controlsMenu(model, menu, side.label(shown, strings), options)
         }
         menusShown = menuButtons.keys.associateWith { side -> side.menu?.let(shown::options).orEmpty() }
+        moreButton?.let { button ->
+            val held = wanted.filter { it.onlyInMore }.mapNotNull { it.menu }.map { it to shown.options(it) }
+            button.hidden = held.isEmpty()
+            button.setAccessibilityLabel(strings.more)
+            if (held != moreShown) {
+                button.menu = UIMenu.menuWithTitle(
+                    strings.more,
+                    children = wanted.filter { it.onlyInMore }.mapNotNull { side ->
+                        side.menu?.let { controlsMenu(model, it, side.label(shown, strings), shown.options(it)) }
+                    },
+                )
+            }
+            moreShown = held
+        }
         showOwn(shown.buttons)
         topBar.hidden = !shown.visible || topBar.subviews.isEmpty()
         liveButton.hidden = shown.behindLive == null
@@ -252,7 +276,7 @@ internal class TvosControlsOverlayView(
             // Subtitles stand above the bar while it shows.
             if (height > 0.0) model.barShare = (barHeight / height).toFloat().coerceIn(0f, 1f)
             var x = left
-            val standard = (buttons + menuButtons.values).filterNot { it.hidden }
+            val standard = (buttons + menuButtons.values + listOfNotNull(moreButton)).filterNot { it.hidden }
             val taken = standard.sumOf { (if (it === liveButton) LIVE_WIDTH else BUTTON) + MARGIN }
             ownRoom = ((right - TIME_WIDTH - LEAST_PROGRESS - left - taken) / (BUTTON + MARGIN)).toInt().coerceAtLeast(0)
             placeOwn()
@@ -274,10 +298,29 @@ internal class TvosControlsOverlayView(
             timeLabel.setFrame(CGRectMake(right - timeWidth, MARGIN, timeWidth, BUTTON))
             val progressWidth = (right - timeWidth - MARGIN - x).coerceAtLeast(0.0)
             progress.setFrame(CGRectMake(x, MARGIN + BUTTON / 2 - 2.0, progressWidth, 4.0))
+            layoutMarks(progressWidth)
             spinner.setFrame(CGRectMake(width / 2 - 40, height / 2 - 40, 80.0, 80.0))
             errorLabel.setFrame(CGRectMake(MARGIN, height / 2 - 130, width - 2 * MARGIN, 120.0))
             stepLabel.setFrame(CGRectMake((width - TIME_WIDTH) / 2, height - barHeight - BUTTON, TIME_WIDTH, BUTTON))
             retryButton.setFrame(CGRectMake((width - RETRY_WIDTH) / 2, height / 2, RETRY_WIDTH, BUTTON))
+        }
+    }
+
+    /** A gap where a chapter begins and a dot for a marker, on a progress bar of [width] (#1619). */
+    private fun layoutMarks(width: Double) {
+        val now = model.state.value
+        val gaps = if (width > 0.0) readableMarks(now.chapterMarks, (24.0 / width).toFloat()) else emptyList()
+        val dots = now.markerDots
+        while (markLayers.size < gaps.size + dots.size) markLayers += CALayer().also { it.zPosition = 1.0; progress.layer.addSublayer(it) }
+        markLayers.forEachIndexed { index, layer ->
+            val dot = index >= gaps.size
+            val at = if (dot) dots.getOrNull(index - gaps.size) else gaps[index]
+            layer.hidden = at == null
+            val side = if (dot) 12.0 else 4.0
+            layer.cornerRadius = if (dot) side / 2 else 0.0
+            layer.backgroundColor =
+                (if (dot) UIColor.yellowColor else UIColor.blackColor.colorWithAlphaComponent(0.75)).CGColor
+            layer.frame = CGRectMake((at ?: 0f) * width - side / 2, 2.0 - 6.0, side, 12.0)
         }
     }
 

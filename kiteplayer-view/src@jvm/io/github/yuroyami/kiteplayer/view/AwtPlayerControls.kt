@@ -33,6 +33,7 @@ import java.awt.event.MouseEvent
 import java.awt.geom.Arc2D
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Line2D
+import java.awt.geom.Rectangle2D
 import java.awt.geom.RoundRectangle2D
 import java.util.Locale
 import javax.accessibility.Accessible
@@ -44,6 +45,7 @@ import javax.accessibility.AccessibleState
 import javax.accessibility.AccessibleStateSet
 import javax.accessibility.AccessibleValue
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -72,7 +74,8 @@ public interface AwtControlsCanvas {
 
 /** The parts of the desktop controls a pointer can press. */
 internal enum class AwtControl {
-    Previous, Play, Next, Volume, Seek, Live, Retry, Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen, More;
+    Previous, Play, Next, Volume, Seek, Live, Retry, Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen,
+    Chapters, PictureSize, SleepTimer, More;
 
     /** The side button this is, or null for another part. */
     val side: SideButton? get() = SideButton.entries.firstOrNull { it.name == name }
@@ -488,7 +491,7 @@ internal class AwtPlayerControls(
      * bar and the volume on, and does nothing more to what it switches.
      */
     fun key(code: Int, repeated: Boolean = false): Boolean {
-        if (repeated && code !in StepKeys) return code == KeyEvent.VK_SPACE || code in Letters || ownOf(code) != null
+        if (repeated && code !in StepKeys) return code == KeyEvent.VK_SPACE || code == KeyEvent.VK_PAGE_UP || code == KeyEvent.VK_PAGE_DOWN || code in Letters || ownOf(code) != null
         // The first arrow or Enter while the controls are hidden only shows them.
         if (code in WakeKeys && model.wake()) return true
         when (code) {
@@ -497,6 +500,8 @@ internal class AwtPlayerControls(
             KeyEvent.VK_RIGHT -> model.stepBy(PlayerControlsModel.SeekStep)
             KeyEvent.VK_UP -> model.setVolumeLevel(shown.volumeLevel + PlayerControlsModel.VOLUME_STEP)
             KeyEvent.VK_DOWN -> model.setVolumeLevel(shown.volumeLevel - PlayerControlsModel.VOLUME_STEP)
+            KeyEvent.VK_PAGE_UP -> model.run(ControlsCommand.NextChapter)
+            KeyEvent.VK_PAGE_DOWN -> model.run(ControlsCommand.PreviousChapter)
             else -> return ownOf(code)?.let { model.press(it.id) } ?: press(Letters[code] ?: return false)
         }
         return true
@@ -544,7 +549,10 @@ internal class AwtPlayerControls(
 
         for ((control, at) in layout.parts) {
             when (control) {
-                AwtControl.Seek -> paintBar(g, at, now.fraction, now.buffered, Content, thumb = if (now.scrubTarget != null) 1f else 0.75f)
+                AwtControl.Seek -> {
+                    paintBar(g, at, now.fraction, now.buffered, Content, thumb = if (now.scrubTarget != null) 1f else 0.75f)
+                    paintMarks(g, at, now)
+                }
                 AwtControl.Volume -> paintBar(g, at, now.volumeLevel, emptyList(), if (now.muted) Disabled else Content, thumb = 0.75f)
                 AwtControl.Retry, AwtControl.Live -> Unit
                 else -> paintIcon(g, iconOf(control, now), at, if (enabled(control, now)) Content else Disabled)
@@ -556,7 +564,7 @@ internal class AwtPlayerControls(
         val free = (layout.parts.values + layout.own.values).none { it.y <= layout.timeBaseline && it.y + it.height > layout.timeBaseline && it.x > layout.timeX && it.x < timesEnd }
         if (free && timesEnd <= width) g.drawString(now.timesText, layout.timeX, layout.timeBaseline)
 
-        val target = now.scrubText
+        val target = now.scrubText?.let { time -> now.chapterText?.let { "$time  $it" } ?: time }
         val bar = layout.parts[AwtControl.Seek]
         if (target != null && bar != null) paintScrubTarget(g, target, bar, now.fraction, width)
     }
@@ -627,6 +635,21 @@ internal class AwtPlayerControls(
         g.drawImage(image, at.x + (at.width - size) / 2, at.y + (at.height - size) / 2, size, size, null)
     }
 
+    /** A gap where a chapter begins, and a dot for a marker (#1619). */
+    private fun paintMarks(g: Graphics2D, at: Rectangle, now: PlayerControlsSnapshot) {
+        val span = at.width - 2 * AwtControlsLayout.THUMB_RADIUS
+        if (span <= 0) return
+        val y = at.y + at.height / 2f
+        fun x(part: Float) = at.x + AwtControlsLayout.THUMB_RADIUS + part * span
+        val thumb = x(now.fraction)
+        g.color = Gap
+        for (mark in readableMarks(now.chapterMarks, 12f / span)) {
+            if (abs(x(mark) - thumb) > AwtControlsLayout.THUMB_RADIUS) g.fill(Rectangle2D.Float(x(mark) - 1, y - 3, 2f, 6f))
+        }
+        g.color = Dot
+        now.markerDots.forEach { g.fill(Ellipse2D.Float(x(it) - 3, y - 3, 6f, 6f)) }
+    }
+
     /** The scrub's target time in a small box above the thumb, kept inside the canvas. */
     private fun paintScrubTarget(g: Graphics2D, text: String, bar: Rectangle, fraction: Float, width: Int) {
         val metrics = g.fontMetrics
@@ -647,6 +670,8 @@ internal class AwtPlayerControls(
         val Disabled = Color(255, 255, 255, 97)
         val Buffered = Color(255, 255, 255, 128)
         val Track = Color(255, 255, 255, 61)
+        val Gap = Color(0, 0, 0, 192)
+        val Dot = Color(0xFF, 0xD5, 0x4F)
         val Scrim = Color(0, 0, 0, 140)
         val MenuColor = Color(0x20, 0x21, 0x24, 0xF0)
         val TextFont = Font(Font.SANS_SERIF, Font.PLAIN, 13)

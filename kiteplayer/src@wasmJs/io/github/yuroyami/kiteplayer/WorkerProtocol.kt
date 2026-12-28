@@ -250,7 +250,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 46
+internal const val WORKER_PROTOCOL: Int = 47
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1007,6 +1007,7 @@ private fun encodeMarker(marker: Marker): JsAny = record {
     put("id", marker.id)
     put("stops", marker.stops)
     put("resumeAfter", marker.resumeAfter)
+    put("showsOnSeekBar", marker.showsOnSeekBar)
 }
 
 private fun encodeSummary(summary: PlaybackSummary): JsAny = record {
@@ -1337,6 +1338,7 @@ private fun encodeProgress(progress: Progress): JsAny = record {
     put("timeOfDay", progress.timeOfDayMillis)
     put("firstTimeOfDay", progress.firstTimeOfDayMillis)
     put("lastTimeOfDay", progress.lastTimeOfDayMillis)
+    put("sleepTimeLeft", progress.sleepTimeLeft)
     // The window of a live stream that a seek reaches (#677).
     put(
         "liveWindow",
@@ -2445,6 +2447,7 @@ private fun decodeMarker(o: JsAny): Marker = Marker(
     o.str("id") ?: missing("id"),
     stops = o.flag("stops"),
     resumeAfter = o.micros("resumeAfter"),
+    showsOnSeekBar = o.flag("showsOnSeekBar"),
 )
 
 private fun decodeSummary(o: JsAny): PlaybackSummary = PlaybackSummary(
@@ -2770,6 +2773,7 @@ private fun decodeProgress(o: JsAny): Progress = Progress(
     liveWindow = o.child("liveWindow")?.let { window ->
         LiveWindow(window.micros("start") ?: missing("start"), window.micros("edge") ?: missing("edge"))
     },
+    sleepTimeLeft = o.micros("sleepTimeLeft"),
 )
 
 private fun decodeStats(o: JsAny): PlaybackStats {

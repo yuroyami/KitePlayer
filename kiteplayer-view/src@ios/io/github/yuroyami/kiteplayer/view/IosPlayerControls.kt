@@ -43,6 +43,7 @@ import platform.UIKit.UIImageRenderingMode
 import platform.UIKit.UILabel
 import platform.UIKit.UIMenu
 import platform.UIKit.UIPanGestureRecognizer
+import platform.UIKit.UIPinchGestureRecognizer
 import platform.UIKit.UISemanticContentAttributeForceLeftToRight
 import platform.UIKit.UIActivityIndicatorView
 import platform.UIKit.UIActivityIndicatorViewStyleLarge
@@ -64,6 +65,8 @@ import platform.UIKit.UIKeyboardHIDUsageKeyboardLeftArrow
 import platform.UIKit.UIKeyboardHIDUsageKeyboardM
 import platform.UIKit.UIKeyboardHIDUsageKeyboardN
 import platform.UIKit.UIKeyboardHIDUsageKeyboardP
+import platform.UIKit.UIKeyboardHIDUsageKeyboardPageDown
+import platform.UIKit.UIKeyboardHIDUsageKeyboardPageUp
 import platform.UIKit.UIKeyboardHIDUsageKeyboardQ
 import platform.UIKit.UIKeyboardHIDUsageKeyboardR
 import platform.UIKit.UIKeyboardHIDUsageKeyboardRightArrow
@@ -82,6 +85,7 @@ import platform.UIKit.setAccessibilityTraits
 import platform.UIKit.setAccessibilityValue
 import platform.UIKit.setIsAccessibilityElement
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -130,6 +134,7 @@ internal class ControlsOverlayView(
 
     private val trackLayer = CALayer()
     private val bufferedLayers = mutableListOf<CALayer>()
+    private val markLayers = mutableListOf<CALayer>()
     private var shown: PlayerControlsSnapshot = model.state.value
     private var menusShown: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
     private var playShowsPlay: Boolean? = null
@@ -170,6 +175,7 @@ internal class ControlsOverlayView(
 
         scrubLabel.backgroundColor = MenuColor
         scrubLabel.textAlignment = NSTextAlignmentCenter
+        scrubLabel.numberOfLines = 2
         scrubLabel.layer.cornerRadius = 8.0
         scrubLabel.clipsToBounds = true
         scrubLabel.hidden = true
@@ -178,7 +184,8 @@ internal class ControlsOverlayView(
         picture.setIsAccessibilityElement(true)
         picture.setAccessibilityTraits(UIAccessibilityTraitButton)
         picture.addGestureRecognizer(UITapGestureRecognizer(target = this, action = NSSelectorFromString("pictureTapped")))
-        picture.addGestureRecognizer(UIPanGestureRecognizer(target = this, action = NSSelectorFromString("picturePanned:")))
+        picture.addGestureRecognizer(UIPanGestureRecognizer(target = this, action = NSSelectorFromString("picturePanned:")).apply { maximumNumberOfTouches = 1u })
+        picture.addGestureRecognizer(UIPinchGestureRecognizer(target = this, action = NSSelectorFromString("picturePinched:")))
 
         render(shown)
         watch = scope.launch { model.state.collect(::render) }
@@ -277,6 +284,21 @@ internal class ControlsOverlayView(
         model.toggleVisible()
     }
 
+    /** Two fingers change the size of the picture (#1625). */
+    @ObjCAction
+    fun picturePinched(recognizer: UIPinchGestureRecognizer) {
+        when (recognizer.state) {
+            UIGestureRecognizerStateBegan -> {
+                val aspect = bounds.useContents { if (size.height > 0.0) size.width / size.height else 0.0 }
+                val _ = model.beginPinch(aspect.toFloat())
+                model.movePinch(recognizer.scale.toFloat())
+            }
+            UIGestureRecognizerStateChanged -> model.movePinch(recognizer.scale.toFloat())
+            UIGestureRecognizerStateEnded, UIGestureRecognizerStateCancelled -> model.endPinch()
+            else -> Unit
+        }
+    }
+
     @ObjCAction
     fun picturePanned(recognizer: UIPanGestureRecognizer) {
         val width = picture.bounds.useContents { size.width }
@@ -321,6 +343,8 @@ internal class ControlsOverlayView(
             UIKeyboardHIDUsageKeyboardRightArrow -> model.stepBy(PlayerControlsModel.SeekStep)
             UIKeyboardHIDUsageKeyboardUpArrow -> model.setVolumeLevel(shown.volumeLevel + PlayerControlsModel.VOLUME_STEP)
             UIKeyboardHIDUsageKeyboardDownArrow -> model.setVolumeLevel(shown.volumeLevel - PlayerControlsModel.VOLUME_STEP)
+            UIKeyboardHIDUsageKeyboardPageUp -> model.run(ControlsCommand.NextChapter)
+            UIKeyboardHIDUsageKeyboardPageDown -> model.run(ControlsCommand.PreviousChapter)
             UIKeyboardHIDUsageKeyboardN -> if (shown.canGoNext) model.next() else return false
             UIKeyboardHIDUsageKeyboardB -> if (shown.canGoPrevious) model.previous() else return false
             UIKeyboardHIDUsageKeyboardL -> if (shown.behindLive != null) model.goLive() else return false
@@ -354,7 +378,7 @@ internal class ControlsOverlayView(
         val layoutChanged = now.visible != shown.visible || now.seekable != shown.seekable || now.hasQueue != shown.hasQueue ||
             now.sideButtons() != shown.sideButtons() || !now.buttons.lookLike(shown.buttons) || now.timesText.length != shown.timesText.length ||
             (now.behindLive == null) != (shown.behindLive == null) || now.errorText != shown.errorText ||
-            now.canRetry != shown.canRetry
+            now.canRetry != shown.canRetry || now.scrubLines != shown.scrubLines
         shown = now
         bar.hidden = !now.visible
         picture.setAccessibilityHint(if (now.visible) words.hideControls else words.showControls)
@@ -408,7 +432,7 @@ internal class ControlsOverlayView(
         retryButton.hidden = !now.canRetry
         retryButton.setTitle(words.retry, forState = UIControlStateNormal)
         scrubLabel.hidden = now.scrubText == null
-        now.scrubText?.let { scrubLabel.text = it }
+        now.scrubLines?.let { scrubLabel.text = it }
         layoutBuffered()
         if (layoutChanged) setNeedsLayout()
     }
@@ -509,7 +533,7 @@ internal class ControlsOverlayView(
         placeSideButtons()
         val own = places
         val ownAtBottom = own?.bottom.orEmpty().mapNotNull { ownButtons[shown.buttons[it].id] }.reversed()
-        val sides = SideButton.entries.reversed().filterNot { it == SideButton.Mute }.map(sideButtons::getValue)
+        val sides = SideButton.entries.reversed().filterNot { it == SideButton.Mute || it.onlyInMore }.map(sideButtons::getValue)
         (listOf(moreButton) + sides + ownAtBottom + sideButtons.getValue(SideButton.Mute)).filterNot { it.hidden }.forEach { button ->
             right -= BUTTON
             button.setFrame(CGRectMake(right, rowTop, BUTTON, BUTTON))
@@ -526,7 +550,12 @@ internal class ControlsOverlayView(
         errorLabel.setFrame(CGRectMake(MARGIN, middle - ERROR_HEIGHT, (width - 2 * MARGIN).coerceAtLeast(0.0), ERROR_HEIGHT))
         val retryWidth = retryButton.intrinsicContentSize.useContents { this.width } + 3 * MARGIN
         retryButton.setFrame(CGRectMake((width - retryWidth) / 2, middle + MARGIN, retryWidth, BUTTON))
-        scrubLabel.setFrame(CGRectMake((width - SCRUB_LABEL_WIDTH) / 2, (barTop - SCRUB_LABEL_HEIGHT) / 2, SCRUB_LABEL_WIDTH, SCRUB_LABEL_HEIGHT))
+        // The name of a chapter stands under the time, and takes what it needs (#1619).
+        val named = shown.scrubText != null && shown.chapterText != null
+        val labelWidth = if (!named) SCRUB_LABEL_WIDTH else
+            (scrubLabel.intrinsicContentSize.useContents { this.width } + 2 * MARGIN).coerceIn(SCRUB_LABEL_WIDTH, maxOf(SCRUB_LABEL_WIDTH, width - 2 * MARGIN))
+        val labelHeight = if (named) 2 * SCRUB_LABEL_HEIGHT else SCRUB_LABEL_HEIGHT
+        scrubLabel.setFrame(CGRectMake((width - labelWidth) / 2, (barTop - labelHeight) / 2, labelWidth, labelHeight))
         layoutBuffered()
         // Subtitles stand above the bar while it shows.
         if (height > 0.0) model.barShare = (barHeight / height).toFloat().coerceIn(0f, 1f)
@@ -556,6 +585,25 @@ internal class ControlsOverlayView(
             layer.hidden = range == null
             if (range != null) layer.frame = CGRectMake(left + range.start * span, y, (range.endInclusive - range.start) * span, TRACK_HEIGHT)
         }
+        // A gap where a chapter begins and a dot for a marker, above the slider and never over its thumb (#1619).
+        val gaps = if (shown.seekable && span > 0.0) readableMarks(shown.chapterMarks, (12.0 / span).toFloat()) else emptyList()
+        val dots = if (shown.seekable) shown.markerDots else emptyList()
+        while (markLayers.size < gaps.size + dots.size) {
+            val layer = CALayer()
+            layer.zPosition = 1.0
+            bar.layer.addSublayer(layer)
+            markLayers += layer
+        }
+        markLayers.forEachIndexed { index, layer ->
+            val dot = index >= gaps.size
+            val at = if (dot) dots.getOrNull(index - gaps.size) else gaps[index]
+            val x = left + (at ?: 0f) * span
+            layer.hidden = at == null || abs(x - left - shown.fraction * span) < THUMB_REACH
+            val side = if (dot) 6.0 else 2.0
+            layer.cornerRadius = if (dot) side / 2 else 0.0
+            layer.backgroundColor = (if (dot) DotColor else UIColor.blackColor.colorWithAlphaComponent(0.75)).CGColor
+            layer.frame = CGRectMake(x - side / 2, y + TRACK_HEIGHT / 2 - 3.0, side, 6.0)
+        }
         CATransaction.commit()
     }
 
@@ -573,6 +621,11 @@ private const val ERROR_HEIGHT = 72.0
 private const val TRACK_HEIGHT = 4.0
 private const val SCRUB_LABEL_WIDTH = 96.0
 private const val SCRUB_LABEL_HEIGHT = 36.0
+
+/** How near the thumb a mark on the seek bar hides. */
+private const val THUMB_REACH = 16.0
+
+private val DotColor: UIColor get() = UIColor.colorWithRed(1.0, green = 0.835, blue = 0.31, alpha = 1.0)
 
 private val MenuColor: UIColor get() = UIColor.colorWithRed(0.125, green = 0.129, blue = 0.141, alpha = 0.94)
 

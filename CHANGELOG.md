@@ -12,6 +12,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The menu for more of the ready-made controls holds three new menus. The sleep timer offers 15 to 60 minutes and the
+  end of the item or the chapter, says how long is left and gives more time with one press. The sound fades first, for
+  as long as `PlayerControlsOptions.sleepFade` says, and `Progress.sleepTimeLeft` has the time left (#1627). The
+  picture size offers fit, fill, stretch, 16:9, 4:3 and 21:9, and a pinch goes from fit to fill and then zooms
+  (#1625). The chapters stand in a list, the seek bar has a gap where each begins and shows its name during a scrub,
+  Page Up and Page Down go from one to the next, and a `Marker` with `showsOnSeekBar` is a dot on the bar (#1619).
 - The ready-made controls say why an item cannot play, such as `You are offline` or `This format does not play
   here`, where they said `This cannot be played` for each error. The button to try again shows only where
   that can help, and `PlayerControlsSnapshot.canRetry` and `PlaybackStatusState.canRetry` tell controls of
@@ -346,7 +352,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 46, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 47, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

@@ -9,13 +9,17 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
+import io.github.yuroyami.kiteplayer.SleepTimer
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoTransform
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.math.abs
 import kotlin.math.cbrt
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.native.HiddenFromObjC
 import kotlin.math.roundToLong
@@ -262,6 +266,18 @@ public sealed interface MenuChoice {
     }
     public class Variant(public val index: Int?) : MenuChoice
     public class Speed(public val speed: Double) : MenuChoice
+
+    /** A chapter, by the place it starts at. */
+    public class ChapterAt(public val start: Duration) : MenuChoice
+
+    /** A way to fill the player, with the shape of the picture, or null for its own. */
+    public class PictureSize(public val scale: VideoScale, public val aspect: Float?) : MenuChoice
+
+    /** A sleep timer, or null for none. */
+    public class Sleep(public val timer: SleepTimer?) : MenuChoice
+
+    /** What is so already. */
+    public data object Keep : MenuChoice
 }
 
 /** One entry of a menu. [key] stays the same for the same track, quality or speed while the list around it changes. */
@@ -307,6 +323,196 @@ public fun speedEntries(player: PlayerSnapshot, speeds: List<Double>, words: Pla
     speeds.filter { it >= KitePlayer.SPEED_MIN && it <= KitePlayer.SPEED_MAX }.map { speed ->
         MenuEntry("speed:$speed", words.speedName(speed), abs(speed - player.speed) < SPEED_MATCH, MenuChoice.Speed(speed))
     }
+
+/** The place in the list of the chapter that plays at [position], or -1 for none. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun chapterIndexAt(player: PlayerSnapshot, position: Duration): Int = player.chapters.indexOfLast { chapter ->
+    val end = chapter.end
+    chapter.start <= position && (end == null || position < end)
+}
+
+/** The title of the chapter at [position] for the seek bar, or null where there is none (#1619). */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun chapterTitleAt(player: PlayerSnapshot, position: Duration): String? =
+    player.chapters.getOrNull(chapterIndexAt(player, position))?.title?.takeIf { it.isNotBlank() }
+
+/**
+ * Where the next chapter begins, or for a negative [by] the present one, and the one before it within its
+ * first three seconds. Null when there is none.
+ */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun chapterStep(player: PlayerSnapshot, position: Duration, by: Int): Duration? {
+    if (!player.seekable) return null
+    val starts = player.chapters.map { it.start }
+    return if (by > 0) starts.firstOrNull { it > position } else starts.lastOrNull { it <= position - 3.seconds } ?: starts.firstOrNull()
+}
+
+/** The chapters, the one at [position] marked. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun chapterEntries(player: PlayerSnapshot, position: Duration, words: PlayerControlsStrings): List<MenuEntry> {
+    if (!player.seekable) return emptyList()
+    val now = chapterIndexAt(player, position)
+    return player.chapters.mapIndexed { index, chapter ->
+        MenuEntry("chapter:$index", words.chapterName(chapter), index == now, MenuChoice.ChapterAt(chapter.start))
+    }
+}
+
+/** Where chapters begin on a seek bar that stands for [span], as fractions of it, without the one at its start. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun chapterMarks(player: PlayerSnapshot, span: SeekSpan?): List<Float> {
+    if (span == null || span.live) return emptyList()
+    return player.chapters.map { it.start }.filter { it > span.start && it < span.end }.map(span::fractionOf).distinct().sorted()
+}
+
+/** Where the markers that ask for a dot stand on a seek bar that stands for [span], as fractions of it. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun markerDots(player: PlayerSnapshot, span: SeekSpan?): List<Float> {
+    if (span == null || span.live) return emptyList()
+    return player.markers.filter { it.showsOnSeekBar && it.position in span.start..span.end }.map { span.fractionOf(it.position) }
+}
+
+/**
+ * The [marks] a bar can show with [least] of its length between two of them. When that would leave out
+ * more than half, the bar shows none, because the rest would say nothing about the chapters.
+ */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun readableMarks(marks: List<Float>, least: Float): List<Float> {
+    val kept = mutableListOf<Float>()
+    for (mark in marks) if (mark - (kept.lastOrNull() ?: 0f) >= least && 1f - mark >= least) kept += mark
+    return if (kept.size * 2 >= marks.size) kept else emptyList()
+}
+
+/** The ways the picture fills the player. Empty for an item with no picture. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun pictureSizeEntries(player: PlayerSnapshot, words: PlayerControlsStrings): List<MenuEntry> {
+    if (player.videoSize == null) return emptyList()
+    val aspect = player.videoTransform.aspectOverride
+    fun own(key: String, label: String, scale: VideoScale) =
+        MenuEntry("size:$key", label, aspect == null && player.videoScale == scale, MenuChoice.PictureSize(scale, null))
+    return listOf(
+        own("fit", words.pictureFit, VideoScale.Fit),
+        own("fill", words.pictureFill, VideoScale.Fill),
+        own("stretch", words.pictureStretch, VideoScale.Stretch),
+    ) + PictureShapes.map { (label, shape) ->
+        MenuEntry("size:$label", label, aspect != null && abs(aspect - shape) < 0.01f, MenuChoice.PictureSize(VideoScale.Fit, shape))
+    }
+}
+
+private val PictureShapes: List<Pair<String, Float>> = listOf("16:9" to 16f / 9f, "4:3" to 4f / 3f, "21:9" to 64f / 27f)
+
+/** The framing of the picture after a viewer chose [choice]: a zoom and a shift of before are gone, and a turn stays. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun framingFor(choice: MenuChoice.PictureSize, now: VideoTransform): VideoTransform =
+    now.copy(aspectOverride = choice.aspect, zoom = 1f, panX = 0f, panY = 0f)
+
+/**
+ * A pinch over the picture (#1625). It goes from the whole picture to one that fills the player, and past
+ * that it zooms, up to four times. The two sizes hold the picture a little, so it settles on them.
+ *
+ * Made when the second finger comes down, with the width over height of the player.
+ */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public class PicturePinch private constructor(
+    private val fillsAt: Float,
+    private val from: Float,
+    private var scale: VideoScale,
+    private val framing: VideoTransform,
+) {
+    private var zoom: Float = framing.zoom
+
+    /**
+     * The fingers are [factor] times as far apart as at the start. Asks for a new way to fill the player
+     * through [setScale] and for a new framing through [setFraming], and only for what changed.
+     */
+    public fun move(factor: Float, setScale: (VideoScale) -> Unit, setFraming: (VideoTransform) -> Unit) {
+        if (!factor.isFinite() || factor <= 0f) return
+        val size = from * factor
+        val fits = if (fillsAt < 1.05f) size < 1.1f else size < (1f + fillsAt) / 2f
+        val nextScale = if (fits) VideoScale.Fit else VideoScale.Fill
+        val wanted = if (fits || size <= fillsAt * 1.1f) 1f else (size / fillsAt).coerceAtMost(4f)
+        // Hundredths, so a finger that trembles asks for nothing new.
+        val nextZoom = (wanted * 100).roundToInt() / 100f
+        if (nextScale != scale) setScale(nextScale)
+        scale = nextScale
+        if (nextZoom != zoom) setFraming(framing.copy(zoom = nextZoom, panX = 0f, panY = 0f))
+        zoom = nextZoom
+    }
+
+    public companion object {
+        /** A pinch of the picture of [player], or null when there is no picture to change. */
+        public fun begin(player: PlayerSnapshot, playerAspect: Float): PicturePinch? {
+            val shape = player.shownAspect?.takeIf { it > 0f } ?: return null
+            if (player.videoSize == null || !playerAspect.isFinite() || playerAspect <= 0f) return null
+            val fillsAt = maxOf(shape / playerAspect, playerAspect / shape)
+            val zoom = player.videoTransform.zoom
+            val from = if (player.videoScale == VideoScale.Fit) zoom else fillsAt * zoom
+            return PicturePinch(fillsAt, from, player.videoScale, player.videoTransform)
+        }
+    }
+}
+
+/** The choices of the sleep timer, with how long a running one still has (#1627). */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun sleepEntries(player: PlayerSnapshot, progress: Progress, words: PlayerControlsStrings): List<MenuEntry> {
+    if (player.media == null) return emptyList()
+    val timer = player.sleepTimer
+    val left = progress.sleepTimeLeft
+    val leftText = sleepMinutesLeft(progress)?.let(words.sleepLeft)
+    fun named(name: String, selected: Boolean) = if (selected && leftText != null) "$name, $leftText" else name
+    val chapterEnd = chapterEndAt(player, progress.position)
+    val atChapterEnd = timer is SleepTimer.At && timer.position == chapterEnd
+    return buildList {
+        add(MenuEntry("sleep:off", words.sleepOff, timer == null, MenuChoice.Sleep(null)))
+        if (timer != null && timer != SleepTimer.EndOfItem && !atChapterEnd && leftText != null) {
+            add(MenuEntry("sleep:left", leftText, true, MenuChoice.Keep))
+        }
+        if (timer is SleepTimer.After && left != null) {
+            add(MenuEntry("sleep:more", words.sleepMore(MORE_SLEEP), false, MenuChoice.Sleep(SleepTimer.After(left + MORE_SLEEP.minutes))))
+        }
+        for (minutes in SleepMinutes) {
+            add(MenuEntry("sleep:$minutes", words.sleepMinutes(minutes), false, MenuChoice.Sleep(SleepTimer.After(minutes.minutes))))
+        }
+        if (player.duration != null) {
+            val selected = timer == SleepTimer.EndOfItem
+            add(MenuEntry("sleep:item", named(words.sleepAtEnd, selected), selected, MenuChoice.Sleep(SleepTimer.EndOfItem)))
+        }
+        if (chapterEnd != null) {
+            add(MenuEntry("sleep:chapter", named(words.sleepAtChapterEnd, atChapterEnd), atChapterEnd, MenuChoice.Sleep(SleepTimer.At(chapterEnd))))
+        }
+    }
+}
+
+/** The minutes the sleep timer still has, the one that runs counted whole, and 0 for less than one. Null for no timer. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun sleepMinutesLeft(progress: Progress): Int? = progress.sleepTimeLeft?.let { left ->
+    if (left < 1.minutes) 0 else ceil(left / 1.minutes).toInt()
+}
+
+/** Where the chapter at [position] ends, or null when it is the last one, which ends with the item. */
+private fun chapterEndAt(player: PlayerSnapshot, position: Duration): Duration? {
+    val index = chapterIndexAt(player, position)
+    val chapter = player.chapters.getOrNull(index) ?: return null
+    val end = chapter.end ?: player.chapters.getOrNull(index + 1)?.start ?: return null
+    return end.takeIf { it > position && player.duration?.let { all -> it < all } != false }
+}
+
+/** The sleep timers in minutes that the menu offers. */
+private val SleepMinutes: List<Int> = listOf(15, 30, 45, 60)
+
+/** How many minutes one press gives a running sleep timer. */
+private const val MORE_SLEEP = 15
 
 /** The speeds the speed menu offers. */
 @KitePlayerInternalApi
@@ -380,7 +586,12 @@ public fun showsPlay(player: PlayerSnapshot): Boolean = !player.playRequested ||
 /** The buttons beside the transport, in the order a row shows them. */
 @KitePlayerInternalApi
 @HiddenFromObjC
-public enum class SideButton { Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen }
+public enum class SideButton {
+    Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen, Chapters, PictureSize, SleepTimer;
+
+    /** True for a menu that always stands inside the menu for more, because few viewers need it often. */
+    public val onlyInMore: Boolean get() = this >= Chapters
+}
 
 /** What [placeSideButtons] answers: the buttons with a place of their own, and those one more menu holds. */
 @KitePlayerInternalApi
@@ -421,7 +632,8 @@ public class ControlsPlaces(
  * [placeSideButtons] with the buttons of the application among them, which stand in the rows [own]
  * names (#1772). The bottom row has [room] and the top row [topRoom]. An own button of the bottom row
  * keeps its place longer than the quality and the speed, and not as long as the audio, the subtitles
- * and full screen. One of the top row with no place there goes to the menu too.
+ * and full screen. One of the top row with no place there goes to the menu too, where the buttons that
+ * are [SideButton.onlyInMore] always stand.
  */
 @KitePlayerInternalApi
 @HiddenFromObjC
@@ -434,20 +646,23 @@ public fun placeControls(
 ): ControlsPlaces {
     // A little over, so a width that is exactly enough does not lose a button to rounding.
     fun placesIn(width: Float) = ((width + 0.5f) / size).toInt().coerceAtLeast(0)
-    val ordered = wanted.sorted()
+    val (always, ordered) = wanted.sorted().partition { it.onlyInMore }
     val (top, bottom) = own.indices.partition { own[it] == PlayerControlsPlace.Top }
     val onTop = top.take(placesIn(topRoom))
     val places = placesIn(room)
-    if (ordered.size + bottom.size <= places && onTop.size == top.size) {
+    if (always.isEmpty() && ordered.size + bottom.size <= places && onTop.size == top.size) {
         return ControlsPlaces(SideButtons(ordered, emptyList()), onTop, bottom, emptyList())
     }
     // The menu for more takes one place of its own.
     var left = (places - 1).coerceAtLeast(0)
+    if (ordered.size + bottom.size <= left) {
+        return ControlsPlaces(SideButtons(ordered, always), onTop, bottom, top.drop(onTop.size))
+    }
     val first = SideButtonsBeforeOwn.filter(ordered::contains).take(left).also { left -= it.size }
     val ownKept = bottom.take(left).also { left -= it.size }
     val kept = first + SideButtonsAfterOwn.filter(ordered::contains).take(left)
     return ControlsPlaces(
-        SideButtons(ordered.filter { it in kept }, ordered.filterNot { it in kept }),
+        SideButtons(ordered.filter { it in kept }, ordered.filterNot { it in kept } + always),
         onTop,
         ownKept,
         own.indices.filterNot { it in onTop || it in ownKept },
@@ -468,13 +683,16 @@ public val SideButton.standard: PlayerControlsStandardButton?
         SideButton.Subtitles -> PlayerControlsStandardButton.Subtitles
         SideButton.Quality -> PlayerControlsStandardButton.Quality
         SideButton.Speed -> PlayerControlsStandardButton.Speed
+        SideButton.Chapters -> PlayerControlsStandardButton.Chapters
+        SideButton.PictureSize -> PlayerControlsStandardButton.PictureSize
+        SideButton.SleepTimer -> PlayerControlsStandardButton.SleepTimer
         SideButton.PictureInPicture, SideButton.FullScreen -> null
     }
 
 /** What a key of a keyboard, a remote or a headset asks of the controls wherever the focus is (#1377). */
 @KitePlayerInternalApi
 @HiddenFromObjC
-public enum class ControlsCommand { TogglePlay, Play, Pause, Next, Previous, Forward, Back }
+public enum class ControlsCommand { TogglePlay, Play, Pause, Next, Previous, Forward, Back, NextChapter, PreviousChapter }
 
 /**
  * Whether the controls show the turning mark round the play button: the player opens, waits for data (#1375), or is

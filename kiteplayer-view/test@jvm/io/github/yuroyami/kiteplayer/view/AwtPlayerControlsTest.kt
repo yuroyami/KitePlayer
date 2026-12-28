@@ -251,10 +251,10 @@ class AwtPlayerControlsTest {
             }
             assertTrue(AwtControl.FullScreen in layout.parts)
             // Each button is in the row or in the menu, and never in both.
-            for (side in SideButton.entries) assertTrue((AwtControl.valueOf(side.name) in layout.parts) != (side in layout.inMore), "$side at $width")
+            for (side in SideButton.entries.filterNot { it.onlyInMore }) assertTrue((AwtControl.valueOf(side.name) in layout.parts) != (side in layout.inMore), "$side at $width")
             assertEquals(layout.inMore.isNotEmpty(), AwtControl.More in layout.parts)
         }
-        assertEquals(emptyList(), controls.layout().inMore, "a wide canvas has room for all of them")
+        assertTrue(controls.layout().inMore.all { it.onlyInMore }, "a wide canvas has room for all the others")
 
         canvas.setSize(320, 220)
         var more: List<SideButton>? = null
@@ -262,6 +262,37 @@ class AwtPlayerControlsTest {
         click(controls.part(AwtControl.More))
         assertEquals(controls.layout().inMore, more)
         controls.close()
+    }
+
+    @Test
+    fun theBarShowsAGapForAChapterAndADotForAMarker() {
+        val film = playingSnapshot(duration = 100).copy(
+            chapters = listOf(io.github.yuroyami.kiteplayer.Chapter(0, 0.seconds), io.github.yuroyami.kiteplayer.Chapter(1, 50.seconds)),
+            markers = listOf(io.github.yuroyami.kiteplayer.Marker(75.seconds, "a", showsOnSeekBar = true)),
+        )
+        fun picture(shown: io.github.yuroyami.kiteplayer.PlayerSnapshot): java.awt.image.BufferedImage {
+            val controls = controls(ScriptedControlsPlayer(shown, Progress(position = 10.seconds)))
+            canvas.setSize(640, 300)
+            val image = java.awt.image.BufferedImage(640, 300, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            val g = image.createGraphics()
+            g.color = java.awt.Color.GRAY
+            g.fillRect(0, 0, 640, 300)
+            controls.paint(g, 640, 300)
+            g.dispose()
+            controls.close()
+            return image
+        }
+        canvas.setSize(640, 300)
+        val bar = controls(ScriptedControlsPlayer(film)).let { it.part(AwtControl.Seek).also { _ -> it.close() } }
+        val y = bar.y + bar.height / 2
+        fun x(part: Double) = (bar.x + AwtControlsLayout.THUMB_RADIUS + part * (bar.width - 2 * AwtControlsLayout.THUMB_RADIUS)).toInt()
+        val with = picture(film)
+        val without = picture(film.copy(chapters = emptyList(), markers = emptyList()))
+        fun light(image: java.awt.image.BufferedImage, at: Double) = java.awt.Color(image.getRGB(x(at), y)).let { it.red + it.green + it.blue }
+        assertTrue(light(with, 0.5) < light(without, 0.5), "there is no gap at the chapter")
+        val dot = java.awt.Color(with.getRGB(x(0.75), y))
+        assertTrue(dot.red > 200 && dot.blue < 150, "there is no dot at the marker: $dot")
+        assertEquals(without.getRGB(x(0.3), y), with.getRGB(x(0.3), y))
     }
 
     @Test

@@ -128,17 +128,25 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.view.ControlsCommand
 import io.github.yuroyami.kiteplayer.view.PictureDrag
+import io.github.yuroyami.kiteplayer.view.PicturePinch
+import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
 import io.github.yuroyami.kiteplayer.view.PlayerControlsPlace
 import io.github.yuroyami.kiteplayer.view.PlayerControlsStandardButton
 import io.github.yuroyami.kiteplayer.view.SideButton
+import io.github.yuroyami.kiteplayer.view.chapterEntries
+import io.github.yuroyami.kiteplayer.view.chapterStep
 import io.github.yuroyami.kiteplayer.view.countsAsLive
 import io.github.yuroyami.kiteplayer.view.pictureDrag
 import io.github.yuroyami.kiteplayer.view.pictureScrubShare
+import io.github.yuroyami.kiteplayer.view.pictureSizeEntries
 import io.github.yuroyami.kiteplayer.view.placeControls
+import io.github.yuroyami.kiteplayer.view.readableMarks
+import io.github.yuroyami.kiteplayer.view.sleepEntries
 import io.github.yuroyami.kiteplayer.view.standard
 import kotlin.math.roundToInt
 import kotlin.time.Duration
@@ -177,7 +185,7 @@ import kotlinx.coroutines.withContext
  * - Every button keeps its size in a narrow player. The ones with no place, picture in picture and
  *   the speed first, stand in one more menu, and full screen keeps its place longest.
  * - Every control is reached by Tab, the arrow keys and a D-pad. Space plays or pauses from anywhere
- *   inside, and each media key does what it says there. A key held down does that once. The left and right arrows move the focused seek bar by ten
+ *   inside, and each media key does what it says there. Page Up goes to the next chapter and Page Down back. A key held down does that once. The left and right arrows move the focused seek bar by ten
  *   seconds, and Escape closes a menu. The first key while the controls are hidden only shows them.
  * - While the controls show, subtitles move up above them, and settle back when they hide, unless
  *   the application set the subtitle position itself in between.
@@ -192,6 +200,10 @@ import kotlinx.coroutines.withContext
  * live channel. [topContent] and [bottomContent] put anything else into the two rows, before your buttons
  * there. Such content takes up to half of the row, or less in a small player, and it does not move into the menu for more, so keep it
  * small.
+ *
+ * The menu for more also holds a list of the chapters, the ways the picture fills the player and a sleep timer.
+ * A pinch of the picture goes from the whole picture to one that fills the player, and then zooms. [options] is
+ * what the controls do beyond this, such as how long the sound fades before the sleep timer pauses.
  *
  * Nothing is drawn while [player] is null.
  */
@@ -210,11 +222,12 @@ public fun KitePlayerControls(
     hiddenButtons: Set<PlayerControlsStandardButton> = emptySet(),
     topContent: (@Composable RowScope.() -> Unit)? = null,
     bottomContent: (@Composable RowScope.() -> Unit)? = null,
+    options: PlayerControlsOptions = PlayerControlsOptions.Default,
 ) {
     if (player == null) return
     Controls(
         rememberControlsSource(player), modifier, visibility, style, labels, onFullScreen, onPictureInPicture, windowInsets, isFullScreen,
-        ControlsAdditions(buttons.distinctBy { it.id }, hiddenButtons, topContent, bottomContent),
+        ControlsAdditions(buttons.distinctBy { it.id }, hiddenButtons, topContent, bottomContent), options,
     )
 }
 
@@ -255,7 +268,8 @@ public fun KitePlayerControls(
 
 /** The menus of the controls. [More] holds the buttons that have no place in the row. */
 internal enum class ControlsMenu(val button: SideButton?) {
-    Audio(SideButton.Audio), Subtitles(SideButton.Subtitles), Quality(SideButton.Quality), Speed(SideButton.Speed), More(null),
+    Audio(SideButton.Audio), Subtitles(SideButton.Subtitles), Quality(SideButton.Quality), Speed(SideButton.Speed),
+    Chapters(SideButton.Chapters), PictureSize(SideButton.PictureSize), SleepTimer(SideButton.SleepTimer), More(null),
 }
 
 /** How far the arrow keys move the seek bar. */
@@ -273,6 +287,8 @@ private val VolumeWidth: Dp = 96.dp
 private val ThumbRadius: Dp = 7.dp
 private val PreviewWidth: Dp = 160.dp
 private val MenuShape = RoundedCornerShape(8.dp)
+private val BarGap = Color(0xC0000000)
+private val BarDot = Color(0xFFFFD54F)
 
 @Composable
 internal fun Controls(
@@ -286,6 +302,7 @@ internal fun Controls(
     windowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
     isFullScreen: Boolean = false,
     additions: ControlsAdditions = ControlsAdditions(),
+    options: PlayerControlsOptions = PlayerControlsOptions.Default,
 ) {
     val transport = rememberTransportState(source)
     val seekBar = rememberSeekBarState(source)
@@ -314,6 +331,7 @@ internal fun Controls(
     var barTop by remember { mutableIntStateOf(0) }
     var barHeight by remember { mutableIntStateOf(0) }
     val keys = remember { ControlsKeys() }
+    val pinches = PlayerControlsStandardButton.PictureSize !in additions.hiddenButtons
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
 
@@ -325,6 +343,9 @@ internal fun Controls(
         ControlsMenu.Subtitles -> subtitles.options.isNotEmpty()
         ControlsMenu.Quality -> quality.options.size > 2
         ControlsMenu.Speed -> speed.options.isNotEmpty()
+        ControlsMenu.Chapters -> source.snapshot.seekable && source.snapshot.chapters.size > 1
+        ControlsMenu.PictureSize -> source.snapshot.videoSize != null
+        ControlsMenu.SleepTimer -> source.snapshot.media != null
         ControlsMenu.More -> moreShown
     } && menu.button?.standard !in additions.hiddenButtons
 
@@ -341,6 +362,9 @@ internal fun Controls(
         SideButton.Subtitles -> labels.subtitles
         SideButton.Quality -> labels.quality
         SideButton.Speed -> labels.speed
+        SideButton.Chapters -> labels.chapters
+        SideButton.PictureSize -> labels.pictureSize
+        SideButton.SleepTimer -> labels.sleepTimer
         SideButton.PictureInPicture -> labels.pictureInPicture
         SideButton.FullScreen -> if (isFullScreen) labels.exitFullScreen else labels.fullScreen
     }
@@ -414,6 +438,10 @@ internal fun Controls(
             ControlsCommand.Previous -> transport.previous()
             ControlsCommand.Forward -> seekBar.stepBy(SeekStep)
             ControlsCommand.Back -> seekBar.stepBy(-SeekStep)
+            ControlsCommand.NextChapter, ControlsCommand.PreviousChapter -> {
+                val to = chapterStep(source.snapshot, source.target.position(), if (command == ControlsCommand.NextChapter) 1 else -1) ?: return
+                source.send("requestSeek") { requestSeek(to, SeekMode.KeyframeThenRefine) }
+            }
         }
     }
 
@@ -460,6 +488,7 @@ internal fun Controls(
         Box(
             Modifier
                 .matchParentSize()
+                .then(if (pinches) Modifier.pointerInput(source) { picturePinch(source) } else Modifier)
                 .pointerInput(seekBar, visibility) { pictureScrub(seekBar, visibility) }
                 .focusRequester(pictureFocus)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
@@ -583,6 +612,7 @@ internal fun Controls(
                                     SideButton.Speed -> ControlIcons.Speed
                                     SideButton.PictureInPicture -> ControlIcons.PictureInPicture
                                     SideButton.FullScreen -> if (isFullScreen) ControlIcons.ExitFullScreen else ControlIcons.FullScreen
+                                    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer -> ControlIcons.More
                                 }
                                 val menu = ControlsMenu.entries.firstOrNull { it.button == button }
                                 SideControl(icon, label(button), menu?.let(menuButtons::getValue), style, visibility) { press(button, it) }
@@ -612,14 +642,18 @@ internal fun Controls(
                     }
                 }
                 openMenu?.let { menu ->
+                    val words = labels.strings
                     val entries = when (menu) {
-                        ControlsMenu.Audio -> audio
-                        ControlsMenu.Subtitles -> subtitles
-                        ControlsMenu.Quality -> quality
-                        ControlsMenu.Speed -> speed
+                        ControlsMenu.Audio -> audio.options
+                        ControlsMenu.Subtitles -> subtitles.options
+                        ControlsMenu.Quality -> quality.options
+                        ControlsMenu.Speed -> speed.options
+                        ControlsMenu.Chapters -> chapterEntries(source.snapshot, source.progress.position, words).map { menuOption(it) }
+                        ControlsMenu.PictureSize -> pictureSizeEntries(source.snapshot, words).map { menuOption(it) }
+                        ControlsMenu.SleepTimer -> sleepEntries(source.snapshot, source.progress, words).map { menuOption(it, options.sleepFade) }
                         ControlsMenu.More -> null
                     }
-                    val lines = entries?.options?.map { option -> MenuLine(option.key, option.label, option.selected) { entries.select(option); closeMenu() } }
+                    val lines = entries?.map { option -> MenuLine(option.key, option.label, option.selected) { option.apply(source); closeMenu() } }
                         ?: row.inMore.map { button ->
                             MenuLine(button.name, label(button), selected = null) {
                                 // A menu opens in place of this one, and the others act and close it.
@@ -636,7 +670,7 @@ internal fun Controls(
                     // Over a low bar a menu covers it, as there is no room for one above it.
                     val above = tallest - barDp - 16.dp
                     val overBar = above < MenuRoom
-                    MenuPanel(
+                    key(menu) { MenuPanel(
                         menu.button?.let(::label) ?: labels.more,
                         lines,
                         style,
@@ -646,7 +680,7 @@ internal fun Controls(
                             .align(Alignment.BottomEnd)
                             .padding(end = 8.dp, bottom = if (overBar) 4.dp else barDp + 4.dp)
                             .heightIn(max = if (overBar) tallest - 8.dp else above),
-                    )
+                    ) }
                     BackCloses(::closeMenu)
                 }
                 LaunchedEffect(focusPlay) {
@@ -690,6 +724,8 @@ private val CommandKeys: Map<Key, ControlsCommand> = mapOf(
     Key.MediaSkipForward to ControlsCommand.Forward,
     Key.MediaRewind to ControlsCommand.Back,
     Key.MediaSkipBackward to ControlsCommand.Back,
+    Key.PageUp to ControlsCommand.NextChapter,
+    Key.PageDown to ControlsCommand.PreviousChapter,
 )
 
 /** Which keys are held down, so a held one counts as one press (#1377). */
@@ -972,7 +1008,7 @@ private fun SeekBar(
     val total = bar.length.inWholeSeconds.coerceAtLeast(1).toFloat()
     val spokenAt = (shown - bar.start).inWholeSeconds.seconds
     val description = when {
-        !bar.live -> labels.positionOf(spokenAt, bar.length)
+        !bar.live -> labels.positionOf(spokenAt, bar.length).let { text -> state.chapterTitle?.let { "$text, $it" } ?: text }
         countsAsLive(bar.end - shown) -> labels.live
         else -> labels.behindLive(bar.end - shown)
     }
@@ -980,6 +1016,8 @@ private fun SeekBar(
     val steps = ((bar.length / SeekStep).toInt() - 1).coerceAtLeast(0)
     val fraction = state.fraction
     val buffered = state.buffered
+    val chapterMarks = state.chapterMarks
+    val dots = state.markerDots
     Canvas(
         modifier
             .height(SeekBarHeight)
@@ -1025,6 +1063,11 @@ private fun SeekBar(
         drawLine(style.trackColor, at(0f), at(1f), thickness, StrokeCap.Round)
         buffered.forEach { drawLine(style.bufferedColor, at(it.start), at(it.endInclusive), thickness, StrokeCap.Round) }
         drawLine(style.accentColor, at(0f), at(fraction), thickness, StrokeCap.Round)
+        // A gap where a chapter begins, and a dot for a marker (#1619).
+        if (span > 0f) for (mark in readableMarks(chapterMarks, 12.dp.toPx() / span)) {
+            drawRect(BarGap, at(mark) - Offset(1.dp.toPx(), thickness), Size(2.dp.toPx(), 2 * thickness))
+        }
+        dots.forEach { drawCircle(BarDot, 3.dp.toPx(), at(it)) }
         drawCircle(style.accentColor, if (state.scrubbing || focused) radius else radius * 0.75f, at(fraction))
     }
 }
@@ -1153,7 +1196,8 @@ private fun MenuPanel(
                     false
                 }
             }
-            .verticalScroll(rememberScrollState())
+            // A long list opens at the choice in use, below the one before it.
+            .verticalScroll(rememberScrollState(with(LocalDensity.current) { (48.dp * (firstIndex - 1)).roundToPx() }.coerceAtLeast(0)))
             .padding(vertical = 8.dp),
     ) {
         BasicText(
@@ -1229,6 +1273,15 @@ private fun ScrubPreview(
                 Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 style = TextStyle(color = style.contentColor, fontSize = style.textSize),
             )
+            state.chapterTitle?.let { title ->
+                BasicText(
+                    title,
+                    Modifier.widthIn(max = PreviewWidth).padding(horizontal = 6.dp).padding(bottom = 2.dp),
+                    style = TextStyle(color = style.contentColor, fontSize = style.textSize, textAlign = TextAlign.Center),
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
+                )
+            }
         }
     }
 }
@@ -1292,6 +1345,40 @@ private suspend fun PointerInputScope.barScrub(state: SeekBarState, visibility: 
         } finally {
             if (lifted) state.endScrub() else state.cancelScrub()
             visibility.show()
+        }
+    }
+}
+
+/**
+ * Two fingers over the picture change its size (#1625). It looks before every other gesture, and takes the
+ * fingers from them once there are two, which ends a scrub that the first one began.
+ */
+private suspend fun PointerInputScope.picturePinch(source: ControlsSource) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var pinch: PicturePinch? = null
+        var from = 0f
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val fingers = event.changes.filter { it.pressed && it.type == PointerType.Touch }
+            if (event.changes.none { it.pressed }) {
+                if (pinch != null) event.changes.forEach { it.consume() }
+                break
+            }
+            if (fingers.size >= 2) {
+                val apart = (fingers[0].position - fingers[1].position).getDistance()
+                if (pinch == null) {
+                    if (apart <= 0f || size.height <= 0) continue
+                    pinch = PicturePinch.begin(source.snapshot, size.width.toFloat() / size.height) ?: continue
+                    from = apart
+                }
+                pinch.move(
+                    apart / from,
+                    setScale = { scale -> source.send("setVideoScale") { setVideoScale(scale) } },
+                    setFraming = { framing -> source.send("setVideoTransform") { setVideoTransform(framing) } },
+                )
+            }
+            if (pinch != null) event.changes.forEach { it.consume() }
         }
     }
 }

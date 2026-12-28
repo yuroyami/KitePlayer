@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.view
 
+import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamVariant
@@ -84,6 +85,32 @@ public class PlayerControlsStrings(
     /** The buttons of a television that go back and forward by [PlayerControlsModel.SeekStep]. */
     public val stepBack: String = "Back 10 seconds",
     public val stepForward: String = "Forward 10 seconds",
+    /** The menu of the chapters. */
+    public val chapters: String = "Chapters",
+    /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */
+    public val chapterName: (Chapter) -> String = ::chapterText,
+    /** The menu of the ways the picture fills the player. */
+    public val pictureSize: String = "Picture size",
+    /** The whole picture, with bars where the shapes differ. */
+    public val pictureFit: String = "Fit",
+    /** A picture that fills the player and loses what does not fit. */
+    public val pictureFill: String = "Fill",
+    /** A picture drawn out to the shape of the player. */
+    public val pictureStretch: String = "Stretch",
+    /** The menu of the sleep timer. */
+    public val sleepTimer: String = "Sleep timer",
+    /** No sleep timer. */
+    public val sleepOff: String = "Off",
+    /** A sleep timer of a number of minutes. `30 minutes` by default. */
+    public val sleepMinutes: (Int) -> String = { "$it minutes" },
+    /** The entry that gives a running sleep timer more minutes. `15 more minutes` by default. */
+    public val sleepMore: (Int) -> String = { "$it more minutes" },
+    /** A sleep timer that pauses when the item ends. */
+    public val sleepAtEnd: String = "At the end",
+    /** A sleep timer that pauses when the chapter ends. */
+    public val sleepAtChapterEnd: String = "At the end of the chapter",
+    /** How many minutes the sleep timer still has, less than one as 0. `12 minutes left` by default. */
+    public val sleepLeft: (Int) -> String = ::sleepLeftText,
 ) {
     /** The constructor from before [exitFullScreen], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -153,6 +180,17 @@ private fun channelsText(channels: Int): String = when (channels) {
 
 /** The name of the language [tag], a BCP 47 tag, in the language of the device, or null when the platform has none. */
 internal expect fun displayLanguage(tag: String): String?
+
+private fun chapterText(chapter: Chapter): String {
+    val title = chapter.title?.takeIf { it.isNotBlank() } ?: "Chapter ${chapter.index + 1}"
+    return "${clockText(chapter.start)}  $title"
+}
+
+private fun sleepLeftText(minutes: Int): String = when (minutes) {
+    0 -> "Less than a minute left"
+    1 -> "1 minute left"
+    else -> "$minutes minutes left"
+}
 
 private fun speedText(speed: Double): String = if (speed == 1.0) "Normal" else "${decimalText(speed)}x"
 

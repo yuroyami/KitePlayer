@@ -290,6 +290,13 @@ public open class KitePlayerView(
             controlsOverlay?.model?.hiddenButtons = value
         }
 
+    /** What the controls do beyond their buttons and their words, such as the fade of the sleep timer. */
+    public var controlsOptions: PlayerControlsOptions = PlayerControlsOptions.Default
+        set(value) {
+            field = value
+            controlsOverlay?.model?.options = value
+        }
+
     /**
      * The model behind the controls, to show or hide them from code, or null while [showsControls]
      * is false, no player is set, or the view has left its window. Leaving the window stops the
@@ -327,6 +334,7 @@ public open class KitePlayerView(
         model.onPictureInPicture = onPictureInPicture
         model.buttons = controlsButtons
         model.hiddenButtons = hiddenControlsButtons
+        model.options = controlsOptions
         controlsScope = scope
         // Added last, so the controls are above the picture and the subtitles.
         controlsOverlay = ControlsOverlay(context, model, scope).also {

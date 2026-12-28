@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackInfo
@@ -126,6 +127,32 @@ public class KitePlayerControlsLabels(
     public val retry: String = DefaultStrings.retry,
     /** The channels of an audio track, where two tracks are equal without them. `5.1` for six by default. */
     public val channelsName: (Int) -> String = DefaultStrings.channelsName,
+    /** The menu of the chapters. */
+    public val chapters: String = DefaultStrings.chapters,
+    /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */
+    public val chapterName: (Chapter) -> String = DefaultStrings.chapterName,
+    /** The menu of the ways the picture fills the player. */
+    public val pictureSize: String = DefaultStrings.pictureSize,
+    /** The whole picture, with bars where the shapes differ. */
+    public val pictureFit: String = DefaultStrings.pictureFit,
+    /** A picture that fills the player and loses what does not fit. */
+    public val pictureFill: String = DefaultStrings.pictureFill,
+    /** A picture drawn out to the shape of the player. */
+    public val pictureStretch: String = DefaultStrings.pictureStretch,
+    /** The menu of the sleep timer. */
+    public val sleepTimer: String = DefaultStrings.sleepTimer,
+    /** No sleep timer. */
+    public val sleepOff: String = DefaultStrings.sleepOff,
+    /** A sleep timer of a number of minutes. `30 minutes` by default. */
+    public val sleepMinutes: (Int) -> String = DefaultStrings.sleepMinutes,
+    /** The entry that gives a running sleep timer more minutes. `15 more minutes` by default. */
+    public val sleepMore: (Int) -> String = DefaultStrings.sleepMore,
+    /** A sleep timer that pauses when the item ends. */
+    public val sleepAtEnd: String = DefaultStrings.sleepAtEnd,
+    /** A sleep timer that pauses when the chapter ends. */
+    public val sleepAtChapterEnd: String = DefaultStrings.sleepAtChapterEnd,
+    /** How many minutes the sleep timer still has, less than one as 0. `12 minutes left` by default. */
+    public val sleepLeft: (Int) -> String = DefaultStrings.sleepLeft,
 ) {
     /** The words of [strings], as the native player views take them. */
     public constructor(strings: PlayerControlsStrings) : this(
@@ -141,6 +168,13 @@ public class KitePlayerControlsLabels(
         speedName = strings.speedName, exitFullScreen = strings.exitFullScreen, live = strings.live,
         behindLive = strings.behindLive, more = strings.more, loading = strings.loading,
         failed = strings.failed, retry = strings.retry, channelsName = strings.channelsName,
+        chapters = strings.chapters, chapterName = strings.chapterName,
+        pictureSize = strings.pictureSize, pictureFit = strings.pictureFit,
+        pictureFill = strings.pictureFill, pictureStretch = strings.pictureStretch,
+        sleepTimer = strings.sleepTimer, sleepOff = strings.sleepOff,
+        sleepMinutes = strings.sleepMinutes, sleepMore = strings.sleepMore,
+        sleepAtEnd = strings.sleepAtEnd, sleepAtChapterEnd = strings.sleepAtChapterEnd,
+        sleepLeft = strings.sleepLeft,
     )
 
     /** The constructor from before [exitFullScreen], kept for compiled callers. */
@@ -189,6 +223,11 @@ public class KitePlayerControlsLabels(
         speedName = speedName, exitFullScreen = exitFullScreen, live = live,
         behindLive = behindLive, more = more, loading = loading, failed = failed, retry = retry,
         channelsName = channelsName,
+        chapters = chapters, chapterName = chapterName, pictureSize = pictureSize,
+        pictureFit = pictureFit, pictureFill = pictureFill, pictureStretch = pictureStretch,
+        sleepTimer = sleepTimer, sleepOff = sleepOff, sleepMinutes = sleepMinutes,
+        sleepMore = sleepMore, sleepAtEnd = sleepAtEnd, sleepAtChapterEnd = sleepAtChapterEnd,
+        sleepLeft = sleepLeft,
     )
 }
 

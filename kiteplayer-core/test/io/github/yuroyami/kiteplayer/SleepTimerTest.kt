@@ -56,6 +56,30 @@ class SleepTimerTest {
     }
 
     @Test
+    fun theProgressSaysHowMuchSleepTimeIsLeft() = runTest {
+        val harness = playing(this)
+        fun left() = harness.core.progress.value.sleepTimeLeft
+        assertNull(left())
+        harness.setTimer(SleepTimer.After(10.seconds))
+        harness.run(2.seconds)
+        assertTrue(left()!! in 7.seconds..9.seconds, "${left()}")
+        harness.core.pause()
+        harness.run(200.milliseconds)
+        val paused = left()
+        harness.run(5.seconds)
+        assertEquals(paused, left(), "the pause took sleep time")
+        harness.core.play()
+        harness.setTimer(SleepTimer.At(20.seconds))
+        harness.run(1.seconds)
+        val position = harness.core.progress.value.position
+        assertEquals(20.seconds - position, left())
+        harness.setTimer(null)
+        harness.run(1.seconds)
+        assertNull(left())
+        harness.close()
+    }
+
+    @Test
     fun `a timer armed while paused waits for play`() = runTest {
         val harness = playing(this)
         harness.core.pause()

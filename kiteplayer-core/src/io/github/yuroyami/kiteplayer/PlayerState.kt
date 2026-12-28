@@ -942,6 +942,12 @@ public class Progress(
      * reload of the playlist or manifest. [position] lies inside it. See [LiveWindow].
      */
     public val liveWindow: LiveWindow? = null,
+    /**
+     * How long playback still goes on before the sleep timer pauses it, at the present speed, or null
+     * while no timer runs or nobody knows, as for [SleepTimer.EndOfItem] of a live stream (#1627).
+     * See [KitePlayer.setSleepTimer].
+     */
+    public val sleepTimeLeft: Duration? = null,
 ) {
     /** The constructor from before [liveWindow], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -954,7 +960,7 @@ public class Progress(
         lastTimeOfDayMillis: Long? = null,
     ) : this(
         position, bufferedAhead, bufferedRanges, timeOfDayMillis, firstTimeOfDayMillis, lastTimeOfDayMillis,
-        liveWindow = null,
+        liveWindow = null, sleepTimeLeft = null,
     )
 
     /** [position] in milliseconds. For Java, which cannot read a [Duration] (#394). */
@@ -962,6 +968,9 @@ public class Progress(
 
     /** [bufferedAhead] in milliseconds. For Java, which cannot read a [Duration] (#394). */
     public val bufferedAheadMillis: Long get() = bufferedAhead.inWholeMilliseconds
+
+    /** [sleepTimeLeft] in milliseconds, or null. For Java, which cannot read a [Duration]. */
+    public val sleepTimeLeftMillis: Long? get() = sleepTimeLeft?.inWholeMilliseconds
 
     /** [bufferedRanges] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
     public val bufferedRangesMillis: List<LongRange>
@@ -976,7 +985,8 @@ public class Progress(
             timeOfDayMillis == other.timeOfDayMillis &&
             firstTimeOfDayMillis == other.firstTimeOfDayMillis &&
             lastTimeOfDayMillis == other.lastTimeOfDayMillis &&
-            liveWindow == other.liveWindow
+            liveWindow == other.liveWindow &&
+            sleepTimeLeft == other.sleepTimeLeft
     }
 
     override fun hashCode(): Int {
@@ -987,6 +997,7 @@ public class Progress(
         result = 31 * result + firstTimeOfDayMillis.hashCode()
         result = 31 * result + lastTimeOfDayMillis.hashCode()
         result = 31 * result + liveWindow.hashCode()
+        result = 31 * result + sleepTimeLeft.hashCode()
         return result
     }
 
@@ -994,7 +1005,7 @@ public class Progress(
         "Progress(position=$position, bufferedAhead=$bufferedAhead, " +
             "bufferedRanges=$bufferedRanges, timeOfDayMillis=$timeOfDayMillis, " +
             "firstTimeOfDayMillis=$firstTimeOfDayMillis, lastTimeOfDayMillis=$lastTimeOfDayMillis, " +
-            "liveWindow=$liveWindow)"
+            "liveWindow=$liveWindow, sleepTimeLeft=$sleepTimeLeft)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1005,6 +1016,7 @@ public class Progress(
         firstTimeOfDayMillis: Long? = this.firstTimeOfDayMillis,
         lastTimeOfDayMillis: Long? = this.lastTimeOfDayMillis,
         liveWindow: LiveWindow? = this.liveWindow,
+        sleepTimeLeft: Duration? = this.sleepTimeLeft,
     ): Progress = Progress(
         position = position,
         bufferedAhead = bufferedAhead,
@@ -1013,6 +1025,7 @@ public class Progress(
         firstTimeOfDayMillis = firstTimeOfDayMillis,
         lastTimeOfDayMillis = lastTimeOfDayMillis,
         liveWindow = liveWindow,
+        sleepTimeLeft = sleepTimeLeft,
     )
 
     /** The copy from before [liveWindow], kept for compiled callers. */
@@ -1032,6 +1045,7 @@ public class Progress(
         firstTimeOfDayMillis = firstTimeOfDayMillis,
         lastTimeOfDayMillis = lastTimeOfDayMillis,
         liveWindow = liveWindow,
+        sleepTimeLeft = sleepTimeLeft,
     )
 }
 
@@ -1884,6 +1898,8 @@ public class Marker(
     public val id: String,
     public val stops: Boolean = false,
     public val resumeAfter: Duration? = null,
+    /** True for a dot at [position] on the seek bar of the ready-made controls (#1619). */
+    public val showsOnSeekBar: Boolean = false,
 ) {
     /** The constructor from before [stops], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -1919,7 +1935,8 @@ public class Marker(
         return position == other.position &&
             id == other.id &&
             stops == other.stops &&
-            resumeAfter == other.resumeAfter
+            resumeAfter == other.resumeAfter &&
+            showsOnSeekBar == other.showsOnSeekBar
     }
 
     override fun hashCode(): Int {
@@ -1927,11 +1944,12 @@ public class Marker(
         result = 31 * result + id.hashCode()
         result = 31 * result + stops.hashCode()
         result = 31 * result + resumeAfter.hashCode()
+        result = 31 * result + showsOnSeekBar.hashCode()
         return result
     }
 
     override fun toString(): String =
-        "Marker(position=$position, id=$id, stops=$stops, resumeAfter=$resumeAfter)"
+        "Marker(position=$position, id=$id, stops=$stops, resumeAfter=$resumeAfter, showsOnSeekBar=$showsOnSeekBar)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1939,11 +1957,13 @@ public class Marker(
         id: String = this.id,
         stops: Boolean = this.stops,
         resumeAfter: Duration? = this.resumeAfter,
+        showsOnSeekBar: Boolean = this.showsOnSeekBar,
     ): Marker = Marker(
         position = position,
         id = id,
         stops = stops,
         resumeAfter = resumeAfter,
+        showsOnSeekBar = showsOnSeekBar,
     )
 
     /** The copy from before [stops], kept for compiled callers. */

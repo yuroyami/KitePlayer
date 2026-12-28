@@ -212,6 +212,13 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             awtControls?.model?.hiddenButtons = value
         }
 
+    /** What the controls do beyond their buttons and their words, such as the fade of the sleep timer. */
+    public var controlsOptions: PlayerControlsOptions = PlayerControlsOptions.Default
+        set(value) {
+            field = value
+            awtControls?.model?.options = value
+        }
+
     /** The model behind the controls, to show or hide them from code, or null while [showsControls] is false or no player is set. */
     public val controls: PlayerControlsModel? get() = awtControls?.model
 
@@ -239,6 +246,7 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             model.onPictureInPicture = onPictureInPicture
             model.buttons = controlsButtons
             model.hiddenButtons = hiddenControlsButtons
+            model.options = controlsOptions
             controlsScope = scope
             awtControls = AwtPlayerControls(this, model, scope, ::repaintControls).also { it.paintsHere = floatingCanvas == null }
         }

@@ -28,7 +28,11 @@ import io.github.yuroyami.kiteplayer.view.SeekSpan
 import io.github.yuroyami.kiteplayer.view.behindLiveOf
 import io.github.yuroyami.kiteplayer.view.bufferedFractions
 import io.github.yuroyami.kiteplayer.view.countsAsLive
+import io.github.yuroyami.kiteplayer.view.chapterMarks
+import io.github.yuroyami.kiteplayer.view.chapterTitleAt
+import io.github.yuroyami.kiteplayer.view.framingFor
 import io.github.yuroyami.kiteplayer.view.isWaiting
+import io.github.yuroyami.kiteplayer.view.markerDots
 import io.github.yuroyami.kiteplayer.view.qualityEntries
 import io.github.yuroyami.kiteplayer.view.queueStep
 import io.github.yuroyami.kiteplayer.view.retryHelps
@@ -168,6 +172,15 @@ public class SeekBarState internal constructor(
      */
     public val buffered: List<ClosedFloatingPointRange<Float>>
         get() = bufferedFractions(source.progress, scrub.span)
+
+    /** The title of the chapter at the scrub target, or at the position while no scrub runs. Null for none. */
+    public val chapterTitle: String? get() = chapterTitleAt(source.snapshot, scrubTarget ?: position)
+
+    /** Where chapters begin on the bar, as [fraction]s, without the one at its start. */
+    public val chapterMarks: List<Float> get() = chapterMarks(source.snapshot, scrub.span)
+
+    /** The [fraction]s of the markers that ask for a dot, with `Marker.showsOnSeekBar`. */
+    public val markerDots: List<Float> get() = markerDots(source.snapshot, scrub.span)
 
     /** Starts a scrub at [fraction] of the bar. Ignored when the item cannot seek. */
     public fun startScrub(fraction: Float) {
@@ -506,15 +519,15 @@ internal fun ControlsTimeout(visibility: ControlsVisibility, playing: Boolean, t
 }
 
 internal fun trackOptions(source: ControlsSource, kind: TrackKind, labels: KitePlayerControlsLabels): List<TrackMenuOption> =
-    trackEntries(source.snapshot, kind, labels.strings).map(::menuOption)
+    trackEntries(source.snapshot, kind, labels.strings).map { menuOption(it) }
 
 internal fun qualityOptions(source: ControlsSource, labels: KitePlayerControlsLabels): List<TrackMenuOption> =
-    qualityEntries(source.snapshot, labels.strings).map(::menuOption)
+    qualityEntries(source.snapshot, labels.strings).map { menuOption(it) }
 
 internal fun speedOptions(source: ControlsSource, speeds: List<Double>, labels: KitePlayerControlsLabels): List<TrackMenuOption> =
-    speedEntries(source.snapshot, speeds, labels.strings).map(::menuOption)
+    speedEntries(source.snapshot, speeds, labels.strings).map { menuOption(it) }
 
-private fun menuOption(entry: MenuEntry) = TrackMenuOption(entry.label, entry.selected, entry.key) { source ->
+internal fun menuOption(entry: MenuEntry, sleepFade: Duration = KitePlayer.DEFAULT_SLEEP_FADE) = TrackMenuOption(entry.label, entry.selected, entry.key) { source ->
     when (val choice = entry.choice) {
         is MenuChoice.Track -> {
             val endsSecond = choice.endsSecondSubtitle(source.snapshot)
@@ -525,5 +538,13 @@ private fun menuOption(entry: MenuEntry) = TrackMenuOption(entry.label, entry.se
         }
         is MenuChoice.Variant -> source.launch("selectVariant") { selectVariant(choice.index) }
         is MenuChoice.Speed -> source.send("setSpeed") { setSpeed(choice.speed) }
+        is MenuChoice.ChapterAt -> source.send("requestSeek") { requestSeek(choice.start, SeekMode.KeyframeThenRefine) }
+        is MenuChoice.PictureSize -> {
+            val framing = framingFor(choice, source.snapshot.videoTransform)
+            source.send("setVideoScale") { setVideoScale(choice.scale) }
+            source.send("setVideoTransform") { setVideoTransform(framing) }
+        }
+        is MenuChoice.Sleep -> source.send("setSleepTimer") { setSleepTimer(choice.timer, sleepFade) }
+        MenuChoice.Keep -> Unit
     }
 }

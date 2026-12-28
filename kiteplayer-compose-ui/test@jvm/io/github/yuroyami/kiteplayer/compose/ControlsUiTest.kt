@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.assertIsDisplayed
 import io.github.yuroyami.kiteplayer.LiveWindow
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
@@ -73,6 +74,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** The default controls as a screen reader, a keyboard and a finger meet them (#469). */
@@ -573,6 +575,56 @@ class ControlsUiTest {
             onNodeWithContentDescription("More").performClick()
             for (label in buttons - labels.toSet()) onNodeWithText(label).assertExists()
         }
+    }
+
+    @Test
+    fun theMenuForMoreHasTheChaptersThePictureSizeAndTheSleepTimer() = runComposeUiTest {
+        val film = everything.copy(
+            media = io.github.yuroyami.kiteplayer.MediaItem("film.mp4"),
+            videoSize = io.github.yuroyami.kiteplayer.VideoSize(1920, 1080),
+            chapters = List(40) { io.github.yuroyami.kiteplayer.Chapter(it, (it * 2).seconds, title = "Part $it") },
+        )
+        val target = ScriptedTarget(film, Progress(position = 61.seconds))
+        showAt(target, DpSize(960.dp, 540.dp))
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Chapters").performScrollTo().performClick()
+        waitForIdle()
+        // The list opens at the chapter that plays.
+        onNodeWithText("1:00  Part 30").assertIsDisplayed()
+        onNodeWithText("0:02  Part 1").performScrollTo().performClick()
+        assertEquals("seek 2s KeyframeThenRefine", target.commands().last())
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Picture size").performScrollTo().performClick()
+        onNodeWithText("4:3").performScrollTo().performClick()
+        assertEquals(listOf("scale Fit", "aspect 133 zoom 100"), target.commands().takeLast(2))
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Sleep timer").performScrollTo().performClick()
+        onNodeWithText("30 minutes").performScrollTo().performClick()
+        assertEquals("sleep ${io.github.yuroyami.kiteplayer.SleepTimer.After(30.minutes)} 10s", target.commands().last())
+    }
+
+    @Test
+    fun aPinchChangesThePictureSizeAndNeitherSeeksNorToggles() = runComposeUiTest {
+        val film = everything.copy(videoSize = io.github.yuroyami.kiteplayer.VideoSize(1440, 1080), shownAspect = 4f / 3f)
+        val target = ScriptedTarget(film, Progress(position = 10.seconds))
+        showAt(target, DpSize(640.dp, 360.dp))
+        onNodeWithContentDescription("Hide controls").performTouchInput {
+            val y = height * 0.2f
+            down(0, Offset(width * 0.45f, y))
+            down(1, Offset(width * 0.55f, y))
+            for (step in 1..10) {
+                updatePointerTo(0, Offset(width * (0.45f - step * 0.02f), y))
+                updatePointerTo(1, Offset(width * (0.55f + step * 0.02f), y))
+                move()
+            }
+            up(0)
+            up(1)
+        }
+        waitForIdle()
+        assertEquals(io.github.yuroyami.kiteplayer.VideoScale.Fill, target.snapshot.value.videoScale)
+        assertTrue(target.snapshot.value.videoTransform.zoom > 1.5f, "${target.snapshot.value.videoTransform}")
+        assertTrue(target.commands().none { it.startsWith("seek") }, "${target.commands()}")
+        onNodeWithContentDescription("Play").assertExists()
     }
 
     @Test

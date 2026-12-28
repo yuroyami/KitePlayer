@@ -10,8 +10,11 @@ import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
+import io.github.yuroyami.kiteplayer.SleepTimer
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoTransform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +29,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** The menus of the default controls. */
-public enum class PlayerControlsMenu { Audio, Subtitles, Quality, Speed }
+public enum class PlayerControlsMenu { Audio, Subtitles, Quality, Speed, Chapters, PictureSize, SleepTimer }
 
 /** One entry of a menu: what it is called, and whether it is the one in use. */
 public class PlayerControlsOption(
@@ -164,6 +167,14 @@ public class PlayerControlsSnapshot(
     public val buttons: List<PlayerControlsButton> = emptyList(),
     /** The buttons the application left out, as [PlayerControlsModel.hiddenButtons] says. */
     public val hiddenButtons: Set<PlayerControlsStandardButton> = emptySet(),
+    /** The choices of the menus that stand inside the menu for more. [options] reads them too. */
+    public val moreChoices: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap(),
+    /** The title of the chapter at the scrub target, or at the position while no scrub runs. Null for none. */
+    public val chapterText: String? = null,
+    /** Where chapters begin on the seek bar, as fractions, without the one at its start. */
+    public val chapterMarks: List<Float> = emptyList(),
+    /** The fractions of the seek bar with a dot, for the markers that ask for one. */
+    public val markerDots: List<Float> = emptyList(),
 ) {
     /** The constructor from before [behindLive], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -205,6 +216,7 @@ public class PlayerControlsSnapshot(
         PlayerControlsMenu.Subtitles -> subtitleTracks
         PlayerControlsMenu.Quality -> qualities
         PlayerControlsMenu.Speed -> speeds
+        else -> moreChoices[menu].orEmpty()
     }
 
     /** True when [menu] leaves something to choose and its button is not left out, so it has a place. */
@@ -214,6 +226,9 @@ public class PlayerControlsSnapshot(
         // The automatic option and one variant leave nothing to choose.
         PlayerControlsMenu.Quality -> qualities.size > 2 && PlayerControlsStandardButton.Quality !in hiddenButtons
         PlayerControlsMenu.Speed -> speeds.isNotEmpty() && PlayerControlsStandardButton.Speed !in hiddenButtons
+        PlayerControlsMenu.Chapters -> options(menu).size > 1 && PlayerControlsStandardButton.Chapters !in hiddenButtons
+        PlayerControlsMenu.PictureSize -> options(menu).isNotEmpty() && PlayerControlsStandardButton.PictureSize !in hiddenButtons
+        PlayerControlsMenu.SleepTimer -> options(menu).isNotEmpty() && PlayerControlsStandardButton.SleepTimer !in hiddenButtons
     }
 
     override fun equals(other: Any?): Boolean {
@@ -250,7 +265,11 @@ public class PlayerControlsSnapshot(
             canRetry == other.canRetry &&
             fullScreen == other.fullScreen &&
             buttons == other.buttons &&
-            hiddenButtons == other.hiddenButtons
+            hiddenButtons == other.hiddenButtons &&
+            moreChoices == other.moreChoices &&
+            chapterText == other.chapterText &&
+            chapterMarks == other.chapterMarks &&
+            markerDots == other.markerDots
     }
 
     override fun hashCode(): Int {
@@ -286,6 +305,10 @@ public class PlayerControlsSnapshot(
         result = 31 * result + fullScreen.hashCode()
         result = 31 * result + buttons.hashCode()
         result = 31 * result + hiddenButtons.hashCode()
+        result = 31 * result + moreChoices.hashCode()
+        result = 31 * result + chapterText.hashCode()
+        result = 31 * result + chapterMarks.hashCode()
+        result = 31 * result + markerDots.hashCode()
         return result
     }
 
@@ -300,7 +323,8 @@ public class PlayerControlsSnapshot(
             "canFullScreen=$canFullScreen, canPictureInPicture=$canPictureInPicture, " +
             "behindLive=$behindLive, seekLength=$seekLength, loading=$loading, " +
             "errorText=$errorText, canRetry=$canRetry, fullScreen=$fullScreen, buttons=$buttons, " +
-            "hiddenButtons=$hiddenButtons)"
+            "hiddenButtons=$hiddenButtons, moreChoices=$moreChoices, chapterText=$chapterText, " +
+            "chapterMarks=$chapterMarks, markerDots=$markerDots)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -336,6 +360,10 @@ public class PlayerControlsSnapshot(
         fullScreen: Boolean = this.fullScreen,
         buttons: List<PlayerControlsButton> = this.buttons,
         hiddenButtons: Set<PlayerControlsStandardButton> = this.hiddenButtons,
+        moreChoices: Map<PlayerControlsMenu, List<PlayerControlsOption>> = this.moreChoices,
+        chapterText: String? = this.chapterText,
+        chapterMarks: List<Float> = this.chapterMarks,
+        markerDots: List<Float> = this.markerDots,
     ): PlayerControlsSnapshot = PlayerControlsSnapshot(
         visible = visible,
         showsPlay = showsPlay,
@@ -369,6 +397,10 @@ public class PlayerControlsSnapshot(
         fullScreen = fullScreen,
         buttons = buttons,
         hiddenButtons = hiddenButtons,
+        moreChoices = moreChoices,
+        chapterText = chapterText,
+        chapterMarks = chapterMarks,
+        markerDots = markerDots,
     )
 
     /** The copy from before [behindLive], kept for compiled callers. */
@@ -427,6 +459,9 @@ internal val SideButton.menu: PlayerControlsMenu?
         SideButton.Subtitles -> PlayerControlsMenu.Subtitles
         SideButton.Quality -> PlayerControlsMenu.Quality
         SideButton.Speed -> PlayerControlsMenu.Speed
+        SideButton.Chapters -> PlayerControlsMenu.Chapters
+        SideButton.PictureSize -> PlayerControlsMenu.PictureSize
+        SideButton.SleepTimer -> PlayerControlsMenu.SleepTimer
         else -> null
     }
 
@@ -437,6 +472,9 @@ internal fun SideButton.label(now: PlayerControlsSnapshot, words: PlayerControls
     SideButton.Subtitles -> words.subtitles
     SideButton.Quality -> words.quality
     SideButton.Speed -> words.speed
+    SideButton.Chapters -> words.chapters
+    SideButton.PictureSize -> words.pictureSize
+    SideButton.SleepTimer -> words.sleepTimer
     SideButton.PictureInPicture -> words.pictureInPicture
     SideButton.FullScreen -> if (now.fullScreen) words.exitFullScreen else words.fullScreen
 }
@@ -450,6 +488,8 @@ internal fun SideButton.icon(now: PlayerControlsSnapshot): List<IconLayer> = whe
     SideButton.Speed -> ControlIconShapes.Speed
     SideButton.PictureInPicture -> ControlIconShapes.PictureInPicture
     SideButton.FullScreen -> if (now.fullScreen) ControlIconShapes.ExitFullScreen else ControlIconShapes.FullScreen
+    // Their menus stand inside the menu for more, which has the one icon.
+    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer -> ControlIconShapes.More
 }
 
 /** Does what a press on this button does, for one that opens no menu. */
@@ -464,6 +504,9 @@ internal fun SideButton.act(model: PlayerControlsModel) {
 
 /** The times as one line: `1:23 / 4:56`, or how far a live stream is behind. */
 internal val PlayerControlsSnapshot.timesText: String get() = durationText?.let { "$positionText / $it" } ?: positionText
+
+/** The time a scrub would land on, with the title of its chapter under it, or null while no scrub runs. */
+internal val PlayerControlsSnapshot.scrubLines: String? get() = scrubText?.let { time -> chapterText?.let { "$time\n$it" } ?: time }
 
 /** The player as the controls use it, so the model can be tested against a script. */
 internal interface ControlsPlayer {
@@ -480,6 +523,9 @@ internal interface ControlsPlayer {
 
     /** Keeps subtitles above the controls, which cover [bottom] of the output, or none for 0 (#648). */
     fun setControlsInset(bottom: Float)
+    fun setSleepTimer(timer: SleepTimer?, fade: Duration)
+    fun setVideoScale(mode: VideoScale)
+    fun setVideoTransform(value: VideoTransform)
     suspend fun seekToLiveEdge()
     suspend fun next()
     suspend fun previous()
@@ -501,6 +547,9 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override fun setSubtitlePosition(value: Float) = player.setSubtitlePosition(value)
 
     override fun setControlsInset(bottom: Float) = player.setControlsInset(bottom)
+    override fun setSleepTimer(timer: SleepTimer?, fade: Duration) = player.setSleepTimer(timer, fade)
+    override fun setVideoScale(mode: VideoScale) = player.setVideoScale(mode)
+    override fun setVideoTransform(value: VideoTransform) = player.setVideoTransform(value)
     override suspend fun seekToLiveEdge() = player.seekToLiveEdge()
     override suspend fun next() = player.next()
     override suspend fun previous() = player.previousOrRestart()
@@ -582,8 +631,12 @@ public class PlayerControlsModel internal constructor(
     private var loadingJob: Job? = null
     private val lift = SubtitleLift(target)
     private var menusOf: PlayerSnapshot? = null
+    private var menusAtChapter = -1
+    private var menusWithSleepLeft: Int? = null
+    private var pinch: PicturePinch? = null
     private var entries: Map<PlayerControlsMenu, List<MenuEntry>> = emptyMap()
-    private var options: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
+    private var choices: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
+    private var moreChoices: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
     private var closed = false
 
     /** Every word the controls show or a screen reader says. Assigning rebuilds [state]. */
@@ -642,6 +695,9 @@ public class PlayerControlsModel internal constructor(
             field = value.toSet()
             publish()
         }
+
+    /** What the controls do beyond their buttons and their words. */
+    public var options: PlayerControlsOptions = PlayerControlsOptions.Default
 
     private val snapshots = MutableStateFlow(build())
 
@@ -814,7 +870,43 @@ public class PlayerControlsModel internal constructor(
             }
             is MenuChoice.Variant -> launch("selectVariant") { selectVariant(choice.index) }
             is MenuChoice.Speed -> send("setSpeed") { setSpeed(choice.speed) }
+            is MenuChoice.ChapterAt -> send("requestSeek") { requestSeek(choice.start, SeekMode.KeyframeThenRefine) }
+            is MenuChoice.PictureSize -> {
+                setScale(choice.scale)
+                setFraming(framingFor(choice, target.state.value.videoTransform))
+            }
+            is MenuChoice.Sleep -> send("setSleepTimer") { setSleepTimer(choice.timer, options.sleepFade) }
+            MenuChoice.Keep -> Unit
         }
+    }
+
+    private fun stepChapter(by: Int) {
+        val to = chapterStep(target.state.value, target.position(), by) ?: return
+        send("requestSeek") { requestSeek(to, SeekMode.KeyframeThenRefine) }
+    }
+
+    private fun setFraming(framing: VideoTransform) = send("setVideoTransform") { setVideoTransform(framing) }
+
+    private fun setScale(scale: VideoScale) = send("setVideoScale") { setVideoScale(scale) }
+
+    /**
+     * A second finger came down on the picture of a player with the width over height [playerAspect]. False
+     * when a pinch changes nothing, because there is no picture or the application left the menu of the
+     * picture size out.
+     */
+    internal fun beginPinch(playerAspect: Float): Boolean {
+        pinch = if (PlayerControlsStandardButton.PictureSize in hiddenButtons) null else PicturePinch.begin(target.state.value, playerAspect)
+        return pinch != null
+    }
+
+    /** The fingers of a pinch are [factor] times as far apart as when it began. */
+    internal fun movePinch(factor: Float) {
+        pinch?.move(factor, ::setScale, ::setFraming)
+    }
+
+    /** The fingers of a pinch are gone. */
+    internal fun endPinch() {
+        pinch = null
     }
 
     /** Does what [command] of a key says. */
@@ -826,6 +918,8 @@ public class PlayerControlsModel internal constructor(
         ControlsCommand.Previous -> previous()
         ControlsCommand.Forward -> stepBy(SeekStep)
         ControlsCommand.Back -> stepBy(-SeekStep)
+        ControlsCommand.NextChapter -> stepChapter(1)
+        ControlsCommand.PreviousChapter -> stepChapter(-1)
     }
 
     /**
@@ -973,18 +1067,27 @@ public class PlayerControlsModel internal constructor(
         val total = player.duration?.takeIf { it > Duration.ZERO }
         val span = scrub.span
         val shown = scrub.target ?: progress.position
-        if (menusOf !== player) {
+        val chapter = chapterIndexAt(player, progress.position)
+        val sleepLeft = sleepMinutesLeft(progress)
+        if (menusOf !== player || menusAtChapter != chapter || menusWithSleepLeft != sleepLeft) {
             menusOf = player
+            menusAtChapter = chapter
+            menusWithSleepLeft = sleepLeft
             entries = mapOf(
                 PlayerControlsMenu.Audio to trackEntries(player, TrackKind.Audio, words),
                 PlayerControlsMenu.Subtitles to trackEntries(player, TrackKind.Subtitle, words),
                 PlayerControlsMenu.Quality to qualityEntries(player, words),
                 PlayerControlsMenu.Speed to speedEntries(player, speeds, words),
+                PlayerControlsMenu.Chapters to chapterEntries(player, progress.position, words),
+                PlayerControlsMenu.PictureSize to pictureSizeEntries(player, words),
+                PlayerControlsMenu.SleepTimer to sleepEntries(player, progress, words),
             )
-            options = entries.mapValues { (_, list) -> list.map { PlayerControlsOption(it.label, it.selected, it.key) } }
+            choices = entries.mapValues { (_, list) -> list.map { PlayerControlsOption(it.label, it.selected, it.key) } }
+            moreChoices = choices.filterKeys { it >= PlayerControlsMenu.Chapters }
         }
         val behind = span?.takeIf { it.live }?.let { (it.end - shown).coerceAtLeast(Duration.ZERO) }
         val behindText = behind?.let { if (countsAsLive(it)) words.live else words.behindLive(it) }
+        val title = chapterTitleAt(player, shown)
         val level = volumeLevelOf(player.volume)
         val failure = player.error?.takeIf { player.status == PlaybackStatus.Failed }
         return PlayerControlsSnapshot(
@@ -1004,14 +1107,14 @@ public class PlayerControlsModel internal constructor(
             scrubText = scrub.target?.let { behindText ?: words.time(it) },
             // Whole seconds, so a screen reader is not handed a new value on every tick.
             seekBarValueText = behind?.let { if (countsAsLive(it)) words.live else words.behindLive(it.inWholeSeconds.seconds) }
-                ?: words.positionOf(shown.inWholeSeconds.seconds, total),
+                ?: words.positionOf(shown.inWholeSeconds.seconds, total).let { text -> title?.let { "$text, $it" } ?: text },
             volumeLevel = level,
             muted = player.muted,
             volumeText = words.volumeLevel(level),
-            audioTracks = options.getValue(PlayerControlsMenu.Audio),
-            subtitleTracks = options.getValue(PlayerControlsMenu.Subtitles),
-            qualities = options.getValue(PlayerControlsMenu.Quality),
-            speeds = options.getValue(PlayerControlsMenu.Speed),
+            audioTracks = choices.getValue(PlayerControlsMenu.Audio),
+            subtitleTracks = choices.getValue(PlayerControlsMenu.Subtitles),
+            qualities = choices.getValue(PlayerControlsMenu.Quality),
+            speeds = choices.getValue(PlayerControlsMenu.Speed),
             canFullScreen = onFullScreen != null,
             canPictureInPicture = onPictureInPicture != null,
             behindLive = behind,
@@ -1022,6 +1125,10 @@ public class PlayerControlsModel internal constructor(
             fullScreen = isFullScreen,
             buttons = buttons,
             hiddenButtons = hiddenButtons,
+            moreChoices = moreChoices,
+            chapterText = title,
+            chapterMarks = chapterMarks(player, span),
+            markerDots = markerDots(player, span),
         )
     }
 

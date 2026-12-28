@@ -14142,6 +14142,16 @@ internal class PlaybackCore(
         audio?.setFadeLevel(if (inFade) (remaining / sleepFade).toFloat().coerceIn(0f, 1f) else 1f)
     }
 
+    /** How long the armed timer still lets play, seen from item position [shown], for [Progress.sleepTimeLeft]. */
+    private fun sleepTimeLeft(shown: Duration): Duration? {
+        val end = when (val timer = sleepTimer ?: return null) {
+            is SleepTimer.After -> return sleepRemainingNanos.coerceAtLeast(0L).nanoseconds
+            is SleepTimer.At -> timer.position
+            SleepTimer.EndOfItem -> snapshotState.value.duration ?: return null
+        }
+        return ((end - shown) / speed).coerceAtLeast(Duration.ZERO)
+    }
+
     /** Pauses, disarms, and gives the level back so the next play is not silent. */
     private suspend fun fireSleepTimer() {
         sleepTimer = null
@@ -20714,6 +20724,7 @@ internal class PlaybackCore(
                 firstTimeOfDayMillis = span?.first,
                 lastTimeOfDayMillis = span?.last,
                 liveWindow = session?.let(::shownLiveWindow),
+                sleepTimeLeft = sleepTimeLeft(shown),
             )
         }
         // An interval shorter than the ordinary pace of the passes sets the pace while playing.

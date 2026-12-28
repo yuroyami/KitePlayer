@@ -12,7 +12,10 @@ import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
+import io.github.yuroyami.kiteplayer.SleepTimer
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoTransform
 import io.github.yuroyami.kiteplayer.Tracks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,6 +65,21 @@ internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(
     }
 
     override fun requestSeek(to: Duration, mode: SeekMode) = record("seek $to $mode")
+
+    override fun setSleepTimer(timer: SleepTimer?, fade: Duration) {
+        record("sleep $timer $fade")
+        state.value = state.value.copy(sleepTimer = timer)
+    }
+
+    override fun setVideoScale(mode: VideoScale) {
+        record("scale $mode")
+        state.value = state.value.copy(videoScale = mode)
+    }
+
+    override fun setVideoTransform(value: VideoTransform) {
+        record("aspect ${value.aspectOverride?.let { (it * 100).roundToInt() }} zoom ${(value.zoom * 100).roundToInt()}")
+        state.value = state.value.copy(videoTransform = value)
+    }
 
     override fun setSpeed(value: Double) {
         record("speed ${thousandths(value.toFloat())}")
@@ -410,7 +428,7 @@ class PlayerControlsModelTest {
         )
         assertEquals(listOf("0.5x", "0.75x", "Normal", "1.25x", "1.5x", "2x"), shown.speeds.map { it.label })
         assertEquals(listOf(false, false, false, false, true, false), shown.speeds.map { it.selected })
-        PlayerControlsMenu.entries.forEach { assertTrue(shown.offers(it), "$it") }
+        PlayerControlsMenu.entries.filter { it <= PlayerControlsMenu.Speed }.forEach { assertTrue(shown.offers(it), "$it") }
 
         // One audio track, no subtitles and one variant leave only the speed to choose.
         val plain = Tracks(

@@ -10,9 +10,12 @@ import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
+import io.github.yuroyami.kiteplayer.SleepTimer
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoTransform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +36,9 @@ internal interface ControlsTarget {
 
     /** Keeps subtitles above the controls, which cover [bottom] of the output, or none for 0 (#648). */
     fun setControlsInset(bottom: Float)
+    fun setSleepTimer(timer: SleepTimer?, fade: Duration)
+    fun setVideoScale(mode: VideoScale)
+    fun setVideoTransform(value: VideoTransform)
     suspend fun seekToLiveEdge()
     suspend fun next()
     suspend fun previous()
@@ -54,6 +60,9 @@ private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
 
     @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
     override fun setControlsInset(bottom: Float) = player.setControlsInset(bottom)
+    override fun setSleepTimer(timer: SleepTimer?, fade: Duration) = player.setSleepTimer(timer, fade)
+    override fun setVideoScale(mode: VideoScale) = player.setVideoScale(mode)
+    override fun setVideoTransform(value: VideoTransform) = player.setVideoTransform(value)
     override suspend fun seekToLiveEdge() {
         player.seekToLiveEdge()
     }

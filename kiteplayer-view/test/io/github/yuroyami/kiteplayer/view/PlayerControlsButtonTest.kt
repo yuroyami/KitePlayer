@@ -25,10 +25,23 @@ class PlayerControlsButtonTest {
     private val top = PlayerControlsPlace.Top
     private val bottom = PlayerControlsPlace.Bottom
 
+    private val inTheRow = SideButton.entries.filterNot { it.onlyInMore }
+
+    @Test
+    fun aMenuFewNeedStandsInTheMenuForMoreAndPushesNoOtherOut() {
+        // Seven places hold the buttons but not the menu for more beside them.
+        for ((room, shown) in listOf(8 to inTheRow, 7 to inTheRow - setOf(SideButton.Mute))) {
+            val places = placeControls(SideButton.entries, emptyList(), room = room * 48f, topRoom = 0f, size = 48f)
+            assertEquals(shown, places.side.shown)
+            assertEquals(SideButton.entries.toSet() - shown.toSet(), places.side.inMore.toSet())
+            assertTrue(places.hasMore)
+        }
+    }
+
     @Test
     fun aWideRowHoldsEveryButton() {
-        val places = placeControls(SideButton.entries, listOf(bottom, top, bottom), room = 900f, topRoom = 900f, size = 48f)
-        assertEquals(SideButton.entries.toList(), places.side.shown)
+        val places = placeControls(inTheRow, listOf(bottom, top, bottom), room = 900f, topRoom = 900f, size = 48f)
+        assertEquals(inTheRow, places.side.shown)
         assertEquals(listOf(0, 2), places.bottom)
         assertEquals(listOf(1), places.top)
         assertFalse(places.hasMore)
@@ -37,7 +50,7 @@ class PlayerControlsButtonTest {
     @Test
     fun aNarrowRowMovesOwnButtonsIntoTheMenuByTheRuleOfTheOthers() {
         // Six places: one is for the menu, three are for full screen, the subtitles and the audio.
-        val places = placeControls(SideButton.entries, listOf(bottom, bottom, bottom), room = 6 * 48f, topRoom = 300f, size = 48f)
+        val places = placeControls(inTheRow, listOf(bottom, bottom, bottom), room = 6 * 48f, topRoom = 300f, size = 48f)
         assertEquals(listOf(SideButton.Audio, SideButton.Subtitles, SideButton.FullScreen), places.side.shown)
         assertEquals(listOf(0, 1), places.bottom)
         assertEquals(listOf(2), places.inMore)

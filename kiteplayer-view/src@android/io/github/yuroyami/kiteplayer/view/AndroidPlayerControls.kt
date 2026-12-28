@@ -30,6 +30,7 @@ import io.github.yuroyami.kitecanvas.pixels.toAndroidBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
@@ -61,6 +62,8 @@ internal fun controlsKeyAction(keyCode: Int, hidden: Boolean): ControlsKeyAction
     KeyEvent.KEYCODE_MEDIA_PREVIOUS -> ControlsKeyAction.Run(ControlsCommand.Previous)
     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> ControlsKeyAction.Run(ControlsCommand.Forward)
     KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> ControlsKeyAction.Run(ControlsCommand.Back)
+    KeyEvent.KEYCODE_PAGE_UP -> ControlsKeyAction.Run(ControlsCommand.NextChapter)
+    KeyEvent.KEYCODE_PAGE_DOWN -> ControlsKeyAction.Run(ControlsCommand.PreviousChapter)
     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
     -> if (hidden) ControlsKeyAction.Wake else ControlsKeyAction.Use
@@ -149,6 +152,8 @@ internal class ControlsOverlay(
     private val scrubTarget = whiteText().apply {
         setBackgroundColor(MENU_COLOR)
         setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
+        maxLines = 2
+        gravity = Gravity.CENTER
         visibility = GONE
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -171,6 +176,7 @@ internal class ControlsOverlay(
     private var downY = 0f
     private var scrubFrom = 0f
     private var scrubbing = false
+    private var pinchFrom = 0f
 
     /** True once the finger went up or down, or left another one behind, so the touch is neither a scrub nor a tap. */
     private var notOurs = false
@@ -353,7 +359,7 @@ internal class ControlsOverlay(
         seekBar.visibility = if (now.seekable) VISIBLE else GONE
         seekBar.show(now, words.seekBar)
         time.showText(now.timesText.takeIf { now.behindLive == null })
-        scrubTarget.showText(now.scrubText)
+        scrubTarget.showText(now.scrubLines)
     }
 
     private fun TextView.showText(now: String?) {
@@ -487,7 +493,21 @@ internal class ControlsOverlay(
                 scrubbing = false
                 notOurs = false
             }
-            MotionEvent.ACTION_MOVE -> {
+            MotionEvent.ACTION_POINTER_DOWN -> if (event.pointerCount == 2 && height > 0) {
+                // Two fingers change the size of the picture (#1625), and end a scrub that one began.
+                pinchFrom = spread(event)
+                if (pinchFrom > 0f && model.beginPinch(width.toFloat() / height)) {
+                    if (scrubbing) model.cancelScrub()
+                    scrubbing = false
+                    notOurs = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                } else {
+                    pinchFrom = 0f
+                }
+            }
+            MotionEvent.ACTION_MOVE -> if (pinchFrom > 0f && event.pointerCount >= 2) {
+                model.movePinch(spread(event) / pinchFrom)
+            } else {
                 // The finger that began it, whatever the others do.
                 val index = event.findPointerIndex(pointer)
                 // A finger scrubs; a mouse drag does not, and a tap still shows or hides.
@@ -506,10 +526,14 @@ internal class ControlsOverlay(
                     }
                 }
             }
-            MotionEvent.ACTION_POINTER_UP -> if (event.getPointerId(event.actionIndex) == pointer) {
-                if (scrubbing) model.endScrub()
-                scrubbing = false
-                notOurs = true
+            MotionEvent.ACTION_POINTER_UP -> {
+                pinchFrom = 0f
+                model.endPinch()
+                if (event.getPointerId(event.actionIndex) == pointer) {
+                    if (scrubbing) model.endScrub()
+                    scrubbing = false
+                    notOurs = true
+                }
             }
             MotionEvent.ACTION_UP -> {
                 if (scrubbing) model.endScrub() else if (!notOurs) performClick()
@@ -522,6 +546,9 @@ internal class ControlsOverlay(
         }
         return true
     }
+
+    /** How far apart the first two fingers of [event] are. */
+    private fun spread(event: MotionEvent): Float = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
 
     private fun pictureFraction(x: Float): Float = model.pictureScrubFraction(scrubFrom, (x - downX) / width)
 
@@ -677,7 +704,10 @@ internal class ControlsSeekBar(context: Context, private val model: PlayerContro
             val spoken = "$label, ${now.seekBarValueText}"
             if (contentDescription != spoken) contentDescription = spoken
         }
-        if (before.fraction != now.fraction || before.buffered != now.buffered || before.scrubTarget != now.scrubTarget) invalidate()
+        if (
+            before.fraction != now.fraction || before.buffered != now.buffered || before.scrubTarget != now.scrubTarget ||
+            before.chapterMarks != now.chapterMarks || before.markerDots != now.markerDots
+        ) invalidate()
     }
 
     override fun getAccessibilityClassName(): CharSequence = "android.widget.SeekBar"
@@ -765,6 +795,14 @@ internal class ControlsSeekBar(context: Context, private val model: PlayerContro
         paint.color = CONTENT_COLOR
         canvas.drawLine(at(0f), y, at(shown.fraction), y, paint)
         paint.style = Paint.Style.FILL
+        // A gap where a chapter begins, and a dot for a marker (#1619).
+        paint.color = GAP_COLOR
+        for (mark in readableMarks(shown.chapterMarks, 12 * density / span)) {
+            canvas.drawRect(at(mark) - density, y - 3 * density, at(mark) + density, y + 3 * density, paint)
+        }
+        paint.color = DOT_COLOR
+        shown.markerDots.forEach { canvas.drawCircle(at(it), y, 3 * density, paint) }
+        paint.color = CONTENT_COLOR
         val grown = shown.scrubTarget != null || isFocused
         canvas.drawCircle(at(shown.fraction), y, if (grown) thumbRadius else thumbRadius * 0.75f, paint)
     }
@@ -773,6 +811,8 @@ internal class ControlsSeekBar(context: Context, private val model: PlayerContro
         const val CONTENT_COLOR = 0xFFFFFFFF.toInt()
         const val BUFFERED_COLOR = 0x80FFFFFF.toInt()
         const val TRACK_COLOR = 0x3DFFFFFF
+        const val GAP_COLOR = 0xC0000000.toInt()
+        const val DOT_COLOR = 0xFFFFD54F.toInt()
         const val FOCUS_COLOR = 0xFF8AB4F8.toInt()
     }
 }

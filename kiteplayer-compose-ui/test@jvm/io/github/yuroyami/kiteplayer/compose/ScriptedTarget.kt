@@ -6,9 +6,13 @@ import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackId
+import io.github.yuroyami.kiteplayer.SleepTimer
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoTransform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 
 /**
@@ -63,6 +67,21 @@ internal class ScriptedTarget(snapshot: PlayerSnapshot = PlayerSnapshot(), progr
     override fun setControlsInset(bottom: Float) {
         record("inset $bottom")
         insetAsked = bottom
+    }
+
+    override fun setSleepTimer(timer: SleepTimer?, fade: Duration) {
+        record("sleep $timer $fade")
+        snapshot.value = snapshot.value.copy(sleepTimer = timer)
+    }
+
+    override fun setVideoScale(mode: VideoScale) {
+        record("scale $mode")
+        snapshot.value = snapshot.value.copy(videoScale = mode)
+    }
+
+    override fun setVideoTransform(value: VideoTransform) {
+        record("aspect ${value.aspectOverride?.let { (it * 100).roundToInt() }} zoom ${(value.zoom * 100).roundToInt()}")
+        snapshot.value = snapshot.value.copy(videoTransform = value)
     }
 
     override suspend fun seekToLiveEdge() = record("live")

@@ -34,6 +34,18 @@ public enum class PlayerControlsStandardButton {
 
     /** The menu of the speeds. */
     Speed,
+
+    /** The menu of the chapters, inside the menu for more. */
+    Chapters,
+
+    /**
+     * The menu of the ways the picture fills the player, inside the menu for more. Without it a pinch of
+     * the picture changes nothing either.
+     */
+    PictureSize,
+
+    /** The menu of the sleep timer, inside the menu for more. */
+    SleepTimer,
 }
 
 /**

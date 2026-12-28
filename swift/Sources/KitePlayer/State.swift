@@ -63,6 +63,8 @@ public struct KitePlayerProgress: Sendable, Equatable {
     public let liveWindow: ClosedRange<TimeInterval>?
     /// When ``position`` was broadcast, for a stream that states it.
     public let timeOfDay: Date?
+    /// How long playback still goes on before the sleep timer pauses it, or nil while none runs.
+    public let sleepTimeLeft: TimeInterval?
 
     public init(_ progress: PlayerProgress) {
         position = TimeInterval(kotlinDuration: progress.position)
@@ -74,6 +76,7 @@ public struct KitePlayerProgress: Sendable, Equatable {
             return start...max(start, TimeInterval(kotlinDuration: $0.edge))
         }
         timeOfDay = progress.timeOfDayMillis.map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+        sleepTimeLeft = KiteSwift.shared.secondsOrNull(value: progress.sleepTimeLeft)?.doubleValue
     }
 }
 

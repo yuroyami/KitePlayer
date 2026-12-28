@@ -513,7 +513,7 @@ The second half of #469, for an application without Compose. Everything lives in
 `kiteplayer-view`, in the `io.github.yuroyami.kiteplayer.view` package. No module gains a
 dependency.
 
-**The switch.** `KitePlayerView`, `KitePlayerUIView` and `KitePlayerAwtView` each have the same eight
+**The switch.** `KitePlayerView`, `KitePlayerUIView` and `KitePlayerAwtView` each have the same nine
 members, and the controls are off until the application asks:
 
 - `showsControls: Boolean`, false by default. Android has no XML attribute for it.
@@ -524,6 +524,8 @@ members, and the controls are off until the application asks:
   button offers the way back.
 - `controlsButtons: List<PlayerControlsButton>`, buttons of the application's own, and
   `hiddenControlsButtons: Set<PlayerControlsStandardButton>`, buttons of the player to leave out (#1772).
+- `controlsOptions: PlayerControlsOptions`, what the controls do beyond buttons and words, such as
+  `sleepFade`, how long the sound fades before the sleep timer pauses (#1627).
 - `controls: PlayerControlsModel?`, the model behind the controls, or null while they are off or
   the view has no player.
 
@@ -531,8 +533,8 @@ members, and the controls are off until the application asks:
 in it. Its `state` is a `StateFlow` of `PlayerControlsSnapshot`, one immutable value with all a
 set of controls draws: `visible`, `showsPlay`, the queue flags, `position`, `duration`,
 `seekable`, `scrubTarget`, `fraction`, `buffered`, the texts of the times, `volumeLevel`,
-`muted`, `behindLive`, `loading`, `errorText`, `canRetry`, `fullScreen`, `buttons`, `hiddenButtons`, and the choices of the four menus of
-`PlayerControlsMenu` as `PlayerControlsOption` values. Its commands are `togglePlay`, `play`,
+`muted`, `behindLive`, `loading`, `errorText`, `canRetry`, `fullScreen`, `buttons`, `hiddenButtons`, `chapterText`, `chapterMarks`, `markerDots`,
+and the choices of the menus of `PlayerControlsMenu` as `PlayerControlsOption` values. Its commands are `togglePlay`, `play`,
 `pause`, `retry`, `previous`, `next`, `goLive`, `beginScrub`, `moveScrub`, `endScrub`,
 `cancelScrub`, `stepBy`, `setVolumeLevel`, `toggleMute`, `select(menu, option)`, `press(button)`, `toggleFullScreen`,
 `enterPictureInPicture`, `poke`, `wake`, `hide`, `toggleVisible`, `hold` and `close`. An
@@ -549,7 +551,14 @@ Both sets take their rules from `ControlsRules.kt` in this module, so a rule is 
 **What each view draws.** All three show play and pause, previous and next for a queue, the seek
 bar with its buffered ranges, the position and the duration, a mute button, and menus for the
 audio tracks, the subtitle tracks, the qualities and the speeds. A tap or a click on the picture
-shows or hides them. The transport buttons and the seek bar keep their order in a right-to-left
+shows or hides them. The menu for more always holds a list of the chapters, the ways the picture
+fills the player and a sleep timer, as far as the item has them (#1619, #1625, #1627). The seek bar
+has a gap where a chapter begins and a dot at each `Marker` with `showsOnSeekBar`, and the name of
+the chapter shows with the time of a scrub. When chapters stand too close to tell apart, the bar
+shows no gaps. A pinch on Android, on iOS and in Compose goes from the whole picture to one that fills
+the player, and past that it zooms. Page Up goes to the next chapter and Page Down back. An
+application that wants to keep the picture size reads `videoScale` and `videoTransform` of the
+snapshot. The transport buttons and the seek bar keep their order in a right-to-left
 layout, and the icons are never mirrored.
 
 - Android: plain `android.view` and `android.widget` classes that draw on a `Canvas`, with

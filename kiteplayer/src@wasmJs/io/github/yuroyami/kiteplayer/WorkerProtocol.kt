@@ -156,6 +156,7 @@ internal sealed class Control(val member: String) {
     data class SetAudioPurpose(val purpose: AudioPurpose) : Control("setAudioPurpose")
     data class SetOutputMode(val mode: AudioOutputMode, val passthrough: PassthroughConfig) : Control("setOutputMode")
     data class SetPitch(val semitones: Double) : Control("setPitch")
+    data class SetKeptTracks(val tracks: KeptTracks?) : Control("setKeptTracks")
     data class SetPauseAtItemEnd(val on: Boolean) : Control("setPauseAtItemEnd")
     data class SetSkipSilence(val on: Boolean) : Control("setSkipSilence")
     data class SetMuted(val value: Boolean) : Control("setMuted")
@@ -250,7 +251,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 47
+internal const val WORKER_PROTOCOL: Int = 48
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -529,6 +530,7 @@ private fun encodeControl(control: Control): JsAny = record {
             put("passthrough", encodePassthrough(control.passthrough))
         }
         is Control.SetPitch -> put("value", control.semitones)
+        is Control.SetKeptTracks -> control.tracks?.let { put("value", encodeKeptTracks(it)) }
         is Control.SetPauseAtItemEnd -> put("value", control.on)
         is Control.SetSkipSilence -> put("value", control.on)
         is Control.SetMuted -> put("value", control.value)
@@ -832,6 +834,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("shownAspect", snapshot.shownAspect)
     put("protectedFrom", snapshot.protectedFrom)
     put("pauseAtItemEnd", snapshot.pauseAtItemEnd)
+    snapshot.keptTracks?.let { put("keptTracks", encodeKeptTracks(it)) }
     put("stoppedAtMarker", snapshot.stoppedAtMarker?.let(::encodeMarker))
     put("loopRounds", snapshot.loopRounds?.let(::encodeLoopRounds))
     put("loopRound", snapshot.loopRound)
@@ -963,6 +966,19 @@ private fun encodeProgram(program: MediaProgram): JsAny = record {
     put("name", program.name)
     put("provider", program.provider)
     put("metadata", program.metadata.toJsObject())
+}
+
+private fun encodeKeptTracks(kept: KeptTracks): JsAny = record {
+    kept.audio?.let { put("audio", encodeKeptTrack(it)) }
+    kept.subtitle?.let { put("subtitle", encodeKeptTrack(it)) }
+    put("subtitlesOff", kept.subtitlesOff)
+}
+
+private fun encodeKeptTrack(track: KeptTrack): JsAny = record {
+    put("language", track.language)
+    put("commentary", track.isCommentary)
+    put("accessibility", track.isAccessibility)
+    put("forced", track.isForced)
 }
 
 private fun encodeSessionData(data: HlsSessionData): JsAny = record {
@@ -1318,6 +1334,7 @@ private fun encodeQueueConfig(value: QueueConfig): JsAny = record {
     put("onItemFailure", value.onItemFailure)
     put("crossfade", value.crossfade)
     put("shuffleRule", value.shuffleRule.toString())
+    put("keepTrackChoice", value.keepTrackChoice)
 }
 
 private fun latin1(bytes: ByteArray): String = buildString(bytes.size) { bytes.forEach { append((it.toInt() and 0xFF).toChar()) } }
@@ -2073,6 +2090,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
         decodePassthrough(o.child("passthrough") ?: missing("passthrough")),
     )
     "setPitch" -> Control.SetPitch(o.num("value") ?: missing("value"))
+    "setKeptTracks" -> Control.SetKeptTracks(o.child("value")?.let(::decodeKeptTracks))
     "setPauseAtItemEnd" -> Control.SetPauseAtItemEnd(o.bool("value") ?: missing("value"))
     "setSkipSilence" -> Control.SetSkipSilence(o.bool("value") ?: missing("value"))
     "setMuted" -> Control.SetMuted(o.flag("value"))
@@ -2288,6 +2306,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         shownAspect = o.float("shownAspect"),
         protectedFrom = o.micros("protectedFrom"),
         pauseAtItemEnd = o.flag("pauseAtItemEnd"),
+        keptTracks = o.child("keptTracks")?.let(::decodeKeptTracks),
         stoppedAtMarker = o.child("stoppedAtMarker")?.let(::decodeMarker),
         loopRounds = o.child("loopRounds")?.let(::decodeLoopRounds),
         loopRound = o.int("loopRound"),
@@ -2410,6 +2429,15 @@ private fun decodeProgram(o: JsAny): MediaProgram = MediaProgram(
     provider = o.str("provider"),
     metadata = o.map("metadata"),
 )
+
+private fun decodeKeptTracks(o: JsAny): KeptTracks = KeptTracks(
+    audio = o.child("audio")?.let(::decodeKeptTrack),
+    subtitle = o.child("subtitle")?.let(::decodeKeptTrack),
+    subtitlesOff = o.flag("subtitlesOff"),
+)
+
+private fun decodeKeptTrack(o: JsAny): KeptTrack =
+    KeptTrack(o.str("language"), o.flag("commentary"), o.flag("accessibility"), o.flag("forced"))
 
 private fun decodeSessionData(o: JsAny): HlsSessionData =
     HlsSessionData(o.str("id") ?: missing("id"), o.str("value"), o.str("language"), o.str("uri"), o.str("format"))
@@ -2756,6 +2784,7 @@ private fun decodeQueueConfig(o: JsAny): QueueConfig {
         onItemFailure = o.enum<QueueItemFailure>("onItemFailure") ?: default.onItemFailure,
         crossfade = o.micros("crossfade") ?: default.crossfade,
         shuffleRule = o.str("shuffleRule").let { name -> CROSSING_SHUFFLE_RULES.firstOrNull { it.toString() == name } } ?: default.shuffleRule,
+        keepTrackChoice = o.bool("keepTrackChoice") ?: default.keepTrackChoice,
     )
 }
 

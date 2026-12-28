@@ -31,6 +31,7 @@ public class QueueConfig(
     val onItemFailure: QueueItemFailure = QueueItemFailure.Stop,
     val crossfade: Duration = Duration.ZERO,
     val shuffleRule: ShuffleRule = ShuffleRule.Chance,
+    val keepTrackChoice: Boolean = false,
 )
 ```
 
@@ -40,6 +41,9 @@ public class QueueConfig(
   the end of an item, and the next item opens from scratch. With `gapless` false the player
   preloads nothing.
 - `shuffleRule` makes the order of a shuffled queue. `SpreadArtists` keeps the songs of one artist apart.
+- `keepTrackChoice` keeps the tracks that the viewer picked with `selectTrack` for the items that follow, by their
+  language and their role, or keeps the subtitles off except for forced lines. An item without such a track is played
+  by the normal rules. `PlayerSnapshot.keptTracks` has the choice, and `setKeptTracks(null)` forgets it.
 - `crossfade` overlaps the end of an item with the start of the next one, as
   [Crossfade](#crossfade) describes. Zero, the default, keeps the gapless join.
 - `onItemFailure` says what happens when the next item cannot be opened at all, from its

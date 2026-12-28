@@ -225,6 +225,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     /** The item was left at [atMillis], in milliseconds since 1970, by the player whose memento is restored (#1809). */
     class RestoreStoppedAt(val atMillis: Long, val reply: CompletableDeferred<Unit>) : CoreCommand("restoreStoppedAt", reply)
 
+    class SetKeptTracks(val tracks: io.github.yuroyami.kiteplayer.KeptTracks?, val reply: CompletableDeferred<Unit>) : CoreCommand("setKeptTracks", reply)
+
     class SetPauseAtItemEnd(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setPauseAtItemEnd", reply)
 
     class SetSkipSilence(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setSkipSilence", reply), LatestValueSetting

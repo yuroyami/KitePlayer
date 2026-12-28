@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.KeptTrack
 import io.github.yuroyami.kiteplayer.AudioSource
 import io.github.yuroyami.kiteplayer.MatchingAudioSubtitles
 import io.github.yuroyami.kiteplayer.MediaProgram
@@ -256,8 +257,34 @@ internal fun closerMixOf(chosen: PlayerStreamInfo, audio: List<PlayerStreamInfo>
 }
 
 /** Marked as commentary by the container, or by its name, as many files that set no flag do. */
-internal fun isCommentary(stream: PlayerStreamInfo): Boolean =
-    stream.isCommentary || stream.title?.contains("comment", ignoreCase = true) == true
+internal fun isCommentary(stream: PlayerStreamInfo): Boolean = stream.isCommentary || namesCommentary(stream.title)
+
+private fun namesCommentary(title: String?): Boolean = title?.contains("comment", ignoreCase = true) == true
+
+/** What of [stream] a later item can be matched by (#1727). */
+internal fun keptTrackOf(stream: PlayerStreamInfo): KeptTrack =
+    KeptTrack(stream.language?.ifBlank { null }, isCommentary(stream), stream.isAccessibility, stream.isForced)
+
+/** The same for an external subtitle file. */
+internal fun keptTrackOf(track: TrackInfo): KeptTrack =
+    KeptTrack(track.language?.ifBlank { null }, namesCommentary(track.title), track.isAccessibility, track.isForced)
+
+/**
+ * The one of these tracks that a viewer who chose [kept] in an item before wants here, or null when none is
+ * like it (#1727). The language has to match, and so does the role of a commentary and of forced lines, because
+ * neither can stand in for the whole. A track for impaired viewers and a plain one can stand in for each other.
+ * A track with no language is matched by its role alone, and a plain one by nothing.
+ */
+internal fun <T> List<T>.likeKept(kept: KeptTrack, title: (T) -> String?, traits: (T) -> KeptTrack): T? {
+    val role = filter { track -> traits(track).let { it.isCommentary == kept.isCommentary && it.isForced == kept.isForced } }
+    val language = kept.language ?: return role.firstOrNull { track ->
+        (kept.isCommentary || kept.isAccessibility) && traits(track).let { it.language == null && it.isAccessibility == kept.isAccessibility }
+    }
+    val wanted = LanguagePreferences(listOf(language))
+    return role.mapNotNull { track -> wanted.match(traits(track).language, title(track))?.let { track to it.closeness } }
+        .sortedWith(compareBy({ traits(it.first).isAccessibility != kept.isAccessibility }, { -it.second }))
+        .firstOrNull()?.first
+}
 
 internal fun pickAudioByLanguage(audio: List<PlayerStreamInfo>, preferredLanguages: List<String>): PlayerStreamInfo {
     val ranked = audio.filterNot(::isCommentary).ifEmpty { audio }.sortedBy { it.isAccessibility }

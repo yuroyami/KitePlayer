@@ -1002,6 +1002,13 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
      * keeps the songs of one artist apart, or a rule of your own.
      */
     public val shuffleRule: ShuffleRule = ShuffleRule.Chance,
+    /**
+     * Keep what the viewer chose with [KitePlayer.selectTrack] for the items that follow: the language of the
+     * sound, the language of the subtitles, or no subtitles at all (#1727). See [KeptTracks]. It holds for
+     * every later item of this player, one that [KitePlayer.open] opens too. False, the default, starts each
+     * item with the preferred languages, and switching it off forgets what was kept.
+     */
+    public val keepTrackChoice: Boolean = false,
 ) {
     init {
         require(!preloadNext.isNegative() && preloadNext.isFinite()) {
@@ -1042,7 +1049,8 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
             reshuffleEachLap == other.reshuffleEachLap &&
             onItemFailure == other.onItemFailure &&
             crossfade == other.crossfade &&
-            shuffleRule == other.shuffleRule
+            shuffleRule == other.shuffleRule &&
+            keepTrackChoice == other.keepTrackChoice
     }
 
     override fun hashCode(): Int {
@@ -1052,12 +1060,14 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + onItemFailure.hashCode()
         result = 31 * result + crossfade.hashCode()
         result = 31 * result + shuffleRule.hashCode()
+        result = 31 * result + keepTrackChoice.hashCode()
         return result
     }
 
     override fun toString(): String =
         "QueueConfig(preloadNext=$preloadNext, gapless=$gapless, " +
-            "reshuffleEachLap=$reshuffleEachLap, onItemFailure=$onItemFailure, crossfade=$crossfade, shuffleRule=$shuffleRule)"
+            "reshuffleEachLap=$reshuffleEachLap, onItemFailure=$onItemFailure, crossfade=$crossfade, shuffleRule=$shuffleRule, " +
+            "keepTrackChoice=$keepTrackChoice)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1068,6 +1078,7 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         onItemFailure: QueueItemFailure = this.onItemFailure,
         crossfade: Duration = this.crossfade,
         shuffleRule: ShuffleRule = this.shuffleRule,
+        keepTrackChoice: Boolean = this.keepTrackChoice,
     ): QueueConfig = QueueConfig(
         preloadNext = preloadNext,
         gapless = gapless,
@@ -1075,6 +1086,7 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         onItemFailure = onItemFailure,
         crossfade = crossfade,
         shuffleRule = shuffleRule,
+        keepTrackChoice = keepTrackChoice,
     )
 
     /** The copy from before [shuffleRule], kept for compiled callers. */

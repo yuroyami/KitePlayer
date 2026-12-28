@@ -35,6 +35,7 @@ import io.github.yuroyami.kiteplayer.spi.SourceEditionPart
 import io.github.yuroyami.kiteplayer.spi.SourceRun
 import io.github.yuroyami.kiteplayer.spi.SourceRuns
 import io.github.yuroyami.kiteplayer.spi.StreamDivergence
+import io.github.yuroyami.kiteplayer.spi.StreamReplayGain
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.spi.TypesetFrame
 import io.github.yuroyami.kiteplayer.spi.Vp9CodecConfiguration
@@ -97,6 +98,8 @@ class ValueTypeContractTest {
         ),
         PlayerSnapshot(),
         Progress(),
+        KeptTracks(),
+        KeptTrack(),
         LiveWindow(1.seconds, 61.seconds),
         QueueConfig(),
         RenderQuality(),
@@ -143,6 +146,7 @@ class ValueTypeContractTest {
         AudioFormat(48_000, 2, SampleFormat.entries.first()),
         ColorSpaceInfo(),
         PlayerStreamInfo(0, TrackKind.Video, "h264"),
+        StreamReplayGain(),
         SourceEdition(1L, "Main", true, false, true, listOf(chapter), listOf(part)),
         part,
         SourceRun("p0", Pts(1)),
@@ -181,6 +185,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(89, samples.size)
+        assertEquals(92, samples.size)
     }
 }

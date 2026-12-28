@@ -285,6 +285,8 @@ public class PlayerSnapshot(
      * a DASH stream has none, and a file that is still being written neither.
      */
     public val sizeBytes: Long? = null,
+    /** The choice of tracks that the next items play too, or null when there is none (#1727). See [KeptTracks]. */
+    public val keptTracks: KeptTracks? = null,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -479,7 +481,8 @@ public class PlayerSnapshot(
             subtitleStretch == other.subtitleStretch &&
             secondarySubtitleStretch == other.secondarySubtitleStretch &&
             container == other.container &&
-            sizeBytes == other.sizeBytes
+            sizeBytes == other.sizeBytes &&
+            keptTracks == other.keptTracks
     }
 
     override fun hashCode(): Int {
@@ -555,6 +558,7 @@ public class PlayerSnapshot(
         result = 31 * result + secondarySubtitleStretch.hashCode()
         result = 31 * result + container.hashCode()
         result = 31 * result + sizeBytes.hashCode()
+        result = 31 * result + keptTracks.hashCode()
         return result
     }
 
@@ -584,7 +588,7 @@ public class PlayerSnapshot(
             "stoppedAtMarker=$stoppedAtMarker, loopRounds=$loopRounds, loopRound=$loopRound, " +
             "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData, " +
             "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, " +
-            "container=$container, sizeBytes=$sizeBytes)"
+            "container=$container, sizeBytes=$sizeBytes, keptTracks=$keptTracks)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -660,6 +664,7 @@ public class PlayerSnapshot(
         secondarySubtitleStretch: Double = this.secondarySubtitleStretch,
         container: MediaContainer? = this.container,
         sizeBytes: Long? = this.sizeBytes,
+        keptTracks: KeptTracks? = this.keptTracks,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -733,6 +738,7 @@ public class PlayerSnapshot(
         secondarySubtitleStretch = secondarySubtitleStretch,
         container = container,
         sizeBytes = sizeBytes,
+        keptTracks = keptTracks,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

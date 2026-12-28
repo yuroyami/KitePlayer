@@ -1087,6 +1087,10 @@ internal class ScriptedBackend(
 
             override suspend fun parseOther(bytes: ByteArray, text: String, uri: String) =
                 otherSubtitleReader?.invoke(bytes, text, uri)
+
+            // The delegate has this one too, and would ask itself.
+            override suspend fun parseOther(bytes: ByteArray, text: String, uri: String, readBeside: suspend (String) -> ByteArray?) =
+                parseOther(bytes, text, uri)
         }
     }
 

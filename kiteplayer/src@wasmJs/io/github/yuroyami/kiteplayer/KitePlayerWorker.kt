@@ -538,6 +538,9 @@ public class KitePlayerWorker private constructor(
         send(Control.SetLoop(mode, rounds))
     }
 
+    /** Replaces the choice of tracks that the next items play. See [KitePlayer.setKeptTracks]. */
+    public fun setKeptTracks(tracks: KeptTracks?): Unit = send(Control.SetKeptTracks(tracks))
+
     /** Stops the queue at the end of each item until [play]. See [KitePlayer.setPauseAtItemEnd]. */
     public fun setPauseAtItemEnd(on: Boolean): Unit = send(Control.SetPauseAtItemEnd(on))
 

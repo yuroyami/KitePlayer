@@ -903,6 +903,16 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Replaces the choice of tracks that the next items play (#1727), and null forgets it. The item that plays now
+     * keeps its tracks. The player fills the choice in by itself while [QueueConfig.keepTrackChoice] is on. An app
+     * can store [PlayerSnapshot.keptTracks] and give it back here, also with that setting off.
+     */
+    @Throws(IllegalStateException::class)
+    public fun setKeptTracks(tracks: KeptTracks?) {
+        core.post(CoreCommand.SetKeptTracks(tracks, CompletableDeferred()))
+    }
+
+    /**
      * Arms or clears the A-B loop: while armed, playback that reaches [b] jumps straight back to
      * [a] and keeps going, which is how a phrase is practised and a scene is studied frame by
      * frame. Independent of [setLoop]; while armed, the A-B loop owns the end of the region and

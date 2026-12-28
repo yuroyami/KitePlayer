@@ -225,6 +225,7 @@ class WorkerProtocolTest {
         pitchSemitones = -2.5,
         skipSilence = true,
         pauseAtItemEnd = true,
+        keptTracks = KeptTracks(KeptTrack("ja", isCommentary = true), KeptTrack("en", isAccessibility = true, isForced = true)),
         stoppedAtMarker = Marker(31.seconds, "question", stops = true, resumeAfter = 5.seconds),
         loopRounds = LoopRounds(count = 5, pause = 2.seconds, speedStep = 0.25, endSpeed = 1.5, pausesAfterLast = true),
         loopRound = 3,
@@ -424,6 +425,7 @@ class WorkerProtocolTest {
             onItemFailure = QueueItemFailure.Skip,
             crossfade = 3.seconds,
             shuffleRule = ShuffleRule.SpreadArtists,
+            keepTrackChoice = true,
         ),
         hdrPolicy = HdrPolicy.ToneMap,
         externalClock = ExternalClockPolicy(maxTrim = 0.01),
@@ -615,6 +617,8 @@ class WorkerProtocolTest {
             Control.SetOutputMode(AudioOutputMode.Passthrough, PassthroughConfig(setOf(AudioEncoding.Dts), dtsCoreFallback = false)),
             Control.SetPitch(7.0),
             Control.SetPauseAtItemEnd(true),
+            Control.SetKeptTracks(KeptTracks(subtitlesOff = true)),
+            Control.SetKeptTracks(null),
             Control.SetSkipSilence(true),
             Control.SetMuted(true),
             Control.SetVideoEnabled(false),
@@ -660,7 +664,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(45, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(46, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

@@ -15,7 +15,8 @@ class JavaFacadeCoverageTest {
     @Test
     fun everySuspendingCallHasAFuture() {
         val suspending = KitePlayer::class.java.methods
-            .filter { method -> method.parameterTypes.lastOrNull() == Continuation::class.java }
+            // A synthetic one is for the player's own modules, and Java does not see it.
+            .filter { method -> method.parameterTypes.lastOrNull() == Continuation::class.java && !method.isSynthetic }
             // A value class in the signature adds a suffix to the JVM name.
             .map { it.name.substringBefore('-') }
             .toSortedSet()

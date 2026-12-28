@@ -544,6 +544,9 @@ public class QueueConfigBuilder(from: QueueConfig = QueueConfig()) {
     /** See [QueueConfig.shuffleRule]. */
     public var shuffleRule: ShuffleRule = from.shuffleRule
 
+    /** See [QueueConfig.keepTrackChoice]. */
+    public var keepTrackChoice: Boolean = from.keepTrackChoice
+
     /** The [QueueConfig] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): QueueConfig = QueueConfig(
@@ -553,5 +556,6 @@ public class QueueConfigBuilder(from: QueueConfig = QueueConfig()) {
         onItemFailure = onItemFailure,
         crossfade = crossfade,
         shuffleRule = shuffleRule,
+        keepTrackChoice = keepTrackChoice,
     )
 }

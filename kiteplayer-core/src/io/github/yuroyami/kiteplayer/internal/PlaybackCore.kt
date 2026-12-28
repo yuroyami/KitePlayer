@@ -2243,6 +2243,9 @@ internal class PlaybackCore(
         else -> stopped.value?.millis
     }
 
+    /** What the viewer chose for the items that follow, or null (#1727). Session lane only. */
+    private var keptTracks: io.github.yuroyami.kiteplayer.KeptTracks? = null
+
     /** Whether the queue waits at the end of each item for a play (#1757). */
     private var pauseAtItemEnd = false
 
@@ -4860,6 +4863,7 @@ internal class PlaybackCore(
             return
         }
         configCell.value = wanted
+        if (before.queue.keepTrackChoice && !wanted.queue.keepTrackChoice) keptTracks = null
         // Another rule is told of its own mistakes, and asked at once.
         if (before.variantPolicy != wanted.variantPolicy) {
             variantPolicyTold.value = false
@@ -5229,6 +5233,7 @@ internal class PlaybackCore(
                 // Nor does a picture override one who turned the picture off (#527).
                 if (command.kind == TrackKind.Video) pictureOffByViewer = command.track == null
                 rememberWantedStream(command.kind, command.track)
+                keepChoice(command.kind, command.track)
                 traceUntilReplied(command.reply, "track", "switch") {
                     mapOf("kind" to command.kind.name, "track" to (command.track?.value?.toString() ?: "none"))
                 }
@@ -5363,6 +5368,11 @@ internal class PlaybackCore(
             is CoreCommand.RestoreStoppedAt -> {
                 stopped.value = StoppedAt(command.atMillis, null)
                 soughtToUs = 0L
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetKeptTracks -> {
+                keptTracks = command.tracks
+                publishSnapshot()
                 command.reply.complete(Unit)
             }
             is CoreCommand.SetPauseAtItemEnd -> {
@@ -6521,10 +6531,7 @@ internal class PlaybackCore(
             val opened = lookedUp.item
             if (openingInterstitial == null) describeItem(opened)
             val parsedExternals = if (returning == null) readOpenSubtitles(opened) else emptyList()
-            val immediateExternal = parsedExternals.firstOrNull { track ->
-                opened.externalSubtitles
-                    .getOrNull(-track.id.value - 1)?.selectImmediately == true
-            }
+            val immediateExternal = parsedExternals.firstOrNull { track -> showsAtOnce(opened, track) }
             val subtitleChoice = if (immediateExternal != null) StreamChoice.None else StreamChoice.Auto
             var built = buildSession(
                 command.media, returning?.video ?: StreamChoice.Auto, returning?.audio ?: StreamChoice.Auto, returning?.subtitle ?: subtitleChoice,
@@ -6864,10 +6871,9 @@ internal class PlaybackCore(
             val wantedCaptions = (subtitleChoice as? StreamChoice.At)?.index?.takeIf(::isCaptionTrack)
             val subtitleCandidate =
                 resolveStreamChoice(if (wantedCaptions != null) StreamChoice.None else subtitleChoice, source.streams, TrackKind.Subtitle, report) {
-                    val container = pickSubtitle(candidates, audioCandidate)
                     // An external file that matches the preferences better leaves the container's unselected,
                     // and the open selects the file once its track exists (#514).
-                    val external = preferredExternalSubtitle(container, externalSubtitles, audioCandidate, config.subtitles)
+                    val (container, external) = pickSubtitle(candidates, externalSubtitles, audioCandidate)
                     if (external != null) {
                         preferredExternal = external.id
                         null
@@ -7912,22 +7918,63 @@ internal class PlaybackCore(
      * an accessibility track in a preferred language wins, then any preferred-language track
      * (default-flagged first), then, when the audio is not in a preferred language and the
      * config allows it, a forced track. No preference means no automatic subtitles.
+     *
+     * What the viewer chose in an item before comes first (#1727). The answer is the container's track and
+     * the external file that shows in place of it, which can both be null.
      */
     private fun pickSubtitle(
         streams: List<PlayerStreamInfo>,
+        externals: List<TrackInfo>,
         audio: PlayerStreamInfo?,
-    ): PlayerStreamInfo? = pickSubtitleStream(streams, audio, config.subtitles)
+    ): Pair<PlayerStreamInfo?, TrackInfo?> {
+        val kept = keptTracks
+        if (kept?.subtitlesOff == true) {
+            val rules = config.subtitles.copy(autoSelect = false)
+            val forced = pickSubtitleStream(streams.filter { it.kind != TrackKind.Subtitle || it.isForced }, audio, rules)
+            return forced to preferredExternalSubtitle(forced, externals.filter { it.isForced }, audio, rules)
+        }
+        kept?.subtitle?.let { wanted ->
+            streams.filter { it.kind == TrackKind.Subtitle }.likeKept(wanted, { it.title }, ::keptTrackOf)?.let { return it to null }
+            externals.likeKept(wanted, { it.title }, ::keptTrackOf)?.let { return null to it }
+        }
+        val container = pickSubtitleStream(streams, audio, config.subtitles)
+        return container to preferredExternalSubtitle(container, externals, audio, config.subtitles)
+    }
 
-    private fun pickAudio(streams: List<PlayerStreamInfo>): PlayerStreamInfo? =
-        pickAudioStream(
-            streams,
-            config.audio.preferredLanguages,
-            outputChannels = if (config.audio.matchOutputChannels) {
-                runCatching { audioSinks.outputChannelCount() }.getOrNull()?.takeIf { it > 0 }
-            } else {
-                null
-            },
-        )
+    private fun pickAudio(streams: List<PlayerStreamInfo>): PlayerStreamInfo? {
+        val channels = if (config.audio.matchOutputChannels) {
+            runCatching { audioSinks.outputChannelCount() }.getOrNull()?.takeIf { it > 0 }
+        } else {
+            null
+        }
+        val sounds = streams.filter { it.kind == TrackKind.Audio }
+        val kept = keptTracks?.audio?.let { wanted -> sounds.likeKept(wanted, { it.title }, ::keptTrackOf) }
+        if (kept != null) return if (channels == null) kept else closerMixOf(kept, sounds, channels)
+        return pickAudioStream(streams, config.audio.preferredLanguages, outputChannels = channels)
+    }
+
+    /** Whether [track] of [item] asks to show at once. A viewer who turned the subtitles off before wins over the item (#1727). */
+    private fun showsAtOnce(item: MediaItem, track: ExternalSubtitleTrack): Boolean =
+        item.externalSubtitles.getOrNull(-track.id.value - 1)?.let { it.selectImmediately && (it.isAdded || keptTracks?.subtitlesOff != true) } == true
+
+    /** Keeps the viewer's choice of [track] for the items that follow, when the queue is set to (#1727). */
+    private fun keepChoice(kind: TrackKind, track: TrackId?) {
+        // An interstitial's asset plays, and its tracks say nothing about the films.
+        if (!config.queue.keepTrackChoice || detour != null) return
+        val before = keptTracks ?: io.github.yuroyami.kiteplayer.KeptTracks()
+        if (kind == TrackKind.Subtitle && track == null) {
+            keptTracks = before.copy(subtitle = null, subtitlesOff = true)
+            return
+        }
+        val chosen = session?.streams?.firstOrNull { it.index == track?.value && it.kind == kind }?.let(::keptTrackOf)
+            ?: externalSubtitleTracks.firstOrNull { it.id == track }?.info?.let(::keptTrackOf)
+            ?: return
+        keptTracks = when (kind) {
+            TrackKind.Audio -> before.copy(audio = chosen)
+            TrackKind.Subtitle -> before.copy(subtitle = chosen, subtitlesOff = false)
+            else -> return
+        }
+    }
 
     /**
      * Fills the queues with the device stopped, until every selected stream is at least Ready.
@@ -8413,9 +8460,10 @@ internal class PlaybackCore(
         if (!subtitleChosenByPlayer || TrackKind.Subtitle in pendingSelections) return
         val source = session.source
         val program = source.programs.firstOrNull { it.number == tracks.selectedProgram }
-        val container = pickSubtitle(programCandidates(session.streams, source.programs, program), session.audioStream)
-        val target = preferredExternalSubtitle(container, externalSubtitleTracks.map { it.info }, session.audioStream, config.subtitles)?.id
-            ?: container?.let { TrackId(it.index) }
+        val (container, external) = pickSubtitle(
+            programCandidates(session.streams, source.programs, program), externalSubtitleTracks.map { it.info }, session.audioStream,
+        )
+        val target = external?.id ?: container?.let { TrackId(it.index) }
         if (target == tracks.selectedSubtitle) return
         // One track cannot fill both slots, and the secondary is the viewer's.
         if (target != null && target == tracks.selectedSecondarySubtitle) return
@@ -14410,7 +14458,7 @@ internal class PlaybackCore(
      */
     private suspend fun applyPreparedSubtitle(item: MediaItem, prepared: PreparedNext) {
         val immediate = prepared.externals
-            .firstOrNull { track -> item.externalSubtitles.getOrNull(-track.id.value - 1)?.selectImmediately == true }
+            .firstOrNull { track -> showsAtOnce(item, track) }
             ?.id
         (immediate ?: prepared.session.preferredExternalSubtitle)?.let { applyExternalSubtitle(it) }
         subtitleChosenByPlayer = immediate == null
@@ -15775,9 +15823,7 @@ internal class PlaybackCore(
                 val lookedUp = lookUpItem(item, preemptible = false)
                 val opened = lookedUp.item
                 val externals = parseExternalSubtitles(opened, build.report)
-                val immediate = externals.any { track ->
-                    opened.externalSubtitles.getOrNull(-track.id.value - 1)?.selectImmediately == true
-                }
+                val immediate = externals.any { track -> showsAtOnce(opened, track) }
                 var built = buildSession(
                     item = item,
                     videoChoice = StreamChoice.Auto,
@@ -17976,6 +18022,7 @@ internal class PlaybackCore(
         // A repeat's pass does not depend on it.
         // Every preload was opened for the markers from before.
         is CoreCommand.SetMarkers -> pendingNext?.handedOff == false && (command.markers + markers).any { it.stops }
+        is CoreCommand.SetKeptTracks -> command.tracks != keptTracks && pendingNext?.let { !it.repeat && it.detour == null } == true
         is CoreCommand.SetPauseAtItemEnd -> command.on != pauseAtItemEnd && pendingNext?.let { !it.repeat && it.detour == null } == true
         is CoreCommand.SetSpeed -> command.value != speed
         is CoreCommand.SetPreservePitch -> command.value != preservePitch
@@ -20593,6 +20640,7 @@ internal class PlaybackCore(
             sessionData = session?.source?.sessionData ?: emptyList(),
             container = session?.source?.container,
             sizeBytes = session?.source?.sizeBytes,
+            keptTracks = keptTracks,
             speed = speed,
             volume = volume,
             /* Read from the live sink every publish rather than cached at open: it becomes null

@@ -99,7 +99,8 @@ public fun interface SubtitleFileParser {
      * As the other [parseOther], for a format that is two files (#1269). [readBeside] reads the whole
      * file at an address through the reader of the item, wherever that is, and answers null when
      * there is none. A VobSub index asks it for its `.sub` file. The engine calls this one, and the
-     * default hands the file on without [readBeside].
+     * default hands the file on without [readBeside]. A parser that wraps another one by delegation and
+     * overrides one of the two overrides both.
      */
     public suspend fun parseOther(
         bytes: ByteArray,

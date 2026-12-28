@@ -14,6 +14,8 @@ class MementoCoverageTest {
         "ReplayGain", "BinauralDownmix", "OutputMode", "AudioPurpose", "SubtitleLineFilter",
         // Write into the queue's own item, which the memento holds.
         "ItemDetails", "ItemCover", "ItemChapters",
+        // An app that wants it after a restart stores PlayerSnapshot.keptTracks (#1727).
+        "KeptTracks",
         // Follows the system, and the binding sets it again (#1303).
         "SystemCaptionLook",
     )

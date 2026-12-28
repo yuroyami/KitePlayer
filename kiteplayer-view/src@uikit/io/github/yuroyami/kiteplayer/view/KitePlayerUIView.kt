@@ -179,8 +179,8 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
             updateAccessibilityState()
         }
 
-    /** Every word the controls show or VoiceOver says. English by default; pass translated ones. */
-    public var controlsStrings: PlayerControlsStrings = PlayerControlsStrings.Default
+    /** Every word the controls show or VoiceOver says, in the language of the application by default. */
+    public var controlsStrings: PlayerControlsStrings = PlayerControlsStrings.ofApp()
         set(value) {
             field = value
             controlsOverlay?.let { overlay ->

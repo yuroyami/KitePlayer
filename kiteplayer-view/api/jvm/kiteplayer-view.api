@@ -992,10 +992,20 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStrings {
 	public final fun getVariantName ()Lkotlin/jvm/functions/Function1;
 	public final fun getVolume ()Ljava/lang/String;
 	public final fun getVolumeLevel ()Lkotlin/jvm/functions/Function1;
+	public static final fun of (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public static final fun of (Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public static final fun ofApp ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public static final fun words (Ljava/lang/String;)Ljava/util/Map;
 }
 
 public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStrings$Companion {
 	public final fun getDefault ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public final fun getLanguages ()Ljava/util/List;
+	public final fun of (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public final fun of (Ljava/lang/String;Ljava/util/Map;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public static synthetic fun of$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings$Companion;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public final fun ofApp ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;
+	public final fun words (Ljava/lang/String;)Ljava/util/Map;
 }
 
 public final class io/github/yuroyami/kiteplayer/view/PlayerControlsSubtitlePart : java/lang/Enum {

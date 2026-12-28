@@ -7,14 +7,16 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.internal.menuLanguageTag
+import kotlin.jvm.JvmOverloads
+import kotlin.jvm.JvmStatic
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.time.Duration
 
 /**
- * Every word of the default controls of a native view, in English by default. A screen reader reads
- * the same words, so an application that is not in English passes its own, the times and the track
- * names included.
+ * Every word of the default controls of a native view. A screen reader reads the same words, the
+ * times and the track names included. [of] gives them in one of [languages], [ofApp] in the language
+ * of the application, and this constructor takes an application's own, in English where it names none.
  *
  * `KitePlayerControlsLabels` in `kiteplayer-compose-ui` takes one of these, so one translation
  * serves the Compose controls and the native ones.
@@ -243,6 +245,40 @@ public class PlayerControlsStrings(
     public companion object {
         /** The English words, one instance for every default parameter. */
         public val Default: PlayerControlsStrings = PlayerControlsStrings()
+
+        /** The languages that [of] has words in, as BCP 47 tags (#1697). */
+        public val languages: List<String> get() = WORD_LANGUAGES
+
+        /**
+         * The words in [language], a BCP 47 tag such as `fr` or `zh-TW`. A region or a script counts for
+         * Chinese only, and a language that is not among [languages] gives the English words.
+         *
+         * [own] replaces single phrases by the keys of [words], such as `mapOf("play" to "Lire")`.
+         *
+         * @throws IllegalArgumentException for a key in [own] that [words] does not have.
+         */
+        @Throws(IllegalArgumentException::class)
+        @JvmStatic
+        @JvmOverloads
+        public fun of(language: String, own: Map<String, String> = emptyMap()): PlayerControlsStrings {
+            val known = wordLanguage(language) ?: return stringsOf("en", "en", own)
+            return stringsOf(known, language, own)
+        }
+
+        /**
+         * The words in the language that the application shows itself in, which the views use unless they are
+         * given others. Android and the desktop take it from the default `Locale`, Apple's systems from the
+         * localizations of the app's bundle, and a web page from its `lang` or else from the browser.
+         */
+        @JvmStatic
+        public fun ofApp(): PlayerControlsStrings = stringsOfApp()
+
+        /**
+         * The phrases of [language] by their keys, as [of] takes them. `{0}` stands for a number or a name. A key
+         * that ends in `.one` or `.other` is a plural form, and languages have different ones.
+         */
+        @JvmStatic
+        public fun words(language: String): Map<String, String> = wordTable(wordLanguage(language) ?: "en")
     }
 }
 
@@ -290,11 +326,11 @@ internal fun bitrateText(bitrate: Long): String {
 
 @OptIn(KitePlayerInternalApi::class)
 private fun trackText(track: TrackInfo): String {
-    val name = menuLanguageTag(track.language)?.let(::displayLanguage) ?: return track.label
+    val name = menuLanguageTag(track.language)?.let { displayLanguage(it) } ?: return track.label
     return track.copy(language = name).label
 }
 
-private fun channelsText(channels: Int): String = when (channels) {
+internal fun channelsText(channels: Int): String = when (channels) {
     1 -> "mono"
     2 -> "stereo"
     6 -> "5.1"
@@ -303,8 +339,8 @@ private fun channelsText(channels: Int): String = when (channels) {
     else -> "$channels channels"
 }
 
-/** The name of the language [tag], a BCP 47 tag, in the language of the device, or null when the platform has none. */
-internal expect fun displayLanguage(tag: String): String?
+/** The name of the language [tag], a BCP 47 tag, in the language [inLanguage] or else in that of the device, or null when the platform has none. */
+internal expect fun displayLanguage(tag: String, inLanguage: String? = null): String?
 
 private fun chapterText(chapter: Chapter): String {
     val title = chapter.title?.takeIf { it.isNotBlank() } ?: "Chapter ${chapter.index + 1}"
@@ -320,7 +356,7 @@ private fun sleepLeftText(minutes: Int): String = when (minutes) {
 private fun speedText(speed: Double): String = if (speed == 1.0) "Normal" else "${decimalText(speed)}x"
 
 /** Up to two decimals, without trailing zeros: 1.5, 0.75, 2. */
-private fun decimalText(value: Double): String {
+internal fun decimalText(value: Double): String {
     val hundredths = (value * 100).roundToLong()
     val whole = hundredths / 100
     val rest = hundredths % 100

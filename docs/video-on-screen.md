@@ -100,7 +100,26 @@ KitePlayerControls(
 
 The building blocks of `KitePlayerControls` are public too. You can build your own controls from
 the same state holders, such as `rememberSeekBarState` and `rememberTrackMenuState`. The default
-controls are in English unless you pass your own `KitePlayerControlsLabels`.
+controls take their words from your own `KitePlayerControlsLabels` when you pass one.
+
+## The language of the controls
+
+The controls of Compose and of the native views follow the language of your application. They have words
+in English, Spanish, French, German, Portuguese, Arabic, Russian, Turkish, Chinese in both scripts,
+Japanese, Korean, Hindi and Indonesian, and they are in English for any other language. The language
+comes from the default `Locale` on Android and the desktop, from the localizations of the app's bundle
+on Apple's systems, and from the page's `lang` or else the browser on the web.
+
+```kotlin
+view.controlsStrings = PlayerControlsStrings.of("fr")                              // one language
+view.controlsStrings = PlayerControlsStrings.of("fr", mapOf("play" to "Lire"))     // with a phrase of your own
+view.controlsStrings = PlayerControlsStrings.Default                               // English everywhere
+KitePlayerControls(player, labels = KitePlayerControlsLabels(PlayerControlsStrings.of("fr")))
+```
+
+`PlayerControlsStrings.words("fr")` lists the phrases and their keys. No native speaker has checked the
+translations yet, and each file in `kiteplayer-view/src/io/github/yuroyami/kiteplayer/view/words` says so.
+Corrections are welcome.
 
 ## Native views
 

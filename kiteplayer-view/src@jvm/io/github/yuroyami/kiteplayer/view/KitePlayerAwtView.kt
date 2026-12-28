@@ -165,8 +165,8 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             rebuildControls()
         }
 
-    /** Every word the controls show or a screen reader says. English by default; pass translated ones. */
-    public var controlsStrings: PlayerControlsStrings = PlayerControlsStrings.Default
+    /** Every word the controls show or a screen reader says, in the language of the application by default. */
+    public var controlsStrings: PlayerControlsStrings = PlayerControlsStrings.ofApp()
         set(value) {
             field = value
             awtControls?.model?.strings = value

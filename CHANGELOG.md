@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The controls have words in fourteen languages and follow the language of the application, with its plural forms and
+  its numbers. `PlayerControlsStrings.of` gives them in one language, with an application's own phrases in place of
+  some (#1697).
 - `PATHWAY-CLONES` of a content steering file, for HLS and DASH: a service can move its viewers to a network that the
   playlist never listed (#1583).
 - The time of day of an RTSP or RTP camera, by the camera's own clock, in `Progress.timeOfDayMillis` and `timeOfDayAt`.
@@ -695,6 +698,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- An application in one of the fourteen languages now gets controls in that language. Give the views
+  `PlayerControlsStrings.Default`, or `KitePlayerControls` a `KitePlayerControlsLabels()`, to keep the English words (#1697).
 - The web worker file is 81 KB smaller to download. On the web, the browser's own decoder now reads subtitles
   and song titles in Shift_JIS, EUC-JP, GBK, Big5 and EUC-KR, so the player no longer brings tables for
   them (#1923).

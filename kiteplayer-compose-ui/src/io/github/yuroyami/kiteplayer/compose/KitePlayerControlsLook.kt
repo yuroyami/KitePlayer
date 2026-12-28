@@ -14,6 +14,7 @@ import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.view.PlayerControlsCurve
 import io.github.yuroyami.kiteplayer.view.PlayerControlsStatistic
 import io.github.yuroyami.kiteplayer.view.PlayerControlsStrings
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 
 /**
@@ -60,9 +61,11 @@ internal val DefaultScrim: Color = Color.Black.copy(alpha = 0.45f)
 internal val BottomScrim: Color = Color.Black.copy(alpha = 0.55f)
 
 /**
- * Every word of [KitePlayerControls], in English by default. A screen reader reads the same
- * words, so an application that is not in English passes its own, the times and the track names
- * included, and the controls say nothing it did not give them. An application that also has a
+ * Every word of [KitePlayerControls]. A screen reader reads the same words, the times and the track
+ * names included. The controls take those of the language of the application unless they are given
+ * others. `KitePlayerControlsLabels(PlayerControlsStrings.of("fr"))` has them in one of the languages of
+ * [PlayerControlsStrings.languages], and this constructor takes an application's own, in English where
+ * it names none. An application that also has a
  * native player view translates once, and gives both the same [PlayerControlsStrings].
  */
 @Immutable
@@ -366,6 +369,16 @@ public class KitePlayerControlsLabels(
 /** The English words, which the native views have too. */
 private val DefaultStrings: PlayerControlsStrings get() = PlayerControlsStrings.Default
 
+/** The words in the language of the application, one instance while it stays, so a default never defeats Compose's skipping. */
+internal val DefaultControlsLabels: KitePlayerControlsLabels
+    get() {
+        val strings = PlayerControlsStrings.ofApp()
+        appLabels?.let { (known, labels) -> if (known === strings) return labels }
+        return KitePlayerControlsLabels(strings).also { appLabels = strings to it }
+    }
+
+@Volatile
+private var appLabels: Pair<PlayerControlsStrings, KitePlayerControlsLabels>? = null
+
 /** One instance for every default parameter, so a default never defeats Compose's skipping. */
-internal val DefaultControlsLabels: KitePlayerControlsLabels = KitePlayerControlsLabels()
 internal val DefaultControlsStyle: KitePlayerControlsStyle = KitePlayerControlsStyle()

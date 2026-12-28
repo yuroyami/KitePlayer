@@ -454,9 +454,9 @@ callbacks are given. `isFullScreen` turns the full screen button into the way ba
 only from the state holders above, from Compose Foundation and `compose.ui`.
 
 - Look: `KitePlayerControlsStyle`, with colours and sizes and a default, in place of a theme.
-- Words: `KitePlayerControlsLabels`, with English defaults. Every string a listener or a screen
-  reader meets comes from it, the time and track names included, so an application translates it
-  whole.
+- Words: `KitePlayerControlsLabels`, in the language of the application (#1697). Every string a listener or a screen
+  reader meets comes from it, the time and track names included, so an application can
+  translate it whole, or take one of the languages of `PlayerControlsStrings.languages`.
 - Icons are our own vectors. Play, previous, next and the seek bar are never mirrored: the whole
   transport row and the seek bar lay out left to right in a right-to-left layout too, as Media3
   learned in androidx/media issue 227. Text still follows the layout direction.
@@ -517,7 +517,7 @@ dependency.
 members, and the controls are off until the application asks:
 
 - `showsControls: Boolean`, false by default. Android has no XML attribute for it.
-- `controlsStrings: PlayerControlsStrings`, the words, in English by default.
+- `controlsStrings: PlayerControlsStrings`, the words, in the language of the application by default.
 - `onFullScreen: (() -> Unit)?` and `onPictureInPicture: (() -> Unit)?`. Each button exists only
   while its callback is set, because the window belongs to the application.
 - `isFullScreen: Boolean`, which the application sets while it shows the player full screen, so the

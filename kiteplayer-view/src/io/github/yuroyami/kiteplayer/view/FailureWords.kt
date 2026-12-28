@@ -14,42 +14,47 @@ import kotlin.native.HiddenFromObjC
  */
 
 /** One short sentence for [error] in English, with no address and no technical text in it. */
-internal fun failureText(error: PlaybackError): String = when (error) {
-    is PlaybackError.SourceUnavailable -> sourceText(error)
-    is PlaybackError.SourceStalled -> "The connection is too slow or was lost"
-    is PlaybackError.SchemeUnsupported -> "This kind of link does not play here"
-    is PlaybackError.SourceNotSeekable -> "This file cannot be played from here"
-    is PlaybackError.NotMedia -> "This is not a video or a sound file"
-    is PlaybackError.NoPlayableStream -> "This format does not play here"
-    is PlaybackError.DrmUnsupported -> "This is protected and does not play here"
-    is PlaybackError.DrmKeyMissing -> "This is protected and cannot be unlocked here"
-    is PlaybackError.StoreFailed -> "There is no room to save this"
-    is PlaybackError.DownloadRefused -> "This cannot be saved for later"
-    is PlaybackError.NotDownloaded -> "Go online or download this first"
-    is PlaybackError.DecoderFailed -> "This could not be played further"
-    is PlaybackError.AudioDeviceUnavailable -> "The chosen speaker is not available"
-    is PlaybackError.RuntimeCompromised -> "Please restart the app"
+internal fun failureText(error: PlaybackError): String = ENGLISH_WORDS.getValue(failureKey(error))
+
+private val ENGLISH_WORDS by lazy { wordTable("en") }
+
+/** The key of the sentence for [error] in the tables of the words. */
+internal fun failureKey(error: PlaybackError): String = when (error) {
+    is PlaybackError.SourceUnavailable -> sourceKey(error)
+    is PlaybackError.SourceStalled -> "failedStalled"
+    is PlaybackError.SchemeUnsupported -> "failedLink"
+    is PlaybackError.SourceNotSeekable -> "failedNotSeekable"
+    is PlaybackError.NotMedia -> "failedNotMedia"
+    is PlaybackError.NoPlayableStream -> "failedFormat"
+    is PlaybackError.DrmUnsupported -> "failedProtected"
+    is PlaybackError.DrmKeyMissing -> "failedLocked"
+    is PlaybackError.StoreFailed -> "failedNoRoom"
+    is PlaybackError.DownloadRefused -> "failedNotSaved"
+    is PlaybackError.NotDownloaded -> "failedNotDownloaded"
+    is PlaybackError.DecoderFailed -> "failedDecoder"
+    is PlaybackError.AudioDeviceUnavailable -> "failedSpeaker"
+    is PlaybackError.RuntimeCompromised -> "failedRestart"
     is PlaybackError.RendererIncompatible,
     is PlaybackError.ConfigurationInvalid,
     is PlaybackError.Internal,
-    -> "This cannot be played"
+    -> "failedOther"
 }
 
-private fun sourceText(error: PlaybackError.SourceUnavailable): String = when (error.reason) {
-    SourceFailureReason.NotFound -> "This is not there any more"
+private fun sourceKey(error: PlaybackError.SourceUnavailable): String = when (error.reason) {
+    SourceFailureReason.NotFound -> "failedGone"
     SourceFailureReason.NotAllowed -> when (error.httpStatus) {
         // The server knows the viewer, or does not ask, and says no.
-        402, 403, 451 -> "You are not allowed to play this"
-        else -> "Please sign in again"
+        402, 403, 451 -> "failedNotAllowed"
+        else -> "failedSignIn"
     }
-    SourceFailureReason.ServerBusy -> "The service is busy"
-    SourceFailureReason.NoNetwork -> "You are offline"
-    SourceFailureReason.UnknownHost -> "The service cannot be found"
-    SourceFailureReason.NoAnswer -> "The service does not answer"
-    SourceFailureReason.CertificateNotTrusted -> "There is no secure connection to the service"
-    SourceFailureReason.NoFileAccess -> "The app may not read this file"
-    SourceFailureReason.PageNotAllowed, SourceFailureReason.InsecureAddress -> "This cannot play on this page"
-    SourceFailureReason.Other -> "This cannot be reached"
+    SourceFailureReason.ServerBusy -> "failedBusy"
+    SourceFailureReason.NoNetwork -> "failedOffline"
+    SourceFailureReason.UnknownHost -> "failedUnknownHost"
+    SourceFailureReason.NoAnswer -> "failedNoAnswer"
+    SourceFailureReason.CertificateNotTrusted -> "failedNotSecure"
+    SourceFailureReason.NoFileAccess -> "failedNoFileAccess"
+    SourceFailureReason.PageNotAllowed, SourceFailureReason.InsecureAddress -> "failedPage"
+    SourceFailureReason.Other -> "failedNotReached"
 }
 
 /** Whether opening the same item again can end better, so the controls offer it. */

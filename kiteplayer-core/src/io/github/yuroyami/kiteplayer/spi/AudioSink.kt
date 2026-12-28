@@ -74,6 +74,12 @@ public interface AudioSink : AutoCloseable {
     public val outputState: AudioOutputState? get() = null
 
     /**
+     * Whether the sound comes out of headphones now (#1674), or null when the platform does not say. The
+     * engine reads it for every buffer, so a sink keeps the answer and changes it with the route.
+     */
+    public val playsOnHeadphones: Boolean? get() = null
+
+    /**
      * Why the open device plays another mode than the one [setOutputMode] asked for, in plain words
      * an app can show, or null (#432). For example "no USB audio device is connected" or "Android 13
      * and older cannot ask for bit-perfect output". The engine puts it in the one

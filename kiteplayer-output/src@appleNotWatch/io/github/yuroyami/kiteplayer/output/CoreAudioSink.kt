@@ -309,6 +309,11 @@ public class CoreAudioSink private constructor(
     /** True while the route places sound around the listener, as AirPods with spatial audio do (#1012). Under [lock]. */
     private var spatialRoute = false
 
+    /** Whether the route is headphones, read at the open and at each change of the route (#1674). */
+    private val headphones = atomic<Boolean?>(null)
+
+    override val playsOnHeadphones: Boolean? get() = headphones.value
+
     /**
      * Spatial audio while the open output has more than two channels and the route spatialises
      * them (#1012). The player then leaves the surround channels to the system and does not fold
@@ -393,6 +398,7 @@ public class CoreAudioSink private constructor(
             val before = route
             val now = readRoute(deviceId)
             route = now
+            headphones.value = readHeadphones(deviceId)
             val spatialBefore = spatialRoute
             spatialRoute = readSpatial(deviceId)
             // A change of spatial audio changes who folds the surround channels, so the output is built again.
@@ -452,6 +458,12 @@ public class CoreAudioSink private constructor(
         outputDevices.spatialAudio(deviceId)
     } catch (_: Throwable) {
         false
+    }
+
+    private fun readHeadphones(deviceId: UInt): Boolean? = try {
+        outputDevices.headphones(deviceId)
+    } catch (_: Throwable) {
+        null
     }
 
     private fun readRoute(deviceId: UInt): OutputRoute = try {
@@ -621,6 +633,7 @@ public class CoreAudioSink private constructor(
             applyOutputLatency(created.sink, deviceId)
             val openedOn = readRoute(deviceId)
             val openedSpatial = readSpatial(deviceId)
+            headphones.value = readHeadphones(deviceId)
 
             // Published inside the lock, so a diagnostic read from another thread sees either nothing
             // or the complete device/ring/session transaction. Opening itself belongs to the session

@@ -513,6 +513,12 @@ public class KitePlayerWorker private constructor(
     /** See `KitePlayer.setBinauralDownmix`. */
     public fun setBinauralDownmix(enabled: Boolean): Unit = send(Control.SetBinauralDownmix(enabled))
 
+    /** See `KitePlayer.setCrossfeed`. A browser does not say what plays the sound. */
+    public fun setCrossfeed(strength: Float, onlyOnHeadphones: Boolean = false) {
+        require(strength in 0f..1f) { "the strength of the crossfeed must be within 0..1, was $strength" }
+        send(Control.SetCrossfeed(strength, onlyOnHeadphones))
+    }
+
     /** See `KitePlayer.setAudioPurpose`. A browser ignores it. */
     public fun setAudioPurpose(purpose: AudioPurpose): Unit = send(Control.SetAudioPurpose(purpose))
 

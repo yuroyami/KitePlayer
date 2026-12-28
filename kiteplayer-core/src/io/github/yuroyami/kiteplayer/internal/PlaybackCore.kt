@@ -5443,6 +5443,12 @@ internal class PlaybackCore(
                 }
                 command.reply.complete(Unit)
             }
+            is CoreCommand.SetCrossfeed -> {
+                audioSettings = audioSettings.copy(crossfeed = command.strength, crossfeedOnlyOnHeadphones = command.onlyOnHeadphones)
+                session?.audio?.setCrossfeed(command.strength, command.onlyOnHeadphones)
+                publishSnapshot()
+                command.reply.complete(Unit)
+            }
             is CoreCommand.SetAudioPurpose -> {
                 if (audioSettings.purpose != command.purpose) {
                     audioSettings = audioSettings.copy(purpose = command.purpose)
@@ -9776,6 +9782,7 @@ internal class PlaybackCore(
         upmix = config.audio.upmix,
     ).also {
         it.binauralDownmix = audioSettings.binauralDownmix
+        it.setCrossfeed(audioSettings.crossfeed, audioSettings.crossfeedOnlyOnHeadphones)
         it.outputDeviceId = audioSettings.outputDeviceId
     }
 

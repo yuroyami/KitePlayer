@@ -724,6 +724,27 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Lets each ear hear a little of the other side (#1674), which makes old stereo records with an
+     * instrument on one side only less tiring on headphones. [strength] goes from 0, off and the default,
+     * to 1, where a low tone of one side is 3.5 dB softer in the other ear than in its own.
+     *
+     * Low tones cross with a delay of about 0.2 ms, as around a head, and high tones stay on their side. A
+     * mono sound passes unchanged, and what the two sides add up to stays the same. It does nothing while
+     * the binaural downmix or the system's spatial audio places the sound.
+     *
+     * With [onlyOnHeadphones], speakers stay as they are, and the player follows a change of output by
+     * itself. Android, iOS and macOS say what plays the sound; a Bluetooth device that does not say what it
+     * is counts as headphones. The desktop JVM and the browser do not say, so there it stays off.
+     *
+     * A change is heard once the audio already buffered has played. Published as [PlayerSnapshot.audioSettings].
+     */
+    @Throws(IllegalStateException::class)
+    public fun setCrossfeed(strength: Float, onlyOnHeadphones: Boolean = false) {
+        require(strength in 0f..1f) { "the strength of the crossfeed must be within 0..1, was $strength" }
+        core.post(CoreCommand.SetCrossfeed(strength, onlyOnHeadphones, CompletableDeferred()))
+    }
+
+    /**
      * Changes how the sound leaves the device, as [AudioConfig.outputMode] and
      * [AudioConfig.passthrough] describe it (#1267), for a switch in the settings of a television app.
      * The sound goes on in a new output at the same position, which can be heard as a short gap, and

@@ -11,7 +11,7 @@ class MementoCoverageTest {
     /** The setters that the page of [PlayerMemento] names as staying behind. Keep the two in step. */
     private val staysBehind = setOf(
         "Markers", "ExternalClock", "KeyframeChoice", "DuckLevel", "SubtitleSafeArea", "ControlsInset", "SleepTimer",
-        "ReplayGain", "BinauralDownmix", "OutputMode", "AudioPurpose", "SubtitleLineFilter",
+        "ReplayGain", "BinauralDownmix", "Crossfeed", "OutputMode", "AudioPurpose", "SubtitleLineFilter",
         // Write into the queue's own item, which the memento holds.
         "ItemDetails", "ItemCover", "ItemChapters",
         // An app that wants it after a restart stores PlayerSnapshot.keptTracks (#1727).

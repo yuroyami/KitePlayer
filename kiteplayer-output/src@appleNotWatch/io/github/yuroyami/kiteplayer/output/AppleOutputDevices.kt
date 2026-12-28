@@ -74,6 +74,16 @@ internal interface AppleOutputDevices {
     fun outputRoute(device: UInt): OutputRoute = OutputRoute.Unknown
 
     /**
+     * Whether the route that [device] plays through is headphones, or null when the system does not say
+     * (#1674). [watchRoute] calls back when this may change.
+     */
+    fun headphones(device: UInt): Boolean? = when (outputRoute(device).kind) {
+        OutputRouteKind.Headphones, OutputRouteKind.UnnamedBluetooth -> true
+        OutputRouteKind.Speakers -> false
+        OutputRouteKind.Unknown -> null
+    }
+
+    /**
      * Calls [onChange] each time [outputLatencyNanos] or [outputRoute] may answer differently for
      * [device]: the route changed, the device switched between its speaker and its headphone
      * jack, or it changed its latency or its sample rate. [onChange] runs on a notification

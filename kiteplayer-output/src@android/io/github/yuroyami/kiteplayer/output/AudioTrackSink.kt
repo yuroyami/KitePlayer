@@ -343,6 +343,9 @@ public class AudioTrackSink internal constructor(
 
     override val outputState: AudioOutputState? get() = state
 
+    /** The writer thread asks the driver for its route on every block, which keeps this answer up to date. */
+    override val playsOnHeadphones: Boolean? get() = driver?.playsOnHeadphones()
+
     /* The mode the engine asks for before each open (#1008). */
     @Volatile private var outputMode: AudioOutputMode = AudioOutputMode.Pcm
 

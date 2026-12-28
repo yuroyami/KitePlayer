@@ -37,6 +37,17 @@ internal fun routePriority(type: Int): Int = when (type) {
 }
 
 /**
+ * Whether an output of [type] is worn on the head (#1674). A Bluetooth speaker uses the same A2DP type as
+ * headphones do, and most devices of that type are headphones.
+ */
+internal fun isHeadphones(type: Int): Boolean = when (type) {
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+    AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID,
+    -> true
+    else -> false
+}
+
+/**
  * The channels an output of [type] carries. Headphones, Bluetooth and a phone's own speaker carry
  * two, whatever their profile lists. Anything else carries the most its profile lists, and nothing
  * when its profile lists none, which Android's documentation reads as "any count", because that

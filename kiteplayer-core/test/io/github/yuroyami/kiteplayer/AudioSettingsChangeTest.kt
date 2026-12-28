@@ -94,6 +94,17 @@ class AudioSettingsChangeTest {
     }
 
     @Test
+    fun theCrossfeedIsPublishedAndChangesNoOutput() = runTest {
+        val harness = CoreHarness(this)
+        harness.openWithRenderer()
+        harness.core.post(CoreCommand.SetCrossfeed(0.5f, onlyOnHeadphones = true, CompletableDeferred()))
+        harness.run(100.milliseconds)
+        val settings = harness.core.snapshots.value.audioSettings
+        assertEquals(0.5f to true, settings.crossfeed to settings.crossfeedOnlyOnHeadphones)
+        harness.close()
+    }
+
+    @Test
     fun theBinauralDownmixTurnsOnAndOffWhileTheItemPlays() = runTest {
         val harness = CoreHarness(this, script = surround(), sinkAccepts = stereo)
         harness.core.open(MediaItem("scripted://headphones"))

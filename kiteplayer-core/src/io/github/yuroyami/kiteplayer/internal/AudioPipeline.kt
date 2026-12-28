@@ -25,7 +25,7 @@ import kotlin.time.Duration
  *    it works at the device's rate, and before the equaliser and the trim.
  *
  * After them, [SilenceStage] shortens the pauses when skip silence is on (#429), on the sound as it
- * will be heard, and then the stereo mode, the equaliser, the night mode and the trim scale it.
+ * will be heard, and then the stereo mode, the crossfeed, the equaliser, the night mode and the trim scale it.
  *
  * The gain is NOT here. Volume and mute moved to the ring's read side on 2026-08-31, because a gain
  * applied on the way INTO the ring cannot reach audio already buffered and a change stayed inaudible
@@ -557,6 +557,7 @@ internal class AudioPipeline(
         // The stereo mode first, so the balance and the equaliser act on the sides the listener
         // hears (#462). Skipped in stereo, so it costs an ordinary file nothing.
         stereo.apply(result, produced)
+        crossfeed.apply(result, produced)
         // Before the trim, so ReplayGain and balance scale what the equaliser produced rather than
         // the equaliser amplifying a level the trim already set.
         equalizer.apply(result, produced)
@@ -571,7 +572,7 @@ internal class AudioPipeline(
 
     /** Whether any stage after the tempo and pitch stages will change samples in place. */
     private fun scalesInPlace(): Boolean =
-        !stereo.isIdentity || !equalizer.isFlat || !night.isIdentity || !trim.isIdentity
+        !stereo.isIdentity || !crossfeed.isIdentity || !equalizer.isFlat || !night.isIdentity || !trim.isIdentity
 
     /**
      * The per-channel pre-gain: ReplayGain today, balance next.
@@ -586,6 +587,9 @@ internal class AudioPipeline(
      * over 10 ms on a change, so it never clicks.
      */
     val stereo: StereoStage = StereoStage(targetFormat.channels, rampFrames = targetFormat.sampleRate / 100)
+
+    /** A little of each side in the other ear, for headphones (#1674). Skipped while off. */
+    val crossfeed: CrossfeedStage = CrossfeedStage(targetFormat.channels, targetFormat.sampleRate)
 
     /**
      * The ten-band equaliser, at the device's own rate because that is what its coefficients are
@@ -701,6 +705,7 @@ internal class AudioPipeline(
         if (total <= 0) return 0
         // The same last stages as process, in the same order (#257, #462).
         stereo.apply(tail, total)
+        crossfeed.apply(tail, total)
         equalizer.apply(tail, total)
         night.apply(tail, total)
         trim.apply(tail, total)
@@ -756,6 +761,7 @@ internal class AudioPipeline(
         // The filters ring for a few dozen samples, so a seek that kept their history would splice
         // the tail of the old position onto the head of the new one.
         equalizer.reset()
+        crossfeed.reset()
         // The night mode's follower and gain hold the level of the old position too (#823).
         night.reset()
         trim.reset()

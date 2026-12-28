@@ -24,7 +24,7 @@ import kotlin.time.Duration.Companion.microseconds
  * These settings of the player stay behind, and the application sets them again:
  * [KitePlayer.setMarkers], [KitePlayer.setExternalClock], [KitePlayer.setKeyframeChoice],
  * [KitePlayer.setDuckLevel], [KitePlayer.setSubtitleSafeArea], [KitePlayer.setControlsInset] and
- * [KitePlayer.setSleepTimer], [KitePlayer.setReplayGain], [KitePlayer.setBinauralDownmix] and
+ * [KitePlayer.setSleepTimer], [KitePlayer.setReplayGain], [KitePlayer.setBinauralDownmix], [KitePlayer.setCrossfeed] and
  * [KitePlayer.setOutputMode], [KitePlayer.setAudioPurpose] and [KitePlayer.setSubtitleLineFilter], as well as the [PlayerConfig] the player was built with. They belong
  * to the application or to the moment, not to what the viewer chose. Every other setting travels.
  *

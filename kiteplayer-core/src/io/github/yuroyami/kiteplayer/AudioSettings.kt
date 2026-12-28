@@ -27,6 +27,10 @@ public class AudioSettings(
     public val outputDeviceId: String? = null,
     /** What the sound is for. See [KitePlayer.setAudioPurpose]. */
     public val purpose: AudioPurpose = AudioPurpose.Media,
+    /** How much of each side the other ear hears, from 0 to 1. See [KitePlayer.setCrossfeed]. */
+    public val crossfeed: Float = 0f,
+    /** Whether [crossfeed] waits for headphones. */
+    public val crossfeedOnlyOnHeadphones: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -38,7 +42,9 @@ public class AudioSettings(
             outputMode == other.outputMode &&
             passthrough == other.passthrough &&
             outputDeviceId == other.outputDeviceId &&
-            purpose == other.purpose
+            purpose == other.purpose &&
+            crossfeed.compareTo(other.crossfeed) == 0 &&
+            crossfeedOnlyOnHeadphones == other.crossfeedOnlyOnHeadphones
     }
 
     override fun hashCode(): Int {
@@ -50,13 +56,16 @@ public class AudioSettings(
         result = 31 * result + passthrough.hashCode()
         result = 31 * result + outputDeviceId.hashCode()
         result = 31 * result + purpose.hashCode()
+        result = 31 * result + crossfeed.hashCode()
+        result = 31 * result + crossfeedOnlyOnHeadphones.hashCode()
         return result
     }
 
     override fun toString(): String =
         "AudioSettings(replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
             "replayGainFallbackDb=$replayGainFallbackDb, binauralDownmix=$binauralDownmix, " +
-            "outputMode=$outputMode, passthrough=$passthrough, outputDeviceId=$outputDeviceId, purpose=$purpose)"
+            "outputMode=$outputMode, passthrough=$passthrough, outputDeviceId=$outputDeviceId, purpose=$purpose, " +
+            "crossfeed=$crossfeed, crossfeedOnlyOnHeadphones=$crossfeedOnlyOnHeadphones)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -68,8 +77,10 @@ public class AudioSettings(
         passthrough: PassthroughConfig = this.passthrough,
         outputDeviceId: String? = this.outputDeviceId,
         purpose: AudioPurpose = this.purpose,
+        crossfeed: Float = this.crossfeed,
+        crossfeedOnlyOnHeadphones: Boolean = this.crossfeedOnlyOnHeadphones,
     ): AudioSettings = AudioSettings(
         replayGain, replayGainPreampDb, replayGainFallbackDb, binauralDownmix, outputMode, passthrough, outputDeviceId,
-        purpose,
+        purpose, crossfeed, crossfeedOnlyOnHeadphones,
     )
 }

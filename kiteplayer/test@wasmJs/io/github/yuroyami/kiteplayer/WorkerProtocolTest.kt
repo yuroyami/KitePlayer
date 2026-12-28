@@ -243,6 +243,7 @@ class WorkerProtocolTest {
             ReplayGainMode.Album, -3f, 1.5f, binauralDownmix = true, AudioOutputMode.Passthrough,
             PassthroughConfig(setOf(AudioEncoding.Ac3), dtsCoreFallback = false),
             outputDeviceId = "headphones", purpose = AudioPurpose.Alarm,
+            crossfeed = 0.75f, crossfeedOnlyOnHeadphones = true,
         ),
     )
 
@@ -618,6 +619,7 @@ class WorkerProtocolTest {
             Control.SetDialogueLevel(-3.5f),
             Control.SetReplayGain(ReplayGainMode.Track, 2f, -6f),
             Control.SetBinauralDownmix(true),
+            Control.SetCrossfeed(0.5f, onlyOnHeadphones = true),
             Control.SetAudioPurpose(AudioPurpose.VoiceMessageAtEar),
             Control.SetOutputMode(AudioOutputMode.Passthrough, PassthroughConfig(setOf(AudioEncoding.Dts), dtsCoreFallback = false)),
             Control.SetPitch(7.0),
@@ -669,7 +671,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(46, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(47, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

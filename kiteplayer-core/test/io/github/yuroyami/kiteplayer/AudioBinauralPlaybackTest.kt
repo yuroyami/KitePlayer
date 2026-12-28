@@ -14,7 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** A stereo device that says whether the system spatialises what it plays (#1008). */
-private class HeadphoneSink(private val spatialized: Boolean) : AudioSink {
+private class HeadphoneSink(private val spatialized: Boolean, override var playsOnHeadphones: Boolean? = null) : AudioSink {
     private val stereo = AudioFormat(48_000, 2, SampleFormat.F32)
     override suspend fun open(request: AudioFormat, render: AudioRenderCallback): AudioFormat = stereo
     override suspend fun start() = Unit
@@ -45,6 +45,33 @@ class AudioBinauralPlaybackTest {
     fun aSurroundSourceOnHeadphonesFoldsBinaurallyWhenAskedFor() = runTest {
         assertTrue(folds(binaural = true, spatialized = false))
         assertFalse(folds(binaural = false, spatialized = false), "the binaural downmix ran while off")
+    }
+
+    /** What the right ear hears of a level that is only on the left, after the crossfeed settled. */
+    private suspend fun crossed(
+        onlyOnHeadphones: Boolean,
+        onHeadphones: Boolean?,
+        spatialized: Boolean = false,
+        binaural: Boolean = false,
+        source: AudioFormat = AudioFormat(48_000, 2, SampleFormat.F32),
+    ): Boolean {
+        val audio = AudioPlayback(HeadphoneSink(spatialized, onHeadphones), TestClock())
+        audio.binauralDownmix = binaural
+        audio.setCrossfeed(1f, onlyOnHeadphones)
+        audio.open(source)
+        audio.submitDecoded(pts(0), FloatArray(480 * source.channels), 480, source)
+        return (audio.crossfeedActive).also { audio.close() }
+    }
+
+    @Test
+    fun theCrossfeedFollowsTheHeadphonesAndNeverPlacesASoundTwice() = runTest {
+        for (device in listOf(true, false, null)) assertTrue(crossed(onlyOnHeadphones = false, onHeadphones = device))
+        assertTrue(crossed(onlyOnHeadphones = true, onHeadphones = true))
+        assertFalse(crossed(onlyOnHeadphones = true, onHeadphones = false), "speakers stay as they are")
+        assertFalse(crossed(onlyOnHeadphones = true, onHeadphones = null), "an unknown output stays as it is")
+        assertFalse(crossed(onlyOnHeadphones = false, onHeadphones = true, spatialized = true), "the system places the sound")
+        assertFalse(crossed(onlyOnHeadphones = false, onHeadphones = true, binaural = true, source = surround), "the binaural downmix places the sound")
+        assertTrue(crossed(onlyOnHeadphones = false, onHeadphones = true, binaural = true), "stereo has no binaural downmix")
     }
 
     @Test

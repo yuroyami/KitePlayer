@@ -85,6 +85,9 @@ internal interface AudioTrackDriver {
      * headset, or null when the platform has not said yet (#821).
      */
     fun routeKey(): String? = null
+
+    /** Whether that device is headphones or a headset, or null when the platform has not said yet (#1674). */
+    fun playsOnHeadphones(): Boolean? = null
 }
 
 /**
@@ -238,13 +241,24 @@ internal class PlatformAudioTrackDriver(
 
     /* The route, kept by a listener: asking the track on every block would cost a device list query. */
     @Volatile private var route: String? = null
-    private val routing = AudioRouting.OnRoutingChangedListener { route = routeKeyOf(it.routedDevice) }
+    private val routing = AudioRouting.OnRoutingChangedListener { keepRoute(it.routedDevice) }
+    @Volatile private var headphones: Boolean? = null
+
+    private fun keepRoute(device: AudioDeviceInfo?) {
+        route = routeKeyOf(device)
+        headphones = device?.let { isHeadphones(it.type) }
+    }
 
     init {
         track.addOnRoutingChangedListener(routing, null)
     }
 
-    override fun routeKey(): String? = route ?: routeKeyOf(track.routedDevice)?.also { route = it }
+    override fun routeKey(): String? = route ?: run {
+        keepRoute(track.routedDevice)
+        route
+    }
+
+    override fun playsOnHeadphones(): Boolean? = headphones
 
     override val bufferSizeInFrames: Int get() = track.bufferSizeInFrames
 

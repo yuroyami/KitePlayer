@@ -107,6 +107,9 @@ public class AudioPlayback(
     /** True while the pipeline folds the source binaurally (#1013). For tests. */
     internal val binauralActive: Boolean get() = pipeline?.isBinaural == true
 
+    /** True while the crossfeed changes the sound (#1674). For tests. */
+    internal val crossfeedActive: Boolean get() = pipeline?.crossfeed?.isIdentity == false
+
     /**
      * The ring, behind the interface, because there are two implementations of it and there always
      * will be: see [AudioRingHandle].
@@ -192,6 +195,8 @@ public class AudioPlayback(
 
     /** Whether the night mode is on (#442). */
     private val wantedNightMode = atomic(false)
+    private val wantedCrossfeed = atomic(0f)
+    private val crossfeedAnywhere = atomic(true)
 
     /** How far the dialogue is raised or lowered in a downmix, in decibels (#442). */
     private val wantedDialogueLevelDb = atomic(0f)
@@ -645,6 +650,7 @@ public class AudioPlayback(
         // once, and a running one ramps to a change.
         stage.stereo.set(wantedStereoMode.value)
         stage.night.set(wantedNightMode.value)
+        stage.crossfeed.set(crossfeedFor(stage))
         stage.silence.set(wantedSkipSilence.value)
         stage.setDialogueLevel(wantedDialogueLevelDb.value)
         // Reasserted per buffer like the trim and for the same reason: a pipeline rebuilt for a
@@ -1304,6 +1310,25 @@ public class AudioPlayback(
         set(value) {
             wantedStereoMode.value = value
         }
+
+    /**
+     * How much of each side goes to the other ear, from 0 to 1 (#1674). With [onlyOnHeadphones] it stays
+     * off while the sink does not say that it plays on headphones.
+     */
+    internal fun setCrossfeed(strength: Float, onlyOnHeadphones: Boolean) {
+        wantedCrossfeed.value = strength
+        crossfeedAnywhere.value = !onlyOnHeadphones
+    }
+
+    /** The crossfeed of [stage]: none for a sound that is placed for the two ears already. */
+    private fun crossfeedFor(stage: AudioPipeline): Float {
+        val strength = wantedCrossfeed.value
+        return when {
+            strength == 0f || stage.isBinaural || sink.outputState?.spatialized == true -> 0f
+            crossfeedAnywhere.value || sink.playsOnHeadphones == true -> strength
+            else -> 0f
+        }
+    }
 
     /**
      * Whether the night mode narrows the distance between the quiet and the loud parts of the sound

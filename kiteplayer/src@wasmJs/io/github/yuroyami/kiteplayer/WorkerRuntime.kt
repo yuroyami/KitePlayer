@@ -265,6 +265,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Control.SetDialogueLevel -> setDialogueLevel(control.db)
             is Control.SetReplayGain -> setReplayGain(control.mode, control.preampDb, control.fallbackDb)
             is Control.SetBinauralDownmix -> setBinauralDownmix(control.enabled)
+            is Control.SetCrossfeed -> setCrossfeed(control.strength, control.onlyOnHeadphones)
             is Control.SetAudioPurpose -> setAudioPurpose(control.purpose)
             is Control.SetOutputMode -> setOutputMode(control.mode, control.passthrough)
             is Control.SetPitch -> setPitch(control.semitones)

@@ -2,7 +2,10 @@ package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.AudioOutputDevice
 import platform.AVFAudio.AVAudioSession
+import platform.AVFAudio.AVAudioSessionPortBluetoothA2DP
+import platform.AVFAudio.AVAudioSessionPortBluetoothLE
 import platform.AVFAudio.AVAudioSessionPortDescription
+import platform.AVFAudio.AVAudioSessionPortHeadphones
 import platform.AVFAudio.AVAudioSessionMediaServicesWereResetNotification
 import platform.AVFAudio.AVAudioSessionRouteChangeNotification
 import platform.AVFAudio.currentRoute
@@ -40,6 +43,13 @@ internal actual fun platformAppleOutputDevices(): AppleOutputDevices = object : 
         AVAudioSession.sharedInstance().currentRoute.outputs.any {
             (it as? AVAudioSessionPortDescription)?.spatialAudioEnabled == true
         }
+
+    /** The kind of each output of the current route, by the port that the session names. */
+    override fun headphones(device: UInt): Boolean? {
+        val ports = AVAudioSession.sharedInstance().currentRoute.outputs.mapNotNull { (it as? AVAudioSessionPortDescription)?.portType }
+        if (ports.isEmpty()) return null
+        return ports.any { it == AVAudioSessionPortHeadphones || it == AVAudioSessionPortBluetoothA2DP || it == AVAudioSessionPortBluetoothLE }
+    }
 
     /** The session's output latency for the current route, which is the only route there is. */
     override fun outputLatencyNanos(device: UInt): Long? =

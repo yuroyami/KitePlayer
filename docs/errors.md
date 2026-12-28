@@ -87,6 +87,8 @@ log. The fields of the error, such as `uri`, hold the whole address.
 | `NoAnswer` | The port is closed, the server is silent, the connection broke, or no secure connection could be made. | The service does not answer. | Yes. |
 | `CertificateNotTrusted` | The device does not trust the certificate of the server. A wrong clock on the device does this too. | No secure connection to the service. | No. |
 | `NoFileAccess` | The file is there and the app may not read it. | The app may not read this file. | After the app asked for the permission. |
+| `PageNotAllowed` | Web only. The server works and does not allow this page to read from it (CORS). Change the server: [the headers for a file, HLS and DASH](web-page-rules.md). | This cannot play on this page. | No. |
+| `InsecureAddress` | Web only. The address is `http` and the page is `https`, so the browser sends nothing. Use an `https` address. | This cannot play on this page. | No. |
 | `Other` | Anything else, and every failure that the platform hides. | The film cannot be reached. | Perhaps. |
 
 ```kotlin

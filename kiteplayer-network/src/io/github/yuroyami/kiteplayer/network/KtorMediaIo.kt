@@ -249,7 +249,7 @@ public class KtorMediaIo private constructor(
             } catch (failure: Throwable) {
                 // The caller's own cancellation ends the read. Anything else is the connection's.
                 currentCoroutineContext().ensureActive()
-                failure.inOwnWords(shown, redirects)
+                failure.inOwnWords(shown, redirects).orRefusedByBrowser(location)
             }
             // A closed client answers no request, so a wait for it helps nobody (#1336).
             if (closed || !client.isActive || !policy.mayReconnect(reconnects, lastBytes.elapsedNow()) || !canResumeAfter(failure)) {
@@ -358,7 +358,7 @@ public class KtorMediaIo private constructor(
             } catch (failure: Throwable) {
                 // The caller's own cancellation ends the open. Anything else is the connection's.
                 currentCoroutineContext().ensureActive()
-                failure
+                failure.orRefusedByBrowser(uri)
             }
             if (closed || !client.isActive || !policy.mayReconnect(attempts, started.elapsedNow()) || !mayOpenAgainAfter(failure, rule)) throw failure.orNoNetwork(uri)
             val wait = policy.waitBefore(attempts + 1, started.elapsedNow(), failure)

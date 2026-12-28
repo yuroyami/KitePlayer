@@ -84,3 +84,5 @@ internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason
     val beside = causes(failure).flatMap { it.suppressed.asSequence() }.flatMap(::causes)
     return SourceFailureReason.CertificateNotTrusted.takeIf { beside.any { it is CertificateException || it is SSLPeerUnverifiedException } }
 }
+
+internal actual suspend fun browserRefusal(uri: String): BrowserRefusal? = null

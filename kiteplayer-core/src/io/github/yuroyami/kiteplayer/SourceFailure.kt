@@ -34,6 +34,18 @@ public enum class SourceFailureReason {
     /** The file is there, and the app may not read it. */
     NoFileAccess,
 
+    /**
+     * The server works, and does not allow this web page to read from it (CORS). Only on the web, and the server has to
+     * change: `docs/web-page-rules.md` lists the headers that it must send. Opening the item again changes nothing.
+     */
+    PageNotAllowed,
+
+    /**
+     * The address is `http` and the page is `https`, so the browser never sends the request. Only on the web. The media
+     * needs an `https` address.
+     */
+    InsecureAddress,
+
     /** Something else, or a cause that the platform hides. A browser hides why a request failed. */
     Other,
     ;

@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- On the web, `SourceFailureReason.PageNotAllowed` says that a server works and does not allow the page to read from it
+  (CORS), and `InsecureAddress` that an `https` page asks for an `http` address. The player does not repeat such a
+  request (#1783).
 - `AudioConfig.fades` lets the sound fade at a pause, a play and a seek. The picture stops with the sound at the end of
   the fade, and a play during it turns it round. `KitePlayer.setVolume(value, over)` moves the volume over a time (#1759).
 - `setDialogueLevel` works for a stereo film too: the player finds the voices in the middle of the sound and moves

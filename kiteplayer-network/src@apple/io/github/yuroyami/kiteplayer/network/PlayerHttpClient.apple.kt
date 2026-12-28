@@ -76,3 +76,5 @@ internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason
         else -> null
     }
 }
+
+internal actual suspend fun browserRefusal(uri: String): BrowserRefusal? = null

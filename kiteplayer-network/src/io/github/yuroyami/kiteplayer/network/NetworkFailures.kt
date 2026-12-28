@@ -48,6 +48,8 @@ private fun words(reason: SourceFailureReason): String = when (reason) {
     SourceFailureReason.UnknownHost -> "no server has that name"
     SourceFailureReason.NoAnswer -> "it did not answer"
     SourceFailureReason.CertificateNotTrusted -> "its certificate is not trusted"
+    SourceFailureReason.PageNotAllowed -> "it does not allow the page to read from it"
+    SourceFailureReason.InsecureAddress -> "a secure page reads no http address"
     else -> "the request failed"
 }
 
@@ -57,14 +59,45 @@ private fun words(reason: SourceFailureReason): String = when (reason) {
  * this very device needs no network.
  */
 internal suspend fun Throwable.orNoNetwork(uri: String): Throwable {
-    val failure = this as? KtorMediaIoException ?: return this
-    if (failure.status != null || failure.reason !in MAY_BE_THE_NETWORK || isThisDevice(uri) || !deviceIsOffline()) return this
+    val failure = orRefusedByBrowser(uri) as? KtorMediaIoException ?: return this
+    if (failure.status != null || failure.reason !in MAY_BE_THE_NETWORK || isThisDevice(uri) || !deviceIsOffline()) return failure
     return KtorMediaIoException(
         "cannot reach the server of ${shownUri(uri)}: ${words(SourceFailureReason.NoNetwork)}",
         retryable = failure.retryable,
         cause = failure,
         reason = SourceFailureReason.NoNetwork,
     )
+}
+
+/**
+ * This failure, with the rule of the browser as its reason when one kept the page from [uri] (#1783). A browser says the
+ * same for a server that refuses the page and for one that is switched off, so the server is asked once more in the
+ * form that any page may send. The new failure is not worth another try. Outside of a browser this is the failure itself.
+ */
+internal suspend fun Throwable.orRefusedByBrowser(uri: String): Throwable {
+    val failure = this as? KtorMediaIoException ?: return this
+    if (failure.status != null || failure.reason != SourceFailureReason.Other || !failure.retryable) return this
+    val refusal = browserRefusal(uri) ?: return this
+    val host = runCatching { Url(uri).host }.getOrNull().orEmpty()
+    val message = if (refusal.reason == SourceFailureReason.InsecureAddress) {
+        "cannot open ${shownUri(uri)}: the page ${refusal.page} is secure, and the browser lets it read nothing from the http address of $host"
+    } else {
+        "cannot open ${shownUri(uri)}: the server $host works and does not allow the page ${refusal.page} to read from it (CORS)"
+    }
+    return KtorMediaIoException(message, retryable = false, cause = failure, reason = refusal.reason)
+}
+
+/** The rule of the browser that kept [page], the origin of the page, from an address. */
+internal class BrowserRefusal(val reason: SourceFailureReason, val page: String)
+
+/** The rule of the browser that keeps this page from [uri], or null for none, and wherever there is no browser. */
+internal expect suspend fun browserRefusal(uri: String): BrowserRefusal?
+
+/** Reads what the script of the web targets answers: the rule, a space and the page's origin, or an empty text. */
+internal fun browserRefusalOf(answer: String): BrowserRefusal? = when (answer.substringBefore(' ')) {
+    "insecure" -> BrowserRefusal(SourceFailureReason.InsecureAddress, answer.substringAfter(' '))
+    "refused" -> BrowserRefusal(SourceFailureReason.PageNotAllowed, answer.substringAfter(' '))
+    else -> null
 }
 
 private val MAY_BE_THE_NETWORK = setOf(SourceFailureReason.UnknownHost, SourceFailureReason.NoAnswer, SourceFailureReason.Other)

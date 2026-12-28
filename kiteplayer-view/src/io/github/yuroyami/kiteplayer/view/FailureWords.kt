@@ -48,6 +48,7 @@ private fun sourceText(error: PlaybackError.SourceUnavailable): String = when (e
     SourceFailureReason.NoAnswer -> "The service does not answer"
     SourceFailureReason.CertificateNotTrusted -> "There is no secure connection to the service"
     SourceFailureReason.NoFileAccess -> "The app may not read this file"
+    SourceFailureReason.PageNotAllowed, SourceFailureReason.InsecureAddress -> "This cannot play on this page"
     SourceFailureReason.Other -> "This cannot be reached"
 }
 
@@ -56,7 +57,9 @@ private fun sourceText(error: PlaybackError.SourceUnavailable): String = when (e
 @HiddenFromObjC
 public fun retryHelps(error: PlaybackError): Boolean = when (error) {
     is PlaybackError.SourceUnavailable -> when (error.reason) {
-        SourceFailureReason.NotFound, SourceFailureReason.CertificateNotTrusted -> false
+        SourceFailureReason.NotFound, SourceFailureReason.CertificateNotTrusted,
+        SourceFailureReason.PageNotAllowed, SourceFailureReason.InsecureAddress,
+        -> false
         SourceFailureReason.NotAllowed,
         SourceFailureReason.ServerBusy,
         SourceFailureReason.NoNetwork,

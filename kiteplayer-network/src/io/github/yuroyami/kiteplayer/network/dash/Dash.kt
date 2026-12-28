@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoException
 import io.github.yuroyami.kiteplayer.network.inOwnWords
 import io.github.yuroyami.kiteplayer.network.orNoNetwork
+import io.github.yuroyami.kiteplayer.network.orRefusedByBrowser
 import io.github.yuroyami.kiteplayer.network.named
 import io.github.yuroyami.kiteplayer.network.RedirectRule
 import io.github.yuroyami.kiteplayer.network.mayPass
@@ -114,7 +115,8 @@ private suspend fun fetchBoundedAt(
     while (true) {
         val busy = try {
             return fetchOnce(client, url, limit, what, reader, redirects, refusal)
-        } catch (failure: KtorMediaIoException) {
+        } catch (failed: KtorMediaIoException) {
+            val failure = failed.orRefusedByBrowser(url) as KtorMediaIoException
             if (!failure.retryable || !reader.mayReconnect(attempts, started.elapsedNow())) throw failure.orNoNetwork(url)
             failure
         }

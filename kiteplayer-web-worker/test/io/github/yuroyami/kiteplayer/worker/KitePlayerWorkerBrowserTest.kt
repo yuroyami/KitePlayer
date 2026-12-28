@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.PlayerConfig
@@ -1086,6 +1087,33 @@ class KitePlayerWorkerBrowserTest {
 
     private class Request(val clip: String, val host: String, val range: String, val marked: String, val atMillis: Long) {
         override fun toString(): String = "$clip from $host" + (if (marked.isEmpty()) "" else " marked $marked")
+    }
+
+    /** A server that lets no other page read from it, and one that is switched off, are not the same failure (#1783). */
+    @Test
+    fun aServerThatRefusesThePageIsToldApartFromADeadOne() = runTest(timeout = 3.minutes) {
+        val setup = karmaWorkerConfig()?.split("\n")
+        if (setup == null) {
+            println("skipped: the worker player runs only in the browser half, where karma serves the worker")
+            return@runTest
+        }
+        val (workerUrl, codecUrl, media) = setup
+        val own = probeOf(media)
+        val other = if ("//localhost" in own) own.replace("//localhost", "//127.0.0.1") else own.replace("//127.0.0.1", "//localhost")
+        withContext(Dispatchers.Default) {
+            val player = KitePlayerWorker.start(pageCanvas(320, 180), workerUrl, codecUrl)
+            try {
+                player.setViewport(320, 180, 1f)
+                suspend fun reasonOf(uri: String): SourceFailureReason {
+                    val failure = runCatching { withTimeout(60.seconds) { player.open(MediaItem(uri)) } }.exceptionOrNull()
+                    return assertIs<PlaybackError.SourceUnavailable>(assertIs<PlaybackException>(failure).error).reason
+                }
+                assertEquals(SourceFailureReason.PageNotAllowed, reasonOf("$other/private/film.mp4"))
+                assertEquals(SourceFailureReason.Other, reasonOf("http://127.0.0.1:9/film.mp4"))
+            } finally {
+                player.close()
+            }
+        }
     }
 
     private suspend fun asked(probe: String): Asked {

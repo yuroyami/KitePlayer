@@ -40,3 +40,5 @@ internal actual val headersMayBeHidden: Boolean = false
 internal actual fun engineFailureReason(failure: Throwable): SourceFailureReason? = null
 
 internal actual fun platformDownloadConditions(): DownloadConditions = DownloadConditions()
+
+internal actual suspend fun browserRefusal(uri: String): BrowserRefusal? = null

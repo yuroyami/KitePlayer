@@ -4106,12 +4106,14 @@ public final class io/github/yuroyami/kiteplayer/SourceFailure$DefaultImpls {
 public final class io/github/yuroyami/kiteplayer/SourceFailureReason : java/lang/Enum {
 	public static final field CertificateNotTrusted Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static final field Companion Lio/github/yuroyami/kiteplayer/SourceFailureReason$Companion;
+	public static final field InsecureAddress Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static final field NoAnswer Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static final field NoFileAccess Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static final field NoNetwork Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static final field NotAllowed Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static final field NotFound Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static final field Other Lio/github/yuroyami/kiteplayer/SourceFailureReason;
+	public static final field PageNotAllowed Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static final field ServerBusy Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static final field UnknownHost Lio/github/yuroyami/kiteplayer/SourceFailureReason;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;

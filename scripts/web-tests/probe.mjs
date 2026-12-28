@@ -110,6 +110,13 @@ export function probeHandler(root) {
   };
 
   return (request, response) => {
+    // A server that works and lets no other page read from it (#1783).
+    if (request.url.startsWith("/kite-probe/private/")) {
+      probe.asked.push({ clip: "private " + request.method, host: request.headers.host, range: null, marked: null, at: Date.now() - probe.epoch });
+      response.writeHead(200, { "Content-Type": "video/mp4", "Cache-Control": "no-store" });
+      response.end(request.method === "HEAD" ? undefined : Buffer.alloc(1000));
+      return true;
+    }
     response.setHeader("Access-Control-Allow-Origin", "*");
     response.setHeader("Access-Control-Allow-Headers", "*");
     response.setHeader("Access-Control-Expose-Headers", "Content-Range, Content-Length, Date");

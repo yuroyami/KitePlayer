@@ -567,7 +567,7 @@ public class KiteDownloadManager internal constructor(
 
     private fun mayPass(error: PlaybackError): Boolean = error is PlaybackError.SourceUnavailable && when (error.reason) {
         SourceFailureReason.NotFound, SourceFailureReason.NotAllowed, SourceFailureReason.CertificateNotTrusted,
-        SourceFailureReason.NoFileAccess,
+        SourceFailureReason.NoFileAccess, SourceFailureReason.PageNotAllowed, SourceFailureReason.InsecureAddress,
         -> false
         else -> true
     }

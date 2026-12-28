@@ -654,12 +654,19 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
-     * Raises or lowers the centre channel, where a film's dialogue lives, by [db] decibels wherever
-     * the downmix folds it into speakers that are not a centre (#442), as a receiver's dialogue
-     * level does. Zero, the default, leaves the downmix as FFmpeg's rules make it. A device that has
-     * a centre speaker, and a source without a centre channel, hear no change. A change crossfades,
-     * so it never clicks, and is heard once the audio already buffered has played, as a
-     * [setBalance] change is. Published as [PlayerSnapshot.dialogueLevelDb].
+     * Raises or lowers the voices of a film by [db] decibels, as a receiver's dialogue level does.
+     *
+     * Where the film has a centre channel and the downmix folds it into speakers that are not a centre,
+     * that channel moves (#442). In a stereo film the player finds what both sides have in common in the
+     * range of a voice and moves that part, so music that stands at the sides stays nearly as it was
+     * (#1789). Where loud music covers a part of a voice, that part moves less. A singer or an instrument in
+     * the middle moves too. A recording in mono moves by half of the level,
+     * in the range of a voice only. A device that has a centre speaker, and a surround sound without a
+     * centre channel, hear no change. [PlayerSnapshot.dialogueSource] says which of these it is.
+     *
+     * Zero, the default, leaves every sample as it is. A change glides, so it never clicks, and is heard
+     * once the audio already buffered has played, as a [setBalance] change is. Published as
+     * [PlayerSnapshot.dialogueLevelDb].
      *
      * @throws IllegalArgumentException when [db] is not finite or is more than
      *         [DIALOGUE_LEVEL_MAX_DB] either way.

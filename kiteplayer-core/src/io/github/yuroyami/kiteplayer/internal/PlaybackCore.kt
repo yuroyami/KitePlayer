@@ -20650,6 +20650,7 @@ internal class PlaybackCore(
             stereoMode = stereoMode,
             nightMode = nightMode,
             dialogueLevelDb = dialogueLevelDb,
+            dialogueSource = session?.audio?.takeIf { it.passthroughOpened == null }?.dialogueSource ?: io.github.yuroyami.kiteplayer.DialogueSource.None,
             pitchSemitones = pitchSemitones,
             skipSilence = skipSilence,
             videoEnabled = videoEnabled,

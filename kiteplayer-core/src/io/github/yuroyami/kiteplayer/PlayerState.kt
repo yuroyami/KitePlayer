@@ -192,7 +192,7 @@ public class PlayerSnapshot(
     public val lyrics: String? = null,
     /** Whether the night mode is on. See [KitePlayer.setNightMode]. */
     public val nightMode: Boolean = false,
-    /** How far the dialogue is raised or lowered in a downmix, in decibels. See [KitePlayer.setDialogueLevel]. */
+    /** How far the voices are raised or lowered, in decibels. See [KitePlayer.setDialogueLevel]. */
     public val dialogueLevelDb: Float = 0f,
     /** How far the pitch is moved, in semitones. See [KitePlayer.setPitch]. */
     public val pitchSemitones: Double = 0.0,
@@ -287,6 +287,8 @@ public class PlayerSnapshot(
     public val sizeBytes: Long? = null,
     /** The choice of tracks that the next items play too, or null when there is none (#1727). See [KeptTracks]. */
     public val keptTracks: KeptTracks? = null,
+    /** What [KitePlayer.setDialogueLevel] moves in the sound that plays (#1789). */
+    public val dialogueSource: DialogueSource = DialogueSource.None,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -482,7 +484,8 @@ public class PlayerSnapshot(
             secondarySubtitleStretch == other.secondarySubtitleStretch &&
             container == other.container &&
             sizeBytes == other.sizeBytes &&
-            keptTracks == other.keptTracks
+            keptTracks == other.keptTracks &&
+            dialogueSource == other.dialogueSource
     }
 
     override fun hashCode(): Int {
@@ -559,6 +562,7 @@ public class PlayerSnapshot(
         result = 31 * result + container.hashCode()
         result = 31 * result + sizeBytes.hashCode()
         result = 31 * result + keptTracks.hashCode()
+        result = 31 * result + dialogueSource.hashCode()
         return result
     }
 
@@ -588,7 +592,7 @@ public class PlayerSnapshot(
             "stoppedAtMarker=$stoppedAtMarker, loopRounds=$loopRounds, loopRound=$loopRound, " +
             "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData, " +
             "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, " +
-            "container=$container, sizeBytes=$sizeBytes, keptTracks=$keptTracks)"
+            "container=$container, sizeBytes=$sizeBytes, keptTracks=$keptTracks, dialogueSource=$dialogueSource)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -665,6 +669,7 @@ public class PlayerSnapshot(
         container: MediaContainer? = this.container,
         sizeBytes: Long? = this.sizeBytes,
         keptTracks: KeptTracks? = this.keptTracks,
+        dialogueSource: DialogueSource = this.dialogueSource,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -739,6 +744,7 @@ public class PlayerSnapshot(
         container = container,
         sizeBytes = sizeBytes,
         keptTracks = keptTracks,
+        dialogueSource = dialogueSource,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

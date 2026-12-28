@@ -221,6 +221,7 @@ class WorkerProtocolTest {
         durationIsEstimate = true,
         stereoMode = StereoMode.Swapped,
         nightMode = true,
+        dialogueSource = DialogueSource.Calculated,
         dialogueLevelDb = 4.5f,
         pitchSemitones = -2.5,
         skipSilence = true,

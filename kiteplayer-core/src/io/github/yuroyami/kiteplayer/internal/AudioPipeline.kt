@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.DialogueSource
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaybackWarning
@@ -167,6 +168,22 @@ internal class AudioPipeline(
 
     private val targetChannels = targetFormat.channels
 
+    /** Finds the voices of a sound with no centre channel, or null for any other sound (#1789). */
+    private val voices: VoiceStage? =
+        if (binauralStage == null && (sourceFormat.channels == 1 || sourceFormat.channels == 2 && sourceFormat.channelLayoutMask.let { it == null || it == MixLayout.Stereo.mask })) {
+            VoiceStage(sourceFormat.channels, sourceFormat.sampleRate)
+        } else {
+            null
+        }
+
+    /** What the dialogue level moves in this sound (#1789). */
+    val dialogueSource: DialogueSource = when {
+        voices != null -> DialogueSource.Calculated
+        binauralStage?.hasCenter ?: mixer.foldsCenter -> DialogueSource.CenterChannel
+        else -> DialogueSource.None
+    }
+
+    private var voiced = FloatArray(0)
     private var clean = FloatArray(0)
     private var lowered = FloatArray(0)
     private var mixed = FloatArray(0)
@@ -449,7 +466,18 @@ internal class AudioPipeline(
         for (i in 0 until values) if (!samples[i].isFinite()) samples[i] = 0f
     }
 
-    private fun processClean(input: FloatArray, frames: Int): Int {
+    /** [input] with its voices moved by the dialogue level, in this pipeline's own copy, or [input] itself. */
+    private fun withVoices(input: FloatArray, frames: Int): FloatArray {
+        val stage = voices?.takeUnless { it.isIdentity } ?: return input
+        val values = frames * sourceFormat.channels
+        voiced = grown(voiced, values)
+        input.copyInto(voiced, 0, 0, values)
+        stage.apply(voiced, frames)
+        return voiced
+    }
+
+    private fun processClean(given: FloatArray, frames: Int): Int {
+        val input = withVoices(given, frames)
 
         /* An identity mixer used to copy the whole buffer anyway. Skipping it means
          * plain stereo-to-stereo playback runs zero pipeline copies until the ring write: the
@@ -565,10 +593,11 @@ internal class AudioPipeline(
      */
     val equalizer: EqualizerStage = EqualizerStage(targetFormat.channels, targetFormat.sampleRate)
 
-    /** Raises or lowers a centre the downmix folds into other speakers, by [db] decibels (#442). */
+    /** Raises or lowers a centre the downmix folds into other speakers, or the voices of a stereo sound, by [db] decibels (#442, #1789). */
     fun setDialogueLevel(db: Float) {
         mixer.setDialogueLevel(db)
         binauralStage?.setDialogueLevel(db)
+        voices?.set(db)
     }
 
     /** The night mode (#442), skipped while off. See [NightStage]. */
@@ -715,6 +744,7 @@ internal class AudioPipeline(
     fun reset() {
         clearPieces()
         mixer.reset()
+        voices?.reset()
         beforeBinaural?.reset()
         binauralStage?.reset()
         resampler?.reset()

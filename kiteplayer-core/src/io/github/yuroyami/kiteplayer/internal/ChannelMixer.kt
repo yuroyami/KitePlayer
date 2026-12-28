@@ -240,6 +240,9 @@ internal class ChannelMixer(
      */
     private val foldedCenter: Int = foldedCenterOf(matrix, sourceMask, sourceChannels, targetChannels)
 
+    /** Whether the dialogue level moves a centre here. */
+    val foldsCenter: Boolean get() = foldedCenter >= 0
+
     /** The dialogue level as a factor: where the centre stands, where it goes, and the frames of ramp left. */
     private var dialogue = 1f
     private var dialogueFrom = 1f

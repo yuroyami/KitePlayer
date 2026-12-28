@@ -251,7 +251,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 49
+internal const val WORKER_PROTOCOL: Int = 50
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -815,6 +815,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("stereoMode", snapshot.stereoMode)
     put("nightMode", snapshot.nightMode)
     put("dialogueLevelDb", snapshot.dialogueLevelDb)
+    put("dialogueSource", snapshot.dialogueSource.name)
     put("pitchSemitones", snapshot.pitchSemitones)
     put("skipSilence", snapshot.skipSilence)
     put("videoEnabled", snapshot.videoEnabled)
@@ -2291,6 +2292,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         stereoMode = o.enum<StereoMode>("stereoMode") ?: default.stereoMode,
         nightMode = o.flag("nightMode"),
         dialogueLevelDb = o.float("dialogueLevelDb") ?: default.dialogueLevelDb,
+        dialogueSource = o.enum<DialogueSource>("dialogueSource") ?: default.dialogueSource,
         pitchSemitones = o.num("pitchSemitones") ?: default.pitchSemitones,
         skipSilence = o.flag("skipSilence"),
         videoEnabled = o.bool("videoEnabled") ?: default.videoEnabled,

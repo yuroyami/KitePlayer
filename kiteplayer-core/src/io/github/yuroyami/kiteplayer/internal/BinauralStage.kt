@@ -42,6 +42,9 @@ internal class BinauralStage private constructor(
     /** The last [taps] - 1 frames of each channel, then room for the buffer being mixed. */
     private var extended = Array(channels) { FloatArray(taps - 1) }
 
+    /** Whether the sound has a centre that the dialogue level moves. */
+    val hasCenter: Boolean get() = center >= 0
+
     private var dialogue = 1f
     private var dialogueFrom = 1f
     private var dialogueTarget = 1f

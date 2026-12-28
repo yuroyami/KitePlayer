@@ -195,6 +195,7 @@ public class AudioPlayback(
 
     /** How far the dialogue is raised or lowered in a downmix, in decibels (#442). */
     private val wantedDialogueLevelDb = atomic(0f)
+    private val dialogueWay = atomic(DialogueSource.None)
 
     /** How far the pitch is moved, in semitones (#465). */
     private val wantedPitchSemitones = atomic(0.0)
@@ -626,6 +627,7 @@ public class AudioPlayback(
             existing?.close()
         }
         pipeline = stage
+        dialogueWay.value = stage.dialogueSource
         // The gain is NOT picked up here any more. It moved to the ring's read side, because a gain
         // applied on the way into the ring cannot reach audio already buffered, and a listener hears
         // the whole ring depth of the old volume before the change arrives. See AudioRingHandle.setGain.
@@ -1315,8 +1317,8 @@ public class AudioPlayback(
         }
 
     /**
-     * How far, in decibels, the centre channel is raised or lowered where the downmix folds it into
-     * other speakers (#442). Applied as audio is written, so it is heard after the ring's depth, as
+     * How far, in decibels, the voices are raised or lowered: the centre channel where the downmix
+     * folds it into other speakers (#442), or the voices found in a stereo sound (#1789). Applied as audio is written, so it is heard after the ring's depth, as
      * the balance is.
      *
      * @throws IllegalArgumentException when set to a value that is not finite or is more than
@@ -1330,6 +1332,9 @@ public class AudioPlayback(
             }
             wantedDialogueLevelDb.value = value
         }
+
+    /** What [dialogueLevelDb] moves in the sound written last (#1789). */
+    public val dialogueSource: DialogueSource get() = dialogueWay.value
 
     /**
      * Whether every pause longer than a fifth of a second is cut down to a fifth of a second (#429).

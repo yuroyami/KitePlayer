@@ -805,9 +805,10 @@ class KitePlayerTest {
             videoSize = null, tracks = Tracks.Empty, chapters = emptyList(), editions = emptyList(), edition = null,
             metadata = emptyMap(), lyrics = null, audioSessionId = null, appliedReplayGainDb = null, audioOutput = null,
             shownAspect = null, subtitleTypesetter = null, generation = closed.generation, playRequested = false,
-            preloadedIndex = null, reconnecting = false,
+            preloadedIndex = null, reconnecting = false, dialogueSource = closed.dialogueSource,
         )
         assertEquals(withoutItem, closed)
+        assertEquals(DialogueSource.None, closed.dialogueSource)
         assertEquals(-0.5f, closed.balance)
         assertEquals(SleepTimer.EndOfItem, closed.sleepTimer)
     }

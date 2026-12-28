@@ -56,7 +56,8 @@ public class DashManifest(
      * Every base address that the manifest names other locations for (#440): several `BaseURL`
      * elements at one level, which ISO/IEC 23009-1, 5.6 makes alternative locations of the same
      * segments, as broadcasters use them to fail over from one network to another. Empty for a
-     * manifest that names one location at every level, which is most of them.
+     * manifest that names one location at every level, which is most of them. With [contentSteering],
+     * a single location with a `serviceLocation` is listed too, because the service can add others to it (#1583).
      */
     public val alternativeBaseUrls: List<DashBaseUrls> = emptyList(),
     /** The `ContentSteering` element: where the service says which location to read from (#1426), or null. */
@@ -1226,7 +1227,7 @@ public object DashManifestParser {
             utcTimings = root.children("UTCTiming").mapNotNull { timing ->
                 timing.attr("schemeIdUri")?.let { DashUtcTiming(it.trim(), timing.attr("value")?.trim().orEmpty()) }
             },
-            alternativeBaseUrls = alternatives.values.toList(),
+            alternativeBaseUrls = alternatives.values.filter { it.locations.size > 1 || root.child("ContentSteering") != null },
             // One that the policy refuses only leaves the stream unsteered, as a Location does.
             contentSteering = root.child("ContentSteering")?.let { steering ->
                 val reference = steering.text?.trim()?.takeIf { it.isNotEmpty() } ?: return@let null
@@ -2247,7 +2248,11 @@ public object DashManifestParser {
         }
         val list = locations.values.toList()
         if (list.isEmpty()) throw refusal ?: DashUrlRefusedException("no BaseURL of <${element.name}> resolves")
-        if (list.size > 1) { val _ = alternatives.getOrPut(list.first().url) { DashBaseUrls(list.first().url, list) } }
+        // A single one with a name is kept too, for a service that adds others to it (#1583).
+        val known = alternatives[list.first().url]?.locations?.size ?: 0
+        if ((list.size > 1 && known < 2) || (known == 0 && list.first().serviceLocation != null)) {
+            alternatives[list.first().url] = DashBaseUrls(list.first().url, list)
+        }
         // The location that is read first says how early its segments come. Each level adds its own (#1406).
         val first = ordered.first().first
         return UrlBase(

@@ -18,8 +18,8 @@ public final class io/github/yuroyami/kiteplayer/network/CommonEncryptionCiphers
 }
 
 public final class io/github/yuroyami/kiteplayer/network/ContentSteering {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;Lkotlinx/coroutines/Job;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;Lkotlinx/coroutines/Job;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lkotlinx/coroutines/Job;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function0;Lkotlinx/coroutines/Job;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close ()V
 	public final fun start (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun touch (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -55,11 +55,13 @@ public abstract interface class io/github/yuroyami/kiteplayer/network/Downloaded
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsBackup {
-	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAlternatives ()Ljava/util/List;
 	public final fun getPathways ()Ljava/util/List;
 	public final fun getPrimary ()Ljava/lang/String;
+	public final fun getStableId ()Ljava/lang/String;
+	public final fun isRendition ()Z
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsClosedCaptionsKt {
@@ -247,6 +249,18 @@ public final class io/github/yuroyami/kiteplayer/network/HlsVariant {
 
 public abstract interface class io/github/yuroyami/kiteplayer/network/InbandEventSource {
 	public abstract fun takeInbandEvents ()Ljava/util/List;
+}
+
+public final class io/github/yuroyami/kiteplayer/network/PathwayClone {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun address (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBase ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun playlist (Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;
+	public final fun withQuery (Ljava/lang/String;)Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/StandInLatency {

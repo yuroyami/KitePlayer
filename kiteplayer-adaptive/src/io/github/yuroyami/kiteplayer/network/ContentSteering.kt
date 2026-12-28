@@ -27,7 +27,13 @@ import kotlin.time.Duration.Companion.seconds
  * long that holds, and where to ask next. HLS calls a network a pathway and names it in the
  * `PATHWAY-ID` of a variant, and DASH names it in the `serviceLocation` of a `BaseURL`.
  */
-internal class SteeringFile(val pathways: List<String>, val ttlSeconds: Long?, val reloadUri: String?)
+internal class SteeringFile(
+    val pathways: List<String>,
+    val ttlSeconds: Long?,
+    val reloadUri: String?,
+    /** The networks that the file makes from others (#1583). */
+    val clones: List<PathwayClone> = emptyList(),
+)
 
 /** Reads [text], or answers null for one that is no steering file of version 1. */
 internal fun parseSteeringFile(text: String): SteeringFile? {
@@ -42,6 +48,7 @@ internal fun parseSteeringFile(text: String): SteeringFile? {
         pathways = pathways.filterIsInstance<String>(),
         ttlSeconds = (root["TTL"] as? Double)?.takeIf { it.isFinite() && it > 0 }?.toLong(),
         reloadUri = root["RELOAD-URI"] as? String,
+        clones = parsePathwayClones(root["PATHWAY-CLONES"]),
     )
 }
 
@@ -67,8 +74,8 @@ public class ContentSteering(
     private val bitsPerSecond: () -> Long?,
     /** Opens an address, or answers null for one it does not take. */
     private val open: suspend (String) -> MediaIo?,
-    /** Moves the stream to the first of these networks that it has. */
-    private val steer: suspend (List<String>) -> Unit,
+    /** Moves the stream to the first of these networks that it has, once the clones are among them. */
+    private val steer: suspend (List<String>, List<PathwayClone>) -> Unit,
     private val elapsedMicros: () -> Long,
     lifetime: Job? = null,
 ) {
@@ -78,6 +85,7 @@ public class ContentSteering(
     private var dueMicros = 0L
     private var ttlSeconds = DEFAULT_TTL_SECONDS
     private var order: List<String> = emptyList()
+    private var clones: List<PathwayClone> = emptyList()
 
     /** Asks for the first time, and waits a moment for the answer, which still counts when it is late. */
     public suspend fun start() {
@@ -119,9 +127,12 @@ public class ContentSteering(
             }
             dueMicros = elapsedMicros() + ttlSeconds * 1_000_000
             // Only a new order moves the stream, so one that left a dead network does not go back each time.
-            file?.pathways?.takeIf { it.isNotEmpty() && it != order }?.also { order = it }
+            file?.takeIf { it.pathways.isNotEmpty() && (it.pathways != order || it.clones != clones) }?.also {
+                order = it.pathways
+                clones = it.clones
+            }
         }
-        if (wanted != null) steer(wanted)
+        if (wanted != null) steer(wanted.pathways, wanted.clones)
     }
 
     private suspend fun withQuery(address: String): String {
@@ -180,8 +191,8 @@ public interface DownloadedMedia {
 }
 
 /**
- * A master playlist whose variants come from several networks that its `EXT-X-CONTENT-STEERING` tag
- * lets the service choose between (#1426).
+ * A master playlist with an `EXT-X-CONTENT-STEERING` tag, which lets the service choose the network its
+ * variants come from (#1426). One that names a single network counts too, because the service can add others (#1583).
  *
  * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
@@ -197,8 +208,7 @@ public class HlsSteering(
 )
 
 /**
- * The content steering of the master playlist [text], or null when it has none, when all of its
- * variants are on one network, and when a variable stands in the address, which only FFmpeg puts in.
+ * The content steering of the master playlist [text], or null when it has none and when a variable stands in the address, which only FFmpeg puts in.
  */
 @HiddenFromObjC
 @JvmSynthetic
@@ -211,8 +221,7 @@ public fun hlsSteering(text: String): HlsSteering? {
     val variants = hlsVariants(lines)
     val home = attributes["PATHWAY-ID"]?.takeIf { id -> variants.any { it.pathway == id } } ?: variants.firstOrNull()?.pathway ?: return null
     val (kept, others) = variants.partition { it.pathway == home }
-    val backups = kept.flatMap { backupsOf(it, variants, lines) }.distinctBy { it.primary }
-    if (backups.none { backup -> backup.pathways.any { it != home } }) return null
+    val backups = kept.flatMap { backupsOf(it, variants, lines, alone = true) }.distinctBy { it.primary }
     val dropped = others.flatMapTo(HashSet()) { listOf(it.tagLine, it.uriLine) }
     return HlsSteering(server, lines.filterIndexed { at, _ -> at !in dropped }.joinToString("\n"), backups)
 }

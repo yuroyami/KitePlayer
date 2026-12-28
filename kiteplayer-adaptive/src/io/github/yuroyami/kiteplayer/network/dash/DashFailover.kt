@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.KiteLog
+import io.github.yuroyami.kiteplayer.network.PathwayClone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,7 +22,8 @@ import kotlin.random.Random
  *
  * Content steering decides before any of that (#1426): [steer] takes the `serviceLocation`s in the
  * order the service wants them, moves every base to the first one it has, and starts a base met
- * later there. [beforeOpen] runs at each open, so the service is asked again in time.
+ * later there. The networks it clones from others join the locations of each base that has the
+ * network they are made from (#1583). [beforeOpen] runs at each open, so the service is asked again in time.
  *
  * An address is moved from one location to another by its path below the base: everything after
  * the base's last `/` is kept, so a segment named relative to the base keeps its name and its
@@ -37,6 +39,12 @@ internal class DashFailover(
     /** The bases, the most specific first, so a representation's own base wins over its Period's. */
     private var sets: List<DashBaseUrls> = sorted(sets)
 
+    /** The bases as the manifest lists them, without the clones. */
+    private var listed: List<DashBaseUrls> = sets
+
+    /** The clones by their id, each after the clones that it is made from (#1583). */
+    private var clones: Map<String, List<PathwayClone>> = emptyMap()
+
     /**
      * For each base, by its primary address, the address of the location this reader is on. An
      * address and not a place in the list, because a refreshed list can reorder or drop locations:
@@ -51,15 +59,19 @@ internal class DashFailover(
     /** Runs before each open, off the lock. Set once, before the first. */
     var beforeOpen: suspend () -> Unit = {}
 
-    /** Takes [wanted], the `serviceLocation`s in the order the service wants them (#1426). */
-    suspend fun steer(wanted: List<String>) {
+    /** Takes [wanted], the `serviceLocation`s in the order the service wants them (#1426), with the [made] ones among them. */
+    suspend fun steer(wanted: List<String>, made: List<PathwayClone> = emptyList()) {
         val moves = lock.withLock {
             order = wanted
+            val chains = LinkedHashMap<String, List<PathwayClone>>()
+            for (clone in made) if (clone.id !in chains) chains[clone.id] = chains[clone.base].orEmpty() + clone
+            clones = chains
+            sets = sorted(listed.map(::withClones))
             sets.mapNotNull { set ->
                 val to = set.locations.getOrNull(steered(set) ?: return@mapNotNull null) ?: return@mapNotNull null
                 val from = current[set.primary]?.let { address -> set.locations.firstOrNull { it.url == address } }
                 // Two locations may be on one network, and the one that answered is kept.
-                if (from?.serviceLocation == to.serviceLocation) return@mapNotNull null
+                if (from != null && from.serviceLocation == to.serviceLocation) return@mapNotNull null
                 current[set.primary] = to.url
                 from?.let { shownUri(it.url) to shownUri(to.url) }
             }
@@ -80,7 +92,26 @@ internal class DashFailover(
      * Takes the bases of a manifest fetched again. A base this reader already moved stays where it
      * went while that location is still listed, and starts again by the manifest's rules if not.
      */
-    suspend fun update(next: List<DashBaseUrls>) = lock.withLock { sets = sorted(next) }
+    suspend fun update(next: List<DashBaseUrls>) = lock.withLock {
+        listed = next
+        sets = sorted(next.map(::withClones))
+    }
+
+    /** [set] with the clones of its networks, in the order of the file. A clone of a network it does not have is left out. */
+    private fun withClones(set: DashBaseUrls): DashBaseUrls {
+        if (clones.isEmpty()) return set
+        val places = set.locations.toMutableList()
+        for ((id, chain) in clones) {
+            if (places.any { it.serviceLocation == id }) continue
+            val from = places.firstOrNull { it.serviceLocation == chain.last().base } ?: continue
+            places += DashBaseUrl(chain.last().address(from.url), serviceLocation = id)
+        }
+        return DashBaseUrls(set.primary, places)
+    }
+
+    /** [url] with the query values of the network [on], which every address of a clone has. */
+    private fun withQuery(url: String, on: String?): String =
+        clones[on].orEmpty().fold(url) { address, clone -> clone.withQuery(address) }
 
     /**
      * Opens [url] through [open], at the location its base is on, and at each other location in
@@ -101,7 +132,7 @@ internal class DashFailover(
         val failedNetworks = HashSet<String>()
 
         suspend fun attempt(index: Int): Result<T>? {
-            val target = moved(url, set.primary, locations[index].url) ?: return null
+            val target = moved(url, set.primary, locations[index].url)?.let { withQuery(it, locations[index].serviceLocation) } ?: return null
             return try {
                 Result.success(open(target))
             } catch (cancelled: CancellationException) {
@@ -163,7 +194,7 @@ internal class DashFailover(
         steered(set)?.let { return it }
         if (set.locations.all { it.priority == null && it.weight == null }) return 0
         val lowest = set.locations.minOf { it.priority ?: 1 }
-        val candidates = set.locations.withIndex().filter { (it.value.priority ?: 1) == lowest }
+        val candidates = set.locations.withIndex().filter { (it.value.priority ?: 1) == lowest && it.value.serviceLocation !in clones }
         val total = candidates.sumOf { (it.value.weight ?: 1).coerceAtLeast(0).toLong() }
         if (total <= 0) return candidates.first().index
         var pick = random.nextLong(total)
@@ -176,7 +207,7 @@ internal class DashFailover(
 
     internal companion object {
         private fun sorted(sets: List<DashBaseUrls>): List<DashBaseUrls> =
-            sets.filter { it.locations.size > 1 }.sortedByDescending { directory(it.primary).length }
+            sets.sortedByDescending { directory(it.primary).length }
 
         /**
          * [url] moved from the base [from] to the base [to]: [to] itself for [from] itself, and

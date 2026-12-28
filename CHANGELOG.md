@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PATHWAY-CLONES` of a content steering file, for HLS and DASH: a service can move its viewers to a network that the
+  playlist never listed (#1583).
 - The time of day of an RTSP or RTP camera, by the camera's own clock, in `Progress.timeOfDayMillis` and `timeOfDayAt`.
   `timeOfDayClock` keeps two cameras at the same moment (#1305).
 - The player names the output that the sound comes out of, with its kind, in `PlayerSnapshot.audioRoute`. After

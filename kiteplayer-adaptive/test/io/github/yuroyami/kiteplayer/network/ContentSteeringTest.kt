@@ -51,9 +51,66 @@ class ContentSteeringTest {
             steering.backups.map { it.primary to it.alternatives },
         )
         assertEquals(setOf(listOf("b", "a")), steering.backups.map { it.pathways }.toSet())
-        // One network only, or no tag at all, leaves nothing to choose.
-        assertNull(hlsSteering(master.replace("PATHWAY-ID=\"a\"", "PATHWAY-ID=\"b\"")))
+        // One network is enough, because the service can add others (#1583).
+        val alone = assertNotNull(hlsSteering(master.lines().filterNot { "\"s-a\"" in it || it.startsWith("a/") }.joinToString("\n")))
+        assertEquals(listOf("b/low.m3u8", "b/en.m3u8", "b/high.m3u8"), alone.backups.map { it.primary })
         assertNull(hlsSteering(master.replace("#EXT-X-CONTENT-STEERING", "#EXT-X-OTHER")))
+    }
+
+    private fun clones(text: String) = assertNotNull(parseSteeringFile("""{"VERSION": 1, "PATHWAY-PRIORITY": ["x"], "PATHWAY-CLONES": [$text]}""")).clones
+
+    /** The example of the HLS specification, 9.13, and the addresses it gives for it (#1583). */
+    @Test
+    fun aCloneGivesTheAddressesOfTheSpecification() {
+        val clone = clones(
+            """{"BASE-ID": "CDN-A", "ID": "CDN-A-CLONE", "URI-REPLACEMENT": {"HOST": "backup2.example.com", "PARAMS": {"token": "dkfs1239414"},
+            "PER-RENDITION-URIS": {"Audio-37262": "https://q.example.com/video12/eng.m3u8"}}}""",
+        ).single()
+        fun playlist(address: String, id: String, rendition: Boolean) = clone.playlist("https://example.com/videos/$address", id, rendition)
+        assertEquals("https://backup2.example.com/videos/video12/low/video.m3u8?token=dkfs1239414", playlist("video12/low/video.m3u8", "Video-128", false))
+        assertEquals("https://backup2.example.com/videos/video12/hi/video.m3u8?token=dkfs1239414", playlist("video12/hi/video.m3u8", "Video-768", false))
+        assertEquals("https://q.example.com/video12/eng.m3u8", playlist("video12/eng.m3u8", "Audio-37262", true))
+        // The id of a rendition is not the id of a variant.
+        assertEquals("https://backup2.example.com/videos/a.m3u8?token=dkfs1239414", playlist("a.m3u8", "Audio-37262", false))
+    }
+
+    @Test
+    fun aCloneSetsItsQueryValuesAndKeepsAPortButNoLogin() {
+        fun moved(rules: String, address: String) = clones("""{"BASE-ID": "a", "ID": "b", "URI-REPLACEMENT": {$rules}}""").single().address(address)
+        val params = """"PARAMS": {"z": "1", "b": "2", "": "3", "n": 4}"""
+        assertEquals("https://a.test/v?x=1&b=2&z=1", moved(params, "https://a.test/v?b=9&x=1#t"))
+        assertEquals("https://two.test:8443/v?x=1", moved(""""HOST": "two.test"""", "https://me:secret@one.test:8443/v?x=1"))
+        assertEquals("https://two.test:1/v", moved(""""HOST": "two.test:1"""", "https://one.test:8443/v"))
+        assertEquals("https://two.test", moved(""""HOST": "two.test"""", "https://[::1]"))
+        for (wrong in listOf("""{"ID": "b"}""", """{"BASE-ID": "a", "ID": "b"}""", """{"BASE-ID": "a", "ID": "b", "URI-REPLACEMENT": {"HOST": "x/y"}}""", "3")) {
+            assertEquals(1, clones("""$wrong, {"BASE-ID": "a", "ID": "c", "URI-REPLACEMENT": {}}""").size, wrong)
+        }
+    }
+
+    /** A manifest with one location goes to a clone of it, then to a clone of the clone (#1583). */
+    @Test
+    fun aDashReaderReadsFromAClonedNetwork() = runTest {
+        val manifest = DashManifestParser.parse(
+            "<MPD type=\"static\" mediaPresentationDuration=\"PT6S\"><BaseURL serviceLocation=\"a\">https://a.test/v/</BaseURL>" +
+                "<ContentSteering>/steer</ContentSteering><Period/></MPD>",
+            "https://one.test/film/a.mpd", DashUrlPolicy.Default,
+        )
+        val failover = DashFailover(manifest.alternativeBaseUrls)
+        suspend fun read() = failover.open("https://a.test/v/1.m4s?q=1") { it }
+        assertEquals("https://a.test/v/1.m4s?q=1", read())
+        val made = clones(
+            """{"BASE-ID": "nowhere", "ID": "x", "URI-REPLACEMENT": {"HOST": "x.test"}},
+            {"BASE-ID": "a", "ID": "b", "URI-REPLACEMENT": {"HOST": "b.test", "PARAMS": {"t": "1"}}},
+            {"BASE-ID": "b", "ID": "c", "URI-REPLACEMENT": {"HOST": "c.test", "PARAMS": {"u": "2"}}}""",
+        )
+        failover.steer(listOf("x", "b", "a"), made)
+        assertEquals("https://b.test/v/1.m4s?q=1&t=1", read())
+        assertEquals("b", failover.serviceLocation())
+        failover.steer(listOf("c", "b", "a"), made)
+        assertEquals("https://c.test/v/1.m4s?q=1&t=1&u=2", read())
+        // The next file no longer has the clone.
+        failover.steer(listOf("a"))
+        assertEquals("https://a.test/v/1.m4s?q=1", read())
     }
 
     @Test
@@ -99,7 +156,7 @@ class ContentSteeringTest {
                 asked += address
                 MediaIo.ofBytes(checkNotNull(answer) { "503" }.encodeToByteArray()).open()
             },
-            steer = { orders += it },
+            steer = { order, _ -> orders += order },
             elapsedMicros = { now },
         )
         suspend fun settle(count: Int) = withContext(Dispatchers.Default) {

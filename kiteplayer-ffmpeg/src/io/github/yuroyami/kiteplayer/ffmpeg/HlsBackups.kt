@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.network.HlsBackup
+import io.github.yuroyami.kiteplayer.network.PathwayClone
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
@@ -28,44 +29,67 @@ import kotlinx.coroutines.CancellationException
  */
 internal class HlsFailover(backups: List<HlsBackup>, base: String, private val beforeOpen: suspend () -> Unit = {}) {
 
-    /** Each playlist with backups, resolved, the master's own first, then its backups. */
-    private val sets: List<List<String>>
+    private class Place(val address: String, val pathway: String?)
 
-    /** The content steering pathway of each location in [sets], where the master named them. */
-    private val pathways: List<List<String?>>
+    /** One playlist, by all the places it is at. The state behind [lock], except [listed]. */
+    private class Playlist(val listed: List<Place>, val stableId: String?, val isRendition: Boolean) {
+        /** The places the master lists, its own first, then those of the clones. */
+        var places = listed
 
-    init {
-        val placed = backups.map { backup ->
-            (listOf(backup.primary) + backup.alternatives)
-                .mapIndexed { index, written -> Playlists.resolve(base, written) to backup.pathways.getOrNull(index) }
-                .distinctBy { it.first }
-        }.filter { it.size > 1 }
-        sets = placed.map { set -> set.map { it.first } }
-        pathways = placed.map { set -> set.map { it.second } }
+        /** Where the stream is, in [places]. */
+        var current = 0
+
+        /** The addresses it had on clones that are gone or have changed, which FFmpeg may still ask for. */
+        val former = ArrayList<String>()
     }
 
-    /** For each set, the location the stream is on. */
-    private val current = IntArray(sets.size)
+    /** The playlists with a backup, and all of those of a steered stream. */
+    private val sets: List<Playlist> = backups.map { backup ->
+        val places = (listOf(backup.primary) + backup.alternatives)
+            .mapIndexed { index, written -> Place(Playlists.resolve(base, written), backup.pathways.getOrNull(index)) }
+            .distinctBy { it.address }
+        Playlist(places, backup.stableId, backup.isRendition) to (places.size > 1 || backup.alternatives.isEmpty())
+    }.filter { it.second }.map { it.first }
+
     private val lock = SynchronizedObject()
 
     /** True when nothing has a backup, so every address opens as it is. */
     val isEmpty: Boolean get() = sets.isEmpty()
 
     /** The network that the stream is read from now, or null when the master named none. */
-    fun pathway(): String? = synchronized(lock) { pathways.firstOrNull()?.get(current[0]) }
+    fun pathway(): String? = synchronized(lock) { sets.firstOrNull()?.let { it.places[it.current].pathway } }
 
-    /** Moves every playlist to the first of [order] that it has a location on, and leaves the others where they are. */
-    fun steer(order: List<String>) {
+    /**
+     * Moves every playlist to the first of [order] that it has a location on, and leaves the others where they are.
+     * The [clones] are first added to the places of each playlist that is on the network they are made from (#1583).
+     */
+    fun steer(order: List<String>, clones: List<PathwayClone> = emptyList()) {
         val before = pathway()
         synchronized(lock) {
-            for (set in sets.indices) {
-                val at = order.firstNotNullOfOrNull { wanted -> pathways[set].indexOf(wanted).takeIf { it >= 0 } } ?: continue
+            for (set in sets) {
+                clone(set, clones)
+                val at = order.firstNotNullOfOrNull { wanted -> set.places.indexOfFirst { it.pathway == wanted }.takeIf { it >= 0 } } ?: continue
                 // Two backups may be on one network, and the one that answered is kept.
-                if (pathways[set][current[set]] != pathways[set][at]) current[set] = at
+                if (set.places[set.current].pathway != set.places[at].pathway) set.current = at
             }
         }
         val after = pathway()
         if (after != before) KiteLog.log("KiteHls", "the service moved the stream from pathway $before to $after")
+    }
+
+    private fun clone(set: Playlist, clones: List<PathwayClone>) {
+        val places = set.listed.toMutableList()
+        for (clone in clones) {
+            if (places.any { it.pathway == clone.id }) continue
+            val from = places.firstOrNull { it.pathway == clone.base } ?: continue
+            places += Place(clone.playlist(from.address, set.stableId, set.isRendition), clone.id)
+        }
+        val on = set.places[set.current]
+        for (gone in set.places) if (places.none { it.address == gone.address } && gone.address !in set.former) set.former += gone.address
+        while (set.former.size > MAX_FORMER) set.former.removeAt(0)
+        set.places = places
+        set.current = places.indexOfFirst { it.address == on.address }.takeIf { it >= 0 && places[it].pathway == on.pathway }
+            ?: places.indexOfFirst { it.pathway == on.pathway }.coerceAtLeast(0)
     }
 
     /**
@@ -75,13 +99,12 @@ internal class HlsFailover(backups: List<HlsBackup>, base: String, private val b
      */
     suspend fun open(address: String, open: suspend (String) -> MediaIo?): MediaIo? {
         beforeOpen()
-        val (set, from) = locate(address) ?: return open(address)
-        val locations = sets[set]
-        val start = synchronized(lock) { current[set] }
+        val (set, from) = synchronized(lock) { locate(address) } ?: return open(address)
+        val (locations, start) = synchronized(lock) { set.places to set.current }
         var failure: Exception? = null
         for (step in locations.indices) {
             val at = (start + step) % locations.size
-            val target = moved(address, locations[from], locations[at]) ?: continue
+            val target = moved(address, from, locations[at].address) ?: continue
             val opened = try {
                 open(target)
             } catch (cancelled: CancellationException) {
@@ -94,29 +117,27 @@ internal class HlsFailover(backups: List<HlsBackup>, base: String, private val b
                 if (target == address) return null
                 continue
             }
-            if (at != start) settle(set, start, at, failure)
+            if (at != start) settle(set, locations[start], locations[at], failure)
             return opened
         }
         throw failure ?: IllegalStateException("no location of $address could be opened")
     }
 
     /**
-     * The set and the location in it that [address] is, or else is under, the most specific
+     * The playlist that [address] is, or else is under, and the place it is at, the most specific
      * playlist first: a rendition's own playlist wins over the variant beside it.
      */
-    private fun locate(address: String): Pair<Int, Int>? {
-        for ((set, locations) in sets.withIndex()) {
-            val index = locations.indexOf(address)
-            if (index >= 0) return set to index
-        }
-        var best: Pair<Int, Int>? = null
+    private fun locate(address: String): Pair<Playlist, String>? {
+        fun Playlist.addresses() = places.map { it.address } + former
+        sets.firstOrNull { address in it.addresses() }?.let { return it to address }
+        var best: Pair<Playlist, String>? = null
         var bestLength = -1
-        for ((set, locations) in sets.withIndex()) {
-            for ((index, location) in locations.withIndex()) {
+        for (set in sets) {
+            for (location in set.addresses()) {
                 if (moved(address, location, location) == null) continue
                 val length = directory(location).length
                 if (length > bestLength) {
-                    best = set to index
+                    best = set to location
                     bestLength = length
                 }
             }
@@ -124,25 +145,28 @@ internal class HlsFailover(backups: List<HlsBackup>, base: String, private val b
         return best
     }
 
-    private fun settle(set: Int, from: Int, to: Int, failure: Exception?) {
+    private fun settle(set: Playlist, from: Place, to: Place, failure: Exception?) {
         val moved = synchronized(lock) {
-            if (current[set] != from) {
+            val at = set.places.indexOfFirst { it === to }
+            if (at < 0 || set.places[set.current] !== from) {
                 false
             } else {
-                current[set] = to
+                set.current = at
                 true
             }
         }
         if (moved) {
             KiteLog.log(
                 "KiteHls",
-                "${MediaItem(sets[set][from]).label} failed (${failure?.message}); its stream now comes from the backup " +
-                    MediaItem(sets[set][to]).label,
+                "${MediaItem(from.address).label} failed (${failure?.message}); its stream now comes from the backup " +
+                    MediaItem(to.address).label,
             )
         }
     }
 
     internal companion object {
+        private const val MAX_FORMER = 32
+
         /**
          * [address] moved from the playlist at [from] to the one at [to]: [to] itself for [from]
          * itself, and otherwise what follows the last `/` of [from]'s path put after the last `/` of

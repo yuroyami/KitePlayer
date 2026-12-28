@@ -229,6 +229,10 @@ public class HlsBackup(
     public val alternatives: List<String>,
     /** The content steering pathway of [primary] and then of each of [alternatives] (#1426). */
     public val pathways: List<String> = emptyList(),
+    /** The `STABLE-VARIANT-ID` or `STABLE-RENDITION-ID`, the same on each pathway, or null (#1583). */
+    public val stableId: String? = null,
+    /** Whether it is the playlist of a rendition and not of a variant. */
+    public val isRendition: Boolean = false,
 )
 
 /**
@@ -236,16 +240,18 @@ public class HlsBackup(
  * every attribute the same but the address. The rendition groups they name may
  * differ, as a backup on another network names its own, and each rendition of [chosen]'s groups
  * then has for backup the rendition of the same type, language and name in theirs. Content
- * steering's `PATHWAY-ID` names the network, so it differs between backups too.
+ * steering's `PATHWAY-ID` names the network, so it differs between backups too. With [alone], a
+ * playlist that has no backup is listed as well.
  */
-internal fun backupsOf(chosen: HlsVariant, variants: List<HlsVariant>, lines: List<String>): List<HlsBackup> {
+internal fun backupsOf(chosen: HlsVariant, variants: List<HlsVariant>, lines: List<String>, alone: Boolean = false): List<HlsBackup> {
     val groupTypes = listOf("AUDIO", "VIDEO", "SUBTITLES")
     val ignored = groupTypes.toSet() + "CLOSED-CAPTIONS" + "PATHWAY-ID"
     fun identity(variant: HlsVariant) = variant.attributes.filterKeys { it !in ignored }
     fun pathways(alternatives: List<HlsVariant>) = listOf(chosen.pathway) + alternatives.map { it.pathway }
     val backups = variants.filter { it !== chosen && identity(it) == identity(chosen) && lines[it.uriLine].trim() != lines[chosen.uriLine].trim() }
-    if (backups.isEmpty()) return emptyList()
-    val out = mutableListOf(HlsBackup(lines[chosen.uriLine].trim(), backups.map { lines[it.uriLine].trim() }, pathways(backups)))
+    if (backups.isEmpty() && !alone) return emptyList()
+    val address = lines[chosen.uriLine].trim()
+    val out = mutableListOf(HlsBackup(address, backups.map { lines[it.uriLine].trim() }, pathways(backups), chosen.attributes["STABLE-VARIANT-ID"]))
     val renditions = lines.filter { it.startsWith("#EXT-X-MEDIA:") }.map { parseHlsAttributes(it.substringAfter(':')) }
     for (type in groupTypes) {
         val group = chosen.attributes[type] ?: continue
@@ -257,7 +263,9 @@ internal fun backupsOf(chosen: HlsVariant, variants: List<HlsVariant>, lines: Li
                     it["TYPE"] == type && it["GROUP-ID"] == theirs && it["LANGUAGE"] == rendition["LANGUAGE"] && it["NAME"] == rendition["NAME"]
                 }?.get("URI")?.let { it to backup }
             }.distinctBy { it.first }
-            if (alternatives.isNotEmpty()) out += HlsBackup(uri, alternatives.map { it.first }, pathways(alternatives.map { it.second }))
+            if (alternatives.isEmpty() && !alone) continue
+            val places = pathways(alternatives.map { it.second })
+            out += HlsBackup(uri, alternatives.map { it.first }, places, rendition["STABLE-RENDITION-ID"], isRendition = true)
         }
     }
     return out

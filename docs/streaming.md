@@ -277,8 +277,11 @@ with a small file that the stream names (#1426). The player reads it for HLS
   quality once. A quality that another network lacks is read from the first one. A DASH network is
   the `serviceLocation` of a `BaseURL`, and `DashUrlPolicy` judges the address of the file.
 - A download is made from one network, and its playback asks for no file.
-- `PATHWAY-CLONES`, which describes a network that the playlist does not list, is not read. Nor is
-  a file whose address holds a playlist variable.
+- `PATHWAY-CLONES` adds networks that the playlist or the manifest does not list (#1583). Each one is made from a
+  network of the stream, or from a clone before it, with another host and other query values. In HLS the file can also
+  give whole addresses by `STABLE-VARIANT-ID` and `STABLE-RENDITION-ID`. A clone of an unknown network is ignored. The
+  query values go on the playlists in HLS and on the segments in DASH.
+- A file whose address holds a playlist variable is not read.
 
 ### Playlist variables and the time of day
 

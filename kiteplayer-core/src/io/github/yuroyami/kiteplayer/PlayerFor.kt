@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore
 import io.github.yuroyami.kiteplayer.internal.PlaybackDispatchers
+import io.github.yuroyami.kiteplayer.internal.platformPlaybackDispatchers
 import io.github.yuroyami.kiteplayer.spi.AudioSink
 import io.github.yuroyami.kiteplayer.spi.AudioSinkFactory
 import io.github.yuroyami.kiteplayer.spi.BackendSession
@@ -37,7 +38,10 @@ public fun playerOn(dispatcher: CoroutineDispatcher, parent: Job?, config: Playe
  */
 @KitePlayerInternalApi
 @HiddenFromObjC
-public fun previewPlayer(): KitePlayer = KitePlayer.create(PlayerConfig(backends = Backends(PreviewBackend, PreviewOutput)))
+public fun previewPlayer(): KitePlayer = KitePlayer(
+    // No close comes from a preview, so nothing watches for one.
+    PlaybackCore(PlayerConfig(), PreviewBackend, PreviewOutput, platformPlaybackDispatchers()),
+)
 
 private fun nothingPlays(): Nothing =
     throw PlaybackException(PlaybackError.ConfigurationInvalid("the player of a preview opens no media"))

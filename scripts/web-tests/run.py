@@ -95,7 +95,7 @@ def js_entry(module):
 
 
 def js_tests(module, executable):
-    run_tests(module, "js", executable, HERE / "runner.mjs", js_entry(module))
+    run_tests(module, "js", executable, "--expose-gc", HERE / "runner.mjs", js_entry(module))
 
 
 def wasm_entry(module):
@@ -105,7 +105,7 @@ def wasm_entry(module):
 
 
 def wasm_node_tests(module, executable):
-    run_tests(module, "wasmJs", executable, HERE / "runner.mjs", wasm_entry(module))
+    run_tests(module, "wasmJs", executable, "--expose-gc", HERE / "runner.mjs", wasm_entry(module))
 
 
 def worker_build(module):

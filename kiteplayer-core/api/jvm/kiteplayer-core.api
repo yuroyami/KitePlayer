@@ -1084,11 +1084,13 @@ public final class io/github/yuroyami/kiteplayer/KeyframeChoice : java/lang/Enum
 public final class io/github/yuroyami/kiteplayer/KiteLog {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/KiteLog;
 	public final fun getRedactUris ()Z
+	public final fun getTracePlayers ()Z
 	public final fun install (Lio/github/yuroyami/kiteplayer/KiteLog$Sink;)V
 	public final fun installStructured (Lio/github/yuroyami/kiteplayer/KiteLog$StructuredSink;)V
 	public final fun log (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
 	public static synthetic fun log$default (Lio/github/yuroyami/kiteplayer/KiteLog;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
 	public final fun setRedactUris (Z)V
+	public final fun setTracePlayers (Z)V
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/KiteLog$Sink {
@@ -1143,6 +1145,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun getLosslessEvents ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getMaxBitrate ()Ljava/lang/Long;
 	public final fun getMaxVideoHeight ()Ljava/lang/Integer;
+	public static final fun getOpenPlayers ()I
 	public final fun getProgress ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getStats ()Lkotlinx/coroutines/flow/StateFlow;
@@ -1298,6 +1301,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer$Companion {
 	public static synthetic fun create$default (Lio/github/yuroyami/kiteplayer/KitePlayer$Companion;Lio/github/yuroyami/kiteplayer/PlayerConfig;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/KitePlayer;
 	public final fun getDEFAULT_SLEEP_FADE-UwyO8pc ()J
 	public final fun getDELAY_MAX-UwyO8pc ()J
+	public final fun getOpenPlayers ()I
 }
 
 public abstract interface annotation class io/github/yuroyami/kiteplayer/KitePlayerInternalApi : java/lang/annotation/Annotation {

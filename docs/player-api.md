@@ -56,7 +56,7 @@ if (french != null) player.selectTrack(TrackKind.Audio, french.id)
 | **Recording** | `startRecording` copies what the viewer watches, or on a live stream what the player reads, into a Matroska file, with no re-encode, or into a `RecordingSink` for a place with no path, such as a document the user picked on Android. `stopRecording` finishes the file. A seek ends a recording. `recordStream` records a stream with a reader of its own instead, whatever the viewer does: see [below](#recording-a-programme). The web build cannot record |
 | **Picture-in-picture** | `KitePlayerPictureInPicture.createOrNull` on iOS, macOS, the desktop JVM and the web, then `start` and `stop`. On the desktop JVM it opens a floating window. On Android, call `KitePlayerView.enterPictureInPicture(activity)`. The activity needs `android:supportsPictureInPicture`, and the window has its buttons once `attachMediaSession` is called |
 | **Rendering** | `attachRenderer`, `detachRenderer`, swappable while media plays. `attachRendererAndAwait` refuses a renderer that cannot show the running decoder's frames, and keeps the renderer that was there before |
-| **Diagnosis** | `diagnosticsDump`, `warningHistory`, `supportBundle`, and `KiteLog` as the one logging seam, silent by default. `KiteTrace` records a timeline that Chrome's trace viewer and Perfetto open, also silent by default |
+| **Diagnosis** | `diagnosticsDump`, `warningHistory`, `supportBundle`, and `KiteLog` as the one logging seam, silent by default. `KitePlayer.openPlayers` counts the players that are not closed. `KiteTrace` records a timeline that Chrome's trace viewer and Perfetto open, also silent by default |
 
 ## Changing the configuration
 

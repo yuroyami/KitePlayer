@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.DroppedPlayers
 import io.github.yuroyami.kiteplayer.internal.CoreCommand
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore
 import io.github.yuroyami.kiteplayer.internal.RecordingPlace
@@ -77,6 +78,9 @@ import kotlin.native.ObjCName
 @OptIn(ExperimentalObjCName::class)
 @ObjCName(swiftName = "KitePlayerCore")
 public class KitePlayer internal constructor(private val core: PlaybackCore) : AutoCloseable {
+
+    /** Held for its life only: on native it goes with the player and tells that the player is gone (#1816). */
+    private var dropWatch: Any? = null
 
     /** Everything about the player that changes rarely. Position is deliberately not in it. */
     public val state: StateFlow<PlayerSnapshot> = core.snapshots
@@ -2604,6 +2608,11 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * [closeAndAwait]. Every outstanding call is completed, the workers are stopped, the decoders and the
      * device are closed on their owning threads, and those threads are released, but none of that is a
      * postcondition of this non-suspending return. Use [closeAndAwait] when completion or failure matters.
+     *
+     * Always call it. A player that the application drops without a close plays on until the garbage collector takes
+     * it, which can be never. It then closes itself and writes one line to [KiteLog]. So keep a reference to a player
+     * for as long as it plays. A collector of [state] or [events] alone does not hold it. [KiteLog.tracePlayers] adds
+     * the place that made the player to the line, and [openPlayers] counts them.
      */
     override fun close() {
         core.close()
@@ -2709,6 +2718,16 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         public const val MAX_TIMED_EVENTS: Int = 1_000
 
         /**
+         * How many players the process has open: made, and not asked to close yet (#1816). A test of an application checks
+         * with it that a screen closes its player.
+         *
+         * A player that the application dropped counts until the garbage collector takes it. It then closes itself and
+         * writes a line to [KiteLog], as [KitePlayer.close] says.
+         */
+        @JvmStatic
+        public val openPlayers: Int get() = DroppedPlayers.open
+
+        /**
          * Builds a player from [config], on the backends it names and nothing else.
          *
          * For the default stack, call `KitePlayer()` from the `kiteplayer` module instead: it fills
@@ -2748,7 +2767,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
                         "module; on macOS, pass AppleOutputBackend from kiteplayer-output",
                 ),
             )
-            return KitePlayer(
+            return create(
                 PlaybackCore(
                     config = config,
                     backend = backend,
@@ -2757,6 +2776,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
                 ),
             )
         }
+
+        private fun create(core: PlaybackCore): KitePlayer = KitePlayer(core).also { it.dropWatch = DroppedPlayers.watch(it, core) }
     }
 }
 

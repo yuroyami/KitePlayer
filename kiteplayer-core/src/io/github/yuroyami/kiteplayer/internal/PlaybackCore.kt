@@ -4358,6 +4358,13 @@ internal class PlaybackCore(
         reportedFailure?.let { throw it }
     }
 
+    val isClosed: Boolean get() = closedNow.value
+
+    /** Calls [then] once, on the thread that asks for the close, or here when that already happened. */
+    fun whenCloseIsAsked(then: () -> Unit) {
+        val _ = closeAsked.invokeOnCompletion { then() }
+    }
+
     /** Returns once a close has been asked for, at once when it already was. Never closes anything. */
     suspend fun awaitCloseRequest() {
         closeAsked.await()
@@ -20361,6 +20368,7 @@ internal class PlaybackCore(
             // An actor that dies before Close still leaves a terminal object. Transfer ownership here,
             // reject future commands immediately, and resolve everything the dead actor left behind.
             closedNow.compareAndSet(expect = false, update = true)
+            closeAsked.complete(Unit)
             settleOutstandingForClose()
         }
         var reportedFailure = when {

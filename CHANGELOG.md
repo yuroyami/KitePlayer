@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A player that the app dropped without a `close` now writes a line to `KiteLog` and closes itself, so the device gets its
+  decoder back. `KiteLog.tracePlayers` adds the place that made it, and `KitePlayer.openPlayers` counts the open ones (#1816).
 - `MediaFolder(path).items()` gives the films and songs of a folder in the order that a person expects, episode 2 before
   episode 10, and `player.addFolderToQueue()` puts the files beside an open one into the queue. Android's document trees
   work too, and an app can add a folder of its own kind (#1685).
@@ -704,6 +706,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Keep a reference to a player for as long as it plays. One that nothing refers to closes itself when the garbage
+  collector takes it, and played on before (#1816).
 - An application in one of the fourteen languages now gets controls in that language. Give the views
   `PlayerControlsStrings.Default`, or `KitePlayerControls` a `KitePlayerControlsLabels()`, to keep the English words (#1697).
 - The web worker file is 81 KB smaller to download. On the web, the browser's own decoder now reads subtitles

@@ -68,6 +68,12 @@ public object KiteLog {
      */
     public var redactUris: Boolean = true
 
+    /**
+     * Whether the line about a player that was never closed says where that player was made (#1816). Off by default,
+     * because each new player then costs a stack trace. It counts for the players made after it is set.
+     */
+    public var tracePlayers: Boolean = false
+
     /** Installs [sink], replacing any previous sink of either kind. Null returns the player to silence. */
     public fun install(sink: Sink?) {
         installed.value = sink

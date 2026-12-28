@@ -11,7 +11,7 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   and for those that decide the choice of a track. It lists the others at once and reads them while
   the media plays (#1386). A text file can have up to 16 MB, and a file of pictures up to 128 MB
   (#1094).
-- An external file can also be TTML or DFXP, LRC lyrics, or the captions that a tool saved from YouTube (`srv1`, `srv2`,
+- An external file can also be TTML or DFXP, LRC lyrics, EBU STL from a broadcaster, or the captions that a tool saved from YouTube (`srv1`, `srv2`,
   `srv3` and `json3`), which the Kotlin parsers read, or any
   of SAMI, MicroDVD, SubViewer and SBV, MPL2, JACOsub, VPlayer, PJS, RealText, Spruce STL,
   Scenarist SCC, VobSub and Blu-ray `.sup`, which FFmpeg's own readers read. The FFmpeg backend

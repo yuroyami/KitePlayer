@@ -81,6 +81,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `setSecondarySubtitleStretch` multiply the times of the lines, `SubtitleRates` has the usual values,
   `SubtitleTiming.fromTwoLines` finds the stretch and the delay from two lines, and `SubtitleSource.timing` keeps both
   for one file (#1762).
+- EBU STL files, the binary subtitles of European broadcasters, load as external subtitles with their colours, italics and
+  places, in all five character tables (#1647).
 - Caption files saved from YouTube load as external subtitles: `srv1`, `srv2`, `srv3` and `json3`, with their colours and
   places, and with the two rolling lines of captions made by speech recognition (#1835).
 - `PlayerSnapshot.container` and `MediaInspection.container` name the kind of file or stream, read from its content, and

@@ -78,7 +78,7 @@ public class KiteFFmpegMediaBackend(
 
             // Every other format is FFmpeg's to read (#492).
             override suspend fun parseOther(bytes: ByteArray, text: String, uri: String) =
-                SubtitleFiles.read(bytes, text, uri)
+                io.github.yuroyami.kiteplayer.subtitle.SubtitleText.parseBytes(bytes) ?: SubtitleFiles.read(bytes, text, uri)
         }
 
     /**

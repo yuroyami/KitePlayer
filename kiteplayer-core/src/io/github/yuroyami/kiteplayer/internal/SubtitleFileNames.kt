@@ -97,7 +97,7 @@ private val NAMED_SUBTITLE_FORMATS = mapOf(
     "jss" to "JACOsub",
     "pjs" to "Phoenix Japanimation Society",
     "rt" to "RealText",
-    "stl" to "Spruce STL",
+    "stl" to "EBU or Spruce STL",
     "scc" to "Scenarist Closed Captions",
     "ttml" to "TTML",
     "dfxp" to "TTML",

@@ -1109,7 +1109,7 @@ internal class PlaybackCore(
         report: (PlaybackWarning) -> Unit,
     ): ExternalSubtitleParse {
         // A film's worth of pictures is no text, and read as one it took twice its size again (#1094).
-        val pictures = isPictureSubtitle(bytes)
+        val binary = isPictureSubtitle(bytes) || isEbuStl(bytes)
         // The encoding is decided from the bytes, not assumed. A file that needed a guess says so,
         // because a viewer looking at mojibake can act on "I read this as windows-1252" and cannot
         // act on silence. The East Asian tables are the parser's, because they live above the core.
@@ -1118,7 +1118,7 @@ internal class PlaybackCore(
         val hints = subtitleNameHints(sourceFile.uri)
         val language = sourceFile.language ?: hints.language
         val named = sourceFile.encoding
-        val decoded = if (pictures) {
+        val decoded = if (binary) {
             DecodedSubtitleText("", charset = "", confident = true)
         } else if (named != null) {
             decodeSubtitleBytesAs(bytes, named, eastAsian = parser::decode)
@@ -1142,7 +1142,7 @@ internal class PlaybackCore(
         // The same self-announcement the backend's parser routes on: labelling every
         // non-VTT file SubRip told a track list that an ASS script was something it is not.
         val isAss = trimmed.trimStart(' ', '\r', '\n').startsWith("[Script Info]", ignoreCase = true)
-        val parsed = if (pictures) emptyList() else runCatching { parser.parse(trimmed, isVtt) }.getOrElse { failure ->
+        val parsed = if (binary) emptyList() else runCatching { parser.parse(trimmed, isVtt) }.getOrElse { failure ->
             return ExternalSubtitleParse.Failed(
                 "the external subtitle file failed to parse: ${redactUri(sourceFile.uri)}${causeDetail(failure)}",
             )
@@ -1151,7 +1151,7 @@ internal class PlaybackCore(
         // is lyrics only when the lyrics reader found some (#1360).
         val isLrc = !isAss && !isVtt && parsed.isNotEmpty() && looksLikeLrc(trimmed)
         // A format the text readers do not know is the parser's other readers' to read (#492).
-        val other = if (parsed.isNotEmpty() || isAss || isVtt && !pictures) {
+        val other = if (parsed.isNotEmpty() || isAss || isVtt && !binary) {
             null
         } else {
             try {

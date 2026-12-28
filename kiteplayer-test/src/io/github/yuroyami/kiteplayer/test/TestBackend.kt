@@ -29,6 +29,7 @@ import io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame
 import io.github.yuroyami.kiteplayer.spi.SubtitleDecoder
 import io.github.yuroyami.kiteplayer.spi.SubtitleDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.SubtitleFileParser
+import io.github.yuroyami.kiteplayer.spi.SubtitleFileReading
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
@@ -61,6 +62,7 @@ internal class TestBackend(private val waits: StateFlow<Boolean>, private val fi
     override fun subtitleFileParser(): SubtitleFileParser = object : SubtitleFileParser {
         override fun parse(text: String, vttHint: Boolean): List<SubtitleCue> = SubtitleText.parse(text, vttHint)
         override fun decode(bytes: ByteArray, encoding: String): String? = EastAsianText.decode(bytes, encoding)
+        override suspend fun parseOther(bytes: ByteArray, text: String, uri: String): SubtitleFileReading? = SubtitleText.parseBytes(bytes)
     }
 
     override suspend fun open(media: MediaItem): BackendSession {

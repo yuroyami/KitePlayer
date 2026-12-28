@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.subtitle
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.spi.SubtitleFileReading
 
 /** The readers of this module as one, which a backend hands to the engine for external subtitle files. */
 @OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
@@ -21,4 +22,9 @@ public object SubtitleText {
         LrcParser.isLrc(text) -> LrcParser.parse(text)
         else -> SubRipParser.parse(text)
     }
+
+    /** The cues of a file that is no text, or null when this module does not read it. */
+    public fun parseBytes(bytes: ByteArray): SubtitleFileReading? =
+        // The name is not FFmpeg's `stl`, which is Spruce STL (#1647).
+        if (EbuStlParser.isEbuStl(bytes)) SubtitleFileReading(EbuStlParser.parse(bytes), format = "ebustl") else null
 }

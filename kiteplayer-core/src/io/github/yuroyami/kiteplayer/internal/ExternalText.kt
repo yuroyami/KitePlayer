@@ -60,6 +60,11 @@ internal fun isPictureSubtitle(head: ByteArray, length: Int = head.size): Boolea
     return at(10) in 0x14..0x17 || at(10) == 0x80
 }
 
+/** True when [head] opens an EBU STL file, whose text has an encoding of its own (#1647). */
+internal fun isEbuStl(head: ByteArray): Boolean = head.size > 7 && head.decodeToString(3, 6) == "STL" && head[6] in DIGITS && head[7] in DIGITS
+
+private val DIGITS = '0'.code.toByte()..'9'.code.toByte()
+
 /** How many bytes at the start of a file [isPictureSubtitle] needs. */
 internal const val SUBTITLE_HEAD_BYTES: Int = 11
 

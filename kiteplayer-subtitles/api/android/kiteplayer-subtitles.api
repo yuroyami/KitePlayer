@@ -19,6 +19,12 @@ public final class io/github/yuroyami/kiteplayer/subtitle/EastAsianText {
 	public final fun decode ([BLjava/lang/String;)Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/subtitle/EbuStlParser {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/subtitle/EbuStlParser;
+	public final fun isEbuStl ([B)Z
+	public final fun parse ([B)Ljava/util/List;
+}
+
 public final class io/github/yuroyami/kiteplayer/subtitle/LrcParser {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/subtitle/LrcParser;
 	public static final field LAST_LINE_MICROS J
@@ -37,6 +43,7 @@ public final class io/github/yuroyami/kiteplayer/subtitle/SubRipParser {
 public final class io/github/yuroyami/kiteplayer/subtitle/SubtitleText {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/subtitle/SubtitleText;
 	public final fun parse (Ljava/lang/String;Z)Ljava/util/List;
+	public final fun parseBytes ([B)Lio/github/yuroyami/kiteplayer/spi/SubtitleFileReading;
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/TeletextPageReader {

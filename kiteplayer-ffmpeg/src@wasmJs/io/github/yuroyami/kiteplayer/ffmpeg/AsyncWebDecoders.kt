@@ -64,7 +64,8 @@ internal class AsyncVideoDecoderFactory(
                 PlaybackError.ConfigurationInvalid("MediaItem.videoFilter needs FFmpeg filter graphs, and this item is read without them"),
             )
         }
-        if (deinterlaceFilter(deinterlace, stream.fieldOrder) != null) {
+        // Not for a stream of unknown order, which nothing says needed it (#1306).
+        if (deinterlace == DeinterlacePolicy.Always || deinterlace == DeinterlacePolicy.Auto && stream.fieldOrder.isInterlaced) {
             owner.onWarning(PlaybackWarning.DeinterlaceUnavailable(stream.codec, "this build has no bwdif filter"))
         }
         val decoder = source.openDecoder(

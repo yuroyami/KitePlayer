@@ -56,6 +56,9 @@ internal class StallWatch(private val clock: MonotonicClock) {
     fun stalledFor(): Duration? =
         if (waits.value > 0) (clock.nanos() - sinceNanos.value).coerceAtLeast(0L).nanoseconds else null
 
+    /** Whether bytes arrived within the last [time]. */
+    fun arrivedWithin(time: Duration): Boolean = (clock.nanos() - mediaNanos.value).nanoseconds < time
+
     private companion object {
         const val SEGMENTS_ON_THE_WAY = 3
     }
@@ -78,6 +81,7 @@ internal class ProgressReportingMediaIo(
     override val seekable: Boolean get() = upstream.seekable
     override val location: String? get() = upstream.location
     override val contentType: String? get() = upstream.contentType
+    override val isForwardOnlyFile: Boolean get() = upstream.isForwardOnlyFile
 
     /** The longest segment of the playlist that this reader turned out to read, or null for any other file. */
     private var target: Duration? = null

@@ -448,6 +448,9 @@ public class IoCachePolicyBuilder(from: IoCachePolicy = IoCachePolicy()) {
     /** See [IoCachePolicy.forwardWindowBytes]. */
     public var forwardWindowBytes: Long = from.forwardWindowBytes
 
+    /** See [IoCachePolicy.wholeFileBytes]. */
+    public var wholeFileBytes: Long = from.wholeFileBytes
+
     /** The [IoCachePolicy] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): IoCachePolicy = IoCachePolicy(
@@ -455,6 +458,7 @@ public class IoCachePolicyBuilder(from: IoCachePolicy = IoCachePolicy()) {
         readChunkBytes = readChunkBytes,
         backWindowBytes = backWindowBytes,
         forwardWindowBytes = forwardWindowBytes,
+        wholeFileBytes = wholeFileBytes,
     )
 }
 

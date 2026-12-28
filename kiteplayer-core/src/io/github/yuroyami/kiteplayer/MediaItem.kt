@@ -860,6 +860,14 @@ public interface MediaIo : AutoCloseable {
     public val contentType: String? get() = null
 
     /**
+     * True when the bytes are a whole file that arrives once, from its start to its end, as from a web server that
+     * cannot send a part of a file, or from a pipe (#1800). Your reader answers false for [seekable] then. The player keeps the bytes of
+     * such a file in memory up to [IoCachePolicy.wholeFileBytes], so the viewer can seek in it. Leave it false, the
+     * default, for a live stream or a radio station, which has no end to wait for.
+     */
+    public val isForwardOnlyFile: Boolean get() = false
+
+    /**
      * A new reader for [uri], an absolute address that this reader's media names, or null to
      * refuse it. An HLS playlist names its variant playlists, segments and keys this way, and the
      * backend opens each one through here. The addresses come from the media, which is untrusted

@@ -7131,10 +7131,14 @@ internal class PlaybackCore(
         // still delivers is never taken for a stalled one.
         val stallWatch = StallWatch(clock)
         val watchedIo = suppliedIo?.let { ProgressReportingMediaIo(it, stallWatch) }
-        val cachingIo = if (watchedIo != null && config.network.ioCache.enabled) {
-            CachingMediaIo(watchedIo, config.network.ioCache)
-        } else {
-            null
+        val cache = config.network.ioCache
+        val wholeIo = watchedIo?.takeIf { cache.enabled && cache.wholeFileBytes > 0 && item.growth == null && it.isForwardOnlyFile && !it.seekable }
+            ?.let { WholeFileMediaIo(it, cache.wholeFileBytes, item.uri) }
+        if (wholeIo != null) namingAsked(asked, item) { prepareWhole(wholeIo, item, preemptible = pending == null) }
+        val cachingIo = when {
+            wholeIo?.keeps == true -> wholeIo
+            watchedIo != null && cache.enabled -> CachingMediaIo(wholeIo ?: watchedIo, cache)
+            else -> null
         }
         // What the backend will read through: the cache when there is one, the raw reader
         // otherwise. Handed over as a factory that answers with this one reader, because that is
@@ -7155,6 +7159,7 @@ internal class PlaybackCore(
                 closeReader = { val _ = sessionIo?.let { runCatching { it.close() } } },
             )
         }
+        wholeIo?.opened()
         // The reverse-order construction ledger. Every resource acquired below
         // registers its undo the moment it exists; any failure runs the ledger newest-first under
         // NonCancellable, so nothing half built survives. Ownership transfers to OpenSession only
@@ -7999,6 +8004,11 @@ internal class PlaybackCore(
         sourceCalls.removeAll { !it.isActive }
     }
 
+    private fun stillArriving(source: PlayerMediaSource): Boolean {
+        val active = session?.takeIf { it.source === source && it.cachingIo is WholeFileMediaIo } ?: return false
+        return active.stallWatch.arrivedWithin(SEEK_NATIVE_DEADLINE)
+    }
+
     /** Why [boundedSourceCall] came back. */
     private enum class SourceCallEnd {
         /** The call returned by itself, well or not. */
@@ -8046,7 +8056,8 @@ internal class PlaybackCore(
             stopped = preemptible && preempted()
             if (stopped || (cuttable && clock.nanos() >= keepsUntilNanos && seekSuperseded())) break
             waited += WORKER_POLL
-            if (waited >= SEEK_NATIVE_DEADLINE) break
+            // A jump ahead in a file that arrives once waits for the bytes before it, as long as they come (#1800).
+            if (waited >= SEEK_NATIVE_DEADLINE && !stillArriving(source)) break
         }
         if (cuttable && !stopped) {
             val _ = runCatching { source.cancelRead() }
@@ -8124,6 +8135,28 @@ internal class PlaybackCore(
             },
             discard = { made -> val _ = made?.let { runCatching { it.close() } } },
         ) { resolveMediaIo(item, config.network, openContext(item)) }
+    }
+
+    /** Lets [io] read the start of its file and decide whether to keep all of it (#1800). It closes the reader when it fails. */
+    private suspend fun prepareWhole(io: WholeFileMediaIo, item: MediaItem, preemptible: Boolean) {
+        val began = clock.nanos()
+        try {
+            openAside(
+                what = "the start of the media",
+                giveUp = {
+                    val waited = (clock.nanos() - began).nanoseconds
+                    when {
+                        preemptible && preempted() -> OpenPreempted()
+                        waited >= config.buffer.stallTimeout -> PlaybackException(PlaybackError.SourceStalled(item.uri, waited))
+                        else -> null
+                    }
+                },
+                discard = { runCatching { io.close() } },
+            ) { io.prepare() }
+        } catch (failure: Throwable) {
+            val _ = runCatching { io.close() }
+            throw failure
+        }
     }
 
     /** The jobs of opens that [openAside] left behind. The actor adds to it. */

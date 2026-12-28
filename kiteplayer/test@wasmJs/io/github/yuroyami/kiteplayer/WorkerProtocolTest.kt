@@ -426,7 +426,7 @@ class WorkerProtocolTest {
         statsInterval = 2.seconds,
         frameEvents = true,
         network = NetworkConfig(
-            ioCache = IoCachePolicy(enabled = false, readChunkBytes = 64 * 1024, backWindowBytes = 1024, forwardWindowBytes = 4096),
+            ioCache = IoCachePolicy(enabled = false, readChunkBytes = 64 * 1024, backWindowBytes = 1024, forwardWindowBytes = 4096, wholeFileBytes = 77),
             autoResolve = false,
             recovery = NetworkRecovery(maxWait = 90.seconds),
             proxy = NetworkProxy("http://proxy.example.com:3128", "user", "secret"),
@@ -493,7 +493,7 @@ class WorkerProtocolTest {
             "hearingImpairedNotes", "fallbackEncoding", "withMatchingAudio", "forcedPicturesOnly",
             "forcedPicturesWhenOff", "assColorMatching", "reduceMotion", "secondaryLanguages", "secondaryPlacement",
             "progressInterval", "statsInterval", "frameEvents",
-            "network", "ioCache", "enabled", "readChunkBytes", "backWindowBytes", "forwardWindowBytes", "autoResolve",
+            "network", "ioCache", "enabled", "readChunkBytes", "backWindowBytes", "forwardWindowBytes", "wholeFileBytes", "autoResolve",
             // A proxy's host and port are read from its address, which crosses.
             "recovery", "maxWait", "proxy", "address", "host", "port", "username", "password",
             "offline", "retryOpenFor",

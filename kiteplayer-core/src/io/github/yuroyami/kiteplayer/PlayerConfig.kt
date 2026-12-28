@@ -717,8 +717,25 @@ public class IoCachePolicy @Throws(IllegalArgumentException::class) constructor(
      * player's memory from both.
      */
     public val forwardWindowBytes: Long = 32L * 1024 * 1024,
+    /**
+     * How large a file may be to be kept in memory as a whole when its server can send it only from the start (#1800).
+     * The viewer can then seek in it, and an MP4 with its index at the end opens. These bytes take the place of the
+     * window. A larger file plays from its start with no seeking. Zero keeps no file. See [MediaIo.isForwardOnlyFile].
+     */
+    public val wholeFileBytes: Long = 64L * 1024 * 1024,
 ) {
+    /** The constructor from before [wholeFileBytes], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        enabled: Boolean = true,
+        readChunkBytes: Int = 256 * 1024,
+        backWindowBytes: Long = 8L * 1024 * 1024,
+        forwardWindowBytes: Long = 32L * 1024 * 1024,
+    ) : this(enabled, readChunkBytes, backWindowBytes, forwardWindowBytes, wholeFileBytes = 64L * 1024 * 1024)
+
     init {
+        require(wholeFileBytes >= 0) { "wholeFileBytes must not be negative, was $wholeFileBytes" }
         require(readChunkBytes > 0) { "readChunkBytes must be positive, was $readChunkBytes" }
         require(backWindowBytes >= 0) { "backWindowBytes must not be negative, was $backWindowBytes" }
         require(forwardWindowBytes > backWindowBytes) {
@@ -732,7 +749,8 @@ public class IoCachePolicy @Throws(IllegalArgumentException::class) constructor(
         return enabled == other.enabled &&
             readChunkBytes == other.readChunkBytes &&
             backWindowBytes == other.backWindowBytes &&
-            forwardWindowBytes == other.forwardWindowBytes
+            forwardWindowBytes == other.forwardWindowBytes &&
+            wholeFileBytes == other.wholeFileBytes
     }
 
     override fun hashCode(): Int {
@@ -740,12 +758,13 @@ public class IoCachePolicy @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + readChunkBytes.hashCode()
         result = 31 * result + backWindowBytes.hashCode()
         result = 31 * result + forwardWindowBytes.hashCode()
+        result = 31 * result + wholeFileBytes.hashCode()
         return result
     }
 
     override fun toString(): String =
         "IoCachePolicy(enabled=$enabled, readChunkBytes=$readChunkBytes, " +
-            "backWindowBytes=$backWindowBytes, forwardWindowBytes=$forwardWindowBytes)"
+            "backWindowBytes=$backWindowBytes, forwardWindowBytes=$forwardWindowBytes, wholeFileBytes=$wholeFileBytes)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -754,12 +773,24 @@ public class IoCachePolicy @Throws(IllegalArgumentException::class) constructor(
         readChunkBytes: Int = this.readChunkBytes,
         backWindowBytes: Long = this.backWindowBytes,
         forwardWindowBytes: Long = this.forwardWindowBytes,
+        wholeFileBytes: Long = this.wholeFileBytes,
     ): IoCachePolicy = IoCachePolicy(
         enabled = enabled,
         readChunkBytes = readChunkBytes,
         backWindowBytes = backWindowBytes,
         forwardWindowBytes = forwardWindowBytes,
+        wholeFileBytes = wholeFileBytes,
     )
+
+    /** The copy from before [wholeFileBytes], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        enabled: Boolean = this.enabled,
+        readChunkBytes: Int = this.readChunkBytes,
+        backWindowBytes: Long = this.backWindowBytes,
+        forwardWindowBytes: Long = this.forwardWindowBytes,
+    ): IoCachePolicy = copy(enabled, readChunkBytes, backWindowBytes, forwardWindowBytes, wholeFileBytes)
 }
 
 /**

@@ -30,6 +30,7 @@ internal class SniffedMediaIo private constructor(
     override val seekable: Boolean get() = upstream.seekable
     override val location: String? get() = upstream.location
     override val contentType: String? get() = upstream.contentType
+    override val isForwardOnlyFile: Boolean get() = upstream.isForwardOnlyFile
 
     override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
         if (length <= 0) return 0

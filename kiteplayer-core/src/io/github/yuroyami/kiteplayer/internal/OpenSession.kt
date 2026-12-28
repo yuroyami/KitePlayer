@@ -223,7 +223,7 @@ internal class OpenSession(
     val renderer: AttachableRenderer,
     var negotiatedFormat: AudioFormat?,
     /** Non-null when this open reads through the byte cache; progress reads its window. */
-    val cachingIo: CachingMediaIo? = null,
+    val cachingIo: BufferedMediaIo? = null,
     /** What the readers opened for the media's other addresses did, such as HLS segments. */
     val relatedTraffic: RelatedTraffic? = null,
     /** How long the demux lane has waited for the source; see `BufferPolicy.stallTimeout`. */

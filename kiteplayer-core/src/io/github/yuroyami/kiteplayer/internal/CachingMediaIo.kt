@@ -38,12 +38,13 @@ import kotlinx.atomicfu.atomic
 internal class CachingMediaIo(
     private val upstream: MediaIo,
     private val policy: IoCachePolicy,
-) : MediaIo {
+) : BufferedMediaIo {
 
     override val size: Long? get() = upstream.size
     override val seekable: Boolean get() = upstream.seekable
     override val location: String? get() = upstream.location
     override val contentType: String? get() = upstream.contentType
+    override val isForwardOnlyFile: Boolean get() = upstream.isForwardOnlyFile
 
     /** A related reader skips this cache: a segment is read once, from start to end. */
     override suspend fun openRelated(uri: String): MediaIo? = upstream.openRelated(uri)
@@ -71,7 +72,7 @@ internal class CachingMediaIo(
      * For the progress sampler only: windowStart and windowEnd, published as one pair. Two
      * atomics let a reader take the old start with the new end after a far seek (#262).
      */
-    val window = atomic(ByteSpan(0L, 0L))
+    override val window = atomic(ByteSpan(0L, 0L))
 
     /**
      * Bytes actually pulled from the source, for the stats sampler.
@@ -80,7 +81,7 @@ internal class CachingMediaIo(
      * what a network consumer would expect it to mean: what came over the wire. Read from the
      * stats thread while the demux worker writes it, so it is atomic.
      */
-    val upstreamBytesRead = atomic(0L)
+    override val upstreamBytesRead = atomic(0L)
 
     override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
         if (length <= 0) return 0

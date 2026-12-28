@@ -81,6 +81,8 @@ internal data class OpenedItem(
     /** Which kind of file or stream it is, and how many bytes it has when something says so (#1776). */
     val container: MediaContainer? = null,
     val sizeBytes: Long? = null,
+    /** The size of a file that arrives once and that the open saw a part of (#1800), or null for any other. */
+    val arriving: (() -> Long?)? = null,
     /** The item's own reader, which opens the addresses that an HLS stream names, or null for any other item. */
     val related: MediaIo? = null,
 ) {
@@ -291,6 +293,7 @@ internal suspend fun openItem(
                 endless = input.formatName == CAMERA_FORMAT && io.size == null,
                 container = hls?.container ?: containerOf(input, read.head),
                 sizeBytes = if (hls != null || item.growth != null || input.formatName in STREAM_FORMATS) null else io.size,
+                arriving = if (hls == null && item.growth == null && io.isForwardOnlyFile && io.seekable) io::size else null,
             )
         }
         // No protocol reads the descriptor now, so no protocol is left to consume its key.

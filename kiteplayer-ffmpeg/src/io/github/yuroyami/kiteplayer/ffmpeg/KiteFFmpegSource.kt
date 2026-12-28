@@ -102,7 +102,7 @@ import kotlin.time.TimeSource
  */
 internal suspend fun OpenedItem.toSource(tagEncoding: String? = null): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes, related, captionServices)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes, related, captionServices, arriving)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -170,10 +170,12 @@ public class KiteFFmpegSource internal constructor(
     endless: Boolean = false,
     override val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> = emptyList(),
     override val container: io.github.yuroyami.kiteplayer.MediaContainer? = null,
-    override val sizeBytes: Long? = null,
+    private val sizeAtOpen: Long? = null,
     /** What opens the addresses that the stream names, or null, see [OpenedItem.related]. The reader of the playlist closes it. */
     private val related: io.github.yuroyami.kiteplayer.MediaIo? = null,
     override val captionServices: List<io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo> = emptyList(),
+    /** See [OpenedItem.arriving]. */
+    private val arriving: (() -> Long?)? = null,
 ) : PlayerMediaSource, RecordingCapable {
 
     /**
@@ -450,6 +452,12 @@ public class KiteFFmpegSource internal constructor(
     override val programs: List<MediaProgram> get() = layout.programs
 
     /** The length at the open, which is an interval and so carries no origin. */
+    override val sizeBytes: Long? get() = arriving?.invoke() ?: sizeAtOpen
+
+    /** How many times the file is as large as the part that the open measured its length from (#1800). */
+    private val arrivingScale: Double
+        get() = sizeAtOpen?.takeIf { it > 0 }?.let { seen -> arriving?.invoke()?.toDouble()?.div(seen) }?.coerceAtLeast(1.0) ?: 1.0
+
     private val openDuration: Pts? = mapper.mapDuration(source.durationMicros)
 
     /**
@@ -464,7 +472,7 @@ public class KiteFFmpegSource internal constructor(
         if (streamRuns?.live == true) return null
         val atOpen = openDuration ?: return null
         window?.eventLength()?.let { return Pts(maxOf(it, atOpen.micros)) }
-        val growing = growing ?: return atOpen
+        val growing = growing ?: return Pts((atOpen.micros * arrivingScale).toLong())
         val from = growing.sizeAtOpen?.takeIf { it > 0 } ?: return atOpen
         // Sampled on the demux worker: the engine's thread never calls the reader itself (#864).
         val now = growing.sampledSize?.takeIf { it > from } ?: return atOpen
@@ -475,7 +483,7 @@ public class KiteFFmpegSource internal constructor(
     // (#422). The length of a file still being written is one until it ends (#430), and so is that
     // of a live event (#1453).
     override val durationIsEstimate: Boolean
-        get() = growing != null || source.durationOrigin == io.github.yuroyami.kiteffmpeg.DurationOrigin.Bitrate ||
+        get() = growing != null || arrivingScale > 1.0 || source.durationOrigin == io.github.yuroyami.kiteffmpeg.DurationOrigin.Bitrate ||
             openDuration != null && window?.eventGrows() == true
 
     /**

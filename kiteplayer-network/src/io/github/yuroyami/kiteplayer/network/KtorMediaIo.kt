@@ -160,6 +160,8 @@ public class KtorMediaIo private constructor(
     private var rangesUnproven: Boolean = false,
     /** True when the server sends a file in parts and hides where each one ends in the file (#1782). */
     private val hiddenParts: Boolean = false,
+    /** True when the server sent the whole file and offers no part of it (#1800). */
+    override val isForwardOnlyFile: Boolean = false,
 ) : MediaIo, DownloadedMedia {
 
     /** The file's size, which only a file that is still being written moves, see [followGrowth]. */
@@ -1209,6 +1211,7 @@ public class KtorMediaIo private constructor(
                                             total, seekable = seekable, tag, location, type, date, live = total == null && radio, interval, station,
                                             lastModified = response.headers[HttpHeaders.LastModified], stored = kept,
                                             rangesUnproven = seekable && !headersMayBeHidden,
+                                            isWholeFile = !seekable && !radio && interval == null && from == 0L && until == null && related.isItem(uri),
                                         ),
                                     )
                                 }
@@ -1271,6 +1274,7 @@ public class KtorMediaIo private constructor(
                 firstBodyEnd = answer.endsAt,
                 rangesUnproven = answer.rangesUnproven,
                 hiddenParts = answer.hiddenParts,
+                isForwardOnlyFile = answer.isWholeFile,
             )
         }
     }
@@ -1439,6 +1443,8 @@ private class Probe(
     /** Where a response to a closed range, or one that is a part of what was asked for, ends, exclusive, or null. */
     val endsAt: Long? = null,
     val hiddenParts: Boolean = false,
+    /** True for the whole file from a server that offers no part of it (#1800). */
+    val isWholeFile: Boolean = false,
 )
 
 /** The headers of [response] that decide whether and how long the segment store keeps it. */

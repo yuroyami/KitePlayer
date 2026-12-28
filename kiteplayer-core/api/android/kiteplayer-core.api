@@ -1104,15 +1104,20 @@ public final class io/github/yuroyami/kiteplayer/InterstitialPlayback$Companion 
 
 public final class io/github/yuroyami/kiteplayer/IoCachePolicy {
 	public fun <init> ()V
-	public fun <init> (ZIJJ)V
+	public synthetic fun <init> (ZIJJ)V
 	public synthetic fun <init> (ZIJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (ZIJJ)Lio/github/yuroyami/kiteplayer/IoCachePolicy;
+	public fun <init> (ZIJJJ)V
+	public synthetic fun <init> (ZIJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final synthetic fun copy (ZIJJ)Lio/github/yuroyami/kiteplayer/IoCachePolicy;
+	public final fun copy (ZIJJJ)Lio/github/yuroyami/kiteplayer/IoCachePolicy;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZIJJILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/IoCachePolicy;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZIJJJILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/IoCachePolicy;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBackWindowBytes ()J
 	public final fun getEnabled ()Z
 	public final fun getForwardWindowBytes ()J
 	public final fun getReadChunkBytes ()I
+	public final fun getWholeFileBytes ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1126,10 +1131,12 @@ public final class io/github/yuroyami/kiteplayer/IoCachePolicyBuilder {
 	public final fun getEnabled ()Z
 	public final fun getForwardWindowBytes ()J
 	public final fun getReadChunkBytes ()I
+	public final fun getWholeFileBytes ()J
 	public final fun setBackWindowBytes (J)V
 	public final fun setEnabled (Z)V
 	public final fun setForwardWindowBytes (J)V
 	public final fun setReadChunkBytes (I)V
+	public final fun setWholeFileBytes (J)V
 }
 
 public final class io/github/yuroyami/kiteplayer/KeptTrack {
@@ -1669,6 +1676,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/MediaIo : java/lan
 	public abstract fun getSeekable ()Z
 	public abstract fun getSize ()Ljava/lang/Long;
 	public synthetic fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
+	public fun isForwardOnlyFile ()Z
 	public fun networkBitsPerSecond ()Ljava/lang/Long;
 	public fun openRelated (Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openRelated (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1688,6 +1696,7 @@ public final class io/github/yuroyami/kiteplayer/MediaIo$DefaultImpls {
 	public static fun getContentType (Lio/github/yuroyami/kiteplayer/MediaIo;)Ljava/lang/String;
 	public static fun getLocation (Lio/github/yuroyami/kiteplayer/MediaIo;)Ljava/lang/String;
 	public static synthetic fun getStreamRuns (Lio/github/yuroyami/kiteplayer/MediaIo;)Lio/github/yuroyami/kiteplayer/MediaIoRuns;
+	public static fun isForwardOnlyFile (Lio/github/yuroyami/kiteplayer/MediaIo;)Z
 	public static fun networkBitsPerSecond (Lio/github/yuroyami/kiteplayer/MediaIo;)Ljava/lang/Long;
 	public static fun openRelated (Lio/github/yuroyami/kiteplayer/MediaIo;Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun openRelated (Lio/github/yuroyami/kiteplayer/MediaIo;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2089,6 +2098,7 @@ public final class io/github/yuroyami/kiteplayer/PipedMediaIo : io/github/yuroya
 	public fun getSeekable ()Z
 	public fun getSize ()Ljava/lang/Long;
 	public synthetic fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
+	public fun isForwardOnlyFile ()Z
 	public fun networkBitsPerSecond ()Ljava/lang/Long;
 	public fun openRelated (Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openRelated (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

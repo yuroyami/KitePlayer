@@ -257,7 +257,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 64
+internal const val WORKER_PROTOCOL: Int = 65
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1390,6 +1390,7 @@ private fun encodeNetwork(value: NetworkConfig): JsAny = record {
     put("ioCacheReadChunkBytes", value.ioCache.readChunkBytes)
     put("ioCacheBackWindowBytes", value.ioCache.backWindowBytes)
     put("ioCacheForwardWindowBytes", value.ioCache.forwardWindowBytes)
+    put("ioCacheWholeFileBytes", value.ioCache.wholeFileBytes)
     put("autoResolve", value.autoResolve)
     put("recovery", value.recovery?.let { recovery -> record { put("maxWait", recovery.maxWait) } })
     put(
@@ -2903,6 +2904,7 @@ private fun decodeNetwork(o: JsAny): NetworkConfig {
             readChunkBytes = o.int("ioCacheReadChunkBytes") ?: default.ioCache.readChunkBytes,
             backWindowBytes = o.long("ioCacheBackWindowBytes") ?: default.ioCache.backWindowBytes,
             forwardWindowBytes = o.long("ioCacheForwardWindowBytes") ?: default.ioCache.forwardWindowBytes,
+            wholeFileBytes = o.long("ioCacheWholeFileBytes") ?: default.ioCache.wholeFileBytes,
         ),
         autoResolve = o.bool("autoResolve") ?: default.autoResolve,
         recovery = o.child("recovery")?.let { recovery ->

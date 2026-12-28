@@ -348,6 +348,19 @@ recognized by how they begin.
   the server stops, because a media server that encodes a song as it sends it answers the same
   way, and asking it again would play the song again.
 
+## A server that sends no part of a file
+
+A small web server, a camera or a script can answer every request with the whole file. The player then keeps the
+bytes in memory as they arrive, up to `IoCachePolicy.wholeFileBytes`, 64 MiB unless you set another limit.
+
+- The viewer can seek. A seek back reads from memory, and a seek ahead waits until the bytes are there. The player
+  sends one request and reads each byte once.
+- An MP4 with its index at the end opens once all of it has arrived. A larger one fails, and the error says that the
+  server cannot send a part of the file.
+- Any other file above the limit plays from its start with no seeking, and so does a stream whose length the server does
+  not say, because that may be a live channel.
+- A `MediaIo` of your own that reads a file once, such as a pipe, gets the same when `isForwardOnlyFile` answers true.
+
 ## DASH
 
 A DASH address plays as it is, through the same transport, with no call to make. The player

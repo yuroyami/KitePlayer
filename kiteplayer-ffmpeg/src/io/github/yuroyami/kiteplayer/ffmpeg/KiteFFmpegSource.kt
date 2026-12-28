@@ -254,7 +254,14 @@ public class KiteFFmpegSource internal constructor(
 
     override val thumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? get() = listedThumbnails ?: filmThumbnails
 
-    override suspend fun openRelated(address: String): io.github.yuroyami.kiteplayer.MediaIo? = related?.openRelated(address)
+    override suspend fun openRelated(address: String): io.github.yuroyami.kiteplayer.MediaIo? {
+        val reader = related ?: return null
+        check(!isClosed) { "the item is closed" }
+        return reader.openRelated(address)
+    }
+
+    @Volatile
+    private var isClosed = false
 
     /** Lets the seek bar pictures come from [media]'s own video, when it has no others and allows it (#1274). */
     internal fun offerFilmThumbnails(media: MediaItem) {
@@ -1121,6 +1128,7 @@ public class KiteFFmpegSource internal constructor(
     }
 
     override fun close() {
+        isClosed = true
         closeInOrder(
             { recorder?.close() },
             { filmThumbnails?.close() },

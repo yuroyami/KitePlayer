@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer
 
 import kotlin.math.absoluteValue
+import kotlin.math.ceil
 import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
@@ -36,12 +37,22 @@ public class SubtitleTiming(
 
     internal val isNone: Boolean get() = stretch == 1.0 && delay == Duration.ZERO
 
-    internal fun shownAtMicros(lineUs: Long): Long = stretched(lineUs, stretch) + delay.inWholeMicroseconds
+    internal fun shownAtMicros(lineUs: Long): Long = stretched(lineUs) + delay.inWholeMicroseconds
 
-    /** The time in the file of the lines that show at [filmUs]. */
-    internal fun lineAtMicros(filmUs: Long): Long = stretched(filmUs - delay.inWholeMicroseconds, 1 / stretch)
+    /**
+     * The time in the file of the lines that show at [filmUs]: the last one for which [shownAtMicros] is not after it, so a
+     * line has started exactly from the time that [shownAtMicros] gives for its start. A plain division can end a
+     * microsecond before the line.
+     */
+    internal fun lineAtMicros(filmUs: Long): Long {
+        val at = filmUs - delay.inWholeMicroseconds
+        if (stretch == 1.0) return at
+        val line = ceil((at + 0.5) / stretch).toLong() - 1
+        // The division itself is rounded too.
+        return if (stretched(line) > at) line - 1 else if (stretched(line + 1) <= at) line + 1 else line
+    }
 
-    private fun stretched(us: Long, by: Double): Long = if (stretch == 1.0) us else (us * by).roundToLong()
+    private fun stretched(us: Long): Long = if (stretch == 1.0) us else (us * stretch).roundToLong()
 
     public companion object {
         /** The least that a line's time is multiplied by. */
@@ -57,6 +68,9 @@ public class SubtitleTiming(
          * The timing that shows the line at [firstLine] in the film at [firstShown], and the one at [lastLine] at [lastShown].
          * The times of the lines are those of the file, as [KitePlayer.subtitleLines] gives them. The further the
          * two are apart, the better the result: a mark that is 0.2 seconds off matters little an hour later.
+         *
+         * A stretch counts from the start of the file. So for an item with a [MediaClip], add the start of the clip to all
+         * four times.
          *
          * @throws IllegalArgumentException when the two lines or the two moments are less than a second apart or
          *   not in the same order, or when the result is out of the range of a [SubtitleTiming].

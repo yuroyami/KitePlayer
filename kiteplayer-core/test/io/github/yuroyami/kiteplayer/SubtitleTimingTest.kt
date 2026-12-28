@@ -55,6 +55,20 @@ class SubtitleTimingTest {
         assertFailsWith<IllegalArgumentException> { SubtitleTiming(stretch = 0.0) }
     }
 
+    /** The time at which a line shows belongs to that line, and the moment before it does not. */
+    @Test
+    fun theTimeWhereALineShowsLeadsBackToTheLine() {
+        val stretches = SubtitleRates.entries.map { it.stretch } + listOf(SubtitleTiming.STRETCH_MIN, 0.4, 1.0, 1.5, SubtitleTiming.STRETCH_MAX)
+        for (timing in stretches.map { SubtitleTiming(1500.milliseconds, it) }) {
+            for (start in 1_001L..7_200_000_000L step 1_237_567L) {
+                val list = SubtitleLines(TrackId(1), listOf(line("one", start.microseconds)), isComplete = true)
+                val shown = timing.shownAt(start.microseconds)
+                assertEquals(0, list.indexAt(shown, timing), "$timing at $start")
+                assertEquals(-1, list.indexAt(shown - 1.microseconds, timing), "$timing before $start")
+            }
+        }
+    }
+
     private suspend fun TestScope.playing(vararg files: SubtitleSource, script: MediaScript = MediaScript(durationUs = 7_200_000_000)): Pair<CoreHarness, KitePlayer> {
         val harness = CoreHarness(this, script = script)
         val player = KitePlayer(harness.core)
@@ -140,6 +154,67 @@ class SubtitleTimingTest {
         assertEquals(emptyList(), player.showing())
         harness.run(1_500.milliseconds)
         assertEquals(listOf("inside"), player.showing())
+        harness.close()
+    }
+
+    /** Lines at places that lose a microsecond when a time is multiplied and divided again. */
+    @Test
+    fun aPausedPlayerAtTheStartOfALineShowsItAndRests() = runTest {
+        val stretch = SubtitleRates.From23976To25.stretch
+        // Each of them shows at the time of a picture.
+        val starts = listOf(1_520_629L, 3_084_704L, 5_387_370L)
+        val lines = starts.mapIndexed { n, start -> line("line $n", start.microseconds, start.microseconds + 1.seconds) }
+        val (harness, player) = playing(
+            script = MediaScript(durationUs = 20_000_000, keyframeIntervalUs = 416_670, videoFrameDurationUs = 41_667, subtitleCues = lines),
+        )
+        player.setSubtitleStretch(stretch)
+        harness.run(200.milliseconds)
+        for ((n, start) in starts.withIndex()) {
+            val _ = player.seek(SubtitleTiming(stretch = stretch).shownAt(start.microseconds), SeekMode.Precise)
+            harness.run(100.milliseconds)
+            assertEquals(listOf("line $n"), player.showing(), "at ${player.position()}")
+            val before = harness.core.loopPasses
+            harness.run(100.milliseconds)
+            val passes = harness.core.loopPasses - before
+            assertTrue(passes < 50, "$passes passes in 100 ms of a pause")
+        }
+        harness.close()
+    }
+
+    /** A container stores a line once, so what a seek throws away does not come back. */
+    @Test
+    fun aSeekKeepsTheLineOfTheSecondTrackByItsOwnTiming() = runTest {
+        val script = MediaScript(durationUs = 12_000_000, subtitleCues = listOf(line("inside", 500.milliseconds, 9.seconds)))
+        val (harness, player) = playing(file("beside", 100 to "beside"), script = script)
+        val subtitles = player.state.value.tracks.all.filter { it.kind == TrackKind.Subtitle }
+        val beside = checkNotNull(player.state.value.tracks.selectedSubtitle)
+        val _ = player.selectSecondarySubtitle(subtitles.first { it.id != beside }.id)
+        player.setSubtitleStretch(0.1)
+        player.play()
+        harness.run(6.seconds)
+        assertEquals(listOf("inside"), player.showing())
+        val _ = player.seek(5.seconds, SeekMode.Precise)
+        harness.run(300.milliseconds)
+        assertEquals(listOf("inside"), player.showing())
+        harness.close()
+    }
+
+    /** The lines of a clip count from the clip, and the stretch from the start of the file, as the picture rates ask. */
+    @Test
+    fun theListOfAClipFindsTheLineThatShows() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 7_200_000_000))
+        val player = KitePlayer(harness.core)
+        harness.core.attachRenderer(checkNotNull(harness.renderer))
+        val lines = (0..60).map { 3600 + it * 5 to "line $it" }.toTypedArray()
+        val item = MediaItem("scripted://one", externalSubtitles = listOf(file("made-for-25", *lines)), clip = MediaClip(3500.seconds, 7000.seconds))
+        player.open(item)
+        player.setSubtitleStretch(SubtitleRates.From25To23976.stretch)
+        val shown = 3700.seconds * SubtitleRates.From25To23976.stretch - 3500.seconds
+        val _ = player.seek(shown + 500.milliseconds, SeekMode.Precise)
+        harness.run(300.milliseconds)
+        assertEquals(listOf("line 20"), player.showing())
+        val list = player.subtitleLines(player.state.value.tracks.selectedSubtitle!!).first()
+        assertEquals("line 20", list.lines[list.indexAt(player.position(), player.state.value.subtitleTiming)].plainText)
         harness.close()
     }
 }

@@ -288,14 +288,14 @@ internal suspend fun openItem(
                 realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
                 endless = input.formatName == CAMERA_FORMAT && io.size == null,
                 container = hls?.container ?: containerOf(input, read.head),
-                sizeBytes = if (hls != null || item.growth != null) null else io.size,
+                sizeBytes = if (hls != null || item.growth != null || input.formatName in STREAM_FORMATS) null else io.size,
             )
         }
         // No protocol reads the descriptor now, so no protocol is left to consume its key.
         descriptor != null -> {
             val head = headOf(descriptor)
             val input = BlockingInput(openCancellably(cancel::interrupt) { MediaSource.open(descriptor, options - "fd", cancel) })
-            OpenedItem(input, null, cancel, container = containerOf(input, head), sizeBytes = descriptor.size)
+            OpenedItem(input, null, cancel, container = containerOf(input, head), sizeBytes = descriptor.size.takeIf { item.growth == null && input.formatName !in STREAM_FORMATS })
         }
         else -> {
             // Refused before anything is opened, so a scheme with no protocol sends nothing anywhere.

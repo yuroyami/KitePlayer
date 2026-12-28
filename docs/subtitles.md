@@ -118,6 +118,7 @@ player.setSubtitleDelay(timing.delay)
 ```
 
 - The times of the lines come from `subtitleLines`. The two moments are positions of the player.
+- A stretch counts from the start of the file. For an item with a clip, add the start of the clip to all four times.
 - `SubtitleSource(uri, timing = timing)` fits one file for good, wherever it shows. What the setters say comes on top.
 - `setSecondarySubtitleStretch` is the same for the second track. The delay moves both.
 - A memento keeps all of it. Both stay for the next item, as the delay always did.

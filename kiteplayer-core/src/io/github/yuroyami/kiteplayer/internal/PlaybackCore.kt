@@ -3054,7 +3054,9 @@ internal class PlaybackCore(
         val from = playing.heldFileUs - playing.heldItemUs
         val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>().map { it.timedBy(file.source.timing) }
         val placed = if (file.source.lines != null) lines else lines.mapNotNull { it.onItemTime(from, playing.mainClipEndUs) }
-        return io.github.yuroyami.kiteplayer.SubtitleLines(track, closedLines(placed), isComplete = file.source.lines == null)
+        return io.github.yuroyami.kiteplayer.SubtitleLines(
+            track, closedLines(placed), isComplete = file.source.lines == null, fileStartUs = if (file.source.lines == null) from else 0,
+        )
     }
 
     /** What is known now of the lines of [track], which is a subtitle track of the open item. */
@@ -3063,7 +3065,7 @@ internal class PlaybackCore(
         val active = session
         if (file == null || active == null) {
             val book = lineBooks.of(track)
-            return io.github.yuroyami.kiteplayer.SubtitleLines(track, book.snapshot(), book.isComplete)
+            return io.github.yuroyami.kiteplayer.SubtitleLines(track, book.snapshot(), book.isComplete, fileStartUs = active?.let(::linesStartUs) ?: 0)
         }
         val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>().map { it.timedBy(file.source.timing) }
         val timeline = active.timeline
@@ -3074,8 +3076,14 @@ internal class PlaybackCore(
             timeline.runs.any { it.key != null } -> lines
             else -> linesOnTimeline(lines, timeline)
         }
-        return io.github.yuroyami.kiteplayer.SubtitleLines(track, closedLines(placed), isComplete = file.reading == null && file.source.lines == null)
+        return io.github.yuroyami.kiteplayer.SubtitleLines(
+            track, closedLines(placed), isComplete = file.reading == null && file.source.lines == null,
+            fileStartUs = if (file.source.lines == null) linesStartUs(active) else 0,
+        )
     }
+
+    /** Where the item starts in its file, for the times of its lines. The runs of an edition have no one such place. */
+    private fun linesStartUs(active: OpenSession): Long = if (active.timeline == null) active.originUs else 0
 
     /** The subtitle track [track] of the open item, whose lines a call asks for. */
     private fun textTrack(track: TrackId): TrackInfo {
@@ -3126,7 +3134,7 @@ internal class PlaybackCore(
 
     /** Every line of [track], read without playing. See [io.github.yuroyami.kiteplayer.KitePlayer.readSubtitleLines] (#1636). */
     suspend fun readSubtitleLines(track: TrackId): io.github.yuroyami.kiteplayer.SubtitleLines {
-        class Plan(val media: MediaItem, val stream: PlayerStreamInfo, val timeline: EditionTimeline?, val books: SubtitleLineBooks)
+        class Plan(val media: MediaItem, val stream: PlayerStreamInfo, val timeline: EditionTimeline?, val books: SubtitleLineBooks, val startUs: Long)
         // The app can always write one more line, so its track is never complete (#1637).
         ask("readSubtitleLines") {
             val _ = textTrack(track)
@@ -3148,7 +3156,7 @@ internal class PlaybackCore(
             val stream = active.source.streams.firstOrNull { it.index == track.value && it.kind == TrackKind.Subtitle }
                 ?: throw UnsupportedOperationException("the open part of the item does not hold track ${track.value}")
             // The runs of a stream are placed again by the read, as a scan places them.
-            Plan(checkNotNull(media), stream, active.timeline?.takeIf { timeline -> timeline.runs.none { it.key != null } }, lineBooks)
+            Plan(checkNotNull(media), stream, active.timeline?.takeIf { timeline -> timeline.runs.none { it.key != null } }, lineBooks, linesStartUs(active))
         } ?: return subtitleLines(track).firstOrNull { it.isComplete }
             ?: throw IllegalStateException("the item ended before the subtitle track was read")
         val opened = lookedUp(plan.media)
@@ -3166,7 +3174,7 @@ internal class PlaybackCore(
             }
         }
         ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).complete(lines) }
-        return io.github.yuroyami.kiteplayer.SubtitleLines(track, lines, isComplete = true)
+        return io.github.yuroyami.kiteplayer.SubtitleLines(track, lines, isComplete = true, fileStartUs = plan.startUs)
     }
 
     /**
@@ -12762,8 +12770,7 @@ internal class PlaybackCore(
             primaryIndex.nextChangeAfter(positionUs)?.let(primaryClock::shownAt),
             secondaryIndex.nextChangeAfter(position2Us)?.let(secondaryClock::shownAt),
         ).minOrNull()?.let { nextUs ->
-            // A time that was multiplied can round to now, while its line is a microsecond away.
-            val untilNext = (nextUs - filmUs).coerceAtLeast(1L).microseconds
+            val untilNext = (nextUs - filmUs).microseconds
             if (untilNext > Duration.ZERO) wakeIn(minOf(untilNext, WORKER_POLL))
         }
         // A line far ahead is asked about in time too.
@@ -18923,7 +18930,7 @@ internal class PlaybackCore(
             // 4
             flushDecoders(session, epoch)
             // 5
-            clearBuffers(session, epoch, keepLinesAroundUs = primaryClock(session).lineAt(target.micros))
+            clearBuffers(session, epoch, seekToUs = target.micros)
             // A blocking native call, so it is bounded, and it gives way to a stop, a close and a
             // newer seek. A source that was cut is not a broken one: it reads again after its next
             // seek (#1152).
@@ -19350,11 +19357,14 @@ internal class PlaybackCore(
     }
 
     /**
-     * Empties everything read ahead of the position. With [keepLinesAroundUs], the target of a seek on
-     * the cue timeline, the lines read around it stay: a container stores a line once, at its start,
+     * Empties everything read ahead of the position. With [seekToUs], the target of a seek, the lines read
+     * around it stay, each track by its own timing: a container stores a line once, at its start,
      * so a line that began before the keyframe the reads go on from is not read again (#1387).
      */
-    private suspend fun clearBuffers(session: OpenSession, epoch: Generation, keepLinesAroundUs: Long? = null) {
+    private suspend fun clearBuffers(session: OpenSession, epoch: Generation, seekToUs: Long? = null) {
+        val secondTrack = session.subtitle2Stream?.index
+        val keepLinesAroundUs = seekToUs?.let(primaryClock(session)::lineAt)
+        val keepSecondAroundUs = if (secondTrack == null) keepLinesAroundUs else seekToUs?.let(secondaryClock(session)::lineAt)
         session.allPacketQueues.forEach { it.flushTo(epoch) }
         // The ring and the queues no longer hold anything of a joined item, and the reads start
         // over, so a committed join commits again and a withdrawn one may be armed again (#456).
@@ -19376,24 +19386,29 @@ internal class PlaybackCore(
         // The pure selector makes seek reconstruction trivial: clear, re-decode from the landing
         // point, and the next pass's activeAt IS the rebuilt state, in either direction.
         session.keptLineStarts.clear()
-        if (keepLinesAroundUs == null) {
+        if (keepLinesAroundUs == null || keepSecondAroundUs == null) {
             session.linesReadFromUs = NO_POSITION
         } else if (session.linesReadFromUs != NO_POSITION) {
-            val droppedToUs = maxOf(session.linesDroppedToUs, currentPosition().micros - CUE_PRUNE_BEHIND_MICROS, keepLinesAroundUs - CUE_PRUNE_BEHIND_MICROS)
+            val droppedToUs = maxOf(
+                session.linesDroppedToUs,
+                currentPosition().micros - CUE_PRUNE_BEHIND_MICROS,
+                maxOf(keepLinesAroundUs, keepSecondAroundUs) - CUE_PRUNE_BEHIND_MICROS,
+            )
             session.linesDroppedToUs = droppedToUs
             session.linesReadFromUs = maxOf(session.linesReadFromUs, droppedToUs)
-            session.linesReadToUs = minOf(session.linesReadToUs, keepLinesAroundUs + LINES_KEPT_AHEAD_MICROS)
+            session.linesReadToUs = minOf(session.linesReadToUs, minOf(keepLinesAroundUs, keepSecondAroundUs) + LINES_KEPT_AHEAD_MICROS)
         }
         for ((index, cache) in session.subtitleCueCaches) {
-            if (keepLinesAroundUs == null) {
+            val aroundUs = if (index == secondTrack) keepSecondAroundUs else keepLinesAroundUs
+            if (aroundUs == null) {
                 cache.clear()
                 continue
             }
             cache.retainAll { cue ->
                 // A line with no end yet ends at the next one, which these reads may never meet.
                 cue.endMicros != io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.OPEN_END &&
-                    cue.endMicros >= keepLinesAroundUs - CUE_PRUNE_BEHIND_MICROS &&
-                    cue.startMicros <= keepLinesAroundUs + LINES_KEPT_AHEAD_MICROS
+                    cue.endMicros >= aroundUs - CUE_PRUNE_BEHIND_MICROS &&
+                    cue.startMicros <= aroundUs + LINES_KEPT_AHEAD_MICROS
             }
             if (cache.isNotEmpty()) session.keptLineStarts[index] = cache.mapTo(HashSet()) { it.startMicros }
         }

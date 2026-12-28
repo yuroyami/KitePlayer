@@ -24,10 +24,10 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
     var failure: Throwable? = null
         private set
 
-    /** The first bytes of the file, as far as one read gave them. */
+    /** The first bytes of the file, [WEB_PAGE_HEAD] at most, as far as reads that go on from its start gave them. */
     var head: ByteArray? = null
         private set
-    private var atStart = true
+    private var position = 0L
 
     /** Whether the bytes are a web page, such as the one where a network asks for a login (#1802). */
     val isWebPage: Boolean get() = head?.let(::isWebPage) == true
@@ -40,9 +40,13 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
         } catch (failed: Exception) {
             throw noted(failed)
         }
-        if (atStart && count > 0) {
-            atStart = false
-            if (head == null) head = into.copyOfRange(offset, offset + minOf(count, WEB_PAGE_HEAD))
+        if (count > 0) {
+            val known = head ?: ByteArray(0)
+            if (known.size < WEB_PAGE_HEAD && position <= known.size && position + count > known.size) {
+                val from = offset + (known.size - position).toInt()
+                head = known + into.copyOfRange(from, minOf(offset + count, from + WEB_PAGE_HEAD - known.size))
+            }
+            position += count
         }
         val order = boxes ?: return count
         if (count <= 0) return count
@@ -58,7 +62,7 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
     }
 
     override suspend fun seek(position: Long) {
-        atStart = position == 0L
+        this.position = position
         try {
             io.seek(position)
         } catch (failed: Exception) {

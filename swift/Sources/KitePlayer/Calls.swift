@@ -70,7 +70,8 @@ extension KitePlayer {
     // MARK: Configuration
 
     /// Changes the configuration while the player lives. `change` sets fields on a builder that holds what is in use.
-    public func reconfigure(_ change: @escaping (PlayerConfigBuilder) -> Void) async throws {
+    /// It runs on the player's own thread, not on the main actor, so read what your screen holds before the call.
+    public func reconfigure(_ change: @escaping @Sendable (PlayerConfigBuilder) -> Void) async throws {
         try await kotlinCall { done in KiteSwift.shared.reconfigure(player: self.kotlin, change: change, done: done) }
     }
 

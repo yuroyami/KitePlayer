@@ -14,14 +14,19 @@ import kotlin.time.Duration.Companion.milliseconds
  * [KitePlayer.subtitleLines] gives a new value each time the player knows more, and
  * [KitePlayer.readSubtitleLines] reads the whole track.
  */
-public class SubtitleLines(
+public class SubtitleLines internal constructor(
     /** The track the lines are of. */
     public val track: TrackId,
     /** The lines, sorted by their start. */
     public val lines: List<SubtitleCue.Text>,
     /** True when these are all lines of the track, and false when more can come, as into a track that the app writes. */
     public val isComplete: Boolean,
+    /** Where the times of [lines] start in the file, from whose own start a stretch counts (#1762). */
+    private val fileStartUs: Long,
 ) {
+    /** A list that an app makes itself, for example in a test. Its times count from the start of the file. */
+    public constructor(track: TrackId, lines: List<SubtitleCue.Text>, isComplete: Boolean) : this(track, lines, isComplete, fileStartUs = 0)
+
     /**
      * The place in [lines] of the present line at [position]: the last one that has started, which can
      * be over already, so a list has a row to keep in view between two lines. -1 before the first line.
@@ -32,7 +37,8 @@ public class SubtitleLines(
     public fun indexAt(position: Duration, delay: Duration = Duration.ZERO): Int = indexOf((position - delay).inWholeMicroseconds)
 
     /** [indexAt] with the whole timing of the viewer, [PlayerSnapshot.subtitleTiming] (#1762). */
-    public fun indexAt(position: Duration, timing: SubtitleTiming): Int = indexOf(timing.lineAtMicros(position.inWholeMicroseconds))
+    public fun indexAt(position: Duration, timing: SubtitleTiming): Int =
+        indexOf(timing.lineAtMicros(position.inWholeMicroseconds + fileStartUs) - fileStartUs)
 
     private fun indexOf(at: Long): Int {
         var low = 0

@@ -4305,11 +4305,16 @@ public final class io/github/yuroyami/kiteplayer/SeekMode : java/lang/Enum {
 public abstract interface class io/github/yuroyami/kiteplayer/SegmentStore : java/lang/AutoCloseable {
 	public abstract fun clear ()V
 	public abstract fun close ()V
+	public fun getAddressRule ()Lio/github/yuroyami/kiteplayer/StoredAddressRule;
 	public abstract fun getNamespace ()Ljava/lang/String;
 	public abstract fun getPrivateToOneAccount ()Z
 	public abstract fun getSizeBytes ()J
 	public abstract fun open (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/SegmentStoreEntry;
 	public abstract fun remove (Ljava/lang/String;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/SegmentStore$DefaultImpls {
+	public static fun getAddressRule (Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/StoredAddressRule;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/SegmentStoreEntry : java/lang/AutoCloseable {
@@ -4488,6 +4493,16 @@ public final class io/github/yuroyami/kiteplayer/StereoMode : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/StereoMode;
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/StereoMode;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/StoredAddressRule {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/StoredAddressRule$Companion;
+	public abstract fun nameOf (Ljava/lang/String;)Ljava/lang/String;
+	public static fun withoutQueryParts ([Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/StoredAddressRule;
+}
+
+public final class io/github/yuroyami/kiteplayer/StoredAddressRule$Companion {
+	public final fun withoutQueryParts ([Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/StoredAddressRule;
 }
 
 public final class io/github/yuroyami/kiteplayer/StreamRecording {

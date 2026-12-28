@@ -196,15 +196,16 @@ public class KiteDownloadManager internal constructor(
 
     /**
      * Adds [request] at [position] in the list, or at its end. When the list has its id already, that download keeps
-     * its place unless [position] is given, and takes the new selection and data. One that failed is tried again.
+     * its place unless [position] is given, and takes the new selection and data. One that failed is tried again. With a
+     * [SegmentStore.addressRule], an address that means the same file is the same address, and the new one is asked from now on.
      * Throws [IllegalArgumentException]
      * when the id stands for another address, or the address for another id: remove that download first.
      */
     @Throws(PlaybackException::class, IllegalArgumentException::class, CancellationException::class)
     public suspend fun add(request: DownloadRequest, position: Int? = null) {
         change {
-            val same = tasks.firstOrNull { it.id == request.id || it.kept.request.uri == request.uri }
-            require(same == null || same.id == request.id && same.kept.request.uri == request.uri) {
+            val same = tasks.firstOrNull { it.id == request.id || store.nameOf(it.kept.request.uri) == store.nameOf(request.uri) }
+            require(same == null || same.id == request.id && store.nameOf(same.kept.request.uri) == store.nameOf(request.uri)) {
                 "a download has the id ${same?.id} already, with the address or the id of this one"
             }
             // The same request again, as from an app that adds a whole season each time, leaves a download that runs alone.

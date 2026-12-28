@@ -22,7 +22,7 @@ import kotlinx.coroutines.runBlocking
  * with ranges and `If-Range`, and every request is kept in [asked].
  */
 internal class FileServer : AutoCloseable {
-    class Request(val path: String, val range: String?, val headers: Map<String, String>)
+    class Request(val path: String, val range: String?, val headers: Map<String, String>, val query: String = "")
 
     private class Served(val bytes: ByteArray, val type: String?, val tag: String?, val ranged: Boolean)
 
@@ -60,6 +60,7 @@ internal class FileServer : AutoCloseable {
             path,
             call.request.headers[HttpHeaders.Range],
             call.request.headers.entries().associate { it.key to it.value.joinToString() },
+            call.request.uri.substringAfter('?', ""),
         )
         asked.update { it + request }
         refusal(request)?.let { return call.respond(it) }

@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.network
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 import io.github.yuroyami.kiteplayer.SegmentStoreWriter
+import io.github.yuroyami.kiteplayer.StoredAddressRule
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlin.concurrent.atomics.AtomicBoolean
@@ -39,19 +40,29 @@ public sealed interface FileStoreOpening {
  * is free for another process when the last of them is closed. They must agree on [maxBytes].
  *
  * [maxBytes] is the most bytes of media a cache keeps. Without it nothing is ever evicted, which
- * is what a store of downloads needs. [namespace] and [privateToOneAccount] mean what they mean on
- * [SegmentStore]. This call reads files, so make it off the main thread.
+ * is what a store of downloads needs. [namespace], [privateToOneAccount]
+ * and [addressRule] mean what they mean on [SegmentStore]. This call reads files, so make it off the main thread.
  */
 public fun openFileStore(
     directory: String,
     maxBytes: Long = Long.MAX_VALUE,
     namespace: String = "",
     privateToOneAccount: Boolean = false,
+    addressRule: StoredAddressRule? = null,
 ): FileStoreOpening {
     require(maxBytes > 0) { "maxBytes must be positive, was $maxBytes" }
     val files = platformStoreFiles() ?: return FileStoreOpening.NoFiles
-    return OpenStores.open(files, directory.trimEnd('/').ifEmpty { "/" }, maxBytes, namespace, privateToOneAccount)
+    return OpenStores.open(files, directory.trimEnd('/').ifEmpty { "/" }, maxBytes, namespace, privateToOneAccount, addressRule)
 }
+
+/** The form from before the address rule, kept for compiled callers. */
+@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+public fun openFileStore(
+    directory: String,
+    maxBytes: Long = Long.MAX_VALUE,
+    namespace: String = "",
+    privateToOneAccount: Boolean = false,
+): FileStoreOpening = openFileStore(directory, maxBytes, namespace, privateToOneAccount, addressRule = null)
 
 /**
  * A [SegmentStore] that keeps its entries as files in [directory] (#547), or null when the
@@ -69,7 +80,8 @@ public fun openFileStore(
  * frees too little. [namespace] separates what is written for one use, such as one account, from
  * what is written for another over the same directory. Pass [privateToOneAccount] as true only
  * when every item played with this store belongs to one account: the store then also keeps the
- * answers to requests that carry a login or a cookie.
+ * answers to requests that carry a login or a cookie. [addressRule] is for a service that signs its
+ * addresses anew each time.
  *
  * A span reaches its entry through a temporary file and a rename, so a reader never sees half of
  * one, and a store that starts over a directory whose last process died removes what was left
@@ -80,9 +92,19 @@ public fun fileSegmentStore(
     maxBytes: Long,
     namespace: String = "",
     privateToOneAccount: Boolean = false,
+    addressRule: StoredAddressRule? = null,
 ): SegmentStore? {
-    return (openFileStore(directory, maxBytes, namespace, privateToOneAccount) as? FileStoreOpening.Opened)?.store
+    return (openFileStore(directory, maxBytes, namespace, privateToOneAccount, addressRule) as? FileStoreOpening.Opened)?.store
 }
+
+/** The form from before the address rule, kept for compiled callers. */
+@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+public fun fileSegmentStore(
+    directory: String,
+    maxBytes: Long,
+    namespace: String = "",
+    privateToOneAccount: Boolean = false,
+): SegmentStore? = fileSegmentStore(directory, maxBytes, namespace, privateToOneAccount, addressRule = null)
 
 /**
  * A [SegmentStore] for [KiteDownloads] (#680) that keeps its entries as files in [directory] and
@@ -93,12 +115,22 @@ public fun fileSegmentStore(
  * `noBackupFilesDir`, and on Apple platforms set `isExcludedFromBackup` on it (#1289). The guide in
  * `docs/offline-downloads.md` shows both. This call lists that directory and reads none of its files, and a download is read
  * when it is first used. [namespace] and [privateToOneAccount] mean what they mean on [SegmentStore].
+ * Give an [addressRule] when the service signs its addresses anew each time.
  */
 public fun fileDownloadStore(
     directory: String,
     namespace: String = "",
     privateToOneAccount: Boolean = false,
-): SegmentStore? = fileSegmentStore(directory, Long.MAX_VALUE, namespace, privateToOneAccount)
+    addressRule: StoredAddressRule? = null,
+): SegmentStore? = fileSegmentStore(directory, Long.MAX_VALUE, namespace, privateToOneAccount, addressRule)
+
+/** The form from before the address rule, kept for compiled callers. */
+@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+public fun fileDownloadStore(
+    directory: String,
+    namespace: String = "",
+    privateToOneAccount: Boolean = false,
+): SegmentStore? = fileDownloadStore(directory, namespace, privateToOneAccount, addressRule = null)
 
 /** [fileSegmentStore] over [files], which a test replaces. */
 internal fun directorySegmentStore(
@@ -107,8 +139,9 @@ internal fun directorySegmentStore(
     maxBytes: Long,
     namespace: String = "",
     privateToOneAccount: Boolean = false,
+    addressRule: StoredAddressRule? = null,
 ): SegmentStore? =
-    (OpenStores.open(files, directory, maxBytes, namespace, privateToOneAccount) as? FileStoreOpening.Opened)?.store
+    (OpenStores.open(files, directory, maxBytes, namespace, privateToOneAccount, addressRule) as? FileStoreOpening.Opened)?.store
 
 /**
  * The directories that this process has open. The lock file keeps other processes out, and would
@@ -122,7 +155,7 @@ internal object OpenStores {
     private val lock = StoreLock()
     private val shared = ArrayList<Open>()
 
-    fun open(files: StoreFiles, directory: String, maxBytes: Long, namespace: String, privateToOneAccount: Boolean): FileStoreOpening =
+    fun open(files: StoreFiles, directory: String, maxBytes: Long, namespace: String, privateToOneAccount: Boolean, addressRule: StoredAddressRule? = null): FileStoreOpening =
         lock.withLock {
             val found = shared.firstOrNull { it.files === files && it.directory == directory } ?: try {
                 files.makeDirectory(directory)
@@ -139,7 +172,7 @@ internal object OpenStores {
             }
             if (found.maxBytes != maxBytes) return@withLock FileStoreOpening.InUse
             found.users++
-            FileStoreOpening.Opened(SharedStore(found.store, namespace, privateToOneAccount) { leave(found) })
+            FileStoreOpening.Opened(SharedStore(found.store, namespace, privateToOneAccount, addressRule) { leave(found) })
         }
 
     private fun leave(from: Open) {
@@ -156,6 +189,7 @@ private class SharedStore(
     private val files: DirectorySegmentStore,
     override val namespace: String,
     override val privateToOneAccount: Boolean,
+    override val addressRule: StoredAddressRule?,
     private val leave: () -> Unit,
 ) : SegmentStore, FreeSpace {
     private val closed = AtomicBoolean(false)

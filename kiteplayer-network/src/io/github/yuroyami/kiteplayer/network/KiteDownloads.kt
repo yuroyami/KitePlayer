@@ -26,8 +26,9 @@ import kotlinx.coroutines.flow.flowOn
  *
  * A download is known by the address of its item. The headers and the login do not count, so an
  * item downloaded with one token plays offline with another or with none (#1093). An address that
- * carries a signature or a token in its query changes with it, so keep the address that was
- * downloaded, and give it to every call here and to the player.
+ * carries a signature or a token in its query changes with it. For such a service, give the store an
+ * [addressRule][SegmentStore.addressRule] that leaves it out (#1761), or keep the address that was
+ * downloaded and give it to every call here and to the player.
  *
  * A store holds the downloads of one account, whatever its [SegmentStore.privateToOneAccount]
  * says, because the app chose what goes into it. Two accounts of one app take two stores with

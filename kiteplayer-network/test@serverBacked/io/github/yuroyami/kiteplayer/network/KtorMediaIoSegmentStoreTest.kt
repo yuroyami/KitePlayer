@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.network
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.StoredAddressRule
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -786,5 +787,33 @@ class KtorMediaIoSegmentStoreTest {
         assertEquals(2, requests("/seg1.ts").size, "an address no playlist named was read from the store")
         assertNull(requests("/moved.ts").getOrNull(1))
         store.close()
+    }
+
+    /** The server signs each address anew at each open (#1761). */
+    @Test
+    fun aSegmentIsFoundAgainUnderAnotherSignature() = runBlocking {
+        start()
+        val rule = StoredAddressRule.withoutQueryParts("sig")
+        fun store(rule: StoredAddressRule?) = assertNotNull(directorySegmentStore(files, "/cache", 1_000_000, addressRule = rule))
+        val old = mapOf(HttpHeaders.CacheControl to "max-age=60", HttpHeaders.ETag to "\"v1\"")
+        serve("/seg.ts", bytes(20_000, seed = 1), old)
+        suspend fun open(signature: String, store: SegmentStore): ByteArray = store.use {
+            playlist("seg.ts?n=1&sig=$signature")
+            play(it) { root -> root.segment("/seg.ts?n=1&sig=$signature") }
+        }
+        assertContentEquals(bytes(20_000, seed = 1), open("a", store(rule)))
+        assertContentEquals(bytes(20_000, seed = 1), open("b", store(rule)))
+        assertEquals(1, requests("/seg.ts").size, "the second open loaded the segment again")
+
+        now += 3_600
+        assertContentEquals(bytes(20_000, seed = 1), open("c", store(rule)))
+        assertEquals("\"v1\"", requests("/seg.ts").last().ifNoneMatch, "the check with the server is gone")
+
+        now += 3_600
+        serve("/seg.ts", bytes(20_000, seed = 2), old + (HttpHeaders.ETag to "\"v2\""))
+        assertContentEquals(bytes(20_000, seed = 2), open("d", store(rule)), "the old file came back")
+        val before = requests("/seg.ts").size
+        val _ = open("e", store(rule = null))
+        assertEquals(before + 1, requests("/seg.ts").size, "without a rule each address is a file of its own")
     }
 }

@@ -189,8 +189,11 @@ worker tries again after the second one only.
 A download is known by the address of its item. The headers and the login do not count, so an item
 that was downloaded with one token plays offline with a new one, or with none.
 
-- An address with a signature or a token in its query changes with it. Keep the address that you
-  downloaded, and open that one offline.
+- An address with a signature or a token in its query changes with it. Give the store an address rule that leaves the
+  signature out, such as `fileDownloadStore(directory, addressRule = StoredAddressRule.withoutQueryParts("token"))`. The
+  film then plays offline with any signature, and a download that stopped goes on with the new one.
+  [segment-cache.md](segment-cache.md#signed-addresses) says what a rule has to look out for. Without a rule, keep the
+  address that you downloaded, and open that one offline.
 - Two accounts in one app take two stores, each with a `namespace` of its own. Without it, one
   account can play and remove what the other downloaded.
 

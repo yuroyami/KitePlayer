@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A stream whose addresses are signed anew at each start is found again in the segment store and among the downloads.
+  `SegmentStore.addressRule` says which addresses mean the same file, and `StoredAddressRule.withoutQueryParts` leaves out
+  named parts of the query. A download that stopped goes on with the new signature (#1761).
 - A live channel over plain HTTP plays on when its server closes the connection. `MediaItem.isLive` says that an item is
   such a channel. The player then connects again after a break and after a long silence, and the position goes on even
   when the channel's clock starts again. `Playlists` sets it for the entries of a channel list that are a transport

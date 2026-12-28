@@ -20,11 +20,19 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
     /** The item's address without a login, under which the store keeps this download. One that an older version kept with its login stays there. */
     private val key: String by lazy {
         val bare = withoutLogin(itemUri)
-        if (bare != itemUri && itemUri in items(store)) itemUri else bare
+        when {
+            // The address that the first download of it had, with another signature (#1761).
+            store.addressRule != null -> store.nameOf(bare).let { name -> items(store).firstOrNull { store.nameOf(it) == name } } ?: bare
+            bare != itemUri && itemUri in items(store) -> itemUri
+            else -> bare
+        }
     }
 
     /** An address that is read from the network although it is stored, or null (#1118). */
     var refetched: String? = null
+
+    /** Reads everything from the network, because the stored playlists name addresses whose signature is over (#1761). */
+    var refetchesAll: Boolean = false
 
     /**
      * The name of the entry for [uri]: its address without a login. The login of the item does not
@@ -37,7 +45,7 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
      * the spans, which a reader does when it closes.
      */
     fun find(uri: String): Pair<StoredResponse, StoredSpans>? {
-        if (uri == refetched) return null
+        if (refetchesAll || uri == refetched) return null
         val name = name(uri)
         val entry = try {
             store.open(name)

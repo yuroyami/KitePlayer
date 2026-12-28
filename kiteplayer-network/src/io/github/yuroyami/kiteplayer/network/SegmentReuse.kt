@@ -93,7 +93,7 @@ internal class SegmentReuse(val store: SegmentStore, val nowSeconds: () -> Long 
     }
 
     private fun digest(kind: String, uri: String, values: List<String>): String =
-        sha256Hex((listOf(kind, store.namespace, uri) + values).joinToString("\u0000").encodeToByteArray())
+        sha256Hex((listOf(kind, store.namespace, store.nameOf(uri)) + values).joinToString("\u0000").encodeToByteArray())
 
     companion object {
         /** The most addresses one open remembers. A presentation with more keeps the first ones only. */
@@ -118,6 +118,12 @@ internal class SegmentReuse(val store: SegmentStore, val nowSeconds: () -> Long 
             return lines.getOrNull(1)?.split(',')?.filter { it.isNotEmpty() }
         }
     }
+}
+
+/** What this store calls [address]: by its rule, or the address itself (#1761). */
+internal fun SegmentStore.nameOf(address: String): String {
+    val rule = addressRule ?: return address
+    return rule.nameOf(address).also { check(it.isNotEmpty()) { "the address rule of the store gave an empty name" } }
 }
 
 /**

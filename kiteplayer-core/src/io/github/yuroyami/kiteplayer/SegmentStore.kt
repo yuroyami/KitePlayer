@@ -29,6 +29,12 @@ public interface SegmentStore : AutoCloseable {
      */
     public val privateToOneAccount: Boolean
 
+    /**
+     * Which addresses mean the same file, for a service that signs its addresses anew each time, or null, the default,
+     * when each address is a file of its own (#1761). The transport asks it before it makes a name for [open].
+     */
+    public val addressRule: StoredAddressRule? get() = null
+
     /** The bytes of every span this store keeps now. */
     public val sizeBytes: Long
 

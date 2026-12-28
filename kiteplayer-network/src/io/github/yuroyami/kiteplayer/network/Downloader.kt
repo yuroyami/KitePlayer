@@ -88,7 +88,11 @@ internal class Downloader(
         // A file has nothing to choose from.
         var changes = stored != null && stored != key && stored != FILE
         if (changes) downloads.refetched = item.uri
-        if (stored == key) before = downloads.state()
+        val state = downloads.state()
+        // With signed addresses, those in the stored playlists no longer open, so what is missing needs new ones (#1761).
+        val signs = store.addressRule != null && stored != null && stored != FILE && (changes || state?.let { it.done < it.total } != false)
+        downloads.refetchesAll = signs
+        if (stored == key && !signs) before = state
         val root = KtorMediaIo.open(item.uri, client, item.headers, HttpReaderPolicy(), redirects = null, downloads = downloads)
         root.use {
             val details = detailsOf()
@@ -104,7 +108,7 @@ internal class Downloader(
             total = plan.bodies.size + plan.addresses.size
             for (body in plan.bodies) {
                 if (changes && body === plan.bodies.first()) continue
-                if (!holds(body.name)) put(body)
+                if (signs || !holds(body.name)) put(body)
                 done++
                 bytes += body.bytes.size
             }

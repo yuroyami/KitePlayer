@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.StoredAddressRule
 import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.ThumbnailSource
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
@@ -951,4 +952,61 @@ class KiteDownloadsTest {
     }
 
     private fun film(seed: Int) = bytes(50_000, seed)
+
+    /** A server that gives each address a signature and refuses an old one (#1761). */
+    @Test
+    fun aDownloadGoesOnAndPlaysWithAnotherSignature() = runBlocking {
+        val signed = assertNotNull(
+            directorySegmentStore(files, "/signed", Long.MAX_VALUE, addressRule = StoredAddressRule.withoutQueryParts("sig", "end")),
+        )
+        var valid = ""
+        fun sign(signature: String) {
+            valid = signature
+            val end = "?sig=$signature&end=9"
+            server.put("/film.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nv.m3u8$end\n")
+            server.put(
+                "/v.m3u8",
+                "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin$end\"\n" +
+                    (1..4).joinToString("") { "#EXTINF:4,\nseg.ts?n=$it&sig=$signature&end=9\n" } + "#EXT-X-ENDLIST\n",
+            )
+        }
+        server.put("/k.bin", ByteArray(16))
+        server.put("/seg.ts", ByteArray(100))
+        var ends = 2
+        server.refusal = { request ->
+            when {
+                "sig=$valid" !in request.query -> HttpStatusCode.Forbidden
+                request.path == "/seg.ts" && ends-- <= 0 -> HttpStatusCode.Forbidden
+                else -> null
+            }
+        }
+        fun film() = item("/film.m3u8?sig=$valid&end=9")
+        sign("one")
+        assertFailsWith<PlaybackException> { KiteDownloads.download(film(), store = signed).last() }
+        sign("two")
+        ends = 100
+        assertFalse(assertNotNull(KiteDownloads.status(film(), signed), "the download is not known with the new address").finished)
+        server.take()
+        assertTrue(KiteDownloads.download(film(), store = signed).last().finished)
+        assertEquals(2, server.take().count { it == "/seg.ts" }, "stored segments were asked for again")
+        assertEquals(1, KiteDownloads.items(signed).size)
+        sign("three")
+        assertTrue(KiteDownloads.download(film(), store = signed).last().finished)
+        assertEquals(emptyList(), server.take(), "a finished download asked again")
+        val downloads = Downloads(signed, offline = true, film().uri)
+        KtorMediaIo.open(film().uri, null, emptyMap(), HttpReaderPolicy(), redirects = null, downloads = downloads).use { root ->
+            for (path in listOf("/v.m3u8?sig=four&end=9", "/k.bin?end=1&sig=four", "/seg.ts?n=1&sig=four", "/seg.ts?n=4&sig=four")) {
+                assertNotNull(root.openRelated(server.root + path, null), path).close()
+            }
+            assertFailsWith<PlaybackException> { root.openRelated(server.root + "/seg.ts?n=5&sig=four", null) }
+        }
+        assertEquals(emptyList(), server.take(), "the offline player sent a request")
+        val manager = KiteDownloadManager(signed, DownloadRules(keepFreeBytes = 0), { DownloadConditions(online = true) })
+        manager.add(DownloadRequest("film", server.root + "/film.m3u8?sig=four"))
+        manager.add(DownloadRequest("film", server.root + "/film.m3u8?sig=five"))
+        assertFailsWith<IllegalArgumentException> { manager.add(DownloadRequest("other", server.root + "/film.m3u8?sig=six")) }
+        KiteDownloads.remove(film(), signed)
+        assertEquals(emptyList(), KiteDownloads.items(signed))
+        signed.close()
+    }
 }

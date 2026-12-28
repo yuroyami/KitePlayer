@@ -107,7 +107,7 @@ a file replaced on the server with the same size within that lifetime is joined 
 The name of an entry is a SHA-256 digest of these values:
 
 - the namespace of the store,
-- the address that was asked for,
+- the address that was asked for, or what the address rule of the store makes of it,
 - the values of the request headers that the response lists in `Vary`,
 - the `Authorization` and `Cookie` values that the item's headers state.
 
@@ -118,6 +118,35 @@ credential. The record inside an entry holds the address that answered, after re
 A request that carries a login or a cookie is stored only in a store that was created with
 `privateToOneAccount = true`. Pass true only when every item played with the store belongs to
 one account. Use `namespace` to keep two accounts apart in one directory.
+
+## Signed addresses
+
+Many services put a signature and an end time into each address, and give new ones at every start of the app. By its
+whole address, no segment would ever be found again. An address rule says what counts:
+
+```kotlin
+val store = fileSegmentStore(
+    directory = "$cacheDirectory/kite-segments",
+    maxBytes = 512L * 1024 * 1024,
+    addressRule = StoredAddressRule.withoutQueryParts("Expires", "Signature", "Key-Pair-Id"),
+)
+```
+
+For a signature in the path, write the rule yourself:
+
+```kotlin
+// https://cdn.example.com/t/<signature>/films/7/seg-1.ts
+val rule = StoredAddressRule { address -> address.replace(Regex("/t/[^/]+/"), "/") }
+```
+
+- **Two files must never get one name.** The player would then show the wrong film. Leave out only what changes for the
+  same file. Keep the host, the path, and each part of the query that chooses a film, a quality or a user.
+- Requests go to the full address, with the new signature.
+- The check with the server stays. An entry that is no longer fresh is asked for again, and a file that changed is loaded
+  again.
+- Use one rule from the first use of a store on. What was stored under another rule, or none, is not found again. A cache
+  then fills anew. Downloads would have to be made again.
+- The same rule works for a store of downloads: see [offline-downloads.md](offline-downloads.md).
 
 ## The file store
 
@@ -160,6 +189,7 @@ a database.
 public interface SegmentStore : AutoCloseable {
     public val namespace: String
     public val privateToOneAccount: Boolean
+    public val addressRule: StoredAddressRule? get() = null
     public val sizeBytes: Long
     public fun open(name: String): SegmentStoreEntry
     public fun remove(name: String)

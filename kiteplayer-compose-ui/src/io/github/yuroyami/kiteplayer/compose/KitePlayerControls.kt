@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -53,12 +54,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentWithReceiverOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.movableContentWithReceiverOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,6 +86,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -126,64 +129,68 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.yuroyami.kiteplayer.InterstitialPlayback
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.SeekMode
+import io.github.yuroyami.kiteplayer.StepDirection
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
-import io.github.yuroyami.kiteplayer.view.PlayerControlsCommand
+import io.github.yuroyami.kiteplayer.view.MenuEntry
+import io.github.yuroyami.kiteplayer.view.NoteTime
 import io.github.yuroyami.kiteplayer.view.PictureDrag
 import io.github.yuroyami.kiteplayer.view.PicturePinch
+import io.github.yuroyami.kiteplayer.view.PlayerControlsCommand
+import io.github.yuroyami.kiteplayer.view.PlayerControlsKey
+import io.github.yuroyami.kiteplayer.view.PlayerControlsNote
 import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
 import io.github.yuroyami.kiteplayer.view.PlayerControlsPanel
 import io.github.yuroyami.kiteplayer.view.PlayerControlsPlace
+import io.github.yuroyami.kiteplayer.view.PlayerControlsSkipPlace
 import io.github.yuroyami.kiteplayer.view.PlayerControlsStandardButton
 import io.github.yuroyami.kiteplayer.view.SideButton
+import io.github.yuroyami.kiteplayer.view.SkipOffer
+import io.github.yuroyami.kiteplayer.view.SkipState
+import io.github.yuroyami.kiteplayer.view.SubtitleSwitch
+import io.github.yuroyami.kiteplayer.view.TITLE_LEAST_HEIGHT
+import io.github.yuroyami.kiteplayer.view.TITLE_LEAST_WIDTH
+import io.github.yuroyami.kiteplayer.view.canRun
 import io.github.yuroyami.kiteplayer.view.chapterEntries
 import io.github.yuroyami.kiteplayer.view.chapterStep
 import io.github.yuroyami.kiteplayer.view.countsAsLive
+import io.github.yuroyami.kiteplayer.view.hidesPointer
+import io.github.yuroyami.kiteplayer.view.nextEntry
 import io.github.yuroyami.kiteplayer.view.offersPanel
+import io.github.yuroyami.kiteplayer.view.ownButtonOf
 import io.github.yuroyami.kiteplayer.view.panelRows
 import io.github.yuroyami.kiteplayer.view.pictureDrag
 import io.github.yuroyami.kiteplayer.view.pictureScrubShare
 import io.github.yuroyami.kiteplayer.view.pictureSizeEntries
 import io.github.yuroyami.kiteplayer.view.placeControls
 import io.github.yuroyami.kiteplayer.view.readableMarks
-import io.github.yuroyami.kiteplayer.view.sleepEntries
-import io.github.yuroyami.kiteplayer.view.TITLE_LEAST_HEIGHT
-import io.github.yuroyami.kiteplayer.view.TITLE_LEAST_WIDTH
-import io.github.yuroyami.kiteplayer.StepDirection
-import io.github.yuroyami.kiteplayer.view.MenuEntry
-import io.github.yuroyami.kiteplayer.view.PlayerControlsKey
-import io.github.yuroyami.kiteplayer.view.SubtitleSwitch
-import io.github.yuroyami.kiteplayer.view.canRun
-import io.github.yuroyami.kiteplayer.view.nextEntry
-import io.github.yuroyami.kiteplayer.view.ownButtonOf
 import io.github.yuroyami.kiteplayer.view.runsOn
 import io.github.yuroyami.kiteplayer.view.shortcutLines
 import io.github.yuroyami.kiteplayer.view.shortcutOf
 import io.github.yuroyami.kiteplayer.view.sideButtonOf
+import io.github.yuroyami.kiteplayer.view.sleepEntries
 import io.github.yuroyami.kiteplayer.view.speedEntries
 import io.github.yuroyami.kiteplayer.view.speedStep
-import io.github.yuroyami.kiteplayer.view.tenthOf
-import io.github.yuroyami.kiteplayer.view.trackEntries
-import androidx.compose.ui.input.key.isShiftPressed
-import kotlinx.coroutines.Job
-import io.github.yuroyami.kiteplayer.InterstitialPlayback
-import io.github.yuroyami.kiteplayer.PlayerSnapshot
-import io.github.yuroyami.kiteplayer.view.PlayerControlsSkipPlace
-import io.github.yuroyami.kiteplayer.view.SkipOffer
-import io.github.yuroyami.kiteplayer.view.SkipState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.foundation.gestures.detectTapGestures
 import io.github.yuroyami.kiteplayer.view.standard
 import io.github.yuroyami.kiteplayer.view.subtitleOf
+import io.github.yuroyami.kiteplayer.view.tenthOf
+import io.github.yuroyami.kiteplayer.view.timeNote
 import io.github.yuroyami.kiteplayer.view.titleOf
+import io.github.yuroyami.kiteplayer.view.trackEntries
+import io.github.yuroyami.kiteplayer.view.volumeNote
+import io.github.yuroyami.kiteplayer.view.wheelMove
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -617,13 +624,37 @@ internal fun Controls(
         }
         return true
     }
+    val wheel by rememberUpdatedState { notches: Float, overSeekBar: Boolean ->
+        val span = seekBar.span
+        val move = if (visibility.locked || openMenu != null) null else
+            wheelMove(options.wheel, notches, overSeekBar, WheelScrollsPage, source.snapshot, seekBar.seekable)
+        val step = move?.step
+        if (move != null) {
+            if (step != null && span != null) {
+                visibility.note(timeNote(source.target.position(), step, span, labels.strings))
+                seekBar.stepBy(step)
+            } else {
+                move.level?.let(volume::setLevel)
+                visibility.note(volumeNote(move.level ?: 1f, labels.strings))
+            }
+            if (visibility.visible) visibility.show()
+        }
+        move != null
+    }
+    LaunchedEffect(visibility, visibility.notes) {
+        delay(NoteTime)
+        visibility.note(null)
+    }
+
     if (visibility.locked && !visibility.asksToLeave) BackCloses { visibility.showLock(leaving = true) }
 
     Box(
         modifier
             .onGloballyPositioned { area = it }
             .onSizeChanged { height = it.height }
-            .pointerInput(visibility) { showOnMouseMove(visibility) }
+            .pointerInput(visibility) { onMouseMove(visibility::show) }
+            .pointerInput(Unit) { onWheel { wheel(it, false) } }
+            .pointerHides(hidesPointer(options, source.snapshot, controlsShow = visibility.visible || visibility.lockShown), additions.hiddenPointer)
             .onFocusChanged { if (!it.hasFocus) keys.forget() }
             .onPreviewKeyEvent { event ->
                 val repeated = keys.isRepeat(event)
@@ -798,7 +829,7 @@ internal fun Controls(
                     ) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (seekBar.seekable) SeekBar(seekBar, visibility, style, labels, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                                if (seekBar.seekable) SeekBar(seekBar, visibility, style, labels, Modifier.weight(1f).pointerInput(Unit) { onWheel { wheel(it, true) } }) else Spacer(Modifier.weight(1f))
                                 LiveButton(seekBar, visibility, style, labels)
                             }
                             if (seekBar.behindLive == null) TimeRow(seekBar, style, labels)
@@ -920,6 +951,9 @@ internal fun Controls(
                 }
             }
         }
+        visibility.note?.let { note ->
+            NoteMark(note, style, Modifier.align(Alignment.TopCenter).recalculateWindowInsets().windowInsetsPadding(windowInsets).padding(top = 64.dp))
+        }
         if (visibility.locked) {
             if (visibility.lockShown) {
                 LockMark(
@@ -940,6 +974,26 @@ internal fun Controls(
                 SkipButton(text, style, ::skip)
                 if (skipCounts) SkipButton(labels.stayHere, style) { skips.stop(); showSkip() }
             }
+        }
+    }
+}
+
+/** The line that shows for a moment, with a bar under it for the volume (#1699). */
+@Composable
+private fun NoteMark(note: PlayerControlsNote, style: KitePlayerControlsStyle, modifier: Modifier) {
+    Column(
+        modifier.clearAndSetSemantics {}.background(style.menuColor, MenuShape).padding(horizontal = 12.dp, vertical = 8.dp).widthIn(min = 96.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BasicText(note.text, style = TextStyle(color = style.contentColor, fontSize = style.textSize))
+        note.level?.let { level ->
+            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier.width(96.dp).height(3.dp).drawBehind {
+                    drawRect(style.trackColor)
+                    drawRect(style.accentColor, size = Size(size.width * level, size.height))
+                },
+            )
         }
     }
 }
@@ -1753,26 +1807,6 @@ private suspend fun AwaitPointerEventScope.awaitSidewaysDrag(down: PointerInputC
             PictureDrag.Undecided -> Unit
             PictureDrag.NotOurs -> return null
             PictureDrag.Scrubs -> return change.also { it.consume() }
-        }
-    }
-}
-
-/** A mouse that moves shows the controls and keeps them, four times a second at most (#1496). */
-private suspend fun PointerInputScope.showOnMouseMove(visibility: ControlsVisibility) {
-    awaitPointerEventScope {
-        var shownAt: Long? = null
-        // Kept here, because Compose tells no change of place for a mouse with no button down. It also
-        // sends a Move for a mouse that rests when the layout under it changes, which shows nothing.
-        var last: Offset? = null
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            val mouse = event.changes.firstOrNull { it.type == PointerType.Mouse } ?: continue
-            val before = last
-            last = mouse.position.takeIf { event.type != PointerEventType.Exit }
-            if (event.type != PointerEventType.Move || before == null || mouse.position == before) continue
-            if (shownAt?.let { mouse.uptimeMillis - it < 250 } == true) continue
-            shownAt = mouse.uptimeMillis
-            visibility.show()
         }
     }
 }

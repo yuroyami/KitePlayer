@@ -186,6 +186,10 @@ public final class io/github/yuroyami/kiteplayer/compose/KiteRenderPath : java/l
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/compose/KiteRenderPath;
 }
 
+public final class io/github/yuroyami/kiteplayer/compose/MousePointerKt {
+	public static final fun hidePointerWhilePlaying-WPi__2c (Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/KitePlayer;JLandroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier;
+}
+
 public final class io/github/yuroyami/kiteplayer/compose/PlaybackStatusState {
 	public static final field $stable I
 	public final fun getCanRetry ()Z

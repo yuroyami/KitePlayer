@@ -19,13 +19,14 @@ import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
-import io.github.yuroyami.kiteplayer.view.PanelChange
-import io.github.yuroyami.kiteplayer.view.PanelReading
-import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
 import io.github.yuroyami.kiteplayer.view.DefaultControlsSpeeds
 import io.github.yuroyami.kiteplayer.view.LoadingDelay
 import io.github.yuroyami.kiteplayer.view.MenuChoice
 import io.github.yuroyami.kiteplayer.view.MenuEntry
+import io.github.yuroyami.kiteplayer.view.PanelChange
+import io.github.yuroyami.kiteplayer.view.PanelReading
+import io.github.yuroyami.kiteplayer.view.PlayerControlsNote
+import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
 import io.github.yuroyami.kiteplayer.view.PlayerControlsPanel
 import io.github.yuroyami.kiteplayer.view.PlayerControlsRow
 import io.github.yuroyami.kiteplayer.view.PlayerControlsStrings
@@ -33,9 +34,9 @@ import io.github.yuroyami.kiteplayer.view.SeekScrub
 import io.github.yuroyami.kiteplayer.view.SeekSpan
 import io.github.yuroyami.kiteplayer.view.behindLiveOf
 import io.github.yuroyami.kiteplayer.view.bufferedFractions
-import io.github.yuroyami.kiteplayer.view.countsAsLive
 import io.github.yuroyami.kiteplayer.view.chapterMarks
 import io.github.yuroyami.kiteplayer.view.chapterTitleAt
+import io.github.yuroyami.kiteplayer.view.countsAsLive
 import io.github.yuroyami.kiteplayer.view.framingFor
 import io.github.yuroyami.kiteplayer.view.isWaiting
 import io.github.yuroyami.kiteplayer.view.markerDots
@@ -401,6 +402,17 @@ public class ControlsVisibility internal constructor(visible: Boolean = true) {
 
     /** True while something holds the controls up, such as a scrub or an open menu. */
     internal var held: Boolean by mutableStateOf(false)
+
+    /** What shows over the picture for a moment (#1699). A new one starts its time again. */
+    internal var note: PlayerControlsNote? by mutableStateOf(null)
+        private set
+    internal var notes: Int by mutableIntStateOf(0)
+        private set
+
+    internal fun note(now: PlayerControlsNote?) {
+        note = now
+        if (now != null) notes++
+    }
 
     /** Shows the controls and starts the timeout again. */
     public fun show() {

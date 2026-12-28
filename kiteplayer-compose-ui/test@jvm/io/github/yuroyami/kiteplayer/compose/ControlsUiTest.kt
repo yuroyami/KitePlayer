@@ -957,4 +957,38 @@ class ControlsUiTest {
         waitForIdle()
         onNodeWithText("Copy as text").assertDoesNotExist()
     }
+
+    @Test
+    fun theWheelChangesTheVolumeAndMovesThePositionOverTheBar() = runComposeUiTest {
+        val target = ScriptedTarget(everything.copy(media = MediaItem("film.mkv"), volume = 0.125f), Progress(position = 50.seconds))
+        showControls(target)
+        onRoot().performMouseInput { moveTo(Offset(width * 0.2f, height * 0.4f)); scroll(-1f) }
+        waitForIdle()
+        assertEquals(0.55f, kotlin.math.cbrt(target.snapshot.value.volume), 0.001f)
+        onNodeWithText("Volume: 55 percent", useUnmergedTree = true).assertExists()
+        // A trackpad sends many small parts.
+        onRoot().performMouseInput { repeat(10) { scroll(0.1f) } }
+        waitForIdle()
+        assertEquals(0.5f, kotlin.math.cbrt(target.snapshot.value.volume), 0.001f)
+        onNodeWithContentDescription("Seek").performMouseInput { moveTo(center); scroll(-2f) }
+        waitForIdle()
+        assertEquals("seek 1m KeyframeThenRefine", target.commands().last())
+        mainClock.advanceTimeBy(1_500)
+        onNodeWithText("1:00", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theWheelIsLeftToThePageWhereTheOptionSaysSo() = runComposeUiTest {
+        val target = ScriptedTarget(everything.copy(media = MediaItem("film.mkv")), Progress(position = 50.seconds))
+        setContent {
+            Controls(
+                remember { target.source() }, Modifier.size(640.dp, 360.dp), remember { ControlsVisibility() }, DefaultControlsStyle, DefaultControlsLabels, null, null,
+                options = io.github.yuroyami.kiteplayer.view.PlayerControlsOptions(wheel = io.github.yuroyami.kiteplayer.view.PlayerControlsWheel.Off),
+            )
+        }
+        onRoot().performMouseInput { moveTo(center); scroll(-1f) }
+        onNodeWithContentDescription("Seek").performMouseInput { moveTo(center); scroll(-1f) }
+        waitForIdle()
+        assertEquals(emptyList(), target.commands())
+    }
 }

@@ -80,4 +80,6 @@ internal class ControlsAdditions(
     val topContent: (@Composable RowScope.() -> Unit)? = null,
     val bottomContent: (@Composable RowScope.() -> Unit)? = null,
     val onBack: (() -> Unit)? = null,
+    /** What the pointer turns into while it hides, which a test without a screen replaces. */
+    val hiddenPointer: androidx.compose.ui.input.pointer.PointerIcon = HiddenPointer,
 )

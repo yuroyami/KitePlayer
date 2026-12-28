@@ -466,7 +466,7 @@ internal class ControlsOverlayView(
         val layoutChanged = now.visible != shown.visible || now.seekable != shown.seekable || now.hasQueue != shown.hasQueue ||
             now.sideButtons() != shown.sideButtons() || !now.buttons.lookLike(shown.buttons) || now.timesText.length != shown.timesText.length ||
             (now.behindLive == null) != (shown.behindLive == null) || now.errorText != shown.errorText ||
-            now.canRetry != shown.canRetry || now.scrubLines != shown.scrubLines ||
+            now.canRetry != shown.canRetry || now.scrubLines != shown.scrubLines || now.note?.text != shown.note?.text ||
             now.title != shown.title || now.subtitle != shown.subtitle || now.canGoBack != shown.canGoBack ||
             now.skipText != shown.skipText || now.skipStopText != shown.skipStopText ||
             now.lockText != shown.lockText || (now.panel != null && now.rows.size != shown.rows.size)
@@ -534,8 +534,10 @@ internal class ControlsOverlayView(
         skipStopButton.hidden = now.skipStopText == null
         skipStopButton.setTitle(now.skipStopText, forState = UIControlStateNormal)
         retryButton.setTitle(words.retry, forState = UIControlStateNormal)
-        scrubLabel.hidden = now.scrubText == null
-        now.scrubLines?.let { scrubLabel.text = it }
+        // The place where a scrub lands goes before a line that shows for a moment.
+        val over = now.scrubLines ?: now.note?.text
+        scrubLabel.hidden = over == null
+        over?.let { scrubLabel.text = it }
         layoutBuffered()
         if (layoutChanged) setNeedsLayout()
     }

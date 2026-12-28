@@ -119,6 +119,28 @@ class AwtPlayerControlsTest {
     }
 
     @Test
+    fun theWheelChangesTheVolumeAndThePointerHidesUntilItMoves() {
+        val player = ScriptedControlsPlayer(playingSnapshot().copy(media = io.github.yuroyami.kiteplayer.MediaItem("film.mkv")))
+        val usual = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.CROSSHAIR_CURSOR)
+        canvas.cursor = usual
+        val controls = controls(player)
+        canvas.dispatchEvent(java.awt.event.MouseWheelEvent(canvas, MouseEvent.MOUSE_WHEEL, 1, 0, 300, 100, 0, false, 0, 1, 1))
+        assertEquals(0.95f, kotlin.math.cbrt(player.state.value.volume), 0.001f)
+        assertEquals("Volume: 95 percent", controls.model.state.value.note?.text)
+        assertEquals(usual, canvas.cursor)
+        controls.model.hide()
+        assertEquals("hidden", canvas.cursor.name)
+        val image = BufferedImage(640, 360, BufferedImage.TYPE_INT_ARGB)
+        controls.paint(image.createGraphics(), 640, 360)
+        assertTrue((0 until 360).any { image.getRGB(320, it) != 0 }, "the volume shows without the controls")
+        controls.model.poke()
+        assertEquals(usual, canvas.cursor)
+        controls.model.hide()
+        controls.close()
+        assertEquals(usual, canvas.cursor)
+    }
+
+    @Test
     fun aClickOnThePictureShowsAndHidesTheControls() {
         val player = ScriptedControlsPlayer(playingSnapshot())
         val controls = controls(player)

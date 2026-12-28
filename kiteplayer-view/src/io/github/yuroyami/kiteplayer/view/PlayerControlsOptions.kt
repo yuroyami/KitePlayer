@@ -54,6 +54,10 @@ public class PlayerControlsOptions(
      * dropped pictures, the buffer and the speed of the network. Off by default.
      */
     public val showsStatistics: Boolean = false,
+    /** Whether the pointer of a mouse hides together with the controls while the film plays. It comes back when it moves. */
+    public val hidesPointer: Boolean = true,
+    /** What the wheel of a mouse does over the picture. */
+    public val wheel: PlayerControlsWheel = PlayerControlsWheel.Automatic,
 ) {
     init {
         require(nextCountdown == null || nextCountdown.isFinite() && nextCountdown > Duration.ZERO) { "nextCountdown must be finite and more than zero, was $nextCountdown" }
@@ -65,7 +69,7 @@ public class PlayerControlsOptions(
             shortcuts == other.shortcuts && showsSkipButton == other.showsSkipButton && skipPlace == other.skipPlace &&
             nextCountdown == other.nextCountdown && lockKeepsMediaKeys == other.lockKeepsMediaKeys &&
             soundParts == other.soundParts && subtitleParts == other.subtitleParts &&
-            showsStatistics == other.showsStatistics
+            showsStatistics == other.showsStatistics && hidesPointer == other.hidesPointer && wheel == other.wheel
 
     override fun hashCode(): Int {
         var result = sleepFade.hashCode()
@@ -78,6 +82,8 @@ public class PlayerControlsOptions(
         result = 31 * result + soundParts.hashCode()
         result = 31 * result + subtitleParts.hashCode()
         result = 31 * result + showsStatistics.hashCode()
+        result = 31 * result + hidesPointer.hashCode()
+        result = 31 * result + wheel.hashCode()
         return result
     }
 
@@ -85,7 +91,7 @@ public class PlayerControlsOptions(
         "PlayerControlsOptions(sleepFade=$sleepFade, showsTitle=$showsTitle, shortcuts=$shortcuts, " +
             "showsSkipButton=$showsSkipButton, skipPlace=$skipPlace, nextCountdown=$nextCountdown, " +
             "lockKeepsMediaKeys=$lockKeepsMediaKeys, soundParts=$soundParts, subtitleParts=$subtitleParts, " +
-            "showsStatistics=$showsStatistics)"
+            "showsStatistics=$showsStatistics, hidesPointer=$hidesPointer, wheel=$wheel)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -99,10 +105,12 @@ public class PlayerControlsOptions(
         soundParts: Set<PlayerControlsSoundPart> = this.soundParts,
         subtitleParts: Set<PlayerControlsSubtitlePart> = this.subtitleParts,
         showsStatistics: Boolean = this.showsStatistics,
+        hidesPointer: Boolean = this.hidesPointer,
+        wheel: PlayerControlsWheel = this.wheel,
     ): PlayerControlsOptions =
         PlayerControlsOptions(
             sleepFade, showsTitle, shortcuts, showsSkipButton, skipPlace, nextCountdown, lockKeepsMediaKeys, soundParts, subtitleParts,
-            showsStatistics,
+            showsStatistics, hidesPointer, wheel,
         )
 
     public companion object {

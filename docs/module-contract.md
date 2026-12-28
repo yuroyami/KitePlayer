@@ -595,6 +595,12 @@ look of the system, leave `Size` and `Background` out, because the look of the s
 those of the player, so they stay with it and not with the item. A part shows only where it has an effect: a receiver
 that decodes the sound itself leaves only the delay, and clearer speech needs a sound with more than two channels.
 
+**Mouse.** While the film plays, the pointer hides together with the controls, and a move brings both back. It stays
+over an open menu, during a pause and outside the picture. The wheel changes the volume by a twentieth of the slider for
+each notch, and by five seconds of film over the seek bar. `PlayerControlsOptions.hidesPointer` and `wheel` change both.
+In a browser the wheel is left to the page unless `wheel` names a job. An iPad hides a resting pointer by itself, and
+the iOS and tvOS views take no wheel.
+
 **Statistics.** `PlayerControlsOptions.showsStatistics` adds a third panel to the menu for more and to the key D. It
 reads `KitePlayer.stats` once a second while it is open and never while it is closed. The copied text holds codecs,
 sizes and numbers only. tvOS has no clipboard, so its panel has no button to copy.

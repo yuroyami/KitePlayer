@@ -4,12 +4,6 @@ package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kitecanvas.pixels.asBufferedImage
 import io.github.yuroyami.kiteplayer.VideoSize
-import java.awt.datatransfer.StringSelection
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.awt.BasicStroke
 import java.awt.CheckboxMenuItem
 import java.awt.Color
@@ -21,22 +15,26 @@ import java.awt.Font
 import java.awt.FontMetrics
 import java.awt.Graphics2D
 import java.awt.GraphicsEnvironment
-import java.awt.Point
 import java.awt.Menu
 import java.awt.MenuItem
+import java.awt.Point
 import java.awt.PopupMenu
 import java.awt.Rectangle
 import java.awt.RenderingHints
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.awt.event.FocusListener
 import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.event.MouseWheelListener
 import java.awt.geom.Arc2D
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Line2D
 import java.awt.geom.Rectangle2D
 import java.awt.geom.RoundRectangle2D
+import java.awt.image.BufferedImage
 import java.util.Locale
 import javax.accessibility.Accessible
 import javax.accessibility.AccessibleAction
@@ -46,9 +44,15 @@ import javax.accessibility.AccessibleRole
 import javax.accessibility.AccessibleState
 import javax.accessibility.AccessibleStateSet
 import javax.accessibility.AccessibleValue
+import javax.swing.SwingUtilities
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Draws the controls of a [KitePlayerAwtView] over one frame. It runs on the thread that paints
@@ -291,6 +295,28 @@ internal class AwtPlayerControls(
         }
     }
 
+    /** Where the view's own pointer waits while it is hidden, and null while it shows. */
+    private var shownCursor: Cursor? = null
+
+    private val wheel = MouseWheelListener { event ->
+        val bar = layout().parts[AwtControl.Seek]
+        val overSeekBar = shown.visible && bar != null && bar.contains(event.x, event.y)
+        // A listener keeps the wheel from the window around the view, which gets what is not used here (#1699).
+        if (model.wheel(-event.preciseWheelRotation.toFloat(), overSeekBar)) event.consume()
+        else view.parent?.let { it.dispatchEvent(SwingUtilities.convertMouseEvent(view, event, it)) }
+    }
+
+    private fun showPointer(shows: Boolean) {
+        if (shows == (shownCursor == null)) return
+        if (shows) {
+            view.cursor = shownCursor
+            shownCursor = null
+        } else {
+            shownCursor = view.cursor
+            view.cursor = HiddenCursor
+        }
+    }
+
     private val movePokes = MovePokes()
     private val heldKeys = HeldKeys()
 
@@ -313,7 +339,8 @@ internal class AwtPlayerControls(
                 val scale = view.graphicsConfiguration?.defaultTransform
                 model.viewSize = VideoSize((view.width * (scale?.scaleX ?: 1.0)).toInt(), (view.height * (scale?.scaleY ?: 1.0)).toInt())
             }
-            if (before.visible || next.visible || before.loading || next.loading || before.errorText != next.errorText) repaint()
+            showPointer(!next.hidesPointer || !paintsHere)
+            if (before.note != next.note || before.visible || next.visible || before.loading || next.loading || before.errorText != next.errorText) repaint()
             if (next.loading && !before.loading) turnLoadingMark(scope)
             if (next.panel != null || before.panel != null) showPanel(next.takeIf { it.panel != null })
         }
@@ -337,6 +364,7 @@ internal class AwtPlayerControls(
         }
         view.addMouseListener(mouse)
         view.addMouseMotionListener(mouse)
+        view.addMouseWheelListener(wheel)
         view.addKeyListener(keys)
         view.isFocusable = true
     }
@@ -347,6 +375,8 @@ internal class AwtPlayerControls(
         turning?.cancel()
         view.removeMouseListener(mouse)
         view.removeMouseMotionListener(mouse)
+        view.removeMouseWheelListener(wheel)
+        showPointer(true)
         view.removeKeyListener(keys)
         popup?.let(view::remove)
         popup = null
@@ -608,7 +638,7 @@ internal class AwtPlayerControls(
 
     override fun paint(graphics: Graphics2D, width: Int, height: Int) {
         val now = shown
-        if (!paintsHere || width <= 0 || height <= 0 || (!now.visible && !now.loading && now.errorText == null && now.skipText == null && now.lockText == null)) return
+        if (!paintsHere || width <= 0 || height <= 0 || (!now.visible && !now.loading && now.errorText == null && now.skipText == null && now.lockText == null && now.note == null)) return
         val layout = AwtControlsLayout.of(width, height, now, skipAtStart)
         val g = graphics
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -616,6 +646,7 @@ internal class AwtPlayerControls(
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
         g.font = TextFont
         if (now.loading) paintLoading(g, width, height)
+        now.note?.let { paintNote(g, it, width, layout.topRowEnd) }
         now.errorText?.let { paintError(g, it, layout.parts.getValue(AwtControl.Retry), width, now.canRetry) }
         if (!now.visible) {
             paintSkips(g, layout, now)
@@ -697,6 +728,16 @@ internal class AwtPlayerControls(
     private fun paintSkips(g: Graphics2D, layout: AwtControlsLayout, now: PlayerControlsSnapshot) {
         now.skipText?.let { paintTextButton(g, layout.parts.getValue(AwtControl.Skip), it) }
         now.skipStopText?.let { paintTextButton(g, layout.parts.getValue(AwtControl.StopCountdown), it) }
+    }
+
+    /** The line that shows for a moment, with a bar under it for the volume (#1699). */
+    private fun paintNote(g: Graphics2D, note: PlayerControlsNote, width: Int, top: Int) {
+        val boxWidth = maxOf(g.fontMetrics.stringWidth(note.text) + 3 * AwtControlsLayout.MARGIN, 120)
+        val box = Rectangle((width - boxWidth) / 2, top + 2 * AwtControlsLayout.MARGIN, boxWidth, AwtControlsLayout.BUTTON)
+        paintTextButton(g, box, note.text)
+        val level = note.level ?: return
+        val full = boxWidth - 2 * AwtControlsLayout.MARGIN
+        g.fillRect(box.x + AwtControlsLayout.MARGIN, box.y + box.height - 6, (full * level).toInt(), 3)
     }
 
     private fun paintLock(g: Graphics2D, at: Rectangle, text: String) {
@@ -1017,4 +1058,11 @@ internal fun cut(text: String, room: Int, width: (String) -> Int): String {
         if (width(shorter) <= room) return shorter
     }
     return ""
+}
+
+/** A pointer with nothing in it (#1698). */
+private val HiddenCursor: Cursor by lazy {
+    // Without a screen nobody sees one, and Java makes none.
+    if (GraphicsEnvironment.isHeadless()) return@lazy object : Cursor("hidden") {}
+    Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "hidden")
 }

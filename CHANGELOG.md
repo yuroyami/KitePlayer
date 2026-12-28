@@ -12,6 +12,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The pointer of a mouse hides together with the ready-made controls while the film plays, and comes back at the first
+  move. `PlayerControlsOptions.hidesPointer` turns it off. `Modifier.hidePointerWhilePlaying` does the same for a
+  Compose player with controls of its own, and `PlayerControlsSnapshot.hidesPointer` for a native one (#1698).
+- The wheel of a mouse and a trackpad change the volume over the picture, and move the position over the seek bar, on
+  the desktop and on Android. The new value shows for a moment, also without the controls.
+  `PlayerControlsOptions.wheel` gives the wheel another job or none. In a browser it is off until asked for, because
+  it scrolls the page there (#1699).
 - `QueueConfig.keepTrackChoice` keeps the sound and the subtitles that a viewer picked for the next items of the queue,
   also when their tracks come in another order, and keeps subtitles off once they were turned off.
   `PlayerSnapshot.keptTracks` tells the choice, and `KitePlayer.setKeptTracks` replaces or forgets it (#1727).

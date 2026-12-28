@@ -212,6 +212,10 @@ public class PlayerControlsSnapshot(
     public val panel: PlayerControlsPanel? = null,
     /** The rows of the open panel, with the values the player has now. */
     public val rows: List<PlayerControlsRow> = emptyList(),
+    /** A line to show over the picture for a moment, whether the controls show or not, or null. */
+    public val note: PlayerControlsNote? = null,
+    /** True while the pointer of a mouse is to hide over the picture. A [PlayerControlsModel.poke] brings it back. */
+    public val hidesPointer: Boolean = false,
 ) {
     /** The constructor from before [behindLive], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -317,7 +321,9 @@ public class PlayerControlsSnapshot(
             canLock == other.canLock &&
             panels == other.panels &&
             panel == other.panel &&
-            rows == other.rows
+            rows == other.rows &&
+            note == other.note &&
+            hidesPointer == other.hidesPointer
     }
 
     override fun hashCode(): Int {
@@ -368,6 +374,8 @@ public class PlayerControlsSnapshot(
         result = 31 * result + panels.hashCode()
         result = 31 * result + panel.hashCode()
         result = 31 * result + rows.hashCode()
+        result = 31 * result + note.hashCode()
+        result = 31 * result + hidesPointer.hashCode()
         return result
     }
 
@@ -385,7 +393,8 @@ public class PlayerControlsSnapshot(
             "hiddenButtons=$hiddenButtons, moreChoices=$moreChoices, chapterText=$chapterText, " +
             "chapterMarks=$chapterMarks, markerDots=$markerDots, title=$title, subtitle=$subtitle, canGoBack=$canGoBack, " +
             "skipText=$skipText, skipStopText=$skipStopText, " +
-            "locked=$locked, lockText=$lockText, canLock=$canLock, panels=$panels, panel=$panel, rows=$rows)"
+            "locked=$locked, lockText=$lockText, canLock=$canLock, panels=$panels, panel=$panel, rows=$rows, " +
+            "note=$note, hidesPointer=$hidesPointer)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -436,6 +445,8 @@ public class PlayerControlsSnapshot(
         panels: Set<PlayerControlsPanel> = this.panels,
         panel: PlayerControlsPanel? = this.panel,
         rows: List<PlayerControlsRow> = this.rows,
+        note: PlayerControlsNote? = this.note,
+        hidesPointer: Boolean = this.hidesPointer,
     ): PlayerControlsSnapshot = PlayerControlsSnapshot(
         visible = visible,
         showsPlay = showsPlay,
@@ -484,6 +495,8 @@ public class PlayerControlsSnapshot(
         panels = panels,
         panel = panel,
         rows = rows,
+        note = note,
+        hidesPointer = hidesPointer,
     )
 
     /** The copy from before [behindLive], kept for compiled callers. */
@@ -779,6 +792,8 @@ public class PlayerControlsModel internal constructor(
     /** Puts text where the viewer can paste it, or null where the platform has no such place. */
     internal var copyText: ((String) -> Unit)? = null
     private var closed = false
+    private var note: PlayerControlsNote? = null
+    private var noteJob: Job? = null
 
     /** Every word the controls show or a screen reader says. Assigning rebuilds [state]. */
     public var strings: PlayerControlsStrings = strings
@@ -983,10 +998,45 @@ public class PlayerControlsModel internal constructor(
 
     /** Sets the volume to [level] cubed. Moving the slider above 0 also takes the mute off. */
     public fun setVolumeLevel(level: Float) {
-        val wanted = level.coerceIn(0f, 1f)
-        send("setVolume") { setVolume(io.github.yuroyami.kiteplayer.view.volumeOf(wanted)) }
-        if (wanted > 0f && target.state.value.muted) send("setMuted") { setMuted(false) }
+        setLevel(level)
         poke()
+    }
+
+    private fun setLevel(level: Float) {
+        val wanted = level.coerceIn(0f, 1f)
+        send("setVolume") { setVolume(volumeOf(wanted)) }
+        if (wanted > 0f && target.state.value.muted) send("setMuted") { setMuted(false) }
+    }
+
+    /**
+     * The wheel of a mouse turned [notches] up, over the seek bar or over the rest, and a trackpad gives parts of a
+     * notch. False when [PlayerControlsOptions.wheel] leaves the wheel to what stands around the player.
+     */
+    internal fun wheel(notches: Float, overSeekBar: Boolean): Boolean {
+        if (closed || locked) return false
+        val move = wheelMove(options.wheel, notches, overSeekBar, inBrowser = false, target.state.value, scrub.seekable) ?: return false
+        val step = move.step
+        val span = scrub.span
+        if (step != null && span != null) {
+            note(timeNote(target.position(), step, span, strings))
+            scrub.step(step)
+        } else {
+            move.level?.let(::setLevel)
+            note(volumeNote(move.level ?: 1f, strings))
+        }
+        if (visible) poke()
+        return true
+    }
+
+    private fun note(now: PlayerControlsNote) {
+        note = now
+        noteJob?.cancel()
+        noteJob = scope.launch {
+            delay(NoteTime)
+            note = null
+            publish()
+        }
+        publish()
     }
 
     /** Mutes, or takes the mute off. The volume stays where it is. */
@@ -1414,6 +1464,7 @@ public class PlayerControlsModel internal constructor(
         lockJob?.cancel()
         readingJob?.cancel()
         unlockJob?.cancel()
+        noteJob?.cancel()
         lift.settle()
     }
 
@@ -1568,6 +1619,8 @@ public class PlayerControlsModel internal constructor(
             panels = panels,
             panel = open,
             rows = open?.let { panelRows(it, player, options, words, reading) }.orEmpty(),
+            note = note,
+            hidesPointer = hidesPointer(options, player, controlsShow = visible || lockShown),
         )
     }
 

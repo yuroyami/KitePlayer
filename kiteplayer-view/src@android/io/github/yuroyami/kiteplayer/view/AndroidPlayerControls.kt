@@ -18,12 +18,11 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MotionEvent
+import android.view.PointerIcon
 import android.view.View
-import android.view.WindowInsets
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
@@ -31,15 +30,17 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import io.github.yuroyami.kitecanvas.pixels.toAndroidBitmap
 import io.github.yuroyami.kiteplayer.VideoSize
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** What the controls do with a key before any button sees it. */
 internal sealed interface ControlsKeyAction {
@@ -214,6 +215,14 @@ internal class ControlsOverlay(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    /** What shows for a moment, such as the volume that the wheel of a mouse sets (#1699). */
+    private val note = whiteText().apply {
+        setBackgroundColor(MENU_COLOR)
+        setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
+        visibility = GONE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
     private val bar = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(SCRIM_COLOR)
@@ -286,6 +295,7 @@ internal class ControlsOverlay(
         topBar.addView(topRow, LinearLayout.LayoutParams(wrap, wrap))
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
         addView(scrubTarget, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        addView(note, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(72f) })
         addView(loading, LayoutParams(dp(48f), dp(48f), Gravity.CENTER))
         error.addView(errorText, LinearLayout.LayoutParams(wrap, wrap))
         error.addView(retry, LinearLayout.LayoutParams(wrap, dp(BUTTON_DP)).apply { topMargin = dp(8f) })
@@ -458,7 +468,10 @@ internal class ControlsOverlay(
     private fun render(now: PlayerControlsSnapshot) {
         val words = model.strings
         val wasVisible = shown.visible
+        val pointerChanged = shown.hidesPointer != now.hidesPointer
         shown = now
+        // Asks for the pointer again, which rests and sends no event.
+        if (pointerChanged) pointerIcon = if (now.hidesPointer) PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL) else null
         contentDescription = if (now.locked) words.unlock else if (now.visible) words.hideControls else words.showControls
         lock.visibility = if (now.lockText != null) VISIBLE else GONE
         lockText.showText(now.lockText)
@@ -485,6 +498,7 @@ internal class ControlsOverlay(
         seekBar.show(now, words.seekBar)
         time.showText(now.timesText.takeIf { now.behindLive == null })
         scrubTarget.showText(now.scrubLines)
+        note.showText(now.note?.text)
         skip.showText(now.skipText)
         stopCountdown.showText(now.skipStopText)
         placeSkips()
@@ -634,6 +648,28 @@ internal class ControlsOverlay(
             placeSkips()
         }
     }
+
+    /** The wheel of a mouse, over the seek bar or over the rest (#1699). */
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(event)
+        seekBar.getLocationInWindow(place)
+        val barLeft = place[0]
+        val barTop = place[1]
+        getLocationInWindow(place)
+        val x = event.x + place[0] - barLeft
+        val y = event.y + place[1] - barTop
+        val overSeekBar = seekBar.isShown && x >= 0 && x < seekBar.width && y >= 0 && y < seekBar.height
+        return model.wheel(event.getAxisValue(MotionEvent.AXIS_VSCROLL), overSeekBar) || super.onGenericMotionEvent(event)
+    }
+
+    /** The pointer of a mouse hides with the controls, and a move brings both back (#1698). */
+    override fun onInterceptHoverEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE && shown.hidesPointer) model.poke()
+        return super.onInterceptHoverEvent(event)
+    }
+
+    override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? =
+        if (shown.hidesPointer) PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL) else super.onResolvePointerIcon(event, pointerIndex)
 
     /** Each step of a screen reader from one control to the next counts as a use of them (#1367). */
     override fun onRequestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {

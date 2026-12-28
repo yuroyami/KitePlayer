@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.KiteLog
+import io.github.yuroyami.kiteplayer.InterstitialPlayback
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PauseReason
@@ -25,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -185,6 +187,13 @@ public class PlayerControlsSnapshot(
     public val subtitle: String? = null,
     /** True when a button leaves the player, because [PlayerControlsModel.onBack] is set. */
     public val canGoBack: Boolean = false,
+    /**
+     * What the button that skips something says now, such as `Skip intro`, or null for no such button. It shows
+     * whether the controls do or not, and a press is [PlayerControlsModel.skip].
+     */
+    public val skipText: String? = null,
+    /** What the button beside it says that stops the countdown to the next item, or null while nothing counts. */
+    public val skipStopText: String? = null,
 ) {
     /** The constructor from before [behindLive], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -282,7 +291,9 @@ public class PlayerControlsSnapshot(
             markerDots == other.markerDots &&
             title == other.title &&
             subtitle == other.subtitle &&
-            canGoBack == other.canGoBack
+            canGoBack == other.canGoBack &&
+            skipText == other.skipText &&
+            skipStopText == other.skipStopText
     }
 
     override fun hashCode(): Int {
@@ -325,6 +336,8 @@ public class PlayerControlsSnapshot(
         result = 31 * result + title.hashCode()
         result = 31 * result + subtitle.hashCode()
         result = 31 * result + canGoBack.hashCode()
+        result = 31 * result + skipText.hashCode()
+        result = 31 * result + skipStopText.hashCode()
         return result
     }
 
@@ -340,7 +353,8 @@ public class PlayerControlsSnapshot(
             "behindLive=$behindLive, seekLength=$seekLength, loading=$loading, " +
             "errorText=$errorText, canRetry=$canRetry, fullScreen=$fullScreen, buttons=$buttons, " +
             "hiddenButtons=$hiddenButtons, moreChoices=$moreChoices, chapterText=$chapterText, " +
-            "chapterMarks=$chapterMarks, markerDots=$markerDots, title=$title, subtitle=$subtitle, canGoBack=$canGoBack)"
+            "chapterMarks=$chapterMarks, markerDots=$markerDots, title=$title, subtitle=$subtitle, canGoBack=$canGoBack, " +
+            "skipText=$skipText, skipStopText=$skipStopText)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -383,6 +397,8 @@ public class PlayerControlsSnapshot(
         title: String? = this.title,
         subtitle: String? = this.subtitle,
         canGoBack: Boolean = this.canGoBack,
+        skipText: String? = this.skipText,
+        skipStopText: String? = this.skipStopText,
     ): PlayerControlsSnapshot = PlayerControlsSnapshot(
         visible = visible,
         showsPlay = showsPlay,
@@ -423,6 +439,8 @@ public class PlayerControlsSnapshot(
         title = title,
         subtitle = subtitle,
         canGoBack = canGoBack,
+        skipText = skipText,
+        skipStopText = skipStopText,
     )
 
     /** The copy from before [behindLive], kept for compiled callers. */
@@ -534,6 +552,7 @@ internal val PlayerControlsSnapshot.scrubLines: String? get() = scrubText?.let {
 internal interface ControlsPlayer {
     val state: StateFlow<PlayerSnapshot>
     val progress: StateFlow<Progress>
+    val interstitial: StateFlow<InterstitialPlayback?>
     fun position(): Duration
     fun play()
     fun pause()
@@ -550,6 +569,7 @@ internal interface ControlsPlayer {
     fun setVideoTransform(value: VideoTransform)
     suspend fun seekToLiveEdge()
     suspend fun stepFrame(direction: StepDirection)
+    suspend fun skipInterstitial()
     suspend fun next()
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
@@ -560,6 +580,7 @@ internal interface ControlsPlayer {
 private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override val state: StateFlow<PlayerSnapshot> get() = player.state
     override val progress: StateFlow<Progress> get() = player.progress
+    override val interstitial: StateFlow<InterstitialPlayback?> get() = player.interstitial
     override fun position(): Duration = player.position()
     override fun play() = player.play()
     override fun pause() = player.pause(PauseReason.Viewer)
@@ -575,6 +596,9 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override fun setVideoTransform(value: VideoTransform) = player.setVideoTransform(value)
     override suspend fun seekToLiveEdge() = player.seekToLiveEdge()
     override suspend fun stepFrame(direction: StepDirection) = player.stepFrame(direction)
+    override suspend fun skipInterstitial() {
+        val _ = player.skipInterstitial()
+    }
     override suspend fun next() = player.next()
     override suspend fun previous() = player.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
@@ -639,6 +663,7 @@ public class PlayerControlsModel internal constructor(
     /** Whether a screen reader runs now, which keeps the controls up. A view answers for its platform. */
     internal var screenReaderRuns: () -> Boolean = { false }
 
+    private val skips = SkipState()
     private var visible = true
     private var held = false
     private var hideJob: Job? = null
@@ -731,6 +756,7 @@ public class PlayerControlsModel internal constructor(
     public var options: PlayerControlsOptions = PlayerControlsOptions.Default
         set(value) {
             field = value
+            followSkips()
             publish()
         }
 
@@ -753,10 +779,11 @@ public class PlayerControlsModel internal constructor(
                     playRequested = snapshot.playRequested
                     rearm()
                 }
+                followSkips()
                 publish()
             }
         }
-        launch { target.progress.collect { publish() } }
+        launch { merge(target.progress, target.interstitial).collect { followSkips(); publish() } }
     }
 
     init {
@@ -971,6 +998,7 @@ public class PlayerControlsModel internal constructor(
             PlayerControlsCommand.NextAudio -> nextEntry(trackEntries(player, TrackKind.Audio, words))?.let(::choose)
             PlayerControlsCommand.GoLive -> goLive()
             PlayerControlsCommand.Retry -> retry()
+            PlayerControlsCommand.Skip -> skip()
             PlayerControlsCommand.FullScreen -> toggleFullScreen()
             PlayerControlsCommand.PictureInPicture -> enterPictureInPicture()
             PlayerControlsCommand.AudioMenu, PlayerControlsCommand.SubtitleMenu, PlayerControlsCommand.QualityMenu,
@@ -997,7 +1025,7 @@ public class PlayerControlsModel internal constructor(
     private fun can(command: PlayerControlsCommand): Boolean {
         val now = state.value
         val sides = now.sideButtons()
-        return canRun(command, target.state.value, now.seekable, now.behindLive != null, now.hasQueue) { it in sides }
+        return canRun(command, target.state.value, now.seekable, now.behindLive != null, now.hasQueue, now.skipText != null) { it in sides }
     }
 
     /**
@@ -1020,7 +1048,7 @@ public class PlayerControlsModel internal constructor(
             shortcut == null -> false
             repeated && (command == null || !runsOn(command)) -> true
             else -> {
-                poke()
+                if (command != PlayerControlsCommand.Skip) poke()
                 when (command) {
                     null -> shortcut.onPress?.invoke()
                     PlayerControlsCommand.AudioMenu, PlayerControlsCommand.SubtitleMenu, PlayerControlsCommand.QualityMenu, PlayerControlsCommand.SpeedMenu ->
@@ -1047,6 +1075,36 @@ public class PlayerControlsModel internal constructor(
         val button = buttons.firstOrNull { it.id == id && it.isEnabled } ?: return false
         button.onPress()
         return true
+    }
+
+    private fun followSkips() {
+        if (closed) return
+        if (skips.update(target.state.value, target.progress.value.position, target.interstitial.value, options)) {
+            val _ = launch("next") { next() }
+        }
+    }
+
+    /**
+     * Does what the button of [PlayerControlsSnapshot.skipText] says: goes to the end of the intro, ends the ad or opens
+     * the next item. Hidden controls stay hidden.
+     */
+    public fun skip() {
+        when (val offer = skips.offer) {
+            null -> Unit
+            SkipOffer.Ad -> launch("skipInterstitial") { skipInterstitial() }
+            SkipOffer.NextItem -> {
+                skips.stop()
+                launch("next") { next() }
+            }
+            is SkipOffer.Section -> send("requestSeek") { requestSeek(offer.end, SeekMode.KeyframeThenRefine) }
+        }
+        publish()
+    }
+
+    /** Stops the countdown to the next item, as the button of [PlayerControlsSnapshot.skipStopText] does. */
+    public fun stopCountdown() {
+        skips.stop()
+        publish()
     }
 
     /** Calls [onBack]. */
@@ -1249,6 +1307,8 @@ public class PlayerControlsModel internal constructor(
             title = named,
             subtitle = subtitleOf(player).takeIf { named != null },
             canGoBack = onBack != null,
+            skipText = skips.text(words),
+            skipStopText = words.stayHere.takeIf { skips.secondsLeft != null },
         )
     }
 

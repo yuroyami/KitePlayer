@@ -166,6 +166,12 @@ import io.github.yuroyami.kiteplayer.view.tenthOf
 import io.github.yuroyami.kiteplayer.view.trackEntries
 import androidx.compose.ui.input.key.isShiftPressed
 import kotlinx.coroutines.Job
+import io.github.yuroyami.kiteplayer.InterstitialPlayback
+import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.view.PlayerControlsSkipPlace
+import io.github.yuroyami.kiteplayer.view.SkipOffer
+import io.github.yuroyami.kiteplayer.view.SkipState
+import androidx.compose.runtime.snapshotFlow
 import io.github.yuroyami.kiteplayer.view.standard
 import io.github.yuroyami.kiteplayer.view.subtitleOf
 import io.github.yuroyami.kiteplayer.view.titleOf
@@ -347,6 +353,7 @@ internal fun Controls(
     val playFocus = remember { FocusRequester() }
     var focusPlay by remember { mutableStateOf(false) }
     var focusInside by remember { mutableStateOf(false) }
+    var skipFocused by remember { mutableStateOf(false) }
     var focusInOwnContent by remember { mutableStateOf(false) }
     var inMore by remember { mutableStateOf(emptyList<SideButton>()) }
     var moreShown by remember { mutableStateOf(false) }
@@ -462,6 +469,34 @@ internal fun Controls(
     }
     DisposableEffect(lift) { onDispose { lift.settle(source) } }
 
+    val skips = remember(source) { SkipState() }
+    var skipText by remember(source) { mutableStateOf<String?>(null) }
+    var skipCounts by remember(source) { mutableStateOf(false) }
+    val skipWords by rememberUpdatedState(labels)
+    val skipOptions by rememberUpdatedState(options)
+    fun showSkip() {
+        skipText = skips.text(skipWords.strings)
+        skipCounts = skips.secondsLeft != null
+    }
+    LaunchedEffect(source) {
+        snapshotFlow { SkipInputs(source.snapshot, source.progress.position, source.interstitial, skipOptions, skipWords) }.collect { now ->
+            if (skips.update(now.player, now.position, now.ad, now.options)) source.launch("next") { next() }
+            showSkip()
+        }
+    }
+    fun skip() {
+        when (val offer = skips.offer) {
+            null -> Unit
+            SkipOffer.Ad -> source.launch("skipInterstitial") { skipInterstitial() }
+            SkipOffer.NextItem -> {
+                skips.stop()
+                source.launch("next") { next() }
+            }
+            is SkipOffer.Section -> source.send("requestSeek") { requestSeek(offer.end, SeekMode.KeyframeThenRefine) }
+        }
+        showSkip()
+    }
+
     val subtitleSwitch = remember(source) { SubtitleSwitch() }
     val pictureStep = remember(source) { arrayOfNulls<Job>(1) }
     fun choose(entry: MenuEntry?) = entry?.let { menuOption(it).apply(source) }
@@ -503,6 +538,7 @@ internal fun Controls(
             PlayerControlsCommand.NextAudio -> choose(nextEntry(trackEntries(player, TrackKind.Audio, words)))
             PlayerControlsCommand.GoLive -> seekBar.goLive()
             PlayerControlsCommand.Retry -> status.retry()
+            PlayerControlsCommand.Skip -> skip()
             PlayerControlsCommand.ToggleMute, PlayerControlsCommand.FullScreen, PlayerControlsCommand.PictureInPicture,
             PlayerControlsCommand.AudioMenu, PlayerControlsCommand.SubtitleMenu, PlayerControlsCommand.QualityMenu, PlayerControlsCommand.SpeedMenu,
             -> sideButtonOf(command)?.let { press(it, byKey = true) }
@@ -515,7 +551,7 @@ internal fun Controls(
 
     fun can(command: PlayerControlsCommand): Boolean {
         val queue = source.snapshot.queue.size > 1 && PlayerControlsStandardButton.PreviousAndNext !in additions.hiddenButtons
-        return canRun(command, source.snapshot, seekBar.seekable, seekBar.behindLive != null, queue, ::shows)
+        return canRun(command, source.snapshot, seekBar.seekable, seekBar.behindLive != null, queue, skipText != null, ::shows)
     }
 
     /** Does what the list of the shortcuts has for [event], and answers whether the key was taken (#1624). */
@@ -528,7 +564,7 @@ internal fun Controls(
         if (own?.isEnabled != true && shortcut == null) return false
         keys.take(event.key)
         if (repeated && (command == null || !runsOn(command))) return true
-        visibility.show()
+        if (command != PlayerControlsCommand.Skip) visibility.show()
         when {
             own != null -> own.onPress()
             command != null -> run(command, key)
@@ -560,6 +596,12 @@ internal fun Controls(
                 if (!focusInOwnContent && shortcut(event, repeated)) return@onPreviewKeyEvent true
                 if (event.type != KeyEventType.KeyDown || (event.key !in WakeKeys && event.key != Key.Tab)) return@onPreviewKeyEvent false
                 val wasHidden = !visibility.visible
+                // The key that presses a button presses the only one that shows (#1620), or the one with the focus.
+                if (wasHidden && skipText != null && event.key in PressKeys) {
+                    if (skipFocused) return@onPreviewKeyEvent false
+                    if (!repeated) skip()
+                    return@onPreviewKeyEvent true
+                }
                 visibility.show()
                 // The first press only brings the controls up, as on a television, and focuses play.
                 if (wasHidden && event.key in WakeKeys) {
@@ -812,6 +854,20 @@ internal fun Controls(
                 }
             }
         }
+        skipText?.let { text ->
+            val aboveBar = if (visibility.visible && barTop > 0) with(density) { (height - barTop).toDp() } + 8.dp else 0.dp
+            Row(
+                Modifier
+                    .align(if (options.skipPlace == PlayerControlsSkipPlace.Start) Alignment.BottomStart else Alignment.BottomEnd)
+                    .then(if (aboveBar > 0.dp) Modifier.padding(bottom = aboveBar) else Modifier.recalculateWindowInsets().windowInsetsPadding(windowInsets).padding(bottom = 16.dp))
+                    .padding(horizontal = 16.dp)
+                    .onFocusChanged { skipFocused = it.hasFocus },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SkipButton(text, style, ::skip)
+                if (skipCounts) SkipButton(labels.stayHere, style) { skips.stop(); showSkip() }
+            }
+        }
     }
 }
 
@@ -820,6 +876,9 @@ private val BottomScrimFade: Dp = 56.dp
 
 /** The least height a menu above the bar is worth having. */
 private val MenuRoom: Dp = 144.dp
+
+/** The keys of a remote and a keyboard that press the button with the focus. */
+private val PressKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 /** The keys whose first press, while the controls are hidden, only shows them. */
 private val WakeKeys = setOf(
@@ -925,6 +984,34 @@ private fun ItemTitle(title: String, subtitle: String?, style: KitePlayerControl
     Column(modifier) {
         BasicText(title, style = text.copy(fontSize = style.textSize * 1.15f), overflow = TextOverflow.Ellipsis, maxLines = 1)
         subtitle?.let { BasicText(it, style = text, overflow = TextOverflow.Ellipsis, maxLines = 1) }
+    }
+}
+
+/** What decides about the button to skip, read together so one change of any of them is one look. */
+private class SkipInputs(
+    val player: PlayerSnapshot,
+    val position: Duration,
+    val ad: InterstitialPlayback?,
+    val options: PlayerControlsOptions,
+    val words: KitePlayerControlsLabels,
+)
+
+/** A button with a text that shows without the controls too, so a press does not bring them up (#1620). */
+@Composable
+private fun SkipButton(text: String, style: KitePlayerControlsStyle, onPress: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .background(style.menuColor, MenuShape)
+            .border(2.dp, if (focused) style.focusColor else Color.Transparent, MenuShape)
+            .clip(MenuShape)
+            .clickable(interaction, LocalIndication.current, role = Role.Button, onClick = onPress)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text, style = TextStyle(color = style.contentColor, fontSize = style.textSize), maxLines = 1)
     }
 }
 

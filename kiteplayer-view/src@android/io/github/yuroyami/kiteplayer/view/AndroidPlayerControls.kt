@@ -162,6 +162,16 @@ internal class ControlsOverlay(
         setBackgroundColor(MENU_COLOR)
         asButton { model.retry() }
     }
+    /** Skips an intro or an ad, or opens the next item, also while the bar is hidden (#1620). */
+    private val skip = whiteText().apply {
+        setBackgroundColor(MENU_COLOR)
+        asButton { model.skip() }
+    }
+    private val stopCountdown = whiteText().apply {
+        setBackgroundColor(MENU_COLOR)
+        asButton { model.stopCountdown() }
+    }
+    private val skips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
     private val error = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -250,6 +260,9 @@ internal class ControlsOverlay(
         addView(loading, LayoutParams(dp(48f), dp(48f), Gravity.CENTER))
         error.addView(errorText, LinearLayout.LayoutParams(wrap, wrap))
         error.addView(retry, LinearLayout.LayoutParams(wrap, dp(BUTTON_DP)).apply { topMargin = dp(8f) })
+        skips.addView(skip, LinearLayout.LayoutParams(wrap, dp(BUTTON_DP)))
+        skips.addView(stopCountdown, LinearLayout.LayoutParams(wrap, dp(BUTTON_DP)).apply { marginStart = dp(8f) })
+        addView(skips, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
         addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         // The layer itself is the picture's button: it holds the focus while the bar is hidden.
@@ -397,6 +410,21 @@ internal class ControlsOverlay(
         seekBar.show(now, words.seekBar)
         time.showText(now.timesText.takeIf { now.behindLive == null })
         scrubTarget.showText(now.scrubLines)
+        skip.showText(now.skipText)
+        stopCountdown.showText(now.skipStopText)
+        placeSkips()
+    }
+
+    /** Puts the buttons that skip something above the bar, or above the edge while it is hidden. */
+    private fun placeSkips() {
+        val side = if (model.options.skipPlace == PlayerControlsSkipPlace.Start) Gravity.START else Gravity.END
+        val inset = (bar.layoutParams as? LayoutParams)?.bottomMargin ?: 0
+        val above = dp(16f) + if (shown.visible && bar.height > 0) height - bar.top else inset
+        val params = skips.layoutParams as? LayoutParams ?: return
+        if (params.gravity == (Gravity.BOTTOM or side) && params.bottomMargin == above) return
+        params.gravity = Gravity.BOTTOM or side
+        params.setMargins(dp(16f), 0, dp(16f), above)
+        skips.layoutParams = params
     }
 
     private fun TextView.showText(now: String?) {
@@ -512,6 +540,7 @@ internal class ControlsOverlay(
         if (changed) post {
             placeBar()
             showSideButtons(shown)
+            placeSkips()
         }
     }
 
@@ -606,6 +635,15 @@ internal class ControlsOverlay(
                 return true
             }
             ControlsKeyAction.Wake -> {
+                val presses = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER ||
+                    event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+                // The key that presses a button presses the only one that shows (#1620).
+                if (presses && !shown.visible && shown.skipText != null) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                        if (stopCountdown.isFocused) model.stopCountdown() else model.skip()
+                    }
+                    return true
+                }
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     model.wake()
                     render(model.state.value)

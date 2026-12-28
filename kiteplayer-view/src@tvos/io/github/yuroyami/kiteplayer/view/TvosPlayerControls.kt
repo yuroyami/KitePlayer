@@ -71,6 +71,10 @@ internal class TvosControlsOverlayView(
     }
     internal val liveButton = textButton { model.goLive() }
     internal val retryButton = textButton { model.retry() }
+    /** Skips an intro or an ad, or opens the next item, also while the bar is hidden (#1620). */
+    internal val skipButton = textButton { model.skip() }
+    internal val skipStopButton = textButton { model.stopCountdown() }
+    private val skipButtons = listOf(skipButton, skipStopButton)
     internal val errorLabel = UILabel(frame = CGRectZero.readValue()).apply {
         textColor = UIColor.whiteColor
         font = scaledFont()
@@ -108,7 +112,7 @@ internal class TvosControlsOverlayView(
     internal val topBar = UIView(frame = CGRectZero.readValue())
 
     /** The way back, the title and its second line, in the top row (#1771). */
-    internal val backButton = button(iconImage(ControlIconShapes.Back, BUTTON_ICON)) { model.goBack() }
+    internal val leaveButton = button(iconImage(ControlIconShapes.Back, BUTTON_ICON)) { model.goBack() }
     internal val titleLabel = titleLabel()
     internal val subtitleLabel = titleLabel()
 
@@ -133,7 +137,7 @@ internal class TvosControlsOverlayView(
         topBar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.6)
         topBar.hidden = true
         addSubview(topBar)
-        listOf(backButton, titleLabel, subtitleLabel).forEach(topBar::addSubview)
+        listOf(leaveButton, titleLabel, subtitleLabel).forEach(topBar::addSubview)
         buttons.forEach { bar.addSubview(it) }
         menuButtons.values.forEach { bar.addSubview(it) }
         moreButton?.let { bar.addSubview(it) }
@@ -144,6 +148,11 @@ internal class TvosControlsOverlayView(
         addSubview(spinner)
         addSubview(errorLabel)
         addSubview(retryButton)
+        skipButtons.forEach {
+            it.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.75)
+            it.layer.cornerRadius = 12.0
+            addSubview(it)
+        }
         addSubview(stepLabel)
         render(model.state.value)
     }
@@ -159,7 +168,11 @@ internal class TvosControlsOverlayView(
 
     private fun render(shown: PlayerControlsSnapshot) {
         val strings = model.strings
-        val moved = bar.hidden == shown.visible
+        val moved = bar.hidden == shown.visible || skipButton.hidden == (shown.skipText != null)
+        skipButton.hidden = shown.skipText == null
+        skipButton.setTitle(shown.skipText, forState = UIControlStateNormal)
+        skipStopButton.hidden = shown.skipStopText == null
+        skipStopButton.setTitle(shown.skipStopText, forState = UIControlStateNormal)
         bar.hidden = !shown.visible
         if (shown.visible) stepLabel.hidden = true
         stepLabel.text = shown.chapterText?.let { "${shown.positionText}\n$it" } ?: shown.positionText
@@ -203,8 +216,8 @@ internal class TvosControlsOverlayView(
             moreShown = held
         }
         showOwn(shown.buttons)
-        backButton.hidden = !shown.canGoBack
-        backButton.setAccessibilityLabel(strings.back)
+        leaveButton.hidden = !shown.canGoBack
+        leaveButton.setAccessibilityLabel(strings.back)
         titleLabel.text = shown.title
         titleLabel.hidden = shown.title == null
         subtitleLabel.text = shown.subtitle
@@ -256,12 +269,13 @@ internal class TvosControlsOverlayView(
     }
 
     private fun hasTopRow(): Boolean =
-        !backButton.hidden || !titleLabel.hidden || ownButtons.values.any { it.superview == topBar }
+        !leaveButton.hidden || !titleLabel.hidden || ownButtons.values.any { it.superview == topBar }
 
-    override fun canBecomeFocused(): Boolean = bar.hidden && retryButton.hidden
+    override fun canBecomeFocused(): Boolean = bar.hidden && retryButton.hidden && skipButton.hidden
 
     override fun preferredFocusEnvironments(): List<*> = when {
         !retryButton.hidden -> listOf(retryButton)
+        bar.hidden && !skipButton.hidden -> listOf(skipButton)
         bar.hidden -> listOf(this)
         else -> listOf(playButton)
     }
@@ -304,8 +318,8 @@ internal class TvosControlsOverlayView(
                 button.setFrame(CGRectMake(topX, safeTop + MARGIN, BUTTON, BUTTON))
                 topX -= MARGIN
             }
-            val titleLeft = left + if (backButton.hidden) 0.0 else BUTTON + MARGIN
-            backButton.setFrame(CGRectMake(left, safeTop + MARGIN, BUTTON, BUTTON))
+            val titleLeft = left + if (leaveButton.hidden) 0.0 else BUTTON + MARGIN
+            leaveButton.setFrame(CGRectMake(left, safeTop + MARGIN, BUTTON, BUTTON))
             val titleWidth = (topX - titleLeft).coerceAtLeast(0.0)
             titleLabel.setFrame(CGRectMake(titleLeft, safeTop + MARGIN, titleWidth, if (subtitleLabel.hidden) BUTTON else BUTTON / 2))
             subtitleLabel.setFrame(CGRectMake(titleLeft, safeTop + MARGIN + BUTTON / 2, titleWidth, BUTTON / 2))
@@ -322,6 +336,17 @@ internal class TvosControlsOverlayView(
             spinner.setFrame(CGRectMake(width / 2 - 40, height / 2 - 40, 80.0, 80.0))
             errorLabel.setFrame(CGRectMake(MARGIN, height / 2 - 130, width - 2 * MARGIN, 120.0))
             stepLabel.setFrame(CGRectMake((width - TIME_WIDTH) / 2, height - barHeight - BUTTON, TIME_WIDTH, BUTTON))
+            var skipX = right
+            val skipY = height - barHeight - BUTTON - MARGIN
+            val atStart = model.options.skipPlace == PlayerControlsSkipPlace.Start
+            if (atStart) skipX = left
+            for (button in if (atStart) skipButtons else skipButtons.reversed()) {
+                if (button.hidden) continue
+                val skipWidth = button.intrinsicContentSize.useContents { this.width } + 2 * MARGIN
+                if (!atStart) skipX -= skipWidth
+                button.setFrame(CGRectMake(skipX, skipY, skipWidth, BUTTON))
+                skipX += if (atStart) skipWidth + MARGIN else -MARGIN
+            }
             retryButton.setFrame(CGRectMake((width - RETRY_WIDTH) / 2, height / 2, RETRY_WIDTH, BUTTON))
         }
     }

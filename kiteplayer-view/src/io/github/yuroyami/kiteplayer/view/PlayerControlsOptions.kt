@@ -23,28 +23,59 @@ public class PlayerControlsOptions(
      * Shift with a number, which presses a button of your own, stay as they are.
      */
     public val shortcuts: List<PlayerControlsShortcut> = PlayerControlsShortcut.Default,
+    /**
+     * Whether a button skips what [io.github.yuroyami.kiteplayer.Chapter.skipType] names, such as an intro, and an ad that
+     * may be skipped, also while the controls are hidden. For a film without such chapters, give their times with
+     * [KitePlayer.setItemChapters].
+     */
+    public val showsSkipButton: Boolean = true,
+    /** The side of the player the button to skip stands on. */
+    public val skipPlace: PlayerControlsSkipPlace = PlayerControlsSkipPlace.End,
+    /**
+     * How long the credits of an item play before the next item of the queue opens by itself, with the seconds on the
+     * button and a second button to stay. Null, the default, waits for a press.
+     */
+    public val nextCountdown: Duration? = null,
 ) {
     init {
+        require(nextCountdown == null || nextCountdown.isFinite() && nextCountdown > Duration.ZERO) { "nextCountdown must be finite and more than zero, was $nextCountdown" }
         require(sleepFade.isFinite() && sleepFade >= Duration.ZERO) { "sleepFade must be finite and not negative, was $sleepFade" }
     }
 
     override fun equals(other: Any?): Boolean =
         this === other || other is PlayerControlsOptions && sleepFade == other.sleepFade && showsTitle == other.showsTitle &&
-            shortcuts == other.shortcuts
+            shortcuts == other.shortcuts && showsSkipButton == other.showsSkipButton && skipPlace == other.skipPlace &&
+            nextCountdown == other.nextCountdown
 
-    override fun hashCode(): Int = 31 * (31 * sleepFade.hashCode() + showsTitle.hashCode()) + shortcuts.hashCode()
+    override fun hashCode(): Int {
+        var result = sleepFade.hashCode()
+        result = 31 * result + showsTitle.hashCode()
+        result = 31 * result + shortcuts.hashCode()
+        result = 31 * result + showsSkipButton.hashCode()
+        result = 31 * result + skipPlace.hashCode()
+        result = 31 * result + nextCountdown.hashCode()
+        return result
+    }
 
-    override fun toString(): String = "PlayerControlsOptions(sleepFade=$sleepFade, showsTitle=$showsTitle, shortcuts=$shortcuts)"
+    override fun toString(): String =
+        "PlayerControlsOptions(sleepFade=$sleepFade, showsTitle=$showsTitle, shortcuts=$shortcuts, " +
+            "showsSkipButton=$showsSkipButton, skipPlace=$skipPlace, nextCountdown=$nextCountdown)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
         sleepFade: Duration = this.sleepFade,
         showsTitle: Boolean = this.showsTitle,
         shortcuts: List<PlayerControlsShortcut> = this.shortcuts,
-    ): PlayerControlsOptions = PlayerControlsOptions(sleepFade = sleepFade, showsTitle = showsTitle, shortcuts = shortcuts)
+        showsSkipButton: Boolean = this.showsSkipButton,
+        skipPlace: PlayerControlsSkipPlace = this.skipPlace,
+        nextCountdown: Duration? = this.nextCountdown,
+    ): PlayerControlsOptions = PlayerControlsOptions(sleepFade, showsTitle, shortcuts, showsSkipButton, skipPlace, nextCountdown)
 
     public companion object {
         /** The defaults, one instance for every default parameter. */
         public val Default: PlayerControlsOptions = PlayerControlsOptions()
     }
 }
+
+/** The side of the player that the button to skip an intro or an ad stands on, above the bar. */
+public enum class PlayerControlsSkipPlace { Start, End }

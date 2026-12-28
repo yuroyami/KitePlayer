@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.Chapter
+import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamVariant
@@ -104,6 +105,18 @@ public class PlayerControlsStrings(
     public val toggleSubtitles: String = "Subtitles on or off",
     public val nextSubtitles: String = "Next subtitles",
     public val nextAudio: String = "Next audio track",
+    /** What the list of the keys calls the key that presses the button to skip. */
+    public val skip: String = "Skip",
+    /** The button that goes to the end of a chapter of a kind. `Skip intro` for the opening credits by default. */
+    public val skipSection: (ChapterSkipType) -> String = ::skipText,
+    /** The button that ends an ad. */
+    public val skipAd: String = "Skip ad",
+    /** The button that opens the next item during the credits. */
+    public val playNext: String = "Play next",
+    /** The same button while the next item opens by itself in a number of seconds. */
+    public val nextIn: (Int) -> String = { "Next in $it" },
+    /** The button that stops the countdown to the next item. */
+    public val stayHere: String = "Stay here",
     /** The menu of the chapters. */
     public val chapters: String = "Chapters",
     /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */

@@ -77,6 +77,9 @@ public enum class PlayerControlsCommand {
     FullScreen,
     PictureInPicture,
 
+    /** Presses the button that skips an intro or an ad, or opens the next item. */
+    Skip,
+
     /** Shows the list of the keys that do something now. */
     ShowShortcuts,
 }
@@ -133,7 +136,7 @@ public class PlayerControlsShortcut private constructor(
          * turns the subtitles on or off. A, C, Q and S open the menus of the audio, the subtitles, the quality and the
          * speed, and Shift with A or C takes the next track. The comma and the full stop go one picture back and
          * ahead, and with Shift they change the speed. L goes to the edge of a live stream, R tries a failed item
-         * again and H shows this list. Take some out or add your own with `Default + PlayerControlsShortcut(...)`.
+         * again, I skips an intro or an ad and H shows this list. Take some out or add your own with `Default + PlayerControlsShortcut(...)`.
          */
         public val Default: List<PlayerControlsShortcut> = listOf(
             PlayerControlsShortcut(PlayerControlsKey.Space, PlayerControlsCommand.TogglePlay),
@@ -165,6 +168,7 @@ public class PlayerControlsShortcut private constructor(
             PlayerControlsShortcut(PlayerControlsKey.F, PlayerControlsCommand.FullScreen),
             PlayerControlsShortcut(PlayerControlsKey.P, PlayerControlsCommand.PictureInPicture),
             PlayerControlsShortcut(PlayerControlsKey.R, PlayerControlsCommand.Retry),
+            PlayerControlsShortcut(PlayerControlsKey.I, PlayerControlsCommand.Skip),
             PlayerControlsShortcut(PlayerControlsKey.H, PlayerControlsCommand.ShowShortcuts),
         )
     }

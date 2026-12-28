@@ -41,6 +41,7 @@ import kotlin.time.Duration.Companion.seconds
 internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(), progress: Progress = Progress()) : ControlsPlayer {
     override val state = MutableStateFlow(snapshot)
     override val progress = MutableStateFlow(progress)
+    override val interstitial = MutableStateFlow<io.github.yuroyami.kiteplayer.InterstitialPlayback?>(null)
     val calls = mutableListOf<String>()
     var refuseEverything = false
 
@@ -105,6 +106,7 @@ internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(
 
     override suspend fun seekToLiveEdge() = record("live")
     override suspend fun stepFrame(direction: io.github.yuroyami.kiteplayer.StepDirection) = record("step $direction")
+    override suspend fun skipInterstitial() = record("skip ad")
     override suspend fun next() = record("next")
     override suspend fun previous() = record("previous")
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) = record("select $kind $track")

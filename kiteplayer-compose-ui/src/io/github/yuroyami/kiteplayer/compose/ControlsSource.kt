@@ -5,6 +5,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import io.github.yuroyami.kiteplayer.KiteLog
+import io.github.yuroyami.kiteplayer.InterstitialPlayback
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
@@ -43,6 +44,7 @@ internal interface ControlsTarget {
     fun setVideoTransform(value: VideoTransform)
     suspend fun seekToLiveEdge()
     suspend fun stepFrame(direction: StepDirection)
+    suspend fun skipInterstitial()
     suspend fun next()
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
@@ -70,6 +72,9 @@ private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
         player.seekToLiveEdge()
     }
     override suspend fun stepFrame(direction: StepDirection) = player.stepFrame(direction)
+    override suspend fun skipInterstitial() {
+        val _ = player.skipInterstitial()
+    }
     override suspend fun next() = player.next()
     override suspend fun previous() = player.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
@@ -98,9 +103,11 @@ internal class ControlsSource(
      * wait, and the player stops an open whose caller was cancelled.
      */
     private val commands: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val interstitialState: State<InterstitialPlayback?>? = null,
 ) {
     val snapshot: PlayerSnapshot get() = snapshotState.value
     val progress: Progress get() = progressState.value
+    val interstitial: InterstitialPlayback? get() = interstitialState?.value
 
     fun send(name: String, command: ControlsTarget.() -> Unit) {
         try {
@@ -134,5 +141,8 @@ private const val LOG_TAG = "KitePlayerControls"
 internal fun rememberControlsSource(player: KitePlayer): ControlsSource {
     val snapshot = player.state.collectAsState()
     val progress = player.progress.collectAsState()
-    return remember(player, snapshot, progress) { ControlsSource(PlayerTarget(player), snapshot, progress) }
+    val interstitial = player.interstitial.collectAsState()
+    return remember(player, snapshot, progress, interstitial) {
+        ControlsSource(PlayerTarget(player), snapshot, progress, interstitialState = interstitial)
+    }
 }

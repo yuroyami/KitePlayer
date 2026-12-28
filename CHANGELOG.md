@@ -26,6 +26,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   the full stop for one picture back or ahead and, with Shift, for the speed. H lists the keys that do something now.
   `PlayerControlsOptions.shortcuts` changes them, adds keys of your own or turns them off. A phone or a tablet with a
   keyboard has them too. An own button of the native views now takes Shift with its number (#1624).
+- The ready-made controls have a button that skips an intro, a recap or a preview by the kind of the chapter, and an ad
+  that may be skipped. It shows while the other controls are hidden, and a remote and a keyboard reach it. In the credits
+  of a queue item it opens the next one, by itself after `PlayerControlsOptions.nextCountdown` when an app sets that.
+  `showsSkipButton` turns it off and `skipPlace` moves it. Give a film without such chapters its times with
+  `KitePlayer.setItemChapters` (#1620).
 - The ready-made controls say why an item cannot play, such as `You are offline` or `This format does not play
   here`, where they said `This cannot be played` for each error. The button to try again shows only where
   that can help, and `PlayerControlsSnapshot.canRetry` and `PlaybackStatusState.canRetry` tell controls of

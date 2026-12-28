@@ -68,6 +68,7 @@ import platform.UIKit.UIKeyboardHIDUsageKeyboardDownArrow
 import platform.UIKit.UIKeyboardHIDUsageKeyboardLeftArrow
 import platform.UIKit.UIKeyboardHIDUsageKeyboardPageDown
 import platform.UIKit.UIKeyboardHIDUsageKeyboardPageUp
+import platform.UIKit.UIKeyboardHIDUsageKeyboardReturnOrEnter
 import platform.UIKit.UIKeyboardHIDUsageKeyboardRightArrow
 import platform.UIKit.UIKeyboardHIDUsageKeyboardSpacebar
 import platform.UIKit.UIKeyboardHIDUsageKeyboardUpArrow
@@ -122,6 +123,10 @@ internal class ControlsOverlayView(
     val spinner = UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)
     val errorLabel = whiteLabel()
     val retryButton = textButton { model.retry() }
+
+    /** Skips an intro or an ad, or opens the next item, also while the bar is hidden (#1620). */
+    val skipButton = textButton { model.skip() }
+    val skipStopButton = textButton { model.stopCountdown() }
 
     /**
      * The seek bar, made when this view first enters a window. A slider made in a process with no
@@ -193,6 +198,11 @@ internal class ControlsOverlayView(
         retryButton.layer.cornerRadius = 8.0
         addSubview(errorLabel)
         addSubview(retryButton)
+        for (button in listOf(skipButton, skipStopButton)) {
+            button.backgroundColor = MenuColor
+            button.layer.cornerRadius = 8.0
+            addSubview(button)
+        }
 
         scrubLabel.backgroundColor = MenuColor
         scrubLabel.textAlignment = NSTextAlignmentCenter
@@ -394,6 +404,7 @@ internal class ControlsOverlayView(
             UIKeyboardHIDUsageKeyboardRightArrow -> model.stepBy(PlayerControlsModel.SeekStep)
             UIKeyboardHIDUsageKeyboardUpArrow -> model.setVolumeLevel(shown.volumeLevel + PlayerControlsModel.VOLUME_STEP)
             UIKeyboardHIDUsageKeyboardDownArrow -> model.setVolumeLevel(shown.volumeLevel - PlayerControlsModel.VOLUME_STEP)
+            UIKeyboardHIDUsageKeyboardReturnOrEnter -> if (shown.skipText != null) model.skip() else return false
             else -> {
                 listShortcuts(null)
                 return model.key(
@@ -423,7 +434,8 @@ internal class ControlsOverlayView(
             now.sideButtons() != shown.sideButtons() || !now.buttons.lookLike(shown.buttons) || now.timesText.length != shown.timesText.length ||
             (now.behindLive == null) != (shown.behindLive == null) || now.errorText != shown.errorText ||
             now.canRetry != shown.canRetry || now.scrubLines != shown.scrubLines ||
-            now.title != shown.title || now.subtitle != shown.subtitle || now.canGoBack != shown.canGoBack
+            now.title != shown.title || now.subtitle != shown.subtitle || now.canGoBack != shown.canGoBack ||
+            now.skipText != shown.skipText || now.skipStopText != shown.skipStopText
         shown = now
         bar.hidden = !now.visible
         picture.setAccessibilityHint(if (now.visible) words.hideControls else words.showControls)
@@ -480,6 +492,10 @@ internal class ControlsOverlayView(
         errorLabel.hidden = now.errorText == null
         errorLabel.text = now.errorText
         retryButton.hidden = !now.canRetry
+        skipButton.hidden = now.skipText == null
+        skipButton.setTitle(now.skipText, forState = UIControlStateNormal)
+        skipStopButton.hidden = now.skipStopText == null
+        skipStopButton.setTitle(now.skipStopText, forState = UIControlStateNormal)
         retryButton.setTitle(words.retry, forState = UIControlStateNormal)
         scrubLabel.hidden = now.scrubText == null
         now.scrubLines?.let { scrubLabel.text = it }
@@ -624,6 +640,17 @@ internal class ControlsOverlayView(
         errorLabel.setFrame(CGRectMake(MARGIN, middle - ERROR_HEIGHT, (width - 2 * MARGIN).coerceAtLeast(0.0), ERROR_HEIGHT))
         val retryWidth = retryButton.intrinsicContentSize.useContents { this.width } + 3 * MARGIN
         retryButton.setFrame(CGRectMake((width - retryWidth) / 2, middle + MARGIN, retryWidth, BUTTON))
+        // The leading side is on the right in a right-to-left layout.
+        val skipsOnLeft = (model.options.skipPlace == PlayerControlsSkipPlace.Start) != fromRight
+        val skipTop = (if (shown.visible) barTop else height - safeBottom) - MARGIN - BUTTON
+        var skipX = if (skipsOnLeft) rowLeft else rowRight
+        for (button in if (skipsOnLeft) listOf(skipButton, skipStopButton) else listOf(skipStopButton, skipButton)) {
+            if (button.hidden) continue
+            val skipWidth = button.intrinsicContentSize.useContents { this.width } + 3 * MARGIN
+            if (!skipsOnLeft) skipX -= skipWidth
+            button.setFrame(CGRectMake(skipX, skipTop, skipWidth, BUTTON))
+            skipX += if (skipsOnLeft) skipWidth + MARGIN else -MARGIN
+        }
         // The name of a chapter stands under the time, and takes what it needs (#1619).
         val named = shown.scrubText != null && shown.chapterText != null
         val labelWidth = if (!named) SCRUB_LABEL_WIDTH else

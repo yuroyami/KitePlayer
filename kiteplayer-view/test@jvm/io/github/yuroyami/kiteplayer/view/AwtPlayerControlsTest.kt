@@ -538,4 +538,27 @@ class AwtPlayerControlsTest {
         assertEquals("a\u2026", cut("a \uD83C\uDFAC film", 3) { it.length })
         assertEquals("", cut("film", 0) { it.length })
     }
+
+    @Test
+    fun theButtonThatSkipsAnIntroShowsWithoutTheControls() {
+        val film = playingSnapshot(duration = 100).copy(
+            chapters = listOf(io.github.yuroyami.kiteplayer.Chapter(0, 0.seconds, 20.seconds, skipType = io.github.yuroyami.kiteplayer.ChapterSkipType.OpeningCredits)),
+        )
+        val player = ScriptedControlsPlayer(film, Progress(position = 5.seconds))
+        val controls = controls(player)
+        val above = controls.part(AwtControl.Skip)
+        assertTrue(above.y + above.height <= controls.layout().barTop)
+        controls.model.hide()
+        val at = controls.part(AwtControl.Skip)
+        assertTrue(at.y > above.y && at.x + at.width <= 640)
+        assertEquals(listOf(AwtControl.Skip), controls.reachable())
+        click(at)
+        assertTrue(press(KeyEvent.VK_ENTER))
+        assertTrue(press(KeyEvent.VK_I))
+        assertFalse(controls.model.state.value.visible)
+        assertEquals(List(3) { "seek 20s KeyframeThenRefine" }, player.calls.filter { it.startsWith("seek") })
+        controls.model.options = PlayerControlsOptions(skipPlace = PlayerControlsSkipPlace.Start)
+        assertEquals(AwtControlsLayout.MARGIN, controls.part(AwtControl.Skip).x)
+        controls.close()
+    }
 }

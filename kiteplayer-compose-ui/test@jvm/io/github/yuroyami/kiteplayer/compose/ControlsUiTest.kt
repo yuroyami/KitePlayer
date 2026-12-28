@@ -823,4 +823,44 @@ class ControlsUiTest {
         waitForIdle()
         assertEquals(before, target.commands())
     }
+
+    @Test
+    fun theButtonToSkipShowsWithoutTheControlsAndARemoteReachesIt() = runComposeUiTest {
+        val film = everything.copy(
+            status = PlaybackStatus.Playing,
+            chapters = listOf(
+                io.github.yuroyami.kiteplayer.Chapter(0, 0.seconds, 20.seconds, skipType = io.github.yuroyami.kiteplayer.ChapterSkipType.OpeningCredits),
+                io.github.yuroyami.kiteplayer.Chapter(1, 80.seconds, skipType = io.github.yuroyami.kiteplayer.ChapterSkipType.EndCredits),
+            ),
+            queueOrder = listOf(0, 1, 2),
+        )
+        val target = ScriptedTarget(film, Progress(position = 5.seconds))
+        val visibility = ControlsVisibility()
+        setContent {
+            val source = remember { target.source() }
+            Controls(
+                source, Modifier.size(640.dp, 360.dp), visibility, DefaultControlsStyle, DefaultControlsLabels, onFullScreen = null, onPictureInPicture = null,
+                options = io.github.yuroyami.kiteplayer.view.PlayerControlsOptions(nextCountdown = 5.seconds),
+            )
+        }
+        onNodeWithContentDescription("Play").requestFocus()
+        visibility.hide()
+        waitForIdle()
+        onNodeWithText("Skip intro").performClick()
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertFalse(visibility.visible)
+        assertEquals(List(2) { "seek 20s KeyframeThenRefine" }, target.commands())
+        target.progress.value = Progress(position = 81.seconds)
+        waitForIdle()
+        onNodeWithText("Next in 5").assertIsDisplayed()
+        // A mouse that moves shows the controls, and the button stands above their bar then.
+        visibility.show()
+        waitForIdle()
+        onNodeWithText("Stay here").performClick()
+        waitForIdle()
+        onNodeWithText("Play next").performClick()
+        waitForIdle()
+        assertEquals("next", target.commands().last())
+    }
 }

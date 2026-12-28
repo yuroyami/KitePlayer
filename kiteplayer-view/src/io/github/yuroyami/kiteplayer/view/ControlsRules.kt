@@ -733,7 +733,7 @@ public fun sideButtonOf(command: PlayerControlsCommand): SideButton? = when (com
 
 /**
  * Whether [command] has something to do now (#1624), for controls whose seek bar can move ([seekable]), which show a
- * live stream ([live]) or the buttons of a queue ([hasQueue]), and which have a button when [shows] says so. A key
+ * live stream ([live]) or the buttons of a queue ([hasQueue]), offer to skip something ([skips]), and which have a button when [shows] says so. A key
  * with nothing to do is left to the application.
  */
 @KitePlayerInternalApi
@@ -744,6 +744,7 @@ public fun canRun(
     seekable: Boolean,
     live: Boolean,
     hasQueue: Boolean,
+    skips: Boolean,
     shows: (SideButton) -> Boolean,
 ): Boolean = when (command) {
     PlayerControlsCommand.TogglePlay, PlayerControlsCommand.Play, PlayerControlsCommand.Pause, PlayerControlsCommand.ShowShortcuts -> true
@@ -756,6 +757,7 @@ public fun canRun(
     PlayerControlsCommand.NextPicture -> player.videoSize != null
     PlayerControlsCommand.PreviousPicture -> player.videoSize != null && player.seekable
     PlayerControlsCommand.GoLive -> live
+    PlayerControlsCommand.Skip -> skips
     PlayerControlsCommand.Retry -> player.status == PlaybackStatus.Failed && player.error?.let(::retryHelps) == true
     else -> sideButtonOf(command)?.let(shows) == true
 }
@@ -852,6 +854,7 @@ private fun nameOf(command: PlayerControlsCommand, words: PlayerControlsStrings)
     PlayerControlsCommand.FullScreen -> words.fullScreen
     PlayerControlsCommand.PictureInPicture -> words.pictureInPicture
     PlayerControlsCommand.ShowShortcuts -> words.shortcuts
+    PlayerControlsCommand.Skip -> words.skip
 }
 
 /** The keys of [shortcuts] that do something now, each line with every key of one action, as `Space, K: Play, Pause`. */

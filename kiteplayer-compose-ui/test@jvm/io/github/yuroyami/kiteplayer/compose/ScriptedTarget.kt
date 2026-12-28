@@ -86,6 +86,7 @@ internal class ScriptedTarget(snapshot: PlayerSnapshot = PlayerSnapshot(), progr
 
     override suspend fun seekToLiveEdge() = record("live")
     override suspend fun stepFrame(direction: io.github.yuroyami.kiteplayer.StepDirection) = record("step $direction")
+    override suspend fun skipInterstitial() = record("skip ad")
     override suspend fun next() = record("next")
     override suspend fun previous() = record("previous")
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) = record("select $kind $track")

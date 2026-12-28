@@ -582,6 +582,12 @@ layout, and the icons are never mirrored.
   Each control is an accessible child of the view with a name,
   a role and an action, and a bar has one action for a step up and one for a step down (#1499).
 
+**Skip.** While a chapter with a `skipType` plays, a button above the bar goes to its end, and it shows
+while the bar is hidden (#1620). In the credits of an item with another one behind it, the button opens the next
+item, and `PlayerControlsOptions.nextCountdown` lets it open by itself, with a second button to stay. The
+countdown runs with the film, so a pause stops it. During an ad the button is there once the ad may be
+skipped. A press leaves hidden controls hidden, and so does Enter, or the middle key of a remote.
+
 **Keys.** `PlayerControlsOptions.shortcuts` holds the keys and what each does, for the native views and
 for the Compose controls (#1624). `PlayerControlsShortcut.Default` lists them, and H shows the ones that
 do something now. An application adds keys of its own, takes some out, or gives an empty list. A key

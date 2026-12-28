@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yuroyami.kiteplayer.Chapter
+import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackInfo
@@ -149,6 +150,18 @@ public class KitePlayerControlsLabels(
     public val toggleSubtitles: String = DefaultStrings.toggleSubtitles,
     public val nextSubtitles: String = DefaultStrings.nextSubtitles,
     public val nextAudio: String = DefaultStrings.nextAudio,
+    /** What the list of the keys calls the key that presses the button to skip. */
+    public val skip: String = DefaultStrings.skip,
+    /** The button that goes to the end of a chapter of a kind. `Skip intro` for the opening credits by default. */
+    public val skipSection: (ChapterSkipType) -> String = DefaultStrings.skipSection,
+    /** The button that ends an ad. */
+    public val skipAd: String = DefaultStrings.skipAd,
+    /** The button that opens the next item during the credits. */
+    public val playNext: String = DefaultStrings.playNext,
+    /** The same button while the next item opens by itself in a number of seconds. */
+    public val nextIn: (Int) -> String = DefaultStrings.nextIn,
+    /** The button that stops the countdown to the next item. */
+    public val stayHere: String = DefaultStrings.stayHere,
     /** The menu of the chapters. */
     public val chapters: String = DefaultStrings.chapters,
     /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */
@@ -196,6 +209,8 @@ public class KitePlayerControlsLabels(
         nextPicture = strings.nextPicture, previousPicture = strings.previousPicture,
         faster = strings.faster, slower = strings.slower, toggleSubtitles = strings.toggleSubtitles,
         nextSubtitles = strings.nextSubtitles, nextAudio = strings.nextAudio,
+        skip = strings.skip, skipSection = strings.skipSection, skipAd = strings.skipAd, playNext = strings.playNext,
+        nextIn = strings.nextIn, stayHere = strings.stayHere,
         back = strings.back, chapters = strings.chapters, chapterName = strings.chapterName,
         pictureSize = strings.pictureSize, pictureFit = strings.pictureFit,
         pictureFill = strings.pictureFill, pictureStretch = strings.pictureStretch,
@@ -255,6 +270,7 @@ public class KitePlayerControlsLabels(
         previousChapter = previousChapter, toStart = toStart, toEnd = toEnd, toTenth = toTenth,
         nextPicture = nextPicture, previousPicture = previousPicture, faster = faster, slower = slower,
         toggleSubtitles = toggleSubtitles, nextSubtitles = nextSubtitles, nextAudio = nextAudio,
+        skip = skip, skipSection = skipSection, skipAd = skipAd, playNext = playNext, nextIn = nextIn, stayHere = stayHere,
         back = back, chapters = chapters, chapterName = chapterName, pictureSize = pictureSize,
         pictureFit = pictureFit, pictureFill = pictureFill, pictureStretch = pictureStretch,
         sleepTimer = sleepTimer, sleepOff = sleepOff, sleepMinutes = sleepMinutes,

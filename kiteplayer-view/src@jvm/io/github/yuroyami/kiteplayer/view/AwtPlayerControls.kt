@@ -77,6 +77,9 @@ internal enum class AwtControl {
     Previous, Play, Next, Volume, Seek, Live, Retry, Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen,
     Chapters, PictureSize, SleepTimer, More, Back,
 
+    /** Skips an intro or an ad, and stops the countdown to the next item. Both show without the bar too. */
+    Skip, StopCountdown,
+
     /** The title of the item, which takes no press and is there for a screen reader. */
     Title;
 
@@ -140,7 +143,7 @@ internal class AwtControlsLayout(
          * A part with nothing to do is left out, and one with no place goes behind [AwtControl.More].
          * An item that failed has its button to try again in the middle.
          */
-        fun of(width: Int, height: Int, shown: PlayerControlsSnapshot): AwtControlsLayout {
+        fun of(width: Int, height: Int, shown: PlayerControlsSnapshot, skipAtStart: Boolean = false): AwtControlsLayout {
             val parts = LinkedHashMap<AwtControl, Rectangle>()
             if (shown.errorText != null) {
                 parts[AwtControl.Retry] = Rectangle((width - RETRY_WIDTH) / 2, height / 2 - BUTTON, RETRY_WIDTH, BUTTON)
@@ -201,6 +204,14 @@ internal class AwtControlsLayout(
             for (control in onRight) {
                 parts[control] = Rectangle(x, rowTop, BUTTON, BUTTON)
                 x += BUTTON
+            }
+            val skips = listOfNotNull(shown.skipText?.let { AwtControl.Skip to it }, shown.skipStopText?.let { AwtControl.StopCountdown to it })
+            val skipY = ((if (shown.visible) top - MARGIN else height) - MARGIN - BUTTON).coerceAtLeast(0)
+            var skipX = if (skipAtStart) MARGIN else width - MARGIN - skips.sumOf { (_, text) -> text.length * LETTER_WIDTH + 3 * MARGIN } + MARGIN
+            for ((control, text) in skips) {
+                val textWidth = text.length * LETTER_WIDTH + 2 * MARGIN
+                parts[control] = Rectangle(skipX, skipY, textWidth, BUTTON)
+                skipX += textWidth + MARGIN
             }
             val baseline = timeTop + (if (besideSeek) SEEK_HEIGHT else BUTTON) / 2 + 5
             return AwtControlsLayout(
@@ -316,7 +327,7 @@ internal class AwtPlayerControls(
         model.close()
     }
 
-    fun layout(): AwtControlsLayout = AwtControlsLayout.of(view.width, view.height, shown)
+    fun layout(): AwtControlsLayout = AwtControlsLayout.of(view.width, view.height, shown, skipAtStart)
 
     /** What a screen reader calls [control]. */
     fun name(control: AwtControl): String {
@@ -332,6 +343,8 @@ internal class AwtPlayerControls(
             AwtControl.Retry -> if (shown.canRetry) words.retry else shown.errorText.orEmpty()
             AwtControl.More -> words.more
             AwtControl.Back -> words.back
+            AwtControl.Skip -> shown.skipText.orEmpty()
+            AwtControl.StopCountdown -> shown.skipStopText.orEmpty()
             AwtControl.Title -> listOfNotNull(shown.title, shown.subtitle).joinToString(", ")
             else -> control.side?.label(shown, words).orEmpty()
         }
@@ -379,8 +392,9 @@ internal class AwtPlayerControls(
     /** The application's button [id] as it is now, or null once it is gone. */
     fun ownButton(id: String): PlayerControlsButton? = shown.buttons.firstOrNull { it.id == id }
 
-    /** Hidden controls take no press; the button of a failed item always shows. */
-    private fun takesPresses(control: AwtControl): Boolean = shown.visible || control == AwtControl.Retry
+    /** Hidden controls take no press; the button of a failed item and those that skip something always show. */
+    private fun takesPresses(control: AwtControl): Boolean =
+        shown.visible || control == AwtControl.Retry || control == AwtControl.Skip || control == AwtControl.StopCountdown
 
     /** Does what a press and a release on [control] do. Also what a screen reader's action does. */
     fun activate(control: AwtControl) {
@@ -397,6 +411,8 @@ internal class AwtPlayerControls(
                 openMore(layout().inMore, at?.x ?: 0, at?.y ?: 0)
             }
             AwtControl.Back -> model.goBack()
+            AwtControl.Skip -> model.skip()
+            AwtControl.StopCountdown -> model.stopCountdown()
             AwtControl.Seek, AwtControl.Volume, AwtControl.Title -> Unit
             else -> control.side?.let { side -> side.menu?.let { open(it, at) } ?: side.act(model) }
         }
@@ -474,6 +490,8 @@ internal class AwtPlayerControls(
         when (hit) {
             AwtControl.Seek -> model.beginScrub(layout.fractionAt(AwtControl.Seek, x))
             AwtControl.Volume -> model.setVolumeLevel(layout.fractionAt(AwtControl.Volume, x))
+            // These work without the controls and leave them hidden.
+            AwtControl.Skip, AwtControl.StopCountdown -> Unit
             null -> if (!pressedOnPicture) model.poke()
             else -> model.poke()
         }
@@ -521,7 +539,11 @@ internal class AwtPlayerControls(
     }
 
     private fun letter(code: Int, repeated: Boolean, shift: Boolean): Boolean {
-        if (code == KeyEvent.VK_ENTER) return !repeated && model.wake()
+        if (code == KeyEvent.VK_ENTER) {
+            if (repeated) return false
+            if (shown.skipText != null) model.skip() else return model.wake()
+            return true
+        }
         return model.key(keyOf(code) ?: return false, shift, repeated, openMenu = { activate(AwtControl.valueOf(it.name)) }, showShortcuts = { openShortcuts(it) })
     }
 
@@ -535,8 +557,8 @@ internal class AwtPlayerControls(
 
     override fun paint(graphics: Graphics2D, width: Int, height: Int) {
         val now = shown
-        if (!paintsHere || width <= 0 || height <= 0 || (!now.visible && !now.loading && now.errorText == null)) return
-        val layout = AwtControlsLayout.of(width, height, now)
+        if (!paintsHere || width <= 0 || height <= 0 || (!now.visible && !now.loading && now.errorText == null && now.skipText == null)) return
+        val layout = AwtControlsLayout.of(width, height, now, skipAtStart)
         val g = graphics
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
@@ -544,7 +566,10 @@ internal class AwtPlayerControls(
         g.font = TextFont
         if (now.loading) paintLoading(g, width, height)
         now.errorText?.let { paintError(g, it, layout.parts.getValue(AwtControl.Retry), width, now.canRetry) }
-        if (!now.visible) return
+        if (!now.visible) {
+            paintSkips(g, layout, now)
+            return
+        }
         g.color = Scrim
         g.fillRect(0, layout.barTop, width, height - layout.barTop)
         if (layout.topRowEnd > 0) g.fillRect(0, 0, width, layout.topRowEnd)
@@ -564,7 +589,7 @@ internal class AwtPlayerControls(
                     paintMarks(g, at, now)
                 }
                 AwtControl.Volume -> paintBar(g, at, now.volumeLevel, emptyList(), if (now.muted) Disabled else Content, thumb = 0.75f)
-                AwtControl.Retry, AwtControl.Live -> Unit
+                AwtControl.Retry, AwtControl.Live, AwtControl.Skip, AwtControl.StopCountdown -> Unit
                 AwtControl.Title -> paintTitle(g, at, now)
                 else -> paintIcon(g, iconOf(control, now), at, if (enabled(control, now)) Content else Disabled)
             }
@@ -575,6 +600,7 @@ internal class AwtPlayerControls(
         val free = (layout.parts.values + layout.own.values).none { it.y <= layout.timeBaseline && it.y + it.height > layout.timeBaseline && it.x > layout.timeX && it.x < timesEnd }
         if (free && timesEnd <= width) g.drawString(now.timesText, layout.timeX, layout.timeBaseline)
 
+        paintSkips(g, layout, now)
         val target = now.scrubText?.let { time -> now.chapterText?.let { "$time  $it" } ?: time }
         val bar = layout.parts[AwtControl.Seek]
         if (target != null && bar != null) paintScrubTarget(g, target, bar, now.fraction, width)
@@ -610,17 +636,24 @@ internal class AwtPlayerControls(
     /** What went wrong, above the button that tries again where that can help. */
     private fun paintError(g: Graphics2D, text: String, button: Rectangle, width: Int, canRetry: Boolean) {
         val metrics = g.fontMetrics
-        if (canRetry) paintRetry(g, button)
+        if (canRetry) paintTextButton(g, button, model.strings.retry)
         g.color = Content
         g.drawString(text, ((width - metrics.stringWidth(text)) / 2).coerceAtLeast(0), button.y - 12)
     }
 
-    private fun paintRetry(g: Graphics2D, button: Rectangle) {
+    /** The button that skips something, and the one that stays, which show without the bar too (#1620). */
+    private fun paintSkips(g: Graphics2D, layout: AwtControlsLayout, now: PlayerControlsSnapshot) {
+        now.skipText?.let { paintTextButton(g, layout.parts.getValue(AwtControl.Skip), it) }
+        now.skipStopText?.let { paintTextButton(g, layout.parts.getValue(AwtControl.StopCountdown), it) }
+    }
+
+    private val skipAtStart: Boolean get() = model.options.skipPlace == PlayerControlsSkipPlace.Start
+
+    private fun paintTextButton(g: Graphics2D, button: Rectangle, label: String) {
         val metrics = g.fontMetrics
         g.color = MenuColor
         g.fill(RoundRectangle2D.Float(button.x.toFloat(), button.y.toFloat(), button.width.toFloat(), button.height.toFloat(), 8f, 8f))
         g.color = Content
-        val label = model.strings.retry
         g.drawString(label, button.x + (button.width - metrics.stringWidth(label)) / 2, button.centerY.toInt() + 5)
     }
 

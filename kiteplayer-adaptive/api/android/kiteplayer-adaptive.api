@@ -256,6 +256,10 @@ public final class io/github/yuroyami/kiteplayer/network/StandInLatency$Companio
 	public final fun of (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/network/StandInLatency;
 }
 
+public final class io/github/yuroyami/kiteplayer/network/StandInSourceKt {
+	public static final synthetic fun streamKindOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/MediaContainer;
+}
+
 public final class io/github/yuroyami/kiteplayer/network/StreamKeys {
 	public fun <init> (Lio/github/yuroyami/kiteplayer/spi/ItemKeys;Ljava/lang/String;)V
 	public final fun getListed ()Ljava/util/Map;

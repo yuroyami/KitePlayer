@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
 import io.github.yuroyami.kiteplayer.mp4.Fmp4UnsupportedException
 import io.github.yuroyami.kiteplayer.network.dash.DashAdaptationSet
+import io.github.yuroyami.kiteplayer.network.STAND_IN_SMOOTH
 import io.github.yuroyami.kiteplayer.network.dash.DashHls
 import io.github.yuroyami.kiteplayer.network.dash.DashHlsMediaIo
 import io.github.yuroyami.kiteplayer.network.dash.DashHlsPresentation
@@ -87,7 +88,7 @@ internal object SmoothHls {
             val codecs = manifest.streams.flatMap { stream -> stream.levels.map { "${stream.type} ${it.fourCC}" } }.distinct()
             throw DashUnsupportedException("${shown(manifestUrl)} has no stream in H.264 or AAC: $codecs")
         }
-        val hls = DashHls.presentation(DashPeriod(manifestUrl, null, sets), live = manifest.isLive, thumbnails = false)
+        val hls = DashHls.presentation(DashPeriod(manifestUrl, null, sets), live = manifest.isLive, thumbnails = false, source = STAND_IN_SMOOTH)
         val bindings = hls.tracks.associate { it.address to levels[it.setIndex][it.representationIndex] }
         return SmoothPresentation(hls, bindings)
     }

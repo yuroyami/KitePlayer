@@ -36,6 +36,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun fromSegmentTime-tjdgUQw (J)J
 	public fun getAttachments ()Ljava/util/List;
 	public fun getChapters ()Ljava/util/List;
+	public fun getContainer ()Lio/github/yuroyami/kiteplayer/MediaContainer;
 	public fun getContainerBitrateBps ()Ljava/lang/Long;
 	public fun getDuration-VcJ3hEI ()Lio/github/yuroyami/kiteplayer/Pts;
 	public fun getDurationIsEstimate ()Z
@@ -57,7 +58,9 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun getSegmentUid ()Ljava/lang/String;
 	public fun getSelectedVariant ()Ljava/lang/Integer;
 	public fun getSeparateAudioRenditions ()Z
+	public fun getSessionData ()Ljava/util/List;
 	public fun getShowsOnArrival ()Z
+	public fun getSizeBytes ()Ljava/lang/Long;
 	public fun getStreamDivergences ()Ljava/util/List;
 	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/spi/SourceRuns;
 	public fun getStreams ()Ljava/util/List;

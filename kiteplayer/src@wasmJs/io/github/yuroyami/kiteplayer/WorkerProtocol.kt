@@ -250,7 +250,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 45
+internal const val WORKER_PROTOCOL: Int = 46
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -792,6 +792,8 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("subtitleDelay", snapshot.subtitleDelay)
     put("subtitleStretch", snapshot.subtitleStretch)
     put("secondarySubtitleStretch", snapshot.secondarySubtitleStretch)
+    put("container", snapshot.container)
+    put("sizeBytes", snapshot.sizeBytes)
     put("subtitleScale", snapshot.subtitleScale)
     put("subtitleStyle", snapshot.subtitleStyle?.let(::encodeStyle))
     put("subtitlePosition", snapshot.subtitlePosition)
@@ -2288,6 +2290,8 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         loopRounds = o.child("loopRounds")?.let(::decodeLoopRounds),
         loopRound = o.int("loopRound"),
         pauseReason = o.enum<PauseReason>("pauseReason"),
+        container = o.enum<MediaContainer>("container"),
+        sizeBytes = o.long("sizeBytes"),
         resumesByItself = o.flag("resumesByItself"),
         sessionData = o.list("sessionData", ::decodeSessionData).orEmpty(),
         audioOutput = o.child("audioOutput")?.let { out ->

@@ -215,5 +215,7 @@ internal fun readInspection(session: BackendSession, clip: MediaClip?): MediaIns
         chapters = if (clip == null) source.chapters else source.chapters.inClip(startUs, clip.end?.inWholeMicroseconds),
         seekable = source.seekable,
         containerBitrateBps = source.containerBitrateBps,
+        container = source.container,
+        sizeBytes = source.sizeBytes,
     )
 }

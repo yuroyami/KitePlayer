@@ -20523,6 +20523,8 @@ internal class PlaybackCore(
             metadata = session?.shownTags ?: emptyMap(),
             lyrics = if (session != null) tagLyricsText else null,
             sessionData = session?.source?.sessionData ?: emptyList(),
+            container = session?.source?.container,
+            sizeBytes = session?.source?.sizeBytes,
             speed = speed,
             volume = volume,
             /* Read from the live sink every publish rather than cached at open: it becomes null

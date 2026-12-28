@@ -75,6 +75,12 @@ public interface PlayerMediaSource : AutoCloseable {
      */
     public val containerBitrateBps: Long? get() = null
 
+    /** Which kind of file or stream this is, from its content, or null when the source cannot tell (#1776). */
+    public val container: io.github.yuroyami.kiteplayer.MediaContainer? get() = null
+
+    /** How many bytes the file has, or null when nothing says so. Null for a stream in segments (#1776). */
+    public val sizeBytes: Long? get() = null
+
     /**
      * Fields where the container's declaration and the decoder disagree.
      *

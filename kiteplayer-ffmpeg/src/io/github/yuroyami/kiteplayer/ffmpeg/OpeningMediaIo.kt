@@ -25,7 +25,8 @@ internal class OpeningMediaIo(private val io: MediaIo, private val uri: String, 
         private set
 
     /** The first bytes of the file, as far as one read gave them. */
-    private var head: ByteArray? = null
+    var head: ByteArray? = null
+        private set
     private var atStart = true
 
     /** Whether the bytes are a web page, such as the one where a network asks for a login (#1802). */

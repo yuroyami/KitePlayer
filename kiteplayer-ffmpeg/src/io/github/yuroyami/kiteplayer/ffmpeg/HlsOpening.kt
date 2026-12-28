@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.internal.isWebPage
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteffmpeg.MediaByteOpener
 import io.github.yuroyami.kiteffmpeg.MediaByteSource
+import io.github.yuroyami.kiteplayer.MediaContainer
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
@@ -23,6 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import io.github.yuroyami.kiteplayer.network.hlsSteering
 import io.github.yuroyami.kiteplayer.network.hlsSessionData
+import io.github.yuroyami.kiteplayer.network.streamKindOf
 import io.github.yuroyami.kiteplayer.HlsSessionData
 import io.github.yuroyami.kiteplayer.network.refusesProtection
 import io.github.yuroyami.kiteplayer.network.DownloadedMedia
@@ -101,6 +103,8 @@ internal class HlsOpen(
     val protectedPart: () -> ProtectedPart? = { null },
     /** What the main playlist carries for the app (#1590). */
     val sessionData: List<HlsSessionData> = emptyList(),
+    /** What the playlist stands for: HLS itself, DASH or Smooth Streaming (#1776). */
+    val container: MediaContainer = MediaContainer.Hls,
 ) {
     /** Where a finished media playlist asks to start, in microseconds (#627), or null. */
     val suggestedStartUs: Long? get() = start.startUs
@@ -435,6 +439,7 @@ private suspend fun openHls(
         keys = io.keys,
         protectedPart = { io.protectedPart },
         sessionData = hlsSessionData(whole, base),
+        container = streamKindOf(whole),
     )
 }
 

@@ -276,6 +276,10 @@ private suspend fun openOrExit(
     val audio = snapshot.tracks.selectedAudio?.let { snapshot.tracks.find(it) }
 
     println("file      $path")
+    snapshot.container?.let { container ->
+        val size = snapshot.sizeBytes?.let { bytes -> ", ${bytes / 100_000 / 10.0} MB" }.orEmpty()
+        println("kind      ${container.displayName}$size")
+    }
     video?.let {
         val fps = it.frameRate?.let { rate -> ((rate * 1000).toInt() / 1000.0).toString() } ?: "?"
         println("video     ${it.codec}, ${it.videoSize?.width}x${it.videoSize?.height}, $fps fps")

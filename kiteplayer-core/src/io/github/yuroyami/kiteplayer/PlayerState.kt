@@ -278,6 +278,13 @@ public class PlayerSnapshot(
     public val subtitleStretch: Double = 1.0,
     /** The same for the second subtitle track, see [KitePlayer.setSecondarySubtitleStretch]. */
     public val secondarySubtitleStretch: Double = 1.0,
+    /** Which kind of file or stream plays, read from its content, or null while that is not known (#1776). */
+    public val container: MediaContainer? = null,
+    /**
+     * How many bytes the file has, or null when nothing says so, as with a server that does not state it. An HLS or
+     * a DASH stream has none, and a file that is still being written neither.
+     */
+    public val sizeBytes: Long? = null,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -470,7 +477,9 @@ public class PlayerSnapshot(
             resumesByItself == other.resumesByItself &&
             sessionData == other.sessionData &&
             subtitleStretch == other.subtitleStretch &&
-            secondarySubtitleStretch == other.secondarySubtitleStretch
+            secondarySubtitleStretch == other.secondarySubtitleStretch &&
+            container == other.container &&
+            sizeBytes == other.sizeBytes
     }
 
     override fun hashCode(): Int {
@@ -544,6 +553,8 @@ public class PlayerSnapshot(
         result = 31 * result + sessionData.hashCode()
         result = 31 * result + subtitleStretch.hashCode()
         result = 31 * result + secondarySubtitleStretch.hashCode()
+        result = 31 * result + container.hashCode()
+        result = 31 * result + sizeBytes.hashCode()
         return result
     }
 
@@ -572,7 +583,8 @@ public class PlayerSnapshot(
             "audioSettings=$audioSettings, protectedFrom=$protectedFrom, pauseAtItemEnd=$pauseAtItemEnd, " +
             "stoppedAtMarker=$stoppedAtMarker, loopRounds=$loopRounds, loopRound=$loopRound, " +
             "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData, " +
-            "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch)"
+            "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, " +
+            "container=$container, sizeBytes=$sizeBytes)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -646,6 +658,8 @@ public class PlayerSnapshot(
         sessionData: List<HlsSessionData> = this.sessionData,
         subtitleStretch: Double = this.subtitleStretch,
         secondarySubtitleStretch: Double = this.secondarySubtitleStretch,
+        container: MediaContainer? = this.container,
+        sizeBytes: Long? = this.sizeBytes,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -717,6 +731,8 @@ public class PlayerSnapshot(
         sessionData = sessionData,
         subtitleStretch = subtitleStretch,
         secondarySubtitleStretch = secondarySubtitleStretch,
+        container = container,
+        sizeBytes = sizeBytes,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.network.STAND_IN_DASH
+import io.github.yuroyami.kiteplayer.network.STAND_IN_TAG
 import io.github.yuroyami.kiteplayer.network.StandInLatency
 
 /**
@@ -177,7 +179,7 @@ internal object DashHls {
      * each Period on the presentation's timeline, up to the first Period with none, in every stream
      * run (#1019).
      */
-    fun presentation(period: DashPeriod, live: Boolean = false, thumbnails: Boolean = !live): DashHlsPresentation {
+    fun presentation(period: DashPeriod, live: Boolean = false, thumbnails: Boolean = !live, source: String = STAND_IN_DASH): DashHlsPresentation {
         require(carries(period)) { "HLS cannot carry this Period" }
         val root = "https://$HOST"
         val tracks = mutableListOf<DashHlsTrack>()
@@ -243,7 +245,7 @@ internal object DashHls {
         images?.let { tracks += it }
 
         val master = buildString {
-            append("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n")
+            append("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n$STAND_IN_TAG$source\n")
             // Each group names its sets in the same order and by the same names, so a player finds
             // a rendition's counterpart in another group by its name and language (#859).
             for ((groupIndex, group) in groups.withIndex()) {

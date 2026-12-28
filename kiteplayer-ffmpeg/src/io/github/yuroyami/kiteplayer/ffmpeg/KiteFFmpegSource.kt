@@ -99,7 +99,7 @@ import kotlin.time.TimeSource
  */
 internal suspend fun OpenedItem.toSource(tagEncoding: String? = null): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -166,6 +166,8 @@ public class KiteFFmpegSource internal constructor(
     /** True for a camera's pictures that are no saved file, see [OpenedItem.endless]. */
     endless: Boolean = false,
     override val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> = emptyList(),
+    override val container: io.github.yuroyami.kiteplayer.MediaContainer? = null,
+    override val sizeBytes: Long? = null,
 ) : PlayerMediaSource, RecordingCapable {
 
     /**
@@ -1531,7 +1533,7 @@ internal fun io.github.yuroyami.kiteffmpeg.HdrMetadata.toPlayerHdr(): HdrStaticM
  * which also reads a numbered sequence and gives each picture 0.04 s. A `_pipe` demuxer reads a film of
  * such pictures too, which only its second packet tells (#1818).
  */
-private val SourceInput.isPictureFile: Boolean
+internal val SourceInput.isPictureFile: Boolean
     get() = formatName.endsWith("_pipe") ||
         formatName == "image2" && (durationMicros ?: 0L) <= ONE_PICTURE_MICROS
 

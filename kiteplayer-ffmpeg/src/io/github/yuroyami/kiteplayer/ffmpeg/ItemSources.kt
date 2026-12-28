@@ -5,11 +5,13 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
 import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
+import io.github.yuroyami.kiteffmpeg.MediaByteSource
 import io.github.yuroyami.kiteffmpeg.MediaSource
 import io.github.yuroyami.kiteffmpeg.OpenInterrupt
 import io.github.yuroyami.kiteplayer.network.HlsTtml
 import io.github.yuroyami.kiteplayer.network.dash.DashDoor
 import io.github.yuroyami.kiteplayer.uri.FileUri
+import io.github.yuroyami.kiteplayer.MediaContainer
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
@@ -74,6 +76,9 @@ internal data class OpenedItem(
     val window: HlsLiveWindow? = null,
     /** What the main playlist of an HLS stream carries for the app (#1590). */
     val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> = emptyList(),
+    /** Which kind of file or stream it is, and how many bytes it has when something says so (#1776). */
+    val container: MediaContainer? = null,
+    val sizeBytes: Long? = null,
 ) {
     /** The blocking source, for the callers that read one: thumbnails, waveforms, loudness and the tests. */
     val source: MediaSource
@@ -280,18 +285,37 @@ internal suspend fun openItem(
                 sessionData = hls?.sessionData.orEmpty(),
                 realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
                 endless = input.formatName == CAMERA_FORMAT && io.size == null,
+                container = hls?.container ?: containerOf(input, read.head),
+                sizeBytes = if (hls != null || item.growth != null) null else io.size,
             )
         }
         // No protocol reads the descriptor now, so no protocol is left to consume its key.
-        descriptor != null ->
-            OpenedItem(BlockingInput(openCancellably(cancel::interrupt) { MediaSource.open(descriptor, options - "fd", cancel) }), null, cancel)
+        descriptor != null -> {
+            val head = headOf(descriptor)
+            val input = BlockingInput(openCancellably(cancel::interrupt) { MediaSource.open(descriptor, options - "fd", cancel) })
+            OpenedItem(input, null, cancel, container = containerOf(input, head), sizeBytes = descriptor.size)
+        }
         else -> {
             // Refused before anything is opened, so a scheme with no protocol sends nothing anywhere.
             requireFallbackScheme(item.uri)
             val source = openCancellably(cancel::interrupt) { openUrlFallback(item.uri, item.formatHint, options, readTimeout, cancel) }
-            OpenedItem(BlockingInput(source), null, cancel, realTimeScheme = fallbackScheme(item.uri) in realTimeSchemes || source.formatName == "sdp", endless = source.formatName == CAMERA_FORMAT && !source.isSeekable)
+            val input = BlockingInput(source)
+            // FFmpeg read the file itself, so its size and its first bytes are looked up beside it.
+            val file = if (source.formatName in STREAM_FORMATS) null else FileUri.localPath(item.uri)?.let(::localFileFacts)
+            val facts = file.takeIf { item.growth == null }
+            OpenedItem(input, null, cancel, container = containerOf(input, file?.head), sizeBytes = facts?.size, realTimeScheme = fallbackScheme(item.uri) in realTimeSchemes || source.formatName == "sdp", endless = source.formatName == CAMERA_FORMAT && !source.isSeekable)
         }
     }
+}
+
+/** The first bytes of [file], which then stands at its start again. A file that cannot be read says so in its open. */
+private fun headOf(file: MediaByteSource): ByteArray? = try {
+    val head = ByteArray(FILE_HEAD_BYTES)
+    val count = file.read(head, 0, head.size)
+    file.seek(0)
+    head.copyOf(count.coerceAtLeast(0))
+} catch (_: Exception) {
+    null
 }
 
 /**

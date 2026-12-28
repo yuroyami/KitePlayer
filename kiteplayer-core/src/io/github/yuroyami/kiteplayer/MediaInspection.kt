@@ -38,6 +38,13 @@ public class MediaInspection(
      * plays, or null when the file has none or the inspection did not ask for it (#1330).
      */
     public val coverArt: CoverArt? = null,
+    /** Which kind of file or stream it is, read from the content, or null when the backend cannot tell (#1776). */
+    public val container: MediaContainer? = null,
+    /**
+     * How many bytes the file has, or null when nothing says so, as with a server that does not state it. An HLS or
+     * a DASH stream has none.
+     */
+    public val sizeBytes: Long? = null,
 ) {
     /** The constructor from before [runs], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -60,7 +67,9 @@ public class MediaInspection(
             seekable == other.seekable &&
             containerBitrateBps == other.containerBitrateBps &&
             runs == other.runs &&
-            coverArt == other.coverArt
+            coverArt == other.coverArt &&
+            container == other.container &&
+            sizeBytes == other.sizeBytes
     }
 
     override fun hashCode(): Int {
@@ -72,13 +81,15 @@ public class MediaInspection(
         result = 31 * result + containerBitrateBps.hashCode()
         result = 31 * result + runs.hashCode()
         result = 31 * result + coverArt.hashCode()
+        result = 31 * result + container.hashCode()
+        result = 31 * result + sizeBytes.hashCode()
         return result
     }
 
     override fun toString(): String =
         "MediaInspection(duration=$duration, tracks=$tracks, metadata=$metadata, " +
             "chapters=$chapters, seekable=$seekable, containerBitrateBps=$containerBitrateBps, runs=$runs, " +
-            "coverArt=$coverArt)"
+            "coverArt=$coverArt, container=$container, sizeBytes=$sizeBytes)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -90,6 +101,8 @@ public class MediaInspection(
         containerBitrateBps: Long? = this.containerBitrateBps,
         runs: List<InspectedRun> = this.runs,
         coverArt: CoverArt? = this.coverArt,
+        container: MediaContainer? = this.container,
+        sizeBytes: Long? = this.sizeBytes,
     ): MediaInspection = MediaInspection(
         duration = duration,
         tracks = tracks,
@@ -99,6 +112,8 @@ public class MediaInspection(
         containerBitrateBps = containerBitrateBps,
         runs = runs,
         coverArt = coverArt,
+        container = container,
+        sizeBytes = sizeBytes,
     )
 
     /** The copy from before [runs], kept for compiled callers. */

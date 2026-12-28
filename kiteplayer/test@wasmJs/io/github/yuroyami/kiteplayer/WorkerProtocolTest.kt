@@ -189,6 +189,8 @@ class WorkerProtocolTest {
         subtitleDelay = (-1500).milliseconds,
         subtitleStretch = 1.0427,
         secondarySubtitleStretch = 0.96,
+        container = MediaContainer.WebM,
+        sizeBytes = 4_509_715_660L,
         subtitleScale = 1.25f,
         subtitleStyle = style,
         subtitlePosition = 0.9f,

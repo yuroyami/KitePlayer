@@ -681,6 +681,17 @@ final class io.github.yuroyami.kiteplayer.network/HlsSteering { // io.github.yur
         final fun <get-server>(): kotlin/String // io.github.yuroyami.kiteplayer.network/HlsSteering.server.<get-server>|<get-server>(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.network/HlsVariables { // io.github.yuroyami.kiteplayer.network/HlsVariables|null[0]
+    final fun replaceIn(kotlin/String): kotlin/String // io.github.yuroyami.kiteplayer.network/HlsVariables.replaceIn|replaceIn(kotlin.String){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer.network/HlsVariables.Companion|null[0]
+        final val none // io.github.yuroyami.kiteplayer.network/HlsVariables.Companion.none|{}none[0]
+            final fun <get-none>(): io.github.yuroyami.kiteplayer.network/HlsVariables // io.github.yuroyami.kiteplayer.network/HlsVariables.Companion.none.<get-none>|<get-none>(){}[0]
+
+        final fun of(kotlin/String, kotlin/String, io.github.yuroyami.kiteplayer.network/HlsVariables = ...): io.github.yuroyami.kiteplayer.network/HlsVariables // io.github.yuroyami.kiteplayer.network/HlsVariables.Companion.of|of(kotlin.String;kotlin.String;io.github.yuroyami.kiteplayer.network.HlsVariables){}[0]
+    }
+}
+
 final class io.github.yuroyami.kiteplayer.network/HlsVariant { // io.github.yuroyami.kiteplayer.network/HlsVariant|null[0]
     constructor <init>(kotlin/Int, kotlin/Int, kotlin.collections/Map<kotlin/String, kotlin/String>) // io.github.yuroyami.kiteplayer.network/HlsVariant.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
 
@@ -696,18 +707,26 @@ final class io.github.yuroyami.kiteplayer.network/HlsVariant { // io.github.yuro
         final fun <get-dolbyVisionOnly>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/HlsVariant.dolbyVisionOnly.<get-dolbyVisionOnly>|<get-dolbyVisionOnly>(){}[0]
     final val frameRate // io.github.yuroyami.kiteplayer.network/HlsVariant.frameRate|{}frameRate[0]
         final fun <get-frameRate>(): kotlin/Double? // io.github.yuroyami.kiteplayer.network/HlsVariant.frameRate.<get-frameRate>|<get-frameRate>(){}[0]
+    final val hasKnownLayout // io.github.yuroyami.kiteplayer.network/HlsVariant.hasKnownLayout|{}hasKnownLayout[0]
+        final fun <get-hasKnownLayout>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/HlsVariant.hasKnownLayout.<get-hasKnownLayout>|<get-hasKnownLayout>(){}[0]
     final val hdr // io.github.yuroyami.kiteplayer.network/HlsVariant.hdr|{}hdr[0]
         final fun <get-hdr>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.network/HlsVariant.hdr.<get-hdr>|<get-hdr>(){}[0]
     final val height // io.github.yuroyami.kiteplayer.network/HlsVariant.height|{}height[0]
         final fun <get-height>(): kotlin/Int? // io.github.yuroyami.kiteplayer.network/HlsVariant.height.<get-height>|<get-height>(){}[0]
+    final val score // io.github.yuroyami.kiteplayer.network/HlsVariant.score|{}score[0]
+        final fun <get-score>(): kotlin/Double? // io.github.yuroyami.kiteplayer.network/HlsVariant.score.<get-score>|<get-score>(){}[0]
     final val size // io.github.yuroyami.kiteplayer.network/HlsVariant.size|{}size[0]
         final fun <get-size>(): io.github.yuroyami.kiteplayer/VideoSize? // io.github.yuroyami.kiteplayer.network/HlsVariant.size.<get-size>|<get-size>(){}[0]
+    final val supplementalCodecs // io.github.yuroyami.kiteplayer.network/HlsVariant.supplementalCodecs|{}supplementalCodecs[0]
+        final fun <get-supplementalCodecs>(): kotlin/String? // io.github.yuroyami.kiteplayer.network/HlsVariant.supplementalCodecs.<get-supplementalCodecs>|<get-supplementalCodecs>(){}[0]
     final val tagLine // io.github.yuroyami.kiteplayer.network/HlsVariant.tagLine|{}tagLine[0]
         final fun <get-tagLine>(): kotlin/Int // io.github.yuroyami.kiteplayer.network/HlsVariant.tagLine.<get-tagLine>|<get-tagLine>(){}[0]
     final val uriLine // io.github.yuroyami.kiteplayer.network/HlsVariant.uriLine|{}uriLine[0]
         final fun <get-uriLine>(): kotlin/Int // io.github.yuroyami.kiteplayer.network/HlsVariant.uriLine.<get-uriLine>|<get-uriLine>(){}[0]
     final val videoCodec // io.github.yuroyami.kiteplayer.network/HlsVariant.videoCodec|{}videoCodec[0]
         final fun <get-videoCodec>(): kotlin/String? // io.github.yuroyami.kiteplayer.network/HlsVariant.videoCodec.<get-videoCodec>|<get-videoCodec>(){}[0]
+    final val videoLayout // io.github.yuroyami.kiteplayer.network/HlsVariant.videoLayout|{}videoLayout[0]
+        final fun <get-videoLayout>(): kotlin/String? // io.github.yuroyami.kiteplayer.network/HlsVariant.videoLayout.<get-videoLayout>|<get-videoLayout>(){}[0]
     final val width // io.github.yuroyami.kiteplayer.network/HlsVariant.width|{}width[0]
         final fun <get-width>(): kotlin/Int? // io.github.yuroyami.kiteplayer.network/HlsVariant.width.<get-width>|<get-width>(){}[0]
 }
@@ -796,6 +815,7 @@ final fun io.github.yuroyami.kiteplayer.network.dash/readId3Boxes(io.github.yuro
 final fun io.github.yuroyami.kiteplayer.network/chooseHlsVariant(kotlin.collections/List<io.github.yuroyami.kiteplayer.network/HlsVariant>, kotlin/Long?, kotlin/Int?, io.github.yuroyami.kiteplayer/VariantFit? = ..., kotlin/Function1<kotlin/String, kotlin/Boolean> = ...): io.github.yuroyami.kiteplayer.network/HlsVariant // io.github.yuroyami.kiteplayer.network/chooseHlsVariant|chooseHlsVariant(kotlin.collections.List<io.github.yuroyami.kiteplayer.network.HlsVariant>;kotlin.Long?;kotlin.Int?;io.github.yuroyami.kiteplayer.VariantFit?;kotlin.Function1<kotlin.String,kotlin.Boolean>){}[0]
 final fun io.github.yuroyami.kiteplayer.network/hlsDateRange(kotlin.collections/Map<kotlin/String, kotlin/String>): io.github.yuroyami.kiteplayer/HlsDateRange? // io.github.yuroyami.kiteplayer.network/hlsDateRange|hlsDateRange(kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
 final fun io.github.yuroyami.kiteplayer.network/hlsDrmRefusal(kotlin/String, kotlin/String): io.github.yuroyami.kiteplayer/PlaybackException? // io.github.yuroyami.kiteplayer.network/hlsDrmRefusal|hlsDrmRefusal(kotlin.String;kotlin.String){}[0]
+final fun io.github.yuroyami.kiteplayer.network/hlsSessionData(kotlin/String, kotlin/String): kotlin.collections/List<io.github.yuroyami.kiteplayer/HlsSessionData> // io.github.yuroyami.kiteplayer.network/hlsSessionData|hlsSessionData(kotlin.String;kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/hlsSteering(kotlin/String): io.github.yuroyami.kiteplayer.network/HlsSteering? // io.github.yuroyami.kiteplayer.network/hlsSteering|hlsSteering(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/hlsSuggestedStartUs(kotlin/String, kotlin/String? = ...): kotlin/Long? // io.github.yuroyami.kiteplayer.network/hlsSuggestedStartUs|hlsSuggestedStartUs(kotlin.String;kotlin.String?){}[0]
 final fun io.github.yuroyami.kiteplayer.network/hlsVideoCodecFamily(kotlin/String): kotlin/String? // io.github.yuroyami.kiteplayer.network/hlsVideoCodecFamily|hlsVideoCodecFamily(kotlin.String){}[0]
@@ -803,6 +823,7 @@ final fun io.github.yuroyami.kiteplayer.network/keepOneHlsVariant(kotlin/String,
 final fun io.github.yuroyami.kiteplayer.network/parseHlsAttributes(kotlin/String): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer.network/parseHlsAttributes|parseHlsAttributes(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/parseHlsByteRange(kotlin/String): kotlin/Pair<kotlin/Long, kotlin/Long?>? // io.github.yuroyami.kiteplayer.network/parseHlsByteRange|parseHlsByteRange(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/parseProgramDateTimeMicros(kotlin/String): kotlin/Long? // io.github.yuroyami.kiteplayer.network/parseProgramDateTimeMicros|parseProgramDateTimeMicros(kotlin.String){}[0]
+final fun io.github.yuroyami.kiteplayer.network/playableHlsVariants(kotlin.collections/List<io.github.yuroyami.kiteplayer.network/HlsVariant>): kotlin.collections/Set<kotlin/Int> // io.github.yuroyami.kiteplayer.network/playableHlsVariants|playableHlsVariants(kotlin.collections.List<io.github.yuroyami.kiteplayer.network.HlsVariant>){}[0]
 final fun io.github.yuroyami.kiteplayer.network/readDatedPlaylist(kotlin/String, kotlin/String): io.github.yuroyami.kiteplayer.network/DatedPlaylist? // io.github.yuroyami.kiteplayer.network/readDatedPlaylist|readDatedPlaylist(kotlin.String;kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/readHlsProtection(kotlin/String, kotlin/String): io.github.yuroyami.kiteplayer.network/HlsProtection? // io.github.yuroyami.kiteplayer.network/readHlsProtection|readHlsProtection(kotlin.String;kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.network/readSwitchablePlaylist(kotlin/String, kotlin/String, kotlin/String, kotlin/String, kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.network/HlsMediaPlaylist? // io.github.yuroyami.kiteplayer.network/readSwitchablePlaylist|readSwitchablePlaylist(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean){}[0]

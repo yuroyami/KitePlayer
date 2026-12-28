@@ -521,6 +521,8 @@ internal class Downloader(
         if ("#EXT-X-ENDLIST" !in text) refuse(DownloadRefusal.LiveStream)
         val segments = LinkedHashSet<String>()
         val needed = LinkedHashSet<String>()
+        // The server does not have a segment that EXT-X-GAP marks, and the player does not ask for it (#1708).
+        var gap = false
         for (raw in text.split('\n')) {
             val line = variables.replaceIn(raw.trim())
             when {
@@ -530,8 +532,12 @@ internal class Downloader(
                     val key = attributes["URI"]?.let { resolve(base, it) }
                     if (attributes["METHOD"] != "NONE" && key != null && key.isHttpUri()) needed += key
                 }
+                line == "#EXT-X-GAP" -> gap = true
                 line.isEmpty() || line.startsWith("#") -> {}
-                else -> segments += resolve(base, line)
+                else -> {
+                    if (!gap) segments += resolve(base, line)
+                    gap = false
+                }
             }
         }
         // A file that holds its own map is needed whole.

@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A segment that an HLS playlist marks as missing with `EXT-X-GAP` is not asked for any more. It comes from
+  another quality that has it, and when none has it the last picture stays and the sound is silent for that
+  long. The new `PlaybackWarning.StreamGap` names it, and a `when` that lists every warning needs the new
+  case. A media source of your own can say the same with `PlayerMediaSource.leavesOut` (#1708).
 - `MediaItem.withFilesBeside()` finds the subtitle files, the sound files and the cover picture beside a local film, by
   its name and in a `Subs` or `Subtitles` folder. As the `itemResolver` of a player it looks beside every item as it
   opens (#1632).
@@ -407,7 +411,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 48, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 49, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

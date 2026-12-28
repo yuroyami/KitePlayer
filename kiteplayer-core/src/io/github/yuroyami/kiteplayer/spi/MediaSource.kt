@@ -184,6 +184,14 @@ public interface PlayerMediaSource : AutoCloseable {
     public val separateAudioRenditions: Boolean get() = false
 
     /**
+     * True when the stream itself says that it has nothing between [from] and [until], as an HLS stream
+     * does with `EXT-X-GAP` after its encoder failed for some seconds (#1708). The engine asks when the
+     * sound has a hole there, and then plays silence for that long, so the position goes on and the
+     * last picture stays. False, the default, has the sound go on right away after the hole.
+     */
+    public fun leavesOut(from: Pts, until: Pts): Boolean = false
+
+    /**
      * True when the file stores a subtitle line once, at its start, among the packets around it, as
      * Matroska does. A seek of such a source goes on from a keyframe and does not give a line that
      * began before that keyframe and still runs (#1387).

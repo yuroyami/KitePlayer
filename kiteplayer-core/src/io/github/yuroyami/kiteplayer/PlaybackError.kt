@@ -1011,6 +1011,16 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * An HLS stream marks the segment at [uri] as missing in every quality, with `EXT-X-GAP`, as after an
+     * encoder that failed for some seconds. Nothing asks for the segment. The last picture stays and the
+     * sound is silent for as long as the segment is, and the position goes on. This is a gap in the
+     * stream itself. A segment that should be there and cannot be read gives [SegmentSkipped].
+     */
+    public data class StreamGap(val uri: String) : PlaybackWarning() {
+        override val message: String get() = "the stream says that it does not have ${redactUri(uri)}, so there is no picture and no sound for that long"
+    }
+
+    /**
      * A track of a stream is not in the list, because its playlist at [uri] could not be loaded (#1829):
      * a sound or a subtitle in [language], as the stream names it, or null when it names none. [detail]
      * says what failed. The rest of the stream plays on.

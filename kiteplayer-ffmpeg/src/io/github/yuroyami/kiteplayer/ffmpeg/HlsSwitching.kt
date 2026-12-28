@@ -533,7 +533,7 @@ internal class HlsVariantSwitch(
                 }
             }
         }
-        val firsts = playlist.segments.filter { it.init == null }.distinctBy { it.discontinuitySequence }
+        val firsts = playlist.segments.filter { it.init == null && !it.gap }.distinctBy { it.discontinuitySequence }
         val address = sources()[slot]
         val programs = programsRead.getOrPut(address) { HashMap() }
         // A part that left the window of a live stream is never asked about again.
@@ -777,13 +777,16 @@ internal class HlsVariantSwitch(
             if (addresses[from] == addresses[wanted]) loaded[from]?.let { loaded[wanted] = Loaded(wanted, it.playlist) }
             return
         }
-        move.planned?.let { planned ->
-            if (base == null) base = planned.base
-            for ((key, fit) in planned.fits) if (key !in fits) fits[key] = fit
-            for ((key, held) in planned.helds) if (key !in helds) helds[key] = held
-            rewrites = true
-        }
+        move.planned?.let(::keep)
         loaded[wanted] = move.next
+    }
+
+    /** Writes every segment as [planned] says from here on. Called with [lock] held. */
+    private fun keep(planned: Planned) {
+        if (base == null) base = planned.base
+        for ((key, fit) in planned.fits) if (key !in fits) fits[key] = fit
+        for ((key, held) in planned.helds) if (key !in helds) helds[key] = held
+        rewrites = true
     }
 
     /** What [request] read under the lock before it went to the network. */
@@ -1078,20 +1081,23 @@ internal class HlsVariantSwitch(
                 ?: reloaded(variant)?.let { read -> read.playlist.at(sequence)?.let { read to it } }
                 ?: find(sequence)
                 ?: return null
-            val segment = found.second
-            val map = segment.init ?: found.first.playlist.init
-            val first = init
-            val anchored = anchor ?: segment.discontinuitySequence.also { anchor = it }
             // The first segment of a live open dates the end of its run, from the next reload on (#621).
             if (leader == null && firstAsked == null) firstAsked = sequence
+            // A segment that the stream marks as missing comes from another variant that has it (#1708).
+            val standIn = if (found.second.gap) standIn(found.first, found.second) ?: return MissingSegment(found.second.durationMicros) else null
+            val owner = standIn?.first ?: found.first
+            val segment = standIn?.second ?: found.second
+            val map = segment.init ?: owner.playlist.init
+            val first = init
+            val anchored = anchor ?: segment.discontinuitySequence.also { anchor = it }
             // Each part but the first served moves its times once the stream has had a second map (#621).
             val moves = layered && first != null && segment.discontinuitySequence != anchored
             Asked(
-                owner = found.first,
+                owner = owner,
                 segment = segment,
                 map = map,
                 written = rewrites || moves || (map != null && first != null && !map.sameBytes(first)),
-                fit = map?.let { fits[FitKey(variant, keyOf(it))] },
+                fit = map?.let { fits[FitKey(if (standIn == null) variant else owner.variant, keyOf(it))] },
                 moves = moves,
                 source = cipherOf(segment),
                 // The segment as the playlist FFmpeg read last lists it, whose key FFmpeg holds.
@@ -1169,6 +1175,39 @@ internal class HlsVariantSwitch(
     }
 
     /**
+     * The segment that stands in for [missing], which the playlist [read] marks as missing: the same one
+     * of the nearest variant that has it and that a move could take, the lower ones first (#1708). Null
+     * when no variant has it. Called with [lock] held.
+     */
+    private suspend fun standIn(read: Loaded, missing: HlsSegment): Pair<Loaded, HlsSegment>? {
+        val own = traits.getOrNull(read.variant) ?: return null
+        val others = traits.indices
+            .filter { it != read.variant && it !in head.refused && addresses[it] != addresses[read.variant] && sameKind(own, traits[it]) }
+            .sortedWith(compareBy({ traits[it].bandwidth > own.bandwidth }, { abs(traits[it].bandwidth - own.bandwidth) }))
+        for (other in others) {
+            val found = try {
+                val next = loaded[other]?.takeIf { it.playlist.at(missing.sequence) != null } ?: load(other)?.also { loaded[other] = it }
+                next?.takeIf { it.playlist.at(missing.sequence)?.gap == false && takes(read, it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                null
+            }
+            if (found != null) return found to found.playlist.at(missing.sequence)!!
+        }
+        return null
+    }
+
+    /** Whether a reader of [read] takes the segments of [next] too, which are then written for it from here on, as after a move. */
+    private suspend fun takes(read: Loaded, next: Loaded): Boolean {
+        if (!sameSegments(read.playlist, next.playlist)) return false
+        if (read.playlist.init == null) return true
+        val planned = planned(Start(read, next.variant, read.variant, init, base, HashMap(fits), HashMap(helds)), next) ?: return false
+        keep(planned)
+        return true
+    }
+
+    /**
      * How far the part of [segment] moves its times, in microseconds, so that it starts where the
      * part before it ends as served (#621). The part's first segment and the one before it come
      * from [segments], the playlist that lists [segment], whose own plain bytes are [plain]. Zero
@@ -1188,8 +1227,15 @@ internal class HlsVariantSwitch(
         var at = segments.indexOfFirst { it.sequence == segment.sequence }
         while (at > 0 && segments[at - 1].discontinuitySequence == part) at--
         if (at <= 0 || depth > MAX_PARTS_BACK) return 0L
-        val first = segments[at]
-        val before = segments[at - 1]
+        // The segments marked as missing hold nothing to read a time from, only their length (#1708).
+        var after = at
+        while (segments[after].gap && after < segments.lastIndex) after++
+        var last = at - 1
+        while (segments[last].gap && last > 0) last--
+        val first = segments[after]
+        val before = segments[last]
+        if (first.gap || before.gap || before.discontinuitySequence > part || first.discontinuitySequence != part) return 0L
+        val missing = (last + 1 until after).sumOf { segments[it].durationMicros }
         val firstBytes = if (first.sequence == segment.sequence) plain else plainOf(first) ?: return 0L
         val start = startMicros(firstBytes, trackOf(first, timeline.first, helds) ?: return 0L) ?: return 0L
         val end = timeline.lastEnd?.takeIf { it.first == before.sequence }?.second ?: run {
@@ -1197,7 +1243,7 @@ internal class HlsVariantSwitch(
             val moved = shiftOf(segments, before, bytes, timeline, helds, depth + 1)
             (endMicros(bytes, trackOf(before, timeline.first, helds) ?: return 0L) ?: return 0L) + moved
         }
-        return end - start
+        return end + missing - start
     }
 
     /** The tracks of [map] when any of them is protected, or null. */
@@ -1421,3 +1467,12 @@ internal class BytesMediaIo(private val bytes: ByteArray, override val location:
 
 /** The IV of a key line that states none: the media sequence number, as RFC 8216, section 5.2, sets it. */
 private fun numberedIv(sequence: Long): ByteArray = ByteArray(16) { if (it < 8) 0 else (sequence ushr (8 * (15 - it))).toByte() }
+
+/** Stands for a segment of [durationMicros] that the stream marks as missing: no bytes, so FFmpeg goes on to the next one (#1708). */
+internal class MissingSegment(val durationMicros: Long) : MediaIo {
+    override val size: Long get() = 0
+    override val seekable: Boolean get() = true
+    override suspend fun read(into: ByteArray, offset: Int, length: Int): Int = if (length == 0) 0 else -1
+    override suspend fun seek(position: Long) = Unit
+    override fun close() = Unit
+}

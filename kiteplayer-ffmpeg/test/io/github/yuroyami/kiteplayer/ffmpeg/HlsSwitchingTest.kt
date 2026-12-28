@@ -186,6 +186,27 @@ class HlsSwitchingTest {
         assertEquals("low 0", assertNotNull(switch.open("https://kite-hls.invalid/segment/7.ts")).text())
     }
 
+    /** A segment that the playing variant marks as missing comes from the nearest one that has it (#1708). */
+    @Test
+    fun aMissingSegmentComesFromAnotherVariant() = runTest {
+        fun gapAt(name: String, n: Int) = vod(name).replace("$name-$n.ts", "#EXT-X-GAP\n$name-$n.ts")
+        val files = files()
+        files["https://cdn.test/high.m3u8"] = gapAt("high", 1)
+        val stream = Stream(files)
+        val switch = switchOver(stream, initial = 1)
+        assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertEquals(listOf("high 0", "low 1", "high 2"), (7..9).map { assertNotNull(switch.open("https://kite-hls.invalid/segment/$it.ts")).text() })
+        assertTrue(stream.asked.none { it.endsWith("high-1.ts") }, "${stream.asked}")
+        assertEquals(1, switch.selected)
+
+        files["https://cdn.test/low.m3u8"] = gapAt("low", 1)
+        val both = Stream(files)
+        val empty = switchOver(both, initial = 1)
+        assertNotNull(empty.open(HlsVariantSwitch.PLAYLIST)).text()
+        assertEquals("", assertNotNull(empty.open("https://kite-hls.invalid/segment/8.ts")).text())
+        assertTrue(both.asked.none { it.endsWith("-1.ts") }, "${both.asked}")
+    }
+
     /** A move to a variant that cannot be read throws, and the stream goes on as it was (#1459). */
     @Test
     fun aMoveToAVariantThatCannotBeReadThrowsAndChangesNothing() = runTest {

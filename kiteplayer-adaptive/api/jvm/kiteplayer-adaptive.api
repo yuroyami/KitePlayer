@@ -162,13 +162,14 @@ public final class io/github/yuroyami/kiteplayer/network/HlsProtectionKt {
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsSegment {
-	public fun <init> (JLjava/lang/String;JLjava/lang/Long;JJLjava/lang/Long;ZLjava/lang/String;Ljava/lang/String;[BLio/github/yuroyami/kiteplayer/network/HlsInit;J)V
-	public synthetic fun <init> (JLjava/lang/String;JLjava/lang/Long;JJLjava/lang/Long;ZLjava/lang/String;Ljava/lang/String;[BLio/github/yuroyami/kiteplayer/network/HlsInit;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (JLjava/lang/String;JLjava/lang/Long;JJLjava/lang/Long;ZLjava/lang/String;Ljava/lang/String;[BLio/github/yuroyami/kiteplayer/network/HlsInit;JZ)V
+	public synthetic fun <init> (JLjava/lang/String;JLjava/lang/Long;JJLjava/lang/Long;ZLjava/lang/String;Ljava/lang/String;[BLio/github/yuroyami/kiteplayer/network/HlsInit;JZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAddress ()Ljava/lang/String;
 	public final fun getDateMicros ()Ljava/lang/Long;
 	public final fun getDiscontinuity ()Z
 	public final fun getDiscontinuitySequence ()J
 	public final fun getDurationMicros ()J
+	public final fun getGap ()Z
 	public final fun getInit ()Lio/github/yuroyami/kiteplayer/network/HlsInit;
 	public final fun getKey ()Ljava/lang/String;
 	public final fun getKeyAddress ()Ljava/lang/String;

@@ -527,6 +527,8 @@ internal class ExternalAudioSource(
     /** Always true: each input is a download of its own, so the engine reads only the sound heard. */
     override val separateAudioRenditions: Boolean get() = true
 
+    override fun leavesOut(from: Pts, until: Pts): Boolean = main.leavesOut(from, until)
+
     /**
      * Gives each reader its own part of [indices]. A reader with no stream in the set is not read
      * until it has one again, and its packet read ahead is dropped.

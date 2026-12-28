@@ -629,6 +629,8 @@ public class KiteFFmpegSource internal constructor(
     override val timeOfDaySpan: LongRange?
         get() = times?.span()?.let { it.first.floorDiv(1_000L)..it.last.floorDiv(1_000L) }
 
+    override fun leavesOut(from: Pts, until: Pts): Boolean = hls?.leftOut(until.micros - from.micros) == true
+
     override val separateAudioRenditions: Boolean =
         source.formatName == "hls" && streams.count { it.kind == io.github.yuroyami.kiteplayer.TrackKind.Audio } > 1
 

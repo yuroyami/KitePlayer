@@ -382,6 +382,8 @@ public class HlsSegment(
     public val init: HlsInit? = null,
     /** The discontinuity sequence number of RFC 8216, section 6.2.1, which numbers the parts between discontinuities. */
     public val discontinuitySequence: Long = 0,
+    /** Whether `EXT-X-GAP` says that the server does not have the segment, so nothing asks for it (#1708). */
+    public val gap: Boolean = false,
 )
 
 /**
@@ -483,6 +485,7 @@ public fun readSwitchablePlaylist(
     var duration = 0L
     var date: Long? = null
     var carried: Long? = null
+    var gap = false
     var discontinuity = false
     var ended = false
     var key = ""
@@ -569,6 +572,10 @@ public fun readSwitchablePlaylist(
                 if (segments.isNotEmpty()) part++
                 served.append(line).append('\n')
             }
+            line == "#EXT-X-GAP" -> {
+                gap = true
+                served.append(line).append('\n')
+            }
             line == "#EXT-X-ENDLIST" -> {
                 ended = true
                 served.append(line).append('\n')
@@ -581,7 +588,7 @@ public fun readSwitchablePlaylist(
                 val offset = if (bytes == null) 0L else bytes.second ?: rangeEnds[address] ?: 0L
                 if (bytes != null) rangeEnds[address] = offset + bytes.first
                 val ownDate = date ?: carried.takeIf { !discontinuity }
-                segments += HlsSegment(sequence, address, offset, bytes?.first, duration, start, ownDate, discontinuity, key, keyAddress, keyIv, map, part)
+                segments += HlsSegment(sequence, address, offset, bytes?.first, duration, start, ownDate, discontinuity, key, keyAddress, keyIv, map, part, gap)
                 served.append(servedSegment).append(sequence).append(extensionOf(address)).append('\n')
                 carried = ownDate?.plus(duration)
                 start += duration
@@ -589,6 +596,7 @@ public fun readSwitchablePlaylist(
                 duration = 0L
                 date = null
                 discontinuity = false
+                gap = false
                 range = null
             }
         }

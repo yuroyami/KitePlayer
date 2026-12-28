@@ -122,6 +122,7 @@ internal class HlsOpensAhead(
                 // Parts of one file go one after the other, as at the open.
                 if (segment.startMicros > targetMicros + SOON_MICROS || segment.address == segments[at - 1].address) return
             }
+            if (segment.gap) continue
             start(Request(segment.address, segment.offset, if (joinsRanges) runLength(segments.subList(at, segments.size)) else segment.length))
         }
     }
@@ -139,7 +140,7 @@ internal class HlsOpensAhead(
     fun read(text: String, base: String) {
         if (text.length > LONGEST_PLAYLIST || "#EXT-X-ENDLIST" !in text || "#EXT-X-START:" in text || "#EXT-X-DEFINE:" in text) return
         val segments = segmentsOf(text, base)
-        val first = segments.firstOrNull() ?: return
+        val first = segments.firstOrNull()?.takeUnless { it.gap } ?: return
         val media = Request(first.address, first.offset, if (joinsRanges) runLength(segments) else first.length)
         val map = first.init
         when {

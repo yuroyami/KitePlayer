@@ -65,6 +65,7 @@ class WarningAuditTest {
         PlaybackWarning.GrowthUnavailable("live.ts"),
         PlaybackWarning.GaplessFallback(1, "x"),
         PlaybackWarning.SegmentSkipped("https://cdn.example/seg-1.ts", "x"),
+        PlaybackWarning.StreamGap("https://cdn.example/seg-1.ts"),
         PlaybackWarning.TrackUnavailable(TrackKind.Subtitle, "de", "https://cdn.example/de.m3u8", "x"),
         PlaybackWarning.LiveStreamRestarted("https://cdn.example/live.m3u8"),
         PlaybackWarning.PlaylistMissing("https://cdn.example/live.m3u8", "x"),
@@ -110,6 +111,9 @@ class WarningAuditTest {
         )
         is PlaybackWarning.PlaylistMissing -> listOf(
             "HlsLedger in :kiteplayer-ffmpeg, when the server no longer has a live playlist that it had before",
+        )
+        is PlaybackWarning.StreamGap -> listOf(
+            "HlsLedger in :kiteplayer-ffmpeg, when FFmpeg goes over a segment that every variant marks with EXT-X-GAP",
         )
         is PlaybackWarning.SegmentSkipped -> listOf(
             "HlsLedger in :kiteplayer-ffmpeg, when an address that an HLS playlist names fails to open or " +

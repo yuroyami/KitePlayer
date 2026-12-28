@@ -107,6 +107,9 @@ as [Interstitials](interstitials.md) describes (#1010).
   When the last segments of a stream fail, the stream ends with `PlaybackError.SourceUnavailable`, after
   everything that was read. One or two segments at the end that the server does not have, with an answer
   of 404 or 410, are skipped like any other, and the stream ends as usual.
+- A segment that an HLS playlist marks as missing with `EXT-X-GAP` is never asked for. The player takes it from
+  another quality that has it. When none has it, the last picture stays and the sound is silent for that long,
+  the position goes on, and `PlaybackWarning.StreamGap` says so.
 - `MediaItem.headers` go only to the scheme, host and port of the item's own address, because a
   playlist can name segments on any server.
 - Your own `MediaIo` can serve HLS too: open the addresses the playlist names in `openRelated`, and

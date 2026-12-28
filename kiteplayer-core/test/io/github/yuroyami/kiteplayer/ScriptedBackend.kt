@@ -146,6 +146,8 @@ internal class MediaScript(
     val declaredDurationNowUs: (() -> Long)? = null,
     /** True models an HLS master whose sounds are renditions downloaded on their own (#455). */
     val separateAudioRenditions: Boolean = false,
+    /** What the stream itself says it does not have, as `EXT-X-GAP` does (#1708). */
+    val leftOutUs: LongRange? = null,
     /** True has the engine look for the line that began before a seek's keyframe, as for Matroska (#1387). */
     val subtitlesStoredOnce: Boolean = false,
     /**
@@ -1505,6 +1507,8 @@ internal class ScriptedSource(
     override val duration: Pts? get() = if (script.live) null else Pts(script.declaredDurationNowUs?.invoke() ?: script.declaredDurationUs ?: script.durationUs)
     override val durationIsEstimate: Boolean get() = script.durationIsEstimate
     override val separateAudioRenditions: Boolean get() = script.separateAudioRenditions
+    override fun leavesOut(from: Pts, until: Pts): Boolean =
+        script.leftOutUs?.let { from.micros < it.last && until.micros > it.first } == true
     override val seekable: Boolean get() = script.seekable && !refusedASeek
 
     private var refusedASeek = false

@@ -2036,6 +2036,19 @@ internal class SessionWorkers(
                             fedUntilUs = buffer.pts.micros
                         }
                     }
+                    // A hole that the stream itself states is as long as it says (#1708). Written in steps,
+                    // so that a park in between costs one step, and no further than the item plays.
+                    if (fedUntilUs != Long.MIN_VALUE && buffer.pts.micros - fedUntilUs > JOIN_SILENCE_MIN_US &&
+                        discardBefore <= fedUntilUs && session.source.leavesOut(Pts(fedUntilUs), buffer.pts)
+                    ) {
+                        val goesTo = minOf(buffer.pts.micros, session.passEnd.value?.us ?: Long.MAX_VALUE, host.soundEndUs(session, buffer.pts.micros))
+                        while (fedUntilUs < goesTo) {
+                            val until = minOf(goesTo, fedUntilUs + JOIN_SILENCE_MIN_US)
+                            if (!feedSilence(session, worker, audio, fedUntilUs, until, buffer.format, epoch)) break
+                            fedUntilUs = until
+                        }
+                        if (fedUntilUs < goesTo) continue
+                    }
                     var interleaved = interleaver.interleave(buffer)
                     var pts = buffer.pts
                     var frames = buffer.frameCount

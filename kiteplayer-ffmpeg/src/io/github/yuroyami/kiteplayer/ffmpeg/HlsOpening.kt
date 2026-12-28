@@ -30,6 +30,8 @@ import io.github.yuroyami.kiteplayer.network.refusesProtection
 import io.github.yuroyami.kiteplayer.network.DownloadedMedia
 import io.github.yuroyami.kiteplayer.network.ContentSteering
 import io.github.yuroyami.kiteplayer.network.HlsLowLatencyPlaylist
+import io.github.yuroyami.kiteplayer.network.HlsVariables
+import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
 import io.github.yuroyami.kiteplayer.network.StreamKeys
 import io.github.yuroyami.kiteplayer.network.chooseHlsVariant
 import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
@@ -660,8 +662,10 @@ private suspend fun openRelatedIo(
     val ranged = offset != 0L || length != null
     suspend fun openAt(target: String): MediaIo? =
         if (ranged) ahead.open(target, offset, length) else ahead.open(target)
+    val missing = if (owner == null) ledger.missing(address, offset) else null
     suspend fun open(): MediaIo? = when {
         owner != null -> owner.open(address)
+        missing != null -> MissingSegment(missing)
         // A rendition playlist FFmpeg reads as sent is cut to the run served (#621).
         switch != null && switch.passesThrough(address) -> switch.passThrough(address) {
             when {
@@ -691,6 +695,10 @@ private suspend fun openRelatedIo(
         return null
     }
     ledger.opened = true
+    if (related is MissingSegment) {
+        ledger.gap(named(), related.durationMicros)
+        return related
+    }
     times.opened(address)
     window.opened(address)
     // A playlist among the addresses, a variant's or a live reload, gives its dates (#444).
@@ -703,6 +711,7 @@ private suspend fun openRelatedIo(
     val dated = PlaylistDates(tagged, address, related.location ?: address, times) { text ->
         if (namesAKey(text)) ledger.encrypted = true
         ledger.read(address, text)
+        if (owner == null) ledger.readGaps(address, text, related.location ?: address)
         start.read(address, text)
         window.read(address, text, related.location ?: address)
     }
@@ -793,6 +802,9 @@ private fun startsLikeMedia(head: ByteArray): Boolean {
 }
 
 private const val TS_PACKET = 188
+
+/** How much longer than its stated segments a gap of the stream can be. */
+private const val GAP_TOLERANCE_MICROS = 1_000_000L
 
 /** A related reader whose failures and deliveries [ledger] records under [address]. */
 private class LedgeredMediaIo(
@@ -1140,6 +1152,36 @@ internal class HlsLedger(
             delay(pause)
         }
     }
+
+    /** The segments that each playlist read as the server sent it marks as missing, by address and offset, with their length. */
+    private val marked = atomic(emptyMap<String, Map<Pair<String, Long>, Long>>())
+
+    /** How much of the stream it marked as missing so far, in microseconds. */
+    private val missingMicros = atomic(0L)
+
+    /** Notes the segments that the playlist [text] at [address] marks as missing (#1708). */
+    fun readGaps(address: String, text: String, base: String) {
+        val gaps = if ("#EXT-X-GAP" !in text) {
+            emptyMap()
+        } else {
+            val plain = HlsVariables.of(text, base).replaceIn(text).lineSequence().filterNot { it.startsWith("#EXT-X-DEFINE:") }.joinToString("\n")
+            readSwitchablePlaylist(plain, base, "map", "segment", keepUpToAMap = true)?.segments.orEmpty()
+                .filter { it.gap }.associate { (it.address to it.offset) to it.durationMicros }
+        }
+        marked.update { known -> if (gaps.isEmpty()) known - address else known + (address to gaps) }
+    }
+
+    /** How long the segment at [offset] of [address] is when its playlist marks it as missing, or null. */
+    fun missing(address: String, offset: Long): Long? = marked.value.values.firstNotNullOfOrNull { it[address to offset] }
+
+    /** FFmpeg went over the segment at [address], which the stream marks as missing. It is no failure. */
+    fun gap(address: String, durationMicros: Long) {
+        missingMicros.addAndGet(durationMicros)
+        warn(PlaybackWarning.StreamGap(address))
+    }
+
+    /** Whether the stream marked as much as [micros] as missing, give or take what a segment's stated length is off. */
+    fun leftOut(micros: Long): Boolean = missingMicros.value.let { it > 0 && micros <= it + GAP_TOLERANCE_MICROS }
 
     /** The encoder behind the live playlist at [address] started its numbers again (#1890). */
     fun restarted(address: String) = warn(PlaybackWarning.LiveStreamRestarted(address))

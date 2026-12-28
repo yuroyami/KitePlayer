@@ -295,6 +295,20 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * the best one first. The last address plays with what it has.
      */
     public val mirrors: List<MediaMirror> = emptyList(),
+    /**
+     * Whether this is a live channel or station that a server sends over one endless HTTP connection (#1893), such as a
+     * transport stream of a channel list. Servers close such a connection now and then.
+     *
+     * With true, the end of a connection is never the end of the item. The player connects again, goes on where the
+     * channel is now and sends [PlaybackWarning.SourceReconnecting] each time. After a silence of
+     * [BufferPolicy.stallTimeout] it connects again too. A channel that stays gone ends with an error. With false, the item
+     * ends where its connection ends, even when the server looks like a radio station. Null, the default, goes by the
+     * headers of the answer, which only a radio station has.
+     *
+     * An HLS or DASH address needs none of this, because its playlist says it. A `MediaIo` of your own decides for itself.
+     * A `MediaIoResolver` of your own does too, unless it is a `KtorMediaIoResolver`.
+     */
+    public val isLive: Boolean? = null,
 ) {
     public companion object {}
 
@@ -357,6 +371,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         viewerRules = ViewerRules(),
         loudness = null,
         mirrors = emptyList(),
+        isLive = null,
     )
 
     /**
@@ -430,6 +445,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (viewerRules != ViewerRules()) append(", viewerRules=").append(viewerRules)
         if (loudness != null) append(", loudness=").append(loudness)
         if (mirrors.isNotEmpty()) append(", mirrors=").append(mirrors.size)
+        if (isLive != null) append(", isLive=").append(isLive)
         append(")")
     }
 
@@ -475,7 +491,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             stillDuration == other.stillDuration &&
             viewerRules == other.viewerRules &&
             loudness == other.loudness &&
-            mirrors == other.mirrors
+            mirrors == other.mirrors &&
+            isLive == other.isLive
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -513,6 +530,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + viewerRules.hashCode()
         result = 31 * result + loudness.hashCode()
         result = 31 * result + mirrors.hashCode()
+        result = 31 * result + isLive.hashCode()
         return result
     }
 
@@ -553,6 +571,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         viewerRules: ViewerRules = this.viewerRules,
         loudness: MeasuredLoudness? = this.loudness,
         mirrors: List<MediaMirror> = this.mirrors,
+        isLive: Boolean? = this.isLive,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -587,6 +606,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         viewerRules = viewerRules,
         loudness = loudness,
         mirrors = mirrors,
+        isLive = isLive,
     ).also { it.found = found }
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -648,6 +668,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         viewerRules = viewerRules,
         loudness = loudness,
         mirrors = mirrors,
+        isLive = isLive,
     ).also { it.found = found }
 }
 

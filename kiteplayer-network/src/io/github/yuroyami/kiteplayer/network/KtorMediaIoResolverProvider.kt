@@ -1,4 +1,4 @@
-@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.network
 
@@ -10,9 +10,12 @@ import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.network.dash.Dash
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.MediaIoResolverProvider
+import io.github.yuroyami.kiteplayer.spi.LiveItem
 import io.github.yuroyami.kiteplayer.spi.OpenContext
+import io.github.yuroyami.kiteplayer.spi.currentLiveItem
 import io.github.yuroyami.kiteplayer.spi.currentWantedBytes
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Public JVM bytecode and a no-argument constructor are required by ServiceLoader. */
@@ -49,11 +52,13 @@ internal class KtorMediaIoResolverProvider : MediaIoResolverProvider {
             val downloads = if (downloadStore != null || offline) Downloads(downloadStore ?: NoDownloads, offline, uri) else null
             // Each session owns its reader and private client, including failed-open cleanup.
             val wanted = currentWantedBytes(uri)
+            val live = currentLiveItem()
+            val patience = policy.forLive(live)
             val io = whileServerIsBusy(policy, uri) {
-                KtorMediaIo.open(uri, null, headers, policy, redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy, downloads = downloads, wanted = wanted)
+                KtorMediaIo.open(uri, null, headers, patience, redirects = null, reuse = store?.let { SegmentReuse(it) }, proxy = proxy, downloads = downloads, wanted = wanted, isLive = live?.isLive)
             }
             // A part of a file is no manifest.
-            return if (wanted != null) io else playableReader(io, itemKeys)
+            return if (wanted != null) io else playableReader(io, itemKeys).joined()
         }
     }
 
@@ -73,6 +78,16 @@ internal fun readerPolicy(stall: Duration): HttpReaderPolicy {
 }
 
 /**
+ * This policy for an item that says it is live (#1893). A silence is waited for as long as the player's stall timeout
+ * says, and the connection is then made again for as long once more, before the reader gives up.
+ */
+internal fun HttpReaderPolicy.forLive(item: LiveItem?): HttpReaderPolicy {
+    if (item?.isLive != true) return this
+    val silence = item.silenceMicros.takeIf { it < Long.MAX_VALUE }?.microseconds ?: 30.seconds
+    return copy(readTimeout = silence, reconnectFor = maxOf(reconnectFor.takeIf { it.isFinite() } ?: return copy(readTimeout = silence), silence * 2))
+}
+
+/**
  * What the automatic transport hands the player for [io]: the reader of a DASH presentation when
  * [io] answers with a manifest (#400), the reader that serves TTML subtitles as WebVTT when it
  * answers with an HLS master that has them (#439), otherwise [io] itself. A response that says it
@@ -89,6 +104,9 @@ internal suspend fun playableReader(io: KtorMediaIo, itemKeys: ItemKeys? = null)
     io.close()
     throw failure
 }
+
+/** This reader, or for a live stream one that joins its connections without a seam. */
+internal fun MediaIo.joined(): MediaIo = if (this is KtorMediaIo && live) LiveTransportStream(this) else this
 
 internal fun String.isHttpUri(): Boolean =
     startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true)

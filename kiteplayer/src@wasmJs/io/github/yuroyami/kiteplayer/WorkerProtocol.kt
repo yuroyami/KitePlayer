@@ -257,7 +257,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 65
+internal const val WORKER_PROTOCOL: Int = 66
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -712,6 +712,7 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     if (item.runsIntoNext) put("runsIntoNext", true)
     item.replayGainDb?.let { put("replayGainDb", it) }
     put("loudness", item.loudness?.let(::encodeLoudness))
+    item.isLive?.let { put("isLive", it) }
     put("mirrors", item.mirrors.encodeEach { mirror ->
         record {
             put("uri", mirror.uri)
@@ -2286,6 +2287,7 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     replayGainDb = o.float("replayGainDb"),
     loudness = o.child("loudness")?.let(::decodeLoudness),
     mirrors = o.list("mirrors") { MediaMirror(it.str("uri") ?: missing("uri"), it.map("headers"), it.str("formatHint"), it.map("options")) }.orEmpty(),
+    isLive = o.bool("isLive"),
     drm = o.child("drm")?.let { DrmConfig(keys = it.map("keys")) },
     externalAudio = o.list("audio", ::decodeAudio).orEmpty(),
     linkedFiles = o.list("linked") { LinkedFile(it.str("uri") ?: missing("uri")) }.orEmpty(),

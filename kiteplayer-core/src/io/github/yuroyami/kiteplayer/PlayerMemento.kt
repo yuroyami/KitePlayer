@@ -186,7 +186,7 @@ public class PlayerMemento(
      * `queue.N.growth` (microseconds) for a file still being written,
      * `queue.N.title`, `queue.N.artist`, `queue.N.album`, `queue.N.id`, `queue.N.extra.<name>` for each
      * of [MediaItem.extras], `queue.N.audioContent` when it is not
-     * automatic, `queue.N.replayGainDb` when the item has one, `queue.N.loudness.lufs` and
+     * automatic, `queue.N.isLive` when the item says it, `queue.N.replayGainDb` when the item has one, `queue.N.loudness.lufs` and
      * `queue.N.loudness.peak` when its loudness is known, `queue.N.header.<name>`,
      * `queue.N.drm.key.<key id>` for each key of [DrmConfig.keys],
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
@@ -436,6 +436,7 @@ public class PlayerMemento(
                         )
                     }
                     .toList(),
+                isLive = properties["${at}isLive"]?.toBooleanStrict(),
                 thumbnails = properties["${at}thumbnails.uri"]?.let { ThumbnailSource(it) },
                 linkedFiles = generateSequence(0) { it + 1 }
                     .map { m -> "${at}linkedFile.$m.uri" }
@@ -1124,6 +1125,7 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         if (includeSecrets) mirror.headers.forEach { (name, value) -> put("${into}header.$name", value) }
         mirror.openOptions.forEach { (key, value) -> put("${into}option.$key", value) }
     }
+    item.isLive?.let { put("${at}isLive", it.toString()) }
     if (item.keepsFileChapters) put("${at}keepsFileChapters", "true")
     if (item.viewerRules.seeking != ViewerSeeking.Anywhere) put("${at}viewerRules.seeking", item.viewerRules.seeking.name)
     if (!item.viewerRules.fasterSpeed) put("${at}viewerRules.fasterSpeed", "false")

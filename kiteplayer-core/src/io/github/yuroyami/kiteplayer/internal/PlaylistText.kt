@@ -53,6 +53,8 @@ internal object PlaylistText {
         var listImage: String? = null
         // Whether an #EXTINF line stood since the last item, which can say nothing (#1684).
         var described = false
+        // Whether that line gives -1 for the length, as the lists of live channels do.
+        var endless = false
         // Whether this list writes the picture of an item above its #EXTINF line.
         var picturesLead = false
         val listAttributes = LinkedHashMap<String, String>()
@@ -67,6 +69,7 @@ internal object PlaylistText {
                     described = true
                     title = extinfTitle(line)
                     length = extinfLength(line)
+                    endless = line.substringAfter(':').trimStart().startsWith("-1")
                     attributesOf(line, line.indexOf(':') + 1, attributes)
                 }
                 line.startsWith("#EXTART:", ignoreCase = true) -> artist = line.substringAfter(':').trim().ifEmpty { null }
@@ -92,14 +95,16 @@ internal object PlaylistText {
                 line.startsWith("<") -> return null
                 else -> {
                     val (address, barred) = splitAtBar(line, base)
+                    val resolved = playlistAddress(base, address)
                     entries += entry(
                         MediaItem(
-                            uri = playlistAddress(base, address),
+                            uri = resolved,
                             title = title,
                             artist = artist,
                             album = album,
                             headers = headers + barred,
                             clip = clipOf(clipStart, clipEnd),
+                            isLive = if (endless && isChannel(resolved, attributes.keys)) true else null,
                         ),
                         attributes.toMap(),
                         length,
@@ -107,6 +112,7 @@ internal object PlaylistText {
                     )
                     attributes.clear()
                     described = false
+                    endless = false
                     length = null
                     image = null
                     title = null
@@ -137,6 +143,21 @@ internal object PlaylistText {
     /** One entry, with the picture that the list names as the cover of its item (#1881). */
     fun entry(item: MediaItem, attributes: Map<String, String>, length: Duration?, artwork: String?): PlaylistEntry =
         PlaylistEntry(if (artwork == null) item else item.copy(cover = CoverSource(artwork, preferFile = true)), attributes, length, artwork)
+
+    /**
+     * Whether an entry of unknown length at [address] is a live channel over one connection (#1893): a transport stream
+     * by its name, or an address with no file name of its own in a list that describes channels. A server that converts
+     * a song as it sends it has such an address too, so one of a list without those descriptions says nothing.
+     */
+    private fun isChannel(address: String, described: Set<String>): Boolean {
+        if (!address.startsWith("http://", ignoreCase = true) && !address.startsWith("https://", ignoreCase = true)) return false
+        val name = address.substringBefore('?').substringBefore('#').substringAfter("://").substringAfter('/', "").substringAfterLast('/')
+        return when (name.substringAfterLast('.', "").lowercase()) {
+            "ts", "m2ts", "mts" -> true
+            "" -> described.any { it.startsWith("tvg-") }
+            else -> false
+        }
+    }
 
     /** The seconds of an `#EXTINF` line, which can have a fraction, or null for none and for "not known". */
     private fun extinfLength(line: String): Duration? =

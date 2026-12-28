@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A live channel over plain HTTP plays on when its server closes the connection. `MediaItem.isLive` says that an item is
+  such a channel. The player then connects again after a break and after a long silence, and the position goes on even
+  when the channel's clock starts again. `Playlists` sets it for the entries of a channel list that are a transport
+  stream or have no file name. With false, an item ends where its connection ends, whatever its server looks like (#1893).
 - A film on a web server that can send a file only from its start can be sought. The player keeps the bytes in memory, up
   to `IoCachePolicy.wholeFileBytes` (64 MiB), and asks for no byte twice. An MP4 with its index at the end opens from such
   a server too, and one that is too large says why it does not. A reader of your own that reads a file once, such as a
@@ -521,7 +525,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 65, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 66, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

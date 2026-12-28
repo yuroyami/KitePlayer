@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.MediaIo
@@ -12,6 +14,7 @@ import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.SourceRefusal
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.spi.currentItemKeys
+import io.github.yuroyami.kiteplayer.spi.currentLiveItem
 import io.github.yuroyami.kiteplayer.spi.currentWantedBytes
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.ktor.client.HttpClient
@@ -225,6 +228,13 @@ public class KtorMediaIo private constructor(
      */
     private var closed = false
 
+    /** Grows each time a read asks the server again, so that a live stream's reader sees the seam. */
+    internal var connections = 0
+        private set
+
+    /** True for a playlist or a manifest, which ends even when its item says that it is live (#1893). */
+    private var isText = false
+
     /** When this reader last received a byte, or opened, for [HttpReaderPolicy.reconnectFor]. */
     private var lastBytes = TimeSource.Monotonic.markNow()
 
@@ -256,11 +266,12 @@ public class KtorMediaIo private constructor(
             // A closed client answers no request, so a wait for it helps nobody (#1336).
             if (closed || !client.isActive || !policy.mayReconnect(reconnects, lastBytes.elapsedNow()) || !canResumeAfter(failure)) {
                 // A station still gone once the reconnects are spent has ended.
-                if (failure is KtorMediaIoException && failure.streamEnded) return -1
+                if (failure is KtorMediaIoException && failure.streamEnded && related.saysLive(uri) != true) return -1
                 throw failure.orNoNetwork(location)
             }
             val wait = policy.waitBefore(reconnects + 1, lastBytes.elapsedNow(), failure)
             reconnects++
+            connections++
             dropBody()
             warningSink(
                 PlaybackWarning.SourceReconnecting(position, reconnects, failure.message ?: failure.toString()),
@@ -539,6 +550,7 @@ public class KtorMediaIo private constructor(
         titles?.consumed(pulled)
         stored?.wrote(position, into, offset, pulled)
         names?.feed(position, into, offset, pulled)
+        if (position == 0L) isText = Char(into[offset].toInt() and 0xFF) in TEXT_STARTS
         bodyPosition += pulled
         position += pulled
         if (position == knownSize) {
@@ -594,7 +606,7 @@ public class KtorMediaIo private constructor(
             throw KtorMediaIoException("the response from $shown ended at byte $position of $knownSize", retryable = true)
         }
         // A live stream has no end of its own, so its server closed the connection (#508).
-        if (live) {
+        if (live && !isText) {
             dropBody()
             throw KtorMediaIoException("the server of the live stream $shown closed it at byte $position", retryable = true)
         }
@@ -922,6 +934,9 @@ public class KtorMediaIo private constructor(
 
     /** Opens readers. */
     public companion object {
+        /** What a playlist, a manifest and a list start with, the mark of UTF-8 among them. */
+        private const val TEXT_STARTS = "#<{[\u00EF"
+
         /** How near the end of a file a jump must land to be taken for a look at its index. */
         private const val INDEX_REACH_BYTES = 16L * 1024 * 1024
 
@@ -974,13 +989,15 @@ public class KtorMediaIo private constructor(
             arriving: Boolean = false,
             /** The only bytes that will be read, which the first request then asks for (#1712), or null for all. */
             wanted: LongRange? = null,
+            /** What the item says of being live (#1893), or null to go by the answer. */
+            isLive: Boolean? = null,
         ): KtorMediaIo {
             // A user name and password in the address become its login, sent to the item's own
             // origin as the item's headers are, and the address is requested without them (#448).
             val login = basicLogin(uri)
             val requested = login?.uri ?: uri
             val itemHeaders = login?.let { withLogin(headers, it) } ?: headers
-            val related = RelatedRequests(requested, defaultHeaders, itemHeaders, downloads)
+            val related = RelatedRequests(requested, defaultHeaders, itemHeaders, downloads, isLive)
             val http = client ?: itemClient(proxy)
             keepHeadersOnServer(http)
             return open(
@@ -1116,7 +1133,8 @@ public class KtorMediaIo private constructor(
                             val type = response.headers[HttpHeaders.ContentType]
                             val date = response.headers[HttpHeaders.Date]
                             // Shoutcast and Icecast name the station in headers of their own (#508).
-                            val radio = response.headers.names().any {
+                            val said = related.saysLive(uri)
+                            val radio = said != false && response.headers.names().any {
                                 it.startsWith("icy-", ignoreCase = true) || it.startsWith("ice-", ignoreCase = true)
                             }
                             // A station that puts title blocks in its bytes cannot be read from a byte of
@@ -1178,7 +1196,8 @@ public class KtorMediaIo private constructor(
                                     }
                                     handOver(
                                         Probe(
-                                            complete, seekable = interval == null, tag, location, type, date, live = false, interval, station,
+                                            complete, seekable = interval == null && !(said == true && complete == null), tag, location, type, date,
+                                            live = said == true && complete == null, interval, station,
                                             lastModified = response.headers[HttpHeaders.LastModified], stored = kept,
                                             startsAt = from, endsAt = if (until != null || isPart) range.last + 1 else null, hiddenParts = whole != null,
                                         ),
@@ -1208,10 +1227,10 @@ public class KtorMediaIo private constructor(
                                     val seekable = (offersRanges || headersMayBeHidden) && total != null && interval == null && !radio
                                     handOver(
                                         Probe(
-                                            total, seekable = seekable, tag, location, type, date, live = total == null && radio, interval, station,
+                                            total, seekable = seekable, tag, location, type, date, live = total == null && (radio || said == true), interval, station,
                                             lastModified = response.headers[HttpHeaders.LastModified], stored = kept,
                                             rangesUnproven = seekable && !headersMayBeHidden,
-                                            isWholeFile = !seekable && !radio && interval == null && from == 0L && until == null && related.isItem(uri),
+                                            isWholeFile = !seekable && !radio && said != true && interval == null && from == 0L && until == null && related.isItem(uri),
                                         ),
                                     )
                                 }
@@ -1509,12 +1528,17 @@ internal class RelatedRequests(
     private val itemHeaders: Map<String, String>,
     /** What was downloaded for offline playback (#680), which every reader of the item asks first, or null. */
     val downloads: Downloads? = null,
+    /** See [io.github.yuroyami.kiteplayer.MediaItem.isLive]. */
+    private val isLive: Boolean? = null,
 ) {
     private val item = itemUri
     private val itemOrigin = originOrNull(itemUri)
 
     /** Whether [uri] is the item's own address, and not one that its playlist or manifest names. */
     fun isItem(uri: String): Boolean = uri == item
+
+    /** What the item says of [uri] being live, or null when it says nothing or this is another address. */
+    fun saysLive(uri: String): Boolean? = isLive.takeIf { isItem(uri) }
 
     /**
      * The newest 401 or 403 that a reader of this item had answered after the item opened (#453),
@@ -1665,11 +1689,12 @@ public class KtorMediaIoResolver(
         val merged = this.headers.filterKeys { it.lowercase() !in itemNames } + headers
         return try {
             val wanted = currentWantedBytes(uri)
+            val live = currentLiveItem()
             val io = whileServerIsBusy(policy, uri) {
-                KtorMediaIo.open(uri, shared, merged, policy, redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) }, wanted = wanted)
+                KtorMediaIo.open(uri, shared, merged, policy.forLive(live), redirects = null, defaultHeaders = this.headers, reuse = segmentStore?.let { SegmentReuse(it) }, wanted = wanted, isLive = live?.isLive)
             }
             // A part of a file is no manifest.
-            if (wanted != null) io else playableReader(io, currentItemKeys())
+            if (wanted != null) io else playableReader(io, currentItemKeys()).joined()
         } catch (failure: Throwable) {
             if (failure is CancellationException) currentCoroutineContext().ensureActive()
             // A close in the middle of the open fails it with an error of the client's own.

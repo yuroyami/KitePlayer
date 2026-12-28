@@ -104,6 +104,7 @@ class WorkerProtocolTest {
         viewerRules = ViewerRules(ViewerSeeking.UpToFurthest, fasterSpeed = false),
         loudness = MeasuredLoudness(-23.5f, 0.5f),
         mirrors = listOf(MediaMirror("https://b.test/a.mp4", mapOf("X" to "1"), "mp4", mapOf("o" to "2")), MediaMirror("/c.mkv")),
+        isLive = false,
         cover = CoverSource("https://example.com/cover.png", preferFile = true),
         extras = mapOf("page" to "7", "drm.key.1" to ""),
     )

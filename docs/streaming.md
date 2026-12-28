@@ -348,6 +348,27 @@ recognized by how they begin.
   the server stops, because a media server that encodes a song as it sends it answers the same
   way, and asking it again would play the song again.
 
+## Live channels over plain HTTP
+
+Many channel lists name an endless transport stream, which a server sends over one HTTP connection. Servers close such
+a connection now and then. The player cannot know that the stream is live, because a server that converts a song as it
+sends it looks the same, so the item says it:
+
+```kotlin
+player.open(MediaItem("http://tv.example.com/user/word/77", isLive = true))
+```
+
+- When the connection ends, the player connects again after half a second and plays on from where the channel is now.
+  `PlaybackWarning.SourceReconnecting` tells each new connection.
+- A silence is waited for as long as `BufferPolicy.stallTimeout` says. After that the player connects again.
+- The clock of a transport stream may start anywhere on a new connection. The position runs on.
+- A channel that stays gone for twice the stall timeout ends with an error, and `SourceUnavailable.reason` says why,
+  such as `NotFound` for the answers 404 and 410.
+- `Playlists` sets `isLive` for an entry of an M3U list with the length `-1` that is a transport stream by its name, or
+  that has no file name in an entry with `tvg-` descriptions.
+- With `isLive = false` the item ends where its connection ends, for a server that looks like a radio station and is none.
+- HLS and DASH addresses need no such word, because their playlists say it.
+
 ## A server that sends no part of a file
 
 A small web server, a camera or a script can answer every request with the whole file. The player then keeps the

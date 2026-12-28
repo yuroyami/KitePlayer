@@ -398,4 +398,25 @@ class PlaylistsTest {
         assertEquals(listOf<String?>("Album", "Band"), listOf(read.title, read.author))
         assertEquals(listOf(180.seconds, null), read.entries.map { it.length })
     }
+
+    @Test
+    fun aChannelListSaysWhichEntriesAreLive() {
+        val list = """#EXTM3U
+            #EXTINF:-1 tvg-id="one" group-title="News",One
+            http://tv.test:8080/user/word/77
+            #EXTINF:-1,Two
+            https://tv.test/two.ts?token=a.mp4
+            #EXTINF:-1 tvg-id="film",A film
+            http://tv.test/movie/user/word/9.mp4
+            #EXTINF:-1 tvg-id="hls",Three
+            http://tv.test/three.m3u8
+            #EXTINF:30 tvg-id="part",Four
+            http://tv.test/four.ts
+            #EXTINF:-1,A song that is converted as it is sent
+            http://music.test/rest/stream?id=5
+            #EXTINF:-1 tvg-id="disk",On the disk
+            /tv/five.ts
+        """.trimIndent()
+        assertEquals(listOf(true, true, null, null, null, null, null), contents(list, "/m/tv.m3u").entries.map { it.item.isLive })
+    }
 }

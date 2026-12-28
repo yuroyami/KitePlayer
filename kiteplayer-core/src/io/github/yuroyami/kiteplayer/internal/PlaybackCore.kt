@@ -13123,7 +13123,9 @@ internal class PlaybackCore(
         // A file still being written is waited for as long as its item says, so its reader, not
         // the stall limit, calls its end (#430).
         val limit = config.buffer.stallTimeout.let { timeout ->
-            session.openedItem.growth?.let { maxOf(timeout, it.endsAfter + GROWTH_STALL_MARGIN) } ?: timeout
+            session.openedItem.growth?.let { maxOf(timeout, it.endsAfter + GROWTH_STALL_MARGIN) }
+                // The reader of a live channel connects again after a silence that long, and says itself when it gives up (#1893).
+                ?: if (session.openedItem.isLive == true) timeout * 2 + LIVE_STALL_MARGIN else timeout
         }
         if (limit.isInfinite() || session.stallInterruptRefused || session.readFailure != null) return false
         val stalledFor = session.stallWatch.stalledFor() ?: return false
@@ -22657,6 +22659,9 @@ internal class PlaybackCore(
 
         /** How much longer than a growing file's own wait the stall limit lets its reader wait (#430). */
         val GROWTH_STALL_MARGIN: Duration = 5.seconds
+
+        /** The time that the reader of a live channel has for its last connection attempt (#1893). */
+        val LIVE_STALL_MARGIN: Duration = 15.seconds
 
         /** Late drops in one stats interval that make dropping worth SAYING, not just counting. */
         const val FRAME_DROP_WARN_PER_INTERVAL: Long = 5L

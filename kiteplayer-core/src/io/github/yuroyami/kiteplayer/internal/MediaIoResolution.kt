@@ -9,7 +9,9 @@ import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.spi.MediaIoProviders
 import io.github.yuroyami.kiteplayer.spi.OpenContext
+import io.github.yuroyami.kiteplayer.spi.LiveItem
 import io.github.yuroyami.kiteplayer.spi.withItemKeys
+import io.github.yuroyami.kiteplayer.spi.withLiveItem
 import io.github.yuroyami.kiteplayer.uri.FileUri
 
 /**
@@ -37,10 +39,11 @@ internal suspend fun resolveMediaIo(
         MediaIoProviders.resolve(uri, headers, context)
     },
 ): MediaIo? {
+    val live = LiveItem(item.isLive, context.stallTimeout.inWholeMicroseconds)
     val io = when {
         item.io != null -> item.io.open()
-        config.ioResolver != null -> withItemKeys(context.itemKeys) { config.ioResolver.resolve(item.uri, item.headers) }
-        config.autoResolve -> automatic(item.uri, item.headers)
+        config.ioResolver != null -> withItemKeys(context.itemKeys) { withLiveItem(live) { config.ioResolver.resolve(item.uri, item.headers) } }
+        config.autoResolve -> withLiveItem(live) { automatic(item.uri, item.headers) }
             ?: localPathOf(item.uri)?.takeIf { item.growth != null || namesAStream(item, it) }?.let { localFile(it) }
         else -> null
     }

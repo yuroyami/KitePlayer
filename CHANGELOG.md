@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `MediaFolder(path).items()` gives the films and songs of a folder in the order that a person expects, episode 2 before
+  episode 10, and `player.addFolderToQueue()` puts the files beside an open one into the queue. Android's document trees
+  work too, and an app can add a folder of its own kind (#1685).
 - Full screen in one line on each platform: `ActivityFullScreen`, `SceneFullScreen`, `WindowFullScreen` and `PageFullScreen`,
   and `rememberKitePlayerFullScreen` for Compose. A phone hides its bars and turns for the film, the back gesture and
   Escape leave, and the film plays on (#1700).

@@ -92,9 +92,9 @@ internal fun filesBeside(path: String, names: (String) -> List<String>): FilesBe
     return FilesBeside(subtitles, sounds, cover?.let(::at))
 }
 
-private fun String.ending(): String = substringAfterLast('.', "").lowercase()
+internal fun String.ending(): String = substringAfterLast('.', "").lowercase()
 
-private fun String.stem(): String = substringBeforeLast('.')
+internal fun String.stem(): String = substringBeforeLast('.')
 
 private val SUBTITLE_FOLDERS = setOf("subs", "subtitles")
 private val COVERS = listOf("cover", "folder", "poster", "front")
@@ -105,7 +105,10 @@ private val SUBTITLES = setOf(
 private val SOUNDS = setOf(
     "ac3", "eac3", "ec3", "dts", "dtshd", "thd", "truehd", "mka", "aac", "m4a", "mp3", "mp2", "flac", "opus", "ogg", "oga", "wav", "ac4",
 )
-private val FILMS = setOf(
+/** The files that play as a song: every sound that can lie beside a film, and the ones that never do. */
+internal val SONGS: Set<String> = SOUNDS + setOf("wma", "ape", "wv", "aiff", "aif", "aifc", "mpc", "tta", "tak", "dsf", "dff", "m4b", "m4r", "spx", "amr", "au", "caf")
+
+internal val FILMS: Set<String> = setOf(
     "mkv", "mk3d", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "mts", "mpg", "mpeg", "vob", "wmv", "asf", "flv", "ogv", "ogm",
     "3gp", "3g2", "divx", "rmvb", "rm", "mxf", "f4v",
 )

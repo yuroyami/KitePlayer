@@ -16,6 +16,10 @@ public final class io/github/yuroyami/kiteplayer/io/Connection$DefaultImpls {
 	public static fun confirmPeer (Lio/github/yuroyami/kiteplayer/io/Connection;)V
 }
 
+public final class io/github/yuroyami/kiteplayer/io/DocumentFolderKt {
+	public static final fun MediaFolder (Landroid/content/ContentResolver;Landroid/net/Uri;)Lio/github/yuroyami/kiteplayer/io/MediaFolder;
+}
+
 public final class io/github/yuroyami/kiteplayer/io/FileChannelMediaIoKt {
 	public static final fun ofChannel (Lio/github/yuroyami/kiteplayer/MediaIo$Companion;Ljava/nio/channels/FileChannel;)Lio/github/yuroyami/kiteplayer/MediaIoFactory;
 	public static final fun ofFile (Lio/github/yuroyami/kiteplayer/MediaIo$Companion;Ljava/io/File;)Lio/github/yuroyami/kiteplayer/MediaIoFactory;
@@ -38,6 +42,52 @@ public final class io/github/yuroyami/kiteplayer/io/JvmConnectionKt {
 	public static final synthetic fun openTcp-exY8QGI (Ljava/lang/String;IJLkotlin/jvm/functions/Function0;)Lio/github/yuroyami/kiteplayer/io/Connection;
 	public static synthetic fun openTcp-exY8QGI$default (Ljava/lang/String;IJLkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/io/Connection;
 	public static final synthetic fun openUdp (Ljava/lang/String;II)Lio/github/yuroyami/kiteplayer/io/Connection;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/io/MediaFolder {
+	public abstract fun entries (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/io/MediaFolderEntry {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/io/MediaFolder;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/io/MediaFolder;Lio/github/yuroyami/kiteplayer/MediaIoFactory;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/io/MediaFolder;Lio/github/yuroyami/kiteplayer/MediaIoFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/io/MediaFolder;Lio/github/yuroyami/kiteplayer/MediaIoFactory;)Lio/github/yuroyami/kiteplayer/io/MediaFolderEntry;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/io/MediaFolderEntry;Ljava/lang/String;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/io/MediaFolder;Lio/github/yuroyami/kiteplayer/MediaIoFactory;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/io/MediaFolderEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFolder ()Lio/github/yuroyami/kiteplayer/io/MediaFolder;
+	public final fun getIo ()Lio/github/yuroyami/kiteplayer/MediaIoFactory;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getUri ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/io/MediaFolderKt {
+	public static final fun MediaFolder (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/io/MediaFolder;
+	public static final fun addFolderToQueue (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/io/MediaFolder;Lio/github/yuroyami/kiteplayer/io/MediaFolderOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun addFolderToQueue$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/io/MediaFolder;Lio/github/yuroyami/kiteplayer/io/MediaFolderOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun items (Lio/github/yuroyami/kiteplayer/io/MediaFolder;Lio/github/yuroyami/kiteplayer/io/MediaFolderOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun items$default (Lio/github/yuroyami/kiteplayer/io/MediaFolder;Lio/github/yuroyami/kiteplayer/io/MediaFolderOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/io/MediaFolderOptions {
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public fun <init> (ZZ)V
+	public fun <init> (ZZZ)V
+	public fun <init> (ZZZZ)V
+	public synthetic fun <init> (ZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (ZZZZ)Lio/github/yuroyami/kiteplayer/io/MediaFolderOptions;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/io/MediaFolderOptions;ZZZZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/io/MediaFolderOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFilms ()Z
+	public final fun getSamples ()Z
+	public final fun getSongs ()Z
+	public final fun getSubfolders ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/io/MediaIoException : java/lang/Exception, io/github/yuroyami/kiteplayer/SourceFailure {

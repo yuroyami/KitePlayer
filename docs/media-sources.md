@@ -245,6 +245,39 @@ player.setItemCover(CoverSource(songPictureUrl))
 - A picture that cannot be read changes nothing on screen, and the player sends the warning
   `CoverUnreadable`.
 
+## A folder as a queue
+
+`MediaFolder` of `kiteplayer-io` lists the films and songs of a folder in the order that a person expects, so episode 2
+comes before episode 10, in every alphabet:
+
+```kotlin
+player.openQueue(MediaFolder("/films/Show").items())
+```
+
+Or open the one that the viewer picked, and let the others join it while it plays. Those before it go in front:
+
+```kotlin
+player.open(MediaItem("/films/Show/Episode 3.mkv"))
+player.play()
+player.addFolderToQueue()
+```
+
+The film starts first, so a folder with ten thousand files does not hold it up. Beside a film only films join, and
+beside a song only songs.
+
+Hidden files, subtitles and samples such as `film-sample.mkv` are left out. `MediaFolderOptions` lets samples in, takes
+only films or only songs, and goes into the folders inside with `subfolders = true`.
+
+On Android an app sees a folder that the viewer allowed with `ACTION_OPEN_DOCUMENT_TREE`:
+
+```kotlin
+val folder = MediaFolder(context.contentResolver, treeUri)
+player.openQueue(folder.items())
+```
+
+For a folder somewhere else, such as a share, implement `MediaFolder` and answer its names and addresses. A browser shows
+a page no folder.
+
 ## Photos
 
 A queue can mix films and photos. A photo stays for five seconds, and then the queue goes on.

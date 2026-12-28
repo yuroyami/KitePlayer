@@ -5,9 +5,12 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
+import platform.windows.FILE_ATTRIBUTE_DIRECTORY
 import platform.windows.FindClose
 import platform.windows.FindFirstFileW
 import platform.windows.FindNextFileW
+import platform.windows.GetFileAttributesW
+import platform.windows.INVALID_FILE_ATTRIBUTES
 import platform.windows.INVALID_HANDLE_VALUE
 import platform.windows.WIN32_FIND_DATAW
 
@@ -23,4 +26,9 @@ internal actual fun namesInFolder(path: String): List<String> = memScoped {
         FindClose(search)
     }
     names.filterNot { it == "." || it == ".." }
+}
+
+internal actual fun isFolder(path: String): Boolean {
+    val attributes = GetFileAttributesW(path)
+    return attributes != INVALID_FILE_ATTRIBUTES && attributes and FILE_ATTRIBUTE_DIRECTORY.toUInt() != 0u
 }

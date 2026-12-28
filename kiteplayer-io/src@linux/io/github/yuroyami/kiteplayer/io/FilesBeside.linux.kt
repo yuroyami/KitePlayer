@@ -20,3 +20,9 @@ internal actual fun namesInFolder(path: String): List<String> {
     }
     return names.filterNot { it == "." || it == ".." }
 }
+
+@OptIn(ExperimentalForeignApi::class)
+internal actual fun isFolder(path: String): Boolean {
+    closedir(opendir(path) ?: return false)
+    return true
+}

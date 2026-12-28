@@ -59,6 +59,28 @@ class LowLatencyDashPlaybackTest {
         assertAtTheTarget(delays)
     }
 
+    /** #1582: the link is gone for nine seconds, and the stream allows six behind and 1.04 times the speed. */
+    @Test
+    fun aStreamStaysInTheRangeOfItsManifest() = playing(
+        70, limits = """min="2000" max="6000" """, rates = """<PlaybackRate min="0.96" max="1.04"/>""", mayStop = true,
+    ) { player, server ->
+        delay(12.seconds)
+        val calm = delays(player, server, 5)
+        assertTrue(calm.all { it in 1.8..6.3 }, "before the outage from ${calm.min()} to ${calm.max()}")
+        server.stuck = true
+        delay(9.seconds)
+        val worst = server.nowSeconds() - player.position().inWholeMicroseconds / 1e6
+        server.stuck = false
+        delay(5.seconds)
+        val after = delays(player, server, 20)
+        println("range: worst $worst, after it from ${after.min()} to ${after.max()}")
+        assertTrue(worst > 7, "the outage did not take it out of the range: $worst")
+        assertTrue(after.all { it in 1.8..6.3 }, "after the outage from ${after.min()} to ${after.max()}")
+        // At 1.04 it wins 0.2 s in five seconds, and at 1.1 it won half a second.
+        val gained = after.windowed(51).maxOf { it.first() - it.last() }
+        assertTrue(gained < 0.35, "it caught up by $gained s in five seconds")
+    }
+
     /** #1895: each segment answered 404 at its time, was skipped, and the stream stood still. */
     @Test
     fun aStreamWhoseSegmentsComeLatePlaysOn() = playing(60, late = 2.5) { player, server ->
@@ -115,10 +137,10 @@ class LowLatencyDashPlaybackTest {
     }
 
     /** Plays the stream from the first picture for [use], and fails when it stopped to wait after that. */
-    private fun playing(limitSeconds: Int, late: Double? = null, use: suspend (KitePlayer, LowLatencyDashServer) -> Unit) = runBlocking {
+    private fun playing(limitSeconds: Int, late: Double? = null, limits: String = "", rates: String = "", mayStop: Boolean = false, use: suspend (KitePlayer, LowLatencyDashServer) -> Unit) = runBlocking {
         val dir = File(System.getProperty("java.io.tmpdir"), "kiteplayer-ll-dash-parts")
         requireTestMedia(LowLatencyDashServer.make(dir, seconds = 100), "no ffmpeg on PATH to make the low-latency segments")
-        val server = LowLatencyDashServer(dir, historySeconds = 18, lateSeconds = late)
+        val server = LowLatencyDashServer(dir, historySeconds = 18, lateSeconds = late, limits = limits, rates = rates)
         val client = HttpClient()
         val resolver = KtorMediaIoResolver(client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0))
         val backend = ObservedBackend()
@@ -153,8 +175,8 @@ class LowLatencyDashPlaybackTest {
             watching.launch { player.state.collect { if (it.status != PlaybackStatus.Playing) stops += it.status } }
             use(player, server)
             assertTrue(!timedOut, "the watchdog ended the stream")
-            assertEquals(emptyList(), stops.toList(), "the stream stopped to wait; it warned $warnings")
-            assertEquals(emptyList(), warnings.filter { it is PlaybackWarning.VariantLowered || it is PlaybackWarning.SegmentSkipped })
+            if (!mayStop) assertEquals(emptyList(), stops.toList(), "the stream stopped to wait; it warned $warnings")
+            if (!mayStop) assertEquals(emptyList(), warnings.filter { it is PlaybackWarning.VariantLowered || it is PlaybackWarning.SegmentSkipped })
             assertTrue(output.nonSilentFrames.get() > 48_000 * 10, "the stream was not heard")
         } finally {
             watchdog.cancel()

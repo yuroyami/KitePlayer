@@ -257,6 +257,15 @@ public interface PlayerMediaSource : AutoCloseable {
     public val liveHoldBack: kotlin.time.Duration? get() = null
 
     /**
+     * How far from [liveHoldBack] this stream lets a player drift, and at what speeds it may come back, or null, the
+     * default, for a stream that says nothing of it (#1582). Low-latency DASH says it with `Latency` and `PlaybackRate`.
+     * It has no effect without [liveHoldBack].
+     *
+     * Read from the engine's thread while the demux lane reads, so it answers at once.
+     */
+    public val liveLimits: LiveLimits? get() = null
+
+    /**
      * How much of a live stream with a [liveWindow] the engine gathers before it plays on after it ran
      * dry (#1891), or null, the default, to play on as soon as anything is there. HLS gives its `HOLD-BACK`,
      * or three target durations. When the stream runs dry again and again, the engine gathers more.

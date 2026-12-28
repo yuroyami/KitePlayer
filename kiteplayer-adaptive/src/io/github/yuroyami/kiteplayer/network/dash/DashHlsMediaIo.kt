@@ -847,7 +847,7 @@ internal class DashHlsMediaIo(
         val last = plan.segments.lastOrNull() ?: return null
         val origin = dateOrigin(manifest) ?: return null
         val ahead = origin + last.startMicros + last.durationMicros - now
-        return DashDelay(target, ahead, listing.early, holdsExactly(manifest), listing.arriving)
+        return DashDelay(target, ahead, listing.early, holdsExactly(manifest), listing.arriving, manifest.latencyLimits)
     }
 
     /** Whether [from] plays as the one Period this reader began with, rather than as Periods joined. */

@@ -135,6 +135,9 @@ internal class HlsLiveWindow(
         (latencies[anchorPlaylist]?.latency?.holdMicros ?: holdBackMicros)?.takeIf { sliding && anchorPlaylist != null }
     }
 
+    /** How far from [holdBack] the stream lets a player go (#1582), or null. */
+    fun limits(): io.github.yuroyami.kiteplayer.spi.LiveLimits? = synchronized(lock) { latencies[anchorPlaylist]?.latency?.limits }
+
     /** How far behind its edge an ordinary live playlist asks to be played, in microseconds (#1891). */
     private var reserveMicros: Long? = null
 

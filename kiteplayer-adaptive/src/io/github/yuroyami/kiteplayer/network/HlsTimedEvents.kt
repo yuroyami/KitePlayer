@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.spi.LiveLimits
 import io.github.yuroyami.kiteplayer.DashEvent
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.HlsDateRange
@@ -46,9 +47,17 @@ internal const val STAND_IN_PROTECTED_TAG: String = "#EXT-X-KITEPLAYER-PROTECTED
  */
 @HiddenFromObjC
 @KitePlayerInternalApi
-public class StandInLatency(public val holdMicros: Long?, public val aheadMicros: Long, public val arriving: Boolean) {
+public class StandInLatency(
+    public val holdMicros: Long?,
+    public val aheadMicros: Long,
+    public val arriving: Boolean,
+    /** How far the delay may go from [holdMicros] (#1582), or null when the manifest does not say. */
+    public val limits: LiveLimits? = null,
+) {
     internal fun tag(): String =
-        STAND_IN_LATENCY_TAG + (holdMicros?.let { "HOLD=$it," } ?: "") + "AHEAD=$aheadMicros,ARRIVING=${if (arriving) "YES" else "NO"}"
+        STAND_IN_LATENCY_TAG + (holdMicros?.let { "HOLD=$it," } ?: "") + "AHEAD=$aheadMicros,ARRIVING=${if (arriving) "YES" else "NO"}" +
+            (limits?.minDelay?.let { ",MIN=${it.inWholeMicroseconds}" } ?: "") + (limits?.maxDelay?.let { ",MAX=${it.inWholeMicroseconds}" } ?: "") +
+            (limits?.minSpeed?.let { ",SLOWEST=$it" } ?: "") + (limits?.maxSpeed?.let { ",FASTEST=$it" } ?: "")
 
     public companion object {
         /** What the media playlist [text] says, or null when the stand-in did not write it or had nothing to say. */
@@ -59,6 +68,12 @@ public class StandInLatency(public val holdMicros: Long?, public val aheadMicros
                 attributes["HOLD"]?.toLongOrNull(),
                 attributes["AHEAD"]?.toLongOrNull() ?: return null,
                 attributes["ARRIVING"] == "YES",
+                LiveLimits(
+                    attributes["MIN"]?.toLongOrNull()?.microseconds,
+                    attributes["MAX"]?.toLongOrNull()?.microseconds,
+                    attributes["SLOWEST"]?.toDoubleOrNull(),
+                    attributes["FASTEST"]?.toDoubleOrNull(),
+                ).takeIf { it != LiveLimits() },
             )
         }
     }

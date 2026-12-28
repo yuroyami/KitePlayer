@@ -6444,6 +6444,9 @@ internal class PlaybackCore(
         variantsLeftOut.clear()
         outputSeen = false
         liveDistance = null
+        livePlayed = false
+        livePaused = false
+        liveJumpedAtNanos = NO_POSITION
         forgetLiveReserve()
     }
 
@@ -14286,6 +14289,9 @@ internal class PlaybackCore(
      * been heard, and the hold back in place of the live delay. Its segments arrive faster than they
      * play, so what has arrived says nothing there. A seek back in the window chooses a distance of
      * its own, which is kept until a seek to the edge ([LiveDistance]).
+     *
+     * Such a stream can also say how far the delay may go either way and at what speeds (#1582). Further behind than
+     * that, the player jumps, but not after a pause of the viewer, who wants to go on where they paused.
      */
     private fun handleLiveDelay() {
         val active = session
@@ -14296,8 +14302,10 @@ internal class PlaybackCore(
         ) {
             if (liveTrim != 1.0) applyLiveTrim(1.0)
             liveCheckedAtNanos = NO_POSITION
+            if (status == PlaybackStatus.Paused && livePlayed) livePaused = true
             return
         }
+        livePlayed = true
         val now = clock.nanos()
         val checkedAt = liveCheckedAtNanos
         if (checkedAt != NO_POSITION && now - checkedAt < LIVE_DELAY_CHECK_NANOS) {
@@ -14308,25 +14316,54 @@ internal class PlaybackCore(
         wakeIn(LIVE_DELAY_CHECK_NANOS.nanoseconds)
         val delayUs: Long
         val readyUs: Long
+        val limits = if (holdBack != null) askSource { active.source.liveLimits } else null
         if (holdBack != null) {
             val edgeUs = liveWindowOf(active.source)?.edge?.inWholeMicroseconds ?: return
             delayUs = edgeUs - currentPosition().micros
             val chosen = liveDistance?.let { sought -> sought.us ?: delayUs.also { sought.us = it } }
-            readyUs = maxOf(holdBack.inWholeMicroseconds, chosen ?: 0L, liveKeptUs)
+            val holdUs = holdBack.inWholeMicroseconds
+            val furthestUs = limits?.maxDelay?.inWholeMicroseconds
+            val kept = if (furthestUs != null) minOf(liveKeptUs, furthestUs) else liveKeptUs
+            readyUs = maxOf(holdUs, chosen ?: 0L, kept)
+            if (furthestUs != null) {
+                // A viewer who went back may drift as far from their place as the stream lets others drift from its own.
+                val roomUs = maxOf(furthestUs - holdUs, LIVE_CATCH_UP_ABOVE_US * 2)
+                if (delayUs <= maxOf(holdUs, chosen ?: 0L) + roomUs) {
+                    livePaused = false
+                } else if (!livePaused && (liveJumpedAtNanos == NO_POSITION || now - liveJumpedAtNanos >= LIVE_JUMP_AGAIN_NANOS)) {
+                    liveJumpedAtNanos = now
+                    applyLiveTrim(1.0)
+                    val target = edgeUs - maxOf(holdUs, chosen ?: 0L)
+                    if (chosen == null) liveJumpUs = target
+                    queueSeek(SeekRequest(SeekTarget.Absolute(Pts(target)), SeekMode.Precise), null)
+                    return
+                }
+            }
         } else {
             val newestUs = active.readRate.newestUs() ?: return
             delayUs = newestUs - currentPosition().micros
             readyUs = readyUs(active)
         }
+        val nearestUs = limits?.minDelay?.inWholeMicroseconds ?: 0L
         when {
             // Saturating: an infinite totalDuration is Long.MAX_VALUE microseconds, and doubling it
             // wrapped negative, which took this branch on every pass and switched the catch-up off
             // for good (#808).
             delayUs < 0 || delayUs > saturatingDouble(config.buffer.totalDuration.inWholeMicroseconds) -> applyLiveTrim(1.0)
-            delayUs > readyUs + LIVE_CATCH_UP_ABOVE_US -> applyLiveTrim(LIVE_CATCH_UP_SPEED)
-            delayUs <= readyUs + LIVE_CATCH_UP_UNTIL_US -> applyLiveTrim(1.0)
+            delayUs > readyUs + LIVE_CATCH_UP_ABOVE_US -> applyLiveTrim(minOf(LIVE_CATCH_UP_SPEED, limits?.maxSpeed ?: LIVE_CATCH_UP_SPEED).coerceAtLeast(1.0))
+            delayUs < nearestUs -> applyLiveTrim(maxOf(LIVE_FALL_BACK_SPEED, limits?.minSpeed ?: LIVE_FALL_BACK_SPEED).coerceAtMost(1.0))
+            liveTrim < 1.0 && delayUs < nearestUs + LIVE_CATCH_UP_UNTIL_US -> Unit
+            liveTrim < 1.0 || delayUs <= readyUs + LIVE_CATCH_UP_UNTIL_US -> applyLiveTrim(1.0)
         }
     }
+
+    /** True once this item played, and once the viewer paused it since it was last near its live delay (#1582). */
+    private var livePlayed = false
+    private var livePaused = false
+
+    /** When the player last jumped to its live delay by itself, and where to, on the clock of the stream. */
+    private var liveJumpedAtNanos = NO_POSITION
+    private var liveJumpUs = NO_POSITION
 
     /**
      * The distance behind the edge of a live window that a seek back chose (#1184), known once the
@@ -15828,7 +15865,10 @@ internal class PlaybackCore(
         val edgeUs = window.edge.inWholeMicroseconds
         val atUs = targetUs.takeIf { it < edgeUs }?.coerceAtLeast(startUs)
         // Where the seek lands is the distance to keep, and the edge itself has none of its own (#1184).
-        liveDistance = atUs?.let { LiveDistance() }
+        // A jump of the player's own goes to the distance that the stream asks for, and the viewer chose none (#1582).
+        liveDistance = atUs?.takeIf { targetUs != liveJumpUs }?.let { LiveDistance() }
+        liveJumpUs = NO_POSITION
+        livePaused = false
         forgetLiveReserve()
         val behind = atUs?.let { (edgeUs - it).coerceAtLeast(0L).microseconds }
         fun choice(index: Int?) = index?.let { StreamChoice.At(it) } ?: StreamChoice.None
@@ -22080,6 +22120,12 @@ internal fun readsOverNetwork(uri: String): Boolean {
 // Holding the delay behind a live sender (#395).
 /** How much faster than the caller's speed the player catches up: a second of delay in ten. */
 private const val LIVE_CATCH_UP_SPEED: Double = 1.1
+
+/** How much slower the player plays when it is nearer to the live edge than the stream wants (#1582). */
+private const val LIVE_FALL_BACK_SPEED: Double = 0.9
+
+/** How long after a jump to the live delay the next one may come: a link that is too slow would cause one after the other. */
+private const val LIVE_JUMP_AGAIN_NANOS: Long = 10_000_000_000L
 
 /** How far past the ready duration the delay may grow before the player catches up. */
 private const val LIVE_CATCH_UP_ABOVE_US: Long = 500_000L

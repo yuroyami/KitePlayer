@@ -240,8 +240,8 @@ of the three plays exactly as before.
   play as the bytes arrive. The offsets of the `BaseURL` levels and of the segment template add up.
 - `Latency@target` is the distance behind the time of day that the player holds, as it holds the
   one of low-latency HLS: more than half a second further behind, it plays 1.1 times faster,
-  keeping the pitch, until it is back within a tenth of a second. It never slows down to get
-  further behind. The open starts at the head of a segment, so a start can be up to a segment
+  keeping the pitch, until it is back within a tenth of a second. It slows down to get further
+  behind only below a `Latency@min`. The open starts at the head of a segment, so a start can be up to a segment
   further behind, and each second of that takes ten seconds to win back.
 - The time it takes to make a segment is not taken for a slow network when the player picks a
   variant, and a change of variant keeps the delay.
@@ -253,7 +253,12 @@ of the three plays exactly as before.
   Worker that has no async codec module, whose requests give nothing before a response is whole. A
   segment that is complete early (`availabilityTimeComplete` is not `false`) is listed early in all
   of them.
-- `Latency@min`, `Latency@max` and `PlaybackRate` are not read.
+- `Latency@min`, `Latency@max` and `PlaybackRate` limit this (#1582). Further behind than the maximum, the player jumps to
+  the target, once in ten seconds at most. It does not jump after a pause, so a viewer goes on where they paused.
+  Nearer than the minimum, it plays 0.9 times as fast until it is that far back. `PlaybackRate@max` and `@min` hold
+  the two speeds nearer to 1, and never make them larger than 1.1 and smaller than 0.9.
+- Of several `ServiceDescription`s, the one with the `Scope` `urn:dvb:dash:lowlatency:scope:2019` counts first, then
+  one with no `Scope`. One with any other `Scope` is for other players and is left alone.
 
 ### Content steering
 

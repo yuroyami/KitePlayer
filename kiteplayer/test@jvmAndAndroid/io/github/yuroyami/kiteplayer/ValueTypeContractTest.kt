@@ -74,6 +74,7 @@ class ValueTypeContractTest {
         chapter,
         DemuxPolicy(),
         ViewerRules(),
+        io.github.yuroyami.kiteplayer.spi.LiveLimits(),
         RecordingOptions(),
         DownmixConfig(),
         DrmConfig(mapOf("9eb4050de44b4802932e27d75083e266" to "166634c675823c235a4a9446fad52e4d")),
@@ -188,6 +189,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(95, samples.size)
+        assertEquals(96, samples.size)
     }
 }

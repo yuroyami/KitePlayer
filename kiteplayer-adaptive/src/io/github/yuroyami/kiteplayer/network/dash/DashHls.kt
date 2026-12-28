@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.spi.LiveLimits
 import io.github.yuroyami.kiteplayer.network.STAND_IN_DASH
 import io.github.yuroyami.kiteplayer.network.STAND_IN_TAG
 import io.github.yuroyami.kiteplayer.network.StandInLatency
@@ -44,6 +45,8 @@ internal class DashDelay(
     val earlyMicros: Long,
     val exact: Boolean,
     val arriving: Boolean,
+    /** How far the delay may go from the target (#1582). */
+    val limits: LiveLimits? = null,
 ) {
     /**
      * The delay to hold for segments as long as [longestMicros], or null with no target. Unless
@@ -368,7 +371,7 @@ internal object DashHls {
                 }
             }
             if (live && !ended && delay != null) {
-                append(StandInLatency(delay.holdMicros(longest), delay.aheadMicros, delay.arriving).tag()).append('\n')
+                append(StandInLatency(delay.holdMicros(longest), delay.aheadMicros, delay.arriving, delay.limits).tag()).append('\n')
             }
             // A thumbnail set's playlist is an image playlist: each segment one grid image, whose
             // tiles share its time evenly (#433).

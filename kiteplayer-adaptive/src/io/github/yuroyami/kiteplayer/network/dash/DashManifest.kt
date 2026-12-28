@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.spi.LiveLimits
 import io.github.yuroyami.kiteplayer.DashEvent
 import io.github.yuroyami.kiteplayer.network.xml.XmlElement
 import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
@@ -81,6 +82,9 @@ public class DashManifest(
      */
     internal var latencyTargetMicros: Long? = null
 
+    /** `Latency@min`, `Latency@max` and `PlaybackRate` of the same description (#1582), or null. It takes no part in [equals]. */
+    internal var latencyLimits: LiveLimits? = null
+
     /** What [untilProtected] left out behind the last Period (#1522), or null. It takes no part in [equals]. */
     internal var protectedEnd: DashProtectedEnd? = null
 
@@ -155,6 +159,7 @@ public class DashManifest(
         contentSteering = contentSteering,
     ).also {
         it.latencyTargetMicros = latencyTargetMicros
+        it.latencyLimits = latencyLimits
         it.protectedEnd = protectedEnd
     }
 
@@ -1222,14 +1227,47 @@ public object DashManifestParser {
                 val url = runCatching { resolveUrl(UrlBase(manifestUrl), reference, policy) }.getOrNull() ?: return@let null
                 DashContentSteering(url, steering.attr("defaultServiceLocation").orEmpty().split(' ').filter { it.isNotEmpty() })
             },
-        ).also { it.latencyTargetMicros = latencyTarget(root) ?: root.children("Period").firstNotNullOfOrNull(::latencyTarget) }
+        ).also { manifest ->
+            val service = service(root) ?: root.children("Period").firstNotNullOfOrNull(::service) ?: return@also
+            manifest.latencyTargetMicros = service.first
+            manifest.latencyLimits = service.second
+        }
     }
 
-    /** The first `Latency@target` of [element]'s `ServiceDescription`s, milliseconds in the manifest, in microseconds (#1406). */
-    private fun latencyTarget(element: XmlElement): Long? =
-        element.children("ServiceDescription").flatMap { it.children("Latency") }
-            .firstNotNullOfOrNull { it.attr("target")?.trim()?.toLongOrNull()?.takeIf { millis -> millis in 1..MAX_LATENCY_MILLIS } }
-            ?.let { it * 1_000L }
+    /**
+     * The delay that a `ServiceDescription` of [element] asks for, in microseconds, and its limits (#1406, #1582), or
+     * null when none asks for a delay. A description can be for some players only, which its `Scope`s say. The one for
+     * low-latency players as DVB names them is for this player, then one for everybody, and any other is not.
+     */
+    private fun service(element: XmlElement): Pair<Long, LiveLimits?>? {
+        val descriptions = element.children("ServiceDescription")
+        val own = descriptions.filter { it.children("Scope").any { scope -> scope.attr("schemeIdUri")?.trim() == LOW_LATENCY_SCOPE } }
+        for (description in own + descriptions.filter { it.children("Scope").isEmpty() }) {
+            val latency = description.children("Latency").firstOrNull { targetOf(it) != null } ?: continue
+            val target = targetOf(latency) ?: continue
+            // A range that does not hold the target is a mistake, and the target is the clearer wish.
+            val nearest = millis(latency, "min")?.takeIf { it <= target }
+            val furthest = millis(latency, "max")?.takeIf { it >= target }
+            val rate = description.child("PlaybackRate")
+            val limits = LiveLimits(nearest?.microseconds, furthest?.microseconds, speed(rate, "min"), speed(rate, "max"))
+            return target to limits.takeIf { it != LiveLimits() }
+        }
+        return null
+    }
+
+    /** `Latency@target`, or the middle of the range of a description that names no target. */
+    private fun targetOf(latency: XmlElement): Long? = millis(latency, "target")
+        ?: millis(latency, "min")?.let { low -> millis(latency, "max")?.takeIf { it >= low }?.let { (low + it) / 2 } }
+
+    /** The attribute [name], milliseconds in the manifest, in microseconds. */
+    private fun millis(latency: XmlElement, name: String): Long? =
+        latency.attr(name)?.trim()?.toLongOrNull()?.takeIf { it in 1..MAX_LATENCY_MILLIS }?.let { it * 1_000L }
+
+    private fun speed(rate: XmlElement?, name: String): Double? =
+        rate?.attr(name)?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+
+    /** The `Scope` of DVB for players that play with a low latency (ETSI TS 103 285). */
+    private const val LOW_LATENCY_SCOPE = "urn:dvb:dash:lowlatency:scope:2019"
 
     /** The longest `Latency@target` that is taken for one: an hour. */
     private const val MAX_LATENCY_MILLIS: Long = 3_600_000L

@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import kotlin.time.Duration.Companion.seconds
+import io.github.yuroyami.kiteplayer.spi.LiveLimits
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.network.StandInLatency
@@ -94,6 +96,27 @@ class DashLowLatencyTest {
         assertNull(DashManifestParser.parse(plain, base).latencyTargetMicros)
         assertEquals(0L, representation(plain).availableEarlyMicros)
         assertFalse(representation(plain).arrivesWhileWritten)
+    }
+
+    /** #1582. */
+    @Test
+    fun theRangeAndTheSpeedsAreRead() = runTest {
+        fun limits(description: String) = DashManifestParser.parse(mpd(template(whileWritten), description), base).run { latencyTargetMicros to latencyLimits }
+        fun service(inside: String) = "<ServiceDescription>$inside</ServiceDescription>"
+        val whole = service("""<Latency target="3000" min="2000" max="6000"/><PlaybackRate min="0.96" max="1.04"/>""")
+        val wanted = LiveLimits(2.seconds, 6.seconds, 0.96, 1.04)
+        assertEquals(3_000_000L to wanted, limits(whole))
+        assertEquals(4_000_000L to LiveLimits(2.seconds, 6.seconds), limits(service("""<Latency min="2000" max="6000"/>""")))
+        assertEquals(3_000_000L to LiveLimits(maxSpeed = 1.2), limits(service("""<Latency target="3000" min="4000" max="2000"/><PlaybackRate max="1.2" min="x"/>""")))
+        assertEquals(3_000_000L to null, limits(service("""<Latency target="3000"/>""")))
+        // One for another player comes first, one for everybody after it, and the one for low latency last.
+        val other = service("""<Scope schemeIdUri="urn:example:tv"/><Latency target="9000"/>""")
+        val low = service("""<Scope schemeIdUri="urn:dvb:dash:lowlatency:scope:2019"/><Latency target="2500"/>""")
+        assertEquals(3_000_000L to wanted, limits(other + whole))
+        assertEquals(2_500_000L to null, limits(other + whole + low))
+        assertEquals(null to null, limits(other))
+        val said = assertNotNull(StandInLatency.of(reader(mpd(template(whileWritten), whole), 100.6).playlist()))
+        assertEquals(wanted, said.limits)
     }
 
     @Test

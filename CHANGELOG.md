@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- Low-latency DASH keeps to the range and the speeds of its manifest: `Latency@min`, `Latency@max` and `PlaybackRate` of the
+  `ServiceDescription` for this player. Too far behind, the player jumps to the target. Other backends say the same with
+  `PlayerMediaSource.liveLimits` (#1582).
 - `KitePlayer.recordStream` records an item with a reader of its own, so a seek, a pause or another channel leaves the
   recording alone. It needs no playback, starts and ends by the clock, cuts its files by length or size with no picture
   lost between them, opens a lost stream again, and says how many bytes it read. Backends take part with

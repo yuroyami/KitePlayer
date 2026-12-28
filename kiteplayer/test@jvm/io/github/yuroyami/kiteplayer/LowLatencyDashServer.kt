@@ -20,7 +20,11 @@ import java.util.concurrent.TimeUnit
  * With [lateSeconds] it is an ordinary live server instead, whose whole segments come that much later
  * than its manifest says (#1895).
  */
-internal class LowLatencyDashServer(private val media: File, historySeconds: Int, private val lateSeconds: Double? = null) : AutoCloseable {
+internal class LowLatencyDashServer(private val media: File, historySeconds: Int, private val lateSeconds: Double? = null, private val limits: String = "", private val rates: String = "") : AutoCloseable {
+    /** While true no segment gets another byte, as over a link that is gone. */
+    @Volatile
+    var stuck = false
+
     private val startMillis = System.currentTimeMillis() - historySeconds * 1_000L
 
     /** The segments asked for, and the ones asked for before they existed. */
@@ -64,6 +68,7 @@ internal class LowLatencyDashServer(private val media: File, historySeconds: Int
                 for ((index, part) in parts.withIndex()) {
                     val left = start + (index + 1) * PART_SECONDS - nowSeconds()
                     if (left > 0) Thread.sleep((left * 1_000).toLong() + 1)
+                    while (stuck) Thread.sleep(20)
                     body.write(part)
                     body.flush()
                 }
@@ -99,7 +104,7 @@ internal class LowLatencyDashServer(private val media: File, historySeconds: Int
         val template = """<SegmentTemplate timescale="1000000" duration="${SEGMENT_SECONDS * 1_000_000}" startNumber="1" """ +
             """initialization="i${'$'}RepresentationID$.mp4" media="s${'$'}RepresentationID$-${'$'}Number$.m4s" """ +
             if (lateSeconds == null) """availabilityTimeOffset="${SEGMENT_SECONDS - PART_SECONDS}" availabilityTimeComplete="false"/>""" else "/>"
-        val delay = if (lateSeconds == null) """<ServiceDescription id="0"><Latency target="$TARGET_MILLIS"/></ServiceDescription>""" else ""
+        val delay = if (lateSeconds == null) """<ServiceDescription id="0"><Latency target="$TARGET_MILLIS" $limits/>$rates</ServiceDescription>""" else ""
         return """<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="dynamic" availabilityStartTime="${Instant.ofEpochMilli(startMillis)}" """ +
             """minimumUpdatePeriod="PT500S" timeShiftBufferDepth="PT60S" ${if (lateSeconds == null) "" else """suggestedPresentationDelay="PT12S""""}>""" +
             """$delay<Period id="p" start="PT0S">""" +

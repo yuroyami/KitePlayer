@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.VideoAdjustments
+import io.github.yuroyami.kiteplayer.VideoColorMatrix
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.spi.ColorSpaceInfo
 import io.github.yuroyami.kiteplayer.spi.HwSurfaceKind
@@ -75,6 +76,22 @@ class KiteVideoCapabilityTest {
             assertEquals(181, drawnGrey(state.pictureFilterFor(frame)), "the square root of 128 / 255, times 255")
             state.renderer.setAdjustments(VideoAdjustments(contrast = 0f, gamma = 2f))
             assertEquals(180, drawnGrey(state.pictureFilterFor(frame)), 2)
+        } finally {
+            state.renderer.close()
+        }
+    }
+
+    @Test
+    fun theColourMatrixIsDrawn() {
+        val state = KiteVideoState()
+        try {
+            val frame = KiteVideoFrame(ImageBitmap(4, 4), VideoSize(4, 4), 0)
+            state.renderer.setAdjustments(VideoAdjustments(colors = VideoColorMatrix.Inverted))
+            assertEquals(127, drawnGrey(state.pictureFilterFor(frame)), 1)
+            state.renderer.setAdjustments(VideoAdjustments(colors = VideoColorMatrix.Sepia))
+            assertEquals(120, drawnGrey(state.pictureFilterFor(frame)), 1)
+            state.renderer.setAdjustments(VideoAdjustments(colors = VideoColorMatrix.Identity))
+            assertEquals(null, state.pictureFilterFor(frame))
         } finally {
             state.renderer.close()
         }

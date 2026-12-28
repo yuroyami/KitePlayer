@@ -76,7 +76,7 @@ classes:
   `EqualizerSettings`, `AudioSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
   `NetworkConfig`, `NetworkRecovery`, `ExternalClockPolicy`, `ResumeRewind`, `DemuxPolicy`, `VariantFit`,
   `HttpReaderPolicy`, `DownloadSelection`, `DownloadRequest`,
-  `DownloadRules`, `DownloadConditions`, `AdOptions`, `DashUrlPolicy`, `VideoAdjustments`, `VideoTransform`, `RenderQuality`,
+  `DownloadRules`, `DownloadConditions`, `AdOptions`, `DashUrlPolicy`, `VideoAdjustments`, `VideoColorMatrix`, `VideoTransform`, `RenderQuality`,
   `SphericalView`, `SubtitleStyleOverride`, `InterruptionPolicy`, `MediaNotificationOptions`,
   `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
   `FloatingWindowLabels`, `AudioFades`, `LoopRounds`, `MediaFolderEntry`, `MediaFolderOptions`, `NetworkProxy`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,

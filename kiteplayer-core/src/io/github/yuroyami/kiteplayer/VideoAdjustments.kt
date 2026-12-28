@@ -35,7 +35,23 @@ public class VideoAdjustments @Throws(IllegalArgumentException::class) construct
     public val hueDegrees: Float = 0f,
     /** Power curve on each channel, 0.5 to 2. 1 is neutral; above 1 lifts the mid tones. */
     public val gamma: Float = 1f,
+    /**
+     * A colour matrix after the controls above and before [gamma], such as a correction for a colour blind viewer
+     * ([VideoColorMatrix.forColorBlindness]), grey, sepia or a mix of your own (#1655).
+     */
+    public val colors: VideoColorMatrix = VideoColorMatrix.Identity,
 ) {
+    /** The constructor from before [colors], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        brightness: Float = 0f,
+        contrast: Float = 1f,
+        saturation: Float = 1f,
+        hueDegrees: Float = 0f,
+        gamma: Float = 1f,
+    ) : this(brightness, contrast, saturation, hueDegrees, gamma, colors = VideoColorMatrix.Identity)
+
     init {
         require(brightness.isFinite() && brightness in -1f..1f) {
             "brightness must be within -1..1, was ${brightness}"
@@ -55,10 +71,10 @@ public class VideoAdjustments @Throws(IllegalArgumentException::class) construct
     /** True for the neutral value, which renderers use to skip every step entirely. */
     public val isIdentity: Boolean
         get() = brightness == 0f && contrast == 1f && saturation == 1f && hueDegrees == 0f &&
-            gamma == 1f
+            gamma == 1f && colors.isIdentity
 
     /**
-     * Brightness, contrast, saturation and hue as one 4x5 row-major colour matrix over
+     * Brightness, contrast, saturation, hue and [colors] as one 4x5 row-major colour matrix over
      * non-premultiplied RGBA in the UNIT domain: `r' = m[0]r + m[1]g + m[2]b + m[3]a + m[4]`, rows
      * r, g, b, a. Offsets are in 0..1; a consumer whose convention offsets in 0..255 (Android's
      * ColorMatrix, Compose's) multiplies the fifth column by 255 and changes nothing else.
@@ -67,7 +83,7 @@ public class VideoAdjustments @Throws(IllegalArgumentException::class) construct
      * clamped output to the power `1 / gamma`.
      *
      * Order, applied to a pixel: saturation and hue about the luma axis first, then contrast
-     * about mid-grey, then the brightness lift. Grey stays grey under saturation and hue alone,
+     * about mid-grey, then the brightness lift, then [colors]. Grey stays grey under saturation and hue alone,
      * because both are rotations and scalings AROUND the luma axis, never along it.
      */
     public fun toColorMatrix(): FloatArray {
@@ -109,12 +125,16 @@ public class VideoAdjustments @Throws(IllegalArgumentException::class) construct
         val scale = contrast
         val offset = 0.5f * (1f - contrast) + brightness
 
-        return floatArrayOf(
+        val matrix = floatArrayOf(
             rr * scale, rg * scale, rb * scale, 0f, offset,
             gr * scale, gg * scale, gb * scale, 0f, offset,
             br * scale, bg * scale, bb * scale, 0f, offset,
             0f, 0f, 0f, 1f, 0f,
         )
+        if (colors.isIdentity) return matrix
+        val controls = VideoColorMatrix(List(12) { matrix[it / 4 * 5 + if (it % 4 == 3) 4 else it % 4] })
+        controls.then(colors).values.forEachIndexed { at, value -> matrix[at / 4 * 5 + if (at % 4 == 3) 4 else at % 4] = value }
+        return matrix
     }
 
     public companion object {
@@ -134,7 +154,8 @@ public class VideoAdjustments @Throws(IllegalArgumentException::class) construct
             contrast.compareTo(other.contrast) == 0 &&
             saturation.compareTo(other.saturation) == 0 &&
             hueDegrees.compareTo(other.hueDegrees) == 0 &&
-            gamma.compareTo(other.gamma) == 0
+            gamma.compareTo(other.gamma) == 0 &&
+            colors == other.colors
     }
 
     override fun hashCode(): Int {
@@ -143,12 +164,13 @@ public class VideoAdjustments @Throws(IllegalArgumentException::class) construct
         result = 31 * result + saturation.hashCode()
         result = 31 * result + hueDegrees.hashCode()
         result = 31 * result + gamma.hashCode()
+        result = 31 * result + colors.hashCode()
         return result
     }
 
     override fun toString(): String =
         "VideoAdjustments(brightness=$brightness, contrast=$contrast, saturation=$saturation, " +
-            "hueDegrees=$hueDegrees, gamma=$gamma)"
+            "hueDegrees=$hueDegrees, gamma=$gamma, colors=$colors)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -158,11 +180,24 @@ public class VideoAdjustments @Throws(IllegalArgumentException::class) construct
         saturation: Float = this.saturation,
         hueDegrees: Float = this.hueDegrees,
         gamma: Float = this.gamma,
+        colors: VideoColorMatrix = this.colors,
     ): VideoAdjustments = VideoAdjustments(
         brightness = brightness,
         contrast = contrast,
         saturation = saturation,
         hueDegrees = hueDegrees,
         gamma = gamma,
+        colors = colors,
     )
+
+    /** The copy from before [colors], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        brightness: Float = this.brightness,
+        contrast: Float = this.contrast,
+        saturation: Float = this.saturation,
+        hueDegrees: Float = this.hueDegrees,
+        gamma: Float = this.gamma,
+    ): VideoAdjustments = copy(brightness, contrast, saturation, hueDegrees, gamma, colors = colors)
 }

@@ -12,6 +12,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `VideoAdjustments.colors` puts a colour matrix on the picture. `VideoColorMatrix.forColorBlindness` corrects the colours for the three kinds of colour blindness, with a strength, and there are `Grey`, `Sepia` and `Inverted` (#1655).
 - A player that the app dropped without a `close` now writes a line to `KiteLog` and closes itself, so the device gets its
   decoder back. `KiteLog.tracePlayers` adds the place that made it, and `KitePlayer.openPlayers` counts the open ones (#1816).
 - `MediaFolder(path).items()` gives the films and songs of a folder in the order that a person expects, episode 2 before
@@ -460,7 +461,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 55, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 56, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

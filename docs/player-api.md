@@ -42,7 +42,7 @@ if (french != null) player.selectTrack(TrackKind.Audio, french.id)
 | **Output mode** | `PlayerConfig.audio.outputMode` asks for `Pcm` (the default), `Passthrough` or `BitPerfect`, and `PlayerSnapshot.audioOutput` says what the output plays, with its channels, rate and whether the system spatialises it. A refused mode plays PCM and warns once with `AudioOutputModeRefused`, whose detail says why. `Passthrough` sends AC-3, E-AC-3 (with Atmos), DTS, DTS-HD and TrueHD to a receiver unchanged, on Android 10 and later when the route says it takes that format, as an HDMI or S/PDIF receiver does. The receiver decodes the sound, so the volume, equaliser, balance, ReplayGain, audio taps, fades and crossfades do not reach it, and a speed change is refused with `CommandRefused` while it plays. A seek starts the receiver on a whole frame. Passthrough is not yet proven on a receiver. `BitPerfect` works on Android 14 and later with a USB audio device that lists a bit-perfect mixer at the file's own rate and channel count in an integer format, at speed 1 only: the samples then reach the device unchanged, and the player's volume, equaliser, balance, ReplayGain, limiter, upmix and speed should be greyed out, because each of them changes the samples. On Android, spatial audio and `BitPerfect` need `AndroidOutputBackend.withContext(context)`. On iOS, 5.1 and 7.1 go to the system as surround when the route has spatial audio turned on, as AirPods can, and `audioOutput.spatialized` is then true; this is not yet checked on AirPods |
 | **What the sound is for** | `PlayerConfig.audio.purpose`, and `setAudioPurpose` while it plays: media (the default), an alarm, a notification, a voice message, a game or spoken directions. See [what the sound is for](background-playback.md#what-the-sound-is-for) |
 | **Tracks** | `selectTrack` picks an audio, video or subtitle track. The audio output then opens in the format of the chosen audio track, unless it has that format already. `addExternalAudio` opens an audio file, such as a dub, while the media plays, and plays it. `selectVariant` picks an HLS or DASH variant, `selectProgram` picks a channel of a transport stream, and `selectEdition` picks an edition of a Matroska file, such as another cut of a film (see [Editions and linked files](media-sources.md#editions-and-linked-files)) |
-| **Picture** | `setVideoScale` (fit, fill, stretch), `setVideoAdjustments` (brightness, contrast, saturation, hue), `setVideoTransform` (forced aspect, zoom, pan, quarter turns, mirrors), `setRenderQuality` (dithering, debanding, the scaler and the animation upscaler), `setFlashGuard` (dims flashing video, see [Dimming flashing video](video-flash-guard.md)) |
+| **Picture** | `setVideoScale` (fit, fill, stretch), `setVideoAdjustments` (brightness, contrast, saturation, hue, gamma, and [a colour matrix](#colours-for-colour-blind-viewers)), `setVideoTransform` (forced aspect, zoom, pan, quarter turns, mirrors), `setRenderQuality` (dithering, debanding, the scaler and the animation upscaler), `setFlashGuard` (dims flashing video, see [Dimming flashing video](video-flash-guard.md)) |
 | **Display rate** | On Android 11 and later the video asks the display for its own frame rate. `KitePlayerView.displayRateMatch` is `Seamless` by default, which never shows, `Always` for a film on a television, whose screen goes black for the change, or `Off` |
 | **Fading and turning the picture on Android** | `KitePlayerView(context, VideoSurfaceKind.Texture)`, or `surfaceKind="texture"` in a layout, draws the picture in the window, so it fades and turns with the view. It costs one more GPU copy for each frame and shows no HDR, so keep the default for normal playback |
 | **360 degree video** | `TrackInfo.projection` says whether the video is a 360 degree one. `setSphericalView` turns the view into it and sets how wide the view is, or shows the whole picture flat. `KiteVideo` draws the view on the desktop JVM, iOS, Android 13 and later and the web, and so do the native views of Android, iOS, macOS and the desktop JVM. See [360 degree video](spherical-video.md) |
@@ -101,6 +101,24 @@ player.setFurthestPosition(server.furthestPlaceOf("lesson-2")) // what this view
   `state.value.media?.viewerRules` and `progress.value.furthest`.
 - `Progress.furthest` is the furthest place seen of the open item, for every item. The player keeps one for each item of the
   queue, and a memento carries them. A seek of the app counts as seen once it lands.
+
+## Colours for colour blind viewers
+
+About one man in twelve cannot tell some reds from some greens. `VideoColorMatrix.forColorBlindness` moves the difference
+that the viewer cannot see into colours that the viewer can see:
+
+```kotlin
+player.setVideoAdjustments(
+    VideoAdjustments(colors = VideoColorMatrix.forColorBlindness(ColorBlindness.Deutan, strength = 0.8f)),
+)
+```
+
+- `Protan` is for eyes without red, `Deutan` for eyes without green, which is the most common, and `Tritan` for eyes
+  without blue. `strength` goes from 0 to 1.
+- `colors` takes any matrix: `VideoColorMatrix.Grey`, `Sepia`, `Inverted`, twelve numbers of your own, or two of them
+  joined with `then`.
+- It changes at once while the film plays. The subtitles and the controls keep their colours.
+- It works in every renderer that has the picture controls. The others warn with `PictureControlsUnavailable`.
 
 ## Recording a programme
 

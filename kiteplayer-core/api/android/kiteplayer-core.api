@@ -520,6 +520,15 @@ public final class io/github/yuroyami/kiteplayer/ChromeTraceFormat {
 	public final fun span (IILjava/lang/String;Ljava/lang/String;JJLjava/util/Map;)Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/ColorBlindness : java/lang/Enum {
+	public static final field Deutan Lio/github/yuroyami/kiteplayer/ColorBlindness;
+	public static final field Protan Lio/github/yuroyami/kiteplayer/ColorBlindness;
+	public static final field Tritan Lio/github/yuroyami/kiteplayer/ColorBlindness;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/ColorBlindness;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/ColorBlindness;
+}
+
 public final class io/github/yuroyami/kiteplayer/CorruptPackets : java/lang/Enum {
 	public static final field Drop Lio/github/yuroyami/kiteplayer/CorruptPackets;
 	public static final field Keep Lio/github/yuroyami/kiteplayer/CorruptPackets;
@@ -4871,12 +4880,17 @@ public final class io/github/yuroyami/kiteplayer/VariantState {
 public final class io/github/yuroyami/kiteplayer/VideoAdjustments {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/VideoAdjustments$Companion;
 	public fun <init> ()V
-	public fun <init> (FFFFF)V
+	public synthetic fun <init> (FFFFF)V
 	public synthetic fun <init> (FFFFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (FFFFF)Lio/github/yuroyami/kiteplayer/VideoAdjustments;
+	public fun <init> (FFFFFLio/github/yuroyami/kiteplayer/VideoColorMatrix;)V
+	public synthetic fun <init> (FFFFFLio/github/yuroyami/kiteplayer/VideoColorMatrix;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final synthetic fun copy (FFFFF)Lio/github/yuroyami/kiteplayer/VideoAdjustments;
+	public final fun copy (FFFFFLio/github/yuroyami/kiteplayer/VideoColorMatrix;)Lio/github/yuroyami/kiteplayer/VideoAdjustments;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/VideoAdjustments;FFFFFILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/VideoAdjustments;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/VideoAdjustments;FFFFFLio/github/yuroyami/kiteplayer/VideoColorMatrix;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/VideoAdjustments;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBrightness ()F
+	public final fun getColors ()Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
 	public final fun getContrast ()F
 	public final fun getGamma ()F
 	public final fun getHueDegrees ()F
@@ -4889,6 +4903,28 @@ public final class io/github/yuroyami/kiteplayer/VideoAdjustments {
 
 public final class io/github/yuroyami/kiteplayer/VideoAdjustments$Companion {
 	public final fun getIdentity ()Lio/github/yuroyami/kiteplayer/VideoAdjustments;
+}
+
+public final class io/github/yuroyami/kiteplayer/VideoColorMatrix {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/VideoColorMatrix$Companion;
+	public fun <init> (Ljava/util/List;)V
+	public final fun copy (Ljava/util/List;)Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/VideoColorMatrix;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValues ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isIdentity ()Z
+	public final fun then (Lio/github/yuroyami/kiteplayer/VideoColorMatrix;)Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/VideoColorMatrix$Companion {
+	public final fun forColorBlindness (Lio/github/yuroyami/kiteplayer/ColorBlindness;F)Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
+	public static synthetic fun forColorBlindness$default (Lio/github/yuroyami/kiteplayer/VideoColorMatrix$Companion;Lio/github/yuroyami/kiteplayer/ColorBlindness;FILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
+	public final fun getGrey ()Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
+	public final fun getIdentity ()Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
+	public final fun getInverted ()Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
+	public final fun getSepia ()Lio/github/yuroyami/kiteplayer/VideoColorMatrix;
 }
 
 public final class io/github/yuroyami/kiteplayer/VideoDynamicRange : java/lang/Enum {

@@ -280,6 +280,7 @@ public class PlayerMemento(
         put("adjust.saturation", videoAdjustments.saturation.toString())
         put("adjust.hueDegrees", videoAdjustments.hueDegrees.toString())
         put("adjust.gamma", videoAdjustments.gamma.toString())
+        if (!videoAdjustments.colors.isIdentity) put("adjust.colors", videoAdjustments.colors.values.joinToString(","))
         put("quality.dither", renderQuality.dither.toString())
         put("quality.deband", renderQuality.deband.toString())
         put("quality.debandThreshold", renderQuality.debandThreshold.toString())
@@ -558,6 +559,8 @@ public class PlayerMemento(
                     saturation = properties["adjust.saturation"]?.toFloat() ?: 1f,
                     hueDegrees = properties["adjust.hueDegrees"]?.toFloat() ?: 0f,
                     gamma = properties["adjust.gamma"]?.toFloat() ?: 1f,
+                    colors = properties["adjust.colors"]?.let { VideoColorMatrix(it.split(",").map(String::toFloat)) }
+                        ?: VideoColorMatrix.Identity,
                 ),
                 renderQuality = RenderQuality(
                     dither = properties["quality.dither"]?.toBooleanStrict() ?: false,

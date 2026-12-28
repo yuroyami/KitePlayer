@@ -183,6 +183,19 @@ internal object ControlIcons {
         }
     }
 
+    /** An arrow to the start of the line, which turns round in a right-to-left layout. */
+    val Back: ImageVector by lazy {
+        icon("Back", autoMirror = true) {
+            stroked {
+                moveTo(20f, 12f)
+                lineTo(4f, 12f)
+                moveTo(11f, 5f)
+                lineTo(4f, 12f)
+                lineTo(11f, 19f)
+            }
+        }
+    }
+
     val FullScreen: ImageVector by lazy {
         icon("FullScreen") {
             stroked {
@@ -213,8 +226,8 @@ internal object ControlIcons {
     }
 }
 
-private fun icon(name: String, paths: ImageVector.Builder.() -> Unit): ImageVector =
-    ImageVector.Builder(name, 24.dp, 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply(paths).build()
+private fun icon(name: String, autoMirror: Boolean = false, paths: ImageVector.Builder.() -> Unit): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, viewportWidth = 24f, viewportHeight = 24f, autoMirror = autoMirror).apply(paths).build()
 
 private fun ImageVector.Builder.filled(type: PathFillType = PathFillType.NonZero, shape: PathBuilder.() -> Unit) {
     path(fill = SolidColor(Color.White), pathFillType = type, pathBuilder = shape)

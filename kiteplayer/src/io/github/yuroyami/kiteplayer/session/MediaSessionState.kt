@@ -2,9 +2,13 @@ package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
+import io.github.yuroyami.kiteplayer.internal.itemAlbum
+import io.github.yuroyami.kiteplayer.internal.itemArtist
+import io.github.yuroyami.kiteplayer.internal.itemTitle
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -179,10 +183,8 @@ public enum class MediaSessionPhase { Playing, Paused, Buffering, Stopped }
  * when it has no length and either a window of the past or nothing to seek in, so a file that states
  * no length is not (#1319).
  */
+@OptIn(KitePlayerInternalApi::class)
 public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionState {
-    // A radio station's song shows as the title, and the station moves to the artist line, as a
-    // phone's radio apps show it (#423). setItemDetails takes the song away again.
-    val song = metadata.tag("StreamTitle")
     return MediaSessionState(
         phase = when (status) {
             PlaybackStatus.Playing -> MediaSessionPhase.Playing
@@ -198,13 +200,9 @@ public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionS
         speed = speed,
         canSeek = seekable,
         hasVideo = videoSize != null,
-        title = song ?: media?.title ?: metadata.tag("title") ?: media?.label,
-        artist = if (song != null) {
-            media?.title ?: metadata.tag("icy-name") ?: media?.artist
-        } else {
-            media?.artist ?: metadata.tag("artist") ?: metadata.tag("album_artist")
-        },
-        album = media?.album ?: metadata.tag("album"),
+        title = itemTitle(),
+        artist = itemArtist(),
+        album = itemAlbum(),
         hasNext = hasNext,
         hasPrevious = hasPrevious,
         live = duration == null && (progress.liveWindow != null || !seekable) && when (status) {
@@ -226,10 +224,6 @@ internal fun PlayerSnapshot.toMediaSessionState(progress: Progress, previous: Me
     val state = toMediaSessionState(progress)
     return if (status == PlaybackStatus.Opening && previous != null) state.copy(hasVideo = previous.hasVideo) else state
 }
-
-/** Container tags are written in whatever case the muxer felt like, so match without it. */
-private fun Map<String, String>.tag(name: String): String? =
-    entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.takeIf { it.isNotBlank() }
 
 /**
  * Whether the system's previous button is offered: whenever a press does something, which is going

@@ -147,7 +147,11 @@ import io.github.yuroyami.kiteplayer.view.pictureSizeEntries
 import io.github.yuroyami.kiteplayer.view.placeControls
 import io.github.yuroyami.kiteplayer.view.readableMarks
 import io.github.yuroyami.kiteplayer.view.sleepEntries
+import io.github.yuroyami.kiteplayer.view.TITLE_LEAST_HEIGHT
+import io.github.yuroyami.kiteplayer.view.TITLE_LEAST_WIDTH
 import io.github.yuroyami.kiteplayer.view.standard
+import io.github.yuroyami.kiteplayer.view.subtitleOf
+import io.github.yuroyami.kiteplayer.view.titleOf
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -205,6 +209,10 @@ import kotlinx.coroutines.withContext
  * A pinch of the picture goes from the whole picture to one that fills the player, and then zooms. [options] is
  * what the controls do beyond this, such as how long the sound fades before the sleep timer pauses.
  *
+ * A row at the top shows the title of the item and a second line, such as the artist, from the item, from the tags
+ * of the file or from its name, and with [onBack] a button that leaves the player. Turn the title off in [options]
+ * when your screen has its own.
+ *
  * Nothing is drawn while [player] is null.
  */
 @Composable
@@ -223,11 +231,12 @@ public fun KitePlayerControls(
     topContent: (@Composable RowScope.() -> Unit)? = null,
     bottomContent: (@Composable RowScope.() -> Unit)? = null,
     options: PlayerControlsOptions = PlayerControlsOptions.Default,
+    onBack: (() -> Unit)? = null,
 ) {
     if (player == null) return
     Controls(
         rememberControlsSource(player), modifier, visibility, style, labels, onFullScreen, onPictureInPicture, windowInsets, isFullScreen,
-        ControlsAdditions(buttons.distinctBy { it.id }, hiddenButtons, topContent, bottomContent), options,
+        ControlsAdditions(buttons.distinctBy { it.id }, hiddenButtons, topContent, bottomContent, onBack), options,
     )
 }
 
@@ -329,6 +338,7 @@ internal fun Controls(
     var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var height by remember { mutableIntStateOf(0) }
     var barTop by remember { mutableIntStateOf(0) }
+    var topRowEnd by remember { mutableIntStateOf(0) }
     var barHeight by remember { mutableIntStateOf(0) }
     val keys = remember { ControlsKeys() }
     val pinches = PlayerControlsStandardButton.PictureSize !in additions.hiddenButtons
@@ -507,6 +517,12 @@ internal fun Controls(
                     .drawBehind {
                         if (style.scrimColor != DefaultScrim) return@drawBehind
                         val fade = BottomScrimFade.toPx()
+                        if (topRowEnd > 0) {
+                            drawRect(
+                                Brush.verticalGradient(listOf(BottomScrim, Color.Transparent), startY = topRowEnd.toFloat(), endY = topRowEnd + fade),
+                                size = Size(size.width, minOf(size.height, topRowEnd + fade)),
+                            )
+                        }
                         val top = barTop - fade
                         drawRect(
                             Brush.verticalGradient(listOf(Color.Transparent, BottomScrim), startY = top, endY = barTop.toFloat()),
@@ -530,7 +546,10 @@ internal fun Controls(
                 val bottomNow by rememberUpdatedState(additions.bottomContent)
                 val movable = remember { movableContentWithReceiverOf<RowScope> { bottomNow?.invoke(this) } }
                 val bottomContent = movable.takeIf { additions.bottomContent != null }
-                val hasTopRow = additions.topContent != null || own.any { it.place == PlayerControlsPlace.Top }
+                val buttonsOnTop = additions.topContent != null || additions.onBack != null || own.any { it.place == PlayerControlsPlace.Top }
+                val title = if (options.showsTitle && (buttonsOnTop || tallest >= TITLE_LEAST_HEIGHT.dp)) titleOf(source.snapshot) else null
+                val hasTopRow = buttonsOnTop || title != null
+                SideEffect { if (!hasTopRow) topRowEnd = 0 }
                 val topRowHeight = if (hasTopRow) style.buttonSize + 4.dp else 0.dp
                 val joined = tallest < SeekBarHeight + textHeight + style.buttonSize + style.playButtonSize + 4.dp + topRowHeight
                 val queue = source.snapshot.queue.size > 1 && PlayerControlsStandardButton.PreviousAndNext !in additions.hiddenButtons
@@ -540,7 +559,8 @@ internal fun Controls(
                 fun roomBeside(content: Int) = maxWidth - 16.dp - with(density) { content.toDp() }
                 val room = roomBeside(if (additions.bottomContent != null) bottomContentWidth else 0) -
                     style.buttonSize * transportCount - if (volumeBar) VolumeWidth else 0.dp
-                val topRoom = roomBeside(if (additions.topContent != null) topContentWidth else 0)
+                val topRoom = roomBeside(if (additions.topContent != null) topContentWidth else 0) -
+                    (if (additions.onBack != null) style.buttonSize else 0.dp) - if (title != null) TITLE_LEAST_WIDTH.dp else 0.dp
                 val places = placeControls(shownSide, own.map { it.place }, room.value, topRoom.value, style.buttonSize.value)
                 val row = places.side
                 SideEffect {
@@ -549,9 +569,22 @@ internal fun Controls(
                 }
                 if (hasTopRow) {
                     Row(
-                        Modifier.align(Alignment.TopEnd).padding(horizontal = 8.dp).padding(top = 4.dp),
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
+                            .padding(top = 4.dp)
+                            .onGloballyPositioned { row ->
+                                area?.takeIf { it.isAttached }?.let { topRowEnd = it.localPositionOf(row, Offset.Zero).y.roundToInt() + row.size.height }
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        additions.onBack?.let { ControlButton(ControlIcons.Back, labels.back, style, visibility, it) }
+                        if (title != null) {
+                            ItemTitle(title, subtitleOf(source.snapshot), style, Modifier.weight(1f).padding(horizontal = 8.dp))
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
                         OwnContent(additions.topContent, this@BoxWithConstraints.maxWidth / 2) { topContentWidth = it }
                         places.top.forEach { OwnButton(own[it], style, visibility) }
                     }
@@ -774,6 +807,16 @@ private fun RowScope.OwnPart(
     Spacer(Modifier.weight(1f))
     OwnContent(content, most, onWidth)
     buttons.forEach { OwnButton(it, style, visibility) }
+}
+
+/** The title of the item and its second line. Each ends with dots where it is too long, and a screen reader reads all of it. */
+@Composable
+private fun ItemTitle(title: String, subtitle: String?, style: KitePlayerControlsStyle, modifier: Modifier) {
+    val text = TextStyle(color = style.contentColor, fontSize = style.textSize)
+    Column(modifier) {
+        BasicText(title, style = text.copy(fontSize = style.textSize * 1.15f), overflow = TextOverflow.Ellipsis, maxLines = 1)
+        subtitle?.let { BasicText(it, style = text, overflow = TextOverflow.Ellipsis, maxLines = 1) }
+    }
 }
 
 /** A button of the application in one of the rows (#1772). */

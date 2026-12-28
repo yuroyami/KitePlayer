@@ -75,7 +75,10 @@ public interface AwtControlsCanvas {
 /** The parts of the desktop controls a pointer can press. */
 internal enum class AwtControl {
     Previous, Play, Next, Volume, Seek, Live, Retry, Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen,
-    Chapters, PictureSize, SleepTimer, More;
+    Chapters, PictureSize, SleepTimer, More, Back,
+
+    /** The title of the item, which takes no press and is there for a screen reader. */
+    Title;
 
     /** The side button this is, or null for another part. */
     val side: SideButton? get() = SideButton.entries.firstOrNull { it.name == name }
@@ -175,12 +178,20 @@ internal class AwtControlsLayout(
 
             val start = left + if (wide) MARGIN + timesWidth else 0
             val wanted = sideButtons.filterNot { wide && it == SideButton.Mute }
-            val places = shown.places((width - MARGIN - start).toFloat(), (width - 2 * MARGIN).toFloat(), BUTTON.toFloat(), wanted)
+            val titled = shown.showsTitleAt(height.toFloat())
+            val topRoom = width - 2 * MARGIN - (if (shown.canGoBack) BUTTON else 0) - if (titled) TITLE_LEAST_WIDTH.toInt() else 0
+            val places = shown.places((width - MARGIN - start).toFloat(), topRoom.toFloat(), BUTTON.toFloat(), wanted)
             val row = places.side
             val own = LinkedHashMap<String, Rectangle>()
             places.top.forEachIndexed { at, button ->
                 own[shown.buttons[button].id] = Rectangle(width - MARGIN - (places.top.size - at) * BUTTON, MARGIN, BUTTON, BUTTON)
             }
+            if (shown.canGoBack) parts[AwtControl.Back] = Rectangle(MARGIN, MARGIN, BUTTON, BUTTON)
+            if (titled) {
+                val from = MARGIN + (if (shown.canGoBack) BUTTON else 0) + MARGIN
+                parts[AwtControl.Title] = Rectangle(from, MARGIN, (width - MARGIN - places.top.size * BUTTON - MARGIN - from).coerceAtLeast(0), BUTTON)
+            }
+            val hasTopRow = places.top.isNotEmpty() || shown.canGoBack || titled
             val onRight = row.shown.map { AwtControl.valueOf(it.name) } + listOfNotNull(AwtControl.More.takeIf { places.hasMore })
             var x = width - MARGIN - (places.bottom.size + onRight.size) * BUTTON
             for (button in places.bottom) {
@@ -194,7 +205,7 @@ internal class AwtControlsLayout(
             val baseline = timeTop + (if (besideSeek) SEEK_HEIGHT else BUTTON) / 2 + 5
             return AwtControlsLayout(
                 parts, top - MARGIN, height, timeX, baseline, row.inMore,
-                own, places.inMore.map(shown.buttons::get), if (places.top.isEmpty()) 0 else BUTTON + 2 * MARGIN,
+                own, places.inMore.map(shown.buttons::get), if (!hasTopRow) 0 else BUTTON + 2 * MARGIN,
             )
         }
     }
@@ -317,6 +328,8 @@ internal class AwtPlayerControls(
             // Without a button the place still tells a screen reader what went wrong.
             AwtControl.Retry -> if (shown.canRetry) words.retry else shown.errorText.orEmpty()
             AwtControl.More -> words.more
+            AwtControl.Back -> words.back
+            AwtControl.Title -> listOfNotNull(shown.title, shown.subtitle).joinToString(", ")
             else -> control.side?.label(shown, words).orEmpty()
         }
     }
@@ -380,7 +393,8 @@ internal class AwtPlayerControls(
                 model.poke()
                 openMore(layout().inMore, at?.x ?: 0, at?.y ?: 0)
             }
-            AwtControl.Seek, AwtControl.Volume -> Unit
+            AwtControl.Back -> model.goBack()
+            AwtControl.Seek, AwtControl.Volume, AwtControl.Title -> Unit
             else -> control.side?.let { side -> side.menu?.let { open(it, at) } ?: side.act(model) }
         }
     }
@@ -555,6 +569,7 @@ internal class AwtPlayerControls(
                 }
                 AwtControl.Volume -> paintBar(g, at, now.volumeLevel, emptyList(), if (now.muted) Disabled else Content, thumb = 0.75f)
                 AwtControl.Retry, AwtControl.Live -> Unit
+                AwtControl.Title -> paintTitle(g, at, now)
                 else -> paintIcon(g, iconOf(control, now), at, if (enabled(control, now)) Content else Disabled)
             }
         }
@@ -574,6 +589,18 @@ internal class AwtPlayerControls(
         AwtControl.Next -> now.canGoNext
         AwtControl.Retry -> now.canRetry
         else -> true
+    }
+
+    /** The title and its second line, each cut with dots where it is too long. */
+    private fun paintTitle(g: Graphics2D, at: Rectangle, now: PlayerControlsSnapshot) {
+        val lines = listOfNotNull(now.title, now.subtitle)
+        val metrics = g.fontMetrics
+        var y = at.y + (at.height - lines.size * metrics.height) / 2 + metrics.ascent
+        g.color = Content
+        for (line in lines) {
+            g.drawString(cut(line, at.width, metrics::stringWidth), at.x, y)
+            y += metrics.height
+        }
     }
 
     /** An open ring that turns once a second. */
@@ -701,6 +728,7 @@ internal class AwtPlayerControls(
             AwtControl.Play -> if (now.showsPlay) ControlIconShapes.Play else ControlIconShapes.Pause
             AwtControl.Next -> ControlIconShapes.Next
             AwtControl.More -> ControlIconShapes.More
+            AwtControl.Back -> ControlIconShapes.Back
             else -> control.side?.icon(now) ?: emptyList()
         }
     }
@@ -722,7 +750,11 @@ internal class AccessibleControl(
 
     override fun getAccessibleName(): String = controls.name(control)
     override fun getAccessibleDescription(): String? = controls.valueText(control)
-    override fun getAccessibleRole(): AccessibleRole = if (isBar) AccessibleRole.SLIDER else AccessibleRole.PUSH_BUTTON
+    override fun getAccessibleRole(): AccessibleRole = when {
+        isBar -> AccessibleRole.SLIDER
+        control == AwtControl.Title -> AccessibleRole.LABEL
+        else -> AccessibleRole.PUSH_BUTTON
+    }
     override fun getAccessibleIndexInParent(): Int = controls.reachable().indexOf(control)
     override fun getAccessibleAction(): AccessibleAction = this
     override fun getAccessibleValue(): AccessibleValue? = if (isBar) this else null
@@ -736,7 +768,7 @@ internal class AccessibleControl(
     }
 
     // A bar has two actions, as JSlider has, because VoiceOver steps a value only through them (#1499).
-    override fun getAccessibleActionCount(): Int = if (isBar) 2 else 1
+    override fun getAccessibleActionCount(): Int = if (isBar) 2 else if (control == AwtControl.Title) 0 else 1
     override fun getAccessibleActionDescription(i: Int): String? = when {
         i !in 0 until accessibleActionCount -> null
         !isBar -> AccessibleAction.CLICK
@@ -884,4 +916,17 @@ internal class HeldKeys {
     private companion object {
         const val SAME_MOMENT_MILLIS = 2L
     }
+}
+
+/** [text] as it fits into [room], with dots at its end when it is longer. */
+internal fun cut(text: String, room: Int, width: (String) -> Int): String {
+    if (width(text) <= room) return text
+    var end = text.length
+    while (end > 0) {
+        end--
+        if (end > 0 && text[end - 1].isHighSurrogate()) continue
+        val shorter = text.substring(0, end).trimEnd() + "\u2026"
+        if (width(shorter) <= room) return shorter
+    }
+    return ""
 }

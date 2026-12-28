@@ -79,4 +79,5 @@ internal class ControlsAdditions(
     val hiddenButtons: Set<PlayerControlsStandardButton> = emptySet(),
     val topContent: (@Composable RowScope.() -> Unit)? = null,
     val bottomContent: (@Composable RowScope.() -> Unit)? = null,
+    val onBack: (() -> Unit)? = null,
 )

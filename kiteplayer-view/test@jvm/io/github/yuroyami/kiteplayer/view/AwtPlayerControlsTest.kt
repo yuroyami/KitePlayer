@@ -506,4 +506,36 @@ class AwtPlayerControlsTest {
         assertEquals(0, canvas.mouseMotionListeners.size)
         assertEquals(0, canvas.keyListeners.size)
     }
+
+    @Test
+    fun theRowAtTheTopHasAWayBackAndATitleThatEndsWithDots() {
+        val long = "A very long title of a film ".repeat(12).trim()
+        val player = ScriptedControlsPlayer(playingSnapshot().copy(media = io.github.yuroyami.kiteplayer.MediaItem("a.mkv", title = long, artist = "Someone")))
+        val controls = controls(player)
+        var left = 0
+        assertTrue(AwtControl.Back !in controls.layout().parts)
+        controls.model.onBack = { left++ }
+        val back = controls.part(AwtControl.Back)
+        val title = controls.part(AwtControl.Title)
+        assertTrue(title.x >= back.x + back.width && title.x + title.width <= 640)
+        click(back)
+        assertEquals(1, left)
+        // A press on the title leaves the controls as they are.
+        click(title)
+        assertTrue(controls.model.state.value.visible)
+        // A screen reader reads all of it.
+        assertEquals("$long, Someone", controls.name(AwtControl.Title))
+        canvas.setSize(640, 200)
+        controls.model.onBack = null
+        assertTrue(AwtControl.Title !in controls.layout().parts, "a low player keeps its picture")
+        controls.close()
+    }
+
+    @Test
+    fun aLongLineIsCutWithDots() {
+        assertEquals("short", cut("short", 5) { it.length })
+        assertEquals("a lon\u2026", cut("a longer line", 6) { it.length })
+        assertEquals("a\u2026", cut("a \uD83C\uDFAC film", 3) { it.length })
+        assertEquals("", cut("film", 0) { it.length })
+    }
 }

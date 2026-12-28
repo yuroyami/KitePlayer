@@ -107,6 +107,11 @@ internal class TvosControlsOverlayView(
     /** The strip of the top row, which shows only while a button of the application stands in it (#1772). */
     internal val topBar = UIView(frame = CGRectZero.readValue())
 
+    /** The way back, the title and its second line, in the top row (#1771). */
+    internal val backButton = button(iconImage(ControlIconShapes.Back, BUTTON_ICON)) { model.goBack() }
+    internal val titleLabel = titleLabel()
+    internal val subtitleLabel = titleLabel()
+
     /** The application's buttons, by their id. */
     internal val ownButtons = LinkedHashMap<String, UIButton>()
     private var ownShown: List<PlayerControlsButton> = emptyList()
@@ -128,6 +133,7 @@ internal class TvosControlsOverlayView(
         topBar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.6)
         topBar.hidden = true
         addSubview(topBar)
+        listOf(backButton, titleLabel, subtitleLabel).forEach(topBar::addSubview)
         buttons.forEach { bar.addSubview(it) }
         menuButtons.values.forEach { bar.addSubview(it) }
         moreButton?.let { bar.addSubview(it) }
@@ -197,7 +203,13 @@ internal class TvosControlsOverlayView(
             moreShown = held
         }
         showOwn(shown.buttons)
-        topBar.hidden = !shown.visible || topBar.subviews.isEmpty()
+        backButton.hidden = !shown.canGoBack
+        backButton.setAccessibilityLabel(strings.back)
+        titleLabel.text = shown.title
+        titleLabel.hidden = shown.title == null
+        subtitleLabel.text = shown.subtitle
+        subtitleLabel.hidden = shown.subtitle == null
+        topBar.hidden = !shown.visible || !hasTopRow()
         liveButton.hidden = shown.behindLive == null
         liveButton.setTitle(strings.live, forState = UIControlStateNormal)
         spinner.setAccessibilityLabel(strings.loading)
@@ -240,8 +252,11 @@ internal class TvosControlsOverlayView(
             val row = if (id in atBottom) bar else topBar
             if (button.superview != row) row.addSubview(button)
         }
-        topBar.hidden = bar.hidden || topBar.subviews.isEmpty()
+        topBar.hidden = bar.hidden || !hasTopRow()
     }
+
+    private fun hasTopRow(): Boolean =
+        !backButton.hidden || !titleLabel.hidden || ownButtons.values.any { it.superview == topBar }
 
     override fun canBecomeFocused(): Boolean = bar.hidden && retryButton.hidden
 
@@ -289,6 +304,11 @@ internal class TvosControlsOverlayView(
                 button.setFrame(CGRectMake(topX, safeTop + MARGIN, BUTTON, BUTTON))
                 topX -= MARGIN
             }
+            val titleLeft = left + if (backButton.hidden) 0.0 else BUTTON + MARGIN
+            backButton.setFrame(CGRectMake(left, safeTop + MARGIN, BUTTON, BUTTON))
+            val titleWidth = (topX - titleLeft).coerceAtLeast(0.0)
+            titleLabel.setFrame(CGRectMake(titleLeft, safeTop + MARGIN, titleWidth, if (subtitleLabel.hidden) BUTTON else BUTTON / 2))
+            subtitleLabel.setFrame(CGRectMake(titleLeft, safeTop + MARGIN + BUTTON / 2, titleWidth, BUTTON / 2))
             for (button in standard + own.filter { it.superview == bar }) {
                 val buttonWidth = if (button === liveButton) LIVE_WIDTH else BUTTON
                 button.setFrame(CGRectMake(x, MARGIN, buttonWidth, BUTTON))
@@ -341,6 +361,12 @@ internal class TvosControlsOverlayView(
     /** The text size of the system, up to what the bar has room for (#1377). */
     private fun scaledFont(): UIFont =
         UIFontMetrics.defaultMetrics.scaledFontForFont(UIFont.monospacedDigitSystemFontOfSize(28.0, weight = 0.0), maximumPointSize = 40.0)
+
+    private fun titleLabel(): UILabel = UILabel(frame = CGRectZero.readValue()).apply {
+        textColor = UIColor.whiteColor
+        font = scaledFont()
+        adjustsFontSizeToFitWidth = false
+    }
 
     private fun textButton(onPress: () -> Unit): UIButton {
         val button = UIButton.buttonWithType(UIButtonTypeSystem)

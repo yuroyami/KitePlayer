@@ -16,6 +16,9 @@ import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoTransform
+import io.github.yuroyami.kiteplayer.internal.itemAlbum
+import io.github.yuroyami.kiteplayer.internal.itemArtist
+import io.github.yuroyami.kiteplayer.internal.itemTitle
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.math.abs
 import kotlin.math.cbrt
@@ -323,6 +326,31 @@ public fun speedEntries(player: PlayerSnapshot, speeds: List<Double>, words: Pla
     speeds.filter { it >= KitePlayer.SPEED_MIN && it <= KitePlayer.SPEED_MAX }.map { speed ->
         MenuEntry("speed:$speed", words.speedName(speed), abs(speed - player.speed) < SPEED_MATCH, MenuChoice.Speed(speed))
     }
+
+/** What the row at the top of the controls calls the item (#1771), or null with nothing open. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun titleOf(player: PlayerSnapshot): String? = if (player.media == null) null else player.itemTitle()?.takeIf { it.isNotBlank() }
+
+/** The second line of that row: who plays the item, else the album or the series it is in. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun subtitleOf(player: PlayerSnapshot): String? =
+    listOf(player.itemArtist(), player.itemAlbum()).firstOrNull { !it.isNullOrBlank() && it != titleOf(player) }
+
+/** The least height of a player, in the units of a finger, that shows a title in a row of its own. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public const val TITLE_LEAST_HEIGHT: Float = 240f
+
+/** The room a title keeps beside the buttons of its row. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public const val TITLE_LEAST_WIDTH: Float = 96f
+
+/** Whether a player as high as [height] shows the title: a low one does only when the row is there anyway. */
+internal fun PlayerControlsSnapshot.showsTitleAt(height: Float): Boolean =
+    title != null && (height >= TITLE_LEAST_HEIGHT || canGoBack || buttons.any { it.place == PlayerControlsPlace.Top })
 
 /** The place in the list of the chapter that plays at [position], or -1 for none. */
 @KitePlayerInternalApi

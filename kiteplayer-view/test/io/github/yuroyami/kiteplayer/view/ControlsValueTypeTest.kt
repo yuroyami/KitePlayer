@@ -32,7 +32,7 @@ class ControlsValueTypeTest {
                 "seekable", "scrubTarget", "fraction", "buffered", "positionText", "durationText", "scrubText",
                 "seekBarValueText", "volumeLevel", "muted", "volumeText", "audioTracks", "subtitleTracks",
                 "qualities", "speeds", "canFullScreen", "canPictureInPicture", "errorText", "canRetry", "buttons", "hiddenButtons",
-                "moreChoices", "chapterText", "chapterMarks", "markerDots",
+                "moreChoices", "chapterText", "chapterMarks", "markerDots", "title", "subtitle", "canGoBack",
             ),
             listOf(
                 base.copy(visible = false), base.copy(showsPlay = false), base.copy(hasQueue = true),
@@ -49,6 +49,7 @@ class ControlsValueTypeTest {
                 base.copy(hiddenButtons = setOf(PlayerControlsStandardButton.Speed)),
                 base.copy(moreChoices = mapOf(PlayerControlsMenu.Chapters to listOf(option))), base.copy(chapterText = "One"),
                 base.copy(chapterMarks = listOf(0.5f)), base.copy(markerDots = listOf(0.5f)),
+                base.copy(title = "A"), base.copy(subtitle = "B"), base.copy(canGoBack = true),
             ),
         )
     }
@@ -56,7 +57,7 @@ class ControlsValueTypeTest {
     @Test
     fun theOptionsGrowLikeADataClass() {
         val base = PlayerControlsOptions()
-        assertGrowsLikeADataClass(base, base.copy(), listOf("sleepFade"), listOf(base.copy(sleepFade = 1.seconds)))
+        assertGrowsLikeADataClass(base, base.copy(), listOf("sleepFade", "showsTitle"), listOf(base.copy(sleepFade = 1.seconds), base.copy(showsTitle = false)))
     }
 }
 

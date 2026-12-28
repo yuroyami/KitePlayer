@@ -85,6 +85,8 @@ public class PlayerControlsStrings(
     /** The buttons of a television that go back and forward by [PlayerControlsModel.SeekStep]. */
     public val stepBack: String = "Back 10 seconds",
     public val stepForward: String = "Forward 10 seconds",
+    /** The button that leaves the player. */
+    public val back: String = "Back",
     /** The menu of the chapters. */
     public val chapters: String = "Chapters",
     /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */

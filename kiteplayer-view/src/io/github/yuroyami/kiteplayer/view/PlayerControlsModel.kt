@@ -175,6 +175,15 @@ public class PlayerControlsSnapshot(
     public val chapterMarks: List<Float> = emptyList(),
     /** The fractions of the seek bar with a dot, for the markers that ask for one. */
     public val markerDots: List<Float> = emptyList(),
+    /**
+     * What the row at the top calls the item: its title, the title tag of the file, or the file name. Null with
+     * nothing open, and with [PlayerControlsOptions.showsTitle] off.
+     */
+    public val title: String? = null,
+    /** The second line of that row, such as the artist or the episode, or null. */
+    public val subtitle: String? = null,
+    /** True when a button leaves the player, because [PlayerControlsModel.onBack] is set. */
+    public val canGoBack: Boolean = false,
 ) {
     /** The constructor from before [behindLive], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -269,7 +278,10 @@ public class PlayerControlsSnapshot(
             moreChoices == other.moreChoices &&
             chapterText == other.chapterText &&
             chapterMarks == other.chapterMarks &&
-            markerDots == other.markerDots
+            markerDots == other.markerDots &&
+            title == other.title &&
+            subtitle == other.subtitle &&
+            canGoBack == other.canGoBack
     }
 
     override fun hashCode(): Int {
@@ -309,6 +321,9 @@ public class PlayerControlsSnapshot(
         result = 31 * result + chapterText.hashCode()
         result = 31 * result + chapterMarks.hashCode()
         result = 31 * result + markerDots.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + subtitle.hashCode()
+        result = 31 * result + canGoBack.hashCode()
         return result
     }
 
@@ -324,7 +339,7 @@ public class PlayerControlsSnapshot(
             "behindLive=$behindLive, seekLength=$seekLength, loading=$loading, " +
             "errorText=$errorText, canRetry=$canRetry, fullScreen=$fullScreen, buttons=$buttons, " +
             "hiddenButtons=$hiddenButtons, moreChoices=$moreChoices, chapterText=$chapterText, " +
-            "chapterMarks=$chapterMarks, markerDots=$markerDots)"
+            "chapterMarks=$chapterMarks, markerDots=$markerDots, title=$title, subtitle=$subtitle, canGoBack=$canGoBack)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -364,6 +379,9 @@ public class PlayerControlsSnapshot(
         chapterText: String? = this.chapterText,
         chapterMarks: List<Float> = this.chapterMarks,
         markerDots: List<Float> = this.markerDots,
+        title: String? = this.title,
+        subtitle: String? = this.subtitle,
+        canGoBack: Boolean = this.canGoBack,
     ): PlayerControlsSnapshot = PlayerControlsSnapshot(
         visible = visible,
         showsPlay = showsPlay,
@@ -401,6 +419,9 @@ public class PlayerControlsSnapshot(
         chapterText = chapterText,
         chapterMarks = chapterMarks,
         markerDots = markerDots,
+        title = title,
+        subtitle = subtitle,
+        canGoBack = canGoBack,
     )
 
     /** The copy from before [behindLive], kept for compiled callers. */
@@ -654,6 +675,13 @@ public class PlayerControlsModel internal constructor(
             publish()
         }
 
+    /** What the back button at the top does, or null for no such button. */
+    public var onBack: (() -> Unit)? = null
+        set(value) {
+            field = value
+            publish()
+        }
+
     /** What the picture in picture button does, or null for no such button. */
     public var onPictureInPicture: (() -> Unit)? = null
         set(value) {
@@ -698,6 +726,10 @@ public class PlayerControlsModel internal constructor(
 
     /** What the controls do beyond their buttons and their words. */
     public var options: PlayerControlsOptions = PlayerControlsOptions.Default
+        set(value) {
+            field = value
+            publish()
+        }
 
     private val snapshots = MutableStateFlow(build())
 
@@ -938,6 +970,12 @@ public class PlayerControlsModel internal constructor(
         return true
     }
 
+    /** Calls [onBack]. */
+    public fun goBack() {
+        poke()
+        onBack?.invoke()
+    }
+
     /** Calls [onFullScreen]. */
     public fun toggleFullScreen() {
         poke()
@@ -1088,6 +1126,7 @@ public class PlayerControlsModel internal constructor(
         val behind = span?.takeIf { it.live }?.let { (it.end - shown).coerceAtLeast(Duration.ZERO) }
         val behindText = behind?.let { if (countsAsLive(it)) words.live else words.behindLive(it) }
         val title = chapterTitleAt(player, shown)
+        val named = titleOf(player).takeIf { options.showsTitle }
         val level = volumeLevelOf(player.volume)
         val failure = player.error?.takeIf { player.status == PlaybackStatus.Failed }
         return PlayerControlsSnapshot(
@@ -1129,6 +1168,9 @@ public class PlayerControlsModel internal constructor(
             chapterText = title,
             chapterMarks = chapterMarks(player, span),
             markerDots = markerDots(player, span),
+            title = named,
+            subtitle = subtitleOf(player).takeIf { named != null },
+            canGoBack = onBack != null,
         )
     }
 

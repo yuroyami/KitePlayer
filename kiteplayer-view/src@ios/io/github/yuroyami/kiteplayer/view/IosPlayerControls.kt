@@ -88,6 +88,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import platform.UIKit.NSTextAlignmentNatural
+import platform.UIKit.UIUserInterfaceLayoutDirection
+import platform.UIKit.effectiveUserInterfaceLayoutDirection
 
 /**
  * The default controls of a [KitePlayerUIView]: a layer over the picture with a bar at its bottom,
@@ -132,6 +135,11 @@ internal class ControlsOverlayView(
     val timeLabel = whiteLabel()
     val scrubLabel = whiteLabel()
 
+    /** The row at the top: the way back, the title and its second line (#1771). */
+    val backButton = iconButton(ControlIconShapes.Back) { model.goBack() }
+    val titleLabel = titleLabel()
+    val subtitleLabel = titleLabel()
+
     private val trackLayer = CALayer()
     private val bufferedLayers = mutableListOf<CALayer>()
     private val markLayers = mutableListOf<CALayer>()
@@ -144,6 +152,7 @@ internal class ControlsOverlayView(
     private var ownInMoreShown: List<PlayerControlsButton> = emptyList()
     private var ownShown: Map<String, PlayerControlsButton> = emptyMap()
     private var places: ControlsPlaces? = null
+    private var titled = false
     private var panFrom = 0f
     private var seekLeft = 0.0
     private var seekWidth = 0.0
@@ -156,6 +165,9 @@ internal class ControlsOverlayView(
         addSubview(scrubLabel)
         topBar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.55)
         topBar.hidden = true
+        listOf(backButton, titleLabel, subtitleLabel).forEach(topBar::addSubview)
+        // The arrow points to the start of the line, which is on the right in a right-to-left layout.
+        backButton.setImage(iconImage(ControlIconShapes.Back).imageFlippedForRightToLeftLayoutDirection(), forState = UIControlStateNormal)
         bar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.55)
         bar.layer.addSublayer(trackLayer)
         trackLayer.backgroundColor = UIColor.whiteColor.colorWithAlphaComponent(0.24).CGColor
@@ -258,6 +270,13 @@ internal class ControlsOverlayView(
     /** The text size of the system, up to what the bar has room for (#1377). */
     private fun scaledFont(): UIFont =
         UIFontMetrics.defaultMetrics.scaledFontForFont(UIFont.monospacedDigitSystemFontOfSize(14.0, weight = 0.0), maximumPointSize = 22.0)
+
+    /** A line of the title. It ends with dots where it is too long, and VoiceOver reads all of it. */
+    private fun titleLabel(): UILabel = UILabel(frame = CGRectZero.readValue()).apply {
+        textColor = UIColor.whiteColor
+        font = UIFontMetrics.defaultMetrics.scaledFontForFont(UIFont.systemFontOfSize(15.0), maximumPointSize = 20.0)
+        textAlignment = NSTextAlignmentNatural
+    }
 
     private fun whiteLabel(): UILabel = UILabel(frame = CGRectZero.readValue()).apply {
         textColor = UIColor.whiteColor
@@ -378,7 +397,8 @@ internal class ControlsOverlayView(
         val layoutChanged = now.visible != shown.visible || now.seekable != shown.seekable || now.hasQueue != shown.hasQueue ||
             now.sideButtons() != shown.sideButtons() || !now.buttons.lookLike(shown.buttons) || now.timesText.length != shown.timesText.length ||
             (now.behindLive == null) != (shown.behindLive == null) || now.errorText != shown.errorText ||
-            now.canRetry != shown.canRetry || now.scrubLines != shown.scrubLines
+            now.canRetry != shown.canRetry || now.scrubLines != shown.scrubLines ||
+            now.title != shown.title || now.subtitle != shown.subtitle || now.canGoBack != shown.canGoBack
         shown = now
         bar.hidden = !now.visible
         picture.setAccessibilityHint(if (now.visible) words.hideControls else words.showControls)
@@ -410,6 +430,10 @@ internal class ControlsOverlayView(
         }
         menusShown = PlayerControlsMenu.entries.associateWith { now.options(it) }
         moreButton.setAccessibilityLabel(words.more)
+        backButton.hidden = !now.canGoBack
+        backButton.setAccessibilityLabel(words.back)
+        titleLabel.text = now.title
+        subtitleLabel.text = now.subtitle
         placeSideButtons()
 
         trackLayer.hidden = !now.seekable
@@ -443,9 +467,13 @@ internal class ControlsOverlayView(
         val width = bounds.useContents { size.width } - safeAreaInsets.useContents { left + right } - 2 * MARGIN
         val transport = if (shown.hasQueue) 3 else 1
         val unmeasured = width <= 0.0
+        titled = shown.showsTitleAt(if (unmeasured) Float.MAX_VALUE else bounds.useContents { size.height }.toFloat())
+        titleLabel.hidden = !titled
+        subtitleLabel.hidden = !titled || shown.subtitle == null
+        val topRoom = width - (if (shown.canGoBack) BUTTON else 0.0) - if (titled) TITLE_LEAST_WIDTH.toDouble() else 0.0
         val places = shown.places(
             if (unmeasured) Float.MAX_VALUE else (width - transport * BUTTON).toFloat(),
-            if (unmeasured) Float.MAX_VALUE else width.toFloat(),
+            if (unmeasured) Float.MAX_VALUE else topRoom.toFloat(),
             BUTTON.toFloat(),
             wanted,
         )
@@ -488,7 +516,7 @@ internal class ControlsOverlayView(
             if (button.superview != row) row.addSubview(button)
         }
         ownShown = wanted
-        topBar.hidden = !shown.visible || onTop.isEmpty()
+        topBar.hidden = !shown.visible || onTop.isEmpty() && !shown.canGoBack && !titled
     }
 
     private fun showOwn(button: UIButton, now: PlayerControlsButton) {
@@ -545,6 +573,23 @@ internal class ControlsOverlayView(
             topRight -= BUTTON
             button.setFrame(CGRectMake(topRight, safeTop + MARGIN / 2, BUTTON, BUTTON))
         }
+        val fromRight = effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirection.UIUserInterfaceLayoutDirectionRightToLeft
+        val backWidth = if (shown.canGoBack) BUTTON else 0.0
+        // In a right-to-left layout the way back and the title change sides with the buttons of the application.
+        val ownWidth = own?.top.orEmpty().size * BUTTON
+        val rowLeft = safeLeft + MARGIN
+        val rowRight = width - safeRight - MARGIN
+        if (fromRight) {
+            own?.top.orEmpty().mapNotNull { ownButtons[shown.buttons[it].id] }.forEachIndexed { at, button ->
+                button.setFrame(CGRectMake(rowLeft + (own?.top.orEmpty().size - 1 - at) * BUTTON, safeTop + MARGIN / 2, BUTTON, BUTTON))
+            }
+        }
+        backButton.setFrame(CGRectMake(if (fromRight) rowRight - BUTTON else rowLeft, safeTop + MARGIN / 2, BUTTON, BUTTON))
+        val titleLeft = rowLeft + MARGIN + if (fromRight) ownWidth else backWidth
+        val titleWidth = (rowRight - rowLeft - backWidth - ownWidth - 2 * MARGIN).coerceAtLeast(0.0)
+        val lineHeight = if (shown.subtitle == null) BUTTON else BUTTON / 2
+        titleLabel.setFrame(CGRectMake(titleLeft, safeTop + MARGIN / 2, titleWidth, lineHeight))
+        subtitleLabel.setFrame(CGRectMake(titleLeft, safeTop + MARGIN / 2 + BUTTON / 2, titleWidth, BUTTON / 2))
         val middle = (if (shown.visible) barTop else height) / 2
         spinner.setFrame(CGRectMake(width / 2 - 24, middle - 24, 48.0, 48.0))
         errorLabel.setFrame(CGRectMake(MARGIN, middle - ERROR_HEIGHT, (width - 2 * MARGIN).coerceAtLeast(0.0), ERROR_HEIGHT))

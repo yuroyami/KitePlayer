@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -116,9 +117,13 @@ internal class ControlsOverlay(
     /** The application's buttons that have a place, by their id (#1772). */
     private val ownButtons = LinkedHashMap<String, ControlIconButton>()
     private val ownRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val topRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val back = ControlIconButton(context).apply { setOnClickListener { model.goBack() } }
+    private val title = titleText(16f)
+    private val subtitle = titleText(14f)
     private val topBar = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.END
+        gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(SCRIM_COLOR)
         setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
         // A tap between two buttons does not hide the controls, as in the bar at the bottom.
@@ -217,6 +222,15 @@ internal class ControlsOverlay(
         bar.addView(seekRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, wrap))
         bar.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        val titles = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8f), 0, dp(8f), 0)
+            addView(title, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, wrap))
+            addView(subtitle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, wrap))
+        }
+        topBar.addView(back, square())
+        topBar.addView(titles, LinearLayout.LayoutParams(0, wrap, 1f))
+        topBar.addView(topRow, LinearLayout.LayoutParams(wrap, wrap))
         addView(topBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
         addView(scrubTarget, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         addView(loading, LayoutParams(dp(48f), dp(48f), Gravity.CENTER))
@@ -312,6 +326,15 @@ internal class ControlsOverlay(
         textDirection = TEXT_DIRECTION_LTR
     }
 
+    /** A line of the title, which ends with dots where it is too long. TalkBack reads all of it. */
+    private fun titleText(size: Float): TextView = TextView(context).apply {
+        setTextColor(CONTENT_COLOR)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        textAlignment = TEXT_ALIGNMENT_VIEW_START
+    }
+
     private fun TextView.asButton(onPress: () -> Unit) {
         gravity = Gravity.CENTER
         setPadding(dp(12f), 0, dp(12f), 0)
@@ -373,7 +396,9 @@ internal class ControlsOverlay(
         val margins = (bar.layoutParams as? LayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
         val room = width - margins - bar.paddingLeft - bar.paddingRight - transport * dp(BUTTON_DP)
         // Before the first layout every button shows, and the layout asks again.
-        val topRoom = width - margins - topBar.paddingLeft - topBar.paddingRight
+        val titled = now.showsTitleAt(if (height == 0) Float.MAX_VALUE else height / density)
+        val topRoom = width - margins - topBar.paddingLeft - topBar.paddingRight -
+            (if (now.canGoBack) dp(BUTTON_DP) else 0) - if (titled) dp(TITLE_LEAST_WIDTH) else 0
         val places = if (width == 0) {
             now.places(Float.MAX_VALUE, Float.MAX_VALUE, dp(BUTTON_DP).toFloat())
         } else {
@@ -385,9 +410,14 @@ internal class ControlsOverlay(
         val onTop = places.top.map(now.buttons::get)
         val atBottom = places.bottom.map(now.buttons::get)
         ownButtons.keys.retainAll((onTop + atBottom).map { it.id }.toSet())
-        showOwn(topBar, onTop)
+        showOwn(topRow, onTop)
+        back.show(now.canGoBack, ControlIconShapes.Back, model.strings.back)
+        // The arrow points to the start of the line, which is on the right in a right-to-left layout.
+        back.scaleX = if (layoutDirection == LAYOUT_DIRECTION_RTL) -1f else 1f
+        title.showText(now.title.takeIf { titled })
+        subtitle.showText(now.subtitle.takeIf { titled })
         showOwn(ownRow, atBottom)
-        topBar.visibility = if (now.visible && onTop.isNotEmpty()) VISIBLE else GONE
+        topBar.visibility = if (now.visible && (onTop.isNotEmpty() || now.canGoBack || titled)) VISIBLE else GONE
         sideButtons.forEach { (side, button) -> button.show(side in row.shown, side.icon(now), side.label(now, model.strings)) }
         more.show(places.hasMore, ControlIconShapes.More, model.strings.more)
     }

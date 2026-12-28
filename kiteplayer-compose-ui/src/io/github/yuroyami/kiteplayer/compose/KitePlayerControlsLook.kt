@@ -127,6 +127,8 @@ public class KitePlayerControlsLabels(
     public val retry: String = DefaultStrings.retry,
     /** The channels of an audio track, where two tracks are equal without them. `5.1` for six by default. */
     public val channelsName: (Int) -> String = DefaultStrings.channelsName,
+    /** The button that leaves the player. */
+    public val back: String = DefaultStrings.back,
     /** The menu of the chapters. */
     public val chapters: String = DefaultStrings.chapters,
     /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */
@@ -168,7 +170,7 @@ public class KitePlayerControlsLabels(
         speedName = strings.speedName, exitFullScreen = strings.exitFullScreen, live = strings.live,
         behindLive = strings.behindLive, more = strings.more, loading = strings.loading,
         failed = strings.failed, retry = strings.retry, channelsName = strings.channelsName,
-        chapters = strings.chapters, chapterName = strings.chapterName,
+        back = strings.back, chapters = strings.chapters, chapterName = strings.chapterName,
         pictureSize = strings.pictureSize, pictureFit = strings.pictureFit,
         pictureFill = strings.pictureFill, pictureStretch = strings.pictureStretch,
         sleepTimer = strings.sleepTimer, sleepOff = strings.sleepOff,
@@ -223,7 +225,7 @@ public class KitePlayerControlsLabels(
         speedName = speedName, exitFullScreen = exitFullScreen, live = live,
         behindLive = behindLive, more = more, loading = loading, failed = failed, retry = retry,
         channelsName = channelsName,
-        chapters = chapters, chapterName = chapterName, pictureSize = pictureSize,
+        back = back, chapters = chapters, chapterName = chapterName, pictureSize = pictureSize,
         pictureFit = pictureFit, pictureFill = pictureFill, pictureStretch = pictureStretch,
         sleepTimer = sleepTimer, sleepOff = sleepOff, sleepMinutes = sleepMinutes,
         sleepMore = sleepMore, sleepAtEnd = sleepAtEnd, sleepAtChapterEnd = sleepAtChapterEnd,

@@ -146,10 +146,18 @@ internal object ControlIconShapes {
         filled { rect(11.0, 11.0, 7.0, 5.0) }
     }
 
+    /** An arrow to the start of the line. Turned round in a right-to-left layout. */
+    val Back: List<IconLayer> = icon {
+        stroked {
+            line(4.0, 12.0, 20.0, 12.0)
+            corner(11.0, 5.0, 4.0, 12.0, 11.0, 19.0)
+        }
+    }
+
     /** Every icon, for the checks that cover all of them. */
     val All: List<List<IconLayer>> = listOf(
         Play, Pause, Previous, Next, Volume, Muted, Audio, Subtitles, Quality, Speed, FullScreen, ExitFullScreen, More,
-        PictureInPicture,
+        PictureInPicture, Back,
     )
 
     /** The side of the grid every icon is drawn on. */

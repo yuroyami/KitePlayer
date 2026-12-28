@@ -212,6 +212,13 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             awtControls?.model?.hiddenButtons = value
         }
 
+    /** What the back button at the top does, or null for no such button. Leaving the player is the application's. */
+    public var onBack: (() -> Unit)? = null
+        set(value) {
+            field = value
+            awtControls?.model?.onBack = value
+        }
+
     /** What the controls do beyond their buttons and their words, such as the fade of the sleep timer. */
     public var controlsOptions: PlayerControlsOptions = PlayerControlsOptions.Default
         set(value) {
@@ -247,6 +254,7 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             model.buttons = controlsButtons
             model.hiddenButtons = hiddenControlsButtons
             model.options = controlsOptions
+            model.onBack = onBack
             controlsScope = scope
             awtControls = AwtPlayerControls(this, model, scope, ::repaintControls).also { it.paintsHere = floatingCanvas == null }
         }

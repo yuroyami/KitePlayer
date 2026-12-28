@@ -290,6 +290,13 @@ public open class KitePlayerView(
             controlsOverlay?.model?.hiddenButtons = value
         }
 
+    /** What the back button at the top does, or null for no such button. Leaving the player is the application's. */
+    public var onBack: (() -> Unit)? = null
+        set(value) {
+            field = value
+            controlsOverlay?.model?.onBack = value
+        }
+
     /** What the controls do beyond their buttons and their words, such as the fade of the sleep timer. */
     public var controlsOptions: PlayerControlsOptions = PlayerControlsOptions.Default
         set(value) {
@@ -335,6 +342,7 @@ public open class KitePlayerView(
         model.buttons = controlsButtons
         model.hiddenButtons = hiddenControlsButtons
         model.options = controlsOptions
+        model.onBack = onBack
         controlsScope = scope
         // Added last, so the controls are above the picture and the subtitles.
         controlsOverlay = ControlsOverlay(context, model, scope).also {

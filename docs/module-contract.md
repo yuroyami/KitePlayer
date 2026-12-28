@@ -513,7 +513,7 @@ The second half of #469, for an application without Compose. Everything lives in
 `kiteplayer-view`, in the `io.github.yuroyami.kiteplayer.view` package. No module gains a
 dependency.
 
-**The switch.** `KitePlayerView`, `KitePlayerUIView` and `KitePlayerAwtView` each have the same nine
+**The switch.** `KitePlayerView`, `KitePlayerUIView` and `KitePlayerAwtView` each have the same ten
 members, and the controls are off until the application asks:
 
 - `showsControls: Boolean`, false by default. Android has no XML attribute for it.
@@ -525,7 +525,8 @@ members, and the controls are off until the application asks:
 - `controlsButtons: List<PlayerControlsButton>`, buttons of the application's own, and
   `hiddenControlsButtons: Set<PlayerControlsStandardButton>`, buttons of the player to leave out (#1772).
 - `controlsOptions: PlayerControlsOptions`, what the controls do beyond buttons and words, such as
-  `sleepFade`, how long the sound fades before the sleep timer pauses (#1627).
+  `sleepFade`, how long the sound fades before the sleep timer pauses (#1627), and `showsTitle`, for an application that draws its own title.
+- `onBack: (() -> Unit)?`, the button at the start of the top row that leaves the player (#1771).
 - `controls: PlayerControlsModel?`, the model behind the controls, or null while they are off or
   the view has no player.
 
@@ -534,6 +535,7 @@ in it. Its `state` is a `StateFlow` of `PlayerControlsSnapshot`, one immutable v
 set of controls draws: `visible`, `showsPlay`, the queue flags, `position`, `duration`,
 `seekable`, `scrubTarget`, `fraction`, `buffered`, the texts of the times, `volumeLevel`,
 `muted`, `behindLive`, `loading`, `errorText`, `canRetry`, `fullScreen`, `buttons`, `hiddenButtons`, `chapterText`, `chapterMarks`, `markerDots`,
+`title`, `subtitle`, `canGoBack`,
 and the choices of the menus of `PlayerControlsMenu` as `PlayerControlsOption` values. Its commands are `togglePlay`, `play`,
 `pause`, `retry`, `previous`, `next`, `goLive`, `beginScrub`, `moveScrub`, `endScrub`,
 `cancelScrub`, `stepBy`, `setVolumeLevel`, `toggleMute`, `select(menu, option)`, `press(button)`, `toggleFullScreen`,
@@ -552,7 +554,9 @@ Both sets take their rules from `ControlsRules.kt` in this module, so a rule is 
 bar with its buffered ranges, the position and the duration, a mute button, and menus for the
 audio tracks, the subtitle tracks, the qualities and the speeds. A tap or a click on the picture
 shows or hides them. The menu for more always holds a list of the chapters, the ways the picture
-fills the player and a sleep timer, as far as the item has them (#1619, #1625, #1627). The seek bar
+fills the player and a sleep timer, as far as the item has them (#1619, #1625, #1627). The row at
+the top shows the title and a second line from the item, from the tags of the file or from its name, as
+the notification does. A player lower than 240 points shows it only beside a button (#1771). The seek bar
 has a gap where a chapter begins and a dot at each `Marker` with `showsOnSeekBar`, and the name of
 the chapter shows with the time of a scrub. When chapters stand too close to tell apart, the bar
 shows no gaps. A pinch on Android, on iOS and in Compose goes from the whole picture to one that fills

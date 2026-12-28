@@ -756,4 +756,39 @@ class ControlsUiTest {
         onNodeWithContentDescription("Exit full screen").assertExists()
         onNodeWithContentDescription("Full screen").assertDoesNotExist()
     }
+
+    @Test
+    fun theTitleStandsAtTheTopBesideTheWayBack() = runComposeUiTest {
+        val long = "A very long title of a film ".repeat(12).trim()
+        val target = ScriptedTarget(everything.copy(media = MediaItem("a.mkv", title = long, artist = "Someone")))
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var size by mutableStateOf(DpSize(640.dp, 360.dp))
+        var left = 0
+        var onBack by mutableStateOf<(() -> Unit)?>({ left++ })
+        setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                val source = remember { target.source() }
+                val shown = remember { ControlsVisibility() }
+                Controls(
+                    source, Modifier.size(size), shown, DefaultControlsStyle, DefaultControlsLabels,
+                    onFullScreen = {}, onPictureInPicture = {}, additions = ControlsAdditions(onBack = onBack),
+                )
+            }
+        }
+        fun ends() = onNodeWithContentDescription("Back").fetchSemanticsNode().boundsInRoot to
+            onNodeWithText(long).fetchSemanticsNode().boundsInRoot
+        ends().let { (back, title) -> assertTrue(back.right <= title.left && title.right <= 640 * density.density, "$back $title") }
+        onNodeWithText("Someone").assertIsDisplayed()
+        onNodeWithContentDescription("Back").performClick()
+        assertEquals(1, left)
+        direction = LayoutDirection.Rtl
+        waitForIdle()
+        ends().let { (back, title) -> assertTrue(back.left >= title.right, "$back $title") }
+        onBack = null
+        waitForIdle()
+        onNodeWithText(long).assertIsDisplayed()
+        size = DpSize(640.dp, 200.dp)
+        waitForIdle()
+        onNodeWithText(long).assertDoesNotExist()
+    }
 }

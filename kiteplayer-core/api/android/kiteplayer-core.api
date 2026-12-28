@@ -4841,6 +4841,12 @@ public final class io/github/yuroyami/kiteplayer/internal/InterstitialAssetListK
 	public static final synthetic fun parseJsonText (Ljava/lang/String;)Ljava/lang/Object;
 }
 
+public final class io/github/yuroyami/kiteplayer/internal/ItemNamesKt {
+	public static final synthetic fun itemAlbum (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Ljava/lang/String;
+	public static final synthetic fun itemArtist (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Ljava/lang/String;
+	public static final synthetic fun itemTitle (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/internal/LanguageTagsKt {
 	public static final fun menuLanguageTag (Ljava/lang/String;)Ljava/lang/String;
 	public static final synthetic fun tracksInLanguages (Ljava/util/List;Ljava/util/List;)Ljava/util/Set;

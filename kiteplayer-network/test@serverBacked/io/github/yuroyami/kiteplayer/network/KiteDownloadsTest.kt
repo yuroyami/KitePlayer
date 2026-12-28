@@ -2,12 +2,16 @@
 
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.AudioSource
+import io.github.yuroyami.kiteplayer.CoverSource
 import io.github.yuroyami.kiteplayer.DownloadRefusal
+import io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.github.yuroyami.kiteplayer.network.dash.DashManifestParser
@@ -814,6 +818,62 @@ class KiteDownloadsTest {
         assertEquals(files("w").toSet(), downloadDash(mixed, files("v", "w"), soundOnly))
         val refusal = assertFailsWith<PlaybackException> { download(item("/film.mpd?2"), DownloadSelection(picture = DownloadPicture.Never)) }
         assertEquals(DownloadRefusal.PictureInside, assertIs<PlaybackError.DownloadRefused>(refusal.error).reason)
+    }
+
+    /** #1725: what the app said of the item comes back from a new store, and no login with it. */
+    @Test
+    fun aDownloadKeepsTheDetailsAndTheFilesOfItsItem() = runBlocking {
+        val cover = bytes(3000)
+        for (path in listOf("/film.mp4", "/sound.m4a", "/cover.jpg", "/en.srt")) server.put(path, if (path == "/cover.jpg") cover else ByteArray(500) { 7 })
+        server.put("/film.m3u8", playlist("film.mp4"))
+        val login = server.root.replace("://", "://ana:s3cret@")
+        for (path in listOf("/film.mp4?own", "/film.m3u8")) {
+            @OptIn(KitePlayerLowLevelApi::class)
+            val item = MediaItem(
+                login + path,
+                headers = mapOf("Authorization" to "Bearer s3cret"),
+                openOptions = mapOf("cookies" to "s3cret"),
+                title = "The\tLight\nhouse \\",
+                artist = "Ana",
+                album = "Shorts",
+                cover = CoverSource("$login/cover.jpg"),
+                externalSubtitles = listOf(SubtitleSource(server.root + "/en.srt", language = "en"), SubtitleSource(server.root + "/lost.srt")),
+                externalAudio = listOf(AudioSource(server.root + "/sound.m4a", language = "fr")),
+                extras = mapOf("shelf" to "7", "a header.b" to "x"),
+            )
+            val first = KiteDownloads.download(item, store = store).first()
+            // The film and the sound. The small files are not asked about.
+            if ("m3u8" !in path) assertEquals(1000, first.bytesExpected)
+            val last = download(item)
+            assertTrue(last.finished, "$last")
+            assertEquals(1, last.resourcesMissing, "$last")
+            server.take()
+            val again = openStore()
+            val found = KiteDownloads.downloaded(again).single()
+            assertEquals(last, found.progress)
+            assertEquals(4.seconds.takeIf { "m3u8" in path }, found.duration)
+            assertEquals(server.root + path, found.item.uri)
+            assertEquals(listOf(item.title, "Ana", "Shorts"), listOf(found.item.title, found.item.artist, found.item.album))
+            assertEquals(item.extras, found.item.extras)
+            assertEquals(server.root + "/cover.jpg", found.item.cover?.uri)
+            assertEquals(item.externalSubtitles, found.item.externalSubtitles)
+            assertEquals(item.externalAudio, found.item.externalAudio)
+            assertEquals(emptyMap(), found.item.headers)
+            for ((name, entry) in files.files) assertFalse("s3cret" in entry.decodeToString(), "a login is in $name")
+            assertSameBytes(cover, offline("/cover.jpg", found.item))
+            assertEquals(500, offline("/sound.m4a", found.item).size)
+            // Going on with the address alone takes nothing away, and asks only for the file that was missing.
+            assertTrue(download(MediaItem(server.root + path)).finished)
+            assertEquals(listOf("/lost.srt"), server.take())
+            assertEquals(item.title, KiteDownloads.downloaded(again).single().item.title)
+            // Without the files, and then without anything.
+            assertTrue(download(item, DownloadSelection(itemFiles = false)).finished)
+            assertFailsWith<PlaybackException> { offline("/cover.jpg", found.item) }
+            again.close()
+            KiteDownloads.remove(MediaItem(server.root + path), store)
+            server.take()
+            assertEquals(emptySet(), kept(), "files stayed after the removal")
+        }
     }
 
     /** Ten real downloads through [KiteDownloadManager], one of which the server does not have (#1526). */

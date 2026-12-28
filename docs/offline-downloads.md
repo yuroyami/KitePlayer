@@ -80,8 +80,38 @@ server again and fetches what the new choice adds, such as a second language. Th
 old choice stay until the new ones are whole, and are removed then.
 
 `KiteDownloads.status` reads how far a download came with no request, and `KiteDownloads.remove`
-takes it out of the store. A segment that two downloads share stays until the last of them is
+takes it out of the store. A file that two downloads share stays until the last of them is
 removed. `KiteDownloads.items` lists the addresses of the items that a store holds.
+
+## The list of downloaded films
+
+The store keeps the details of each item, so a screen of downloads needs no network and no list of its own (#1725).
+
+```kotlin
+val film = MediaItem(
+    uri = "https://films.example/4711.m3u8",
+    title = "The Lighthouse",
+    cover = CoverSource("https://films.example/4711.jpg"),
+    externalSubtitles = listOf(SubtitleSource("https://films.example/4711-en.srt", language = "en")),
+    extras = mapOf("shelf" to "documentaries"),
+)
+KiteDownloads.download(film, store = downloads).collect { }
+
+// Later, with no network, off the main thread.
+for (each in KiteDownloads.downloaded(downloads)) show(each.item.title, each.item.cover, each.duration, each.progress)
+player.open(KiteDownloads.downloaded(downloads).first().item)
+```
+
+- The title, the artist, the album, the cover, the chapters, the id and the extras come back as they were given. So does
+  the place to start, the clip and the rules for the viewer.
+- The cover, the subtitle files, the sound files and the linked files are downloaded with the film. Each has to be one
+  file, and no playlist. `DownloadSelection(itemFiles = false)` leaves them out. One that the server does not have is
+  counted in `resourcesMissing`, and the film is stored without it.
+- A login, a header, the open options, the keys and the other addresses of the item are never stored. A file that the
+  app reads with a reader of its own, and the pictures for the seek bar, are not stored either.
+- `duration` comes from the playlist or the manifest. It is null for a plain file.
+- A call that names only the address, to go on with a download, leaves the details as they are.
+- A download that an older version made has its address and nothing else. Downloading it again with the details adds them.
 
 ## Many downloads
 

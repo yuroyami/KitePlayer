@@ -290,7 +290,7 @@ internal class KeptDownload(
 
         private fun KeptDownload.line(): String = buildList {
             fun put(key: String, value: Any?) {
-                if (value != null) add("$key=" + escape(value.toString()))
+                if (value != null) add("$key=" + escaped(value.toString()))
             }
             put("id", request.id)
             put("uri", request.uri)
@@ -299,6 +299,7 @@ internal class KeptDownload(
             for (language in request.selection.audioLanguages) put("audio", language)
             for (language in request.selection.subtitleLanguages) put("subtitle", language)
             if (request.selection.picture != DownloadPicture.Wanted) put("picture", request.selection.picture.name)
+            if (!request.selection.itemFiles) put("itemFiles", 0)
             if (request.data.isNotEmpty()) put("data", request.data)
             if (paused) put("paused", 1)
             if (finished) put("finished", 1)
@@ -307,10 +308,14 @@ internal class KeptDownload(
         }.joinToString("\t")
 
         private fun read(line: String): KeptDownload {
-            val fields = line.split('\t').map { it.substringBefore('=') to unescape(it.substringAfter('=', "")) }
+            val fields = line.split('\t').map { it.substringBefore('=') to unescaped(it.substringAfter('=', "")) }
             fun one(key: String) = fields.firstOrNull { it.first == key }?.second
             fun all(key: String) = fields.filter { it.first == key }.map { it.second }
-            val selection = DownloadSelection(one("height")?.toInt(), one("bitrate")?.toLong(), all("audio"), all("subtitle"), picture = one("picture")?.let(DownloadPicture::valueOf) ?: DownloadPicture.Wanted)
+            val selection = DownloadSelection(
+                one("height")?.toInt(), one("bitrate")?.toLong(), all("audio"), all("subtitle"),
+                picture = one("picture")?.let(DownloadPicture::valueOf) ?: DownloadPicture.Wanted,
+                itemFiles = one("itemFiles") == null,
+            )
             return KeptDownload(
                 DownloadRequest(one("id").orEmpty(), one("uri").orEmpty(), selection, one("data").orEmpty()),
                 paused = one("paused") != null,
@@ -318,20 +323,6 @@ internal class KeptDownload(
                 watchedAt = one("watched")?.toLong(),
                 removing = one("removing") != null,
             )
-        }
-
-        private fun escape(text: String) = text.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
-
-        private fun unescape(text: String): String = buildString {
-            var at = 0
-            while (at < text.length) {
-                val char = text[at++]
-                if (char != '\\' || at == text.length) {
-                    append(char)
-                } else {
-                    append(when (val next = text[at++]) { 't' -> '\t'; 'n' -> '\n'; else -> next })
-                }
-            }
         }
     }
 }

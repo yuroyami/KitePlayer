@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
@@ -15,6 +16,12 @@ import io.github.yuroyami.kiteplayer.SegmentStoreWriter
  */
 internal class Downloads(val store: SegmentStore, val offline: Boolean, val itemUri: String) {
     private val reuse = SegmentReuse(store)
+
+    /** The item's address without a login, under which the store keeps this download. One that an older version kept with its login stays there. */
+    private val key: String by lazy {
+        val bare = withoutLogin(itemUri)
+        if (bare != itemUri && itemUri in items(store)) itemUri else bare
+    }
 
     /** An address that is read from the network although it is stored, or null (#1118). */
     var refetched: String? = null
@@ -78,8 +85,16 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
     /** The name of the entry that says how far this download has come. */
     val stateName: String get() = own("download state")
 
+    private val detailsName: String get() = own("download item")
+
+    /** What the app said of the item, or null for a download of an older version. */
+    fun item(): MediaItem? = store.open(detailsName).use { entry -> entry.record?.let(KeptItem::decode) }
+
+    /** Keeps what [item] says of itself. */
+    fun keep(item: MediaItem) = store.open(detailsName).use { it.putRecord(KeptItem.encode(item)) }
+
     private fun own(kind: String): String =
-        sha256Hex(listOf(kind, store.namespace, itemUri).joinToString("\u0000").encodeToByteArray())
+        sha256Hex(listOf(kind, store.namespace, key).joinToString("\u0000").encodeToByteArray())
 
     /** How far this download has come, or null when it never started. */
     fun state(): DownloadState? = store.open(stateName).use { entry -> entry.record?.let(DownloadState::decode) }
@@ -91,7 +106,7 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
     fun list(names: List<String>) = indexLock.withLock {
         store.open(listName).use { it.putRecord(encodeList(names)) }
         val items = items(store)
-        if (itemUri !in items) putItems(items + itemUri)
+        if (key !in items) putItems(items + key)
     }
 
     /** Cuts the list of this download down to [names], and removes the resources that only the rest of it needed. */
@@ -106,7 +121,7 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
     private fun drop(names: List<String>, items: List<String>) {
         if (names.isEmpty()) return
         val needed = HashSet<String>()
-        for (other in items) if (other != itemUri) needed += Downloads(store, offline = false, other).listed()
+        for (other in items) if (other != key) needed += Downloads(store, offline = false, other).listed()
         for (name in names) if (name !in needed) store.remove(name)
     }
 
@@ -116,7 +131,8 @@ internal class Downloads(val store: SegmentStore, val offline: Boolean, val item
         drop(listed(), items)
         store.remove(listName)
         store.remove(stateName)
-        if (itemUri in items) putItems(items - itemUri)
+        store.remove(detailsName)
+        if (key in items) putItems(items - key)
     }
 
     private fun putItems(items: List<String>) {
@@ -195,11 +211,13 @@ internal class DownloadState(
     val languages: DownloadLanguages = DownloadLanguages(),
     /** Whether the stream has a picture that was not taken (#1886). */
     val pictureLeftOut: Boolean = false,
+    /** How long the playlist or the manifest says that the item is (#1725). */
+    val durationMicros: Long? = null,
 ) {
     fun encode(): ByteArray =
         ("$HEADER\ndone=$done\ntotal=$total\nbytes=$bytes\nexpected=${expected ?: ""}\nselection=$selection\nmissing=$missing" +
             languages.lists().joinToString("") { (key, list) -> "\n$key=" + list.joinToString(",") { it.replace(Regex("[,\\s]"), "") } } +
-            if (pictureLeftOut) "\npictureLeftOut=1" else "")
+            (if (pictureLeftOut) "\npictureLeftOut=1" else "") + (durationMicros?.let { "\nduration=$it" } ?: ""))
             .encodeToByteArray()
 
     /** What was counted as an app reads it. */
@@ -224,6 +242,7 @@ internal class DownloadState(
                 missing = values["missing"]?.toIntOrNull() ?: 0,
                 languages = DownloadLanguages.of { key -> values[key].orEmpty().split(',').filter { it.isNotEmpty() } },
                 pictureLeftOut = values["pictureLeftOut"] == "1",
+                durationMicros = values["duration"]?.toLongOrNull(),
             )
         }
     }

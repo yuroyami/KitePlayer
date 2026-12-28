@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The store of downloads keeps the title, cover and other details of each item, and downloads its cover, subtitle and sound
+  files with it (#1725). `KiteDownloads.downloaded` lists complete items that play with no network, and
+  `DownloadSelection.itemFiles` leaves the files out. A login in the address of an item is no longer stored,
+  except in the list of a `KiteDownloadManager`, which keeps the address that a request gave it.
 - A download can take the sound alone (#1886). `DownloadSelection.picture` leaves the picture of an HLS or DASH stream
   out, and `DownloadProgress.pictureLeftOut` says whether it could. A stream whose sound is only inside its picture
   comes with its smallest one, or is refused, as the app chooses.

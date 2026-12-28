@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer
 
 import com.sun.net.httpserver.HttpServer
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import io.github.yuroyami.kiteplayer.network.DownloadPicture
 import io.github.yuroyami.kiteplayer.network.DownloadProgress
 import io.github.yuroyami.kiteplayer.network.DownloadSelection
@@ -271,6 +272,51 @@ class OfflineDownloadPlaybackTest {
             } finally {
                 directory.deleteRecursively()
             }
+        }
+    }
+
+    /** #1725: a film with a cover and a subtitle file plays from the list of a new store, with both of them and no server. */
+    @Test
+    fun aFilmFromTheListOfANewStorePlaysWithItsCoverAndSubtitles() = runBlocking {
+        val media = Files.createTempDirectory("kite-film").toFile()
+        val directory = Files.createTempDirectory("kite-downloads").toFile()
+        try {
+            val hls = fixtures("hls", "ts.m3u8")
+            hls.listFiles().orEmpty().filter { it.name.startsWith("ts") }.forEach { it.copyTo(File(media, it.name)) }
+            File(media, "en.srt").writeText("1\n00:00:00,000 --> 00:00:08,000\nHello from the disk\n")
+            val picture = java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            check(javax.imageio.ImageIO.write(picture, "png", File(media, "cover.png")))
+            Server(media).use { server ->
+                val film = MediaItem(
+                    "${server.root}/ts.m3u8",
+                    title = "The Lighthouse",
+                    cover = CoverSource("${server.root}/cover.png"),
+                    externalSubtitles = listOf(SubtitleSource("${server.root}/en.srt", language = "en", selectImmediately = true)),
+                )
+                val store = openStore(directory)
+                assertTrue(KiteDownloads.download(film, DownloadSelection(maxVideoHeight = 180), store).last().finished)
+                store.close()
+            }
+            val store = openStore(directory)
+            val found = KiteDownloads.downloaded(store).single()
+            val backend = KiteFFmpegMediaBackend()
+            val output = CapturingOutput()
+            val player = KitePlayer.create(PlayerConfig(backends = Backends(backend, output), network = NetworkConfig(downloadStore = store, offline = true)))
+            try {
+                withTimeout(15.seconds) { player.open(found.item) }
+                player.play()
+                await("with the subtitle", player, output) { player.subtitleCues.value.any { "Hello from the disk" in it.toString() } }
+                await("with the cover", player, output) { player.coverArt.value != null }
+                assertEquals("The Lighthouse", player.state.value.media?.title)
+                assertEquals(emptyList(), player.warningHistory().map { it.warning }.filterNot { it is PlaybackWarning.TrackDeselected || it is PlaybackWarning.HardwareDecodeUnavailable })
+            } finally {
+                val _ = runCatching { withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } } }
+                output.close()
+                store.close()
+            }
+        } finally {
+            directory.deleteRecursively()
+            media.deleteRecursively()
         }
     }
 

@@ -56,6 +56,11 @@ internal class Downloader(
         val tracks: List<List<String>> = emptyList(),
     )
 
+    /** The names of the files that the item brings with it, such as its cover (#1725). */
+    private val brought = HashSet<String>()
+
+    private var durationMicros: Long? = null
+
     /** The names of the segments that the server does not have (#1873). */
     private val gone = HashSet<String>()
 
@@ -85,7 +90,8 @@ internal class Downloader(
         if (stored == key) before = downloads.state()
         val root = KtorMediaIo.open(item.uri, client, item.headers, HttpReaderPolicy(), redirects = null, downloads = downloads)
         root.use {
-            val plan = plan(root)
+            val details = detailsOf()
+            val plan = withFiles(plan(root), details, root)
             if (plan.file && changes) {
                 // The address held a playlist when it was stored.
                 changes = false
@@ -93,6 +99,7 @@ internal class Downloader(
             }
             val names = plan.bodies.mapTo(LinkedHashSet()) { it.name } + plan.addresses.keys
             downloads.list((names + downloads.listed()).toList())
+            downloads.keep(details)
             total = plan.bodies.size + plan.addresses.size
             for (body in plan.bodies) {
                 if (changes && body === plan.bodies.first()) continue
@@ -107,7 +114,7 @@ internal class Downloader(
             for ((name, address) in plan.addresses) {
                 val part = store.open(name).use { entry ->
                     // An older version stored a login page like any segment, so it is asked for again (#1872).
-                    if (!plan.file && isWebPage(headOf(entry))) null else partOf(entry)
+                    if ((!plan.file || name in brought) && isWebPage(headOf(entry))) null else partOf(entry)
                 }
                 bytes += part?.end ?: 0
                 if (part != null && part.end >= part.record.size) {
@@ -134,14 +141,14 @@ internal class Downloader(
             report(progress)
             val segments = plan.tracks.flatten().toSet()
             fetchAll(missing, { name, address, moved ->
-                if (plan.file) fetchFile(root, name, moved) else fetch(root, name, address, counted[name] ?: 0L, moved)
-            }, { name, failure -> name in segments && failure.cause is ResourceGone }) { step ->
+                if (plan.file && name !in brought) fetchFile(root, name, moved) else fetch(root, name, address, counted[name] ?: 0L, moved)
+            }, { name, failure -> (name in segments || name in brought) && failure.cause is ResourceGone }) { step ->
                 bytes += step.bytes
                 if (step.last) {
                     if (step.gone != null) {
                         downloads.putGone(step.gone)
                         gone += step.gone
-                        refuseGaps(plan.tracks, segments.size)
+                        if (step.gone in segments) refuseGaps(plan.tracks, segments.size)
                     } else {
                         done++
                     }
@@ -158,8 +165,9 @@ internal class Downloader(
      */
     private fun refuseGaps(tracks: List<List<String>>, segments: Int) {
         val torn = tracks.any { track -> track.isNotEmpty() && track.takeLast(3).all { it in gone } }
-        if (!torn && gone.size <= maxOf(minOf(tracks.size, 2), segments / 20)) return
-        throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, null, "the server does not have ${gone.size} of the segments that it names", reason = SourceFailureReason.NotFound))
+        val lost = gone.count { it !in brought }
+        if (!torn && lost <= maxOf(minOf(tracks.size, 2), segments / 20)) return
+        throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, null, "the server does not have $lost of the segments that it names", reason = SourceFailureReason.NotFound))
     }
 
     /** That the store gained [bytes], whether they are the [last] of a resource, and the name of one that the server does not have. */
@@ -203,9 +211,50 @@ internal class Downloader(
 
     /** Writes how far the download has come where [KiteDownloads.status] reads it, and tells [progress]. */
     private suspend fun report(progress: suspend (DownloadProgress) -> Unit) {
-        val state = DownloadState(done, total, bytes, stored.orEmpty(), expected, gone.size, languages, pictureLeftOut)
+        val state = DownloadState(done, total, bytes, stored.orEmpty(), expected, gone.size, languages, pictureLeftOut, durationMicros)
         store.open(downloads.stateName).use { it.putRecord(state.encode()) }
         progress(state.progress())
+    }
+
+    /** What the store keeps of the item. One that is nothing but an address, as for going on with a download, takes nothing away. */
+    private fun detailsOf(): MediaItem {
+        val given = item.asKept()
+        return if (given == MediaItem(given.uri)) downloads.item() ?: given else given
+    }
+
+    /** [plan] with the files that [details] names on the network, unless the choice leaves them out (#1725). */
+    private suspend fun withFiles(plan: Plan, details: MediaItem, root: KtorMediaIo): Plan {
+        if (!selection.itemFiles) return plan
+        val addresses = LinkedHashMap(plan.addresses)
+        val held = plan.bodies.mapTo(HashSet()) { it.name } + addresses.keys
+        // A login in one of these addresses is not kept with the details, and is still sent for the file.
+        val login = (item.externalSubtitles.map { it.uri } + item.externalAudio.map { it.uri } + item.linkedFiles.map { it.uri } + listOfNotNull(item.cover?.uri))
+            .associateBy(::withoutLogin)
+        fun take(uri: String): String? {
+            val name = downloads.name(uri)
+            if (!uri.isHttpUri() || name in held) return null
+            addresses[name] = login[uri] ?: uri
+            brought += name
+            return addresses.getValue(name)
+        }
+        details.cover?.let { take(it.uri) }
+        details.externalSubtitles.forEach { take(it.uri) }
+        // The others are small beside the film, and these are not.
+        for (large in (details.externalAudio.map { it.uri } + details.linkedFiles.map { it.uri }).mapNotNull(::take)) {
+            val size = sizeOf(root, large)
+            expected = expected?.let { sum -> size?.plus(sum) }
+        }
+        return Plan(plan.bodies, addresses, plan.file, plan.tracks)
+    }
+
+    /** What the server or the store says that [address] holds, in bytes, or null. */
+    private suspend fun sizeOf(root: KtorMediaIo, address: String): Long? = try {
+        root.openRelated(address, null)?.use { it.size }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // The download itself says what is wrong with it.
+        null
     }
 
     /** Reads the root and the playlists it names, and lists what the chosen rendition needs. Stores nothing. */
@@ -240,6 +289,7 @@ internal class Downloader(
                     // One playlist does not say what its segments hold.
                     if (selection.picture == DownloadPicture.Never && before == null && !isSoundPlaylist(text)) refuse(DownloadRefusal.PictureInside)
                     take(mediaFiles(text, root.location, HlsVariables.of(text, root.location)))
+                    durationMicros = microsOf(secondsOf(text))
                 } else {
                     var seconds = 0.0
                     var sound: Long? = 0
@@ -255,6 +305,7 @@ internal class Downloader(
                         seconds = maxOf(seconds, secondsOf(body))
                         if (pictureLeftOut && before == null) sound = sound?.let { sum -> soundBytes(root, body, playlist.location, variables)?.plus(sum) }
                     }
+                    durationMicros = microsOf(seconds)
                     expected = when {
                         !pictureLeftOut -> bandwidthOf(master)?.let { (it / 8.0 * seconds).toLong() }
                         before != null -> before?.expected
@@ -285,6 +336,7 @@ internal class Downloader(
                 dash.segments.mapTo(tracks) { track -> track.map(downloads::name) }
                 languages = DownloadLanguages(dash.audioLanguages, dash.subtitleLanguages, dash.missingAudioLanguages, dash.missingSubtitleLanguages)
                 expected = dash.expectedBytes
+                durationMicros = dash.durationMicros
             }
         }
         bodies.forEach { resources.remove(it.name) }
@@ -542,15 +594,7 @@ internal class Downloader(
         if (segments.all { it.third != null }) return segments.sumOf { it.third ?: 0 }
         val (address, seconds) = segments[segments.size / 2]
         if (seconds <= 0.0) return null
-        val size = try {
-            root.openRelated(address, null)?.use { it.size }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // The download itself says what is wrong with it.
-            null
-        }
-        return size?.let { (it / seconds * secondsOf(text)).toLong() }
+        return sizeOf(root, address)?.let { (it / seconds * secondsOf(text)).toLong() }
     }
 
     /** [lines] of a master with one variant, with the sounds and the subtitles that were asked for. */
@@ -601,6 +645,8 @@ internal class Downloader(
         val attributes = parseHlsAttributes(tag.substringAfter(':'))
         return (attributes["AVERAGE-BANDWIDTH"] ?: attributes["BANDWIDTH"])?.toLongOrNull()
     }
+
+    private fun microsOf(seconds: Double): Long? = (seconds * 1_000_000).toLong().takeIf { it > 0 }
 
     /** The length of the media playlist [text] in seconds. */
     private fun secondsOf(text: String): Double = text.split('\n').sumOf { line ->

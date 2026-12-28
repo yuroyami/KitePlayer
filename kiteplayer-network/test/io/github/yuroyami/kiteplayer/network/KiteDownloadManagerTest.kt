@@ -163,7 +163,7 @@ class KiteDownloadManagerTest {
     @Test
     fun theListIsThereAfterARestart() = runTest {
         val first = manager()
-        val odd = DownloadRequest("a\tb\\n\n=", "https://cdn.test/odd?a=b", DownloadSelection(720, 5_000_000, listOf("en", "fr"), listOf("de"), picture = DownloadPicture.Never), "Ümlaut\n2")
+        val odd = DownloadRequest("a\tb\\n\n=", "https://cdn.test/odd?a=b", DownloadSelection(720, 5_000_000, listOf("en", "fr"), listOf("de"), picture = DownloadPicture.Never, itemFiles = false), "Ümlaut\n2")
         first.add(odd)
         for (each in 0..3) first.add(request("$each"))
         first.pause("2")

@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlin.time.Duration.Companion.microseconds
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -68,6 +69,9 @@ public object KiteDownloads {
      * (#1872). A failure of [store], as on a full disk, is [PlaybackError.StoreFailed], and a failure
      * of the server is [PlaybackError.SourceUnavailable] (#1286).
      *
+     * The store keeps the title, the cover and the other details of [item], which [downloaded] gives back, and the files
+     * that the item brings are downloaded with it (#1725). A later call with nothing but the address leaves them as they are.
+     *
      * The item's headers go with every request. The files are read and written off the
      * thread that collects.
      *
@@ -125,6 +129,16 @@ public object KiteDownloads {
      * in which they were started (#1277). It reads one small file.
      */
     public fun items(store: SegmentStore): List<String> = Downloads.items(store)
+
+    /**
+     * The downloads that [store] holds, finished or not, in the order in which they were started, each with a complete item that
+     * an offline player takes as it is (#1725). It makes no request. It reads two small files for each download, so call it off the main thread.
+     */
+    public fun downloaded(store: SegmentStore): List<DownloadedItem> = Downloads.items(store).map { uri ->
+        val downloads = Downloads(store, offline = false, uri)
+        val state = downloads.state()
+        DownloadedItem(downloads.item() ?: MediaItem(withoutLogin(uri)), state?.progress(), state?.durationMicros?.microseconds)
+    }
 
     /**
      * Removes from [store] everything that was downloaded for [item]. Does nothing when there is
@@ -187,6 +201,12 @@ public class DownloadSelection(
     public val playsCodec: ((String) -> Boolean)? = null,
     /** Whether the picture comes too, or the sound alone (#1886). A later download that wants the picture adds only that. */
     public val picture: DownloadPicture = DownloadPicture.Wanted,
+    /**
+     * Whether the files that the item brings come too (#1725): its [cover][MediaItem.cover], its
+     * [externalSubtitles][MediaItem.externalSubtitles], [externalAudio][MediaItem.externalAudio] and
+     * [linkedFiles][MediaItem.linkedFiles]. Each has to be one file with an `http` or `https` address, and no playlist.
+     */
+    public val itemFiles: Boolean = true,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -196,7 +216,8 @@ public class DownloadSelection(
             audioLanguages == other.audioLanguages &&
             subtitleLanguages == other.subtitleLanguages &&
             playsCodec == other.playsCodec &&
-            picture == other.picture
+            picture == other.picture &&
+            itemFiles == other.itemFiles
     }
 
     override fun hashCode(): Int {
@@ -206,6 +227,7 @@ public class DownloadSelection(
         result = 31 * result + subtitleLanguages.hashCode()
         result = 31 * result + playsCodec.hashCode()
         result = 31 * result + picture.hashCode()
+        result = 31 * result + itemFiles.hashCode()
         return result
     }
 
@@ -217,12 +239,13 @@ public class DownloadSelection(
         subtitleLanguages.joinToString(",").lowercase(),
         // Left out for a download with a picture, whose key is then the one that an older version wrote.
         picture.name.takeIf { picture != DownloadPicture.Wanted },
+        "noFiles".takeIf { !itemFiles },
     ).joinToString(";").replace('\n', ' ')
 
     override fun toString(): String =
         "DownloadSelection(maxVideoHeight=$maxVideoHeight, maxBitrate=$maxBitrate, " +
             "audioLanguages=$audioLanguages, subtitleLanguages=$subtitleLanguages, " +
-            "playsCodec=${if (playsCodec == null) "null" else "given"}, picture=$picture)"
+            "playsCodec=${if (playsCodec == null) "null" else "given"}, picture=$picture, itemFiles=$itemFiles)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -232,8 +255,9 @@ public class DownloadSelection(
         subtitleLanguages: List<String> = this.subtitleLanguages,
         playsCodec: ((String) -> Boolean)? = this.playsCodec,
         picture: DownloadPicture = this.picture,
+        itemFiles: Boolean = this.itemFiles,
     ): DownloadSelection =
-        DownloadSelection(maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages, playsCodec, picture)
+        DownloadSelection(maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages, playsCodec, picture, itemFiles)
 }
 
 /**

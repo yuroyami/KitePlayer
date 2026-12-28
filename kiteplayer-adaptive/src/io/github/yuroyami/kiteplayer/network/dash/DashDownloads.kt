@@ -37,6 +37,8 @@ public class DashDownload(
     public val pictureLeftOut: Boolean = false,
     /** Whether the download takes a picture. */
     public val hasPicture: Boolean = false,
+    /** How long all Periods are, or null when one does not say (#1725). */
+    public val durationMicros: Long? = null,
 )
 
 /**
@@ -171,6 +173,7 @@ public object DashDownloads {
         if (addresses.isEmpty()) {
             throw PlaybackException(PlaybackError.NotMedia(mpdUrl, "the manifest names no picture and no sound"))
         }
+        val lengths = manifest.periodTimings().map { it.durationMicros }
         val text = buildString {
             append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
             write(root, kept)
@@ -178,6 +181,7 @@ public object DashDownloads {
         return DashDownload(
             text, addresses.toList(), (bits / 8).toLong().takeIf { it > 0 }, segments,
             spokenIn.toList(), readIn.toList(), audioLanguages.filter { it !in foundSounds }, subtitleLanguages.filter { it !in foundTexts },
+            durationMicros = lengths.filterNotNull().sum().takeIf { it > 0 && null !in lengths },
             hasPicture = !withoutPicture && roles.any { DashHlsRole.Video in it },
             pictureLeftOut = withoutPicture && roles.any { DashHlsRole.Video in it },
         )

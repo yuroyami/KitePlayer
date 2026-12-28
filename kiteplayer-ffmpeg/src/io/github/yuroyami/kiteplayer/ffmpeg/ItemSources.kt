@@ -79,6 +79,8 @@ internal data class OpenedItem(
     /** Which kind of file or stream it is, and how many bytes it has when something says so (#1776). */
     val container: MediaContainer? = null,
     val sizeBytes: Long? = null,
+    /** The item's own reader, which opens the addresses that an HLS stream names, or null for any other item. */
+    val related: MediaIo? = null,
 ) {
     /** The blocking source, for the callers that read one: thumbnails, waveforms, loudness and the tests. */
     val source: MediaSource
@@ -282,7 +284,7 @@ internal suspend fun openItem(
                 input, lifetime, if (readerOpener != null) null else cancel, hls?.ledger, hls?.variants.orEmpty(), hls?.selectedVariant,
                 growing = growing, thumbnails = hls?.thumbnails, times = hls?.times, switch = hls?.switch,
                 suggestedStartUs = hls?.suggestedStartUs, protectedPart = hls?.protectedPart ?: { null }, runs = runs, window = hls?.window,
-                sessionData = hls?.sessionData.orEmpty(),
+                sessionData = hls?.sessionData.orEmpty(), related = if (hls == null) null else io,
                 realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
                 endless = input.formatName == CAMERA_FORMAT && io.size == null,
                 container = hls?.container ?: containerOf(input, read.head),

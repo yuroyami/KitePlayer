@@ -456,6 +456,13 @@ public interface PlayerMediaSource : AutoCloseable {
     public val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> get() = emptyList()
 
     /**
+     * Opens [address], which the stream names, as the segments of the stream are opened: with the same login, cookies and
+     * headers, and with the same refusals (#1590). The caller closes the reader. Null when the source opens no other
+     * address, or not this one. The engine calls it beside the reads of the stream, and the source can be closed meanwhile.
+     */
+    public suspend fun openRelated(address: String): io.github.yuroyami.kiteplayer.MediaIo? = null
+
+    /**
      * The channels of a multiplex, each a set of [streams] that play together, or empty when the
      * container declares none (#505). Every [io.github.yuroyami.kiteplayer.MediaProgram.tracks]
      * entry names one of [streams] by its index, and every number is one only that programme has.

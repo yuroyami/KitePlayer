@@ -1698,8 +1698,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
 
     /**
      * Reads the content behind an entry of [PlayerSnapshot.sessionData] that has an address (#1590). It comes as the
-     * segments of the stream do: through the item's own reader, or through the player's network with the headers of the item for
-     * an address on the item's own server. Nothing is kept, so a second call reads it again.
+     * segments of the stream do: through the reader of the item, with its login and headers for the item's own server only.
+     * A playlist on disk names only the files of its own folder. Nothing is kept, so a second call reads it again.
      *
      * @throws IllegalArgumentException when [data] has no [HlsSessionData.uri].
      * @throws IllegalStateException with no item open, or when the player is closed.

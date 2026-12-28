@@ -813,7 +813,7 @@ internal class PlaybackCore(
 
     private sealed interface SubtitleBytes {
         class Read(val bytes: ByteArray) : SubtitleBytes
-        class Refused(val reason: String) : SubtitleBytes
+        class Refused(val reason: String, val cause: Throwable? = null) : SubtitleBytes
     }
 
     /**
@@ -839,7 +839,7 @@ internal class PlaybackCore(
             val reader = when (val opened = openSubtitleReader(stallLimit) { factory.open() }) {
                 is SubtitleReader.Opened -> opened.reader ?: return SubtitleBytes.Refused("its reader opened nothing")
                 SubtitleReader.TimedOut -> return SubtitleBytes.Refused("its reader did not open within $stallLimit")
-                is SubtitleReader.Failed -> return SubtitleBytes.Refused("its reader failed${causeDetail(opened.cause)}")
+                is SubtitleReader.Failed -> return SubtitleBytes.Refused("its reader failed${causeDetail(opened.cause)}", opened.cause)
             }
             return readOrRefuse(reader, source.uri, limit, part) { "its reader failed${causeDetail(it)}" }
         }
@@ -859,7 +859,7 @@ internal class PlaybackCore(
             is SubtitleReader.Opened -> opened.reader
             SubtitleReader.TimedOut -> return SubtitleBytes.Refused("the address did not answer within $stallLimit")
             is SubtitleReader.Failed ->
-                return SubtitleBytes.Refused("the address could not be reached${causeDetail(opened.cause)}")
+                return SubtitleBytes.Refused("the address could not be reached${causeDetail(opened.cause)}", opened.cause)
         }
         if (reader != null) return readOrRefuse(reader, source.uri, limit, part) { "the address could not be read${causeDetail(it)}" }
         if (path == null) {
@@ -934,7 +934,7 @@ internal class PlaybackCore(
         readWholly(reader, uri, limit, part)
     } catch (failure: Throwable) {
         throwIfOwnCancellation(failure)
-        SubtitleBytes.Refused(reason(failure))
+        SubtitleBytes.Refused(reason(failure), failure)
     }
 
     /**
@@ -3445,42 +3445,62 @@ internal class PlaybackCore(
     /** What is at [address], through the related reads of the reader that [factory] opens, or as a subtitle file of [item] is read. */
     private suspend fun readBeside(factory: io.github.yuroyami.kiteplayer.MediaIoFactory?, address: String, item: MediaItem, limit: FileLimit): SubtitleBytes {
         if (factory == null) return readSubtitleBytes(io.github.yuroyami.kiteplayer.SubtitleSource(address), item, limit)
-        val root = try {
-            factory.open()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (failure: Throwable) {
-            return SubtitleBytes.Refused("its reader could not be opened${causeDetail(failure)}")
-        } ?: return SubtitleBytes.Refused("its reader could not be opened")
+        val stallLimit = config.buffer.stallTimeout
+        val root = when (val opened = openSubtitleReader(stallLimit) { factory.open() }) {
+            is SubtitleReader.Opened -> opened.reader ?: return SubtitleBytes.Refused("its reader could not be opened")
+            SubtitleReader.TimedOut -> return SubtitleBytes.Refused("its reader did not open within $stallLimit")
+            is SubtitleReader.Failed -> return SubtitleBytes.Refused("its reader could not be opened${causeDetail(opened.cause)}", opened.cause)
+        }
         return try {
-            val related = root.openRelated(address) ?: return SubtitleBytes.Refused("its reader does not read other addresses")
-            readOrRefuse(related, address, limit) { "its reader failed${causeDetail(it)}" }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (failure: Throwable) {
-            SubtitleBytes.Refused("its reader failed${causeDetail(failure)}")
+            readRelated(address, limit) { root.openRelated(address) } ?: SubtitleBytes.Refused("its reader does not read other addresses")
         } finally {
             val _ = runCatching { root.close() }
+        }
+    }
+
+    /** What the reader that [open] gives for [address] reads, or null when it gives none. */
+    private suspend fun readRelated(address: String, limit: FileLimit, open: suspend () -> MediaIo?): SubtitleBytes? {
+        val stallLimit = config.buffer.stallTimeout
+        return when (val opened = openSubtitleReader(stallLimit, open)) {
+            is SubtitleReader.Opened -> opened.reader?.let { related -> readOrRefuse(related, address, limit) { "its reader failed${causeDetail(it)}" } }
+            SubtitleReader.TimedOut -> SubtitleBytes.Refused("the address did not answer within $stallLimit")
+            is SubtitleReader.Failed -> SubtitleBytes.Refused("its reader failed${causeDetail(opened.cause)}", opened.cause)
         }
     }
 
     /** See [io.github.yuroyami.kiteplayer.KitePlayer.loadSessionData] (#1590). */
     suspend fun loadSessionData(data: io.github.yuroyami.kiteplayer.HlsSessionData): ByteArray {
         val address = requireNotNull(data.uri) { "the entry ${data.id} has a value and no address to load" }
-        val reply = CompletableDeferred<MediaItem?>()
+        val reply = CompletableDeferred<OpenItem?>()
         send(CoreCommand.OpenItemQuery(reply))
-        val item = checkNotNull(reply.await()) { "no item is open" }
-        // A stream from a server names no file of this device.
-        val read = if ("://" in item.uri && !item.uri.startsWith("file:", ignoreCase = true) && item.io == null && !isHttp(address)) {
-            SubtitleBytes.Refused("a stream from a server names only addresses on the web")
-        } else {
-            readBeside(item.io, address, item, SessionDataLimit)
+        val open = checkNotNull(reply.await()) { "no item is open" }
+        // On a lane of its own, because a reader of the app may block its thread. A close ends it.
+        val reading = scope.async(dispatchers.opening() + looseWork) { readSessionData(address, open) }
+        val read = try {
+            reading.await()
+        } catch (cancellation: CancellationException) {
+            reading.cancel()
+            // The caller's own cancellation goes on, and what is left is a close.
+            currentCoroutineContext().ensureActive()
+            throw closedCommand("loadSessionData")
         }
         return when (read) {
             is SubtitleBytes.Read -> read.bytes
             is SubtitleBytes.Refused ->
-                throw PlaybackException(PlaybackError.SourceUnavailable(address, cause = null, detail = "the session data could not be read: ${read.reason}"))
+                throw PlaybackException(PlaybackError.SourceUnavailable(address, cause = read.cause, detail = "the session data could not be read: ${read.reason}"))
         }
+    }
+
+    /**
+     * What is at [address], which a playlist named. A playlist can come from anywhere, so its own reader decides what it may
+     * read: from a disk only the files of its folder (#1901), from a server only addresses on the web. A source that opens
+     * nothing leaves the item's own reader, or the player's network, and never a file by its path.
+     */
+    private suspend fun readSessionData(address: String, open: OpenItem): SubtitleBytes {
+        open.source?.let { source -> readRelated(address, SessionDataLimit) { source.openRelated(address) }?.let { return it } }
+        if (open.item.io == null && !isHttp(open.item.uri)) return SubtitleBytes.Refused("the reader of the stream does not open it")
+        if (open.item.io == null && !isHttp(address)) return SubtitleBytes.Refused("a stream from a server names only addresses on the web")
+        return readBeside(open.item.io, address, open.item, SessionDataLimit)
     }
 
     private fun isHttp(address: String): Boolean =
@@ -5660,7 +5680,7 @@ internal class PlaybackCore(
             is CoreCommand.CoverRead -> command.adopt()
             is CoreCommand.VariantMoved -> command.adopt()
             is CoreCommand.ThumbnailQuery -> command.reply.complete(thumbnailTarget())
-            is CoreCommand.OpenItemQuery -> command.reply.complete(openedMedia())
+            is CoreCommand.OpenItemQuery -> command.reply.complete(openedMedia()?.let { OpenItem(it, session?.takeIf { detour == null }?.source) })
             is CoreCommand.StreamsChanged -> command.adopt()
             is CoreCommand.SetLoop -> {
                 loop = command.mode
@@ -7513,7 +7533,8 @@ internal class PlaybackCore(
             val devices = output.audioDevices
                 ?: throw PlaybackException(PlaybackError.AudioDeviceUnavailable(id, "this platform does not let an app choose the output device"))
             // Asked before the change, so that a device that is gone changes nothing, open or not.
-            if (withContext(dispatchers.parse) { devices.list() }.none { it.id == id }) {
+            // On a lane of its own, because the one for files can wait for a slow disk.
+            if (withContext(dispatchers.opening()) { devices.list() }.none { it.id == id }) {
                 throw PlaybackException(PlaybackError.AudioDeviceUnavailable(id, "no output device has this id now"))
             }
         }
@@ -12103,17 +12124,34 @@ internal class PlaybackCore(
     private fun decodableVariants(): List<StreamVariant> {
         val source = session?.source
         val decodable = if (source == null) tracks.variants else tracks.variants.filter { source.decodesVariant(it.index) }.ifEmpty { tracks.variants }
-        // A step keeps the layout that plays: 3D or 360 degrees is another film for the viewer (#1709). Sound only has none.
-        val plays = tracks.variants.firstOrNull { it.index == tracks.selectedVariant }
-        return decodable.filterNot { isLeftOut(it.index) }
-            .filter { plays == null || it.height == null || plays.height == null || it.isStereo3d == plays.isStereo3d && it.degrees == plays.degrees }
+        val left = decodable.filterNot { isLeftOut(it.index) }
+        val plays = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return left
+        // A step keeps the layout that plays: 3D or 360 degrees is another film for the viewer (#1709). Sound alone has none,
+        // so the step from it takes a flat picture, as an open does, where there is one.
+        val same = left.filter { it.isSoundAlone || it.isStereo3d == plays.isStereo3d && it.degrees == plays.degrees }
+        return if (plays.isSoundAlone && same.all { it.isSoundAlone }) left else same
     }
+
+    private val StreamVariant.isSoundAlone: Boolean get() = height == null && videoLayout == null
 
     /**
      * Which variant is the better one: by the score of the service when every variant has one, and by the bitrate (#1709).
      */
     private fun byWorth(): Comparator<StreamVariant> =
-        if (tracks.variants.all { it.score != null }) compareBy({ it.score }, { it.bitrate }) else compareBy { it.bitrate }
+        if (serviceRanks()) compareBy({ it.score }, { it.bitrate }) else compareBy { it.bitrate }
+
+    private fun serviceRanks(): Boolean = tracks.variants.all { it.score != null }
+
+    /**
+     * The best of [variants], as an open chooses it: where the service ranks none, the version of the same HDR picture
+     * with Dolby Vision or HDR10+ on top plays in place of the one without (#1709).
+     */
+    private fun best(variants: List<StreamVariant>): StreamVariant? {
+        val best = variants.maxWithOrNull(byWorth()) ?: return null
+        if (!best.hdr || best.supplementalCodecs != null || serviceRanks()) return best
+        return variants.filter { it.hdr && it.supplementalCodecs != null && it.width == best.width && it.height == best.height && it.frameRate == best.frameRate }
+            .maxByOrNull { it.bitrate } ?: best
+    }
 
     private fun isLeftOut(variant: Int): Boolean = variantsLeftOut[variant]?.let { clock.nanos() < it } == true
 
@@ -12197,7 +12235,7 @@ internal class PlaybackCore(
         if (!withinCaps(current, item.demux)) {
             val lower = decodableVariants().filter { it.bitrate < current.bitrate && it.hdr == current.hdr }
             // The lowest one when none is inside, as at an open.
-            val inside = lower.filter { withinCaps(it, item.demux) }.maxWithOrNull(byWorth())
+            val inside = best(lower.filter { withinCaps(it, item.demux) })
                 ?: lower.minByOrNull { it.bitrate } ?: return
             variantChosenByPlayer = true
             lastStepWasUp = false
@@ -12209,9 +12247,7 @@ internal class PlaybackCore(
         // (#600). The steps below keep the range that plays, so nothing else ever changed it.
         val wantsHdr = (item.demux.fit ?: outputFit()).showsHdr
         if (current.hdr != wantsHdr) {
-            val other = decodableVariants()
-                .filter { it.hdr == wantsHdr && withinCaps(it, item.demux) }
-                .maxWithOrNull(byWorth())
+            val other = best(decodableVariants().filter { it.hdr == wantsHdr && withinCaps(it, item.demux) })
             if (other != null) {
                 variantChosenByPlayer = true
                 lastStepWasUp = false
@@ -12222,14 +12258,14 @@ internal class PlaybackCore(
         if (stepUpNotBeforeNanos != NO_POSITION && clock.nanos() < stepUpNotBeforeNanos) return
         // Within the range that plays: a step is a matter of bitrate, never of SDR or HDR (#447).
         val worth = byWorth()
-        val higher = decodableVariants()
+        val better = decodableVariants()
             .filter { worth.compare(it, current) > 0 && it.hdr == current.hdr && withinCaps(it, item.demux) }
             // The same picture without the Dolby Vision or HDR10+ that plays is no step up (#1709).
-            .filter { it.score != null || current.supplementalCodecs == null || it.supplementalCodecs != null || it.height != current.height }
-            .minWithOrNull(worth) ?: return
-        if (!wellBuffered(session)) return
+            .filter { serviceRanks() || current.supplementalCodecs == null || it.supplementalCodecs != null || it.height != current.height }
+        if (better.isEmpty() || !wellBuffered(session)) return
         val linkBits = session.networkIo?.networkBitsPerSecond() ?: return
-        if (linkBits / speed < higher.bitrate * VARIANT_STEP_UP_HEADROOM) return
+        // The next one that the link carries: by the score of a service, a lighter one can stand behind a heavy one (#1709).
+        val higher = better.filter { linkBits / speed >= it.bitrate * VARIANT_STEP_UP_HEADROOM }.minWithOrNull(worth) ?: return
         variantChosenByPlayer = true
         lastStepWasUp = true
         // Nobody waits on this reply either.

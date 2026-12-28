@@ -99,7 +99,7 @@ import kotlin.time.TimeSource
  */
 internal suspend fun OpenedItem.toSource(tagEncoding: String? = null): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes, related)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -168,6 +168,8 @@ public class KiteFFmpegSource internal constructor(
     override val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> = emptyList(),
     override val container: io.github.yuroyami.kiteplayer.MediaContainer? = null,
     override val sizeBytes: Long? = null,
+    /** What opens the addresses that the stream names, or null, see [OpenedItem.related]. The playlist that [input] reads closes it. */
+    private val related: io.github.yuroyami.kiteplayer.MediaIo? = null,
 ) : PlayerMediaSource, RecordingCapable {
 
     /**
@@ -251,6 +253,8 @@ public class KiteFFmpegSource internal constructor(
     internal var filmThumbnails: FilmThumbnails? = null
 
     override val thumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? get() = listedThumbnails ?: filmThumbnails
+
+    override suspend fun openRelated(address: String): io.github.yuroyami.kiteplayer.MediaIo? = related?.openRelated(address)
 
     /** Lets the seek bar pictures come from [media]'s own video, when it has no others and allows it (#1274). */
     internal fun offerFilmThumbnails(media: MediaItem) {

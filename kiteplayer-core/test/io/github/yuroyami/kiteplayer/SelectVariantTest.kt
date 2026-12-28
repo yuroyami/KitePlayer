@@ -819,6 +819,96 @@ class SelectVariantTest {
         harness.close()
     }
 
+    /** The next version by score can be a heavy one in an older codec, with a better and lighter one behind it (#1709). */
+    @Test
+    fun aStepPassesAVersionThatTheLinkDoesNotCarry() = runTest {
+        val scored = listOf(
+            StreamVariant(0, 1_000_000, 640, 360, score = 1.0),
+            StreamVariant(1, 9_000_000, 1920, 1080, codecs = "avc1.640028", score = 2.0),
+            StreamVariant(2, 5_000_000, 1920, 1080, codecs = "hvc1.2.4.L123", score = 3.0),
+        )
+        val script = MediaScript(durationUs = 240_000_000, variants = scored, linkBitsPerSecond = { 8_000_000 })
+        val harness = CoreHarness(this, script = script)
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://media", io = { LinkIo(script, harness.clock) }))
+        harness.core.play()
+        // From the bottom, as after a stretch on a slow link.
+        harness.core.setVariantLimits(maxBitrate = 2_000_000, maxVideoHeight = null)
+        harness.run(30.seconds)
+        assertEquals(0, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.core.setVariantLimits(maxBitrate = null, maxVideoHeight = null)
+        harness.run(100.seconds)
+        assertEquals(2, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.close()
+    }
+
+    /** The open takes the version with Dolby Vision on top of the same picture, and so does a display that turns to HDR later (#1709). */
+    @Test
+    fun aDisplayThatTurnsToHdrGetsTheVersionWithDolbyVisionOnTop() = runTest {
+        val mixed = listOf(
+            StreamVariant(0, 5_000_000, 1920, 1080),
+            StreamVariant(1, 9_000_000, 1920, 1080, hdr = true),
+            StreamVariant(2, 8_500_000, 1920, 1080, hdr = true, supplementalCodecs = "dvh1.08.07/db4h"),
+            StreamVariant(3, 3_000_000, 1280, 720, hdr = true, supplementalCodecs = "dvh1.08.07/db4h"),
+        )
+        val script = MediaScript(durationUs = 240_000_000, variants = mixed, linkBitsPerSecond = { 50_000_000 })
+        val harness = CoreHarness(this, script = script)
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://media", io = { LinkIo(script, harness.clock) }))
+        assertEquals(0, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.core.play()
+        harness.run(5.seconds)
+        assertNotNull(harness.renderer).showsHdrOverride = true
+        harness.run(60.seconds)
+        assertEquals(2, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.close()
+    }
+
+    /** The same picture without the Dolby Vision that plays is no step up, also where the service ranks only some versions (#1709). */
+    @Test
+    fun noStepLosesTheDolbyVisionThatPlays() = runTest {
+        for (score in listOf(null, 1.0)) {
+            val mixed = listOf(
+                StreamVariant(0, 8_500_000, 1920, 1080, hdr = true, supplementalCodecs = "dvh1.08.07/db4h"),
+                StreamVariant(1, 9_000_000, 1920, 1080, hdr = true, score = score),
+            )
+            val script = MediaScript(durationUs = 240_000_000, variants = mixed, linkBitsPerSecond = { 50_000_000 })
+            val harness = CoreHarness(this, script = script)
+            harness.attachRenderer()
+            assertNotNull(harness.renderer).showsHdrOverride = true
+            harness.core.setVariantLimits(maxBitrate = 8_600_000, maxVideoHeight = null)
+            harness.core.open(MediaItem("scripted://media", io = { LinkIo(script, harness.clock) }))
+            assertEquals(0, harness.core.snapshots.value.tracks.selectedVariant)
+            harness.core.play()
+            harness.core.setVariantLimits(maxBitrate = null, maxVideoHeight = null)
+            harness.run(100.seconds)
+            assertEquals(0, harness.core.snapshots.value.tracks.selectedVariant, "score $score")
+            harness.close()
+        }
+    }
+
+    /** Sound alone has no layout, so what comes after it is the flat picture that an open would take (#1709). */
+    @Test
+    fun theStepUpFromSoundAloneTakesTheFlatPicture() = runTest {
+        val ladder = listOf(
+            StreamVariant(0, 64_000, codecs = "mp4a.40.2"),
+            StreamVariant(1, 2_000_000, 1280, 720, videoLayout = "CH-STEREO"),
+            StreamVariant(2, 3_000_000, 1280, 720),
+        )
+        val script = MediaScript(durationUs = 240_000_000, variants = ladder, linkBitsPerSecond = { 50_000_000 })
+        val harness = CoreHarness(this, script = script)
+        harness.attachRenderer()
+        harness.core.open(MediaItem("scripted://media", io = { LinkIo(script, harness.clock) }))
+        harness.core.play()
+        harness.core.setVariantLimits(maxBitrate = 100_000, maxVideoHeight = null)
+        harness.run(60.seconds)
+        assertEquals(0, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.core.setVariantLimits(maxBitrate = null, maxVideoHeight = null)
+        harness.run(100.seconds)
+        assertEquals(2, harness.core.snapshots.value.tracks.selectedVariant)
+        harness.close()
+    }
+
     @Test
     fun aVariantTellsItsLayout() {
         val half = StreamVariant(0, 1, videoLayout = "CH-STEREO/PROJ-HEQU,CH-MONO")

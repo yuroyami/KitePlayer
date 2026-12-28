@@ -64,6 +64,9 @@ internal sealed interface SeekResult {
  */
 internal interface LatestValueSetting
 
+/** The [item] that is open, as it was opened, and its [source], or null while something else plays in its place (#1590). */
+internal class OpenItem(val item: MediaItem, val source: io.github.yuroyami.kiteplayer.spi.PlayerMediaSource?)
+
 /**
  * Every message the actor accepts.
  *
@@ -371,8 +374,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class VariantMoved(val adopt: suspend () -> Unit) :
         CoreCommand("variantMoved", CompletableDeferred(Unit))
 
-    /** Asks the actor for the item that is open, or null (#1590). */
-    class OpenItemQuery(val reply: CompletableDeferred<MediaItem?>) : CoreCommand("openItemQuery", reply)
+    /** Asks the actor for the item that is open and its source, or null (#1590). */
+    class OpenItemQuery(val reply: CompletableDeferred<OpenItem?>) : CoreCommand("loadSessionData", reply)
 
     /** Asks the actor where the seek bar pictures of the item that plays come from (#433). */
     class ThumbnailQuery(val reply: CompletableDeferred<ThumbnailTarget?>) :

@@ -3089,7 +3089,8 @@ internal class PlaybackCore(
         val active = session
         if (file == null || active == null) {
             val book = lineBooks.of(track)
-            return io.github.yuroyami.kiteplayer.SubtitleLines(track, book.snapshot(), book.isComplete, fileStartUs = active?.let(::linesStartUs) ?: 0)
+            val cutAtSegments = active?.source?.streams?.any { it.index == track.value && it.codec == "webvtt" } == true
+            return io.github.yuroyami.kiteplayer.SubtitleLines(track, book.snapshot(cutAtSegments), book.isComplete, fileStartUs = active?.let(::linesStartUs) ?: 0)
         }
         val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>().map { it.timedBy(file.source.timing) }
         val timeline = active.timeline

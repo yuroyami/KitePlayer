@@ -1008,6 +1008,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Subtitles in a stream look as they do in a file. TTML in DASH and HLS keeps its colours, backgrounds, sizes, fonts and
+  regions, and WebVTT in MP4 segments keeps its settings, its identifiers and the style blocks of its track. A line
+  that the segments cut is one line in `subtitleLines` (#1585, #1704).
 - A thumbnail and a saved picture have the colours of the screen: the matrix and the range of the video count, and HDR is
   brought down to standard range. A film in ICtCp or in BT.2020 with constant luminance gives thumbnails too (#1142, #1197).
 - A change of quality that opens the stream again keeps the audio track or the added file that the viewer chose, and so

@@ -173,6 +173,13 @@ internal object Mp4Bytes {
             all + box("vttc", box("sttg", "line:90%".encodeToByteArray()) + box("payl", text.encodeToByteArray()))
         }
 
+    /** One cue of a WebVTT sample, with its settings and its identifier where it has them. */
+    fun wvttCue(text: String, settings: String, id: String?): ByteArray = box(
+        "vttc",
+        (id?.let { box("iden", it.encodeToByteArray()) } ?: ByteArray(0)) +
+            (if (settings.isEmpty()) ByteArray(0) else box("sttg", settings.encodeToByteArray())) + box("payl", text.encodeToByteArray()),
+    )
+
     /** One sample under Common Encryption: its encrypted bytes, its own IV if any, and its clear and protected bytes in turn. */
     class ProtectedSample(val data: ByteArray, val iv: ByteArray, val subsamples: List<Pair<Int, Int>>) {
         /** What a table of samples holds for this one, with the subsamples when [split]. */

@@ -78,7 +78,8 @@ internal class SubtitleLineBooks {
             revision.value++
         }
 
-        fun snapshot(): List<SubtitleCue.Text> = closedLines(lines)
+        /** The lines as they stand. With [cutAtSegments], the parts that a stream cut a line into are one line. */
+        fun snapshot(cutAtSegments: Boolean = false): List<SubtitleCue.Text> = closedLines(lines).let { if (cutAtSegments) joinCutLines(it) else it }
 
         fun end() {
             revision.value = ENDED
@@ -111,6 +112,28 @@ internal class SubtitleLineBooks {
         /** The most lines kept of one track. The densest typeset track measured has 70,000. */
         const val MOST_LINES = 200_000
     }
+}
+
+/**
+ * [lines], sorted by start, with a line that goes on where the same one stops made one with it (#1585). The segments
+ * of a stream cut a line that runs over their border, and each segment then has its own part of it.
+ */
+internal fun joinCutLines(lines: List<SubtitleCue.Text>): List<SubtitleCue.Text> {
+    val out = ArrayList<SubtitleCue.Text>(lines.size)
+    val going = HashMap<SubtitleCue.Text, Int>()
+    for (line in lines) {
+        val what = line.copy(startMicros = 0, endMicros = 0)
+        val at = going[what]
+        val before = at?.let { out[it] }
+        // WebVTT times have milliseconds, so two parts can miss each other by one.
+        if (before != null && line.startMicros - before.endMicros in -1_000L..1_000L) {
+            out[at] = before.copy(endMicros = maxOf(before.endMicros, line.endMicros))
+        } else {
+            going[what] = out.size
+            out += line
+        }
+    }
+    return out
 }
 
 /** [lines], sorted by start, with each open one ended at the start of the next. */

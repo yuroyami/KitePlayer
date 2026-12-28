@@ -369,9 +369,8 @@ the server sends it as text, XML or bytes, by its root element.
   MP4 file through its segment index (`sidx`), and a WebM file through its `Cues`.
 - Subtitle sets of WebVTT play as they are. The player serves sets of TTML, and of TTML or WebVTT
   in MP4 segments (`stpp`, `wvtt`), as WebVTT, with their text, line breaks, italic, bold and
-  underline. A TTML cue also keeps its place: its region becomes WebVTT `line`, `position`,
-  `size` and `align` settings, so a cue in a top region shows at the top. A `wvtt` cue does not
-  keep its settings yet.
+  underline. Each cue also keeps its colours, its sizes, its region and its place, so it looks as it
+  does in a file. A cue that several samples or segments repeat is one line in `subtitleLines`.
 - A manifest of several Periods, as ad insertion and chapters stitch them, plays as one
   presentation. Each Period gives each track the set with the same `id`, at the same place
   or in the same language, and the representation nearest its bandwidth. Time runs on across each

@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.subtitle.CarriedCue
+import io.github.yuroyami.kiteplayer.subtitle.TtmlParser
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.WebVttParser
 import kotlin.test.Test
@@ -178,9 +180,9 @@ class TtmlTest {
             head = regions,
         )
         val vtt = webVtt(Ttml.cues(xml))
-        assertTrue("00:00:01.000 --> 00:00:02.000 line:5%,start position:50% size:80% align:center\nUp here" in vtt, vtt)
-        assertTrue("00:00:01.000 --> 00:00:02.000 line:95%,end position:10% size:80% align:left\nDown here" in vtt, vtt)
-        assertTrue("00:00:03.000 --> 00:00:04.000\nNo region" in vtt, vtt)
+        assertTrue("00:00:01.000 --> 00:00:02.000 line:5%,start position:50% size:80% align:center\nUp here" in plainVtt(vtt), vtt)
+        assertTrue("00:00:01.000 --> 00:00:02.000 line:95%,end position:10% size:80% align:left\nDown here" in plainVtt(vtt), vtt)
+        assertTrue("00:00:03.000 --> 00:00:04.000\nNo region" in plainVtt(vtt), vtt)
         // The WebVTT reader, which the decoder shares (#890), puts them back at the top and the bottom.
         val placed = WebVttParser.parse(vtt).associate { it.plainText to it.layout }
         assertEquals(CueAlignment.TopCenter, placed.getValue("Up here").alignment)
@@ -192,9 +194,9 @@ class TtmlTest {
         assertEquals(null, placed.getValue("No region").positionY)
     }
 
-    /** Two paragraphs of one region at the same time flow one under the other, so they become one cue. */
+    /** Two paragraphs of one region at the same time stay two, in the order that the region stacks them. */
     @Test
-    fun paragraphsOfOneRegionAtOneTimeAreOneCue() {
+    fun paragraphsOfOneRegionAtOneTimeKeepTheirOrder() {
         val xml = tt(
             """<div>
                 <p region="top" begin="1s" end="2s">first</p>
@@ -203,7 +205,31 @@ class TtmlTest {
             head = regions,
         )
         val cues = Ttml.cues(xml)
-        assertEquals(listOf("first\nsecond"), cues.map { it.text })
-        assertEquals("line:5%,start position:50% size:80% align:center", cues.single().settings)
+        assertEquals(listOf("first", "second"), cues.map { it.text })
+        assertEquals(listOf("line:5%,start position:50% size:80% align:center"), cues.map { it.settings }.distinct())
+        val drawn = cues.map { checkNotNull(it.whole).layout }
+        assertEquals(1, drawn.map { it.region }.distinct().size)
+        assertTrue(drawn[0].regionOrder < drawn[1].regionOrder)
+    }
+
+    /** What a cue of a file has, a cue of a stream has too (#1704). */
+    @Test
+    fun aDocumentInAStreamKeepsTheLookItHasAsAFile() {
+        val xml = tt(
+            """<div>
+                <p region="box" begin="1s" end="2s"><span tts:color="#ffff00" tts:backgroundColor="#000000c0">Anna:</span> <span tts:color="cyan" tts:fontSize="150%" tts:fontFamily="serif">wait; what_now?</span></p>
+                <p begin="3s" end="4s"><span tts:fontWeight="bold" tts:textOutline="red 2px">\u00c9t\u00e9 \ud83d\ude00</span></p>
+            </div>""",
+            head = """<layout><region xml:id="box" tts:origin="10% 70%" tts:extent="80% 20%" tts:displayAlign="after" tts:backgroundColor="#202020"/></layout>""",
+        )
+        val file = TtmlParser.read(xml)
+        assertTrue(file.any { cue -> cue.spans.any { it.style.primaryColor == 0xFFFFFF00.toInt() } }, "the document has colours: $file")
+        val stream = webVtt(Ttml.cues(xml)).lines().filter { "-->" in it }.mapNotNull { line ->
+            val start = line.substring(0, 12).takeLast(6).toDouble() * 1e6
+            val end = line.substring(17, 29).takeLast(6).toDouble() * 1e6
+            CarriedCue.read(line.substring(29), start.toLong(), end.toLong())
+        }
+        // The parser gives the region's background a cue of its own from time zero, with no end, which a segment leaves out.
+        assertEquals(file.filter { cue -> cue.spans.any { it.text.isNotEmpty() } }, stream.filter { cue -> cue.spans.any { it.text.isNotEmpty() } })
     }
 }

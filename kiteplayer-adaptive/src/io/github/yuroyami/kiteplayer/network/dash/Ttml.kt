@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.subtitle.CarriedCue
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueDisplayAlign
 import io.github.yuroyami.kiteplayer.subtitle.CueRegion
@@ -9,9 +11,19 @@ import kotlin.math.roundToInt
 
 /**
  * One subtitle cue: its text, with `<i>`, `<b>` and `<u>` and line breaks, from [startMicros] until
- * [endMicros]. [settings] are its WebVTT cue settings, such as `line:10%,start`, or empty.
+ * [endMicros]. [settings] are its WebVTT cue settings, such as `line:10%,start`, or empty, and [id] is its identifier.
+ * [whole] is the cue with every style and its region, as the parser of a file gives it.
  */
-internal class TimedCue(val startMicros: Long, val endMicros: Long, val text: String, val settings: String = "")
+internal class TimedCue(
+    val startMicros: Long,
+    val endMicros: Long,
+    val text: String,
+    val settings: String = "",
+    val id: String? = null,
+    val whole: SubtitleCue.Text? = null,
+) {
+    fun at(startMicros: Long, endMicros: Long): TimedCue = TimedCue(startMicros, endMicros, text, settings, id, whole)
+}
 
 /**
  * TTML documents as cues (#402), for the subtitle sets of a DASH presentation that FFmpeg cannot
@@ -19,38 +31,32 @@ internal class TimedCue(val startMicros: Long, val endMicros: Long, val text: St
  * reach the player as WebVTT, which the HLS path already plays.
  *
  * The document is read by kiteplayer-subtitles' [TtmlParser] (#492), which every TTML file the
- * player opens goes through. What is kept here is what a cue can carry through the player's packet
- * path: the text, its line breaks, italic, bold and underline, and the place of its region (#705).
- * FFmpeg's WebVTT reader hands a cue's settings beside its packet, and the decoder places the cue by
- * them (#890). A region's background, clipping and the other styles do not cross the conversion.
+ * player opens goes through. FFmpeg's WebVTT reader keeps the text of a cue and its settings (#890), so a
+ * cue goes there twice: as WebVTT text with the place of its region (#705), which any reader takes, and
+ * whole, as a [CarriedCue] beside the settings, which the player's decoder takes (#1704).
  */
 internal object Ttml {
 
     /**
-     * The cues of [xml], in time order, their times plus [offsetMicros]. Paragraphs of one region
-     * shown for the same time become one cue, because two cues at the same place would overlap
-     * where TTML flows them one under the other.
+     * The cues of [xml], in time order, their times plus [offsetMicros], one for each cue of the document. Two
+     * paragraphs of one region stay two cues, which the region stacks as it does for a file.
      */
-    fun cues(xml: String, offsetMicros: Long = 0): List<TimedCue> {
-        val out = ArrayList<TimedCue>()
-        var lastRegion: CueRegion? = null
-        for (cue in TtmlParser.read(xml)) {
-            val text = webVttText(cue.spans)
-            if (text.isEmpty()) continue
-            val region = cue.layout.region
-            val start = cue.startMicros + offsetMicros
-            val end = cue.endMicros + offsetMicros
-            val previous = out.lastOrNull()
-            if (region != null && previous != null && region == lastRegion &&
-                previous.startMicros == start && previous.endMicros == end
-            ) {
-                out[out.lastIndex] = TimedCue(start, end, previous.text + "\n" + text, previous.settings)
-                continue
-            }
-            out += TimedCue(start, end, text, region?.let { settingsOf(it, cue.layout.alignment) }.orEmpty())
-            lastRegion = region
+    fun cues(xml: String, offsetMicros: Long = 0): List<TimedCue> = TtmlParser.read(xml).mapNotNull { cue ->
+        val region = cue.layout.region
+        val text = webVttText(cue.spans).ifEmpty {
+            // The background of a region that stands without text. One with no end of its own is not worth a
+            // cue of hours in each segment.
+            val stands = region != null && region.backgroundColor ushr 24 != 0 && cue.spans.all { it.text.isEmpty() } &&
+                cue.endMicros - cue.startMicros <= LONGEST_BOX_MICROS
+            if (stands) EMPTY_TEXT else return@mapNotNull null
         }
-        return out
+        TimedCue(
+            startMicros = cue.startMicros + offsetMicros,
+            endMicros = cue.endMicros + offsetMicros,
+            text = text,
+            settings = region?.let { settingsOf(it, cue.layout.alignment) }.orEmpty(),
+            whole = cue,
+        )
     }
 
     /**
@@ -121,6 +127,10 @@ internal object Ttml {
         if (span.style.underline) add("u")
     }
 
+    /** What stands for a cue with no text, because an empty line ends a cue of WebVTT. */
+    private const val EMPTY_TEXT = "&nbsp;"
+    private const val LONGEST_BOX_MICROS = 3_600_000_000L
+
     private fun escape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 }
 
@@ -133,8 +143,10 @@ internal fun webVtt(cues: List<TimedCue>): String = buildString {
         // `<br/><br/>` gives such a line, so a cue's blank lines are left out (#620).
         val lines = cue.text.lines().filter { it.isNotBlank() }
         if (lines.isEmpty()) continue
+        cue.id?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() && "-->" !in it }?.let { append(it).append('\n') }
         append(vttTime(cue.startMicros)).append(" --> ").append(vttTime(cue.endMicros))
         if (cue.settings.isNotEmpty()) append(' ').append(cue.settings)
+        if (cue.whole != null) append(' ').append(CarriedCue.write(cue.whole))
         append('\n')
         lines.joinTo(this, "\n")
         append("\n\n")

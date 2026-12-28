@@ -633,7 +633,7 @@ class DashHlsTest {
             assertEquals(
                 "WEBVTT\n\n00:00:${(offset).toString().padStart(2, '0')}.500 --> 00:00:${(offset + 1).toString().padStart(2, '0')}.500\n" +
                     "Erste <i>Zeile</i>\n\n00:00:${(offset + 2).toString().padStart(2, '0')}.500 --> 00:00:${(offset + 3).toString().padStart(2, '0')}.000\nZweite\n\n",
-                vtt,
+                plainVtt(vtt),
                 "the cues are not on the picture's timeline, whose own time starts at $offset s",
             )
         }
@@ -659,7 +659,7 @@ class DashHlsTest {
         val addresses = io.openRelated(track.address)!!.readAll().decodeToString().lines().filter { it.isNotBlank() && !it.startsWith("#") }
         assertEquals(2, addresses.size, "each segment stays a segment")
         val second = io.openRelated(addresses[1])!!.readAll().decodeToString()
-        assertEquals("WEBVTT\n\n00:00:02.250 --> 00:00:02.750\ndeux\n\n", second)
+        assertEquals("WEBVTT\n\n00:00:02.250 --> 00:00:02.750\ndeux\n\n", plainVtt(second))
         io.openRelated(addresses[0])!!.readAll()
         assertEquals(1, asked.count { it == "fr-init.mp4" }, "the initialization is read once: $asked")
     }

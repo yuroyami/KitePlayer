@@ -132,18 +132,14 @@ paragraph's base direction follows the platform's own bidi of its text.
 
 ## The network path
 
-DASH sidecar and `stpp` subtitles and HLS TTML still become WebVTT text with italic, bold,
-underline and line breaks, which FFmpeg's WebVTT reader plays. The region crosses that conversion
-as WebVTT cue settings:
+DASH `stpp` and `wvtt` subtitles, a DASH sidecar file and HLS TTML reach FFmpeg as WebVTT text. Each
+cue also carries the whole cue that the parser made, as one extra word in its settings, which
+FFmpeg hands on beside the packet. The decoder takes that word, so a document looks the same in a
+stream as it does as a file: colours, backgrounds, sizes, fonts, outlines and regions.
 
-- `line` is the top, the middle or the bottom of the region, by its `displayAlign`, inside its
-  padding.
-- `size` is the region's width, and `position` with `align` places that width and the text
-  inside it.
-- Paragraphs of one region that start and end together become one cue, so they stay stacked.
-
-FFmpeg hands the settings beside each packet, and the decoder places the cue with them as it
-places a cue of a WebVTT file. The region's background and its clipping do not cross.
+Another reader skips the word, and still gets the text with italic, bold, underline and line breaks,
+and WebVTT settings that put it where its region is. One thing does not cross: the background of a
+region with no text, when the document gives it no end within an hour.
 
 ## Where the reader lives
 

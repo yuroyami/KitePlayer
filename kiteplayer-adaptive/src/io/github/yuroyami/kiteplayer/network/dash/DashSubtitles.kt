@@ -2,6 +2,8 @@ package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import io.github.yuroyami.kiteplayer.mp4.Fmp4UnsupportedException
+import io.github.yuroyami.kiteplayer.subtitle.WebVttParser
+import io.github.yuroyami.kiteplayer.subtitle.WebVttTrackParser
 
 /** Runs [block], and states a fragment the MP4 reader refuses as this tier's own refusal. */
 internal inline fun <T> dashFmp4(block: () -> T): T = try {
@@ -16,8 +18,9 @@ internal inline fun <T> dashFmp4(block: () -> T): T = try {
  * every subtitle segment as WebVTT text.
  *
  * A sample holds the cues of its own span of the track's timeline. A `wvtt` sample holds one
- * `vttc` box for each cue it shows, whose `payl` box is the cue's text, or one `vtte` box when it
- * shows none. An `stpp` sample holds a whole TTML document. The guidelines count that document's
+ * `vttc` box for each cue it shows, or one `vtte` box when it shows none. In a `vttc`, the `payl` box
+ * is the cue's text, `sttg` its settings and `iden` its identifier. A cue that goes on while another
+ * comes or goes is in several samples one after the other, and becomes one again (#1585). An `stpp` sample holds a whole TTML document. The guidelines count that document's
  * times from the start of the track, and some packagers count them from the start of the sample,
  * so a document whose cues all miss its sample's span is moved to the sample's start. Each cue is
  * cut to its sample's span, because a cue that spans two segments is repeated in both.
@@ -28,17 +31,20 @@ internal object DashSubtitles {
     fun mp4Cues(init: ByteArray, segment: ByteArray): List<TimedCue> {
         val track = Fmp4.tracks(init).firstOrNull() ?: throw DashUnsupportedException("the subtitle initialization has no track")
         val out = ArrayList<TimedCue>()
+        val styles by lazy { WebVttParser.trackParser(vttHeader(track)) }
         for (sample in dashFmp4 { Fmp4.samples(segment, track) }) {
             val start = micros(sample.decodeTime + sample.compositionOffset, track.timescale)
             val end = micros(sample.decodeTime + sample.compositionOffset + sample.duration, track.timescale)
             val cues = when (track.sampleEntry) {
-                "wvtt" -> wvttCues(sample.data, start, end)
+                "wvtt" -> wvttCues(sample.data, start, end, styles)
                 else -> ttmlCues(sample.data, start, end)
             }
             for (cue in cues) {
                 val from = maxOf(cue.startMicros, start)
                 val until = minOf(cue.endMicros, end)
-                if (until > from) out += TimedCue(from, until, cue.text, cue.settings)
+                if (until <= from) continue
+                val before = if (track.sampleEntry == "wvtt") out.indexOfLast { it.endMicros == from && it.goesOnAs(cue) } else -1
+                if (before >= 0) out[before] = out[before].at(out[before].startMicros, until) else out += cue.at(from, until)
             }
         }
         return out
@@ -46,7 +52,7 @@ internal object DashSubtitles {
 
     /** [cues] moved by [offsetMicros], from their track's timeline onto the picture's. */
     fun shift(cues: List<TimedCue>, offsetMicros: Long): List<TimedCue> =
-        if (offsetMicros == 0L) cues else cues.map { TimedCue(it.startMicros + offsetMicros, it.endMicros + offsetMicros, it.text, it.settings) }
+        if (offsetMicros == 0L) cues else cues.map { it.at(it.startMicros + offsetMicros, it.endMicros + offsetMicros) }
 
     /**
      * A WebVTT document with every cue's start and end moved by [offsetMicros], which a WebVTT set
@@ -86,12 +92,29 @@ internal object DashSubtitles {
     }
 
     /** The cues of one `wvtt` sample, each shown from [start] to [end]. */
-    private fun wvttCues(data: ByteArray, start: Long, end: Long): List<TimedCue> =
+    private fun wvttCues(data: ByteArray, start: Long, end: Long, styles: WebVttTrackParser): List<TimedCue> =
         Fmp4.boxes(data, 0, data.size).filter { it.type == "vttc" }.mapNotNull { cue ->
-            val payload = Fmp4.boxes(data, cue.dataStart, cue.end).firstOrNull { it.type == "payl" } ?: return@mapNotNull null
-            val text = data.decodeToString(payload.dataStart, payload.end).trim()
-            if (text.isEmpty()) null else TimedCue(start, end, text)
+            val boxes = Fmp4.boxes(data, cue.dataStart, cue.end)
+            fun textOf(type: String) = boxes.firstOrNull { it.type == type }?.let { data.decodeToString(it.dataStart, it.end).trim() }
+            val text = textOf("payl")
+            if (text.isNullOrEmpty()) return@mapNotNull null
+            val settings = textOf("sttg")?.split(BLANKS)?.joinToString(" ").orEmpty()
+            val id = textOf("iden")?.ifEmpty { null }
+            TimedCue(start, end, text, settings, id, styles.parseCue(text, start, end, settings, id))
         }
+
+    private fun TimedCue.goesOnAs(next: TimedCue): Boolean = text == next.text && settings == next.settings && id == next.id
+
+    /** What stands before the first cue of the file that a `wvtt` [track] was made from, `STYLE` blocks included. */
+    private fun vttHeader(track: Fmp4.Track): String {
+        val entry = track.sampleEntryBytes ?: return ""
+        // The entry's own header, then six reserved bytes and the number of a data reference.
+        val from = 16
+        if (entry.size <= from) return ""
+        return Fmp4.boxes(entry, from, entry.size).firstOrNull { it.type == "vttC" }?.let { entry.decodeToString(it.dataStart, it.end) }.orEmpty()
+    }
+
+    private val BLANKS = Regex("\\s+")
 
     private fun micros(time: Long, timescale: Long): Long = time / timescale * 1_000_000 + time % timescale * 1_000_000 / timescale
 

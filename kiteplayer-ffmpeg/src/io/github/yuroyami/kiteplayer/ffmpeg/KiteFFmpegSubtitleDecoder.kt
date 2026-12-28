@@ -2,6 +2,8 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.subtitle.CarriedCue
 import io.github.yuroyami.kiteffmpeg.PacketSideDataType
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
@@ -135,16 +137,20 @@ internal class KiteFFmpegTextSubtitleDecoder(
 
 /**
  * A WebVTT packet's cue. FFmpeg's WebVTT and Matroska readers keep the cue settings and the
- * identifier as side data beside the body, so they are read from there (#890).
+ * identifier as side data beside the body, so they are read from there (#890). A cue that the player
+ * wrote itself, from the TTML or the MP4 samples of a stream, is there whole (#1585, #1704).
  */
-internal fun webVttCue(track: WebVttTrackParser, body: ByteArray, packet: SideDataPacket, startMicros: Long, endMicros: Long): SubtitleCue.Text? =
-    track.parseCue(
+@OptIn(KitePlayerInternalApi::class)
+internal fun webVttCue(track: WebVttTrackParser, body: ByteArray, packet: SideDataPacket, startMicros: Long, endMicros: Long): SubtitleCue.Text? {
+    val settings = packet.sideData(PacketSideDataType.WebVttSettings)?.decodeToString() ?: ""
+    return CarriedCue.read(settings, startMicros, endMicros) ?: track.parseCue(
         body = body.decodeToString(),
         startMicros = startMicros,
         endMicros = endMicros,
-        settings = packet.sideData(PacketSideDataType.WebVttSettings)?.decodeToString() ?: "",
+        settings = settings,
         identifier = packet.sideData(PacketSideDataType.WebVttIdentifier)?.decodeToString(),
     )
+}
 
 /**
  * A packet that reads its side data without suspending. The text subtitle decoders read a WebVTT

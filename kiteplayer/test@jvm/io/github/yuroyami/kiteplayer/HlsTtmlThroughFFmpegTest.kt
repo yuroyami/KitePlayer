@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.network.KtorMediaIoResolver
 import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
+import io.github.yuroyami.kiteplayer.subtitle.CueDisplayAlign
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.ktor.client.HttpClient
@@ -167,9 +168,8 @@ class HlsTtmlThroughFFmpegTest {
     }
 
     /**
-     * The regions of a TTML rendition cross the WebVTT conversion as cue settings, which FFmpeg's
-     * WebVTT reader hands beside each packet, so the decoder places the cues at the top and the
-     * bottom (#705).
+     * The regions of a TTML rendition cross FFmpeg's WebVTT reader beside the settings of each cue, so
+     * the decoder has the cues at the top and at the bottom (#705).
      */
     @Test
     fun aTtmlRenditionKeepsTheTopAndBottomOfItsRegions() = runBlocking {
@@ -204,11 +204,12 @@ class HlsTtmlThroughFFmpegTest {
             }
             val top = assertNotNull(placed["Up here"], "the top cue did not arrive: $placed")
             val bottom = assertNotNull(placed["Down here"], "the bottom cue did not arrive: $placed")
+            // The regions themselves arrive, as they do from a file (#1704).
+            assertEquals("top" to "bottom", top.region?.id to bottom.region?.id)
+            assertEquals(0.05f, assertNotNull(top.region).top, 1e-3f)
+            assertEquals(0.75f, assertNotNull(bottom.region).top, 1e-3f)
+            assertEquals(CueDisplayAlign.After, bottom.region?.displayAlign)
             assertEquals(CueAlignment.TopCenter, top.alignment)
-            assertEquals(0.05f, assertNotNull(top.positionY), 1e-3f)
-            // The bottom region names no text alignment, so its cue keeps TTML's default, the start.
-            assertEquals(CueAlignment.BottomLeft, bottom.alignment)
-            assertEquals(0.95f, assertNotNull(bottom.positionY), 1e-3f)
         } finally {
             session.close()
         }

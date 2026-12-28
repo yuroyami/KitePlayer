@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.network.dash.plainVtt
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.network.dash.Mp4Bytes
 import io.github.yuroyami.kiteplayer.network.dash.Mp4Bytes.Sample
@@ -107,11 +108,11 @@ class HlsTtmlTest {
         assertTrue(segments.all { it.startsWith("https://${HlsTtmlMediaIo.HOST}/") }, "a segment is not named under the reader's host: $segments")
         assertEquals(
             "WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHello <i>there</i>\n\n",
-            reader.openRelated(segments[0])!!.text(),
+            plainVtt(reader.openRelated(segments[0])!!.text()),
         )
         assertEquals(
             "WEBVTT\n\n00:00:02.250 --> 00:00:03.000\nLine one\nline two\n\n",
-            reader.openRelated(segments[1])!!.text(),
+            plainVtt(reader.openRelated(segments[1])!!.text()),
         )
         // The same playlist loaded again names its segments the same.
         assertEquals(segments, reader.openRelated("https://cdn.test/hls/subs/en.m3u8")!!.text().lines().filter { it.startsWith("https://") })

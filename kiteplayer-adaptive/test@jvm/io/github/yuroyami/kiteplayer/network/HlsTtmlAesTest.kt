@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.network.dash.plainVtt
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.network.dash.Mp4Bytes
 import io.github.yuroyami.kiteplayer.network.dash.Mp4Bytes.Sample
@@ -91,7 +92,7 @@ class HlsTtmlAesTest {
         val playlist = reader.openRelated("https://cdn.test/hls/subs/en.m3u8")!!.text().lines()
         assertTrue(playlist.none { it.startsWith("#EXT-X-KEY") }, "the plain WebVTT is still named as encrypted: $playlist")
         val segments = playlist.filter { it.startsWith("https://") }
-        assertEquals("WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHello\n\n", reader.openRelated(segments[0])!!.text())
-        assertEquals("WEBVTT\n\n00:00:02.500 --> 00:00:03.000\nAgain\n\n", reader.openRelated(segments[1])!!.text())
+        assertEquals("WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHello\n\n", plainVtt(reader.openRelated(segments[0])!!.text()))
+        assertEquals("WEBVTT\n\n00:00:02.500 --> 00:00:03.000\nAgain\n\n", plainVtt(reader.openRelated(segments[1])!!.text()))
     }
 }

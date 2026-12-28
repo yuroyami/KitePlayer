@@ -685,6 +685,12 @@ ffmpeg -v error -y \
   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=5" \
   -c:a eac3 -b:a 192k audio-eac3.mkv
 
+echo "a plain Dolby Digital tone, whose frames a test gives gain words of its own"
+for dolby in ac3 eac3; do
+  ffmpeg -v error -y -f lavfi -i "sine=frequency=1000:sample_rate=48000:duration=3" \
+    -af "volume=0.5,pan=stereo|c0=c0|c1=c0" -c:a "$dolby" -b:a 192k "dolby-tone-$dolby.mkv"
+done
+
 echo "DTS core audio in Matroska (dca encoder is experimental but decode-representative)"
 ffmpeg -v error -y \
   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=5" \

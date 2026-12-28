@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `AudioConfig.dolbyCompression` sets how much of its own compression a Dolby Digital sound keeps, also while it plays. The
+  night mode uses the late-hours gain of an AC-3 sound when it has one. A decoder of your own can follow both through
+  `AudioDecoder.setDynamicRange` and `AudioBuffer.isNightCompressed` (#1820).
 - `KitePlayer.setCrossfeed` lets each ear hear a little of the other side, for old stereo records on headphones. It can
   wait for headphones by itself on Android, iOS and macOS. `AudioSink.playsOnHeadphones` says what a sink knows (#1674).
 - On the web, `SourceFailureReason.PageNotAllowed` says that a server works and does not allow the page to read from it
@@ -421,7 +424,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 52, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 53, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

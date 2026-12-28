@@ -1241,6 +1241,17 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
     public val purpose: AudioPurpose = AudioPurpose.Media,
     /** How long the sound fades at a pause, a play and a seek (#1759). No fade by default. */
     public val fades: AudioFades = AudioFades.None,
+    /**
+     * How much of its own compression a Dolby Digital sound keeps (#1820), from 0 for none to 1 for all
+     * of it, which is the default. AC-3 and E-AC-3 carry a gain for each short block that makes loud
+     * scenes quieter and quiet scenes louder. 0 plays the mix as it was made, for good speakers in a quiet
+     * room, and 0.5 applies half of each gain in decibels. Other formats have no such gain.
+     *
+     * A change on a playing item needs no seek and leaves no gap. The night mode takes the stronger gain
+     * that such a stream can carry for late hours, whatever this says ([KitePlayer.setNightMode]). Sound that passes to a receiver
+     * undecoded keeps its gains, because the receiver decides there.
+     */
+    public val dolbyCompression: Float = 1f,
 ) {
     /** The constructor from before [outputMode], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -1273,6 +1284,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         require(replayGainFallbackDb.isFinite() && replayGainFallbackDb in -30f..30f) {
             "replayGainFallbackDb must be between -30 and 30, was $replayGainFallbackDb"
         }
+        require(dolbyCompression in 0f..1f) { "dolbyCompression must be between 0 and 1, was $dolbyCompression" }
     }
 
     override fun equals(other: Any?): Boolean {
@@ -1293,7 +1305,8 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             binauralDownmix == other.binauralDownmix &&
             passthrough == other.passthrough &&
             purpose == other.purpose &&
-            fades == other.fades
+            fades == other.fades &&
+            dolbyCompression.compareTo(other.dolbyCompression) == 0
     }
 
     override fun hashCode(): Int {
@@ -1313,6 +1326,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + passthrough.hashCode()
         result = 31 * result + purpose.hashCode()
         result = 31 * result + fades.hashCode()
+        result = 31 * result + dolbyCompression.hashCode()
         return result
     }
 
@@ -1322,7 +1336,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
             "replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
             "replayGainFallbackDb=$replayGainFallbackDb, resampler=$resampler, upmix=$upmix, " +
             "matchOutputChannels=$matchOutputChannels, outputMode=$outputMode, binauralDownmix=$binauralDownmix, " +
-            "passthrough=$passthrough, purpose=$purpose, fades=$fades)"
+            "passthrough=$passthrough, purpose=$purpose, fades=$fades, dolbyCompression=$dolbyCompression)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1343,6 +1357,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         passthrough: PassthroughConfig = this.passthrough,
         purpose: AudioPurpose = this.purpose,
         fades: AudioFades = this.fades,
+        dolbyCompression: Float = this.dolbyCompression,
     ): AudioConfig = AudioConfig(
         preferredLanguages = preferredLanguages,
         preservePitch = preservePitch,
@@ -1360,6 +1375,7 @@ public class AudioConfig @Throws(IllegalArgumentException::class) constructor(
         passthrough = passthrough,
         purpose = purpose,
         fades = fades,
+        dolbyCompression = dolbyCompression,
     )
 
     /** The copy from before [outputMode], kept for compiled callers. */

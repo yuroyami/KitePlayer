@@ -71,6 +71,12 @@ internal class DecoderDamage {
         shown.value = skipped - joints
     }
 
+    /** For another decoder that goes on with the same stream, whose own count is at [skipped] and is not new damage. */
+    fun restart(skipped: Long) {
+        joints = skipped - shown.value
+        last = skipped
+    }
+
     /** For a decoder that was flushed, whose own count starts again. */
     fun reset() {
         joints = 0

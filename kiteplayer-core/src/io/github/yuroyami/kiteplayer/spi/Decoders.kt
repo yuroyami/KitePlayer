@@ -171,6 +171,15 @@ public interface AudioDecoder : AutoCloseable {
      */
     public val damagedInputs: Long get() = 0
 
+    /**
+     * How much of the stream's own dynamic range compression to apply (#1820): [strength] from 0 for none
+     * to 1 for all of it, and [night] while the night mode is on, when a decoder applies the gain that
+     * the stream carries for late hours, or none. The engine calls it on the decoder's own lane before the
+     * first packet and after each change, and it counts from the next packet. The default is for a
+     * format without such gains.
+     */
+    public fun setDynamicRange(strength: Float, night: Boolean) {}
+
     /** The only epoch boundary. See [VideoDecoder.flush]. */
     public suspend fun flush(newGeneration: Generation)
 }
@@ -233,6 +242,12 @@ public interface AudioBuffer : AutoCloseable {
 
     /** The epoch the packets were offered in. See [VideoDecoder.flush]. */
     public val generation: Generation
+
+    /**
+     * Whether the decoder already narrowed this sound for the night mode, with the gain that the stream
+     * carries for late hours (#1820). The player's own night mode then leaves it alone.
+     */
+    public val isNightCompressed: Boolean get() = false
 
     /**
      * Copies channel [channel] into [into] as floats in the range -1 to 1.

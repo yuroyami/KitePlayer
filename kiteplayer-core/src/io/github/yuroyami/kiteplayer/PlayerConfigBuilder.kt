@@ -261,6 +261,9 @@ public class AudioConfigBuilder(from: AudioConfig = AudioConfig()) {
     /** See [AudioConfig.fades]. */
     public var fades: AudioFades = from.fades
 
+    /** See [AudioConfig.dolbyCompression]. */
+    public var dolbyCompression: Float = from.dolbyCompression
+
     /** The [AudioConfig] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): AudioConfig = AudioConfig(
@@ -280,6 +283,7 @@ public class AudioConfigBuilder(from: AudioConfig = AudioConfig()) {
         passthrough = passthrough,
         purpose = purpose,
         fades = fades,
+        dolbyCompression = dolbyCompression,
     )
 }
 

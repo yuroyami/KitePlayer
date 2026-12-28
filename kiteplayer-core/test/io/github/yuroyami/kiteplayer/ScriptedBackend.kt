@@ -2130,6 +2130,13 @@ internal class ScriptedAudioDecoder(
     var closeCount: Int = 0
         private set
 
+    /** What the engine asked of the stream's own compression: the strength, and whether it is night (#1820). */
+    val dynamicRanges: MutableList<Pair<Float, Boolean>> = mutableListOf()
+
+    override fun setDynamicRange(strength: Float, night: Boolean) {
+        dynamicRanges += strength to night
+    }
+
     override suspend fun send(packet: PlayerPacket?): Boolean {
         if (pending.size >= CAPACITY || faults.audioSendsRefused) return false
         if (packet == null) {

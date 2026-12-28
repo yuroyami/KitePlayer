@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteffmpeg.AsyncFrame
 import io.github.yuroyami.kiteffmpeg.AsyncMediaRuntime
 import io.github.yuroyami.kiteffmpeg.AsyncMediaSource
+import io.github.yuroyami.kiteffmpeg.AsyncPacket
 import io.github.yuroyami.kiteffmpeg.AsyncStreamDecoder
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
@@ -37,6 +38,7 @@ import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoFrame
 import io.github.yuroyami.kiteplayer.spi.frameCrop
 import io.github.yuroyami.kiteplayer.spi.frameSize
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.js.JsAny
@@ -318,7 +320,8 @@ internal class AsyncAudioDecoderFactory(
         val kiteStream = owner.kiteStream(stream.index)
         // Low delay: a player waits on these frames, and holding them back for reordering costs latency.
         val decoder = source.openDecoder(kiteStream, lowDelay = true)
-        return AsyncAudioDecoder(decoder, stream, owner.mapper, kiteStream.audio?.channelLayoutMask, scope)
+        val reopen: suspend (DecoderOptions) -> AsyncStreamDecoder = { source.openDecoder(kiteStream, lowDelay = true, options = it) }
+        return AsyncAudioDecoder(decoder, reopen, stream, owner.mapper, kiteStream.audio?.channelLayoutMask, scope)
     }
 }
 
@@ -327,7 +330,8 @@ internal class AsyncAudioDecoderFactory(
  * or counted on in samples from the last one that had a time.
  */
 private class AsyncAudioDecoder(
-    private val decoder: AsyncStreamDecoder,
+    private var decoder: AsyncStreamDecoder,
+    private val reopen: suspend (DecoderOptions) -> AsyncStreamDecoder,
     stream: PlayerStreamInfo,
     private val mapper: TimestampMapper,
     declaredChannelLayoutMask: Long?,
@@ -354,9 +358,46 @@ private class AsyncAudioDecoder(
 
     override suspend fun send(packet: PlayerPacket?): Boolean {
         val own = (packet as AsyncPlayerPacket?)?.packet
+        if (own != null && dolby.isStale) changeDecoder()
         val taken = decoder.send(own?.native)
         damage.update(decoder.corruptDataSkipped, atJoint = taken && own?.isAtJoint == true)
+        if (taken && own != null && dolby.applies) {
+            if (dolby.reads) dolby.read(own.header(DolbyGain.HEADER_BYTES))
+            val copy = own.native.copy()
+            dropLast()
+            lastPacket = copy
+        }
         return taken
+    }
+
+    private val dolby = DolbyGain(stream.codec)
+
+    /** The last packet of a Dolby sound, which a decoder that takes over hears first (#1820). */
+    private var lastPacket: AsyncPacket? = null
+
+    override fun setDynamicRange(strength: Float, night: Boolean) = dolby.want(strength, night)
+
+    /** As the blocking decoder does it. FFmpeg's own Dolby decoder holds nothing back, so the old one owes nothing. */
+    private suspend fun changeDecoder() {
+        val next = reopen(dolby.takeOptions())
+        val old = decoder
+        decoder = next
+        scope.launch { old.close() }
+        try {
+            lastPacket?.let { next.send(it) }
+            while (true) (next.receive() ?: break).close()
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Throwable) {
+            // A damaged packet was the old decoder's to report.
+        }
+        damage.restart(next.corruptDataSkipped)
+    }
+
+    private fun dropLast() {
+        val last = lastPacket ?: return
+        lastPacket = null
+        scope.launch { last.close() }
     }
 
     override suspend fun receive(): AudioBuffer? {
@@ -387,7 +428,7 @@ private class AsyncAudioDecoder(
             samplesSinceAnchor += info.sampleCount
             // The planes are read from the module's memory, which works while a read is parked.
             val samples = decodeToFloat(frame.copyPlanesToByteArray(), info, outputFormat.channels)
-            return FloatAudioBuffer(samples, info.sampleCount, pts, generation, outputFormat)
+            return FloatAudioBuffer(samples, info.sampleCount, pts, generation, outputFormat, dolby.narrowsForNight)
         } finally {
             frame.close()
         }
@@ -396,6 +437,7 @@ private class AsyncAudioDecoder(
     override suspend fun flush(newGeneration: Generation) {
         decoder.flush()
         damage.reset()
+        dropLast()
         generation = newGeneration
         anchorMicros = 0
         samplesSinceAnchor = 0
@@ -404,6 +446,7 @@ private class AsyncAudioDecoder(
     override fun close() {
         if (closed) return
         closed = true
+        dropLast()
         scope.launch { decoder.close() }
     }
 }
@@ -415,6 +458,7 @@ private class FloatAudioBuffer(
     override val pts: Pts,
     override val generation: Generation,
     override val format: AudioFormat,
+    override val isNightCompressed: Boolean,
 ) : AudioBuffer {
     override fun copyChannel(channel: Int, into: FloatArray, offset: Int) {
         val channels = format.channels

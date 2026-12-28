@@ -1605,6 +1605,10 @@ internal class SessionWorkers(
         var flushes = session.soundFlushes.value
         // A decoder with a worker of its own may refuse a packet and have nothing to give yet (#1275).
         val watch = DecoderWatch(config.buffer.decoderTimeout, clock)
+        // What this decoder was last told of the stream's own compression (#1820).
+        var toldDecoder: AudioDecoder? = null
+        var toldStrength = 1f
+        var toldNight = false
         suspend fun waitForDecoder() {
             check(!watch.hangs()) { "it took no packet and gave no sound for ${config.buffer.decoderTimeout}" }
             worker.nap(HANDOFF_POLL)
@@ -1684,6 +1688,14 @@ internal class SessionWorkers(
                     var kept = false
                     var refused = false
                     try {
+                        val strength = config.audio.dolbyCompression
+                        val night = session.audio?.nightMode == true
+                        if (decoder !== toldDecoder || strength != toldStrength || night != toldNight) {
+                            decoder.setDynamicRange(strength, night)
+                            toldDecoder = decoder
+                            toldStrength = strength
+                            toldNight = night
+                        }
                         while (!decoder.send(packet)) {
                             val buffer = decoder.receive()
                             if (buffer != null) watch.worked()
@@ -1846,7 +1858,7 @@ internal class SessionWorkers(
             val frames = minOf(slice.toLong(), totalFrames - written).toInt()
             val pts = Pts(fromUs + written * 1_000_000L / format.sampleRate)
             host.deliverToTaps(Generation(session.audioGeneration.value), pts, silence, frames, format)
-            audio.submitDecoded(pts, silence, frames, format, { worker.quiesceRequested }, worker::nap)
+            audio.submitDecoded(pts, silence, frames, format, { worker.quiesceRequested }, idle = worker::nap)
             written += frames
         }
         return !worker.quiesceRequested
@@ -2126,7 +2138,10 @@ internal class SessionWorkers(
                     // the submit polls it, and a quiesce request abandons the unaccepted remainder,
                     // which the seek's flush was about to discard anyway. The wait on a full ring is
                     // the worker's nap, so the same request also ends that wait at once.
-                    audio.submitDecoded(pts, interleaved, frames, buffer.format, { worker.quiesceRequested }, worker::nap)
+                    audio.submitDecoded(
+                        pts, interleaved, frames, buffer.format, { worker.quiesceRequested },
+                        nightCompressed = buffer.isNightCompressed, idle = worker::nap,
+                    )
                     fedUntilUs = maxOf(fedUntilUs, pts.micros + buffer.format.durationOf(frames).micros)
                     fedFormat = buffer.format
                     // Only once the samples before the end are in the ring, because the handoff that

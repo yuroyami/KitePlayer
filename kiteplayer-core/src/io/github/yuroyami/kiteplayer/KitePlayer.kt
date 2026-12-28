@@ -623,6 +623,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * leaves every sample as it was. A change glides in and out, so it never clicks, and is heard
      * once the audio already buffered has played, as a [setBalance] change is. Published as
      * [PlayerSnapshot.nightMode].
+     *
+     * A Dolby Digital sound (AC-3) can carry a gain of its own for late hours. The night mode then uses that
+     * one and not the player's, and the two never add up (#1820).
      */
     @Throws(IllegalStateException::class)
     public fun setNightMode(on: Boolean) {

@@ -1249,7 +1249,9 @@ public class KiteFFmpegSource internal constructor(
         decoder: DecoderId? = null,
     ): AudioDecoder =
         KiteFFmpegAudioDecoder(
-            decoder = openDecoder(stream.index, lowDelay = true, decoder = decoder),
+            opened = openDecoder(stream.index, lowDelay = true, decoder = decoder),
+            // FFmpeg's own decoder, because the wrapper of Apple's has no such options.
+            reopen = { options -> openDecoder(stream.index, lowDelay = true, options = options) },
             stream = stream,
             mapper = mapper,
             // The container's answer, used until the decoder gives its own. A stream that declares no
@@ -2442,13 +2444,26 @@ internal fun audioFormat(sampleRate: Int, sourceChannels: Int, mask: Long?): Aud
 }
 
 private class KiteFFmpegAudioDecoder(
-    private val decoder: StreamDecoder,
+    opened: StreamDecoder,
+    /** Opens another decoder of the same stream with other options (#1820). */
+    private val reopen: (DecoderOptions) -> StreamDecoder,
     stream: PlayerStreamInfo,
     private val mapper: TimestampMapper,
     declaredChannelLayoutMask: Long?,
     /** The media item's audio filter chain every decoded frame runs through, or null for none. */
     private val filterDescription: String? = null,
 ) : AudioDecoder {
+
+    @Volatile
+    private var decoder: StreamDecoder = opened
+
+    private val dolby = DolbyGain(stream.codec)
+
+    /** The last packet of a Dolby sound, which a decoder that takes over hears first (#1820). */
+    private var lastPacket: Packet? = null
+
+    /** What the decoder before this one still held. */
+    private val leftOver = ArrayDeque<KiteFrame>()
 
     /** The graph, built from the first decoded frame's own format and rebuilt when that changes. */
     private var filterGraph: io.github.yuroyami.kiteffmpeg.FilterGraph? = null
@@ -2478,9 +2493,41 @@ private class KiteFFmpegAudioDecoder(
 
     override suspend fun send(packet: PlayerPacket?): Boolean {
         val own = packet as KiteFFmpegPacket?
+        if (own != null && dolby.isStale) changeDecoder()
         val taken = decoder.send(own?.native)
         damage.update(decoder.corruptDataSkipped, atJoint = taken && own?.isAtJoint == true)
+        if (taken && own != null && dolby.applies) {
+            if (dolby.reads && own.sizeBytes >= DolbyGain.HEADER_BYTES) {
+                dolby.read(ByteArray(DolbyGain.HEADER_BYTES).also { own.copyInto(it, 0, 0, it.size) })
+            }
+            lastPacket?.close()
+            lastPacket = null
+            lastPacket = own.native.copy()
+        }
         return taken
+    }
+
+    override fun setDynamicRange(strength: Float, night: Boolean) = dolby.want(strength, night)
+
+    /** Opens a decoder with the gains wanted now, and lets it go on where the old one stands (#1820). */
+    private fun changeDecoder() {
+        val next = reopen(dolby.takeOptions())
+        try {
+            // A damaged packet is the old decoder's to report.
+            lastPacket?.let { runCatching { next.send(it) } }
+            while (true) (runCatching { next.receive() }.getOrNull() ?: break).close()
+        } catch (failure: Throwable) {
+            next.close()
+            throw failure
+        }
+        val old = decoder
+        decoder = next
+        damage.restart(next.corruptDataSkipped)
+        try {
+            if (old.send(null)) while (true) leftOver.addLast(old.receive() ?: break)
+        } finally {
+            old.close()
+        }
     }
 
     /**
@@ -2488,7 +2535,7 @@ private class KiteFFmpegAudioDecoder(
      * and with a filter, only once the graph gave back its tail.
      */
     override val isDrained: Boolean
-        get() = decoder.isDrained &&
+        get() = decoder.isDrained && leftOver.isEmpty() &&
             (filterDescription == null || filterGraph == null || (filterFlushed && filteredPending.isEmpty()))
 
     private val damage = DecoderDamage()
@@ -2529,13 +2576,14 @@ private class KiteFFmpegAudioDecoder(
             if (rate > 0) Pts(anchorMicros + samplesSinceAnchor * 1_000_000L / rate) else Pts(anchorMicros)
         }
         samplesSinceAnchor += info.sampleCount
-        return KiteFFmpegAudioBuffer(frame, pts, generation, outputFormat, planeBytes)
+        return KiteFFmpegAudioBuffer(frame, pts, generation, outputFormat, planeBytes, isNightCompressed = dolby.narrowsForNight)
     }
 
     override suspend fun flush(newGeneration: Generation) {
         decoder.flush()
         damage.reset()
         dropFilterState()
+        dropLast()
         generation = newGeneration
         // The sample counter measured a run that the seek ended. Nothing about it survives, so the
         // count restarts and waits for the first real timestamp of the new position, which every
@@ -2546,10 +2594,18 @@ private class KiteFFmpegAudioDecoder(
 
     override fun close() {
         dropFilterState()
+        dropLast()
         decoder.close()
     }
 
-    private fun receiveDecoded(): KiteFrame? = decoder.receive().also { damage.update(decoder.corruptDataSkipped) }
+    /** Forgets the packet and the sound from before a seek. */
+    private fun dropLast() {
+        lastPacket?.close()
+        lastPacket = null
+        while (true) (leftOver.removeFirstOrNull() ?: break).close()
+    }
+
+    private fun receiveDecoded(): KiteFrame? = leftOver.removeFirstOrNull() ?: decoder.receive().also { damage.update(decoder.corruptDataSkipped) }
 
     /** The next frame for the engine: the decoder's own, or the filter graph's when there is a chain. */
     private fun nextFrame(): KiteFrame? {
@@ -2822,6 +2878,7 @@ internal class KiteFFmpegAudioBuffer(
     override val format: AudioFormat,
     /** The decoder's own array for the bytes of its frames (#1313). */
     private val planeBytes: PlaneBytes = PlaneBytes(),
+    override val isNightCompressed: Boolean = false,
 ) : AudioBuffer {
 
     private val info = frame.info

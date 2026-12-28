@@ -276,6 +276,9 @@ internal class AsyncSourcePacket private constructor(
 
     fun bytesCopy(): ByteArray = bytes.copyOf()
 
+    /** The first [count] bytes, or all of a shorter packet. */
+    fun header(count: Int): ByteArray = bytes.copyOf(minOf(count, bytes.size))
+
     override suspend fun duplicate(): SourcePacket =
         AsyncSourcePacket(native.copy(), bytes, sideData, scope).also { it.isAtJoint = isAtJoint }
 

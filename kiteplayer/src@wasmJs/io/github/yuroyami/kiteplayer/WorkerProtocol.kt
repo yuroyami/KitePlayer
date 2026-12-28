@@ -252,7 +252,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 52
+internal const val WORKER_PROTOCOL: Int = 53
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1272,6 +1272,7 @@ private fun encodeAudioConfig(value: AudioConfig): JsAny = record {
     put("fadePause", value.fades.pause)
     put("fadePlay", value.fades.play)
     put("fadeSeek", value.fades.seek)
+    put("dolbyCompression", value.dolbyCompression)
 }
 
 private fun encodePassthrough(value: PassthroughConfig): JsAny = record {
@@ -2729,6 +2730,7 @@ private fun decodeAudioConfig(o: JsAny): AudioConfig {
         fades = AudioFades(
             o.micros("fadePause") ?: Duration.ZERO, o.micros("fadePlay") ?: Duration.ZERO, o.micros("fadeSeek") ?: Duration.ZERO,
         ),
+        dolbyCompression = o.float("dolbyCompression") ?: default.dolbyCompression,
     )
 }
 

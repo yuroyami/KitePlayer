@@ -389,6 +389,7 @@ class WorkerProtocolTest {
             passthrough = PassthroughConfig(setOf(AudioEncoding.Ac3, AudioEncoding.DtsHd), dtsCoreFallback = false),
             purpose = AudioPurpose.Game,
             fades = AudioFades(500.milliseconds, 300.milliseconds, 80.milliseconds),
+            dolbyCompression = 0.25f,
         ),
         subtitles = SubtitleConfig(
             preferredLanguages = listOf("ja"),
@@ -473,7 +474,7 @@ class WorkerProtocolTest {
             "audio", "preferredLanguages", "preservePitch", "downmix", "normalize", "includeLfe", "volumeCeiling",
             "equalizer", "gainsDb", "preampDb", "replayGain", "replayGainPreampDb", "replayGainFallbackDb", "upmix",
             "matchOutputChannels", "outputMode", "binauralDownmix", "passthrough", "encodings", "dtsCoreFallback", "purpose",
-            "fades", "pause", "play", "seek",
+            "fades", "pause", "play", "seek", "dolbyCompression",
             "subtitles", "autoSelectForced", "autoSelect", "delay", "fontScale", "style", "typesetting", "fonts",
             "hearingImpairedNotes", "fallbackEncoding", "withMatchingAudio", "forcedPicturesOnly",
             "forcedPicturesWhenOff", "assColorMatching", "secondaryLanguages", "secondaryPlacement",

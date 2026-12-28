@@ -583,6 +583,8 @@ public class AudioPlayback(
         frames: Int,
         sourceFormat: AudioFormat,
         abort: () -> Boolean,
+        /** Whether the decoder narrowed this sound for the night mode already (#1820). */
+        nightCompressed: Boolean = false,
         idle: suspend (Duration) -> Unit,
     ) {
         val negotiated = format ?: error("submitDecoded was called before open")
@@ -649,7 +651,7 @@ public class AudioPlayback(
         // Reasserted per buffer like the trim: a rebuilt pipeline's fresh stage takes the mode at
         // once, and a running one ramps to a change.
         stage.stereo.set(wantedStereoMode.value)
-        stage.night.set(wantedNightMode.value)
+        stage.night.set(wantedNightMode.value && !nightCompressed)
         stage.crossfeed.set(crossfeedFor(stage))
         stage.silence.set(wantedSkipSilence.value)
         stage.setDialogueLevel(wantedDialogueLevelDb.value)

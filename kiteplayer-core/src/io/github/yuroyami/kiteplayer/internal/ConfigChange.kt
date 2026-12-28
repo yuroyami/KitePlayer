@@ -33,6 +33,8 @@ internal fun PlayerConfig.changeTo(wanted: PlayerConfig): ConfigChange {
             preservePitch = audio.preservePitch,
             volumeCeiling = audio.volumeCeiling,
             equalizer = audio.equalizer,
+            // The decode lane tells its decoder before the next packet (#1820).
+            dolbyCompression = audio.dolbyCompression,
         ) ||
         subtitles.typesetting != wanted.subtitles.typesetting ||
         subtitles.fonts != wanted.subtitles.fonts ||

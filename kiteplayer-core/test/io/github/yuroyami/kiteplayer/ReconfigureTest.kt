@@ -69,6 +69,20 @@ class ReconfigureTest {
         harness.close()
     }
 
+    @Test
+    fun theDolbyCompressionReachesTheDecoderThatPlays() = runTest {
+        val harness = playing()
+        val opens = harness.backend.sessions.size
+        val decoder = harness.backend.sessions.last().audioDecoderInstances.single()
+        harness.core.reconfigure { audio { dolbyCompression = 0.5f } }
+        harness.core.post(io.github.yuroyami.kiteplayer.internal.CoreCommand.SetNightMode(true, kotlinx.coroutines.CompletableDeferred()))
+        harness.run(500.milliseconds)
+        assertEquals(opens, harness.backend.sessions.size)
+        assertEquals(listOf(1f to false, 0.5f to true), decoder.dynamicRanges)
+        harness.keepsWhatPlays()
+        harness.close()
+    }
+
     /** The block starts from what the setters left, so a change of one field does not take the others back. */
     @Test
     fun theBlockStartsFromTheSettingsInForce() = runTest {

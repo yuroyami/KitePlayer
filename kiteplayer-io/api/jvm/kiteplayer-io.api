@@ -17,6 +17,10 @@ public final class io/github/yuroyami/kiteplayer/io/FileChannelMediaIoKt {
 	public static final fun ofPath (Lio/github/yuroyami/kiteplayer/MediaIo$Companion;Ljava/nio/file/Path;Ljava/nio/file/Path;)Lio/github/yuroyami/kiteplayer/MediaIoFactory;
 }
 
+public final class io/github/yuroyami/kiteplayer/io/FilesBesideKt {
+	public static final fun withFilesBeside (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/github/yuroyami/kiteplayer/io/InputStreamMediaIoKt {
 	public static final fun ofStream (Lio/github/yuroyami/kiteplayer/MediaIo$Companion;Lkotlin/jvm/functions/Function0;)Lio/github/yuroyami/kiteplayer/MediaIoFactory;
 }

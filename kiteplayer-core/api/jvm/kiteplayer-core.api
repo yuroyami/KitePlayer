@@ -4872,6 +4872,10 @@ public final class io/github/yuroyami/kiteplayer/internal/OtherPlaylistsKt {
 	public static final synthetic fun startsLikeMarkupList ([B)Z
 }
 
+public final class io/github/yuroyami/kiteplayer/internal/SubtitleFileNamesKt {
+	public static final synthetic fun languageInFileName (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/internal/WebPageKt {
 	public static final field WEB_PAGE_HEAD I
 	public static final synthetic fun isWebPage ([B)Z

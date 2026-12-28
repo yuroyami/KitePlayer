@@ -57,6 +57,22 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   give it a name in the viewer's language. Lyrics without
   times are `PlayerSnapshot.lyrics`, for the application to show.
 
+## Files beside the film
+
+An app plays `Film.mkv` alone unless it asks for the files beside it. `MediaItem.withFilesBeside()` of `kiteplayer-io`
+looks for them, and as an item resolver it does so for each item as it opens:
+
+```kotlin
+val player = KitePlayer {
+    itemResolver = MediaItemResolver { item -> item.withFilesBeside() }
+}
+```
+
+It adds `Film.srt` and `Film.en.forced.srt`, sound files such as `Film.commentary.ac3`, and a cover such as `Film.jpg`
+or `cover.png`. A `Subs` or `Subtitles` folder counts too. It is off until you ask, because an app that already lists
+these files would get each one twice. On Android and iOS an app often sees only the file that the viewer picked, and
+then there is nothing to find. Folders on SMB and NFS are not looked at.
+
 ## Choosing a track
 
 - An external file that you add without a language takes one from its name, as `Film.en.srt`,

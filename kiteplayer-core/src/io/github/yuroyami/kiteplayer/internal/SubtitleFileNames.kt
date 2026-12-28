@@ -1,4 +1,10 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.internal
+
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 
 /**
  * What a subtitle file's name says about it (#514): `Film.en.srt` is English, `Film.eng.forced.srt`
@@ -40,6 +46,12 @@ internal fun subtitleNameHints(uri: String): SubtitleNameHints {
         hearingImpaired = flags.any { it in HEARING_IMPAIRED },
     )
 }
+
+/** The language that the name of the file [uri] says, as `Film.en.ac3` does, for a sound file beside a film (#1632). */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun languageInFileName(uri: String): String? = subtitleNameHints(uri).language
 
 /** True when [part] is a language code: lower or upper case, never title case, on a known language. */
 private fun isLanguagePart(part: String): Boolean {

@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `MediaItem.withFilesBeside()` finds the subtitle files, the sound files and the cover picture beside a local film, by
+  its name and in a `Subs` or `Subtitles` folder. As the `itemResolver` of a player it looks beside every item as it
+  opens (#1632).
 - The ready-made controls skip by a double tap. Two taps of a finger on the left or right third of the picture go
   back or forward by ten seconds, and each further tap once more, while the first tap still shows the controls at
   once. Buttons beside play do the same where there is room. A finger that rests on the picture plays the film at

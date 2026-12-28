@@ -51,16 +51,12 @@ public object KiteDownloads {
 
     /**
      * The highest rate of all downloads of this app together, in bits per second, or null, the default, for no limit
-     * (#1807). It can change at any time.
-     *
-     * @throws IllegalArgumentException when it is set to less than 1.
+     * (#1807). A value below 1 means no limit too, and reads as null. It can change at any time.
      */
     @Volatile
-    @set:Throws(IllegalArgumentException::class)
     public var maxBitsPerSecond: Long? = null
         set(value) {
-            require(value == null || value > 0) { "maxBitsPerSecond must be positive, was $value" }
-            field = value
+            field = value?.takeIf { it > 0 }
         }
 
     /**

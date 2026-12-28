@@ -14,8 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -89,7 +89,8 @@ class DownloadsGiveWayTest {
 
     @Test
     fun allDownloadsTogetherKeepToTheirRate() = runBlocking {
-        assertFailsWith<IllegalArgumentException> { KiteDownloads.maxBitsPerSecond = 0 }
+        KiteDownloads.maxBitsPerSecond = 0
+        assertNull(KiteDownloads.maxBitsPerSecond)
         server.put("/a.mp4", ByteArray(500_000))
         server.put("/b.mp4", ByteArray(500_000))
         KiteDownloads.maxBitsPerSecond = 4_000_000

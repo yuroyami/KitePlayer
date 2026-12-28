@@ -951,8 +951,8 @@ public class Progress(
     public val bufferedRanges: List<ClosedRange<Duration>> = emptyList(),
     /**
      * The time of day at which [position] was broadcast, in milliseconds since 1970 UTC, for a
-     * stream that states it: HLS with `EXT-X-PROGRAM-DATE-TIME` on its segments, and DASH with
-     * the manifest's `availabilityStartTime` (#444). Null for a stream that states nothing.
+     * stream that states it: HLS with `EXT-X-PROGRAM-DATE-TIME` on its segments, DASH with
+     * the manifest's `availabilityStartTime` (#444), and an RTSP or RTP camera (#1305). Null for a stream that states nothing.
      * [KitePlayer.timeOfDayAt] answers for any other position.
      */
     public val timeOfDayMillis: Long? = null,

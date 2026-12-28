@@ -644,7 +644,7 @@ host test cannot build a view; the views themselves need a device run.
 
 ## Time of day for live streams
 
-The contract for #444. A playlist that names its segments through variables, `EXT-X-DEFINE`,
+The contract for #444 and #1305. A playlist that names its segments through variables, `EXT-X-DEFINE`,
 gives no time of day yet, because the addresses FFmpeg opens are matched against the playlist's
 text as written.
 
@@ -659,13 +659,18 @@ text as written.
 - DASH: the HLS playlists the player writes for FFmpeg carry the same tag, the manifest's
   `availabilityStartTime` plus the Period's start plus the segment's time, whenever the manifest
   states `availabilityStartTime`.
-- A stream that states neither publishes nothing, and every call below answers null.
+- RTSP and RTP: the reports in which the sender says which of its timestamps belongs to which time of
+  day. A camera sends the first one some seconds into the stream, and until then the answer is null.
+  The clock is the camera's own and can be wrong. The player corrects nothing. Such a stream
+  lists no window, so `Progress.firstTimeOfDayMillis` and `Progress.lastTimeOfDayMillis` stay null.
+- A stream that states none of these publishes nothing, and every call below answers null.
 
 **How a position gets its time.** The first segment FFmpeg opens starts the position timeline,
 because FFmpeg's start time is the first timestamp it reads. Each later segment of the same
 playlist starts where the one before it ends; across a gap in the sequence numbers, which a late
 reload of a live playlist leaves, it starts as far after the last known one as their dates say. A
-position's time of day is its segment's date plus the offset into the segment.
+position's time of day is its segment's date plus the offset into the segment. For a camera it is the
+time that the newest packet read carries, plus the distance from that packet to the position.
 
 **Type.** A time of day is milliseconds since 1970 UTC, in a `Long`. `kotlin.time.Instant` still
 needs an opt-in in this Kotlin, which every application calling the API would inherit, and a

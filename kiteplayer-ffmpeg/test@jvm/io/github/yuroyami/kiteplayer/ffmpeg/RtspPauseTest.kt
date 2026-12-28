@@ -117,6 +117,44 @@ class RtspPauseTest {
         }
     }
 
+    /** The camera's own clock dates the stream, from its first report on, and across a pause (#1305). */
+    @Test
+    fun theTimeOfDayIsTheOneTheCameraStates() = runBlocking {
+        val start = 1_577_880_000_000L
+        RtspCamera(timeoutSeconds = 30, reportsAfterMillis = 2_500, clock = { start + it }).use { camera ->
+            val player = player()
+            try {
+                withTimeout(30.seconds) { player.open(MediaItem(camera.url, openOptions = mapOf("rtsp_transport" to "tcp"))) }
+                player.play()
+                awaitPlaying(player, camera.transcript)
+                assertEquals(null, player.timeOfDayAt(player.position()), "the camera has not said its time")
+                suspend fun check(moment: String) {
+                    val behind = withTimeout(10.seconds) {
+                        while (player.timeOfDayAt(player.position()) == null) delay(20)
+                        camera.now() - checkNotNull(player.timeOfDayAt(player.position()))
+                    }
+                    println("time of day $moment: $behind ms behind the camera")
+                    assertTrue(behind in 0..2_500, "$moment: the time of day is $behind ms behind the camera's clock")
+                    val position = player.position()
+                    val back = player.positionAtTimeOfDay(checkNotNull(player.timeOfDayAt(position)))
+                    assertTrue((checkNotNull(back) - position).absoluteValue < 5.milliseconds, "$position came back as $back")
+                }
+                check("after the first report")
+                delay(1.seconds)
+                assertTrue(player.progress.value.timeOfDayMillis != null)
+                player.pause()
+                delay(4.seconds)
+                player.play()
+                awaitPlaying(player, camera.transcript)
+                awaitSteadyPlaying(player)
+                delay(3.seconds)
+                check("after a pause")
+            } finally {
+                player.closeAndAwait()
+            }
+        }
+    }
+
     @Test
     fun aSessionTheCameraDroppedIsOpenedAgainOnPlay() = runBlocking {
         RtspCamera(timeoutSeconds = 2, keepsPausedSessions = false).use { camera ->

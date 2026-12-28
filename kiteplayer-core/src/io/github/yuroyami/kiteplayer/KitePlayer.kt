@@ -352,7 +352,8 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     /**
      * The time of day at which [position] of the current item was broadcast, in milliseconds since
      * 1970 UTC, for a stream that states it: HLS with `EXT-X-PROGRAM-DATE-TIME` on its segments,
-     * and DASH with the manifest's `availabilityStartTime` (#444). Null for a stream that states
+     * DASH with the manifest's `availabilityStartTime` (#444), and an RTSP or RTP camera, from its first
+     * report on and by its own clock, which can be wrong (#1305). Null for a stream that states
      * nothing, or nothing for [position]. [Progress.timeOfDayMillis] publishes the answer for the
      * position as it moves, and [Progress.firstTimeOfDayMillis] and [Progress.lastTimeOfDayMillis]
      * the moments the stream lists.

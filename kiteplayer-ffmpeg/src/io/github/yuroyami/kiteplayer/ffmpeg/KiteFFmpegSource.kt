@@ -342,6 +342,13 @@ public class KiteFFmpegSource internal constructor(
     /** Moves a stream that a resume dated again from zero back onto its own timeline (#996). */
     private val resumeShift = ResumeShift(mapper)
 
+    /**
+     * What a camera's clock said of a point of the timeline, the newest that a packet carried, or null while the sender of
+     * an RTSP or RTP stream has not stated its time (#1305). The demux lane writes it and any thread reads it.
+     */
+    @Volatile
+    private var captured: CapturedAt? = null
+
     /** Gives the names of the file's chapters and tracks their right letters, or null when they have them (#1822). */
     private val nameLetters: ((String) -> String)? = lettersOf(source.metadata)
 
@@ -625,10 +632,10 @@ public class KiteFFmpegSource internal constructor(
      */
     // The map counts from the first segment the playlist listed, where FFmpeg dates the stream's start.
     override fun timeOfDayAt(position: Pts): Long? =
-        times?.timeOfDayAt(position.micros - listShiftUs)?.let { it.floorDiv(1_000L) }
+        (times?.timeOfDayAt(position.micros - listShiftUs) ?: captured?.timeAt(position.micros))?.floorDiv(1_000L)
 
     override fun positionAtTimeOfDay(epochMillis: Long): Pts? =
-        times?.positionAt(epochMillis * 1_000)?.let { Pts(it + listShiftUs) }
+        times?.positionAt(epochMillis * 1_000)?.let { Pts(it + listShiftUs) } ?: captured?.positionAt(epochMillis * 1_000)?.let(::Pts)
 
     override val timeOfDaySpan: LongRange?
         get() = times?.span()?.let { it.first.floorDiv(1_000L)..it.last.floorDiv(1_000L) }
@@ -879,6 +886,10 @@ public class KiteFFmpegSource internal constructor(
         val arrivedAt = arrivals?.read(packet.streamIndex, packet.ptsMicros)
         // Only a live source is ever paused at its sender, so only its streams can need the shift.
         if (realTime) resumeShift.read(packet.streamIndex, packet.dtsMicros ?: packet.ptsMicros)
+        packet.captureTimeMicros?.let { time ->
+            // On the timeline as it stands after the shift, so the pair stays right across a pause.
+            mapper.mapTimestamp(packet.ptsMicros, packet.streamIndex)?.let { captured = CapturedAt(it.micros, time) }
+        }
         recorder?.copy((packet as BlockingPacket).native, arrivedAt)
         absorbLayout(packet)
         // The whole new set, from this packet on (#423), with an Ogg's comments over its container's.
@@ -1364,6 +1375,14 @@ internal class TimestampMapper(private val containerStartMicros: Long) {
 
     /** An interval. Rescaled by KiteFFmpeg and shifted by nothing. */
     fun mapDuration(micros: Long?): Pts? = micros?.let { Pts(it) }
+}
+
+/** The point [positionUs] of the timeline, which a camera captured at [epochUs] by its own clock (#1305). */
+private class CapturedAt(private val positionUs: Long, private val epochUs: Long) {
+    fun timeAt(position: Long): Long = epochUs + (position - positionUs)
+
+    /** Null for a time before the stream began. */
+    fun positionAt(time: Long): Long? = (positionUs + (time - epochUs)).takeIf { it >= 0 }
 }
 
 /**

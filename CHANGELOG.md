@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The time of day of an RTSP or RTP camera, by the camera's own clock, in `Progress.timeOfDayMillis` and `timeOfDayAt`.
+  `timeOfDayClock` keeps two cameras at the same moment (#1305).
 - The player names the output that the sound comes out of, with its kind, in `PlayerSnapshot.audioRoute`. After
   `setAudioDelays` it keeps a sound delay for each output, and a change of the output brings the right one with it (#1753).
 - Karaoke: the words of a line light up as they are sung, from enhanced LRC, WebVTT, ASS and TTML lyrics, on every renderer.

@@ -31,11 +31,16 @@ import kotlin.concurrent.thread
  * With [holdsKeepaliveReplies], the reply to a keepalive during play waits for the next request,
  * as from a camera far away, and the two replies then go out in order. That next request meets a
  * reply that is not its own first, which a client must tell apart by CSeq (#996).
+ *
+ * With [clock], the camera states its time in an RTCP sender report each half second, from [reportsAfterMillis] after it was
+ * asked to play. The clock answers milliseconds since 1970 for the milliseconds since the server started (#1305).
  */
 internal class RtspCamera(
     private val timeoutSeconds: Int,
     private val keepsPausedSessions: Boolean = true,
     private val holdsKeepaliveReplies: Boolean = false,
+    private val reportsAfterMillis: Long = 0,
+    private val clock: ((Long) -> Long)? = null,
 ) : AutoCloseable {
     private val server = ServerSocket(0, 4, InetAddress.getLoopbackAddress()).apply { soTimeout = 100 }
     private val stopping = AtomicBoolean(false)
@@ -87,6 +92,9 @@ internal class RtspCamera(
         worker.join(5_000)
     }
 
+    /** What the camera's clock says now. */
+    fun now(): Long = checkNotNull(clock)(millis())
+
     private fun millis(): Long = (System.nanoTime() - started) / 1_000_000
 
     private fun note(line: String) {
@@ -102,6 +110,7 @@ internal class RtspCamera(
         private var ended = false
         private var playing = false
         private var nextPacketAt = 0L
+        private var nextReportAt = 0L
         private var sequence = 0
 
         /** The reply to a keepalive during play, held until the next request. */
@@ -128,6 +137,7 @@ internal class RtspCamera(
                 }
                 expireWhenSilent()
                 if (playing && System.nanoTime() >= nextPacketAt && !send(packet())) return
+                if (playing && clock != null && System.nanoTime() >= nextReportAt && !send(report(clock))) return
             }
         }
 
@@ -174,6 +184,7 @@ internal class RtspCamera(
                     plays.incrementAndGet()
                     playing = true
                     nextPacketAt = System.nanoTime()
+                    nextReportAt = nextPacketAt + reportsAfterMillis * 1_000_000
                     // The next packet, dated in the camera's own time, so FFmpeg's timestamps go on
                     // from the wall time rather than from zero.
                     val now = millis()
@@ -237,6 +248,20 @@ internal class RtspCamera(
             sequence = (sequence + 1) and 0xFFFF
             nextPacketAt += 20_000_000L
             return rtp
+        }
+
+        /** An RTCP sender report that says what [clock] shows at the RTP time of this moment, framed for channel 1. */
+        private fun report(clock: (Long) -> Long): ByteArray {
+            val at = millis()
+            val epoch = clock(at)
+            val seconds = epoch.floorDiv(1_000) + 2_208_988_800L
+            val fraction = (epoch.mod(1_000L) shl 32) / 1_000
+            val bytes = java.nio.ByteBuffer.allocate(4 + 28)
+            bytes.put('$'.code.toByte()).put(1).putShort(28)
+            bytes.put(0x80.toByte()).put(200.toByte()).putShort(6).putInt(0x4B495445)
+            bytes.putInt(seconds.toInt()).putInt(fraction.toInt()).putInt((at * 8).toInt()).putInt(sequence).putInt(sequence * 160)
+            nextReportAt += 500_000_000L
+            return bytes.array()
         }
 
         private fun send(bytes: ByteArray): Boolean = try {

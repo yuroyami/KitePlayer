@@ -89,6 +89,9 @@ internal interface SourcePacket {
     val ptsMicros: Long?
     val dtsMicros: Long?
     val isKeyframe: Boolean
+
+    /** When an RTSP or RTP sender captured it by its own clock, or null, as in the async module of the web, which has neither. */
+    val captureTimeMicros: Long? get() = null
     val sizeBytes: Int
     val newContainerTags: Map<String, String>?
     val newStreamTags: Map<String, String>?
@@ -166,6 +169,7 @@ internal class BlockingPacket(val native: Packet) : SourcePacket {
     override val ptsMicros: Long? get() = native.ptsMicros
     override val dtsMicros: Long? get() = native.dtsMicros
     override val isKeyframe: Boolean get() = native.isKeyframe
+    override val captureTimeMicros: Long? get() = native.captureTimeMicros
     override val sizeBytes: Int get() = native.sizeBytes
     override val newContainerTags: Map<String, String>? get() = native.newContainerTags
     override val newStreamTags: Map<String, String>? get() = native.newStreamTags

@@ -94,6 +94,19 @@ public fun interface SubtitleFileParser {
      * suggests.
      */
     public suspend fun parseOther(bytes: ByteArray, text: String, uri: String): SubtitleFileReading? = null
+
+    /**
+     * As the other [parseOther], for a format that is two files (#1269). [readBeside] reads the whole
+     * file at an address through the reader of the item, wherever that is, and answers null when
+     * there is none. A VobSub index asks it for its `.sub` file. The engine calls this one, and the
+     * default hands the file on without [readBeside].
+     */
+    public suspend fun parseOther(
+        bytes: ByteArray,
+        text: String,
+        uri: String,
+        readBeside: suspend (uri: String) -> ByteArray?,
+    ): SubtitleFileReading? = parseOther(bytes, text, uri)
 }
 
 /** What [SubtitleFileParser.parseOther] read from a subtitle file. */

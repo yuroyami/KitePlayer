@@ -1007,7 +1007,9 @@ public fun interface MediaIoResolver {
  * every other file to FFmpeg's readers: SAMI, MicroDVD, SubViewer and SBV, MPL2, JACOsub, VPlayer,
  * PJS, RealText, Spruce STL, Scenarist SCC, and the image tracks of VobSub and Blu-ray `.sup`
  * files. A backend with no reader skips every entry with a warning. VobSub is two files, so its
- * `.idx` loads only from a local path, with the `.sub` of the same name beside it (#1269).
+ * `.idx` needs the `.sub` of the same name beside it. That one is read as an address of its own: on
+ * disk, from the network, or through [NetworkConfig.ioResolver]. An address with no ending, such as a
+ * `content:` one, names no second file, and [io] gives one file only (#1269).
  *
  * The files load at open: each becomes a selectable synthetic subtitle track
  * (a negative [io.github.yuroyami.kiteplayer.TrackId], labelled by [title] or the file name)

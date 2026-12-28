@@ -181,7 +181,7 @@ class ExternalSubtitleSourceTest {
         harness.run(100.milliseconds)
         val reasons = harness.core.warningHistory().map { it.warning.message }.filter { "external subtitle file" in it }
         assertEquals(2, reasons.size, "$reasons")
-        assertTrue(reasons.all { "VobSub index, which needs its .sub file beside it on a local path" in it }, "$reasons")
+        assertTrue(reasons.all { "VobSub index, whose .sub file could not be read beside it" in it }, "$reasons")
         harness.close()
     }
 

@@ -81,7 +81,7 @@ classes:
   `MediaNotificationLabels`, `MediaNotificationAction`, `FloatingWindowOptions`,
   `FloatingWindowLabels`, `LoopRounds`, `NetworkProxy`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,
   `LibraryLoad.Failed`, `LibraryPick.Queue`, `LibraryPick.Refused` and `CarPlayLabels`.
-- The service interface: `PlayerStreamInfo`, `AudioFormat`, `AudioSinkEvent.FormatChangeRequested`, `ColorSpaceInfo`, `OpenContext`, `SourceEdition`,
+- The service interface: `PlayerStreamInfo`, `StreamReplayGain`, `AudioFormat`, `AudioSinkEvent.FormatChangeRequested`, `ColorSpaceInfo`, `OpenContext`, `SourceEdition`,
   `SourceEditionPart`, `SourceRun`, `SourceRuns`, `StreamDivergence`, `SubtitleOverlay` and
   `TypesetFrame`.
 - Subtitle cues: `SubtitleCue.Text`, `SubtitleCue.Bitmap`, `CueStyle`, `CueLayout`, `CueRegion` and

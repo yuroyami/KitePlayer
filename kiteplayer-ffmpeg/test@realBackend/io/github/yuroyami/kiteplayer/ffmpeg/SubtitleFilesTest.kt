@@ -121,8 +121,62 @@ class SubtitleFilesTest {
         assertTrue(region.bitmap.pixels.any { it != 0.toByte() })
     }
 
+    /** Both halves come through the reader of the item, from whichever one it was given (#1269). */
+    @Test
+    fun aVobSubPairLoadsFromAnAddress() {
+        val pictures = vobSubPack(1) + vobSubPack(3)
+        val asked = mutableListOf<String>()
+        fun load(given: ByteArray, uri: String, other: ByteArray?): SubtitleFileReading? = runBlocking {
+            parser.parseOther(given, given.decodeToString(), uri) { address -> asked += address; other }
+        }
+        val index = VOBSUB_INDEX_TEXT.encodeToByteArray()
+        for (reading in listOf(
+            load(index, "https://host.test/a/film.idx?key=1", pictures),
+            load(pictures, "https://host.test/a/FILM.SUB", index),
+        )) {
+            assertNotNull(reading, "FFmpeg read nothing from the pair")
+            assertEquals(listOf(1_000_000L, 3_000_000L), reading.cues.map { it.startMicros })
+            val region = (reading.cues.first() as SubtitleCue.Bitmap).regions.single()
+            assertEquals(listOf(16, 32, 4, 2, 720, 576), listOf(region.x, region.y, region.width, region.height, region.canvasWidth, region.canvasHeight))
+        }
+        assertEquals(listOf("https://host.test/a/film.sub?key=1", "https://host.test/a/FILM.IDX"), asked)
+        assertNull(load(index, "https://host.test/a/film.idx", null), "an index without its pictures has none to show")
+        assertNull(load(index, "https://host.test/a/film.idx", "<html>".encodeToByteArray()))
+    }
+
+    /** One pack of a `.sub` file: a picture of 4 by 2 at 16,32 that shows from [second] on for half a second. */
+    private fun vobSubPack(second: Int): ByteArray {
+        val rle = byteArrayOf(0x11, 0x11)
+        val control = 4 + rle.size
+        val end = control + 24
+        fun two(value: Int) = byteArrayOf((value shr 8).toByte(), value.toByte())
+        val picture = two(end + 6) + two(control) + rle +
+            two(0) + two(end) + byteArrayOf(0x03, 0x32, 0x10, 0x04, -1, -1) +
+            byteArrayOf(0x05, 0x01, 0x00, 0x13, 0x02, 0x00, 0x21) + byteArrayOf(0x06) + two(4) + two(5) + byteArrayOf(0x01, -1) +
+            two(44) + two(end) + byteArrayOf(0x02, -1)
+        val pts = second * 90_000L
+        val times = byteArrayOf(
+            (0x21 or ((pts shr 29).toInt() and 0x0E)).toByte(), (pts shr 22).toByte(), (((pts shr 14).toInt() and 0xFE) or 1).toByte(),
+            (pts shr 7).toByte(), (((pts shl 1).toInt() and 0xFE) or 1).toByte(),
+        )
+        val body = byteArrayOf(0x81.toByte(), 0x80.toByte(), 5) + times + byteArrayOf(0x20) + picture
+        val head = byteArrayOf(0, 0, 1, 0xBA.toByte(), 0x44, 0, 4, 0, 4, 1, 0, 0, 3, 0xF8.toByte())
+        val packet = head + byteArrayOf(0, 0, 1, 0xBD.toByte()) + two(body.size) + body
+        val padding = 2048 - packet.size - 6
+        return packet + byteArrayOf(0, 0, 1, 0xBE.toByte()) + two(padding) + ByteArray(padding) { -1 }
+    }
+
     @Test
     fun aFileNoReaderKnowsReadsAsNothing() {
         assertNull(read("Just some words\nwith no times at all\n", "/films/notes.txt"))
     }
 }
+
+private const val VOBSUB_INDEX_TEXT = """# VobSub index file, v7 (do not modify this line!)
+size: 720x576
+palette: 000000, ffffff, 808080, 404040, 000000, ffffff, 808080, 404040, 000000, ffffff, 808080, 404040, 000000, ffffff, 808080, 404040
+langidx: 0
+id: en, index: 0
+timestamp: 00:00:01:000, filepos: 000000000
+timestamp: 00:00:03:000, filepos: 000000800
+"""

@@ -1029,7 +1029,7 @@ internal class PlaybackCore(
         }
         // Decoding and parsing do not suspend, and on the actor's lane a large file held every command
         // until it was read: a seek bar stopped and a pause waited for the parse (#594).
-        return withContext(dispatchers.parse) { parseSubtitleBytes(parser, bytes, sourceFile, id, report) }
+        return withContext(dispatchers.parse) { parseSubtitleBytes(parser, bytes, sourceFile, parent, id, report) }
     }
 
     /** The track of an app's own lines (#1637), which has nothing to read. */
@@ -1105,6 +1105,7 @@ internal class PlaybackCore(
         parser: io.github.yuroyami.kiteplayer.spi.SubtitleFileParser,
         bytes: ByteArray,
         sourceFile: SubtitleSource,
+        parent: MediaItem?,
         id: TrackId,
         report: (PlaybackWarning) -> Unit,
     ): ExternalSubtitleParse {
@@ -1155,7 +1156,11 @@ internal class PlaybackCore(
             null
         } else {
             try {
-                parser.parseOther(bytes, trimmed, sourceFile.uri)
+                parser.parseOther(bytes, trimmed, sourceFile.uri) { address ->
+                    // A file beside this one comes the same way as this one would without a reader of its own,
+                    // whose factory gives one file and knows no address (#1269).
+                    (readSubtitleBytes(SubtitleSource(address), parent) as? SubtitleBytes.Read)?.bytes
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Throwable) {
@@ -9664,6 +9669,7 @@ internal class PlaybackCore(
         val tags = parseReplayGain(
             container = containerTags,
             stream = stream?.metadata ?: emptyMap(),
+            stated = stream?.replayGain,
         )
         return replayGainLinear(
             tags = tags,

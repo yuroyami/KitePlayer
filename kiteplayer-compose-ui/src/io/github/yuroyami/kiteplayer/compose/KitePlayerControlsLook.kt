@@ -236,7 +236,7 @@ public class KitePlayerControlsLabels(
     public val resetSettings: String = DefaultStrings.resetSettings,
     /** The button that closes a panel. */
     public val close: String = DefaultStrings.close,
-    /** The panel of [PlayerControlsOptions.showsStatistics]. */
+    /** The panel of the numbers of the player. */
     public val statistics: String = DefaultStrings.statistics,
     /** The name of a line of the statistics. */
     public val statistic: (PlayerControlsStatistic) -> String = DefaultStrings.statistic,

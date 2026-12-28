@@ -23,7 +23,7 @@ import kotlin.math.abs
  * A text format is handed to FFmpeg as the engine read it, in UTF-8, so the encoding the engine
  * decided holds, as mpv's `sub-codepage` does. An image format is handed to FFmpeg as its bytes. A
  * VobSub index on disk is opened by its path, because FFmpeg reads the pictures from the `.sub` file
- * beside it. The times stay the file's own: a subtitle file's first line is not its origin.
+ * beside it, and any other is handed over together with that file (#1269). The times stay the file's own: a subtitle file's first line is not its origin.
  */
 internal object SubtitleFiles {
 
@@ -32,10 +32,15 @@ internal object SubtitleFiles {
      * here, and on Dispatchers.Default a long read held a thread of the pool that converts frames
      * and schedules desktop video.
      */
-    suspend fun read(bytes: ByteArray, text: String, uri: String): SubtitleFileReading? =
+    suspend fun read(
+        bytes: ByteArray,
+        text: String,
+        uri: String,
+        readBeside: suspend (uri: String) -> ByteArray?,
+    ): SubtitleFileReading? =
         withContext(blockingWork) {
             try {
-                readNow(bytes, text, uri)
+                vobSub(bytes, text, uri, readBeside) ?: readNow(bytes, text, uri)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
@@ -45,24 +50,58 @@ internal object SubtitleFiles {
             }
         }
 
-    private fun readNow(bytes: ByteArray, text: String, uri: String): SubtitleFileReading? {
-        val path = localPath(uri)
-        if (path != null && uri.endsWith(".idx", ignoreCase = true)) return open(MediaSource.open(path), text)
-        // A VobSub track given by its pictures: the index beside them holds their palette and size.
-        if (path != null && uri.endsWith(".sub", ignoreCase = true) && startsLikeMpegProgram(bytes)) {
-            val index = path.dropLast(".sub".length) + ".idx"
-            runCatching { open(MediaSource.open(index), text) }.getOrNull()?.let { return it }
+    /**
+     * The pictures of a VobSub pair (#1269), or null when the file is no part of one or the other half
+     * cannot be read. A pair on disk is opened by its path. Anywhere else both halves are read whole
+     * first, through the reader of the item, so nothing waits for the network inside FFmpeg.
+     */
+    private suspend fun vobSub(
+        bytes: ByteArray,
+        text: String,
+        uri: String,
+        readBeside: suspend (uri: String) -> ByteArray?,
+    ): SubtitleFileReading? {
+        val given = when {
+            text.startsWith(VOBSUB_INDEX) -> true
+            startsLikeMpegProgram(bytes) -> false
+            else -> return null
         }
+        val (from, to) = if (given) ".idx" to ".sub" else ".sub" to ".idx"
+        val path = localPath(uri)
+        if (path != null && path.endsWith(from, ignoreCase = true)) {
+            // An index at a path that holds nothing can still be one that the item's reader knows.
+            attempt { open(MediaSource.open(if (given) path else path.dropLast(from.length) + to), text) }?.let { return it }
+        }
+        val other = besideAddress(uri, from, to)?.let { readBeside(it) } ?: return null
+        val index = if (given) bytes else other
+        val pictures = if (given) other else bytes
+        if (!startsLikeMpegProgram(pictures)) return null
+        // The name is ours, so FFmpeg asks for one file only and every address it can ask for is that one.
+        return open(MediaSource.open(BytesSource(index), url = "film.idx", nestedOpener = { BytesSource(pictures) }), text)
+    }
+
+    /** [uri] with the ending [to] for [from], and its query as it is, or null when it ends in another way. */
+    private fun besideAddress(uri: String, from: String, to: String): String? {
+        val end = if ("://" in uri) uri.indexOfAny(charArrayOf('?', '#')).takeIf { it >= 0 } ?: uri.length else uri.length
+        val address = uri.substring(0, end)
+        if (!address.endsWith(from, ignoreCase = true)) return null
+        val shouts = address.takeLast(from.length - 1).all { it.isUpperCase() }
+        return address.dropLast(from.length) + (if (shouts) to.uppercase() else to) + uri.substring(end)
+    }
+
+    private inline fun attempt(read: () -> SubtitleFileReading?): SubtitleFileReading? = try {
+        read()
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun readNow(bytes: ByteArray, text: String, uri: String): SubtitleFileReading? {
         // An image track's bytes are no text, and a text track's encoding is the engine's call. A
         // probe of the raw bytes that FFmpeg refuses is one candidate that failed, not the file: a
         // UTF-16 MicroDVD file is refused as bytes and reads as its decoded text (#492).
-        val asBytes = try {
-            open(MediaSource.open(BytesSource(bytes)), text, imagesOnly = true)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            null
-        }
+        val asBytes = attempt { open(MediaSource.open(BytesSource(bytes)), text, imagesOnly = true) }
         if (asBytes != null) return asBytes
         val utf8 = text.encodeToByteArray()
         return open(MediaSource.open(BytesSource(utf8)), text)
@@ -221,6 +260,9 @@ internal object SubtitleFiles {
 
         override fun close() = Unit
     }
+
+    /** How a VobSub index begins. */
+    private const val VOBSUB_INDEX = "# VobSub index file"
 
     private val IMAGE_CODECS = setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub")
 

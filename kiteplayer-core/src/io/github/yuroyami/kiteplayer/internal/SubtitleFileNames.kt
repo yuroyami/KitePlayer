@@ -73,14 +73,14 @@ internal fun subtitleFormatNamed(uri: String): String? {
 /**
  * What a file that no reader could read is, and why it does not load, or null when neither [uri] nor
  * [text], its first words, says so. A VobSub index holds the times and the palette only. The pictures
- * are in a second file, which FFmpeg opens by its path, so an index from the network or from a reader
- * loads nothing (#1269).
+ * are in a second file, which is read from the address of the index with the other ending, so an index
+ * without one beside it, or with an address that has no ending, loads nothing (#1269).
  */
 internal fun unreadSubtitleReason(uri: String, text: String): String? {
     val named = subtitleFormatNamed(uri)
     return when {
         named == "VobSub" || text.startsWith("# VobSub index file") ->
-            "a VobSub index, which needs its .sub file beside it on a local path"
+            "a VobSub index, whose .sub file could not be read beside it"
         named != null -> "$named, which this build cannot read"
         else -> null
     }

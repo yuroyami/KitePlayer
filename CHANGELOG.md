@@ -12,6 +12,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A VobSub subtitle loads from a server, a network share or a resolver of the app, and not only from a local path.
+  The player reads the second file of the pair through the same reader. `SubtitleFileParser.parseOther` has a form that
+  hands this reader to a backend (#1269).
+- `ReplayGainMode` uses the gain that LAME writes into the header of an MP3, so a library that no tagger went over
+  plays at one level. A tag still wins. A backend hands it on in `PlayerStreamInfo.replayGain` (#1285).
 - The ready-made controls show the numbers that a support person asks for: the formats, the decoder, the size of the
   view, the dropped pictures, the offset of picture and sound, and the last minute of the buffer and of the network. A
   button copies them as text, with no title and no address in it. `PlayerControlsOptions.showsStatistics` turns on the

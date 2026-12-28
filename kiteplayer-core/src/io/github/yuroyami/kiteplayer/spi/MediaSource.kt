@@ -581,6 +581,11 @@ public class PlayerStreamInfo(
      * it.
      */
     public val largestVideoSize: VideoSize? = null,
+    /**
+     * The loudness that the file states about this sound outside its tags, as LAME does in the header of
+     * an MP3, or null when it states none (#1285). A tag for the same value in [metadata] wins over it.
+     */
+    public val replayGain: StreamReplayGain? = null,
 ) {
     /** The constructor from before [stereo3d], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -669,7 +674,8 @@ public class PlayerStreamInfo(
             (codecExtradata?.contentEquals(other.codecExtradata) ?: (other.codecExtradata == null)) &&
             isHearingImpaired == other.isHearingImpaired &&
             isVisualImpaired == other.isVisualImpaired &&
-            largestVideoSize == other.largestVideoSize
+            largestVideoSize == other.largestVideoSize &&
+            replayGain == other.replayGain
     }
 
     override fun hashCode(): Int {
@@ -706,6 +712,7 @@ public class PlayerStreamInfo(
         result = 31 * result + isHearingImpaired.hashCode()
         result = 31 * result + isVisualImpaired.hashCode()
         result = 31 * result + largestVideoSize.hashCode()
+        result = 31 * result + replayGain.hashCode()
         return result
     }
 
@@ -720,7 +727,8 @@ public class PlayerStreamInfo(
             "fieldOrder=$fieldOrder, hdr=$hdr, mirrored=$mirrored, dolbyVision=$dolbyVision, " +
             "isCommentary=$isCommentary, crop=$crop, projection=$projection, stereo3d=$stereo3d, " +
             "codecProfile=$codecProfile, isHearingImpaired=$isHearingImpaired, " +
-            "isVisualImpaired=$isVisualImpaired, largestVideoSize=$largestVideoSize)"
+            "isVisualImpaired=$isVisualImpaired, largestVideoSize=$largestVideoSize, " +
+            "replayGain=$replayGain)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -757,6 +765,7 @@ public class PlayerStreamInfo(
         isHearingImpaired: Boolean = this.isHearingImpaired,
         isVisualImpaired: Boolean = this.isVisualImpaired,
         largestVideoSize: VideoSize? = this.largestVideoSize,
+        replayGain: StreamReplayGain? = this.replayGain,
     ): PlayerStreamInfo = PlayerStreamInfo(
         index = index,
         kind = kind,

@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.ReplayGainMode
+import io.github.yuroyami.kiteplayer.spi.StreamReplayGain
 import kotlin.math.pow
 
 /**
@@ -65,8 +66,15 @@ internal fun parsePeak(value: String): Float? {
  * says which is meant (#1285). FFmpeg puts a tag of a track on the stream and one of the album on the
  * container, there with `ALBUM/` before the name when the file names the target. So those names are
  * read from each side on its own, before the two are merged, and only when the names above say nothing.
+ *
+ * [stated] is what the file says outside its tags. It counts for the track or for the album only when
+ * no tag gives that one a gain, and then its peak comes with it, because the two were measured together.
  */
-internal fun parseReplayGain(container: Map<String, String>, stream: Map<String, String>): ReplayGainTags {
+internal fun parseReplayGain(
+    container: Map<String, String>,
+    stream: Map<String, String>,
+    stated: StreamReplayGain? = null,
+): ReplayGainTags {
     val merged = HashMap<String, String>(container.size + stream.size)
     for ((key, value) in container) merged[key.uppercase()] = value
     for ((key, value) in stream) merged[key.uppercase()] = value
@@ -80,13 +88,22 @@ internal fun parseReplayGain(container: Map<String, String>, stream: Map<String,
         container.entries.firstOrNull { it.key.equals("ALBUM/$key", ignoreCase = true) }?.value
             ?: container.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
 
-    return ReplayGainTags(
+    val tags = ReplayGainTags(
         trackGainDb = gain("REPLAYGAIN_TRACK_GAIN", "R128_TRACK_GAIN")
             ?: ofStream("REPLAYGAIN_GAIN")?.let { parseGainDb(it, r128 = false) },
         albumGainDb = gain("REPLAYGAIN_ALBUM_GAIN", "R128_ALBUM_GAIN")
             ?: ofAlbum("REPLAYGAIN_GAIN")?.let { parseGainDb(it, r128 = false) },
         trackPeak = (merged["REPLAYGAIN_TRACK_PEAK"] ?: ofStream("REPLAYGAIN_PEAK"))?.let { parsePeak(it) },
         albumPeak = (merged["REPLAYGAIN_ALBUM_PEAK"] ?: ofAlbum("REPLAYGAIN_PEAK"))?.let { parsePeak(it) },
+    )
+    val trackGain = stated?.trackGainDb?.takeIf { it.isFinite() && tags.trackGainDb == null }
+    val albumGain = stated?.albumGainDb?.takeIf { it.isFinite() && tags.albumGainDb == null }
+    fun peak(value: Float?): Float? = value?.takeIf { it.isFinite() && it >= 0f }
+    return ReplayGainTags(
+        trackGainDb = trackGain ?: tags.trackGainDb,
+        albumGainDb = albumGain ?: tags.albumGainDb,
+        trackPeak = tags.trackPeak ?: if (trackGain != null) peak(stated.trackPeak) else null,
+        albumPeak = tags.albumPeak ?: if (albumGain != null) peak(stated.albumPeak) else null,
     )
 }
 

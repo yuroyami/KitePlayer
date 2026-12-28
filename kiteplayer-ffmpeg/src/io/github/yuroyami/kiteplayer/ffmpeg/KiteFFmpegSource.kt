@@ -41,6 +41,7 @@ import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.MediaAttachment
 import io.github.yuroyami.kiteplayer.spi.FieldOrder
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.StreamReplayGain
 import io.github.yuroyami.kiteplayer.spi.frameCrop
 import io.github.yuroyami.kiteplayer.spi.frameSize
 import io.github.yuroyami.kiteplayer.spi.SourceEdition
@@ -168,7 +169,7 @@ public class KiteFFmpegSource internal constructor(
     override val sessionData: List<io.github.yuroyami.kiteplayer.HlsSessionData> = emptyList(),
     override val container: io.github.yuroyami.kiteplayer.MediaContainer? = null,
     override val sizeBytes: Long? = null,
-    /** What opens the addresses that the stream names, or null, see [OpenedItem.related]. The playlist that [input] reads closes it. */
+    /** What opens the addresses that the stream names, or null, see [OpenedItem.related]. The reader of the playlist closes it. */
     private val related: io.github.yuroyami.kiteplayer.MediaIo? = null,
 ) : PlayerMediaSource, RecordingCapable {
 
@@ -1673,6 +1674,10 @@ internal fun StreamInfo.toPlayerStream(
         // FFmpeg reads the layout and splits nothing, so the engine cuts one eye or the renderer
         // draws both (#697).
         stereo3d = video?.stereo3d?.toLayout(codec.name),
+        // The gain in the header of LAME, which FFmpeg hands on beside the tags (#1285).
+        replayGain = audio?.replayGain?.let {
+            StreamReplayGain(trackGainDb = it.trackGainDb, trackPeak = it.trackPeak, albumGainDb = it.albumGainDb, albumPeak = it.albumPeak)
+        },
     )
 }
 

@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.internal.parseGainDb
 import io.github.yuroyami.kiteplayer.internal.parsePeak
 import io.github.yuroyami.kiteplayer.internal.parseReplayGain
 import io.github.yuroyami.kiteplayer.internal.replayGainLinear
+import io.github.yuroyami.kiteplayer.spi.StreamReplayGain
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -109,6 +110,22 @@ class ReplayGainTest {
             )
             assertEquals(ReplayGainTags(-4f, -7f, 0.8f, 0.9f), tags, album)
         }
+    }
+
+    /** The header of LAME gives a gain with no tag, and a tag of the track wins over it (#1285). */
+    @Test
+    fun whatTheFileStatesOutsideItsTagsCountsWhereNoTagDoes() {
+        val stated = StreamReplayGain(trackGainDb = -4.4f, trackPeak = 0.7f)
+        assertEquals(ReplayGainTags(-4.4f, null, 0.7f, null), parseReplayGain(emptyMap(), emptyMap(), stated))
+        assertEquals(
+            ReplayGainTags(-9f, null, null, null),
+            parseReplayGain(emptyMap(), mapOf("REPLAYGAIN_TRACK_GAIN" to "-9 dB"), stated),
+            "the peak of another measurement was taken",
+        )
+        assertEquals(
+            ReplayGainTags(-4.4f, -7f, 0.7f, null),
+            parseReplayGain(mapOf("REPLAYGAIN_ALBUM_GAIN" to "-7 dB"), emptyMap(), stated),
+        )
     }
 
     @Test

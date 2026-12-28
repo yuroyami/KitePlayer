@@ -221,6 +221,7 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class SetNightMode(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setNightMode", reply), LatestValueSetting
     class SetReplayGain(val mode: ReplayGainMode, val preampDb: Float, val fallbackDb: Float, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setReplayGain", reply), LatestValueSetting
+    class SetLoudnessTarget(val lufs: Float?, val reply: CompletableDeferred<Unit>) : CoreCommand("setLoudnessTarget", reply), LatestValueSetting
     class SetBinauralDownmix(val enabled: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setBinauralDownmix", reply), LatestValueSetting
     class SetCrossfeed(val strength: Float, val onlyOnHeadphones: Boolean, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setCrossfeed", reply), LatestValueSetting

@@ -323,6 +323,10 @@ public class KitePlayerJava(
     public fun inspectAsync(media: MediaItem): CompletableFuture<MediaInspection> =
         calls.future { player.inspect(media) }
 
+    /** `KitePlayer.measureLoudness`, with null for a silent item (#1679). Cancelling the future stops the reading. */
+    public fun measureLoudnessAsync(media: MediaItem): CompletableFuture<MeasuredLoudness?> =
+        calls.future { player.measureLoudness(media) }
+
     /** `KitePlayer.setItemDetails`: the title, artist and album the media session shows (#650). */
     public fun setItemDetailsAsync(title: String?, artist: String?, album: String?): CompletableFuture<Void?> =
         launchCall { player.setItemDetails(title, artist, album) }

@@ -189,8 +189,8 @@ internal class OpenSession(
     val reportsTo: (PlaybackWarning) -> Unit,
     /** The item's own video filter, which keeps the stream off a renderer's decoder (#609). */
     val videoFilter: String?,
-    /** The item's own ReplayGain, for a file with none (#1267). */
-    val itemGainDb: Float?,
+    /** The item as the app gave it, for the level of its sound (#1267). */
+    val levelledAs: MediaItem,
     videoStream: PlayerStreamInfo?,
     /**
      * Set before the video decode worker starts: at build, at the swap for a preload, or with

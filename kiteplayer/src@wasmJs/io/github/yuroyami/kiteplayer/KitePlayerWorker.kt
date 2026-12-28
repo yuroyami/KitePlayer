@@ -513,6 +513,12 @@ public class KitePlayerWorker private constructor(
     /** See `KitePlayer.setBinauralDownmix`. */
     public fun setBinauralDownmix(enabled: Boolean): Unit = send(Control.SetBinauralDownmix(enabled))
 
+    /** See `KitePlayer.setLoudnessTarget`. A page measures nothing ahead, so an item with no known loudness is levelled as it plays. */
+    public fun setLoudnessTarget(lufs: Float?) {
+        require(lufs == null || lufs in -60f..0f) { "the loudness target must be within -60..0 LUFS, was $lufs" }
+        send(Control.SetLoudnessTarget(lufs))
+    }
+
     /** See `KitePlayer.setCrossfeed`. A browser does not say what plays the sound. */
     public fun setCrossfeed(strength: Float, onlyOnHeadphones: Boolean = false) {
         require(strength in 0f..1f) { "the strength of the crossfeed must be within 0..1, was $strength" }

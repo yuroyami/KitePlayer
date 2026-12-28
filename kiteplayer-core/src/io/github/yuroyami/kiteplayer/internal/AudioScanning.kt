@@ -39,6 +39,8 @@ internal suspend fun scanMediaAudio(
     resolve: suspend (MediaItem) -> io.github.yuroyami.kiteplayer.MediaIo? = { null },
     warn: (io.github.yuroyami.kiteplayer.PlaybackWarning) -> Unit = {},
     context: io.github.yuroyami.kiteplayer.spi.OpenContext = io.github.yuroyami.kiteplayer.spi.OpenContext(),
+    /** Whether to read on once the source is open. A no ends the scan with [ScanRefused]. */
+    wanted: (io.github.yuroyami.kiteplayer.spi.PlayerMediaSource, io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo) -> Boolean = { _, _ -> true },
 ): AudioScanResult {
     // With the item's external audio inputs, so a track of one can be scanned (#392), each
     // reached through the same reader rules as playback, its failure said (#799).
@@ -53,7 +55,7 @@ internal suspend fun scanMediaAudio(
             val program = chooseProgram(source.programs, source.streams, media.demux.program)
             pickAudioStream(programCandidates(source.streams, source.programs, program), preferredLanguages)
                 ?: throw IllegalArgumentException("this media has no audio track to scan")
-        }
+        }.also { if (!wanted(source, it)) throw ScanRefused() }
     } catch (failure: Throwable) {
         first.close()
         throw failure
@@ -110,6 +112,9 @@ internal suspend fun scanMediaAudio(
     val reachedEnd = if (scan.stoppedAtLimit) clipEndIsTheLimit else scan.drained
     return AudioScanResult(TrackId(stream.index), scan.frames, scan.first, scan.end, reachedEnd)
 }
+
+/** The caller of a scan did not want what it opened. */
+internal class ScanRefused : Exception("the scan is not wanted")
 
 /** Opens [item] for a scan, its reader from [resolve] when that gives one. The reader goes with the session. */
 internal suspend fun openScanSession(

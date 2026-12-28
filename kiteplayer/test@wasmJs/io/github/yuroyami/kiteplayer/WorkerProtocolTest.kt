@@ -102,6 +102,7 @@ class WorkerProtocolTest {
         keepsFileChapters = true,
         stillDuration = kotlin.time.Duration.INFINITE,
         viewerRules = ViewerRules(ViewerSeeking.UpToFurthest, fasterSpeed = false),
+        loudness = MeasuredLoudness(-23.5f, 0.5f),
         cover = CoverSource("https://example.com/cover.png", preferFile = true),
         extras = mapOf("page" to "7", "drm.key.1" to ""),
     )
@@ -246,7 +247,7 @@ class WorkerProtocolTest {
             ReplayGainMode.Album, -3f, 1.5f, binauralDownmix = true, AudioOutputMode.Passthrough,
             PassthroughConfig(setOf(AudioEncoding.Ac3), dtsCoreFallback = false),
             outputDeviceId = "headphones", purpose = AudioPurpose.Alarm,
-            crossfeed = 0.75f, crossfeedOnlyOnHeadphones = true,
+            crossfeed = 0.75f, crossfeedOnlyOnHeadphones = true, loudnessTargetLufs = -16.5f,
         ),
     )
 
@@ -623,6 +624,8 @@ class WorkerProtocolTest {
             Control.SetDialogueLevel(-3.5f),
             Control.SetReplayGain(ReplayGainMode.Track, 2f, -6f),
             Control.SetBinauralDownmix(true),
+            Control.SetLoudnessTarget(-14f),
+            Control.SetLoudnessTarget(null),
             Control.SetCrossfeed(0.5f, onlyOnHeadphones = true),
             Control.SetAudioPurpose(AudioPurpose.VoiceMessageAtEar),
             Control.SetOutputMode(AudioOutputMode.Passthrough, PassthroughConfig(setOf(AudioEncoding.Dts), dtsCoreFallback = false)),
@@ -680,7 +683,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(49, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(50, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test
@@ -776,9 +779,10 @@ class WorkerProtocolTest {
             PlayerEvent.TrackChosenByPlayer(TrackKind.Subtitle, null),
             PlayerEvent.ItemFinished(summary),
             PlayerEvent.ItemFinished(PlaybackSummary()),
+            PlayerEvent.LoudnessMeasured(item, MeasuredLoudness(-9.5f, 1.25f)),
         )
         for (event in events) assertEquals(WorkerMessage.Event(event), WorkerMessage.Event(event).roundTrip())
-        assertEquals(19, events.map { it::class }.distinct().size, "every kind of event is here")
+        assertEquals(20, events.map { it::class }.distinct().size, "every kind of event is here")
     }
 
     @Test

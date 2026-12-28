@@ -49,6 +49,7 @@ public class MediaItemBuilder(private val uri: String) {
     private var keepsFileChapters: Boolean = false
     private var stillDuration: Duration? = null
     private var viewerRules: ViewerRules = ViewerRules()
+    private var loudness: MeasuredLoudness? = null
 
     /** Adds one request header. See [MediaItem.headers]. */
     public fun header(name: String, value: String): MediaItemBuilder = apply {
@@ -338,6 +339,11 @@ public class MediaItemBuilder(private val uri: String) {
         viewerRules = rules
     }
 
+    /** See [MediaItem.loudness]. */
+    public fun loudness(measured: MeasuredLoudness?): MediaItemBuilder = apply {
+        loudness = measured
+    }
+
     /** The item these settings describe, checked as its constructor checks it. */
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -373,6 +379,7 @@ public class MediaItemBuilder(private val uri: String) {
         keepsFileChapters = keepsFileChapters,
         stillDuration = stillDuration,
         viewerRules = viewerRules,
+        loudness = loudness,
     )
 }
 

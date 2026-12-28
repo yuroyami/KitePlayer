@@ -124,6 +124,7 @@ class ValueTypeContractTest {
         VariantFit(),
         VideoAdjustments(),
         VideoColorMatrix.Sepia,
+        MeasuredLoudness(-14f, 0.9f),
         VideoProjection(ProjectionKind.Equirectangular),
         Stereo3dLayout(Stereo3dArrangement.SideBySide),
         VideoTransform(),
@@ -192,6 +193,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(99, samples.size)
+        assertEquals(100, samples.size)
     }
 }

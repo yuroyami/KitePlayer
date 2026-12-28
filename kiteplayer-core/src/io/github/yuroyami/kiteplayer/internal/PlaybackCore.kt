@@ -3070,7 +3070,9 @@ internal class PlaybackCore(
     /** Decodes one audio track without playing it, with playback's reader rules. See [io.github.yuroyami.kiteplayer.KitePlayer.scanAudio]. */
     suspend fun scanAudio(media: MediaItem, track: io.github.yuroyami.kiteplayer.TrackId?,
         range: io.github.yuroyami.kiteplayer.AudioScanRange?,
-        sink: io.github.yuroyami.kiteplayer.AudioScanSink): io.github.yuroyami.kiteplayer.AudioScanResult {
+        wanted: (io.github.yuroyami.kiteplayer.spi.PlayerMediaSource, PlayerStreamInfo) -> Boolean = { _, _ -> true },
+        sink: io.github.yuroyami.kiteplayer.AudioScanSink,
+    ): io.github.yuroyami.kiteplayer.AudioScanResult {
         // The backend playback itself opens through, so a scan decodes exactly what playback would.
         // Each open of the scan, one for each stream run of the item (#1019), gets its reader as an
         // open of playback does.
@@ -3082,6 +3084,7 @@ internal class PlaybackCore(
                 resolve = { input -> resolveMediaIo(input, config.network, openContext(input)) },
                 warn = ::reportWarning,
                 context = context,
+                wanted = wanted,
             )
         }
     }
@@ -5532,8 +5535,19 @@ internal class PlaybackCore(
                     replayGain = command.mode, replayGainPreampDb = command.preampDb, replayGainFallbackDb = command.fallbackDb,
                 )
                 session?.let { active ->
-                    active.audio?.replayGain = replayGainFor(active.audioLane?.stream, active.source.metadata, active.itemGainDb)
+                    albumLevel = null
+                    active.audio?.let { setLevel(it, active.audioLane?.stream, active.source.metadata, active.levelledAs) }
                 }
+                publishSnapshot()
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetLoudnessTarget -> {
+                audioSettings = audioSettings.copy(loudnessTargetLufs = command.lufs)
+                albumLevel = null
+                session?.let { active ->
+                    active.audio?.let { setLevel(it, active.audioLane?.stream, active.source.metadata, active.levelledAs) }
+                }
+                if (command.lufs == null) stopMeasuring()
                 publishSnapshot()
                 command.reply.complete(Unit)
             }
@@ -7167,7 +7181,7 @@ internal class PlaybackCore(
                     createdPlayback.setPressLevel(pressLevel)
                     createdPlayback.setDuckLevel(duckLevel)
                     createdPlayback.muted = muted
-                    createdPlayback.replayGain = replayGainFor(audioStream, source.metadata, item.replayGainDb)
+                    setLevel(createdPlayback, audioStream, source.metadata, item)
                     createdPlayback.balance = balance
                     createdPlayback.stereoMode = stereoMode
                     createdPlayback.nightMode = nightMode
@@ -7287,7 +7301,7 @@ internal class PlaybackCore(
                 reportsTo = report,
                 source = source,
                 videoFilter = itemVideoFilter,
-                itemGainDb = item.replayGainDb,
+                levelledAs = item,
                 videoStream = videoStream,
                 videoDecoder = if (videoStream == null) null else videoDecoder,
                 videoDecoderOrigin = if (videoStream == null) null else selectedVideoDecoder?.origin,
@@ -9864,32 +9878,136 @@ internal class PlaybackCore(
     )
 
     /**
-     * The ReplayGain to apply to [stream], from the container's tags and the configured mode.
-     *
-     * Returns 1 when the feature is off or nothing usable was found, which is also what an
-     * unclamped measurement of zero decibels returns; `PlayerSnapshot.appliedReplayGainDb` is what
-     * tells those apart. The clamp holds the peak at full scale, whatever volume boost the consumer
-     * allowed: the volume stage owns boosting, and the limiter behind it holds the peaks.
-     *
-     * [containerTags] is a PARAMETER rather than a read of `session`, and that is not a style
-     * choice: both callers run while the session is still being assembled, so the field is null
-     * there and every container tag was silently missed. The tests caught it because a cancelling
-     * preamp came out at twice the level instead of the same one.
+     * How loud the stream plays: a fixed [gain], or 1 with a [rider] that finds the gain while it plays. [album] names
+     * the album that keeps this level for its next songs, or null (#1679).
      */
-    private fun replayGainFor(stream: PlayerStreamInfo?, containerTags: Map<String, String>, itemGainDb: Float?): Float {
-        val mode = audioSettings.replayGain
-        if (mode == ReplayGainMode.Off) return 1f
-        val tags = parseReplayGain(
-            container = containerTags,
-            stream = stream?.metadata ?: emptyMap(),
-            stated = stream?.replayGain,
-        )
-        return replayGainLinear(
-            tags = tags,
-            mode = mode,
-            preampDb = audioSettings.replayGainPreampDb,
-            fallbackDb = itemGainDb ?: audioSettings.replayGainFallbackDb,
-        )
+    private class SoundLevel(val gain: Float, val rider: LevelRider? = null, val album: String? = null)
+
+    /** The level of the album that plays, which the next song of it gets too. Session lane only. */
+    private var albumLevel: SoundLevel? = null
+
+    /** What levels the sound that plays, when nothing says how loud it is. */
+    private var rider: LevelRider? = null
+
+    /** What was measured ahead, by item, and null for an item that has nothing to use: a film, a tag, silence. */
+    private val measuredAhead = LinkedHashMap<MediaItem, io.github.yuroyami.kiteplayer.MeasuredLoudness?>()
+
+    /** The next item that is being measured, and the work that does it. */
+    private var measuring: Pair<MediaItem, Job>? = null
+
+    /** Gives [audio] the level of the sound it plays next, and keeps what the songs after it need. */
+    private fun setLevel(audio: AudioPlayback, stream: PlayerStreamInfo?, tags: Map<String, String>, item: MediaItem?) {
+        val level = levelFor(stream, tags, item)
+        if (level.album == null || level.album != albumLevel?.album) albumLevel = level.takeIf { it.album != null }
+        rider = level.rider
+        audio.replayGain = level.gain
+        audio.rider = level.rider
+    }
+
+    /**
+     * The level of [stream], from the first of these that says something: the tags of the file, the item's own gain, the
+     * album that plays already, the item's own loudness, what was measured ahead, and with a loudness target the sound
+     * itself as it plays. Without a target the last two do not count, and the fallback gain does.
+     *
+     * The clamp holds the peak at full scale, whatever volume boost the consumer allowed: the volume stage owns boosting,
+     * and the limiter behind it holds the peaks.
+     *
+     * [tags] is a PARAMETER rather than a read of `session`, and that is not a style choice: some callers run while the
+     * session is still being assembled, so the field is null there and every container tag was silently missed.
+     */
+    private fun levelFor(stream: PlayerStreamInfo?, tags: Map<String, String>, item: MediaItem?): SoundLevel {
+        val settings = audioSettings
+        val target = settings.loudnessTargetLufs
+        val mode = when {
+            settings.replayGain != ReplayGainMode.Off -> settings.replayGain
+            target != null -> ReplayGainMode.Track
+            else -> return SoundLevel(1f)
+        }
+        // ReplayGain brings a song to -18 LUFS, so a target moves each gain by its distance from there.
+        val preampDb = settings.replayGainPreampDb + if (target == null) 0f else target - REPLAY_GAIN_LUFS
+        val stated = parseReplayGain(container = tags, stream = stream?.metadata ?: emptyMap(), stated = stream?.replayGain)
+        val itemGainDb = item?.replayGainDb
+        if (stated.trackGainDb != null || stated.albumGainDb != null || itemGainDb != null) {
+            return SoundLevel(replayGainLinear(stated, mode, preampDb, itemGainDb ?: 0f))
+        }
+        val album = if (mode == ReplayGainMode.Album) albumOf(tags, item) else null
+        albumLevel?.takeIf { album != null && it.album == album }?.let { return it }
+        val loudness = item?.loudness ?: if (target != null && item != null) measuredAhead[item] else null
+        if (loudness != null) {
+            val measured = ReplayGainTags(REPLAY_GAIN_LUFS - loudness.lufs, null, loudness.peak, null)
+            return SoundLevel(replayGainLinear(measured, mode, preampDb, 0f), album = album)
+        }
+        if (target == null) return SoundLevel(replayGainLinear(stated, mode, preampDb, settings.replayGainFallbackDb))
+        val sound: Any = album ?: (item to stream?.index)
+        val before = rider
+        val levels = before?.takeIf { it.sound == sound }
+            // A sound after one that was turned down starts turned down: quiet first is better than loud first.
+            ?: LevelRider(sound, startDb = minOf(0.0, before?.gainDb ?: 0.0))
+        levels.targetLufs = (target + settings.replayGainPreampDb).toDouble()
+        return SoundLevel(1f, levels, album)
+    }
+
+    /** The album of a song, with who made it, so that two albums of one name differ. Null for none. */
+    private fun albumOf(tags: Map<String, String>, item: MediaItem?): String? {
+        fun tag(name: String) = tags.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.trim()?.ifEmpty { null }
+        val name = item?.album?.trim()?.ifEmpty { null } ?: tag("album") ?: return null
+        return name + "\n" + (tag("album_artist") ?: "")
+    }
+
+    /**
+     * Measures the next song of the queue while this one plays, so that it starts at the loudness target (#1679). Only a
+     * file on the device: a file of a server would be downloaded twice.
+     */
+    private fun measureAhead() {
+        if (audioSettings.loudnessTargetLufs == null || status != PlaybackStatus.Playing || queueItems.size < 2) return
+        val next = queueItems.getOrNull(neighbourInOrder(1) ?: return) ?: return
+        if (measuring?.first == next || next in measuredAhead) return
+        stopMeasuring()
+        if (next.loudness != null || next.replayGainDb != null || next.io != null || !isOnTheDevice(next.uri)) return
+        measuring = next to scope.launch(dispatchers.session + looseWork) {
+            val found = try {
+                withContext(dispatchers.opening()) { loudnessOf(next, track = null, songsWithoutGainOnly = true) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                // The item says what is wrong with it when its turn comes.
+                null
+            }
+            if (measuring?.first != next) return@launch
+            measuring = null
+            if (measuredAhead.size >= MEASURED_KEPT) measuredAhead.remove(measuredAhead.keys.first())
+            measuredAhead[next] = found
+            if (found != null) emitEvent(PlayerEvent.LoudnessMeasured(next, found))
+        }
+    }
+
+    private fun stopMeasuring() {
+        measuring?.second?.cancel()
+        measuring = null
+    }
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.measureLoudness]. */
+    suspend fun measureLoudness(media: MediaItem, track: TrackId?): io.github.yuroyami.kiteplayer.MeasuredLoudness? =
+        withContext(dispatchers.opening()) { loudnessOf(media, track, songsWithoutGainOnly = false) }
+
+    /** Reads all of [media] and measures it. Null for silence, and with [songsWithoutGainOnly] for what needs no measuring. */
+    private suspend fun loudnessOf(
+        media: MediaItem,
+        track: TrackId?,
+        songsWithoutGainOnly: Boolean,
+    ): io.github.yuroyami.kiteplayer.MeasuredLoudness? {
+        val meter = LoudnessMeter()
+        val sink = io.github.yuroyami.kiteplayer.AudioScanSink { _, samples, frames, format -> meter.feed(samples, frames, format) }
+        try {
+            val _ = scanAudio(media, track, range = null, sink = sink, wanted = { source, stream ->
+                !songsWithoutGainOnly || source.duration != null &&
+                    source.streams.none { it.kind == TrackKind.Video && !it.isCoverArt } &&
+                    parseReplayGain(source.metadata, stream.metadata, stream.replayGain).let { it.trackGainDb ?: it.albumGainDb } == null
+            })
+        } catch (_: ScanRefused) {
+            return null
+        }
+        return meter.result()
     }
 
     /** Every audio path is built here, so the open path and a track switch cannot disagree. */
@@ -9926,7 +10044,7 @@ internal class PlaybackCore(
             playback.setPressLevel(pressLevel)
             playback.setDuckLevel(duckLevel)
             playback.muted = muted
-            playback.replayGain = replayGainFor(stream, session?.source?.metadata ?: emptyMap(), session?.itemGainDb)
+            setLevel(playback, stream, session?.source?.metadata ?: emptyMap(), session?.levelledAs)
             playback.balance = balance
             playback.stereoMode = stereoMode
             playback.nightMode = nightMode
@@ -10287,7 +10405,7 @@ internal class PlaybackCore(
         } else if (targetStream != null) {
             // A reused path still carries the previous stream's ReplayGain and peak clamp (#288).
             // Set here, after the ring flush succeeded, so a refused switch keeps the old gain.
-            session.audio?.replayGain = replayGainFor(targetStream, session.source.metadata, session.itemGainDb)
+            session.audio?.let { setLevel(it, targetStream, session.source.metadata, session.levelledAs) }
             session.audio?.expectNewSource()
             session.deviceRequest = openedFor
         }
@@ -14843,6 +14961,7 @@ internal class PlaybackCore(
      * next item's first sample.
      */
     private suspend fun handleQueueHandoff() {
+        measureAhead()
         session?.let { resumeAfterTakeBack(it) }
         val next = pendingNext
         if (next != null) session?.let { stepHandoff(it, next) }
@@ -16623,7 +16742,8 @@ internal class PlaybackCore(
             active.crossfadeEpoch = requestedEpoch
             return
         }
-        val ratio = replayGainFor(incoming.audioStream, incoming.source.metadata, incoming.itemGainDb) / audio.replayGain
+        val coming = levelFor(incoming.audioStream, incoming.source.metadata, incoming.levelledAs)
+        val ratio = coming.gain * (coming.rider?.gain ?: 1f) / audio.appliedLevel
         active.crossfadeEpoch = requestedEpoch
         next.fading = true
         active.crossfade.value = Crossfade(requestedEpoch, startUs, endUs, ratio, incoming)
@@ -16685,7 +16805,7 @@ internal class PlaybackCore(
         // The fade's share of the next item goes on from where the mix left it (#434).
         active.crossfade.getAndSet(null)?.let { fade -> incoming.fadeInRest = takeFadeInRest(fade, incoming) }
         // ReplayGain is applied on the way in, so the next item's own value holds from its first sample.
-        audio.replayGain = replayGainFor(incoming.audioStream, incoming.source.metadata, incoming.itemGainDb)
+        setLevel(audio, incoming.audioStream, incoming.source.metadata, incoming.levelledAs)
         audio.beginJoin()
         when (val step = next.detour) {
             is DetourStep.Into -> audio.speed = pipelineSpeed(speed, step.planned)
@@ -16879,7 +16999,7 @@ internal class PlaybackCore(
             playback.setPressLevel(pressLevel)
             playback.setDuckLevel(duckLevel)
             playback.muted = muted
-            playback.replayGain = replayGainFor(lane.stream, target.source.metadata, target.itemGainDb)
+            setLevel(playback, lane.stream, target.source.metadata, target.levelledAs)
             playback.balance = balance
             playback.stereoMode = stereoMode
             playback.nightMode = nightMode
@@ -21048,8 +21168,8 @@ internal class PlaybackCore(
             /* Reported as APPLIED, in dB, so a gain the peak clamp reduced shows the reduced
              * figure. Null when nothing is applied at all, which a plain 1.0 could not say: a file
              * measured as needing no change publishes 0 dB, not nothing. */
-            appliedReplayGainDb = session?.audio?.replayGain
-                ?.takeIf { audioSettings.replayGain != ReplayGainMode.Off }
+            appliedReplayGainDb = session?.audio?.appliedLevel
+                ?.takeIf { audioSettings.replayGain != ReplayGainMode.Off || audioSettings.loudnessTargetLufs != null }
                 ?.let { (20.0 * log10(it.toDouble())).toFloat() },
             muted = muted,
             loop = loop,
@@ -21984,6 +22104,9 @@ internal class PlaybackCore(
 
         /** How long before a crossfade's start the next item opens, to be primed in time (#434). */
         const val CROSSFADE_PRIME_US: Long = 2_000_000L
+
+        /** For how many items the player keeps what it measured (#1679). */
+        const val MEASURED_KEPT = 200
 
         /**
          * The least time before B that a turn of an A-B loop needs for its next pass to open,

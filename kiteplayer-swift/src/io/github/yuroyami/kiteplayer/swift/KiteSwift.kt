@@ -331,6 +331,10 @@ public object KiteSwift {
     public fun inspect(player: KitePlayer, media: MediaItem, cover: Boolean, done: (MediaInspection?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.inspect(media, cover) }
 
+    /** Null in both places means that the item is silent. */
+    public fun measureLoudness(player: KitePlayer, media: MediaItem, done: (MeasuredLoudness?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.measureLoudness(media) }
+
     public fun skipInterstitial(player: KitePlayer, done: (Boolean?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.skipInterstitial() }
 

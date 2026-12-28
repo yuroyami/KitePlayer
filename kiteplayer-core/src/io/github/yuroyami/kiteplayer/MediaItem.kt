@@ -280,6 +280,11 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * speed (#1810). The default allows everything.
      */
     public val viewerRules: ViewerRules = ViewerRules(),
+    /**
+     * How loud the whole item is (#1679), which [KitePlayer.setLoudnessTarget] and ReplayGain use for a file without a
+     * gain. [KitePlayer.measureLoudness] and [PlayerEvent.LoudnessMeasured] give it, for the app to keep.
+     */
+    public val loudness: MeasuredLoudness? = null,
 ) {
     public companion object {}
 
@@ -340,6 +345,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         keepsFileChapters = false,
         stillDuration = null,
         viewerRules = ViewerRules(),
+        loudness = null,
     )
 
     /**
@@ -411,6 +417,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (keepsFileChapters) append(", keepsFileChapters")
         if (stillDuration != null) append(", stillDuration=").append(stillDuration)
         if (viewerRules != ViewerRules()) append(", viewerRules=").append(viewerRules)
+        if (loudness != null) append(", loudness=").append(loudness)
         append(")")
     }
 
@@ -454,7 +461,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             chapters == other.chapters &&
             keepsFileChapters == other.keepsFileChapters &&
             stillDuration == other.stillDuration &&
-            viewerRules == other.viewerRules
+            viewerRules == other.viewerRules &&
+            loudness == other.loudness
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -490,6 +498,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + keepsFileChapters.hashCode()
         result = 31 * result + stillDuration.hashCode()
         result = 31 * result + viewerRules.hashCode()
+        result = 31 * result + loudness.hashCode()
         return result
     }
 
@@ -528,6 +537,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         keepsFileChapters: Boolean = this.keepsFileChapters,
         stillDuration: Duration? = this.stillDuration,
         viewerRules: ViewerRules = this.viewerRules,
+        loudness: MeasuredLoudness? = this.loudness,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -560,6 +570,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         keepsFileChapters = keepsFileChapters,
         stillDuration = stillDuration,
         viewerRules = viewerRules,
+        loudness = loudness,
     ).also { it.found = found }
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -619,6 +630,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         keepsFileChapters = keepsFileChapters,
         stillDuration = stillDuration,
         viewerRules = viewerRules,
+        loudness = loudness,
     ).also { it.found = found }
 }
 

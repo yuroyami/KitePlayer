@@ -153,6 +153,7 @@ internal sealed class Control(val member: String) {
     data class SetDialogueLevel(val db: Float) : Control("setDialogueLevel")
     data class SetReplayGain(val mode: ReplayGainMode, val preampDb: Float, val fallbackDb: Float) : Control("setReplayGain")
     data class SetBinauralDownmix(val enabled: Boolean) : Control("setBinauralDownmix")
+    data class SetLoudnessTarget(val lufs: Float?) : Control("setLoudnessTarget")
     data class SetCrossfeed(val strength: Float, val onlyOnHeadphones: Boolean) : Control("setCrossfeed")
     data class SetAudioPurpose(val purpose: AudioPurpose) : Control("setAudioPurpose")
     data class SetOutputMode(val mode: AudioOutputMode, val passthrough: PassthroughConfig) : Control("setOutputMode")
@@ -254,7 +255,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 56
+internal const val WORKER_PROTOCOL: Int = 57
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -534,6 +535,7 @@ private fun encodeControl(control: Control): JsAny = record {
             put("value", control.strength)
             put("onlyOnHeadphones", control.onlyOnHeadphones)
         }
+        is Control.SetLoudnessTarget -> put("value", control.lufs)
         is Control.SetAudioPurpose -> put("value", control.purpose)
         is Control.SetOutputMode -> {
             put("value", control.mode)
@@ -704,6 +706,7 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     put("cover", item.cover?.let(::encodeCoverSource))
     if (item.runsIntoNext) put("runsIntoNext", true)
     item.replayGainDb?.let { put("replayGainDb", it) }
+    put("loudness", item.loudness?.let(::encodeLoudness))
     item.drm?.let { drm -> put("drm", record { put("keys", drm.keys.toJsObject()) }) }
     put("audio", item.externalAudio.encodeEach(::encodeAudio))
     put("linked", item.linkedFiles.encodeEach { file -> record { put("uri", file.uri) } })
@@ -1309,7 +1312,16 @@ private fun encodeAudioSettings(value: AudioSettings): JsAny = record {
     put("purpose", value.purpose)
     put("crossfeed", value.crossfeed)
     put("crossfeedOnlyOnHeadphones", value.crossfeedOnlyOnHeadphones)
+    put("loudnessTargetLufs", value.loudnessTargetLufs)
 }
+
+private fun encodeLoudness(value: MeasuredLoudness): JsAny = record {
+    put("lufs", value.lufs)
+    put("peak", value.peak)
+}
+
+private fun decodeLoudness(o: JsAny): MeasuredLoudness =
+    MeasuredLoudness(o.float("lufs") ?: missing("lufs"), o.float("peak") ?: missing("peak"))
 
 private fun encodeSubtitleConfig(value: SubtitleConfig): JsAny = record {
     put("preferredLanguages", strings(value.preferredLanguages))
@@ -1546,6 +1558,11 @@ private fun encodeEvent(event: PlayerEvent): JsAny = record {
         is PlayerEvent.ItemFinished -> {
             kind("ItemFinished")
             put("summary", encodeSummary(event.summary))
+        }
+        is PlayerEvent.LoudnessMeasured -> {
+            kind("LoudnessMeasured")
+            put("media", encodeItem(event.media))
+            put("loudness", encodeLoudness(event.loudness))
         }
     }
 }
@@ -2122,6 +2139,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
         o.float("fallbackDb") ?: missing("fallbackDb"),
     )
     "setBinauralDownmix" -> Control.SetBinauralDownmix(o.bool("value") ?: missing("value"))
+    "setLoudnessTarget" -> Control.SetLoudnessTarget(o.float("value"))
     "setCrossfeed" -> Control.SetCrossfeed(o.float("value") ?: missing("value"), o.flag("onlyOnHeadphones"))
     "setAudioPurpose" -> Control.SetAudioPurpose(o.enum<AudioPurpose>("value") ?: missing("value"))
     "setOutputMode" -> Control.SetOutputMode(
@@ -2219,6 +2237,7 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     cover = o.child("cover")?.let(::decodeCoverSource),
     runsIntoNext = o.flag("runsIntoNext"),
     replayGainDb = o.float("replayGainDb"),
+    loudness = o.child("loudness")?.let(::decodeLoudness),
     drm = o.child("drm")?.let { DrmConfig(keys = it.map("keys")) },
     externalAudio = o.list("audio", ::decodeAudio).orEmpty(),
     linkedFiles = o.list("linked") { LinkedFile(it.str("uri") ?: missing("uri")) }.orEmpty(),
@@ -2785,6 +2804,7 @@ private fun decodeAudioSettings(o: JsAny): AudioSettings {
         purpose = o.enum<AudioPurpose>("purpose") ?: default.purpose,
         crossfeed = o.float("crossfeed") ?: default.crossfeed,
         crossfeedOnlyOnHeadphones = o.flag("crossfeedOnlyOnHeadphones"),
+        loudnessTargetLufs = o.float("loudnessTargetLufs"),
     )
 }
 
@@ -2954,6 +2974,10 @@ private fun decodeEvent(o: JsAny): PlayerEvent? = when (o.str("t")) {
         o.enum<InterstitialEnd>("reason") ?: missing("reason"),
     )
     "TracksAdded" -> PlayerEvent.TracksAdded(o.list("tracks", ::decodeTrack) ?: missing("tracks"))
+    "LoudnessMeasured" -> PlayerEvent.LoudnessMeasured(
+        decodeItem(o.child("media") ?: missing("media")),
+        decodeLoudness(o.child("loudness") ?: missing("loudness")),
+    )
     "ItemFinished" -> PlayerEvent.ItemFinished(decodeSummary(o.child("summary") ?: missing("summary")))
     "TrackChosenByPlayer" -> PlayerEvent.TrackChosenByPlayer(o.enum<TrackKind>("kind") ?: missing("kind"), o.int("track")?.let(::TrackId))
     else -> null

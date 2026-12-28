@@ -129,6 +129,7 @@ io.github.yuroyami.kiteplayer.PlayerEvent.InterstitialEnded
 io.github.yuroyami.kiteplayer.PlayerEvent.InterstitialProgressed
 io.github.yuroyami.kiteplayer.PlayerEvent.InterstitialStarted
 io.github.yuroyami.kiteplayer.PlayerEvent.ItemFinished
+io.github.yuroyami.kiteplayer.PlayerEvent.LoudnessMeasured
 io.github.yuroyami.kiteplayer.PlayerEvent.MarkerReached
 io.github.yuroyami.kiteplayer.PlayerEvent.Opened
 io.github.yuroyami.kiteplayer.PlayerEvent.SeekCompleted

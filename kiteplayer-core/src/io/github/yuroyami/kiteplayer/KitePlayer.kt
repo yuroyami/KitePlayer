@@ -754,6 +754,33 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Plays each item at the same loudness, [lufs] (#1679), such as -16 for a phone or -23 for a quiet room. Null, the
+     * default, turns it off. The volume of the listener stays as it is.
+     *
+     * The gain of an item comes from the first of these that is there:
+     * - The ReplayGain or R128 tags of the file, then [MediaItem.replayGainDb].
+     * - [MediaItem.loudness], which an app keeps from [measureLoudness] or [PlayerEvent.LoudnessMeasured].
+     * - A measurement of the player: it reads the next song of the queue while the one before it plays, when that is a
+     *   file on the device.
+     * - The sound itself, for a stream, a film and the first song. The gain then follows what was heard so far, by
+     *   at most half a decibel in a second, or 1.5 downwards in the first ten seconds, and by at most 12 dB up.
+     *
+     * A boost of a measured item stops where its highest sample reaches full scale, so a song with loud peaks can stay
+     * softer than the target. With [ReplayGainMode.Album] in [setReplayGain], the songs of one album that follow each
+     * other all get the gain of the first, so the album keeps its own quiet and loud songs.
+     *
+     * [PlayerSnapshot.appliedReplayGainDb] says what the item gets, and [PlayerSnapshot.audioSettings] the target.
+     * A sound that passes through to a receiver is not changed.
+     *
+     * @throws IllegalArgumentException when [lufs] is outside -60..0
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setLoudnessTarget(lufs: Float?) {
+        require(lufs == null || lufs in -60f..0f) { "the loudness target must be within -60..0 LUFS, was $lufs" }
+        core.post(CoreCommand.SetLoudnessTarget(lufs, CompletableDeferred()))
+    }
+
+    /**
      * Lets each ear hear a little of the other side (#1674), which makes old stereo records with an
      * instrument on one side only less tiring on headphones. [strength] goes from 0, off and the default,
      * to 1, where a low tone of one side is 3.5 dB softer in the other ear than in its own.
@@ -2371,7 +2398,20 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         track: TrackId? = null,
         range: AudioScanRange? = null,
         sink: AudioScanSink,
-    ): AudioScanResult = core.scanAudio(media, track, range, sink)
+    ): AudioScanResult = core.scanAudio(media, track, range, sink = sink)
+
+    /**
+     * Reads all of [media] and says how loud it is, for [MediaItem.loudness] (#1679). It plays nothing, and what plays
+     * goes on. Null when the item is silent.
+     *
+     * It decodes the whole sound, which takes seconds for a long album and downloads all of a file on a server. A caller
+     * that no longer wants it cancels. Null [track] picks what an open would. It reads the item as [scanAudio] does.
+     *
+     * @throws IllegalArgumentException when the item has no audio track, or [track] is not one
+     */
+    @Throws(Exception::class)
+    public suspend fun measureLoudness(media: MediaItem, track: TrackId? = null): MeasuredLoudness? =
+        core.measureLoudness(media, track)
 
     /**
      * Selects a track, or deselects the kind entirely with a null [track], and says what happened.

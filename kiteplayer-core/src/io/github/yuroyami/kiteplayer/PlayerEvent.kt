@@ -190,5 +190,12 @@ public sealed interface PlayerEvent {
      * close reaches only a collector that outlives the player.
      */
     public data class ItemFinished(val summary: PlaybackSummary) : PlayerEvent
+
+    /**
+     * The player measured [media], the next song of the queue, while the one before it played (#1679). It does so for
+     * a file on the device with no gain of its own, while [KitePlayer.setLoudnessTarget] is on. Keep [loudness] and give
+     * it back as [MediaItem.loudness] next time, and the file is not read for it again.
+     */
+    public data class LoudnessMeasured(val media: MediaItem, val loudness: MeasuredLoudness) : PlayerEvent
 }
 

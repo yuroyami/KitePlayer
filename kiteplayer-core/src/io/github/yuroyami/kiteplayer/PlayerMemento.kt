@@ -24,7 +24,7 @@ import kotlin.time.Duration.Companion.microseconds
  * These settings of the player stay behind, and the application sets them again:
  * [KitePlayer.setMarkers], [KitePlayer.setExternalClock], [KitePlayer.setKeyframeChoice],
  * [KitePlayer.setDuckLevel], [KitePlayer.setSubtitleSafeArea], [KitePlayer.setControlsInset] and
- * [KitePlayer.setSleepTimer], [KitePlayer.setReplayGain], [KitePlayer.setBinauralDownmix], [KitePlayer.setCrossfeed] and
+ * [KitePlayer.setSleepTimer], [KitePlayer.setReplayGain], [KitePlayer.setLoudnessTarget], [KitePlayer.setBinauralDownmix], [KitePlayer.setCrossfeed] and
  * [KitePlayer.setOutputMode], [KitePlayer.setAudioPurpose] and [KitePlayer.setSubtitleLineFilter], as well as the [PlayerConfig] the player was built with. They belong
  * to the application or to the moment, not to what the viewer chose. Every other setting travels.
  *
@@ -186,7 +186,8 @@ public class PlayerMemento(
      * `queue.N.growth` (microseconds) for a file still being written,
      * `queue.N.title`, `queue.N.artist`, `queue.N.album`, `queue.N.id`, `queue.N.extra.<name>` for each
      * of [MediaItem.extras], `queue.N.audioContent` when it is not
-     * automatic, `queue.N.replayGainDb` when the item has one, `queue.N.header.<name>`,
+     * automatic, `queue.N.replayGainDb` when the item has one, `queue.N.loudness.lufs` and
+     * `queue.N.loudness.peak` when its loudness is known, `queue.N.header.<name>`,
      * `queue.N.drm.key.<key id>` for each key of [DrmConfig.keys],
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
      * `queue.N.externalAudio.M.uri`, `.title` and `.language`, for each external subtitle
@@ -477,6 +478,9 @@ public class PlayerMemento(
                 ),
                 thumbnailsFromVideo = properties["${at}thumbnailsFromVideo"]?.toBooleanStrict(),
                 replayGainDb = properties["${at}replayGainDb"]?.toFloat(),
+                loudness = properties["${at}loudness.lufs"]?.let {
+                    MeasuredLoudness(it.toFloat(), properties["${at}loudness.peak"]?.toFloat() ?: 1f)
+                },
                 drm = drmKeys[at]?.let { DrmConfig(keys = it) },
                 id = properties["${at}id"],
                 extras = extras[at].orEmpty(),
@@ -1089,6 +1093,10 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         chapter.link?.let { put("${into}link", address(it)) }
     }
     item.stillDuration?.let { put("${at}stillDuration", it.asMemento()) }
+    item.loudness?.let {
+        put("${at}loudness.lufs", it.lufs.toString())
+        put("${at}loudness.peak", it.peak.toString())
+    }
     if (item.keepsFileChapters) put("${at}keepsFileChapters", "true")
     if (item.viewerRules.seeking != ViewerSeeking.Anywhere) put("${at}viewerRules.seeking", item.viewerRules.seeking.name)
     if (!item.viewerRules.fasterSpeed) put("${at}viewerRules.fasterSpeed", "false")

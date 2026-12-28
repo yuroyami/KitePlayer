@@ -31,6 +31,8 @@ public class AudioSettings(
     public val crossfeed: Float = 0f,
     /** Whether [crossfeed] waits for headphones. */
     public val crossfeedOnlyOnHeadphones: Boolean = false,
+    /** The loudness each item plays at, in LUFS, or null for none. See [KitePlayer.setLoudnessTarget]. */
+    public val loudnessTargetLufs: Float? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -44,7 +46,8 @@ public class AudioSettings(
             outputDeviceId == other.outputDeviceId &&
             purpose == other.purpose &&
             crossfeed.compareTo(other.crossfeed) == 0 &&
-            crossfeedOnlyOnHeadphones == other.crossfeedOnlyOnHeadphones
+            crossfeedOnlyOnHeadphones == other.crossfeedOnlyOnHeadphones &&
+            loudnessTargetLufs == other.loudnessTargetLufs
     }
 
     override fun hashCode(): Int {
@@ -58,6 +61,7 @@ public class AudioSettings(
         result = 31 * result + purpose.hashCode()
         result = 31 * result + crossfeed.hashCode()
         result = 31 * result + crossfeedOnlyOnHeadphones.hashCode()
+        result = 31 * result + loudnessTargetLufs.hashCode()
         return result
     }
 
@@ -65,7 +69,8 @@ public class AudioSettings(
         "AudioSettings(replayGain=$replayGain, replayGainPreampDb=$replayGainPreampDb, " +
             "replayGainFallbackDb=$replayGainFallbackDb, binauralDownmix=$binauralDownmix, " +
             "outputMode=$outputMode, passthrough=$passthrough, outputDeviceId=$outputDeviceId, purpose=$purpose, " +
-            "crossfeed=$crossfeed, crossfeedOnlyOnHeadphones=$crossfeedOnlyOnHeadphones)"
+            "crossfeed=$crossfeed, crossfeedOnlyOnHeadphones=$crossfeedOnlyOnHeadphones, " +
+            "loudnessTargetLufs=$loudnessTargetLufs)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -79,8 +84,9 @@ public class AudioSettings(
         purpose: AudioPurpose = this.purpose,
         crossfeed: Float = this.crossfeed,
         crossfeedOnlyOnHeadphones: Boolean = this.crossfeedOnlyOnHeadphones,
+        loudnessTargetLufs: Float? = this.loudnessTargetLufs,
     ): AudioSettings = AudioSettings(
         replayGain, replayGainPreampDb, replayGainFallbackDb, binauralDownmix, outputMode, passthrough, outputDeviceId,
-        purpose, crossfeed, crossfeedOnlyOnHeadphones,
+        purpose, crossfeed, crossfeedOnlyOnHeadphones, loudnessTargetLufs,
     )
 }

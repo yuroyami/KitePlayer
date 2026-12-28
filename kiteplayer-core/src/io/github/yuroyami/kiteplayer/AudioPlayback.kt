@@ -5,6 +5,7 @@ import io.github.yuroyami.kiteplayer.internal.CEILING_MAX
 import io.github.yuroyami.kiteplayer.internal.GAIN_MAX
 import io.github.yuroyami.kiteplayer.internal.KotlinAudioRing
 import io.github.yuroyami.kiteplayer.internal.AudioRingHandle
+import io.github.yuroyami.kiteplayer.internal.LevelRider
 import io.github.yuroyami.kiteplayer.internal.AudioAnchor
 import io.github.yuroyami.kiteplayer.internal.MediaClock
 import io.github.yuroyami.kiteplayer.internal.ClockSnapshot
@@ -186,6 +187,9 @@ public class AudioPlayback(
      * buffers rather than something applied to it afterwards.
      */
     private val wantedReplayGain = atomic(1f)
+
+    /** What finds the gain of a sound that nobody measured, or null (#1679). */
+    private val wantedRider = atomic<LevelRider?>(null)
 
     /** Stereo balance, -1 hard left to 1 hard right. Combined with the replay gain in one stage. */
     private val wantedBalance = atomic(0f)
@@ -647,6 +651,7 @@ public class AudioPlayback(
         // Reasserted per buffer: a pipeline rebuilt for a format change starts at unity, and the
         // trim has to survive that without the rebuild knowing. Idempotent and a handful of
         // floats, so the common case costs a compare.
+        wantedRider.value?.feed(interleaved, frames, sourceFormat)
         applyTrim(stage)
         // Reasserted per buffer like the trim: a rebuilt pipeline's fresh stage takes the mode at
         // once, and a running one ramps to a change.
@@ -1402,7 +1407,7 @@ public class AudioPlayback(
      * starts at unity, and neither setting is carried across the rebuild by anything else.
      */
     private fun applyTrim(stage: AudioPipeline) {
-        val gain = wantedReplayGain.value
+        val gain = appliedLevel
         val balanceNow = wantedBalance.value
         if (balanceNow == 0f) {
             stage.trim.setAll(gain)
@@ -1417,6 +1422,16 @@ public class AudioPlayback(
         }
         stage.trim.set(perChannel)
     }
+
+    /** See [LevelRider]. The player hands it from one output to the next, so a new output starts at the same gain. */
+    internal var rider: LevelRider?
+        get() = wantedRider.value
+        set(value) {
+            wantedRider.value = value
+        }
+
+    /** The gain of the material now: [replayGain], and what [rider] adds. */
+    internal val appliedLevel: Float get() = wantedReplayGain.value * (wantedRider.value?.gain ?: 1f)
 
     /** Silence without losing the volume setting. Ramped like [volume], and safe from any thread. */
     public var muted: Boolean

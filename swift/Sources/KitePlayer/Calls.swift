@@ -318,6 +318,11 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.inspect(player: self.kotlin, media: item, cover: cover, done: done) }
     }
 
+    /// Reads all of an item and says how loud it is, for `MediaItem.loudness`. Nil when it is silent.
+    public func measureLoudness(_ item: MediaItem) async throws -> MeasuredLoudness? {
+        try await kotlinCallOrNil { done in KiteSwift.shared.measureLoudness(player: self.kotlin, media: item, done: done) }
+    }
+
     /// What the player opens for `url`: the path of a file, or the whole address.
     nonisolated static func address(_ url: URL) -> String { url.isFileURL ? url.path : url.absoluteString }
 }

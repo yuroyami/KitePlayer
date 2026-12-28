@@ -27,6 +27,16 @@ private const val R128_UNITS_PER_DB = 256f
  */
 private const val R128_TO_REPLAYGAIN_DB = 5f
 
+/** The loudness that a ReplayGain brings a song to, in LUFS. */
+internal const val REPLAY_GAIN_LUFS = -18f
+
+/** Whether [uri] is a file on this device: a path, or an address of the system's files. */
+internal fun isOnTheDevice(uri: String): Boolean {
+    val scheme = uri.substringBefore(':', "").lowercase()
+    // One letter is a drive of Windows.
+    return scheme.length <= 1 || '/' in scheme || scheme == "file" || scheme == "content"
+}
+
 /**
  * Reads one gain value.
  *

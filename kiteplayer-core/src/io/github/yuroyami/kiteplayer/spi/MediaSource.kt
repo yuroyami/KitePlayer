@@ -610,6 +610,8 @@ public class PlayerStreamInfo(
      * an MP3, or null when it states none (#1285). A tag for the same value in [metadata] wins over it.
      */
     public val replayGain: StreamReplayGain? = null,
+    /** The container marks this sound as karaoke, such as a song without its lead voice (#1735). */
+    public val isKaraoke: Boolean = false,
 ) {
     /** The constructor from before [stereo3d], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -699,7 +701,8 @@ public class PlayerStreamInfo(
             isHearingImpaired == other.isHearingImpaired &&
             isVisualImpaired == other.isVisualImpaired &&
             largestVideoSize == other.largestVideoSize &&
-            replayGain == other.replayGain
+            replayGain == other.replayGain &&
+            isKaraoke == other.isKaraoke
     }
 
     override fun hashCode(): Int {
@@ -737,6 +740,7 @@ public class PlayerStreamInfo(
         result = 31 * result + isVisualImpaired.hashCode()
         result = 31 * result + largestVideoSize.hashCode()
         result = 31 * result + replayGain.hashCode()
+        result = 31 * result + isKaraoke.hashCode()
         return result
     }
 
@@ -752,7 +756,7 @@ public class PlayerStreamInfo(
             "isCommentary=$isCommentary, crop=$crop, projection=$projection, stereo3d=$stereo3d, " +
             "codecProfile=$codecProfile, isHearingImpaired=$isHearingImpaired, " +
             "isVisualImpaired=$isVisualImpaired, largestVideoSize=$largestVideoSize, " +
-            "replayGain=$replayGain)"
+            "replayGain=$replayGain, isKaraoke=$isKaraoke)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -790,6 +794,7 @@ public class PlayerStreamInfo(
         isVisualImpaired: Boolean = this.isVisualImpaired,
         largestVideoSize: VideoSize? = this.largestVideoSize,
         replayGain: StreamReplayGain? = this.replayGain,
+        isKaraoke: Boolean = this.isKaraoke,
     ): PlayerStreamInfo = PlayerStreamInfo(
         index = index,
         kind = kind,
@@ -824,6 +829,8 @@ public class PlayerStreamInfo(
         isHearingImpaired = isHearingImpaired,
         isVisualImpaired = isVisualImpaired,
         largestVideoSize = largestVideoSize,
+        replayGain = replayGain,
+        isKaraoke = isKaraoke,
     )
 
     /** The copy from before [stereo3d], kept for compiled callers. */

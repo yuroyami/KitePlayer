@@ -1661,6 +1661,7 @@ internal fun StreamInfo.toPlayerStream(
         isHearingImpaired = disposition.hearingImpaired,
         isVisualImpaired = disposition.visualImpaired,
         isCommentary = disposition.comment,
+        isKaraoke = disposition.karaoke,
         bitrate = bitrateBps,
         // Verbatim. `language` and `title` above are parsed readings of two of these keys; an
         // application that wants the rest, or wants the raw form, had no way to reach them.

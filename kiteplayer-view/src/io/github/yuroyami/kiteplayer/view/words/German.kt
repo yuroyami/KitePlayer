@@ -32,6 +32,7 @@ retry=Erneut versuchen
 back=Zurück
 trackForced=erzwungen
 trackCommentary=Kommentar
+trackKaraoke=Karaoke
 trackHearingImpaired=für Hörgeschädigte
 trackDescribed=Hörfassung
 mono=Mono

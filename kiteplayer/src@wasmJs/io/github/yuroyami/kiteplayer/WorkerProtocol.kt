@@ -154,6 +154,7 @@ internal sealed class Control(val member: String) {
     data class SetReplayGain(val mode: ReplayGainMode, val preampDb: Float, val fallbackDb: Float) : Control("setReplayGain")
     data class SetBinauralDownmix(val enabled: Boolean) : Control("setBinauralDownmix")
     data class SetLoudnessTarget(val lufs: Float?) : Control("setLoudnessTarget")
+    data class SetVocalRemoval(val strength: Float) : Control("setVocalRemoval")
     data class SetCrossfeed(val strength: Float, val onlyOnHeadphones: Boolean) : Control("setCrossfeed")
     data class SetAudioPurpose(val purpose: AudioPurpose) : Control("setAudioPurpose")
     data class SetOutputMode(val mode: AudioOutputMode, val passthrough: PassthroughConfig) : Control("setOutputMode")
@@ -256,7 +257,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 61
+internal const val WORKER_PROTOCOL: Int = 62
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -534,6 +535,7 @@ private fun encodeControl(control: Control): JsAny = record {
             put("fallbackDb", control.fallbackDb)
         }
         is Control.SetBinauralDownmix -> put("value", control.enabled)
+        is Control.SetVocalRemoval -> put("value", control.strength)
         is Control.SetCrossfeed -> {
             put("value", control.strength)
             put("onlyOnHeadphones", control.onlyOnHeadphones)
@@ -946,6 +948,7 @@ private fun encodeTrack(track: TrackInfo): JsAny = record {
     put("isCommentary", track.isCommentary)
     put("isHearingImpaired", track.isHearingImpaired)
     put("isVisualImpaired", track.isVisualImpaired)
+    put("isKaraoke", track.isKaraoke)
 }
 
 private fun encodeStereo3d(value: Stereo3dLayout): JsAny = record {
@@ -1333,6 +1336,7 @@ private fun encodeAudioSettings(value: AudioSettings): JsAny = record {
     put("purpose", value.purpose)
     put("crossfeed", value.crossfeed)
     put("crossfeedOnlyOnHeadphones", value.crossfeedOnlyOnHeadphones)
+    put("vocalRemoval", value.vocalRemoval)
     put("loudnessTargetLufs", value.loudnessTargetLufs)
 }
 
@@ -2168,6 +2172,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     )
     "setBinauralDownmix" -> Control.SetBinauralDownmix(o.bool("value") ?: missing("value"))
     "setLoudnessTarget" -> Control.SetLoudnessTarget(o.float("value"))
+    "setVocalRemoval" -> Control.SetVocalRemoval(o.float("value") ?: missing("value"))
     "setCrossfeed" -> Control.SetCrossfeed(o.float("value") ?: missing("value"), o.flag("onlyOnHeadphones"))
     "setAudioPurpose" -> Control.SetAudioPurpose(o.enum<AudioPurpose>("value") ?: missing("value"))
     "setOutputMode" -> Control.SetOutputMode(
@@ -2475,6 +2480,7 @@ private fun decodeTrack(o: JsAny): TrackInfo = TrackInfo(
     isCommentary = o.flag("isCommentary"),
     isHearingImpaired = o.flag("isHearingImpaired"),
     isVisualImpaired = o.flag("isVisualImpaired"),
+    isKaraoke = o.flag("isKaraoke"),
 )
 
 /** An arrangement this side does not know reads as one it draws as stored. */
@@ -2839,6 +2845,7 @@ private fun decodeAudioSettings(o: JsAny): AudioSettings {
         purpose = o.enum<AudioPurpose>("purpose") ?: default.purpose,
         crossfeed = o.float("crossfeed") ?: default.crossfeed,
         crossfeedOnlyOnHeadphones = o.flag("crossfeedOnlyOnHeadphones"),
+        vocalRemoval = o.float("vocalRemoval") ?: default.vocalRemoval,
         loudnessTargetLufs = o.float("loudnessTargetLufs"),
     )
 }

@@ -10,6 +10,7 @@ import io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.log10
 import kotlin.time.Duration
 
 /**
@@ -599,9 +600,29 @@ internal class AudioPipeline(
 
     /** Raises or lowers a centre the downmix folds into other speakers, or the voices of a stereo sound, by [db] decibels (#442, #1789). */
     fun setDialogueLevel(db: Float) {
-        mixer.setDialogueLevel(db)
-        binauralStage?.setDialogueLevel(db)
-        voices?.set(db)
+        dialogueDb = db
+        setVoices()
+    }
+
+    /** Takes [strength] of the voices out of the sound, from 0 to 1: the same centre or the same voices (#1735). */
+    fun setVocalRemoval(strength: Float) {
+        vocalRemoval = strength
+        setVoices()
+    }
+
+    private var dialogueDb = 0f
+    private var vocalRemoval = 0f
+
+    private fun setVoices() {
+        val stage = voices
+        if (stage != null) {
+            stage.set(dialogueDb)
+            stage.setRemoval(vocalRemoval)
+            return
+        }
+        val cut = if (vocalRemoval == 0f) 0f else 20 * log10((1f - vocalRemoval).coerceAtLeast(NO_VOICE))
+        mixer.setDialogueLevel(dialogueDb + cut)
+        binauralStage?.setDialogueLevel(dialogueDb + cut)
     }
 
     /** The night mode (#442), skipped while off. See [NightStage]. */
@@ -829,6 +850,9 @@ internal class AudioPipeline(
 
         /** How many of the tempo stage's runs are kept for the pitch stage to trace through. */
         private const val LINE_CAPACITY = 64
+
+        /** What stays of a centre channel that is taken out whole: 80 dB down, as a factor. */
+        private const val NO_VOICE = 1e-4f
 
         /** How far apart, in frames, two runs on one line may predict a position and still be one. */
         private const val LINE_TOLERANCE = 1e-6

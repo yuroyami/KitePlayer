@@ -5687,6 +5687,12 @@ internal class PlaybackCore(
                 }
                 command.reply.complete(Unit)
             }
+            is CoreCommand.SetVocalRemoval -> {
+                audioSettings = audioSettings.copy(vocalRemoval = command.strength)
+                session?.audio?.setVocalRemoval(command.strength)
+                publishSnapshot()
+                command.reply.complete(Unit)
+            }
             is CoreCommand.SetCrossfeed -> {
                 audioSettings = audioSettings.copy(crossfeed = command.strength, crossfeedOnlyOnHeadphones = command.onlyOnHeadphones)
                 session?.audio?.setCrossfeed(command.strength, command.onlyOnHeadphones)
@@ -10305,6 +10311,7 @@ internal class PlaybackCore(
     ).also {
         it.binauralDownmix = audioSettings.binauralDownmix
         it.setCrossfeed(audioSettings.crossfeed, audioSettings.crossfeedOnlyOnHeadphones)
+        it.setVocalRemoval(audioSettings.vocalRemoval)
         it.outputDeviceId = audioSettings.outputDeviceId
     }
 

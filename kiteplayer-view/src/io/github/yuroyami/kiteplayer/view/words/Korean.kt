@@ -32,6 +32,7 @@ retry=다시 시도
 back=뒤로
 trackForced=강제
 trackCommentary=해설
+trackKaraoke=노래방
 trackHearingImpaired=청각 장애인용
 trackDescribed=화면 해설
 mono=모노

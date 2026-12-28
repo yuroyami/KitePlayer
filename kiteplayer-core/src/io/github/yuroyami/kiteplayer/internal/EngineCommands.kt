@@ -223,6 +223,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         CoreCommand("setReplayGain", reply), LatestValueSetting
     class SetLoudnessTarget(val lufs: Float?, val reply: CompletableDeferred<Unit>) : CoreCommand("setLoudnessTarget", reply), LatestValueSetting
     class SetBinauralDownmix(val enabled: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setBinauralDownmix", reply), LatestValueSetting
+    class SetVocalRemoval(val strength: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setVocalRemoval", reply), LatestValueSetting
+
     class SetCrossfeed(val strength: Float, val onlyOnHeadphones: Boolean, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setCrossfeed", reply), LatestValueSetting
     class SetAudioOutputDevice(val id: String?, val reply: CompletableDeferred<Unit>) : CoreCommand("setAudioOutputDevice", reply)

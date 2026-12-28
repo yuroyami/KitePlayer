@@ -195,6 +195,7 @@ internal fun List<PlayerStreamInfo>.toTracks(): Tracks = Tracks(
             isCommentary = stream.isCommentary,
             isHearingImpaired = stream.isHearingImpaired,
             isVisualImpaired = stream.isVisualImpaired,
+            isKaraoke = stream.isKaraoke,
             bitrate = stream.bitrate,
             videoSize = stream.visibleVideoSize.takeIf { stream.kind == TrackKind.Video },
             frameRate = stream.frameRate,
@@ -242,14 +243,14 @@ internal fun pickAudioStream(
 internal fun closerMixOf(chosen: PlayerStreamInfo, audio: List<PlayerStreamInfo>, outputChannels: Int): PlayerStreamInfo {
     val chosenChannels = chosen.channels ?: return chosen
     fun distance(channels: Int) = kotlin.math.abs(channels - outputChannels)
-    if (isCommentary(chosen)) return chosen
+    if (standsAside(chosen)) return chosen
     val sameLanguage: (PlayerStreamInfo) -> Boolean = if (chosen.language.isNullOrBlank()) {
         { it.language.isNullOrBlank() }
     } else {
         { sameLanguage(it.language, chosen.language) }
     }
     return audio
-        .filter { it !== chosen && it.isAccessibility == chosen.isAccessibility && !isCommentary(it) && sameLanguage(it) }
+        .filter { it !== chosen && it.isAccessibility == chosen.isAccessibility && !standsAside(it) && sameLanguage(it) }
         .mapNotNull { stream -> stream.channels?.let { stream to distance(it) } }
         .filter { it.second < distance(chosenChannels) }
         .minByOrNull { it.second }
@@ -258,6 +259,9 @@ internal fun closerMixOf(chosen: PlayerStreamInfo, audio: List<PlayerStreamInfo>
 
 /** Marked as commentary by the container, or by its name, as many files that set no flag do. */
 internal fun isCommentary(stream: PlayerStreamInfo): Boolean = stream.isCommentary || namesCommentary(stream.title)
+
+/** A sound that never plays by itself while the media has another: a commentary, or a song without its singer (#1735). */
+private fun standsAside(stream: PlayerStreamInfo): Boolean = isCommentary(stream) || stream.isKaraoke
 
 private fun namesCommentary(title: String?): Boolean = title?.contains("comment", ignoreCase = true) == true
 
@@ -287,7 +291,7 @@ internal fun <T> List<T>.likeKept(kept: KeptTrack, title: (T) -> String?, traits
 }
 
 internal fun pickAudioByLanguage(audio: List<PlayerStreamInfo>, preferredLanguages: List<String>): PlayerStreamInfo {
-    val ranked = audio.filterNot(::isCommentary).ifEmpty { audio }.sortedBy { it.isAccessibility }
+    val ranked = audio.filterNot(::standsAside).ifEmpty { audio }.sortedBy { it.isAccessibility }
     // Codes are compared as languages, not as spellings, so `ja` finds a `jpn` track (#435). The
     // first preference that any track matches decides; ordinary tracks still come first inside it,
     // and then the track whose script and region agree with the preference, and the default one.

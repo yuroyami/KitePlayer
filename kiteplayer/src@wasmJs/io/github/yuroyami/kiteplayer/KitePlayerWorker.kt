@@ -520,6 +520,12 @@ public class KitePlayerWorker private constructor(
         send(Control.SetLoudnessTarget(lufs))
     }
 
+    /** See `KitePlayer.setVocalRemoval`. */
+    public fun setVocalRemoval(strength: Float) {
+        require(strength in 0f..1f) { "the strength of the vocal removal must be within 0..1, was $strength" }
+        send(Control.SetVocalRemoval(strength))
+    }
+
     /** See `KitePlayer.setCrossfeed`. A browser does not say what plays the sound. */
     public fun setCrossfeed(strength: Float, onlyOnHeadphones: Boolean = false) {
         require(strength in 0f..1f) { "the strength of the crossfeed must be within 0..1, was $strength" }

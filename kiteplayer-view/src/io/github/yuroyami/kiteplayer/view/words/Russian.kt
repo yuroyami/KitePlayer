@@ -32,6 +32,7 @@ retry=Повторить
 back=Назад
 trackForced=форсированные
 trackCommentary=комментарии
+trackKaraoke=караоке
 trackHearingImpaired=для слабослышащих
 trackDescribed=тифлокомментарий
 mono=моно

@@ -32,6 +32,7 @@ retry=再試行
 back=戻る
 trackForced=強制
 trackCommentary=解説
+trackKaraoke=カラオケ
 trackHearingImpaired=聴覚障害者向け
 trackDescribed=音声ガイド
 mono=モノラル

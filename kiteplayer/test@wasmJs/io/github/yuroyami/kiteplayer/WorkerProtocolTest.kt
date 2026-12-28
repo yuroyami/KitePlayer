@@ -127,7 +127,7 @@ class WorkerProtocolTest {
             ),
             TrackInfo(
                 TrackId(1), TrackKind.Audio, "aac", language = "jpn", isForced = true, isAccessibility = true,
-                isCommentary = true, isHearingImpaired = true, isVisualImpaired = true,
+                isCommentary = true, isHearingImpaired = true, isVisualImpaired = true, isKaraoke = true,
                 sampleRate = 48_000, channels = 6,
             ),
             TrackInfo(
@@ -249,7 +249,7 @@ class WorkerProtocolTest {
             ReplayGainMode.Album, -3f, 1.5f, binauralDownmix = true, AudioOutputMode.Passthrough,
             PassthroughConfig(setOf(AudioEncoding.Ac3), dtsCoreFallback = false),
             outputDeviceId = "headphones", purpose = AudioPurpose.Alarm,
-            crossfeed = 0.75f, crossfeedOnlyOnHeadphones = true, loudnessTargetLufs = -16.5f,
+            crossfeed = 0.75f, crossfeedOnlyOnHeadphones = true, loudnessTargetLufs = -16.5f, vocalRemoval = 0.25f,
         ),
     )
 
@@ -633,6 +633,7 @@ class WorkerProtocolTest {
             Control.SetBinauralDownmix(true),
             Control.SetLoudnessTarget(-14f),
             Control.SetLoudnessTarget(null),
+            Control.SetVocalRemoval(0.75f),
             Control.SetCrossfeed(0.5f, onlyOnHeadphones = true),
             Control.SetAudioPurpose(AudioPurpose.VoiceMessageAtEar),
             Control.SetOutputMode(AudioOutputMode.Passthrough, PassthroughConfig(setOf(AudioEncoding.Dts), dtsCoreFallback = false)),
@@ -691,7 +692,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(51, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(52, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

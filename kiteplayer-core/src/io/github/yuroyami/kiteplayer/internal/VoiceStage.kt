@@ -29,6 +29,9 @@ import kotlin.math.sin
  * differed for [WIDE_SECONDS], and as stereo from then on, a seek included, because a scene with one voice
  * and nothing else has no sides either.
  *
+ * The same stage takes the voices out of a song (#1735), which is a level of nothing. In a recording in mono
+ * that would leave no song, so there the removal does nothing.
+ *
  * Not thread safe, and it does not need to be: the feeder owns it, as it owns the trim.
  */
 internal class VoiceStage(private val channels: Int, private val sampleRate: Int) {
@@ -84,9 +87,19 @@ internal class VoiceStage(private val channels: Int, private val sampleRate: Int
     private val glideFrames = (sampleRate / 100).coerceAtLeast(BLOCK)
     private var glideStep = 0f
 
+    /** How much of the voices is taken out, from 0 to 1, and where that goes. */
+    private var wantedRemoval = 0f
+    private var removal = 0f
+    private val removalStep = BLOCK / (REMOVE_SECONDS * sampleRate).toFloat()
+
     /** What a voice is multiplied by, less one, with the scale that makes the bands sum to 1. */
     private var gain = 0f
     private var gainStep = 0f
+
+    /** The same for the bands under [REMOVE_FROM_HZ], which the removal leaves alone, so the bass keeps its level. */
+    private var lowGain = 0f
+    private var lowGainStep = 0f
+    private val lowBands = centres.count { it < REMOVE_FROM_HZ }
 
     /** From 0 for mono to 1 for a sound whose sides differ. */
     private var width = 0f
@@ -99,7 +112,7 @@ internal class VoiceStage(private val channels: Int, private val sampleRate: Int
     private var started = false
 
     /** True while the stage would leave every sample as it is. */
-    val isIdentity: Boolean get() = wantedDb == 0f && db == 0f && gain == 0f
+    val isIdentity: Boolean get() = wantedDb == 0f && db == 0f && wantedRemoval == 0f && removal == 0f && gain == 0f && lowGain == 0f
 
     /** Moves the voices by [next] decibels, over ten milliseconds once sound has passed. */
     fun set(next: Float) {
@@ -108,12 +121,21 @@ internal class VoiceStage(private val channels: Int, private val sampleRate: Int
         if (started) glideStep = abs(next - db) * BLOCK / glideFrames else db = next
     }
 
+    /** Takes [next] of the voices out, from 0 for none to 1 for all, over a twentieth of a second once sound has passed. */
+    fun setRemoval(next: Float) {
+        wantedRemoval = next.coerceIn(0f, 1f)
+        if (!started) removal = wantedRemoval
+    }
+
     /** Forgets the sound of the position that was left. That it has two sides stays known. */
     fun reset() {
         clear()
         db = wantedDb
+        removal = wantedRemoval
         gain = 0f
         gainStep = 0f
+        lowGain = 0f
+        lowGainStep = 0f
         started = false
     }
 
@@ -138,6 +160,7 @@ internal class VoiceStage(private val channels: Int, private val sampleRate: Int
             val side = (left - right) * 0.5f
             wholeMiddle += (middle * middle - wholeMiddle) * follow
             wholeSide += (side * side - wholeSide) * follow
+            var lowVoice = 0f
             var voice = 0f
             for (band in 0 until bands) {
                 val b = b0[band]
@@ -154,17 +177,21 @@ internal class VoiceStage(private val channels: Int, private val sampleRate: Int
                 common[band] += (inMiddle * inSide - common[band]) * follow
                 taken[band] += takenStep[band]
                 share[band] += shareStep[band]
-                voice += share[band] * (inMiddle - taken[band] * inSide)
+                val found = share[band] * (inMiddle - taken[band] * inSide)
+                if (band < lowBands) lowVoice += found else voice += found
             }
             gain += gainStep
-            val moved = gain * voice
+            lowGain += lowGainStep
+            val moved = gain * voice + lowGain * lowVoice
             samples[at] = left + moved
             if (channels == 2) samples[at + 1] = right + moved
             at += channels
         }
-        if (wantedDb == 0f && db == 0f && abs(gain) < SETTLED) {
+        if (wantedDb == 0f && db == 0f && wantedRemoval == 0f && removal == 0f && abs(gain) < SETTLED && abs(lowGain) < SETTLED) {
             gain = 0f
             gainStep = 0f
+            lowGain = 0f
+            lowGainStep = 0f
             clear()
         }
     }
@@ -177,8 +204,11 @@ internal class VoiceStage(private val channels: Int, private val sampleRate: Int
         }
         if (wide && width < 1f) width = minOf(1f, width + (BLOCK / (WIDEN_SECONDS * sampleRate)).toFloat())
         db = if (wantedDb > db) minOf(wantedDb, db + glideStep) else max(wantedDb, db - glideStep)
-        val next = ((10.0.pow(db * (0.5 + 0.5 * width) / 20.0) - 1.0) * SCALE).toFloat()
-        gainStep = (next - gain) / BLOCK
+        removal = if (wantedRemoval > removal) minOf(wantedRemoval, removal + removalStep) else max(wantedRemoval, removal - removalStep)
+        val kept = 1.0 - removal * width
+        val level = 10.0.pow(db * (0.5 + 0.5 * width) / 20.0)
+        gainStep = (((level * kept - 1.0) * SCALE).toFloat() - gain) / BLOCK
+        lowGainStep = (((level - 1.0) * SCALE).toFloat() - lowGain) / BLOCK
         for (band in 0 until bands) {
             val power = middlePower[band]
             // Below this nobody hears it, and a filter that dies away turns subnormal and slow (#824).
@@ -225,6 +255,9 @@ internal class VoiceStage(private val channels: Int, private val sampleRate: Int
 
         const val FOLLOW_SECONDS = 0.080
         const val SETTLE_SECONDS = 0.020
+
+        const val REMOVE_SECONDS = 0.05
+        const val REMOVE_FROM_HZ = 120.0
 
         const val WIDE_SECONDS = 0.1
         const val WIDEN_SECONDS = 0.5

@@ -791,6 +791,30 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Takes the singer out of a song (#1735), for karaoke at home. [strength] goes from 0, off and the default,
+     * to 1, which takes out all that the player finds.
+     *
+     * In a stereo song the player finds what both sides have in common between 120 Hz and 6 kHz, where a voice
+     * is, and takes that out. The bass stays, and so does what stands on one side. In a sound with a centre
+     * channel that is folded into other speakers, the whole centre channel goes, with the bass in it.
+     *
+     * This is a simple way, and it has limits. A voice that stands on one side stays, and so does the echo of
+     * a voice. An instrument in the middle, such as a snare drum or a solo, goes with the voice. A sound in mono
+     * does not change, because the voice and the music are one there. A song that has a track of its own without the
+     * voice sounds better: [TrackInfo.isKaraoke] marks it.
+     *
+     * A change glides, so it never clicks, and is heard once the audio already buffered has played. It works
+     * beside [setDialogueLevel]. Published as [PlayerSnapshot.audioSettings].
+     *
+     * @throws IllegalArgumentException when [strength] is not within 0..1.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setVocalRemoval(strength: Float) {
+        require(strength in 0f..1f) { "the strength of the vocal removal must be within 0..1, was $strength" }
+        core.post(CoreCommand.SetVocalRemoval(strength, CompletableDeferred()))
+    }
+
+    /**
      * Lets each ear hear a little of the other side (#1674), which makes old stereo records with an
      * instrument on one side only less tiring on headphones. [strength] goes from 0, off and the default,
      * to 1, where a low tone of one side is 3.5 dB softer in the other ear than in its own.

@@ -200,6 +200,7 @@ public class AudioPlayback(
     /** Whether the night mode is on (#442). */
     private val wantedNightMode = atomic(false)
     private val wantedCrossfeed = atomic(0f)
+    private val wantedVocalRemoval = atomic(0f)
     private val crossfeedAnywhere = atomic(true)
 
     /** How far the dialogue is raised or lowered in a downmix, in decibels (#442). */
@@ -660,6 +661,7 @@ public class AudioPlayback(
         stage.crossfeed.set(crossfeedFor(stage))
         stage.silence.set(wantedSkipSilence.value)
         stage.setDialogueLevel(wantedDialogueLevelDb.value)
+        stage.setVocalRemoval(wantedVocalRemoval.value)
         // Reasserted per buffer like the trim and for the same reason: a pipeline rebuilt for a
         // format change starts flat, and a flat stage is skipped, so the cost when nothing is set
         // is one reference compare.
@@ -1325,6 +1327,11 @@ public class AudioPlayback(
     internal fun setCrossfeed(strength: Float, onlyOnHeadphones: Boolean) {
         wantedCrossfeed.value = strength
         crossfeedAnywhere.value = !onlyOnHeadphones
+    }
+
+    /** How much of the voices is taken out of the sound, from 0 to 1 (#1735). */
+    internal fun setVocalRemoval(strength: Float) {
+        wantedVocalRemoval.value = strength
     }
 
     /** The crossfeed of [stage]: none for a sound that is placed for the two ears already. */

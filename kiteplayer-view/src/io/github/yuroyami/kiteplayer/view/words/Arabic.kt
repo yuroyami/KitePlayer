@@ -32,6 +32,7 @@ retry=إعادة المحاولة
 back=رجوع
 trackForced=إجبارية
 trackCommentary=تعليق
+trackKaraoke=كاريوكي
 trackHearingImpaired=لضعاف السمع
 trackDescribed=وصف صوتي
 mono=أحادي

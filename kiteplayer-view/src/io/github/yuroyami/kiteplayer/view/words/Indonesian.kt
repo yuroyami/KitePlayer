@@ -32,6 +32,7 @@ retry=Coba lagi
 back=Kembali
 trackForced=paksa
 trackCommentary=komentar
+trackKaraoke=karaoke
 trackHearingImpaired=tunarungu
 trackDescribed=deskripsi audio
 mono=mono

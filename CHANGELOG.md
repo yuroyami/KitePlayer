@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayer.setVocalRemoval` takes the singer out of a stereo song for karaoke, and leaves the bass and the sides.
+  `TrackInfo.isKaraoke` marks a sound track without the voice, and the player never picks one by itself while the
+  song has another (#1735).
 - `SmbFolder(address)` and `NfsFolder(address)` list a folder of a network share, the shares of a server and the exports of
   an NFS server, with sizes, dates and addresses that play. `MediaFolder.parts()` gives a long folder in parts, and
   `MediaFolderEntry` has `size` and `changedAtMillis` for a folder on the disk too (#1566).
@@ -507,7 +510,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 61, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 62, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

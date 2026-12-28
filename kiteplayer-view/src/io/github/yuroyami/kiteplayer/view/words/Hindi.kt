@@ -32,6 +32,7 @@ retry=फिर से कोशिश करें
 back=वापस
 trackForced=अनिवार्य
 trackCommentary=कमेंट्री
+trackKaraoke=कराओके
 trackHearingImpaired=कम सुनने वालों के लिए
 trackDescribed=ऑडियो विवरण
 mono=मोनो

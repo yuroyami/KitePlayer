@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.internal.pickSubtitleStream
 import io.github.yuroyami.kiteplayer.internal.preferredExternalSubtitle
 import io.github.yuroyami.kiteplayer.internal.sameLanguage
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.StreamReplayGain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -164,6 +165,14 @@ class LanguageMatchTest {
     }
 
     @Test
+    fun aSongWithoutItsSingerNeverPlaysByItself() {
+        assertEquals(2, picked(sound(1, "eng", default = true).copy(isKaraoke = true), sound(2, "eng")))
+        assertEquals(1, picked(sound(1, "eng").copy(isKaraoke = true)))
+        val described = sound(1, "eng").copy(replayGain = StreamReplayGain(trackGainDb = -3f))
+        assertEquals(described.replayGain, described.copy(isKaraoke = true).replayGain)
+    }
+
+    @Test
     fun theDefaultTrackDecidesInsideALanguage() {
         assertEquals(2, picked(sound(1, "eng"), sound(2, "eng", default = true)))
         assertEquals(2, picked(sound(1, "jpn", default = true), sound(2, "eng")))
@@ -176,6 +185,7 @@ class LanguageMatchTest {
         assertEquals("eng [commentary]", track.copy(isCommentary = true).label)
         assertEquals("Director's commentary (eng)", track.copy(title = "Director's commentary", isCommentary = true).label)
         assertEquals("eng [audio description]", track.copy(isVisualImpaired = true).label)
+        assertEquals("eng [karaoke]", track.copy(isKaraoke = true).label)
         assertEquals("eng [hearing impaired]", track.copy(isHearingImpaired = true).label)
     }
 

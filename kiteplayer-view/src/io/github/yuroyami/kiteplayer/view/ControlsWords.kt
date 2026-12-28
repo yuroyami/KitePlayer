@@ -209,6 +209,7 @@ private fun trackName(track: TrackInfo, words: Words, tag: String): String = bui
     if (track.isCommentary && title?.contains("comment", ignoreCase = true) != true) append(" [").append(words["trackCommentary"]).append("]")
     if (track.isHearingImpaired) append(" [").append(words["trackHearingImpaired"]).append("]")
     if (track.isVisualImpaired) append(" [").append(words["trackDescribed"]).append("]")
+    if (track.isKaraoke) append(" [").append(words["trackKaraoke"]).append("]")
 }
 
 private fun skipKey(type: ChapterSkipType): String = when (type) {

@@ -32,6 +32,7 @@ retry=重试
 back=返回
 trackForced=强制
 trackCommentary=评论音轨
+trackKaraoke=卡拉OK
 trackHearingImpaired=听障字幕
 trackDescribed=口述影像
 mono=单声道

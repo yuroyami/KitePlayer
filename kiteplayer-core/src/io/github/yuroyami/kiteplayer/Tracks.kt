@@ -104,6 +104,11 @@ public class TrackInfo(
      * [isAccessibility] is true for it too.
      */
     public val isVisualImpaired: Boolean = false,
+    /**
+     * The container marks this sound as karaoke, such as a song without its lead voice (#1735). The player never
+     * picks one by itself while the song has another sound.
+     */
+    public val isKaraoke: Boolean = false,
 ) {
     /** The constructor from before [rotationDegrees] and [mirrored], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -146,6 +151,7 @@ public class TrackInfo(
             if (isCommentary && title?.contains("comment", ignoreCase = true) != true) append(" [commentary]")
             if (isHearingImpaired) append(" [hearing impaired]")
             if (isVisualImpaired) append(" [audio description]")
+            if (isKaraoke) append(" [karaoke]")
         }
 
     /**
@@ -184,7 +190,8 @@ public class TrackInfo(
             stereo3d == other.stereo3d &&
             isCommentary == other.isCommentary &&
             isHearingImpaired == other.isHearingImpaired &&
-            isVisualImpaired == other.isVisualImpaired
+            isVisualImpaired == other.isVisualImpaired &&
+            isKaraoke == other.isKaraoke
     }
 
     override fun hashCode(): Int {
@@ -211,6 +218,7 @@ public class TrackInfo(
         result = 31 * result + isCommentary.hashCode()
         result = 31 * result + isHearingImpaired.hashCode()
         result = 31 * result + isVisualImpaired.hashCode()
+        result = 31 * result + isKaraoke.hashCode()
         return result
     }
 
@@ -221,7 +229,7 @@ public class TrackInfo(
             "channels=$channels, isCoverArt=$isCoverArt, metadata=$metadata, " +
             "dolbyVision=$dolbyVision, projection=$projection, rotationDegrees=$rotationDegrees, " +
             "mirrored=$mirrored, stereo3d=$stereo3d, isCommentary=$isCommentary, " +
-            "isHearingImpaired=$isHearingImpaired, isVisualImpaired=$isVisualImpaired)"
+            "isHearingImpaired=$isHearingImpaired, isVisualImpaired=$isVisualImpaired, isKaraoke=$isKaraoke)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -248,6 +256,7 @@ public class TrackInfo(
         isCommentary: Boolean = this.isCommentary,
         isHearingImpaired: Boolean = this.isHearingImpaired,
         isVisualImpaired: Boolean = this.isVisualImpaired,
+        isKaraoke: Boolean = this.isKaraoke,
     ): TrackInfo = TrackInfo(
         id = id,
         kind = kind,
@@ -272,6 +281,7 @@ public class TrackInfo(
         isCommentary = isCommentary,
         isHearingImpaired = isHearingImpaired,
         isVisualImpaired = isVisualImpaired,
+        isKaraoke = isKaraoke,
     )
 
     /** The copy from before [rotationDegrees] and [mirrored], kept for compiled callers. */

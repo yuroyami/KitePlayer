@@ -32,6 +32,7 @@ retry=Yeniden dene
 back=Geri
 trackForced=zorunlu
 trackCommentary=yorum
+trackKaraoke=karaoke
 trackHearingImpaired=işitme engelliler için
 trackDescribed=sesli betimleme
 mono=mono

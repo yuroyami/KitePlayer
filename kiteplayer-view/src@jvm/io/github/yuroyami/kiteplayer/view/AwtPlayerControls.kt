@@ -80,6 +80,9 @@ internal enum class AwtControl {
     /** Skips an intro or an ad, and stops the countdown to the next item. Both show without the bar too. */
     Skip, StopCountdown,
 
+    /** The lock that opens locked controls, which only a long press does (#1552). */
+    Unlock,
+
     /** The title of the item, which takes no press and is there for a screen reader. */
     Title;
 
@@ -145,6 +148,14 @@ internal class AwtControlsLayout(
          */
         fun of(width: Int, height: Int, shown: PlayerControlsSnapshot, skipAtStart: Boolean = false): AwtControlsLayout {
             val parts = LinkedHashMap<AwtControl, Rectangle>()
+            if (shown.locked) {
+                if (shown.errorText != null) {
+                    parts[AwtControl.Retry] = Rectangle((width - RETRY_WIDTH) / 2, height / 2 - BUTTON, RETRY_WIDTH, BUTTON)
+                }
+                val textWidth = (shown.lockText?.length ?: 0) * LETTER_WIDTH + MARGIN
+                parts[AwtControl.Unlock] = Rectangle(MARGIN, (height - BUTTON) / 2, BUTTON + textWidth, BUTTON)
+                return AwtControlsLayout(parts, height, height, MARGIN, height)
+            }
             if (shown.errorText != null) {
                 parts[AwtControl.Retry] = Rectangle((width - RETRY_WIDTH) / 2, height / 2 - BUTTON, RETRY_WIDTH, BUTTON)
             }
@@ -343,6 +354,7 @@ internal class AwtPlayerControls(
             AwtControl.Retry -> if (shown.canRetry) words.retry else shown.errorText.orEmpty()
             AwtControl.More -> words.more
             AwtControl.Back -> words.back
+            AwtControl.Unlock -> words.unlock
             AwtControl.Skip -> shown.skipText.orEmpty()
             AwtControl.StopCountdown -> shown.skipStopText.orEmpty()
             AwtControl.Title -> listOfNotNull(shown.title, shown.subtitle).joinToString(", ")
@@ -394,7 +406,8 @@ internal class AwtPlayerControls(
 
     /** Hidden controls take no press; the button of a failed item and those that skip something always show. */
     private fun takesPresses(control: AwtControl): Boolean =
-        shown.visible || control == AwtControl.Retry || control == AwtControl.Skip || control == AwtControl.StopCountdown
+        shown.visible || control == AwtControl.Retry || control == AwtControl.Skip || control == AwtControl.StopCountdown ||
+            control == AwtControl.Unlock
 
     /** Does what a press and a release on [control] do. Also what a screen reader's action does. */
     fun activate(control: AwtControl) {
@@ -411,6 +424,7 @@ internal class AwtPlayerControls(
                 openMore(layout().inMore, at?.x ?: 0, at?.y ?: 0)
             }
             AwtControl.Back -> model.goBack()
+            AwtControl.Unlock -> model.unlock()
             AwtControl.Skip -> model.skip()
             AwtControl.StopCountdown -> model.stopCountdown()
             AwtControl.Seek, AwtControl.Volume, AwtControl.Title -> Unit
@@ -481,6 +495,12 @@ internal class AwtPlayerControls(
     fun press(x: Int, y: Int) {
         view.requestFocusInWindow()
         val layout = layout()
+        if (shown.locked) {
+            // The lock takes a press only once it shows, and the first press anywhere shows it.
+            pressed = AwtControl.Unlock
+            if (shown.lockText != null && layout.hit(x, y) == AwtControl.Unlock) model.holdLock(true) else model.poke()
+            return
+        }
         pressedOwn = layout.hitOwn(x, y)?.takeIf { shown.visible }
         // In a very low player the top row lies over the seek bar, and one press goes to one of them.
         val hit = if (pressedOwn != null) null else layout.hit(x, y)?.takeIf(::takesPresses)
@@ -511,6 +531,7 @@ internal class AwtPlayerControls(
         pressed = null
         pressedOwn = null
         when {
+            was == AwtControl.Unlock -> if (shown.locked) model.holdLock(false)
             own != null -> if (layout().hitOwn(x, y) == own) model.press(own)
             was == AwtControl.Seek -> model.endScrub()
             was == AwtControl.Volume -> model.poke()
@@ -526,6 +547,11 @@ internal class AwtPlayerControls(
      * bar and the volume on, and does nothing more to what it switches.
      */
     fun key(code: Int, repeated: Boolean = false, shift: Boolean = false): Boolean {
+        if (shown.locked) {
+            // The keyboard's long press on the lock.
+            if (repeated && (code == KeyEvent.VK_ENTER || code == KeyEvent.VK_SPACE)) model.unlock() else if (!repeated) model.poke()
+            return true
+        }
         if (code !in StepKeys) return letter(code, repeated, shift)
         // The first arrow while the controls are hidden only shows them.
         if (model.wake()) return true
@@ -557,7 +583,7 @@ internal class AwtPlayerControls(
 
     override fun paint(graphics: Graphics2D, width: Int, height: Int) {
         val now = shown
-        if (!paintsHere || width <= 0 || height <= 0 || (!now.visible && !now.loading && now.errorText == null && now.skipText == null)) return
+        if (!paintsHere || width <= 0 || height <= 0 || (!now.visible && !now.loading && now.errorText == null && now.skipText == null && now.lockText == null)) return
         val layout = AwtControlsLayout.of(width, height, now, skipAtStart)
         val g = graphics
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -568,6 +594,7 @@ internal class AwtPlayerControls(
         now.errorText?.let { paintError(g, it, layout.parts.getValue(AwtControl.Retry), width, now.canRetry) }
         if (!now.visible) {
             paintSkips(g, layout, now)
+            now.lockText?.let { paintLock(g, layout.parts.getValue(AwtControl.Unlock), it) }
             return
         }
         g.color = Scrim
@@ -589,7 +616,7 @@ internal class AwtPlayerControls(
                     paintMarks(g, at, now)
                 }
                 AwtControl.Volume -> paintBar(g, at, now.volumeLevel, emptyList(), if (now.muted) Disabled else Content, thumb = 0.75f)
-                AwtControl.Retry, AwtControl.Live, AwtControl.Skip, AwtControl.StopCountdown -> Unit
+                AwtControl.Retry, AwtControl.Live, AwtControl.Skip, AwtControl.StopCountdown, AwtControl.Unlock -> Unit
                 AwtControl.Title -> paintTitle(g, at, now)
                 else -> paintIcon(g, iconOf(control, now), at, if (enabled(control, now)) Content else Disabled)
             }
@@ -645,6 +672,13 @@ internal class AwtPlayerControls(
     private fun paintSkips(g: Graphics2D, layout: AwtControlsLayout, now: PlayerControlsSnapshot) {
         now.skipText?.let { paintTextButton(g, layout.parts.getValue(AwtControl.Skip), it) }
         now.skipStopText?.let { paintTextButton(g, layout.parts.getValue(AwtControl.StopCountdown), it) }
+    }
+
+    private fun paintLock(g: Graphics2D, at: Rectangle, text: String) {
+        paintTextButton(g, at, "")
+        paintIcon(g, ControlIconShapes.Lock, Rectangle(at.x, at.y, AwtControlsLayout.BUTTON, at.height), Content)
+        g.color = Content
+        g.drawString(text, at.x + AwtControlsLayout.BUTTON, at.centerY.toInt() + 5)
     }
 
     private val skipAtStart: Boolean get() = model.options.skipPlace == PlayerControlsSkipPlace.Start
@@ -757,6 +791,7 @@ internal class AwtPlayerControls(
             AwtControl.Next -> ControlIconShapes.Next
             AwtControl.More -> ControlIconShapes.More
             AwtControl.Back -> ControlIconShapes.Back
+            AwtControl.Unlock -> ControlIconShapes.Lock
             else -> control.side?.icon(now) ?: emptyList()
         }
     }

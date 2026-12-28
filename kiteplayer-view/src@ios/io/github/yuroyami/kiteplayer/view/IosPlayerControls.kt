@@ -42,6 +42,7 @@ import platform.UIKit.UIImage
 import platform.UIKit.UIImageRenderingMode
 import platform.UIKit.UILabel
 import platform.UIKit.UIMenu
+import platform.UIKit.UILongPressGestureRecognizer
 import platform.UIKit.UIPanGestureRecognizer
 import platform.UIKit.UIPinchGestureRecognizer
 import platform.UIKit.UISemanticContentAttributeForceLeftToRight
@@ -128,6 +129,9 @@ internal class ControlsOverlayView(
     val skipButton = textButton { model.skip() }
     val skipStopButton = textButton { model.stopCountdown() }
 
+    /** The lock that opens locked controls after a long press (#1552). VoiceOver finds the way out on the picture. */
+    val lockButton = textButton { model.pressLock() }
+
     /**
      * The seek bar, made when this view first enters a window. A slider made in a process with no
      * application object stops that process at its next screen update, and a unit test is one.
@@ -198,7 +202,11 @@ internal class ControlsOverlayView(
         retryButton.layer.cornerRadius = 8.0
         addSubview(errorLabel)
         addSubview(retryButton)
-        for (button in listOf(skipButton, skipStopButton)) {
+        lockButton.setImage(iconImage(ControlIconShapes.Lock), forState = UIControlStateNormal)
+        lockButton.tintColor = UIColor.whiteColor
+        lockButton.setIsAccessibilityElement(false)
+        lockButton.addGestureRecognizer(UILongPressGestureRecognizer(target = this, action = NSSelectorFromString("lockHeld:")))
+        for (button in listOf(skipButton, skipStopButton, lockButton)) {
             button.backgroundColor = MenuColor
             button.layer.cornerRadius = 8.0
             addSubview(button)
@@ -322,9 +330,15 @@ internal class ControlsOverlayView(
         model.toggleVisible()
     }
 
+    @ObjCAction
+    fun lockHeld(recognizer: UILongPressGestureRecognizer) {
+        if (recognizer.state == UIGestureRecognizerStateBegan) model.unlock()
+    }
+
     /** Two fingers change the size of the picture (#1625). */
     @ObjCAction
     fun picturePinched(recognizer: UIPinchGestureRecognizer) {
+        if (shown.locked) return
         when (recognizer.state) {
             UIGestureRecognizerStateBegan -> {
                 val aspect = bounds.useContents { if (size.height > 0.0) size.width / size.height else 0.0 }
@@ -339,6 +353,7 @@ internal class ControlsOverlayView(
 
     @ObjCAction
     fun picturePanned(recognizer: UIPanGestureRecognizer) {
+        if (shown.locked) return
         val width = picture.bounds.useContents { size.width }
         val moved = recognizer.translationInView(picture)
         val dx = moved.useContents { x }
@@ -395,6 +410,11 @@ internal class ControlsOverlayView(
 
     /** Does what the key [code] does, and answers false for one the controls do not take. */
     internal fun keyPressed(code: Long, shift: Boolean = false): Boolean {
+        if (shown.locked) {
+            // UIKit tells of no held key, so Return opens the lock once it shows.
+            if (code == UIKeyboardHIDUsageKeyboardReturnOrEnter && shown.lockText != null) model.unlock() else model.poke()
+            return true
+        }
         val arrows = code == UIKeyboardHIDUsageKeyboardLeftArrow || code == UIKeyboardHIDUsageKeyboardRightArrow ||
             code == UIKeyboardHIDUsageKeyboardUpArrow || code == UIKeyboardHIDUsageKeyboardDownArrow
         // The first arrow while the controls are hidden only shows them.
@@ -435,10 +455,11 @@ internal class ControlsOverlayView(
             (now.behindLive == null) != (shown.behindLive == null) || now.errorText != shown.errorText ||
             now.canRetry != shown.canRetry || now.scrubLines != shown.scrubLines ||
             now.title != shown.title || now.subtitle != shown.subtitle || now.canGoBack != shown.canGoBack ||
-            now.skipText != shown.skipText || now.skipStopText != shown.skipStopText
+            now.skipText != shown.skipText || now.skipStopText != shown.skipStopText ||
+            now.lockText != shown.lockText
         shown = now
         bar.hidden = !now.visible
-        picture.setAccessibilityHint(if (now.visible) words.hideControls else words.showControls)
+        picture.setAccessibilityHint(if (now.locked) words.unlock else if (now.visible) words.hideControls else words.showControls)
 
         if (playShowsPlay != now.showsPlay) {
             playShowsPlay = now.showsPlay
@@ -492,6 +513,8 @@ internal class ControlsOverlayView(
         errorLabel.hidden = now.errorText == null
         errorLabel.text = now.errorText
         retryButton.hidden = !now.canRetry
+        lockButton.hidden = now.lockText == null
+        lockButton.setTitle(now.lockText, forState = UIControlStateNormal)
         skipButton.hidden = now.skipText == null
         skipButton.setTitle(now.skipText, forState = UIControlStateNormal)
         skipStopButton.hidden = now.skipStopText == null
@@ -640,6 +663,8 @@ internal class ControlsOverlayView(
         errorLabel.setFrame(CGRectMake(MARGIN, middle - ERROR_HEIGHT, (width - 2 * MARGIN).coerceAtLeast(0.0), ERROR_HEIGHT))
         val retryWidth = retryButton.intrinsicContentSize.useContents { this.width } + 3 * MARGIN
         retryButton.setFrame(CGRectMake((width - retryWidth) / 2, middle + MARGIN, retryWidth, BUTTON))
+        val lockWidth = lockButton.intrinsicContentSize.useContents { this.width } + 3 * MARGIN
+        lockButton.setFrame(CGRectMake(if (fromRight) rowRight - lockWidth else rowLeft, (height - BUTTON) / 2, lockWidth, BUTTON))
         // The leading side is on the right in a right-to-left layout.
         val skipsOnLeft = (model.options.skipPlace == PlayerControlsSkipPlace.Start) != fromRight
         val skipTop = (if (shown.visible) barTop else height - safeBottom) - MARGIN - BUTTON

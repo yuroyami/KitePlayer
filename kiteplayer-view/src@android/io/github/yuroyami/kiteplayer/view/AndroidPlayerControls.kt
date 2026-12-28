@@ -18,6 +18,8 @@ import android.view.Menu
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
@@ -172,6 +174,28 @@ internal class ControlsOverlay(
         asButton { model.stopCountdown() }
     }
     private val skips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    /** The lock that opens locked controls after a long press (#1552). A screen reader finds the way out on the layer. */
+    private val lockIcon = ControlIconButton(context).apply {
+        icon = ControlIconShapes.Lock
+        isClickable = false
+        isFocusable = false
+    }
+    private val lockText = whiteText()
+    private val lock = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setBackgroundColor(MENU_COLOR)
+        setPadding(0, 0, dp(12f), 0)
+        visibility = GONE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        setOnClickListener { model.pressLock() }
+        setOnLongClickListener { model.unlock(); true }
+        isFocusable = false
+    }
+
+    /** The key that unlocked the controls or asked before leaving, whose repeats and release do nothing more. */
+    private var lockKey = KeyEvent.KEYCODE_UNKNOWN
+    private var backAsks: Any? = null
     private val error = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -263,6 +287,9 @@ internal class ControlsOverlay(
         skips.addView(skip, LinearLayout.LayoutParams(wrap, dp(BUTTON_DP)))
         skips.addView(stopCountdown, LinearLayout.LayoutParams(wrap, dp(BUTTON_DP)).apply { marginStart = dp(8f) })
         addView(skips, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+        lock.addView(lockIcon, square())
+        lock.addView(lockText, LinearLayout.LayoutParams(wrap, wrap))
+        addView(lock, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START))
         addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         // The layer itself is the picture's button: it holds the focus while the bar is hidden.
@@ -327,12 +354,44 @@ internal class ControlsOverlay(
             topParams.setMargins(left, top, right, 0)
             topBar.layoutParams = topParams
         }
+        val lockParams = lock.layoutParams as? LayoutParams
+        if (lockParams != null && (lockParams.leftMargin != left + dp(8f) || lockParams.rightMargin != right + dp(8f))) {
+            lockParams.setMargins(left + dp(8f), 0, right + dp(8f), 0)
+            lock.layoutParams = lockParams
+        }
     }
 
     /** Asks for the insets, which Android gives to a view added to a window only when something asks (#1366). */
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         requestApplyInsets()
+        followBack()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopAskingBack()
+        super.onDetachedFromWindow()
+    }
+
+    /**
+     * Takes the way back for as long as it is only to ask (#1552). Android 13 and later give it to a callback of the
+     * window, in an application that asks for that in its manifest. Elsewhere it arrives as a key.
+     */
+    private fun followBack() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val asks = isAttachedToWindow && !model.leavesOnBack
+        if (!asks) return stopAskingBack()
+        if (backAsks != null) return
+        val dispatcher = findOnBackInvokedDispatcher() ?: return
+        val callback = OnBackInvokedCallback { val _ = model.askBeforeLeaving() }
+        dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+        backAsks = callback
+    }
+
+    private fun stopAskingBack() {
+        if (Build.VERSION.SDK_INT < 33) return
+        (backAsks as? OnBackInvokedCallback)?.let { findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(it) }
+        backAsks = null
     }
 
     /** Stops following the model, which the caller closes. */
@@ -390,7 +449,10 @@ internal class ControlsOverlay(
         val words = model.strings
         val wasVisible = shown.visible
         shown = now
-        contentDescription = if (now.visible) words.hideControls else words.showControls
+        contentDescription = if (now.locked) words.unlock else if (now.visible) words.hideControls else words.showControls
+        lock.visibility = if (now.lockText != null) VISIBLE else GONE
+        lockText.showText(now.lockText)
+        followBack()
         if (!now.visible && wasVisible && (bar.hasFocus() || topBar.hasFocus())) requestFocus()
         bar.visibility = if (now.visible) VISIBLE else GONE
 
@@ -557,6 +619,10 @@ internal class ControlsOverlay(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (shown.locked) {
+            if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 pointer = event.getPointerId(0)
@@ -626,6 +692,11 @@ internal class ControlsOverlay(
     private fun pictureFraction(x: Float): Float = model.pictureScrubFraction(scrubFrom, (x - downX) / width)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == lockKey) {
+            if (event.action == KeyEvent.ACTION_UP) lockKey = KeyEvent.KEYCODE_UNKNOWN
+            return true
+        }
+        if (shown.locked) return lockedKey(event)
         // With the focus on the layer itself the bar is as far away as when it is hidden.
         when (val action = controlsKeyAction(event.keyCode, hidden = !shown.visible || isFocused)) {
             is ControlsKeyAction.Run -> {
@@ -655,6 +726,29 @@ internal class ControlsOverlay(
             ControlsKeyAction.Pass -> if (letter(event)) return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** A key while the controls are locked (#1552): only a media key does its work, and a held middle key unlocks. */
+    private fun lockedKey(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val action = controlsKeyAction(event.keyCode, hidden = true)
+        when {
+            event.keyCode == KeyEvent.KEYCODE_BACK -> {
+                if (!down || event.repeatCount > 0 || !model.askBeforeLeaving()) return super.dispatchKeyEvent(event)
+                lockKey = event.keyCode
+            }
+            action is ControlsKeyAction.Run -> if (down && model.options.lockKeepsMediaKeys) {
+                val steps = action.command == PlayerControlsCommand.Forward || action.command == PlayerControlsCommand.Back
+                if (event.repeatCount == 0 || steps) model.run(action.command)
+            }
+            action == ControlsKeyAction.Pass && shortcutKeyOf(event.keyCode) == null -> return super.dispatchKeyEvent(event)
+            down && event.repeatCount == 0 -> model.poke()
+            down && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) -> {
+                lockKey = event.keyCode
+                model.unlock()
+            }
+        }
+        return true
     }
 
     /** Does what the list of the shortcuts has for the key of [event]. */

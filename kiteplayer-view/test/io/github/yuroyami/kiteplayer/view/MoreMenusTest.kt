@@ -109,7 +109,7 @@ class MoreMenusTest {
         val model = controlsModel(player)
         assertFalse(model.state.value.offers(PlayerControlsMenu.PictureSize))
         assertFalse(model.beginPinch(2f))
-        model.hiddenButtons = setOf(PlayerControlsStandardButton.SleepTimer, PlayerControlsStandardButton.Chapters)
+        model.hiddenButtons = setOf(PlayerControlsStandardButton.SleepTimer, PlayerControlsStandardButton.Chapters, PlayerControlsStandardButton.Lock)
         assertTrue(model.state.value.sideButtons().none { it.onlyInMore })
     }
 

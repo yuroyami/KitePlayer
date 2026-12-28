@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The menus of the default controls. */
@@ -194,6 +195,15 @@ public class PlayerControlsSnapshot(
     public val skipText: String? = null,
     /** What the button beside it says that stops the countdown to the next item, or null while nothing counts. */
     public val skipStopText: String? = null,
+    /**
+     * True while the controls are locked against touches. [visible] is false then, and a touch shows [lockText]
+     * and nothing else. See [PlayerControlsModel.lock].
+     */
+    public val locked: Boolean = false,
+    /** What stands beside the lock for a moment after a touch, or null while no lock shows. */
+    public val lockText: String? = null,
+    /** True when the menu for more offers to lock the controls. */
+    public val canLock: Boolean = false,
 ) {
     /** The constructor from before [behindLive], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -293,7 +303,10 @@ public class PlayerControlsSnapshot(
             subtitle == other.subtitle &&
             canGoBack == other.canGoBack &&
             skipText == other.skipText &&
-            skipStopText == other.skipStopText
+            skipStopText == other.skipStopText &&
+            locked == other.locked &&
+            lockText == other.lockText &&
+            canLock == other.canLock
     }
 
     override fun hashCode(): Int {
@@ -338,6 +351,9 @@ public class PlayerControlsSnapshot(
         result = 31 * result + canGoBack.hashCode()
         result = 31 * result + skipText.hashCode()
         result = 31 * result + skipStopText.hashCode()
+        result = 31 * result + locked.hashCode()
+        result = 31 * result + lockText.hashCode()
+        result = 31 * result + canLock.hashCode()
         return result
     }
 
@@ -354,7 +370,8 @@ public class PlayerControlsSnapshot(
             "errorText=$errorText, canRetry=$canRetry, fullScreen=$fullScreen, buttons=$buttons, " +
             "hiddenButtons=$hiddenButtons, moreChoices=$moreChoices, chapterText=$chapterText, " +
             "chapterMarks=$chapterMarks, markerDots=$markerDots, title=$title, subtitle=$subtitle, canGoBack=$canGoBack, " +
-            "skipText=$skipText, skipStopText=$skipStopText)"
+            "skipText=$skipText, skipStopText=$skipStopText, " +
+            "locked=$locked, lockText=$lockText, canLock=$canLock)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -399,6 +416,9 @@ public class PlayerControlsSnapshot(
         canGoBack: Boolean = this.canGoBack,
         skipText: String? = this.skipText,
         skipStopText: String? = this.skipStopText,
+        locked: Boolean = this.locked,
+        lockText: String? = this.lockText,
+        canLock: Boolean = this.canLock,
     ): PlayerControlsSnapshot = PlayerControlsSnapshot(
         visible = visible,
         showsPlay = showsPlay,
@@ -441,6 +461,9 @@ public class PlayerControlsSnapshot(
         canGoBack = canGoBack,
         skipText = skipText,
         skipStopText = skipStopText,
+        locked = locked,
+        lockText = lockText,
+        canLock = canLock,
     )
 
     /** The copy from before [behindLive], kept for compiled callers. */
@@ -484,6 +507,7 @@ internal fun PlayerControlsSnapshot.sideButtons(): List<SideButton> = SideButton
         SideButton.Mute -> PlayerControlsStandardButton.Volume !in hiddenButtons
         SideButton.PictureInPicture -> canPictureInPicture
         SideButton.FullScreen -> canFullScreen
+        SideButton.Lock -> canLock
         else -> offers(button.menu!!)
     }
 }
@@ -515,6 +539,7 @@ internal fun SideButton.label(now: PlayerControlsSnapshot, words: PlayerControls
     SideButton.Chapters -> words.chapters
     SideButton.PictureSize -> words.pictureSize
     SideButton.SleepTimer -> words.sleepTimer
+    SideButton.Lock -> words.lock
     SideButton.PictureInPicture -> words.pictureInPicture
     SideButton.FullScreen -> if (now.fullScreen) words.exitFullScreen else words.fullScreen
 }
@@ -530,6 +555,7 @@ internal fun SideButton.icon(now: PlayerControlsSnapshot): List<IconLayer> = whe
     SideButton.FullScreen -> if (now.fullScreen) ControlIconShapes.ExitFullScreen else ControlIconShapes.FullScreen
     // Their menus stand inside the menu for more, which has the one icon.
     SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer -> ControlIconShapes.More
+    SideButton.Lock -> ControlIconShapes.Lock
 }
 
 /** Does what a press on this button does, for one that opens no menu. */
@@ -538,6 +564,7 @@ internal fun SideButton.act(model: PlayerControlsModel) {
         SideButton.Mute -> model.toggleMute()
         SideButton.PictureInPicture -> model.enterPictureInPicture()
         SideButton.FullScreen -> model.toggleFullScreen()
+        SideButton.Lock -> model.lock()
         else -> Unit
     }
 }
@@ -664,6 +691,11 @@ public class PlayerControlsModel internal constructor(
     internal var screenReaderRuns: () -> Boolean = { false }
 
     private val skips = SkipState()
+    private var locked = false
+    private var lockShown = false
+    private var asksToLeave = false
+    private var lockJob: Job? = null
+    private var unlockJob: Job? = null
     private var visible = true
     private var held = false
     private var hideJob: Job? = null
@@ -1040,6 +1072,10 @@ public class PlayerControlsModel internal constructor(
         openMenu: (SideButton) -> Unit,
         showShortcuts: (List<String>) -> Unit,
     ): Boolean {
+        if (locked) {
+            if (!repeated) poke()
+            return true
+        }
         val own = ownButtonOf(key, shift)?.let(buttons::getOrNull)
         val shortcut = shortcutOf(options.shortcuts, key, shift, ::can)
         val command = shortcut?.command
@@ -1127,6 +1163,7 @@ public class PlayerControlsModel internal constructor(
 
     /** Shows the controls and starts the timeout again. Call it for every touch, key and pointer move. */
     public fun poke() {
+        if (locked) return showLock(leaving = false)
         visible = true
         rearm()
         applyLift()
@@ -1153,12 +1190,84 @@ public class PlayerControlsModel internal constructor(
 
     /** Hides the controls when they show, and shows them otherwise, as a tap on the picture does. */
     public fun toggleVisible() {
-        if (visible) hide() else poke()
+        if (locked) pressLock() else if (visible) hide() else poke()
+    }
+
+    /**
+     * Locks the controls against touches, as their button does: they hide, and touches, drags and keys only show a
+     * small lock, which opens them again after a long press. The media keys go on working, unless
+     * [PlayerControlsOptions.lockKeepsMediaKeys] is false. The calls of this model go on working too.
+     *
+     * On Android the first way back while they are locked only asks, and the second leaves. An iOS application that
+     * leaves the player by a swipe reads [PlayerControlsSnapshot.locked] for that. The tvOS view has no lock.
+     */
+    public fun lock() {
+        if (closed || locked) return
+        cancelScrub()
+        endPinch()
+        locked = true
+        held = false
+        visible = false
+        rearm()
+        applyLift()
+        showLock(leaving = false)
+    }
+
+    /** Opens locked controls again and shows them. */
+    public fun unlock() {
+        if (!locked) return
+        locked = false
+        lockShown = false
+        asksToLeave = false
+        lockJob?.cancel()
+        unlockJob?.cancel()
+        poke()
+    }
+
+    private fun showLock(leaving: Boolean) {
+        if (closed) return
+        lockShown = true
+        asksToLeave = leaving
+        lockJob?.cancel()
+        lockJob = scope.launch {
+            // Under a screen reader the text stays, as the controls do.
+            do delay(recommendedHideAfter(hideAfter)) while (screenReaderRuns())
+            lockShown = false
+            asksToLeave = false
+            publish()
+        }
+        publish()
+    }
+
+    /** A tap or a click while the controls are locked. Under a screen reader, whose user found the way out by its name, it unlocks. */
+    internal fun pressLock() {
+        if (screenReaderRuns()) unlock() else poke()
+    }
+
+    /** Follows a finger or a button that goes [down] on the lock: held long enough, it unlocks. */
+    internal fun holdLock(down: Boolean) {
+        unlockJob?.cancel()
+        unlockJob = null
+        poke()
+        if (down) unlockJob = scope.launch {
+            delay(UNLOCK_HOLD)
+            unlock()
+        }
+    }
+
+    /** True while the next way back leaves the film, because the last one asked. */
+    internal val leavesOnBack: Boolean get() = !locked || asksToLeave
+
+    /** The way back while the controls are locked. True when it only asked, and false when it is to leave. */
+    internal fun askBeforeLeaving(): Boolean {
+        if (leavesOnBack) return false
+        showLock(leaving = true)
+        return true
     }
 
     /** True keeps the controls up, for as long as a menu is open. False starts the timeout again. */
     public fun hold(held: Boolean) {
-        this.held = held
+        this.held = held && !locked
         rearm()
     }
 
@@ -1170,6 +1279,8 @@ public class PlayerControlsModel internal constructor(
         hideJob?.cancel()
         hideJob = null
         loadingJob?.cancel()
+        lockJob?.cancel()
+        unlockJob?.cancel()
         lift.settle()
     }
 
@@ -1296,7 +1407,7 @@ public class PlayerControlsModel internal constructor(
             seekLength = span?.length,
             loading = loading,
             errorText = failure?.let(words.failed),
-            canRetry = failure?.let(::retryHelps) ?: false,
+            canRetry = !locked && failure?.let(::retryHelps) ?: false,
             fullScreen = isFullScreen,
             buttons = buttons,
             hiddenButtons = hiddenButtons,
@@ -1307,8 +1418,11 @@ public class PlayerControlsModel internal constructor(
             title = named,
             subtitle = subtitleOf(player).takeIf { named != null },
             canGoBack = onBack != null,
-            skipText = skips.text(words),
-            skipStopText = words.stayHere.takeIf { skips.secondsLeft != null },
+            skipText = skips.text(words).takeIf { !locked },
+            skipStopText = words.stayHere.takeIf { !locked && skips.secondsLeft != null },
+            locked = locked,
+            lockText = if (!lockShown) null else if (asksToLeave) words.lockLeave else words.lockHint,
+            canLock = player.media != null && PlayerControlsStandardButton.Lock !in hiddenButtons,
         )
     }
 
@@ -1322,6 +1436,9 @@ public class PlayerControlsModel internal constructor(
 }
 
 private const val LOG_TAG = "KitePlayerControls"
+
+/** How long a press on the lock takes to open locked controls. */
+private val UNLOCK_HOLD: Duration = 600.milliseconds
 
 /**
  * Keeps subtitles above the controls while they show (#648): it tells the engine how much of the

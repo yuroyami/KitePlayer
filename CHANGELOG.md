@@ -31,6 +31,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   of a queue item it opens the next one, by itself after `PlayerControlsOptions.nextCountdown` when an app sets that.
   `showsSkipButton` turns it off and `skipPlace` moves it. Give a film without such chapters its times with
   `KitePlayer.setItemChapters` (#1620).
+- The menu for more of the ready-made controls locks them against touches. A touch then shows a small lock, which opens
+  after a long press, and does nothing else. A screen reader finds the way out by its name, and on Android the way back
+  asks once before it leaves. The media keys go on working unless `PlayerControlsOptions.lockKeepsMediaKeys` is false.
+  `PlayerControlsModel.lock` and `ControlsVisibility.lock` do the same from an app's code, and
+  `PlayerControlsStandardButton.Lock` leaves the entry out (#1552).
 - The ready-made controls say why an item cannot play, such as `You are offline` or `This format does not play
   here`, where they said `This cannot be played` for each error. The button to try again shows only where
   that can help, and `PlayerControlsSnapshot.canRetry` and `PlaybackStatusState.canRetry` tell controls of

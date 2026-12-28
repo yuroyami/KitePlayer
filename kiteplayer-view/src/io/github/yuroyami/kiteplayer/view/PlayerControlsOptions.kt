@@ -36,6 +36,8 @@ public class PlayerControlsOptions(
      * button and a second button to stay. Null, the default, waits for a press.
      */
     public val nextCountdown: Duration? = null,
+    /** Whether the media keys that reach the player and the button of a headset work while the controls are locked. */
+    public val lockKeepsMediaKeys: Boolean = true,
 ) {
     init {
         require(nextCountdown == null || nextCountdown.isFinite() && nextCountdown > Duration.ZERO) { "nextCountdown must be finite and more than zero, was $nextCountdown" }
@@ -45,7 +47,7 @@ public class PlayerControlsOptions(
     override fun equals(other: Any?): Boolean =
         this === other || other is PlayerControlsOptions && sleepFade == other.sleepFade && showsTitle == other.showsTitle &&
             shortcuts == other.shortcuts && showsSkipButton == other.showsSkipButton && skipPlace == other.skipPlace &&
-            nextCountdown == other.nextCountdown
+            nextCountdown == other.nextCountdown && lockKeepsMediaKeys == other.lockKeepsMediaKeys
 
     override fun hashCode(): Int {
         var result = sleepFade.hashCode()
@@ -54,12 +56,14 @@ public class PlayerControlsOptions(
         result = 31 * result + showsSkipButton.hashCode()
         result = 31 * result + skipPlace.hashCode()
         result = 31 * result + nextCountdown.hashCode()
+        result = 31 * result + lockKeepsMediaKeys.hashCode()
         return result
     }
 
     override fun toString(): String =
         "PlayerControlsOptions(sleepFade=$sleepFade, showsTitle=$showsTitle, shortcuts=$shortcuts, " +
-            "showsSkipButton=$showsSkipButton, skipPlace=$skipPlace, nextCountdown=$nextCountdown)"
+            "showsSkipButton=$showsSkipButton, skipPlace=$skipPlace, nextCountdown=$nextCountdown, " +
+            "lockKeepsMediaKeys=$lockKeepsMediaKeys)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -69,7 +73,9 @@ public class PlayerControlsOptions(
         showsSkipButton: Boolean = this.showsSkipButton,
         skipPlace: PlayerControlsSkipPlace = this.skipPlace,
         nextCountdown: Duration? = this.nextCountdown,
-    ): PlayerControlsOptions = PlayerControlsOptions(sleepFade, showsTitle, shortcuts, showsSkipButton, skipPlace, nextCountdown)
+        lockKeepsMediaKeys: Boolean = this.lockKeepsMediaKeys,
+    ): PlayerControlsOptions =
+        PlayerControlsOptions(sleepFade, showsTitle, shortcuts, showsSkipButton, skipPlace, nextCountdown, lockKeepsMediaKeys)
 
     public companion object {
         /** The defaults, one instance for every default parameter. */

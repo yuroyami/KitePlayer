@@ -117,6 +117,14 @@ public class PlayerControlsStrings(
     public val nextIn: (Int) -> String = { "Next in $it" },
     /** The button that stops the countdown to the next item. */
     public val stayHere: String = "Stay here",
+    /** The button that locks the controls against touches. */
+    public val lock: String = "Lock the controls",
+    /** What a screen reader calls the way out of the locked controls. */
+    public val unlock: String = "Unlock the controls",
+    /** Stands beside the lock after a touch while the controls are locked. */
+    public val lockHint: String = "Hold the lock to unlock",
+    /** Stands beside the lock after the first way back while the controls are locked. */
+    public val lockLeave: String = "Go back once more to leave",
     /** The menu of the chapters. */
     public val chapters: String = "Chapters",
     /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */

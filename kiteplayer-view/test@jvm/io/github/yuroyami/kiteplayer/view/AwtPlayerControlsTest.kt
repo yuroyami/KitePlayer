@@ -561,4 +561,25 @@ class AwtPlayerControlsTest {
         assertEquals(AwtControlsLayout.MARGIN, controls.part(AwtControl.Skip).x)
         controls.close()
     }
+
+    @Test
+    fun aLockedPlayerTakesNoClickAndNoKeyButAHeldOne() {
+        val player = ScriptedControlsPlayer(playingSnapshot(duration = 100))
+        val controls = controls(player)
+        val play = controls.part(AwtControl.Play)
+        controls.model.lock()
+        click(play)
+        assertTrue(press(KeyEvent.VK_RIGHT))
+        assertTrue(press(KeyEvent.VK_K))
+        assertEquals(emptyList(), player.calls.filterNot { "inset" in it })
+        assertEquals(listOf(AwtControl.Unlock), controls.reachable())
+        click(controls.part(AwtControl.Unlock))
+        assertTrue(controls.model.state.value.locked, "a click on the lock is no long press")
+        now += 500
+        keyDown(KeyEvent.VK_ENTER, now)
+        keyDown(KeyEvent.VK_ENTER, now + 40)
+        assertFalse(controls.model.state.value.locked)
+        assertTrue(controls.model.state.value.visible)
+        controls.close()
+    }
 }

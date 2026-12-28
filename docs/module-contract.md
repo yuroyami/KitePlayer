@@ -588,6 +588,12 @@ item, and `PlayerControlsOptions.nextCountdown` lets it open by itself, with a s
 countdown runs with the film, so a pause stops it. During an ad the button is there once the ad may be
 skipped. A press leaves hidden controls hidden, and so does Enter, or the middle key of a remote.
 
+**Lock.** `PlayerControlsModel.lock` and `ControlsVisibility.lock`, or the entry in the menu for more, lock the
+controls against touches (#1552). The bar and the button to skip hide, and a touch, a drag or a key only shows a
+small lock with a line of text. A long press on it opens the controls, and so does a held Enter or space, or
+on iOS a second Return. Under a screen reader one press on the picture does, which is named after that. The
+countdown to the next item runs on. An application that leaves the player itself reads `locked` first.
+
 **Keys.** `PlayerControlsOptions.shortcuts` holds the keys and what each does, for the native views and
 for the Compose controls (#1624). `PlayerControlsShortcut.Default` lists them, and H shows the ones that
 do something now. An application adds keys of its own, takes some out, or gives an empty list. A key

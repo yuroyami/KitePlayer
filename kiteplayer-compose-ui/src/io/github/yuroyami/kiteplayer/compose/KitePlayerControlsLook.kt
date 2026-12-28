@@ -162,6 +162,14 @@ public class KitePlayerControlsLabels(
     public val nextIn: (Int) -> String = DefaultStrings.nextIn,
     /** The button that stops the countdown to the next item. */
     public val stayHere: String = DefaultStrings.stayHere,
+    /** The button that locks the controls against touches. */
+    public val lock: String = DefaultStrings.lock,
+    /** What a screen reader calls the way out of the locked controls. */
+    public val unlock: String = DefaultStrings.unlock,
+    /** Stands beside the lock after a touch while the controls are locked. */
+    public val lockHint: String = DefaultStrings.lockHint,
+    /** Stands beside the lock after the first way back while the controls are locked. */
+    public val lockLeave: String = DefaultStrings.lockLeave,
     /** The menu of the chapters. */
     public val chapters: String = DefaultStrings.chapters,
     /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */
@@ -209,6 +217,7 @@ public class KitePlayerControlsLabels(
         nextPicture = strings.nextPicture, previousPicture = strings.previousPicture,
         faster = strings.faster, slower = strings.slower, toggleSubtitles = strings.toggleSubtitles,
         nextSubtitles = strings.nextSubtitles, nextAudio = strings.nextAudio,
+        lock = strings.lock, unlock = strings.unlock, lockHint = strings.lockHint, lockLeave = strings.lockLeave,
         skip = strings.skip, skipSection = strings.skipSection, skipAd = strings.skipAd, playNext = strings.playNext,
         nextIn = strings.nextIn, stayHere = strings.stayHere,
         back = strings.back, chapters = strings.chapters, chapterName = strings.chapterName,
@@ -270,6 +279,7 @@ public class KitePlayerControlsLabels(
         previousChapter = previousChapter, toStart = toStart, toEnd = toEnd, toTenth = toTenth,
         nextPicture = nextPicture, previousPicture = previousPicture, faster = faster, slower = slower,
         toggleSubtitles = toggleSubtitles, nextSubtitles = nextSubtitles, nextAudio = nextAudio,
+        lock = lock, unlock = unlock, lockHint = lockHint, lockLeave = lockLeave,
         skip = skip, skipSection = skipSection, skipAd = skipAd, playNext = playNext, nextIn = nextIn, stayHere = stayHere,
         back = back, chapters = chapters, chapterName = chapterName, pictureSize = pictureSize,
         pictureFit = pictureFit, pictureFill = pictureFill, pictureStretch = pictureStretch,

@@ -615,9 +615,9 @@ public fun showsPlay(player: PlayerSnapshot): Boolean = !player.playRequested ||
 @KitePlayerInternalApi
 @HiddenFromObjC
 public enum class SideButton {
-    Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen, Chapters, PictureSize, SleepTimer;
+    Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen, Chapters, PictureSize, SleepTimer, Lock;
 
-    /** True for a menu that always stands inside the menu for more, because few viewers need it often. */
+    /** True for one that always stands inside the menu for more, because few viewers need it often. */
     public val onlyInMore: Boolean get() = this >= Chapters
 }
 
@@ -714,6 +714,7 @@ public val SideButton.standard: PlayerControlsStandardButton?
         SideButton.Chapters -> PlayerControlsStandardButton.Chapters
         SideButton.PictureSize -> PlayerControlsStandardButton.PictureSize
         SideButton.SleepTimer -> PlayerControlsStandardButton.SleepTimer
+        SideButton.Lock -> PlayerControlsStandardButton.Lock
         SideButton.PictureInPicture, SideButton.FullScreen -> null
     }
 

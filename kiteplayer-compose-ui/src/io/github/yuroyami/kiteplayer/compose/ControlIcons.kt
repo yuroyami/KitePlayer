@@ -196,6 +196,18 @@ internal object ControlIcons {
         }
     }
 
+    val Lock: ImageVector by lazy {
+        icon("Lock") {
+            filled { rect(5f, 11f, 14f, 10f) }
+            stroked {
+                moveTo(8f, 11f)
+                lineTo(8f, 8f)
+                arcToRelative(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 8f, dy1 = 0f)
+                lineTo(16f, 11f)
+            }
+        }
+    }
+
     val FullScreen: ImageVector by lazy {
         icon("FullScreen") {
             stroked {

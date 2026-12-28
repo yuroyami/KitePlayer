@@ -32,6 +32,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -862,5 +863,35 @@ class ControlsUiTest {
         onNodeWithText("Play next").performClick()
         waitForIdle()
         assertEquals("next", target.commands().last())
+    }
+
+    @Test
+    fun lockedControlsTakeNoTouchUntilALongPressOnTheLock() = runComposeUiTest {
+        val film = everything.copy(status = PlaybackStatus.Playing, media = MediaItem("film.mp4"))
+        val target = ScriptedTarget(film, Progress(position = 5.seconds))
+        val visibility = ControlsVisibility()
+        showControls(target, visibility = visibility)
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Lock the controls").performScrollTo().performClick()
+        waitForIdle()
+        assertTrue(visibility.locked && !visibility.visible)
+        onNodeWithContentDescription("Play").assertDoesNotExist()
+        onRoot().performTouchInput { click(center) }
+        onRoot().performTouchInput { swipe(center, centerRight, 300) }
+        onRoot().performKeyInput { pressKey(Key.K); pressKey(Key.DirectionRight) }
+        waitForIdle()
+        assertEquals(emptyList(), target.commands())
+        assertTrue(visibility.lockShown)
+        onRoot().performTouchInput { longClick(androidx.compose.ui.geometry.Offset(28f, centerY)) }
+        waitForIdle()
+        assertTrue(!visibility.locked && visibility.visible)
+        // A held Enter opens it too, and is no press on a button.
+        visibility.lock()
+        waitForIdle()
+        onNodeWithContentDescription("Unlock the controls").requestFocus()
+        onRoot().performKeyInput { keyDown(Key.Enter); advanceEventTime(900); keyUp(Key.Enter) }
+        waitForIdle()
+        assertFalse(visibility.locked)
+        assertEquals(emptyList(), target.commands())
     }
 }

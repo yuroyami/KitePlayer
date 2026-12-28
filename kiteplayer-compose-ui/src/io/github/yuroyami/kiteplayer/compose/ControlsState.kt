@@ -19,6 +19,7 @@ import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
 import io.github.yuroyami.kiteplayer.view.DefaultControlsSpeeds
 import io.github.yuroyami.kiteplayer.view.LoadingDelay
 import io.github.yuroyami.kiteplayer.view.MenuChoice
@@ -374,18 +375,62 @@ public class ControlsVisibility internal constructor(visible: Boolean = true) {
     internal var interactions: Int by mutableIntStateOf(0)
         private set
 
+    /**
+     * True while the controls are locked against touches (#1552). [visible] is false then, and a touch or [show]
+     * shows a small lock that opens them after a long press.
+     */
+    public var locked: Boolean by mutableStateOf(false)
+        private set
+
+    /** True for a moment after a touch while the controls are locked. */
+    internal var lockShown: Boolean by mutableStateOf(false)
+        private set
+
+    /** True while the text beside the lock says that the next way back leaves. */
+    internal var asksToLeave: Boolean by mutableStateOf(false)
+        private set
+
     /** True while something holds the controls up, such as a scrub or an open menu. */
     internal var held: Boolean by mutableStateOf(false)
 
     /** Shows the controls and starts the timeout again. */
     public fun show() {
-        visible = true
+        if (locked) showLock(leaving = false) else visible = true
         interactions++
     }
 
     /** Hides the controls. */
     public fun hide() {
         visible = false
+    }
+
+    /**
+     * Locks the controls against touches, as their button does: they hide, and touches, drags and keys only show a
+     * small lock. The media keys go on working, unless [PlayerControlsOptions.lockKeepsMediaKeys] is false. On Android
+     * the first way back only asks, and the second leaves. Elsewhere read [locked] before you leave the player.
+     */
+    public fun lock() {
+        visible = false
+        locked = true
+        show()
+    }
+
+    /** Opens locked controls again and shows them. */
+    public fun unlock() {
+        if (!locked) return
+        locked = false
+        hideLock()
+        show()
+    }
+
+    internal fun showLock(leaving: Boolean) {
+        lockShown = true
+        asksToLeave = leaving
+    }
+
+    internal fun hideLock() {
+        lockShown = false
+        asksToLeave = false
     }
 
     /** Hides the controls when they show, and shows them otherwise. */
@@ -514,6 +559,12 @@ internal fun ControlsTimeout(visibility: ControlsVisibility, playing: Boolean, t
             // Asked again after each wait, for a screen reader that starts or stops meanwhile.
             do delay(wait) while (screenReader())
             visibility.hide()
+        }
+    }
+    LaunchedEffect(visibility, visibility.lockShown, visibility.asksToLeave, visibility.interactions, wait) {
+        if (visibility.lockShown) {
+            do delay(wait) while (screenReader())
+            visibility.hideLock()
         }
     }
 }

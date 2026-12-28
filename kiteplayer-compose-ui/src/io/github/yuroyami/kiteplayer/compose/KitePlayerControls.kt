@@ -172,6 +172,7 @@ import io.github.yuroyami.kiteplayer.view.PlayerControlsSkipPlace
 import io.github.yuroyami.kiteplayer.view.SkipOffer
 import io.github.yuroyami.kiteplayer.view.SkipState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.gestures.detectTapGestures
 import io.github.yuroyami.kiteplayer.view.standard
 import io.github.yuroyami.kiteplayer.view.subtitleOf
 import io.github.yuroyami.kiteplayer.view.titleOf
@@ -389,6 +390,7 @@ internal fun Controls(
         SideButton.Mute -> PlayerControlsStandardButton.Volume !in additions.hiddenButtons
         SideButton.PictureInPicture -> onPictureInPicture != null
         SideButton.FullScreen -> onFullScreen != null
+        SideButton.Lock -> source.snapshot.media != null && PlayerControlsStandardButton.Lock !in additions.hiddenButtons
         else -> buttonShown(ControlsMenu.entries.first { it.button == button })
     }
 
@@ -401,6 +403,7 @@ internal fun Controls(
         SideButton.Chapters -> labels.chapters
         SideButton.PictureSize -> labels.pictureSize
         SideButton.SleepTimer -> labels.sleepTimer
+        SideButton.Lock -> labels.lock
         SideButton.PictureInPicture -> labels.pictureInPicture
         SideButton.FullScreen -> if (isFullScreen) labels.exitFullScreen else labels.fullScreen
     }
@@ -411,6 +414,7 @@ internal fun Controls(
             SideButton.Mute -> volume.toggleMute()
             SideButton.PictureInPicture -> onPictureInPicture?.invoke()
             SideButton.FullScreen -> onFullScreen?.invoke()
+            SideButton.Lock -> visibility.lock()
             else -> {
                 val menu = ControlsMenu.entries.first { it.button == button }
                 menuByKey = byKey
@@ -573,6 +577,38 @@ internal fun Controls(
         return true
     }
 
+    val screenReader = rememberScreenReaderCheck()
+    // A tap or a click on the lock. Under a screen reader, whose user found the way out by its name, it unlocks.
+    fun pressLock() {
+        if (screenReader()) visibility.unlock() else visibility.show()
+    }
+    // The key that unlocked the controls or asked before leaving, whose repeats and release do nothing more.
+    var lockKey by remember { mutableStateOf<Key?>(null) }
+
+    /** A key while the controls are locked (#1552): only a media key does its work, and a held Enter or space unlocks. */
+    fun lockedKey(event: KeyEvent, repeated: Boolean): Boolean {
+        val down = event.type == KeyEventType.KeyDown
+        val command = CommandKeys[event.key]
+        when {
+            event.key == Key.Back -> {
+                if (!down || visibility.asksToLeave) return false
+                lockKey = event.key
+                visibility.showLock(leaving = true)
+            }
+            command != null -> if (down && options.lockKeepsMediaKeys && (!repeated || runsOn(command))) run(command)
+            // Such as the volume keys of a phone, which belong to the system.
+            event.key !in WakeKeys && event.key != Key.Tab && event.key != Key.Escape && event.key !in ShortcutKeys -> return false
+            down && !repeated -> visibility.show()
+            down && (event.key in PressKeys || event.key == Key.Spacebar) -> {
+                lockKey = event.key
+                visibility.unlock()
+                focusPlay = true
+            }
+        }
+        return true
+    }
+    if (visibility.locked && !visibility.asksToLeave) BackCloses { visibility.showLock(leaving = true) }
+
     Box(
         modifier
             .onGloballyPositioned { area = it }
@@ -583,6 +619,11 @@ internal fun Controls(
                 val repeated = keys.isRepeat(event)
                 // A key with Ctrl, Alt or Cmd is a shortcut of the application (#1377).
                 if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return@onPreviewKeyEvent false
+                if (event.key == lockKey) {
+                    if (event.type == KeyEventType.KeyUp) lockKey = null
+                    return@onPreviewKeyEvent true
+                }
+                if (visibility.locked) return@onPreviewKeyEvent lockedKey(event, repeated)
                 val command = CommandKeys[event.key]
                 if (command != null) {
                     // A held key runs on through the film, and does nothing else twice.
@@ -623,14 +664,14 @@ internal fun Controls(
         Box(
             Modifier
                 .matchParentSize()
-                .then(if (pinches) Modifier.pointerInput(source) { picturePinch(source) } else Modifier)
-                .pointerInput(seekBar, visibility) { pictureScrub(seekBar, visibility) }
+                .then(if (pinches && !visibility.locked) Modifier.pointerInput(source) { picturePinch(source) } else Modifier)
+                .then(if (visibility.locked) Modifier else Modifier.pointerInput(seekBar, visibility) { pictureScrub(seekBar, visibility) })
                 .focusRequester(pictureFocus)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
                     pictureFocus.requestFocus()
-                    if (openMenu != null) closeMenu() else visibility.toggle()
+                    if (visibility.locked) pressLock() else if (openMenu != null) closeMenu() else visibility.toggle()
                 }
-                .semantics { contentDescription = if (visibility.visible) labels.hideControls else labels.showControls },
+                .semantics { contentDescription = if (visibility.locked) labels.unlock else if (visibility.visible) labels.hideControls else labels.showControls },
         )
         // The mark of a wait shows without the controls too, in the middle of the picture (#1375).
         if (status.loading && !visibility.visible) LoadingMark(style, labels, Modifier.align(Alignment.Center))
@@ -775,6 +816,7 @@ internal fun Controls(
                                     SideButton.PictureInPicture -> ControlIcons.PictureInPicture
                                     SideButton.FullScreen -> if (isFullScreen) ControlIcons.ExitFullScreen else ControlIcons.FullScreen
                                     SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer -> ControlIcons.More
+                                    SideButton.Lock -> ControlIcons.Lock
                                 }
                                 val menu = ControlsMenu.entries.firstOrNull { it.button == button }
                                 SideControl(icon, label(button), menu?.let(menuButtons::getValue), style, visibility) { press(button, it) }
@@ -854,7 +896,14 @@ internal fun Controls(
                 }
             }
         }
-        skipText?.let { text ->
+        if (visibility.locked) {
+            if (visibility.lockShown) {
+                LockMark(
+                    if (visibility.asksToLeave) labels.lockLeave else labels.lockHint, style, ::pressLock, visibility::unlock,
+                    Modifier.align(Alignment.CenterStart).recalculateWindowInsets().windowInsetsPadding(windowInsets).padding(8.dp),
+                )
+            }
+        } else skipText?.let { text ->
             val aboveBar = if (visibility.visible && barTop > 0) with(density) { (height - barTop).toDp() } + 8.dp else 0.dp
             Row(
                 Modifier
@@ -995,6 +1044,25 @@ private class SkipInputs(
     val options: PlayerControlsOptions,
     val words: KitePlayerControlsLabels,
 )
+
+/** The lock that a touch on locked controls shows (#1552). A screen reader finds the way out on the picture. */
+@Composable
+private fun LockMark(text: String, style: KitePlayerControlsStyle, onPress: () -> Unit, onHold: () -> Unit, modifier: Modifier) {
+    val press by rememberUpdatedState(onPress)
+    val hold by rememberUpdatedState(onHold)
+    Row(
+        modifier
+            .background(style.menuColor, MenuShape)
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { hold() }, onTap = { press() }) }
+            .clearAndSetSemantics {}
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Image(ControlIcons.Lock, contentDescription = null, Modifier.size(style.iconSize), colorFilter = ColorFilter.tint(style.contentColor))
+        BasicText(text, style = TextStyle(color = style.contentColor, fontSize = style.textSize))
+    }
+}
 
 /** A button with a text that shows without the controls too, so a press does not bring them up (#1620). */
 @Composable

@@ -207,6 +207,16 @@ public class DownloadSelection(
      * [linkedFiles][MediaItem.linkedFiles]. Each has to be one file with an `http` or `https` address, and no playlist.
      */
     public val itemFiles: Boolean = true,
+    /**
+     * Whether the small pictures of the seek bar come too (#1527): those of the stream, and those of the item's
+     * [thumbnails][MediaItem.thumbnails] file. A download without the picture has none.
+     */
+    public val thumbnails: Boolean = true,
+    /**
+     * How tall one of those pictures may be, in pixels, where the stream has them in more than one size: the tallest
+     * within this comes. Null, or a height that none fits, takes the smallest.
+     */
+    public val maxThumbnailHeight: Int? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -217,7 +227,9 @@ public class DownloadSelection(
             subtitleLanguages == other.subtitleLanguages &&
             playsCodec == other.playsCodec &&
             picture == other.picture &&
-            itemFiles == other.itemFiles
+            itemFiles == other.itemFiles &&
+            thumbnails == other.thumbnails &&
+            maxThumbnailHeight == other.maxThumbnailHeight
     }
 
     override fun hashCode(): Int {
@@ -228,6 +240,8 @@ public class DownloadSelection(
         result = 31 * result + playsCodec.hashCode()
         result = 31 * result + picture.hashCode()
         result = 31 * result + itemFiles.hashCode()
+        result = 31 * result + thumbnails.hashCode()
+        result = 31 * result + maxThumbnailHeight.hashCode()
         return result
     }
 
@@ -237,15 +251,17 @@ public class DownloadSelection(
         maxBitrate?.toString().orEmpty(),
         audioLanguages.joinToString(",").lowercase(),
         subtitleLanguages.joinToString(",").lowercase(),
-        // Left out for a download with a picture, whose key is then the one that an older version wrote.
         picture.name.takeIf { picture != DownloadPicture.Wanted },
         "noFiles".takeIf { !itemFiles },
+        // An older version took no such pictures and wrote no such word, so the next call gets them.
+        "thumbnails${maxThumbnailHeight ?: ""}".takeIf { thumbnails },
     ).joinToString(";").replace('\n', ' ')
 
     override fun toString(): String =
         "DownloadSelection(maxVideoHeight=$maxVideoHeight, maxBitrate=$maxBitrate, " +
             "audioLanguages=$audioLanguages, subtitleLanguages=$subtitleLanguages, " +
-            "playsCodec=${if (playsCodec == null) "null" else "given"}, picture=$picture, itemFiles=$itemFiles)"
+            "playsCodec=${if (playsCodec == null) "null" else "given"}, picture=$picture, itemFiles=$itemFiles, " +
+            "thumbnails=$thumbnails, maxThumbnailHeight=$maxThumbnailHeight)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -256,8 +272,11 @@ public class DownloadSelection(
         playsCodec: ((String) -> Boolean)? = this.playsCodec,
         picture: DownloadPicture = this.picture,
         itemFiles: Boolean = this.itemFiles,
-    ): DownloadSelection =
-        DownloadSelection(maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages, playsCodec, picture, itemFiles)
+        thumbnails: Boolean = this.thumbnails,
+        maxThumbnailHeight: Int? = this.maxThumbnailHeight,
+    ): DownloadSelection = DownloadSelection(
+        maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages, playsCodec, picture, itemFiles, thumbnails, maxThumbnailHeight,
+    )
 }
 
 /**

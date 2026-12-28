@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A download brings the small pictures of the seek bar, so `thumbnailAt` answers with no network (#1527).
+  `DownloadSelection.thumbnails` leaves them out and `maxThumbnailHeight` picks the size. The next collection of a
+  download from an older version adds them.
 - The store of downloads keeps the title, cover and other details of each item, and downloads its cover, subtitle and sound
   files with it (#1725). `KiteDownloads.downloaded` lists complete items that play with no network, and
   `DownloadSelection.itemFiles` leaves the files out. A login in the address of an item is no longer stored,

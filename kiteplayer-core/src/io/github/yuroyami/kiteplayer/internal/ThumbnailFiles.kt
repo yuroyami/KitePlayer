@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalObjCRefinement::class)
+
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
@@ -9,6 +11,9 @@ import io.github.yuroyami.kiteplayer.spi.PlayerThumbnails
 import io.github.yuroyami.kiteplayer.spi.thumbnailMimeType
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.experimental.ExperimentalObjCRefinement
+import kotlin.jvm.JvmSynthetic
+import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration.Companion.microseconds
 
 /**
@@ -62,6 +67,12 @@ internal fun parseThumbnailVtt(text: String, base: String): List<ThumbnailCue> {
     }
     return cues.sortedBy { it.startUs }
 }
+
+/** The addresses of the images that the WebVTT thumbnail file [text] at [base] names, each once (#1527). */
+@KitePlayerInternalApi
+@HiddenFromObjC
+@JvmSynthetic
+public fun thumbnailImagesOf(text: String, base: String): List<String> = parseThumbnailVtt(text, base).map { it.image }.distinct()
 
 /** A WebVTT timestamp, `hh:mm:ss.ttt` or `mm:ss.ttt`, in microseconds, or null when it is not one. */
 internal fun vttTime(text: String): Long? {

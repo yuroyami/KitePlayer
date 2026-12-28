@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.SegmentStoreEntry
 import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
 import io.github.yuroyami.kiteplayer.internal.isWebPage
 import io.github.yuroyami.kiteplayer.internal.startsLikeMarkupList
+import io.github.yuroyami.kiteplayer.internal.thumbnailImagesOf
 import io.github.yuroyami.kiteplayer.internal.tracksInLanguages
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
@@ -56,7 +57,7 @@ internal class Downloader(
         val tracks: List<List<String>> = emptyList(),
     )
 
-    /** The names of the files that the item brings with it, such as its cover (#1725). */
+    /** The names of the files that the film plays without: those that the item brings, such as its cover (#1725), and the pictures of the seek bar (#1527). */
     private val brought = HashSet<String>()
 
     private var durationMicros: Long? = null
@@ -226,9 +227,10 @@ internal class Downloader(
     private suspend fun withFiles(plan: Plan, details: MediaItem, root: KtorMediaIo): Plan {
         if (!selection.itemFiles) return plan
         val addresses = LinkedHashMap(plan.addresses)
+        val bodies = plan.bodies.toMutableList()
         val held = plan.bodies.mapTo(HashSet()) { it.name } + addresses.keys
         // A login in one of these addresses is not kept with the details, and is still sent for the file.
-        val login = (item.externalSubtitles.map { it.uri } + item.externalAudio.map { it.uri } + item.linkedFiles.map { it.uri } + listOfNotNull(item.cover?.uri))
+        val login = (item.externalSubtitles.map { it.uri } + item.externalAudio.map { it.uri } + item.linkedFiles.map { it.uri } + listOfNotNull(item.cover?.uri, item.thumbnails?.uri))
             .associateBy(::withoutLogin)
         fun take(uri: String): String? {
             val name = downloads.name(uri)
@@ -239,12 +241,40 @@ internal class Downloader(
         }
         details.cover?.let { take(it.uri) }
         details.externalSubtitles.forEach { take(it.uri) }
+        val thumbnails = details.thumbnails?.uri?.takeIf { selection.thumbnails && !pictureLeftOut && it.isHttpUri() && downloads.name(it) !in held }
+        if (thumbnails != null) {
+            val list = fileOf(root, login[thumbnails] ?: thumbnails)
+            if (list == null) {
+                // Nothing there, or a file with its pictures inside it.
+                val _ = take(thumbnails)
+            } else {
+                bodies += list
+                // A bare name resolves against the place that the list is read from, as the player does.
+                thumbnailImagesOf(list.bytes.decodeToString(), thumbnails).forEach { val _ = take(it) }
+            }
+        }
         // The others are small beside the film, and these are not.
         for (large in (details.externalAudio.map { it.uri } + details.linkedFiles.map { it.uri }).mapNotNull(::take)) {
             val size = sizeOf(root, large)
             expected = expected?.let { sum -> size?.plus(sum) }
         }
-        return Plan(plan.bodies, addresses, plan.file, plan.tracks)
+        return Plan(bodies, addresses, plan.file, plan.tracks)
+    }
+
+    /** The text file at [address], read whole, or null for one that the server does not have or that is no text (#1527). */
+    private suspend fun fileOf(root: KtorMediaIo, address: String): Body? {
+        val opened = try {
+            root.openRelated(address, null) ?: throw unreachable(address)
+        } catch (failure: Exception) {
+            if (failure is ResourceGone || failure.cause is ResourceGone) return null
+            throw failure
+        }
+        return opened.use { io ->
+            val head = io.peek(WEB_PAGE_HEAD)
+            if (isWebPage(head)) throw page(address)
+            if (head.any { it.toInt() == 0 }) return null
+            Body(downloads.name(address), io.location, io.contentType, readText(io).encodeToByteArray())
+        }
     }
 
     /** What the server or the store says that [address] holds, in bytes, or null. */
@@ -306,8 +336,24 @@ internal class Downloader(
                         if (pictureLeftOut && before == null) sound = sound?.let { sum -> soundBytes(root, body, playlist.location, variables)?.plus(sum) }
                     }
                     durationMicros = microsOf(seconds)
+                    val images = master.split('\n').firstOrNull { it.startsWith(IMAGE_STREAM) }?.let { parseHlsAttributes(it.substringAfter(':')) }
+                    val imageList = images?.get("URI")?.let { resolve(root.location, variables.replaceIn(it)) }
+                    val list = imageList?.let { fileOf(root, it) }
+                    if (list != null) {
+                        val text = list.bytes.decodeToString()
+                        // One that has not ended is not that of a finished film, and the player shows none of it either.
+                        if ("#EXT-X-ENDLIST" in text) {
+                            bodies += list
+                            for (address in mediaFiles(text, list.location, HlsVariables.of(text, list.location, variables)).segments) {
+                                val name = downloads.name(address)
+                                if (name !in resources) brought += name
+                                resources[name] = address
+                            }
+                        }
+                    }
+                    val imageBytes = images?.get("BANDWIDTH")?.toLongOrNull()?.takeIf { list != null }?.let { (it / 8.0 * seconds).toLong() } ?: 0
                     expected = when {
-                        !pictureLeftOut -> bandwidthOf(master)?.let { (it / 8.0 * seconds).toLong() }
+                        !pictureLeftOut -> bandwidthOf(master)?.let { (it / 8.0 * seconds).toLong() + imageBytes }
                         before != null -> before?.expected
                         else -> sound
                     }
@@ -324,6 +370,7 @@ internal class Downloader(
                     text.encodeToByteArray(), root.location,
                     selection.maxVideoHeight, selection.maxBitrate, selection.audioLanguages, selection.subtitleLanguages,
                     selection.playsCodec, soundOnly = selection.picture != DownloadPicture.Wanted,
+                    thumbnails = selection.thumbnails, maxThumbnailHeight = selection.maxThumbnailHeight,
                 ) ?: if ("<SmoothStreamingMedia" in text) refuse(DownloadRefusal.SmoothStreaming)
                 else if ("<playlist" in text && "xspf" in text) refuse(DownloadRefusal.ListOfItems)
                 else throw PlaybackException(
@@ -333,6 +380,7 @@ internal class Downloader(
                 if (dash.hasPicture && selection.picture == DownloadPicture.Never) refuse(DownloadRefusal.PictureInside)
                 bodies += Body(rootName, root.location, root.contentType, dash.manifest.encodeToByteArray())
                 dash.addresses.forEach { resources[downloads.name(it)] = it }
+                dash.thumbnails.mapTo(brought) { downloads.name(it) }
                 dash.segments.mapTo(tracks) { track -> track.map(downloads::name) }
                 languages = DownloadLanguages(dash.audioLanguages, dash.subtitleLanguages, dash.missingAudioLanguages, dash.missingSubtitleLanguages)
                 expected = dash.expectedBytes
@@ -600,7 +648,9 @@ internal class Downloader(
     /** [lines] of a master with one variant, with the sounds and the subtitles that were asked for. */
     private fun keepRenditions(lines: List<String>): String {
         val dropped = HashSet<Int>()
-        lines.forEachIndexed { at, line -> if (line.startsWith("#EXT-X-IMAGE-STREAM-INF:")) dropped += at }
+        val images = lines.withIndex().filter { it.value.startsWith(IMAGE_STREAM) }
+        val image = chosenImages(images)
+        for (each in images) if (each.index != image) dropped += each.index
         val sounds = renditions(lines, "AUDIO")
         val spoken = chosen(sounds, selection.audioLanguages).ifEmpty { sounds.filter { it.address }.take(1) }
         // A rendition with no address of its own is in the variant, so it always comes along.
@@ -616,6 +666,16 @@ internal class Downloader(
             missingSubtitles = missingIn(texts, selection.subtitleLanguages),
         )
         return lines.filterIndexed { at, _ -> at !in dropped }.joinToString("\n")
+    }
+
+    /** The place of the one of [images] whose pictures come, by the height of a picture, or null for none (#1527). */
+    private fun chosenImages(images: List<IndexedValue<String>>): Int? {
+        if (!selection.thumbnails || pictureLeftOut) return null
+        val heights = images.mapNotNull { (at, line) ->
+            val attributes = parseHlsAttributes(line.substringAfter(':'))
+            if (attributes["URI"].isNullOrBlank()) null else at to (attributes["RESOLUTION"]?.substringAfter('x', "")?.trim()?.toIntOrNull() ?: 0)
+        }
+        return (heights.filter { it.second <= (selection.maxThumbnailHeight ?: 0) }.maxByOrNull { it.second } ?: heights.minByOrNull { it.second })?.first
     }
 
     /** One `EXT-X-MEDIA` tag, on line [line] of the master. [address] is false for one that is part of the variant. */
@@ -702,6 +762,8 @@ internal class Downloader(
         resolveReference(base, reference).firstOrNull() ?: base
 
     private companion object {
+        const val IMAGE_STREAM = "#EXT-X-IMAGE-STREAM-INF:"
+
         /** The subtitle formats that a variant names among its codecs. */
         val SUBTITLE_CODECS = setOf("wvtt", "stpp")
 

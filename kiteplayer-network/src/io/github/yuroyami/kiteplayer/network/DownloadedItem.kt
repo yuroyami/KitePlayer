@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.CoverSource
 import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlayerMemento
+import io.github.yuroyami.kiteplayer.ThumbnailSource
 import kotlin.time.Duration
 
 /** One download of a store, as [KiteDownloads.downloaded] lists it (#1725). */
@@ -61,6 +62,7 @@ internal fun MediaItem.asKept(): MediaItem = MediaItem(
     runsIntoNext = runsIntoNext,
     externalAudio = externalAudio.filter { it.io == null }.map { AudioSource(withoutLogin(it.uri), it.title, it.language) },
     linkedFiles = linkedFiles.filter { it.io == null }.map { it.copy(uri = withoutLogin(it.uri)) },
+    thumbnails = thumbnails?.takeIf { it.io == null }?.let { ThumbnailSource(withoutLogin(it.uri)) },
     thumbnailsFromVideo = thumbnailsFromVideo,
     replayGainDb = replayGainDb,
     id = id,

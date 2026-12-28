@@ -320,6 +320,65 @@ class OfflineDownloadPlaybackTest {
         }
     }
 
+    /** #1527: the pictures of the seek bar at five positions, with the server gone. */
+    @Test
+    fun theSeekBarPicturesComeFromTheStore() = runBlocking {
+        val hls = fixtures("hls", "ts.m3u8")
+        val dash = fixtures("dash", "separate.mpd")
+        for (kind in listOf("hls", "dash")) {
+            val media = Files.createTempDirectory("kite-film").toFile()
+            val directory = Files.createTempDirectory("kite-downloads").toFile()
+            try {
+                for (at in 1..20) File(media, "tile-$at.jpg").writeBytes(byteArrayOf(-1, -40, -1, at.toByte()))
+                val name = if (kind == "hls") {
+                    hls.listFiles().orEmpty().filter { it.name.startsWith("ts") }.forEach { it.copyTo(File(media, it.name)) }
+                    File(media, "tiles.m3u8").writeText(
+                        "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-IMAGES-ONLY\n" +
+                            (1..3).joinToString("") { "#EXTINF:4,\n#EXT-X-TILES:RESOLUTION=160x90,LAYOUT=2x1,DURATION=2\ntile-$it.jpg\n" } + "#EXT-X-ENDLIST\n",
+                    )
+                    File(media, "ts.m3u8").appendText("\n#EXT-X-IMAGE-STREAM-INF:BANDWIDTH=1000,RESOLUTION=160x90,CODECS=\"jpeg\",URI=\"tiles.m3u8\"\n")
+                    "ts.m3u8"
+                } else {
+                    dash.listFiles().orEmpty().filter { it.name.startsWith("separate") }.forEach { it.copyTo(File(media, it.name)) }
+                    val set = "<AdaptationSet mimeType=\"image/jpeg\"><SegmentTemplate media=\"tile-\$Number\$.jpg\" duration=\"4\" startNumber=\"1\"/>" +
+                        "<Representation id=\"tiles\" bandwidth=\"100\" width=\"320\" height=\"90\">" +
+                        "<EssentialProperty schemeIdUri=\"http://dashif.org/thumbnail_tile\" value=\"2x1\"/></Representation></AdaptationSet></Period>"
+                    val manifest = File(media, "separate.mpd")
+                    manifest.writeText(manifest.readText().replaceFirst("</Period>", set))
+                    "separate.mpd"
+                }
+                val film = Server(media).use { server ->
+                    val film = MediaItem("${server.root}/$name")
+                    val store = openStore(directory)
+                    val last = KiteDownloads.download(film, DownloadSelection(maxVideoHeight = 180), store).last()
+                    store.close()
+                    assertTrue(last.finished, "$last")
+                    film
+                }
+                val store = openStore(directory)
+                val output = CapturingOutput()
+                val player = KitePlayer.create(
+                    PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), output), network = NetworkConfig(downloadStore = store, offline = true)),
+                )
+                try {
+                    withTimeout(15.seconds) { player.open(film) }
+                    for (seconds in listOf(0, 3, 5, 8, 11)) {
+                        val picture = assertNotNull(withTimeout(10.seconds) { player.thumbnailAt(seconds.seconds) }, "$kind has no picture at $seconds s")
+                        assertEquals(seconds / 4 + 1, picture.image.last().toInt(), "the picture of $kind at $seconds s")
+                        assertEquals(if (seconds % 4 < 2) 0 else 160, picture.x)
+                    }
+                } finally {
+                    val _ = runCatching { withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } } }
+                    output.close()
+                    store.close()
+                }
+            } finally {
+                directory.deleteRecursively()
+                media.deleteRecursively()
+            }
+        }
+    }
+
     @Test
     fun anItemNeverDownloadedFailsOfflineAsNotDownloadedWithItsAddressCut() = runBlocking {
         val directory = Files.createTempDirectory("kite-downloads").toFile()

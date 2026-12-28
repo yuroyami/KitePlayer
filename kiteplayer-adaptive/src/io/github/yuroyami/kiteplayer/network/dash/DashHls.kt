@@ -548,7 +548,7 @@ internal object DashHls {
     private fun byteRange(range: LongRange): String = "${range.last - range.first + 1}@${range.first}"
 
     /** The size of one tile of a thumbnail [representation], from the size of its whole grid image. */
-    private fun tileSize(representation: DashRepresentation): Pair<Int, Int>? {
+    internal fun tileSize(representation: DashRepresentation): Pair<Int, Int>? {
         val grid = representation.tiles ?: return null
         val width = representation.width?.takeIf { it > 0 } ?: return null
         val height = representation.height?.takeIf { it > 0 } ?: return null

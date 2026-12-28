@@ -39,6 +39,8 @@ public class DashDownload(
     public val hasPicture: Boolean = false,
     /** How long all Periods are, or null when one does not say (#1725). */
     public val durationMicros: Long? = null,
+    /** Those of [addresses] that are the small pictures of the seek bar, without which the film plays (#1527). */
+    public val thumbnails: List<String> = emptyList(),
 )
 
 /**
@@ -58,6 +60,7 @@ public object DashDownloads {
      * subtitles in [subtitleLanguages] or else its main ones, with the forced ones of each sound.
      * [playsCodec] refuses a picture or a sound whose codec the device cannot decode. With [soundOnly] no
      * Period gives a picture, where each of them has a sound of its own (#1886). Where one has none, each gives its smallest picture.
+     * With [thumbnails] the pictures of the seek bar come, the tallest within [maxThumbnailHeight] or else the smallest (#1527).
      *
      * A live manifest is refused with [PlaybackError.DownloadRefused], one with no picture that
      * [playsCodec] takes with [PlaybackError.ConfigurationInvalid], and a protected one with [PlaybackError.DrmUnsupported].
@@ -71,6 +74,8 @@ public object DashDownloads {
         subtitleLanguages: List<String> = emptyList(),
         playsCodec: ((String) -> Boolean)? = null,
         soundOnly: Boolean = false,
+        thumbnails: Boolean = false,
+        maxThumbnailHeight: Int? = null,
     ): DashDownload? {
         val root = try {
             XmlMini.parse(body.decodeToString(), XmlLimits(maxLength = maxOf(XmlMini.MAX_LENGTH, body.size)))
@@ -148,11 +153,17 @@ public object DashDownloads {
             read.mapNotNullTo(readIn) { it.lang }
             // The player always takes the first representation of a subtitle set.
             for (set in read) chosen += set to set.representations.first()
+            // The player reads the first set of them.
+            val small = if (thumbnails && !withoutPicture) sets.firstOrNull { DashHls.roleOf(it) == DashHlsRole.Images } else null
+            val sizes = small?.representations.orEmpty().filter { it.tiles != null }.associateWith { DashHls.tileSize(it)?.second ?: 0 }
+            val size = sizes.entries.filter { it.value <= (maxThumbnailHeight ?: 0) }.maxByOrNull { it.value } ?: sizes.entries.minByOrNull { it.value }
+            if (small != null && size != null) chosen += small to size.key
             return chosen
         }
 
         val addresses = LinkedHashSet<String>()
         val segments = ArrayList<List<String>>()
+        val pictures = LinkedHashSet<String>()
         var bits = 0.0
         // Matched by place: the model has one set for each element that the parser understood.
         val kept = ArrayList<XmlElement>()
@@ -166,7 +177,8 @@ public object DashDownloads {
                 kept += representations[set.representations.indexOfFirst { it === representation }]
                 val files = filesOf(manifest, timing, representation, policy, joined)
                 addresses += files.first + files.second
-                if (files.second.isNotEmpty()) segments += files.second
+                if (DashHls.roleOf(set) == DashHlsRole.Images) pictures += files.first + files.second
+                else if (files.second.isNotEmpty()) segments += files.second
                 bits += representation.bandwidth.toDouble() * (timing.durationMicros ?: 0L) / 1_000_000
             }
         }
@@ -182,6 +194,7 @@ public object DashDownloads {
             text, addresses.toList(), (bits / 8).toLong().takeIf { it > 0 }, segments,
             spokenIn.toList(), readIn.toList(), audioLanguages.filter { it !in foundSounds }, subtitleLanguages.filter { it !in foundTexts },
             durationMicros = lengths.filterNotNull().sum().takeIf { it > 0 && null !in lengths },
+            thumbnails = pictures.toList(),
             hasPicture = !withoutPicture && roles.any { DashHlsRole.Video in it },
             pictureLeftOut = withoutPicture && roles.any { DashHlsRole.Video in it },
         )

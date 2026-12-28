@@ -59,6 +59,10 @@ player.open(lesson)
 - It takes the highest quality within the limits whatever its codec is, unless
   `DownloadSelection.playsCodec` refuses it. Give it `::playsCodec` of `kiteplayer-ffmpeg`, the rule
   of the default player, so the stored quality is one that this device decodes.
+- It takes the small pictures of the seek bar, those of the stream and those of `MediaItem.thumbnails` (#1527). Of
+  several sizes the smallest comes, or the tallest within `DownloadSelection.maxThumbnailHeight`. With
+  `thumbnails = false` none does. Pictures that the server does not have are counted in `resourcesMissing`. A
+  download of an older version gets its pictures the next time that it is collected.
 - With `DownloadSelection(picture = DownloadPicture.OnlyIfNeeded)` it takes the sound alone, for a talk or a
   concert that is only listened to. HLS gives its sound renditions or its variant without a picture, and DASH
   its sets with sound. Offline the item then plays as sound, with no picture track to choose. A stream whose
@@ -104,11 +108,11 @@ player.open(KiteDownloads.downloaded(downloads).first().item)
 
 - The title, the artist, the album, the cover, the chapters, the id and the extras come back as they were given. So does
   the place to start, the clip and the rules for the viewer.
-- The cover, the subtitle files, the sound files and the linked files are downloaded with the film. Each has to be one
+- The cover, the file with the seek bar pictures, the subtitle files, the sound files and the linked files are downloaded with the film. Each has to be one
   file, and no playlist. `DownloadSelection(itemFiles = false)` leaves them out. One that the server does not have is
   counted in `resourcesMissing`, and the film is stored without it.
 - A login, a header, the open options, the keys and the other addresses of the item are never stored. A file that the
-  app reads with a reader of its own, and the pictures for the seek bar, are not stored either.
+  app reads with a reader of its own is not stored either.
 - `duration` comes from the playlist or the manifest. It is null for a plain file.
 - A call that names only the address, to go on with a download, leaves the details as they are.
 - A download that an older version made has its address and nothing else. Downloading it again with the details adds them.
@@ -266,4 +270,3 @@ collect again when it is given time.
 - The web has no durable file store, so `fileDownloadStore` answers null there.
 - Smooth Streaming plays, and it is not downloaded.
 - An explicit `NetworkConfig.ioResolver` does not read the download store.
-- Image tracks, the thumbnails of HLS and DASH, are not downloaded.

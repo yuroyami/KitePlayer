@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SubtitleSource
+import io.github.yuroyami.kiteplayer.ThumbnailSource
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.github.yuroyami.kiteplayer.network.dash.DashManifestParser
@@ -818,6 +819,59 @@ class KiteDownloadsTest {
         assertEquals(files("w").toSet(), downloadDash(mixed, files("v", "w"), soundOnly))
         val refusal = assertFailsWith<PlaybackException> { download(item("/film.mpd?2"), DownloadSelection(picture = DownloadPicture.Never)) }
         assertEquals(DownloadRefusal.PictureInside, assertIs<PlaybackError.DownloadRefused>(refusal.error).reason)
+    }
+
+    /** #1527: the smallest pictures of an HLS stream, or the size that was asked for, and only one size. */
+    @Test
+    fun theSeekBarPicturesOfAnHlsStreamComeAlong() = runBlocking {
+        fun images(name: String, height: Int, bandwidth: Int) =
+            "#EXT-X-IMAGE-STREAM-INF:BANDWIDTH=$bandwidth,RESOLUTION=${height * 2}x$height,CODECS=\"jpeg\",URI=\"$name.m3u8\"\n"
+        server.put("/film.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000\nv.m3u8\n" + images("big", 180, 4000) + images("mid", 90, 2000) + images("small", 45, 1000))
+        server.put("/v.m3u8", playlist("v-1.ts", "v-2.ts"))
+        for (part in 1..2) server.put("/v-$part.ts", ByteArray(100))
+        for (name in listOf("big", "mid", "small")) {
+            server.put("/$name.m3u8", playlist("$name-1.jpg", "$name-2.jpg"))
+            // The server lost one picture, and the film is worth having without it.
+            server.put("/$name-1.jpg", ByteArray(100))
+        }
+        val film = item("/film.m3u8")
+        val without = DownloadSelection(thumbnails = false)
+        val video = setOf("/film.m3u8", "/v.m3u8", "/v-1.ts", "/v-2.ts")
+        assertEquals(8000L, KiteDownloads.download(film, without, store).first().bytesExpected)
+        assertTrue(download(film, without).finished)
+        assertEquals(video, server.take().toSet())
+        for ((height, name) in listOf(null to "small", 100 to "mid", 1080 to "big")) {
+            val first = KiteDownloads.download(film, DownloadSelection(maxThumbnailHeight = height), store).first()
+            assertEquals(8000L + mapOf("small" to 1000, "mid" to 2000, "big" to 4000).getValue(name), first.bytesExpected)
+            val last = download(film, DownloadSelection(maxThumbnailHeight = height))
+            assertTrue(last.finished, "$last")
+            assertEquals(1, last.resourcesMissing)
+            assertTrue(server.take().filter { ".jpg" in it }.all { name in it }, "pictures of another size than $name")
+            assertEquals(100, offline("/$name-1.jpg", film).size)
+        }
+        val gone = runCatching { offline("/small-1.jpg", film) }
+        assertTrue(gone.isFailure, "another size stayed")
+    }
+
+    @Test
+    fun theSeekBarPicturesOfADashStreamAndOfTheItemComeAlong() = runBlocking {
+        fun images(id: String, height: Int) = "<Representation id=\"$id\" bandwidth=\"100\" width=\"${height * 2}\" height=\"$height\">" +
+            "<EssentialProperty schemeIdUri=\"http://dashif.org/thumbnail_tile\" value=\"1x1\"/></Representation>"
+        val set = "<AdaptationSet mimeType=\"image/jpeg\"><SegmentTemplate media=\"\$RepresentationID\$-\$Number\$.jpg\" duration=\"4\"/>" +
+            images("big", 180) + images("small", 45) + "</AdaptationSet>"
+        val picture = listOf("/v-init.mp4", "/v-1.m4s", "/v-2.m4s")
+        val small = listOf("/small-1.jpg", "/small-2.jpg")
+        server.put("/film.mpd", mpd("<Period>${video("v")}$set</Period>"))
+        for (file in picture + small.first()) server.put(file, ByteArray(100))
+        server.put("/own.vtt", "WEBVTT\n\n00:00.000 --> 00:04.000\nown/a.jpg#xywh=0,0,16,9\n\n00:04.000 --> 00:08.000\nown/a.jpg#xywh=16,0,16,9\n")
+        server.put("/own/a.jpg", ByteArray(50))
+        val film = MediaItem(server.root + "/film.mpd", thumbnails = ThumbnailSource(server.root + "/own.vtt"))
+        val last = download(film)
+        assertTrue(last.finished, "$last")
+        assertEquals(1, last.resourcesMissing)
+        assertEquals((picture + small + "/film.mpd" + "/own.vtt" + "/own/a.jpg").toSet(), server.take().toSet())
+        assertEquals(50, offline("/own/a.jpg", film).size)
+        assertEquals(film.thumbnails, KiteDownloads.downloaded(store).single().item.thumbnails)
     }
 
     /** #1725: what the app said of the item comes back from a new store, and no login with it. */

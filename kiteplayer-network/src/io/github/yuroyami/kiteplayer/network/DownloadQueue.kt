@@ -300,6 +300,8 @@ internal class KeptDownload(
             for (language in request.selection.subtitleLanguages) put("subtitle", language)
             if (request.selection.picture != DownloadPicture.Wanted) put("picture", request.selection.picture.name)
             if (!request.selection.itemFiles) put("itemFiles", 0)
+            if (!request.selection.thumbnails) put("thumbnails", 0)
+            put("thumbnailHeight", request.selection.maxThumbnailHeight)
             if (request.data.isNotEmpty()) put("data", request.data)
             if (paused) put("paused", 1)
             if (finished) put("finished", 1)
@@ -315,6 +317,8 @@ internal class KeptDownload(
                 one("height")?.toInt(), one("bitrate")?.toLong(), all("audio"), all("subtitle"),
                 picture = one("picture")?.let(DownloadPicture::valueOf) ?: DownloadPicture.Wanted,
                 itemFiles = one("itemFiles") == null,
+                thumbnails = one("thumbnails") == null,
+                maxThumbnailHeight = one("thumbnailHeight")?.toInt(),
             )
             return KeptDownload(
                 DownloadRequest(one("id").orEmpty(), one("uri").orEmpty(), selection, one("data").orEmpty()),

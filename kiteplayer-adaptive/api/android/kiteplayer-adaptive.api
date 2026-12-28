@@ -378,8 +378,8 @@ public final class io/github/yuroyami/kiteplayer/network/dash/DashDoorKt {
 }
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashDownload {
-	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZLjava/lang/Long;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZLjava/lang/Long;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZZLjava/lang/Long;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAddresses ()Ljava/util/List;
 	public final fun getAudioLanguages ()Ljava/util/List;
 	public final fun getDurationMicros ()Ljava/lang/Long;
@@ -391,12 +391,13 @@ public final class io/github/yuroyami/kiteplayer/network/dash/DashDownload {
 	public final fun getPictureLeftOut ()Z
 	public final fun getSegments ()Ljava/util/List;
 	public final fun getSubtitleLanguages ()Ljava/util/List;
+	public final fun getThumbnails ()Ljava/util/List;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashDownloads {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/network/dash/DashDownloads;
-	public final fun plan ([BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;Z)Lio/github/yuroyami/kiteplayer/network/dash/DashDownload;
-	public static synthetic fun plan$default (Lio/github/yuroyami/kiteplayer/network/dash/DashDownloads;[BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/dash/DashDownload;
+	public final fun plan ([BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZZLjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/network/dash/DashDownload;
+	public static synthetic fun plan$default (Lio/github/yuroyami/kiteplayer/network/dash/DashDownloads;[BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZZLjava/lang/Integer;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/dash/DashDownload;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashManifest {

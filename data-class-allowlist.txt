@@ -62,6 +62,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.AddressRenewed
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioDeviceChanged
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioDeviceUnderrun
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioDrainIncomplete
+io.github.yuroyami.kiteplayer.PlaybackWarning.AudioEffectFailed
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioLatencyUnreliable
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioOutputModeRefused
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioSourceFormatChanged

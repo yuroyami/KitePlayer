@@ -58,7 +58,7 @@ An app that wants to keep its screens and its session takes [the adapter](#both-
 | `Player.setAudioAttributes`, `ExoPlayer.setHandleAudioBecomingNoisy` | `attachMediaSession`, `AudioConfig.purpose` | The session takes the focus and hears the headphones. |
 | `ExoPlayer.setWakeMode` | `MediaNotificationOptions.wakeLocks` | |
 | `ExoPlayer.setSkipSilenceEnabled` | `KitePlayer.setSkipSilence` | |
-| `AudioProcessor` | `KitePlayer.setEqualizer`, `KitePlayer.attachAudioTap`, `MediaItem.audioFilter` | A tap reads the sound and does not change it. |
+| `AudioProcessor` | `KitePlayer.attachAudioEffect`, `KitePlayer.setEqualizer`, `KitePlayer.attachAudioTap`, `MediaItem.audioFilter` | An effect gives back as many frames as it gets. A tap reads the sound and does not change it. |
 | `ExoPlayer.setVideoEffects` | `KitePlayer.setVideoAdjustments`, `KitePlayer.setVideoTransform`, `MediaItem.videoFilter` | |
 | `ExoPlayer.createMessage` | `KitePlayer.setMarkers`, `PlayerEvent.MarkerReached` | |
 | `AnalyticsListener` | `KitePlayer.stats`, `PlayerEvent.ItemFinished` | |

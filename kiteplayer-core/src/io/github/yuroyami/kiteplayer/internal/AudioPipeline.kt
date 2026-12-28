@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.AudioEffectPlace
 import io.github.yuroyami.kiteplayer.DialogueSource
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
@@ -86,6 +87,8 @@ internal class AudioPipeline(
      * Taken only for a two-channel target and a layout the stage places; see `AudioConfig.binauralDownmix`.
      */
     private val binaural: Boolean = false,
+    /** Told when an effect of the app's own failed and left the sound (#1673). */
+    private val onEffectFailed: (AttachedEffect, Throwable) -> Unit = { _, _ -> },
 ) : AutoCloseable {
     init {
         // A decoder can report any format, so it is checked before any stage multiplies by it.
@@ -418,6 +421,7 @@ internal class AudioPipeline(
         AudioPipeline(
             decoderFormat, targetFormat, onWarning, preservePitch, downmix,
             resamplerFactory, onResamplerRefused, initialSpeed = speed, upmix = upmix, binaural = binaural,
+            onEffectFailed = onEffectFailed,
         ).also {
             it.speed = speed
             it.pitch = pitch
@@ -437,7 +441,49 @@ internal class AudioPipeline(
     fun process(input: FloatArray, frames: Int): Int {
         clearPieces()
         if (frames <= 0) return 0
-        return processClean(cleaned(input, frames), frames)
+        var given = cleaned(input, frames)
+        var count = frames
+        if (!effectsBefore.isEmpty) {
+            count = effectsBefore.process(given, frames, ending = false) { behind -> timeOf((takenFrames - behind).toDouble()) }
+            given = effectsBefore.output
+        }
+        takenFrames += frames
+        val produced = if (count > 0) processClean(given, count) else 0
+        return withEffectsAfter(produced, ending = false)
+    }
+
+    /** The app's own effects before every step (#1673). */
+    private val effectsBefore = EffectChain(sourceFormat, onEffectFailed)
+
+    /** The app's own effects after every step (#1673). */
+    private val effectsAfter = EffectChain(targetFormat, onEffectFailed)
+    private val heldRuns = HeldRuns()
+
+    /** Source frames taken in since construction or the last [reset]. */
+    private var takenFrames = 0L
+
+    /** The media time in microseconds of a source frame, counted as [takenFrames] is, for the effects. */
+    var timeOf: (Double) -> Long? = { null }
+
+    /** Makes [wanted] the app's effects, from the next buffer on. */
+    fun setEffects(wanted: List<AttachedEffect>) {
+        effectsBefore.set(wanted.filter { it.place == AudioEffectPlace.BeforePlayer })
+        effectsAfter.set(wanted.filter { it.place == AudioEffectPlace.AfterPlayer })
+    }
+
+    /** Runs the [produced] frames of [output] through [effectsAfter], with the runs that date them. */
+    private fun withEffectsAfter(produced: Int, ending: Boolean): Int {
+        if (effectsAfter.isEmpty) return produced
+        val from = reported
+        heldRuns.receive(from, produced)
+        val made = effectsAfter.process(output, produced, ending) { behind ->
+            if (from.count == 0) null else timeOf(from.source(0) - behind * from.slope(0))
+        }
+        output = effectsAfter.output
+        heldRuns.emit(made)
+        reported = heldRuns.runs
+        if (effectsAfter.isEmpty) heldRuns.reset()
+        return made
     }
 
     /**
@@ -477,8 +523,11 @@ internal class AudioPipeline(
         return voiced
     }
 
-    private fun processClean(given: FloatArray, frames: Int): Int {
-        val input = withVoices(given, frames)
+    /** Where [converted] left its answer: its input itself when neither conversion has work. */
+    private var convertedSamples: FloatArray = FloatArray(0)
+
+    /** Mixes [input] to the device's channels and rate, and answers how many frames that made. */
+    private fun converted(input: FloatArray, frames: Int): Int {
 
         /* An identity mixer used to copy the whole buffer anyway. Skipping it means
          * plain stereo-to-stereo playback runs zero pipeline copies until the ring write: the
@@ -522,6 +571,14 @@ internal class AudioPipeline(
             cleanInPlace(resampled, produced)
             result = resampled
         }
+        convertedSamples = result
+        return produced
+    }
+
+    private fun processClean(given: FloatArray, frames: Int): Int {
+        val input = withVoices(given, frames)
+        var produced = converted(input, frames)
+        var result = convertedSamples
 
         // The tempo stage owns lookahead, so at speeds other than 1.0 it may answer zero while it
         // accumulates, and its output buffer replaces ours. At 1.0 with nothing held the samples
@@ -666,6 +723,14 @@ internal class AudioPipeline(
     fun finish(): Int {
         clearPieces()
         var total = 0
+        // 0. What the app's own effects before every step still hold, which passes all of them.
+        if (!effectsBefore.isEmpty) {
+            val held = effectsBefore.process(NOTHING, 0, ending = true) { null }
+            if (held > 0) {
+                val ready = converted(withVoices(effectsBefore.output, held), held)
+                total = finishThroughTempo(convertedSamples, ready, total)
+            }
+        }
         // 1. The rate conversion's tail, through the tempo stage like any other buffer.
         val conversion = resampler
         val before = beforeBinaural
@@ -723,15 +788,16 @@ internal class AudioPipeline(
             tail = silence.output
             reported = silence.runs
         }
-        if (total <= 0) return 0
-        // The same last stages as process, in the same order (#257, #462).
-        stereo.apply(tail, total)
-        crossfeed.apply(tail, total)
-        equalizer.apply(tail, total)
-        night.apply(tail, total)
-        trim.apply(tail, total)
-        output = tail
-        return total
+        if (total > 0) {
+            // The same last stages as process, in the same order (#257, #462).
+            stereo.apply(tail, total)
+            crossfeed.apply(tail, total)
+            equalizer.apply(tail, total)
+            night.apply(tail, total)
+            trim.apply(tail, total)
+            output = tail
+        }
+        return withEffectsAfter(total.coerceAtLeast(0), ending = true)
     }
 
     /** Runs a drained tail of [frames] through the tempo and pitch stages and appends it at [at]. */
@@ -779,6 +845,10 @@ internal class AudioPipeline(
         lineCount = 0
         // What it held is of the position that was abandoned.
         silence.reset()
+        effectsBefore.reset()
+        effectsAfter.reset()
+        heldRuns.reset()
+        takenFrames = 0
         // The filters ring for a few dozen samples, so a seek that kept their history would splice
         // the tail of the old position onto the head of the new one.
         equalizer.reset()
@@ -835,6 +905,8 @@ internal class AudioPipeline(
     }
 
     internal companion object {
+        private val NOTHING = FloatArray(0)
+
         /**
          * The most float values one stage may allocate for one buffer, which is 16 MiB. A block of
          * 65,535 frames of 7.1 audio converted from 44.1 kHz to 192 kHz needs about 2.3 Mi.

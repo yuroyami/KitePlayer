@@ -99,6 +99,35 @@ public final class io/github/yuroyami/kiteplayer/AudioContent : java/lang/Enum {
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/AudioContent;
 }
 
+public abstract interface class io/github/yuroyami/kiteplayer/AudioEffect {
+	public fun finish (Lio/github/yuroyami/kiteplayer/AudioEffectBlock;)V
+	public fun getDelayFrames ()I
+	public abstract fun process (Lio/github/yuroyami/kiteplayer/AudioEffectBlock;)V
+	public abstract fun start (Lio/github/yuroyami/kiteplayer/spi/AudioFormat;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/AudioEffect$DefaultImpls {
+	public static fun finish (Lio/github/yuroyami/kiteplayer/AudioEffect;Lio/github/yuroyami/kiteplayer/AudioEffectBlock;)V
+	public static fun getDelayFrames (Lio/github/yuroyami/kiteplayer/AudioEffect;)I
+}
+
+public final class io/github/yuroyami/kiteplayer/AudioEffectBlock {
+	public final fun getFormat ()Lio/github/yuroyami/kiteplayer/spi/AudioFormat;
+	public final fun getFrames ()I
+	public final fun getSamples ()[F
+	public final fun getTimeMicros ()Ljava/lang/Long;
+	public final fun replace ([FII)V
+	public static synthetic fun replace$default (Lio/github/yuroyami/kiteplayer/AudioEffectBlock;[FIIILjava/lang/Object;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/AudioEffectPlace : java/lang/Enum {
+	public static final field AfterPlayer Lio/github/yuroyami/kiteplayer/AudioEffectPlace;
+	public static final field BeforePlayer Lio/github/yuroyami/kiteplayer/AudioEffectPlace;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/AudioEffectPlace;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/AudioEffectPlace;
+}
+
 public final class io/github/yuroyami/kiteplayer/AudioEncoding : java/lang/Enum {
 	public static final field Ac3 Lio/github/yuroyami/kiteplayer/AudioEncoding;
 	public static final field DolbyTrueHd Lio/github/yuroyami/kiteplayer/AudioEncoding;
@@ -1172,6 +1201,8 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public static synthetic fun addToQueue$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun addToQueue$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/util/List;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final synthetic fun alignSubtitle (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun attachAudioEffect (Lio/github/yuroyami/kiteplayer/AudioEffect;Lio/github/yuroyami/kiteplayer/AudioEffectPlace;)V
+	public static synthetic fun attachAudioEffect$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/AudioEffect;Lio/github/yuroyami/kiteplayer/AudioEffectPlace;ILjava/lang/Object;)V
 	public final fun attachAudioTap (Lio/github/yuroyami/kiteplayer/AudioTap;)V
 	public final fun attachRenderer (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)V
 	public final fun attachRendererAndAwait (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1185,6 +1216,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun closeAndAwait (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun create ()Lio/github/yuroyami/kiteplayer/KitePlayer;
 	public static final fun create (Lio/github/yuroyami/kiteplayer/PlayerConfig;)Lio/github/yuroyami/kiteplayer/KitePlayer;
+	public final fun detachAudioEffect (Lio/github/yuroyami/kiteplayer/AudioEffect;)V
 	public final fun detachAudioTap (Lio/github/yuroyami/kiteplayer/AudioTap;)V
 	public final fun detachRenderer ()V
 	public final fun detachRenderer (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)V
@@ -2487,6 +2519,17 @@ public final class io/github/yuroyami/kiteplayer/PlaybackWarning$AudioDrainIncom
 	public final fun component1 ()Ljava/lang/String;
 	public final fun copy (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackWarning$AudioDrainIncomplete;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaybackWarning$AudioDrainIncomplete;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackWarning$AudioDrainIncomplete;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+}
+
+public final class io/github/yuroyami/kiteplayer/PlaybackWarning$AudioEffectFailed : io/github/yuroyami/kiteplayer/PlaybackWarning {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackWarning$AudioEffectFailed;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/PlaybackWarning$AudioEffectFailed;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/PlaybackWarning$AudioEffectFailed;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDetail ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;

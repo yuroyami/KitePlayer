@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.DroppedPlayers
+import io.github.yuroyami.kiteplayer.internal.AttachedEffect
 import io.github.yuroyami.kiteplayer.internal.CoreCommand
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore
 import io.github.yuroyami.kiteplayer.internal.RecordingPlace
@@ -2710,6 +2711,28 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun detachAudioTap(tap: AudioTap) {
         core.post(CoreCommand.DetachAudioTap(tap, CompletableDeferred()))
+    }
+
+    /**
+     * Puts [effect] into the sound, at [place]. Legal at any time, and it stays across opens until [detachAudioEffect].
+     * Several effects at one place run in the order they were attached. Attaching one again changes nothing, and with
+     * another [place] moves it there. An [AudioTap] hears the sound before every effect.
+     *
+     * The call returns as soon as the request is queued. The sound that is already buffered plays without the effect.
+     * [AudioEffect] says when and where it is called.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun attachAudioEffect(effect: AudioEffect, place: AudioEffectPlace = AudioEffectPlace.BeforePlayer) {
+        core.post(CoreCommand.AttachAudioEffect(AttachedEffect(effect, place), CompletableDeferred()))
+    }
+
+    /**
+     * Takes [effect] out of the sound. The player may still call it when this returns, until it has given back what it
+     * holds. An effect that is not attached is ignored.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun detachAudioEffect(effect: AudioEffect) {
+        core.post(CoreCommand.DetachAudioEffect(effect, CompletableDeferred()))
     }
 
     /**

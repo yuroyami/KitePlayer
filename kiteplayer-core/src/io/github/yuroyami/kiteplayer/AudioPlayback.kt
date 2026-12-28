@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.AttachedEffect
 import io.github.yuroyami.kiteplayer.internal.AudioPipeline
 import io.github.yuroyami.kiteplayer.internal.CEILING_MAX
 import io.github.yuroyami.kiteplayer.internal.GAIN_MAX
@@ -19,6 +20,7 @@ import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.spi.AudioResamplerFactory
 import io.github.yuroyami.kiteplayer.spi.AudioSink
 import kotlinx.atomicfu.atomic
+import kotlinx.atomicfu.update
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.delay
@@ -201,6 +203,22 @@ public class AudioPlayback(
     private val wantedNightMode = atomic(false)
     private val wantedCrossfeed = atomic(0f)
     private val wantedVocalRemoval = atomic(0f)
+
+    /** The app's own effects, and the list the pipeline has now (#1673). */
+    private val wantedEffects = atomic<List<AttachedEffect>>(emptyList())
+    private var appliedEffects: List<AttachedEffect>? = null
+
+    /** Told when an effect failed, after it left the sound. Called on the feeder. */
+    internal var onEffectFailed: (AttachedEffect, Throwable) -> Unit = { _, _ -> }
+
+    internal fun setEffects(effects: List<AttachedEffect>) {
+        wantedEffects.value = effects
+    }
+
+    private fun dropEffect(failed: AttachedEffect, failure: Throwable) {
+        wantedEffects.update { effects -> effects.filter { it !== failed } }
+        onEffectFailed(failed, failure)
+    }
     private val crossfeedAnywhere = atomic(true)
 
     /** How far the dialogue is raised or lowered in a downmix, in decibels (#442). */
@@ -607,6 +625,7 @@ public class AudioPlayback(
                 initialSpeed = speedNow, upmix = upmix,
                 // Never over a system that places the sound itself, which would place it twice (#1013).
                 binaural = binauralDownmix && sink.outputState?.spatialized != true,
+                onEffectFailed = ::dropEffect,
             )
             existing.matches(sourceFormat) -> existing
             else -> {
@@ -632,6 +651,7 @@ public class AudioPlayback(
             // A fresh pipeline has a fresh equaliser at flat, so the cache of what was written
             // into the OLD one must not stop the new one being configured.
             appliedEqualizer = null
+            appliedEffects = null
             // A fresh pipeline counts its source frames from zero.
             sourceTimeline.clear(sourceFormat.sampleRate)
             sourceFrames = 0
@@ -669,6 +689,13 @@ public class AudioPlayback(
         if (appliedEqualizer !== wantedEq) {
             stage.equalizer.set(wantedEq)
             appliedEqualizer = wantedEq
+        }
+
+        val effects = wantedEffects.value
+        if (appliedEffects !== effects) {
+            stage.setEffects(effects)
+            stage.timeOf = { source -> if (sourceTimeline.isEmpty) null else sourceTimeline.mediaAt(source).toLong() }
+            appliedEffects = effects
         }
 
         if (pts != null) {

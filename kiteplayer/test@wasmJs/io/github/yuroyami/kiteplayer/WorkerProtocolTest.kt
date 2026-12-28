@@ -285,6 +285,7 @@ class WorkerProtocolTest {
         PlaybackWarning.AddressRenewed("https://cdn.test/seg-3.ts", 403),
         PlaybackWarning.GrowthUnavailable("recording.ts"),
         PlaybackWarning.AudioTapFailed("threw"),
+        PlaybackWarning.AudioEffectFailed("threw too"),
         PlaybackWarning.AudioDeviceUnderrun("ran dry"),
         PlaybackWarning.AudioDrainIncomplete("bounded out"),
         PlaybackWarning.AudioLatencyUnreliable("counted"),
@@ -485,7 +486,7 @@ class WorkerProtocolTest {
             "buffer", "readyDuration", "readyPackets", "softTarget", "totalBytes", "totalDuration",
             "videoFrameQueue", "stallTimeout", "liveDelay", "decoderTimeout",
             "audio", "preferredLanguages", "preservePitch", "downmix", "normalize", "includeLfe", "volumeCeiling",
-            "equalizer", "gainsDb", "preampDb", "replayGain", "replayGainPreampDb", "replayGainFallbackDb", "upmix",
+            "equalizer", "gainsDb", "preampDb", "filters", "kind", "frequencyHz", "gainDb", "q", "replayGain", "replayGainPreampDb", "replayGainFallbackDb", "upmix",
             "matchOutputChannels", "outputMode", "binauralDownmix", "passthrough", "encodings", "dtsCoreFallback", "purpose",
             "fades", "pause", "play", "seek", "dolbyCompression",
             "subtitles", "autoSelectForced", "autoSelect", "delay", "fontScale", "style", "typesetting", "fonts",
@@ -803,7 +804,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(63, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(64, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

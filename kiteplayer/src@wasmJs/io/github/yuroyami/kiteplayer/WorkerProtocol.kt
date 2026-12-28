@@ -257,7 +257,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 63
+internal const val WORKER_PROTOCOL: Int = 64
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1756,6 +1756,10 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             put("attempt", warning.attempt)
             put("detail", warning.detail)
         }
+        is PlaybackWarning.AudioEffectFailed -> {
+            kind("AudioEffectFailed")
+            put("detail", warning.detail)
+        }
         is PlaybackWarning.AudioTapFailed -> {
             kind("AudioTapFailed")
             put("detail", warning.detail)
@@ -3104,6 +3108,7 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
             o.int("attempt") ?: missing("attempt"),
             detail,
         )
+        "AudioEffectFailed" -> PlaybackWarning.AudioEffectFailed(detail)
         "AudioTapFailed" -> PlaybackWarning.AudioTapFailed(detail)
         "AudioDeviceUnderrun" -> PlaybackWarning.AudioDeviceUnderrun(detail)
         "AudioDrainIncomplete" -> PlaybackWarning.AudioDrainIncomplete(detail)

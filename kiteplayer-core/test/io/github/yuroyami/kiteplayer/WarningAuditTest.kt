@@ -56,6 +56,7 @@ class WarningAuditTest {
         PlaybackWarning.ResamplerUnavailable("x"),
         PlaybackWarning.SegmentStoreFailed("x"),
         PlaybackWarning.AudioTapFailed("x"),
+        PlaybackWarning.AudioEffectFailed("x"),
         PlaybackWarning.RecordingStopped("x.mkv", "x"),
         PlaybackWarning.RecordingTrackLeftOut("x.mkv", TrackKind.Subtitle, "de", "dvb_teletext"),
         PlaybackWarning.SourceDamaged(kotlin.time.Duration.ZERO),
@@ -160,6 +161,10 @@ class WarningAuditTest {
         is PlaybackWarning.AudioTapFailed -> listOf(
             "PlaybackCore.dropTap, when an attached AudioTap throws from onAudio on the feed worker " +
                 "or from onDiscontinuity where the ring is flushed; the tap is detached first",
+        )
+        is PlaybackWarning.AudioEffectFailed -> listOf(
+            "PlaybackCore.dropEffect, when an attached AudioEffect throws, or gives back more frames than it got, on " +
+                "the feed worker; EffectStage takes it out first and plays what it held",
         )
         is PlaybackWarning.TypesetterUnavailable -> listOf(
             "PlaybackCore.refuseTypesetting, when the installed typesetter provider returns no engine " +

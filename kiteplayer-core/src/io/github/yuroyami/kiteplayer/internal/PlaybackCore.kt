@@ -5564,6 +5564,19 @@ internal class PlaybackCore(
                 audioTaps.update { taps -> taps.filter { it !== command.tap } }
                 command.reply.complete(Unit)
             }
+            is CoreCommand.AttachAudioEffect -> {
+                audioEffects.update { all ->
+                    if (all.any { it.effect === command.attached.effect && it.place == command.attached.place }) return@update all
+                    all.filter { it.effect !== command.attached.effect } + command.attached
+                }
+                session?.audio?.setEffects(audioEffects.value)
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.DetachAudioEffect -> {
+                audioEffects.update { all -> all.filter { it.effect !== command.effect } }
+                session?.audio?.setEffects(audioEffects.value)
+                command.reply.complete(Unit)
+            }
             is CoreCommand.SetSpeed -> {
                 val active = session
                 // A receiver decodes the sound itself, at normal speed only (#180). The speed stays,
@@ -6401,6 +6414,14 @@ internal class PlaybackCore(
                 dropTap(tap, failure)
             }
         }
+    }
+
+    /** The app's own effects (#1673). The actor adds and removes them, and the feed worker drops one that failed. */
+    private val audioEffects = atomic<List<AttachedEffect>>(emptyList())
+
+    private fun dropEffect(failed: AttachedEffect, failure: Throwable) {
+        audioEffects.update { all -> all.filter { it !== failed } }
+        warn(PlaybackWarning.AudioEffectFailed(failure.message ?: failure::class.simpleName ?: "an exception with no message"))
     }
 
     private fun dropTap(tap: AudioTap, failure: Throwable) {
@@ -10312,6 +10333,8 @@ internal class PlaybackCore(
         it.binauralDownmix = audioSettings.binauralDownmix
         it.setCrossfeed(audioSettings.crossfeed, audioSettings.crossfeedOnlyOnHeadphones)
         it.setVocalRemoval(audioSettings.vocalRemoval)
+        it.setEffects(audioEffects.value)
+        it.onEffectFailed = ::dropEffect
         it.outputDeviceId = audioSettings.outputDeviceId
     }
 

@@ -476,6 +476,11 @@ public sealed class PlaybackWarning {
         override val message: String get() = "an audio tap failed and was detached: $detail"
     }
 
+    /** An [AudioEffect] threw or broke its rules. It was taken out so the sound could carry on, and [detail] says why. */
+    public data class AudioEffectFailed(val detail: String) : PlaybackWarning() {
+        override val message: String get() = "an audio effect failed and was taken out: $detail"
+    }
+
     /**
      * The DEVICE reported that it ran dry, through the sink's own event feed.
      *

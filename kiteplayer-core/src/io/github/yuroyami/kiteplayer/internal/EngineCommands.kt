@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.AudioPurpose
+import io.github.yuroyami.kiteplayer.AudioEffect
 import io.github.yuroyami.kiteplayer.AudioTap
 import io.github.yuroyami.kiteplayer.EqualizerSettings
 import io.github.yuroyami.kiteplayer.Generation
@@ -446,6 +447,10 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class AttachAudioTap(val tap: AudioTap, val reply: CompletableDeferred<Unit>) : CoreCommand("attachAudioTap", reply)
 
     class DetachAudioTap(val tap: AudioTap, val reply: CompletableDeferred<Unit>) : CoreCommand("detachAudioTap", reply)
+
+    class AttachAudioEffect(val attached: AttachedEffect, val reply: CompletableDeferred<Unit>) : CoreCommand("attachAudioEffect", reply)
+
+    class DetachAudioEffect(val effect: AudioEffect, val reply: CompletableDeferred<Unit>) : CoreCommand("detachAudioEffect", reply)
 
     /** Fire and forget by contract, so its reply is complete before it is sent. */
     class SeekLater(val request: SeekRequest, val maskWrite: Long = 0) : CoreCommand("seekLater", CompletableDeferred(Unit))

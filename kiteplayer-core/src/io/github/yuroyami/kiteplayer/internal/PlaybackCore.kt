@@ -37,8 +37,11 @@ import io.github.yuroyami.kiteplayer.MediaProgram
 import io.github.yuroyami.kiteplayer.Marker
 import io.github.yuroyami.kiteplayer.SubtitleConfig
 import io.github.yuroyami.kiteplayer.SecondarySubtitlePlacement
+import io.github.yuroyami.kiteplayer.SubtitleFile
+import io.github.yuroyami.kiteplayer.SubtitleFileFormat
 import io.github.yuroyami.kiteplayer.SubtitleLineTrack
 import io.github.yuroyami.kiteplayer.SubtitleSource
+import io.github.yuroyami.kiteplayer.SubtitleTiming
 import io.github.yuroyami.kiteplayer.HearingImpairedNotes
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
@@ -110,6 +113,7 @@ import io.github.yuroyami.kiteplayer.KiteTrace
 import io.github.yuroyami.kiteplayer.spi.VideoDecoder
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
+import io.github.yuroyami.kiteplayer.subtitle.SubtitleFont
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import io.github.yuroyami.kiteplayer.spi.withWantedBytes
 import io.github.yuroyami.kiteplayer.subtitle.sameAs
@@ -3152,18 +3156,22 @@ internal class PlaybackCore(
             return io.github.yuroyami.kiteplayer.SubtitleLines(track, book.snapshot(cutAtSegments), book.isComplete, fileStartUs = active?.let(::linesStartUs) ?: 0)
         }
         val lines = file.cues.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>().map { it.timedBy(file.source.timing) }
+        return io.github.yuroyami.kiteplayer.SubtitleLines(
+            track, closedLines(placedLines(file, active, lines)), isComplete = file.reading == null && file.source.lines == null,
+            fileStartUs = if (file.source.lines == null) linesStartUs(active) else 0,
+        )
+    }
+
+    /** [lines] of the external [file], where [active] plays them. */
+    private fun placedLines(file: ExternalSubtitleTrack, active: OpenSession, lines: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>): List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text> {
         val timeline = active.timeline
-        val placed = when {
+        return when {
             file.source.lines != null -> lines
             timeline == null -> lines.mapNotNull { it.onItemTime(active.originUs, active.clipEndUs) }
             // The file of a stream in runs is timed on the item's timeline (#1019).
             timeline.runs.any { it.key != null } -> lines
             else -> linesOnTimeline(lines, timeline)
         }
-        return io.github.yuroyami.kiteplayer.SubtitleLines(
-            track, closedLines(placed), isComplete = file.reading == null && file.source.lines == null,
-            fileStartUs = if (file.source.lines == null) linesStartUs(active) else 0,
-        )
     }
 
     /** Where the item starts in its file, for the times of its lines. The runs of an edition have no one such place. */
@@ -3171,13 +3179,18 @@ internal class PlaybackCore(
 
     /** The subtitle track [track] of the open item, whose lines a call asks for. */
     private fun textTrack(track: TrackId): TrackInfo {
-        checkNotNull(session) { "the lines of a subtitle track need an open media item" }
-        val info = tracks.all.firstOrNull { it.id == track && it.kind == TrackKind.Subtitle }
-            ?: throw IllegalArgumentException("track ${track.value} is not a subtitle track of this item")
+        val info = subtitleTrack(track)
         if (info.codec.lowercase() in PICTURE_SUBTITLE_CODECS) {
             throw UnsupportedOperationException("subtitle track ${track.value} holds pictures (${info.codec}), which have no text")
         }
         return info
+    }
+
+    /** The subtitle track [track] of the open item, of text or of pictures. */
+    private fun subtitleTrack(track: TrackId): TrackInfo {
+        checkNotNull(session) { "the lines of a subtitle track need an open media item" }
+        return tracks.all.firstOrNull { it.id == track && it.kind == TrackKind.Subtitle }
+            ?: throw IllegalArgumentException("track ${track.value} is not a subtitle track of this item")
     }
 
     private suspend fun <T> ask(name: String, answer: suspend () -> T): T {
@@ -3218,7 +3231,6 @@ internal class PlaybackCore(
 
     /** Every line of [track], read without playing. See [io.github.yuroyami.kiteplayer.KitePlayer.readSubtitleLines] (#1636). */
     suspend fun readSubtitleLines(track: TrackId): io.github.yuroyami.kiteplayer.SubtitleLines {
-        class Plan(val media: MediaItem, val stream: PlayerStreamInfo, val timeline: EditionTimeline?, val books: SubtitleLineBooks, val startUs: Long)
         // The app can always write one more line, so its track is never complete (#1637).
         ask("readSubtitleLines") {
             val _ = textTrack(track)
@@ -3227,38 +3239,116 @@ internal class PlaybackCore(
         val plan = ask("readSubtitleLines") {
             val _ = textTrack(track)
             val active = checkNotNull(session)
-            if (isExternalSubtitle(track) || lineBooks.of(track).isComplete) return@ask null
-            if (active.source.realTime || liveWindowOf(active.source) != null || active.timeline?.growing == true) {
-                throw UnsupportedOperationException("a live stream has no last subtitle line to read to")
-            }
-            if (track.value >= CAPTION_TRACK_BASE) {
-                throw UnsupportedOperationException("track ${track.value} is inside the picture, so its lines are read only as it plays")
-            }
-            if (active.timeline?.runs?.any { it.segmentUid != null } == true) {
-                throw UnsupportedOperationException("this edition plays parts of other files, so its lines are read only as it plays")
-            }
-            val stream = active.source.streams.firstOrNull { it.index == track.value && it.kind == TrackKind.Subtitle }
-                ?: throw UnsupportedOperationException("the open part of the item does not hold track ${track.value}")
-            // The runs of a stream are placed again by the read, as a scan places them.
-            Plan(checkNotNull(media), stream, active.timeline?.takeIf { timeline -> timeline.runs.none { it.key != null } }, lineBooks, linesStartUs(active))
+            if (isExternalSubtitle(track) || lineBooks.of(track).isComplete) null else trackReadOf(active, track)
         } ?: return subtitleLines(track).firstOrNull { it.isComplete }
             ?: throw IllegalStateException("the item ended before the subtitle track was read")
-        val opened = lookedUp(plan.media)
-        val lines = withContext(blockingWorkDispatcher) {
-            namingAsked(plan.media, opened) {
+        val lines = readTrack(plan.media, track, plan.timeline, shown = ::withoutNotes, found = { part ->
+            ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).add(part) }
+        }).lines
+        ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).complete(lines) }
+        return io.github.yuroyami.kiteplayer.SubtitleLines(track, lines, isComplete = true, fileStartUs = plan.startUs)
+    }
+
+    /** What a read of a track of the open item needs (#1636). */
+    private class TrackRead(val media: MediaItem, val timeline: EditionTimeline?, val books: SubtitleLineBooks, val startUs: Long)
+
+    /** How [track] inside the media that [active] plays is read ahead, or an error that says why it cannot be. */
+    private fun trackReadOf(active: OpenSession, track: TrackId): TrackRead {
+        if (active.source.realTime || liveWindowOf(active.source) != null || active.timeline?.growing == true) {
+            throw UnsupportedOperationException("a live stream has no last subtitle line to read to")
+        }
+        if (track.value >= CAPTION_TRACK_BASE) {
+            throw UnsupportedOperationException("track ${track.value} is inside the picture, so its lines are read only as it plays")
+        }
+        if (active.timeline?.runs?.any { it.segmentUid != null } == true) {
+            throw UnsupportedOperationException("this edition plays parts of other files, so its lines are read only as it plays")
+        }
+        val _ = active.source.streams.firstOrNull { it.index == track.value && it.kind == TrackKind.Subtitle }
+            ?: throw UnsupportedOperationException("the open part of the item does not hold track ${track.value}")
+        // The runs of a stream are placed again by the read, as a scan places them.
+        return TrackRead(checkNotNull(media), active.timeline?.takeIf { timeline -> timeline.runs.none { it.key != null } }, lineBooks, linesStartUs(active))
+    }
+
+    /** [readTrackLines] of [media] through an open of its own. */
+    private suspend fun readTrack(
+        media: MediaItem,
+        track: TrackId,
+        timeline: EditionTimeline?,
+        shown: (List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>, PlayerStreamInfo) -> List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
+        found: suspend (List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>) -> Unit = {},
+        asPackets: (PlayerStreamInfo) -> Boolean = { false },
+    ): TrackLines {
+        val opened = lookedUp(media)
+        return withContext(blockingWorkDispatcher) {
+            namingAsked(media, opened) {
                 readTrackLines(
-                    backend, opened, plan.stream, plan.timeline, openContext(opened),
+                    backend, opened, track.value, timeline, openContext(opened),
                     resolve = { input -> resolveMediaIo(input, config.network, openContext(input)) },
                     warn = ::reportWarning,
-                    shown = ::withoutNotes,
-                    found = { part ->
-                        ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).add(part) }
-                    },
+                    shown = shown,
+                    found = found,
+                    asPackets = asPackets,
                 )
             }
         }
-        ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).complete(lines) }
-        return io.github.yuroyami.kiteplayer.SubtitleLines(track, lines, isComplete = true, fileStartUs = plan.startUs)
+    }
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.exportSubtitles] (#1635). */
+    suspend fun exportSubtitles(track: TrackId, format: SubtitleFileFormat?, timing: SubtitleTiming): SubtitleFile {
+        val external = ask("exportSubtitles") {
+            val info = subtitleTrack(track)
+            isExternalSubtitle(track).also { if (it) { val _ = formatToWrite(info.codec, format) } }
+        }
+        if (!external) {
+            val plan = ask("exportSubtitles") {
+                val _ = subtitleTrack(track)
+                trackReadOf(checkNotNull(session), track)
+            }
+            return exportSubtitles(plan.media, track, format, timing, plan.timeline, plan.startUs)
+        }
+        // A file that is still on its way is waited for.
+        val known = readSubtitleLines(track)
+        return ask("exportSubtitles") {
+            val to = formatToWrite(subtitleTrack(track).codec, format)
+            val file = externalSubtitleTracks.first { it.id == track }
+            val active = checkNotNull(session)
+            val startUs = if (file.source.lines == null) linesStartUs(active) else 0
+            val script = file.script
+            val text = if (to == SubtitleFileFormat.Ass && script != null) {
+                val parts = assScriptOf(script)
+                val lines = parts.events.mapIndexed { index, event -> rawLine(event.startMillis * 1000, event.endMillis * 1000, index).timedBy(file.source.timing) }
+                writeAssScript(parts.header, RawLines(timedForFile(placedLines(file, active, lines), timing, startUs), parts.events.map { it.payload }))
+            } else {
+                writeSubtitleText(timedForFile(known.lines, timing, startUs), to)
+            }
+            SubtitleFile(to, text.encodeToByteArray(), emptyList())
+        }
+    }
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.exportSubtitles] (#1635). */
+    suspend fun exportSubtitles(
+        media: MediaItem,
+        track: TrackId,
+        format: SubtitleFileFormat?,
+        timing: SubtitleTiming,
+        timeline: EditionTimeline? = null,
+        startUs: Long = media.clip?.start?.inWholeMicroseconds ?: 0,
+    ): SubtitleFile {
+        val read = readTrack(media, track, timeline, shown = { decoded, _ -> decoded }, asPackets = { stream ->
+            val to = formatToWrite(stream.codec, format)
+            to == SubtitleFileFormat.Sup || to == SubtitleFileFormat.Ass && stream.codec.lowercase() in ASS_CODECS
+        })
+        val to = formatToWrite(read.stream.codec, format)
+        val raw = RawLines(timedForFile(read.lines, timing, startUs), read.payloads)
+        return when {
+            to == SubtitleFileFormat.Sup -> SubtitleFile(to, writeSup(raw), emptyList())
+            to == SubtitleFileFormat.Ass && read.stream.codec.lowercase() in ASS_CODECS -> SubtitleFile(
+                to,
+                writeAssScript(read.stream.codecExtradata?.decodeToString().orEmpty(), raw).encodeToByteArray(),
+                read.fonts.filter { it.fileName.isNotBlank() && it.data.isNotEmpty() }.map { SubtitleFont(it.fileName, it.data) },
+            )
+            else -> SubtitleFile(to, writeSubtitleText(raw.lines, to).encodeToByteArray(), emptyList())
+        }
     }
 
     /**

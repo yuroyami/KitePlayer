@@ -52,6 +52,14 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public static final fun create ()Lio/github/yuroyami/kiteplayer/KitePlayerJava;
 	public static final fun create (Lio/github/yuroyami/kiteplayer/PlayerConfig;)Lio/github/yuroyami/kiteplayer/KitePlayerJava;
 	public final fun detachAudioTap (Lio/github/yuroyami/kiteplayer/KitePlayerJava$AudioBlockTap;)V
+	public final fun exportSubtitlesAsync (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackInfo;)Ljava/util/concurrent/CompletableFuture;
+	public final fun exportSubtitlesAsync (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;)Ljava/util/concurrent/CompletableFuture;
+	public final fun exportSubtitlesAsync (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;)Ljava/util/concurrent/CompletableFuture;
+	public final fun exportSubtitlesAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;)Ljava/util/concurrent/CompletableFuture;
+	public final fun exportSubtitlesAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;)Ljava/util/concurrent/CompletableFuture;
+	public final fun exportSubtitlesAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun exportSubtitlesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun exportSubtitlesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public final fun getPlayer ()Lio/github/yuroyami/kiteplayer/KitePlayer;
 	public final fun inspectAsync (Lio/github/yuroyami/kiteplayer/MediaItem;)Ljava/util/concurrent/CompletableFuture;
 	public static final fun isAvailable ()Z

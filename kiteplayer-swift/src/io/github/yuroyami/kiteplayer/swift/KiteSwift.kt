@@ -19,10 +19,13 @@ import io.github.yuroyami.kiteplayer.StepDirection
 import io.github.yuroyami.kiteplayer.StreamRecordingState
 import io.github.yuroyami.kiteplayer.StreamRecording
 import io.github.yuroyami.kiteplayer.StreamThumbnail
+import io.github.yuroyami.kiteplayer.SubtitleFile
+import io.github.yuroyami.kiteplayer.SubtitleFileFormat
 import io.github.yuroyami.kiteplayer.SubtitleLineFilter
 import io.github.yuroyami.kiteplayer.SubtitleLineTrack
 import io.github.yuroyami.kiteplayer.SubtitleLines
 import io.github.yuroyami.kiteplayer.SubtitleSource
+import io.github.yuroyami.kiteplayer.SubtitleTiming
 import io.github.yuroyami.kiteplayer.TrackChange
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
@@ -315,6 +318,18 @@ public object KiteSwift {
 
     public fun readSubtitleLines(player: KitePlayer, track: Int, done: (SubtitleLines?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.readSubtitleLines(TrackId(track)) }
+
+    /** The subtitle track [track] of [media], or of the open item when that is null, as a file (#1635). */
+    public fun exportSubtitles(
+        player: KitePlayer,
+        media: MediaItem?,
+        track: Int,
+        format: SubtitleFileFormat?,
+        timing: SubtitleTiming,
+        done: (SubtitleFile?, Throwable?) -> Unit,
+    ): KiteTask = callFor(done) {
+        if (media == null) player.exportSubtitles(TrackId(track), format, timing) else player.exportSubtitles(media, TrackId(track), format, timing)
+    }
 
     public fun seekToSubtitleLine(player: KitePlayer, offset: Int, done: (Double?, Throwable?) -> Unit): KiteTask =
         callFor(done) { seconds(player.seekToSubtitleLine(offset)) }

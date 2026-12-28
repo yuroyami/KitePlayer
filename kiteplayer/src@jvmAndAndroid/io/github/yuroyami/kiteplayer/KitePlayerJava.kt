@@ -431,6 +431,20 @@ public class KitePlayerJava(
     public fun readSubtitleLinesAsync(track: TrackInfo): CompletableFuture<SubtitleLines> =
         calls.future { player.readSubtitleLines(track.id) }
 
+    /** `KitePlayer.exportSubtitles`: the subtitle track [track] of the open item as a file, in its own format when [format] is null (#1635). */
+    @JvmOverloads
+    public fun exportSubtitlesAsync(track: TrackInfo, format: SubtitleFileFormat? = null, timing: SubtitleTiming = SubtitleTiming()): CompletableFuture<SubtitleFile> =
+        calls.future { player.exportSubtitles(track.id, format, timing) }
+
+    /** `KitePlayer.exportSubtitles` of [media], which need not be open. */
+    @JvmOverloads
+    public fun exportSubtitlesAsync(
+        media: MediaItem,
+        track: TrackInfo,
+        format: SubtitleFileFormat? = null,
+        timing: SubtitleTiming = SubtitleTiming(),
+    ): CompletableFuture<SubtitleFile> = calls.future { player.exportSubtitles(media, track.id, format, timing) }
+
     /** `KitePlayer.attachRendererAndAwait`. */
     public fun attachRendererAsync(renderer: VideoRenderer): CompletableFuture<Void?> =
         launchCall { player.attachRendererAndAwait(renderer) }

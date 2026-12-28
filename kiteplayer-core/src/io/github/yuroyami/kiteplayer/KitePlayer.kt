@@ -2026,6 +2026,42 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public suspend fun readSubtitleLines(track: TrackId): SubtitleLines = core.readSubtitleLines(track)
 
     /**
+     * The subtitle track [track] of the open item as a file, to translate it, to search in it or to take it to another
+     * device (#1635). The app writes [SubtitleFile.bytes] where it wants them.
+     *
+     * Null for [format] keeps the one of the track: ASS for ASS and SSA with every style and the fonts of the film, WebVTT
+     * for WebVTT, the pictures of a Blu-ray as they are, and SubRip for the rest. An ASS track in another format keeps its text,
+     * its bold, italic and coloured parts and its corner, and loses the rest.
+     *
+     * The times are those of the item. [timing] moves them: `state.value.subtitleTiming` writes the present delay and
+     * stretch into the file. A track inside the media is read to its end through an open of its own and
+     * plays nothing, with the same costs as [readSubtitleLines].
+     *
+     * @throws IllegalStateException when nothing is open, or when the item ends first.
+     * @throws IllegalArgumentException when [track] is not a subtitle track of the item.
+     * @throws UnsupportedOperationException for a track that [readSubtitleLines] cannot read ahead, for pictures that are not
+     *         from a Blu-ray or are a file of their own, and for a [format] that turns pictures into text or text into pictures.
+     */
+    @Throws(Exception::class)
+    public suspend fun exportSubtitles(
+        track: TrackId,
+        format: SubtitleFileFormat? = null,
+        timing: SubtitleTiming = SubtitleTiming(),
+    ): SubtitleFile = core.exportSubtitles(track, format, timing)
+
+    /**
+     * [exportSubtitles] of [media], which need not be open. [track] is one of the tracks inside the media that [inspect] lists.
+     * A Matroska file whose editions play its parts in another order gives the times of the file here.
+     */
+    @Throws(Exception::class)
+    public suspend fun exportSubtitles(
+        media: MediaItem,
+        track: TrackId,
+        format: SubtitleFileFormat? = null,
+        timing: SubtitleTiming = SubtitleTiming(),
+    ): SubtitleFile = core.exportSubtitles(media, track, format, timing)
+
+    /**
      * The chapter whose span holds [position], or null before the first chapter or in media with
      * no chapter table. Pure over the published snapshot; pair it with [position] for the
      * chapter now playing.

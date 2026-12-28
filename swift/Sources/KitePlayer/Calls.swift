@@ -137,6 +137,13 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.readSubtitleLines(player: self.kotlin, track: track.id, done: done) }
     }
 
+    /// The subtitle track `track` as a file, in its own format when `format` is nil, and moved by `timing`.
+    /// `media` is an item that need not be open; without one the track is of the open item.
+    public func exportSubtitles(_ track: TrackInfo, of media: MediaItem? = nil, format: SubtitleFileFormat? = nil, timing: SubtitleTiming? = nil) async throws -> SubtitleFile {
+        let timing = timing ?? SubtitleTiming.companion.ofMillis(delayMillis: 0, stretch: 1)
+        return try await kotlinCall { done in KiteSwift.shared.exportSubtitles(player: self.kotlin, media: media, track: track.id, format: format, timing: timing, done: done) }
+    }
+
     /// Seeks to a line of the subtitles: 0 the one showing, 1 the next, -1 the one before. Returns the new position.
     @discardableResult
     public func seekToSubtitleLine(offset: Int = 0) async throws -> TimeInterval {

@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.spi.BackendSession
+import io.github.yuroyami.kiteplayer.spi.MediaAttachment
 import io.github.yuroyami.kiteplayer.spi.MediaBackend
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
@@ -18,29 +19,33 @@ import kotlinx.coroutines.ensureActive
  *
  * It follows the scan of a sound: a stream in runs is read run after run, each in an open of its own,
  * [resolve] gives each open its reader, and a clip is read over its stretch. [timeline] is the ordered
- * edition that plays, or null. [shown] is what the player leaves of what a decoder gives.
+ * edition that plays, or null. [shown] is what the player leaves of what a decoder gives. A track that
+ * [asPackets] answers true for is not decoded, and comes as its packets (#1635).
  */
 internal suspend fun readTrackLines(
     backend: MediaBackend,
     media: MediaItem,
-    track: PlayerStreamInfo,
+    track: Int,
     timeline: EditionTimeline?,
     context: io.github.yuroyami.kiteplayer.spi.OpenContext,
     resolve: suspend (MediaItem) -> io.github.yuroyami.kiteplayer.MediaIo?,
     warn: (io.github.yuroyami.kiteplayer.PlaybackWarning) -> Unit,
     shown: (List<SubtitleCue>, PlayerStreamInfo) -> List<SubtitleCue>,
-    found: suspend (List<SubtitleCue.Text>) -> Unit,
-): List<SubtitleCue.Text> {
+    found: suspend (List<SubtitleCue.Text>) -> Unit = {},
+    asPackets: (PlayerStreamInfo) -> Boolean = { false },
+): TrackLines {
     // The sounds and subtitle files of their own have no part in a stream of the container.
     val alone = media.copy(externalAudio = emptyList(), externalSubtitles = emptyList())
     val all = ArrayList<SubtitleCue.Text>()
+    val payloads = ArrayList<ByteArray>()
+    var packets = false
     val clip = media.clip?.takeIf { timeline == null }
     val fromUs = clip?.start?.inWholeMicroseconds ?: 0L
     val untilUs = clip?.end?.inWholeMicroseconds ?: NO_CLIP_END
 
     suspend fun read(opened: BackendSession, stream: PlayerStreamInfo, atUs: Long) {
         readInterruptibly(opened) {
-            val reader = LineReader(opened, stream, shown)
+            val reader = LineReader(opened, stream, shown, payloads.takeIf { packets })
             // A line that runs over the start of the clip began before it.
             val startUs = fromUs - atUs - LineLook.REACH_US
             // A run's own time counts from its start, and the clip is a stretch of all of them.
@@ -59,9 +64,12 @@ internal suspend fun readTrackLines(
     val first = openScanSession(backend, alone, context, resolve, warn)
     val places: List<ScanRunPlace>?
     val stream: PlayerStreamInfo
+    val fonts: List<MediaAttachment>
     try {
-        stream = first.source.streams.firstOrNull { it.index == track.index && it.kind == TrackKind.Subtitle }
-            ?: throw IllegalStateException("another open of this item does not list subtitle track ${track.index}")
+        stream = first.source.streams.firstOrNull { it.index == track && it.kind == TrackKind.Subtitle }
+            ?: throw IllegalArgumentException("track $track is not a subtitle track of the media")
+        packets = asPackets(stream)
+        fonts = if (packets) first.source.attachments.filter { it.isFont } else emptyList()
         places = if (timeline == null) scanRunPlaces(alone, first.source, warn) else null
     } catch (failure: Throwable) {
         first.close()
@@ -89,8 +97,16 @@ internal suspend fun readTrackLines(
         }
     }
     all.sortBy { it.startMicros }
-    return closedLines(all)
+    return TrackLines(stream, if (packets) all else closedLines(all), payloads, fonts)
 }
+
+/** What [readTrackLines] read of [stream]: its lines, and with the packets [payloads] the bytes that each stands for. */
+internal class TrackLines(
+    val stream: PlayerStreamInfo,
+    val lines: List<SubtitleCue.Text>,
+    val payloads: List<ByteArray>,
+    val fonts: List<MediaAttachment>,
+)
 
 /** The stream of a later run that goes on with [track]: the one in its language, or in its place. */
 private fun sameTrackIn(streams: List<PlayerStreamInfo>, track: PlayerStreamInfo): PlayerStreamInfo? {
@@ -104,11 +120,14 @@ private class LineReader(
     private val session: BackendSession,
     private val stream: PlayerStreamInfo,
     private val shown: (List<SubtitleCue>, PlayerStreamInfo) -> List<SubtitleCue>,
+    /** Where the packets go, or null to decode them. */
+    private val payloads: MutableList<ByteArray>?,
 ) {
     /** Reads what starts before [untilUs], and after [fromUs] where the source can seek, and gives it to [take] in parts. */
     suspend fun readAll(fromUs: Long, untilUs: Long, take: suspend (List<SubtitleCue.Text>) -> Unit) {
         val source = session.source
         source.selectStreams(setOf(stream.index))
+        if (payloads != null) return takePackets(payloads, fromUs, untilUs, take)
         val decoder = session.subtitleDecoders.firstNotNullOfOrNull { it.create(stream) }
             ?: throw UnsupportedOperationException("no subtitle decoder accepted track ${stream.index}")
         var waiting = ArrayList<SubtitleCue.Text>()
@@ -149,6 +168,31 @@ private class LineReader(
         } finally {
             decoder.close()
         }
+    }
+
+    private suspend fun takePackets(payloads: MutableList<ByteArray>, fromUs: Long, untilUs: Long, take: suspend (List<SubtitleCue.Text>) -> Unit) {
+        val source = session.source
+        val lines = ArrayList<SubtitleCue.Text>()
+        if (fromUs > 0 && source.seekable) source.seekToKeyframe(Pts(fromUs))
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val packet = source.readPacket() ?: break
+            var past = false
+            try {
+                if (packet.streamIndex != stream.index) continue
+                val start = packet.pts?.micros ?: continue
+                past = start >= untilUs
+                if (!past) {
+                    val length = packet.duration?.micros?.takeIf { it > 0 }
+                    lines += rawLine(start, if (length == null) SubtitleCue.OPEN_END else start + length, payloads.size)
+                    payloads += packet.copyBytes()
+                }
+            } finally {
+                packet.close()
+            }
+            if (past) break
+        }
+        take(closedRawLines(lines))
     }
 
     private companion object {

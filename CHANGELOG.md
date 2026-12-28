@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A subtitle track can be saved as a file (#1635). `KitePlayer.exportSubtitles` writes SubRip, WebVTT or ASS, keeps the
+  format of the track when none is named, gives the fonts of an ASS track, writes the pictures of a Blu-ray as `.sup`,
+  and works on an item that is not open.
 - A download brings the small pictures of the seek bar, so `thumbnailAt` answers with no network (#1527).
   `DownloadSelection.thumbnails` leaves them out and `maxThumbnailHeight` picks the size. The next collection of a
   download from an older version adds them.

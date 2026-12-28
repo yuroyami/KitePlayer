@@ -64,8 +64,8 @@ import kotlin.time.TimeSource
  *
  * ### What does not cross
  *
- * - `subtitleCues`: the worker draws the subtitles on the canvas itself. `subtitleLines` and
- *   `readSubtitleLines`: the lines of a track stay in the worker. `addSubtitleTrack`: the worker plays
+ * - `subtitleCues`: the worker draws the subtitles on the canvas itself. `subtitleLines`,
+ *   `readSubtitleLines` and `exportSubtitles`: the lines of a track stay in the worker. `addSubtitleTrack`: the worker plays
  *   files, and has no lines from the page. `setSubtitleLineFilter`: a function of the page does not
  *   cross into the worker.
  * - `position()` and `audioClock()`: read [progress] instead. `transportMark` and `awaitClose`.

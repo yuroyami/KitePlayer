@@ -1157,6 +1157,10 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun detachRenderer ()V
 	public final fun detachRenderer (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)V
 	public final fun diagnosticsDump ()Ljava/lang/String;
+	public final fun exportSubtitles-sKCQJqs (ILio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun exportSubtitles-sKCQJqs$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ILio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun exportSubtitles-z8zbMRc (Lio/github/yuroyami/kiteplayer/MediaItem;ILio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun exportSubtitles-z8zbMRc$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/MediaItem;ILio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getAudioOutputDevices ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getCoverArt ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
@@ -4527,6 +4531,27 @@ public final class io/github/yuroyami/kiteplayer/SubtitleConfigBuilder {
 	public final fun setStyle (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
 	public final fun setTypesetting (Z)V
 	public final fun setWithMatchingAudio (Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/SubtitleFile {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()[B
+	public final fun getFonts ()Ljava/util/List;
+	public final fun getFormat ()Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/SubtitleFileFormat : java/lang/Enum {
+	public static final field Ass Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;
+	public static final field SubRip Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;
+	public static final field Sup Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;
+	public static final field WebVtt Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getExtension ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/SubtitleLineFilter {

@@ -126,6 +126,26 @@ player.subtitleLines(track).collect { list ->
 - A live stream has no end to read to, and the captions inside a picture cannot be read ahead, so for
   those the flow grows and `readSubtitleLines` refuses. A track of pictures has no text, and both refuse.
 
+## Saving a track as a file
+
+`player.exportSubtitles(track)` gives a subtitle track as a file, to translate it or to take it to another device
+(#1635). The app writes the bytes where it wants them:
+
+```kotlin
+val file = player.exportSubtitles(track, SubtitleFileFormat.SubRip, player.state.value.subtitleTiming)
+save("film.en.${file.format.extension}", file.bytes)
+file.fonts.forEach { save(it.name, it.data) }            // the fonts of an ASS track
+```
+
+- With no format the track keeps its own. ASS keeps every style, and the pictures of a Blu-ray come as `.sup`. The rest is
+  SubRip or WebVTT.
+- `SubRip`, `WebVtt` and `Ass` can be made of any text track. An ASS track in another format keeps its text, its
+  bold, italic and coloured parts and its corner.
+- The timing writes the viewer's delay and stretch into the times. Without it the times are those of the film.
+- `player.exportSubtitles(item, track)` does the same for an item that is not open, with a track that `inspect(item)` lists.
+- Pictures cannot become text, and those of DVDs and of television cannot be written. The limits of `readSubtitleLines`
+  hold here too.
+
 ## Subtitles made for another version of the film
 
 A film runs at 23.976 pictures a second on most discs and streams, and at 25 on much of television. Subtitles made for the

@@ -176,6 +176,11 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * Null, the default, treats every network alike. See [MeteredLimits].
      */
     public val meteredLimits: MeteredLimits? = null,
+    /**
+     * The quality an adaptive stream from a server starts in, by what the network carries (#1694). Null starts with the best
+     * quality within the limits, at the price of a wait on a slow network. See [StartQuality].
+     */
+    public val startQuality: StartQuality? = StartQuality(),
 ) {
     init {
         checkVariantLimits(maxBitrate, maxVideoHeight)
@@ -220,7 +225,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             resumeRewind == other.resumeRewind &&
             viewerCheck == other.viewerCheck &&
             watchHistory == other.watchHistory &&
-            meteredLimits == other.meteredLimits
+            meteredLimits == other.meteredLimits &&
+            startQuality == other.startQuality
     }
 
     override fun hashCode(): Int {
@@ -255,6 +261,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + viewerCheck.hashCode()
         result = 31 * result + watchHistory.hashCode()
         result = 31 * result + meteredLimits.hashCode()
+        result = 31 * result + startQuality.hashCode()
         return result
     }
 
@@ -269,7 +276,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration, itemResolver=$itemResolver, " +
             "variantPolicy=$variantPolicy, resumeRewind=$resumeRewind, viewerCheck=$viewerCheck, watchHistory=$watchHistory, " +
-            "meteredLimits=$meteredLimits)"
+            "meteredLimits=$meteredLimits, startQuality=$startQuality)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -351,6 +358,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         viewerCheck: ViewerCheck? = this.viewerCheck,
         watchHistory: WatchHistory? = this.watchHistory,
         meteredLimits: MeteredLimits? = this.meteredLimits,
+        startQuality: StartQuality? = this.startQuality,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -383,6 +391,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         viewerCheck = viewerCheck,
         watchHistory = watchHistory,
         meteredLimits = meteredLimits,
+        startQuality = startQuality,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -440,6 +449,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         viewerCheck = viewerCheck,
         watchHistory = watchHistory,
         meteredLimits = meteredLimits,
+        startQuality = startQuality,
     )
 }
 

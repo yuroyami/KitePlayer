@@ -55,6 +55,11 @@ as [Interstitials](interstitials.md) describes (#1010).
   with the highest bitrate within `DemuxPolicy.maxBitrate` and `DemuxPolicy.maxVideoHeight`.
   `Tracks.variants` lists the variants, and `KitePlayer.selectVariant` plays another one from the
   current position.
+- A stream from a server starts with the best of those that the network carries with a third of its speed to spare, or with the
+  lowest one. The player goes by the speed that the players of the app measured last on this kind of network, free or paid by the
+  amount, and by 2 Mbit/s before the first measure. A stream that started low then goes straight to the best quality that fits.
+  `PlayerConfig.startQuality` sets this, null starts with the best quality at any price, and `KitePlayer.measuredStartQuality`
+  gives the figures to store for the next run of the app. A server on the device itself has no network, so its streams start with the best.
 - The choice follows the screen. Under `HdrPolicy.Auto`, an HDR version plays on a display that
   shows HDR as HDR, and the SDR one plays elsewhere. The player does not choose a variant larger
   than the smallest one that fills the view, so a phone does not fetch 4K. The cap rises when the
@@ -78,7 +83,7 @@ as [Interstitials](interstitials.md) describes (#1010).
 - The player steps up when the network carries one and a half times the bitrate of the next higher
   variant and the buffer holds its target. The network reader measures that rate on its downloads,
   and reports it through `MediaIo.networkBitsPerSecond`. With a reader of your own that answers
-  null, the player never steps up.
+  null, the player steps up once from a low start, by the speed of its reads, and never again.
 - A step up waits 30 s after a step down, and twice as long after each step up that did not last,
   up to 5 minutes.
 - A step to a variant that cannot be opened is not made: the variant that plays goes on, the player

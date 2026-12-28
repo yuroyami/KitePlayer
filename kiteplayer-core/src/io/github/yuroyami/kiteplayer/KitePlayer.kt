@@ -2781,6 +2781,12 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * [PlayerConfig.startQuality] with the network speeds that the players of this app measured by now (#1694). Store its three figures, and
+     * give them back in the next run, so its first stream starts in the right quality. Safe from any thread.
+     */
+    public fun measuredStartQuality(): StartQuality = core.measuredStartQuality()
+
+    /**
      * Everything a bug report needs, in one string: the resolved configuration, the
      * backends by name, tracks and selections, the three published snapshots, the KD artifacts
      * attached to the session, and the bounded warning history. Safe from any thread at any

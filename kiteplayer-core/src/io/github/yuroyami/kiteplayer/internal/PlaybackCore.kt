@@ -246,6 +246,8 @@ internal class PlaybackCore(
     private val browserOwnsSockets: Boolean = io.github.yuroyami.kiteplayer.internal.browserOwnsSockets,
     /** What the device could not decode in time, shared by the players of the app (#1791). A test gives its own. */
     private val decodeLimits: DecodeLimits = DecodeLimits.ofThisRun,
+    /** What each kind of network carried, shared by the players of the app (#1694). A test gives its own. */
+    private val networkSpeeds: NetworkSpeeds = NetworkSpeeds.ofThisRun,
 ) : AutoCloseable {
 
     private val clock = output.clock
@@ -330,6 +332,7 @@ internal class PlaybackCore(
     private fun startWorkers(session: OpenSession) {
         tapsDiscontinuous(session)
         armJoin(session)
+        if (session === this.session) startsLow.value = mayGoUpFromStart(session)
         workers.start(session, requestedEpoch)
     }
 
@@ -3995,31 +3998,85 @@ internal class PlaybackCore(
 
     /** How much media may be read ahead now (#1541). */
     private fun readAhead(): Duration {
-        val whole = config.buffer.totalDuration
-        val saving = heldBack()?.readAhead ?: return whole
+        val whole = if (startsLow.value) minOf(config.buffer.totalDuration, START_READ_AHEAD) else config.buffer.totalDuration
+        val saving = heldBack()?.readAhead ?: return maxOf(whole, minOf(config.buffer.softTarget, config.buffer.totalDuration))
         return minOf(whole, maxOf(saving, config.buffer.softTarget))
     }
 
+    /** True while a stream that started low may still go straight up, so that little of the low quality is read ahead (#1694). */
+    private val startsLow = atomic(false)
+
+    /** Whether the first step up of [session] is still to come: nothing says yet that no better variant fits. */
+    private fun mayGoUpFromStart(session: OpenSession): Boolean {
+        // The step itself takes a moment, in which a fast network would fill the whole read-ahead with the low quality.
+        if (pendingVariant != null || variantInPlace != null) return startsLow.value
+        val item = sessionItem()?.takeIf(::startsByNetwork) ?: return false
+        if (!isFirstStep() || session.videoParked.value || item.demux.variant != null && !variantChosenByPlayer) return false
+        if (!mayChangeVariant(session)) return false
+        val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return false
+        val better = decodableVariants().filter { it.bitrate > current.bitrate && it.hdr == current.hdr && withinCaps(it, item.demux) }
+        if (better.isEmpty()) return false
+        val bits = startLinkBits(session, current) ?: return true
+        return better.any { bits / speed >= it.bitrate * VARIANT_STEP_UP_HEADROOM }
+    }
+
+    /** Whether the player has not moved this item to another variant for its network yet. */
+    private fun isFirstStep(): Boolean = !lastStepWasUp && stepUpNotBeforeNanos == NO_POSITION
+
+    /**
+     * What the network of [session] carries, for the step from a low start. A reader that measures nothing would stay low for
+     * good, so there the speed of its reads says it.
+     */
+    private fun startLinkBits(session: OpenSession, current: StreamVariant): Long? = session.networkIo?.networkBitsPerSecond()
+        ?: session.readRate.mediaPerReadSecond(VARIANT_START_SAMPLE.inWholeMicroseconds)?.let { (it * current.bitrate).toLong() }
+
     /** Asks the platform, or the app's own status, whether the network costs by the amount (#1541). */
     private fun lookAtNetworkCost() {
-        metered.value = config.meteredLimits != null && try {
+        metered.value = try {
             val status = config.network.recovery?.status ?: io.github.yuroyami.kiteplayer.spi.MediaIoProviders.networkStatus()
             status?.isMetered() == true
         } catch (failure: Exception) {
             // As on a platform that cannot tell.
-            io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the cost of the network could not be read: ${failure.message}")
+            if (meteredTold.compareAndSet(expect = false, update = true)) {
+                io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the cost of the network could not be read: ${failure.message}")
+            }
             false
         }
     }
 
-    /** Follows a change between a free network and one that costs while an item is open (#1541). */
+    private val meteredTold = atomic(false)
+
+    /** Whether [item] starts by what the network carries (#1694). */
+    private fun startsByNetwork(item: MediaItem): Boolean = config.startQuality != null && isBehindNetwork(item.uri)
+
+    /** The speed that a stream starts by on the network of the last look (#1694). */
+    private fun startSpeed(rule: io.github.yuroyami.kiteplayer.StartQuality): Long {
+        val costs = metered.value
+        (networkSpeeds.of(costs) ?: if (costs) rule.meteredBitsPerSecond else rule.freeBitsPerSecond)?.let { return it }
+        // With a reader that measures nothing, the network carries at least what plays now, as in the next pass of a loop.
+        val now = snapshots.value.takeIf { it.status == PlaybackStatus.Playing && mayBeBehindNetwork(it.media?.uri.orEmpty()) }?.tracks
+        val plays = now?.variants?.firstOrNull { it.index == now.selectedVariant }?.let { (it.bitrate * VARIANT_STEP_UP_HEADROOM * speed).toLong() + 1 }
+        return maxOf(rule.cautiousBitsPerSecond, plays ?: 0L)
+    }
+
+    /** The configured [io.github.yuroyami.kiteplayer.StartQuality] with what was measured by now. */
+    fun measuredStartQuality(): io.github.yuroyami.kiteplayer.StartQuality {
+        val rule = config.startQuality ?: io.github.yuroyami.kiteplayer.StartQuality()
+        return rule.copy(
+            freeBitsPerSecond = networkSpeeds.of(costs = false) ?: rule.freeBitsPerSecond,
+            meteredBitsPerSecond = networkSpeeds.of(costs = true) ?: rule.meteredBitsPerSecond,
+        )
+    }
+
+    /** Follows a change between a free network and one that costs while an item is open (#1541), and notes the speed of each (#1694). */
     private fun handleNetworkCost() {
-        if (config.meteredLimits == null) {
-            metered.value = false
+        val session = session ?: return
+        startsLow.value = mayGoUpFromStart(session)
+        val measures = session.networkIo != null && sessionItem()?.let(::startsByNetwork) == true
+        if (config.meteredLimits == null && !measures) {
             meteredLookedAt = NO_POSITION
             return
         }
-        if (session == null) return
         val now = clock.nanos()
         val since = if (meteredLookedAt == NO_POSITION) NETWORK_COST_LOOK else (now - meteredLookedAt).nanoseconds
         if (since < NETWORK_COST_LOOK) {
@@ -4027,7 +4084,10 @@ internal class PlaybackCore(
             return
         }
         meteredLookedAt = now
+        val before = metered.value
         lookAtNetworkCost()
+        // A figure that spans a change of the network is of neither.
+        if (measures && metered.value == before) session.networkIo?.networkBitsPerSecond()?.let { networkSpeeds.note(before, it) }
         wakeIn(NETWORK_COST_LOOK)
     }
 
@@ -7196,7 +7256,7 @@ internal class PlaybackCore(
         val sessionIo = cachingIo ?: watchedIo
         val readItem = if (sessionIo == null) item else item.copy(io = { sessionIo })
         // The variant choice follows what the picture is drawn into, unless the item says (#447).
-        lookAtNetworkCost()
+        if (config.meteredLimits != null || startsByNetwork(readItem)) lookAtNetworkCost()
         val limits = limited(readItem.demux)
         val effectiveItem = readItem.copy(demux = if (limits.fit != null) limits else limits.copy(fit = outputFit()))
         // Only an open that reads through the engine's reader shows its progress, so only such
@@ -12855,9 +12915,11 @@ internal class PlaybackCore(
     /** Asks the app's policy which variant of [item] an open starts on. Called on the lane of the open. */
     private fun firstVariantOf(item: MediaItem): io.github.yuroyami.kiteplayer.spi.FirstVariantChoice? {
         val policy = config.variantPolicy
-        if (item.demux.variant != null || policy == null && decodeLimits.isEmpty) return null
+        val byNetwork = config.startQuality?.takeIf { startsByNetwork(item) }
+        if (item.demux.variant != null || policy == null && decodeLimits.isEmpty && byNetwork == null) return null
         return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { variants, usual ->
-            val chosen = if (videoEnabled) decodableInTime(variants, usual, item.demux) else usual
+            val decoded = if (videoEnabled) decodableInTime(variants, usual, item.demux) else usual
+            val chosen = if (byNetwork == null) decoded else carriedFromTheStart(variants, decoded, item.demux, startSpeed(byNetwork))
             if (policy == null) return@FirstVariantChoice chosen
             val within = variants.filter { withinLimits(it, item.demux) || it.index == chosen }
             val offered = if (videoEnabled) withPictureLike(variants.firstOrNull { it.index == chosen }, within) else within
@@ -12876,6 +12938,19 @@ internal class PlaybackCore(
             }
             choice.variant
         }
+    }
+
+    /** [usual], or the best one of [variants] like it that a network of [bitsPerSecond] carries, or the lightest of them (#1694). */
+    private fun carriedFromTheStart(variants: List<StreamVariant>, usual: Int, demux: DemuxPolicy, bitsPerSecond: Long): Int {
+        val first = variants.firstOrNull { it.index == usual } ?: return usual
+        fun carried(variant: StreamVariant) = bitsPerSecond / speed >= variant.bitrate * VARIANT_STEP_UP_HEADROOM
+        if (carried(first)) return usual
+        val lighter = variants.filter {
+            it.bitrate < first.bitrate && it.hdr == first.hdr && it.isSoundAlone == first.isSoundAlone &&
+                it.isStereo3d == first.isStereo3d && it.degrees == first.degrees && !decodeLimits.refuses(it, speed) && withinLimits(it, demux)
+        }
+        val worth: Comparator<StreamVariant> = if (variants.all { it.score != null }) compareBy({ it.score }, { it.bitrate }) else compareBy { it.bitrate }
+        return (lighter.filter(::carried).maxWithOrNull(worth) ?: lighter.minByOrNull { it.bitrate } ?: first).index
     }
 
     /** [usual], or the best easier one of [variants] when the device already failed to decode the like in time (#1791). */
@@ -13186,9 +13261,12 @@ internal class PlaybackCore(
             // The same picture without the Dolby Vision or HDR10+ that plays is no step up (#1709).
             .filter { serviceRanks() || current.supplementalCodecs == null || it.supplementalCodecs != null || it.height != current.height }
         if (better.isEmpty() || !wellBuffered(session)) return
-        val linkBits = session.networkIo?.networkBitsPerSecond() ?: return
+        val startedLow = startsByNetwork(item) && isFirstStep()
+        val linkBits = (if (startedLow) startLinkBits(session, current) else session.networkIo?.networkBitsPerSecond()) ?: return
         // The next one that the link carries: by the score of a service, a lighter one can stand behind a heavy one (#1709).
-        val higher = better.filter { linkBits / speed >= it.bitrate * VARIANT_STEP_UP_HEADROOM }.minWithOrNull(worth) ?: return
+        val carried = better.filter { linkBits / speed >= it.bitrate * VARIANT_STEP_UP_HEADROOM }
+        // A stream that started low goes straight to what the network carries, the first time (#1694).
+        val higher = (if (startedLow) carried.maxWithOrNull(worth) else carried.minWithOrNull(worth)) ?: return
         variantChosenByPlayer = true
         lastStepWasUp = true
         // Nobody waits on this reply either.
@@ -22898,6 +22976,12 @@ private val VARIANT_LEFT_OUT_FOR: Duration = 60.seconds
 
 /** How much media the read rate must cover before a step down trusts it (#376). */
 private val VARIANT_STEP_DOWN_SAMPLE: Duration = 6.seconds
+
+/** How much of the first quality is read ahead while a better one may follow at once (#1694). */
+private val START_READ_AHEAD: Duration = 6.seconds
+
+/** How much media a reader that measures nothing must give before its speed takes a stream up from its first variant (#1694). */
+private val VARIANT_START_SAMPLE: Duration = 4.seconds
 
 /** How far the link must exceed a lower variant's bitrate for a step down to choose it. */
 private const val VARIANT_FIT_HEADROOM: Double = 1.2

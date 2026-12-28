@@ -17,9 +17,9 @@ import kotlin.time.Duration.Companion.milliseconds
 class DownloadMeterTest {
 
     @Test
-    fun noRateBeforeHalfAMebibyte() {
+    fun noRateBeforeAQuarterOfAMebibyte() {
         val meter = DownloadMeter()
-        repeat(7) { meter.add(65_536, 50.milliseconds) }
+        repeat(3) { meter.add(65_536, 50.milliseconds) }
         assertNull(meter.bitsPerSecond())
         meter.add(65_536, 50.milliseconds)
         assertNotNull(meter.bitsPerSecond())

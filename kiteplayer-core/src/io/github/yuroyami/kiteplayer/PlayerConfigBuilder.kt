@@ -155,6 +155,9 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.meteredLimits]. */
     public var meteredLimits: MeteredLimits? = from.meteredLimits
 
+    /** See [PlayerConfig.startQuality]. */
+    public var startQuality: StartQuality? = from.startQuality
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -219,6 +222,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         viewerCheck = viewerCheck,
         watchHistory = watchHistory,
         meteredLimits = meteredLimits,
+        startQuality = startQuality,
     )
 }
 

@@ -54,7 +54,7 @@ class SelectVariantTest {
     @Test
     fun aStepToAVariantThatDoesNotOpenIsNotMade() = runTest {
         val slow = MediaScript(durationUs = 60_000_000, variants = variants, readDelayUsByVariant = mapOf(0 to 200_000L))
-        val harness = CoreHarness(this, script = slow)
+        val harness = CoreHarness(this, script = slow, config = PlayerConfig(startQuality = null))
         harness.backend.openFailureFor = { if (it.demux.variant == 1) IllegalStateException("404 Not Found") else null }
         harness.openWithRenderer("https://cdn.test/film.m3u8")
         harness.core.play()
@@ -74,7 +74,7 @@ class SelectVariantTest {
     @Test
     fun aStepWithNoNetworkWaitsForIt() = runTest {
         val slow = MediaScript(durationUs = 60_000_000, variants = variants, readDelayUsByVariant = mapOf(0 to 200_000L))
-        val config = PlayerConfig(network = NetworkConfig(autoResolve = false, recovery = NetworkRecovery(maxWait = 2.minutes, status = null)))
+        val config = PlayerConfig(network = NetworkConfig(autoResolve = false, recovery = NetworkRecovery(maxWait = 2.minutes, status = null)), startQuality = null)
         val harness = CoreHarness(this, script = slow, config = config)
         harness.openWithRenderer("https://cdn.test/film.m3u8")
         var online = false

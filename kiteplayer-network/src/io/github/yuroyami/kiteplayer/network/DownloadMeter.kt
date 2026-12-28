@@ -56,8 +56,8 @@ internal class DownloadMeter(
         /** Bytes after which an earlier byte counts half as much. */
         const val HALF_LIFE_BYTES = 1_048_576.0
 
-        /** Bytes to measure before the figure means anything: about one segment of a low variant. */
-        const val MIN_BYTES = 524_288L
+        /** Bytes to measure before the figure means anything: a few seconds of a low variant, so a low start ends soon (#1694). */
+        const val MIN_BYTES = 262_144L
     }
 }
 

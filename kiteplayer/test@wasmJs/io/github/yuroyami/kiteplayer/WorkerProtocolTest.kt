@@ -456,6 +456,7 @@ class WorkerProtocolTest {
         resumeRewind = listOf(ResumeRewind(60.seconds, 5.seconds), ResumeRewind(kotlin.time.Duration.INFINITE, 9.seconds)),
         viewerCheck = ViewerCheck(3.seconds, 4, 5.seconds, atItemEnd = true),
         meteredLimits = MeteredLimits(700_000, 480, 12.seconds, preloadNext = false),
+        startQuality = StartQuality(700_001, 700_002, 700_003),
         maxBitrate = 2_000_000,
         maxVideoHeight = 480,
         decoderTuning = DecoderTuning(lowDelayDecode = true, options = mapOf("skip_frame" to "nokey")),
@@ -501,7 +502,8 @@ class WorkerProtocolTest {
             "offline", "retryOpenFor",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "keepTrackChoice", "gaplessAcrossFormats", "shuffleRule", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
-            "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "viewerCheck", "meteredLimits", "readAhead", "items", "wait", "atItemEnd", "maxBitrate", "maxVideoHeight",
+            "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "viewerCheck", "meteredLimits", "readAhead",
+            "startQuality", "cautiousBitsPerSecond", "freeBitsPerSecond", "meteredBitsPerSecond", "items", "wait", "atItemEnd", "maxBitrate", "maxVideoHeight",
             // The last is the option that the test's own config sets.
             "decoderTuning", "lowDelayDecode", "options", "skip_frame",
         )
@@ -513,6 +515,8 @@ class WorkerProtocolTest {
         assertTrue(unknown.isEmpty(), "the worker protocol neither carries nor refuses $unknown")
         val decoded = assertIs<PageMessage.Init>(PageMessage.Init("./kite.mjs", 0, 0, null, config = config).roundTrip()).config
         assertEquals(config, decoded)
+        val best = config.copy(startQuality = null)
+        assertEquals(best, assertIs<PageMessage.Init>(PageMessage.Init("./kite.mjs", 0, 0, null, config = best).roundTrip()).config)
     }
 
     /**

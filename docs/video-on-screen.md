@@ -1,6 +1,7 @@
 # Showing the video
 
-This page shows how to put the video on screen, with Compose and without it.
+This page shows how to put the video on screen, with Compose and without it. For a surface that is not a view, such as a
+wallpaper or the texture of a game engine, see [Play without a view](without-a-view.md).
 
 ## Compose
 

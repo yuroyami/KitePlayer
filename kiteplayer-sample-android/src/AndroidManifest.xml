@@ -91,6 +91,19 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- The live wallpaper of docs/without-a-view.md. Only the system may bind it. -->
+        <service
+            android:name=".FilmWallpaper"
+            android:exported="true"
+            android:label="@string/film_wallpaper"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/film_wallpaper" />
+        </service>
         <!-- Lists the app in Android Auto as a media app. -->
         <meta-data
             android:name="com.google.android.gms.car.application"

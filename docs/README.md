@@ -13,6 +13,8 @@ today. The API reference is the KDoc. `./kotlin do dokka` writes each module's p
   server, and caching for the web player.
 - [Platforms](platforms.md): what works on each platform, the oldest versions, and the limits.
 - [Showing the video](video-on-screen.md): Compose, the native views, and the default controls.
+- [Play without a view](without-a-view.md): a live wallpaper, a second screen, a Metal layer, a game
+  engine, a Swing window, and plain pixels on a server.
 - [Controlling the player](player-api.md): every call by area, the flows, seeking, audio devices
   and screen readers.
 - [Errors](errors.md): what each error means, what to show for it, and whether a new try can help.

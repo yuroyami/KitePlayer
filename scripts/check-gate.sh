@@ -91,6 +91,7 @@ base() {
     run python3 scripts/check-licences.py
     run python3 scripts/check-changelog.py
     run python3 scripts/check-doc-types.py
+    run python3 scripts/check-doc-examples.py
     run python3 scripts/check-version.py
     run python3 scripts/check-hidden-shapes.py
     run ./scripts/check-artifact-size.sh --lines

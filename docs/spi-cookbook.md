@@ -8,7 +8,8 @@ backend the engine's own test suite runs thousands of sessions against: `Scripte
 the reference implementation in the truest sense: if the engine's contracts and that file
 disagree, the test suite fails, so they cannot drift apart.
 
-Read this beside that file. Line references are avoided on purpose; the names are stable.
+Read this beside that file. Line references are avoided on purpose; the names are stable. A short renderer that gives
+plain pixels is in [Play without a view](without-a-view.md#plain-pixels-on-a-server).
 
 ## The five things a backend is
 

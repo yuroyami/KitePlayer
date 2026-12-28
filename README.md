@@ -87,6 +87,7 @@ with its imports, and the native views for apps without Compose.
 
 | I want to | Read |
 | --- | --- |
+| Play into a surface of my own, or on a server | [Play without a view](docs/without-a-view.md) |
 | Seek, change the speed, pick a track | [Controlling the player](docs/player-api.md) |
 | Open a local file or a file the user picked | [Opening media](docs/media-sources.md) |
 | Add subtitles | [Subtitles](docs/subtitles.md) |

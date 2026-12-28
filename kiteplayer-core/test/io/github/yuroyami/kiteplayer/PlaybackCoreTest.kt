@@ -1861,7 +1861,7 @@ class PlaybackCoreTest {
         // The one open-path fault the scripted device can inject, and until now nothing injected:
         // the reverse-order rollback ledger in buildSession was a guard no test could fail.
         val faults = FaultPlan().apply { sinkOpenFails = true }
-        val harness = CoreHarness(this, script = MediaScript(durationUs = 2_000_000), faults = faults)
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 2_000_000, hasVideo = false), faults = faults)
 
         val failure = assertFailsWith<PlaybackException> { harness.openWithRenderer() }
         val error = assertIs<PlaybackError.Internal>(failure.error)

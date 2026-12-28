@@ -7064,9 +7064,9 @@ internal class PlaybackCore(
                 )
                 videoStream = null
             }
-            val audioDecoder = audioStream?.let { createAudioDecoder(backendSession, it, pending) }
+            var audioDecoder = audioStream?.let { createAudioDecoder(backendSession, it, pending) }
             if (audioDecoder != null) {
-                rollback += { withContext(dispatchers.audioDecode) { audioDecoder.close() } }
+                rollback += { withContext(dispatchers.audioDecode) { audioDecoder?.close() } }
             }
             if (audioStream != null && audioDecoder == null) {
                 report(
@@ -7146,34 +7146,49 @@ internal class PlaybackCore(
             var negotiated: AudioFormat? = null
             // A preload opens no device: at the handoff it takes over the current item's.
             if (pending == null && audioStream != null && audioDecoder != null) {
-                val createdSink = createAudioSink(audioContent)
-                sink = createdSink
-                // Generalized from AudioPlayback's
-                // construction onward the playback owns the sink and its close covers both (it is
-                // idempotent). The window between the sink's creation and that construction is one
-                // non-suspending line, and the playback entry below covers everything after it,
-                // including a throw from AudioPlayback.open itself, which used to leak the sink.
-                val createdPlayback = newAudioPlayback(createdSink)
-                audioPlayback = createdPlayback
-                rollback += { createdPlayback.close() }
-                // Before open: open() captures the wanted rate as the fresh path's epoch, so a
-                // player already at 2x opens its next file at 2x rather than at 1x until a seek.
-                createdPlayback.speed = effectiveSpeed
-                createdPlayback.preservePitch = preservePitch
-                negotiated = openOutput(createdPlayback, createdSink, audioDecoder)
-                warnIfOutputModeRefused(createdSink)
-                createdPlayback.volume = heardVolume
-                createdPlayback.setPressLevel(pressLevel)
-                createdPlayback.setDuckLevel(duckLevel)
-                createdPlayback.muted = muted
-                createdPlayback.replayGain = replayGainFor(audioStream, source.metadata, item.replayGainDb)
-                createdPlayback.balance = balance
-                createdPlayback.stereoMode = stereoMode
-                createdPlayback.nightMode = nightMode
-                createdPlayback.dialogueLevelDb = dialogueLevelDb
-                createdPlayback.pitchSemitones = pitchSemitones
-                createdPlayback.equalizer = equalizer
-                emitEvent(PlayerEvent.AudioFormatChanged(negotiated.sampleRate, negotiated.channels))
+                try {
+                    val createdSink = createAudioSink(audioContent)
+                    sink = createdSink
+                    // Generalized from AudioPlayback's
+                    // construction onward the playback owns the sink and its close covers both (it is
+                    // idempotent). The window between the sink's creation and that construction is one
+                    // non-suspending line, and the playback entry below covers everything after it,
+                    // including a throw from AudioPlayback.open itself, which used to leak the sink.
+                    val createdPlayback = newAudioPlayback(createdSink)
+                    audioPlayback = createdPlayback
+                    rollback += { createdPlayback.close() }
+                    // Before open: open() captures the wanted rate as the fresh path's epoch, so a
+                    // player already at 2x opens its next file at 2x rather than at 1x until a seek.
+                    createdPlayback.speed = effectiveSpeed
+                    createdPlayback.preservePitch = preservePitch
+                    negotiated = openOutput(createdPlayback, createdSink, audioDecoder)
+                    warnIfOutputModeRefused(createdSink)
+                    createdPlayback.volume = heardVolume
+                    createdPlayback.setPressLevel(pressLevel)
+                    createdPlayback.setDuckLevel(duckLevel)
+                    createdPlayback.muted = muted
+                    createdPlayback.replayGain = replayGainFor(audioStream, source.metadata, item.replayGainDb)
+                    createdPlayback.balance = balance
+                    createdPlayback.stereoMode = stereoMode
+                    createdPlayback.nightMode = nightMode
+                    createdPlayback.dialogueLevelDb = dialogueLevelDb
+                    createdPlayback.pitchSemitones = pitchSemitones
+                    createdPlayback.equalizer = equalizer
+                    emitEvent(PlayerEvent.AudioFormatChanged(negotiated.sampleRate, negotiated.channels))
+                } catch (failure: Throwable) {
+                    throwIfOwnCancellation(failure)
+                    if (!playsWithoutSound(failure, videoStream)) throw failure
+                    // The playback owns the sink it was given, so its close covers both.
+                    audioPlayback?.close()
+                    val unheard = audioDecoder
+                    audioDecoder = null
+                    withContext(dispatchers.audioDecode) { unheard?.close() }
+                    report(PlaybackWarning.TrackDeselected(TrackId(audioStream.index), "no sound device opened${causeDetail(failure)}"))
+                    audioPlayback = null
+                    sink = null
+                    negotiated = null
+                    audioStream = null
+                }
             }
             stage(OpenStage.Assembly)
             item.clip?.let { refuseClipPastTheEnd(it, clipCeilingUs(item, source), source.durationIsEstimate) }
@@ -16768,7 +16783,10 @@ internal class PlaybackCore(
             throw cancellation
         } catch (failure: Throwable) {
             val error = classify(failure, next.item)
+            val withoutSound = openStage == OpenStage.Output && playsWithoutSound(failure, incoming.videoStream)
             teardownSession()
+            // The preload chose its streams with the sound in mind, so the open starts again and leaves it out (#1929).
+            if (withoutSound) return runOpen(CoreCommand.Open(next.item, reply), absorb = absorb)
             if (absorb?.invoke(error) == true) return
             fail(error)
             clearRendererPicture()
@@ -16838,6 +16856,13 @@ internal class PlaybackCore(
             return playback.open(decoder.outputFormat)
         }
     }
+
+    /**
+     * Whether a film plays on without its sound after no device opened for it (#1929), as on a computer with no sound
+     * card. A typed error speaks of a device that the application chose, and stays an error.
+     */
+    private fun playsWithoutSound(failure: Throwable, picture: PlayerStreamInfo?): Boolean =
+        failure !is PlaybackException && picture != null && !picture.isCoverArt
 
     /** Opens an audio device for the selected audio lane of [target], as an open's output stage does. */
     private suspend fun openAudioPathFor(target: OpenSession) {

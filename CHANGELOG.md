@@ -1053,6 +1053,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A film opens on a computer without a sound device, and plays its picture with a warning. The open failed before (#1929).
 - A recording of a stream with AAC sound into a `RecordingSink` that cannot seek works now, as from most live channels. It
   ended at its first packet (#1537).
 - `DeinterlacePolicy.Auto` deinterlaces the files of a MiniDV camera and interlaced MPEG-4, ProRes and DNxHD, whose

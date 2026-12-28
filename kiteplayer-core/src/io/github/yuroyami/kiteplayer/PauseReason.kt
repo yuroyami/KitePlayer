@@ -31,4 +31,7 @@ public enum class PauseReason {
 
     /** The item is over, and the queue waits for a `play`. See [KitePlayer.setPauseAtItemEnd]. */
     ItemEnd,
+
+    /** Nobody answered whether somebody still watches. See [PlayerConfig.viewerCheck]. */
+    NoViewer,
 }

@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The player can ask whether somebody still watches. `PlayerConfig.viewerCheck` takes a number of hours or of items
+  without a touch, a key or a press on the lock screen. The ready made controls then show a button, and the player
+  pauses when nobody answers. `KitePlayer.reportViewerAct` counts a press on controls of your own. (#1790)
 - HTTP digest sign in, with MD5 and SHA-256. An address with a user name and a password now opens on cameras,
   recorders and WebDAV servers that refuse a plain login. (#1562)
 - WebVTT `REGION` blocks. Live captions roll up in their rows: a new line comes in at the bottom and pushes the
@@ -471,7 +474,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 58, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 59, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

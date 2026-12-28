@@ -65,6 +65,7 @@ skipAd=Werbung überspringen
 playNext=Nächstes abspielen
 nextIn=Weiter in {0}
 stayHere=Hier bleiben
+stillWatching=Noch da? Weiter ansehen
 lock=Bedienelemente sperren
 unlock=Bedienelemente entsperren
 lockHint=Zum Entsperren das Schloss gedrückt halten

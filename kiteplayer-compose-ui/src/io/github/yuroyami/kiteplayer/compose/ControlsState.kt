@@ -420,8 +420,12 @@ public class ControlsVisibility internal constructor(visible: Boolean = true) {
         if (now != null) notes++
     }
 
+    /** Hears of each touch, because one that only shows the controls counts as an act of the viewer too (#1790). */
+    internal var onTouch: () -> Unit = {}
+
     /** Shows the controls and starts the timeout again. */
     public fun show() {
+        onTouch()
         if (locked) showLock(leaving = false) else visible = true
         interactions++
     }
@@ -462,6 +466,7 @@ public class ControlsVisibility internal constructor(visible: Boolean = true) {
 
     /** Hides the controls when they show, and shows them otherwise. */
     public fun toggle() {
+        onTouch()
         if (visible) hide() else show()
     }
 }

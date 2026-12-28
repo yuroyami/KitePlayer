@@ -200,10 +200,12 @@ public class KitePlayerMediaSession internal constructor(
         }
 
         private inline fun press(action: () -> Unit) {
+            player.reportViewerAct()
             val _ = runCatching(action)
         }
 
         private fun wait(action: suspend () -> Unit) {
+            player.reportViewerAct()
             // Beside the scope's one lane, which a slow seek would hold.
             val _ = scope.launch(Dispatchers.Default) { val _ = runCatching { action() } }
         }

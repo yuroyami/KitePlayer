@@ -6,6 +6,7 @@ import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.ObservedBackend
 import io.github.yuroyami.kiteplayer.PlayerConfig
+import io.github.yuroyami.kiteplayer.ViewerCheck
 import io.github.yuroyami.kiteplayer.ViewerRules
 import io.github.yuroyami.kiteplayer.ViewerSeeking
 import io.github.yuroyami.kiteplayer.requireTestMedia
@@ -71,6 +72,34 @@ class ViewerRulesSessionTest {
                         assertEquals(true, bus.property("CanGoNext"))
                         bus.call(MprisServer.PLAYER, "Next")
                         val _ = withTimeout(10.seconds) { player.state.first { it.queueIndex == 1 } }
+                    }
+                }
+            }
+        } finally {
+            withTimeout(10.seconds) { player.closeAndAwait() }
+            output.close()
+        }
+    }
+
+    /** A press on the desktop's own controls says that somebody still watches (#1790). */
+    @Test
+    fun aPressOnTheDesktopAnswersTheQuestion() = runBlocking {
+        if (!File("/proc/self").exists()) return@runBlocking println("no /proc, so no session bus here")
+        val film = requireTestMedia(media("audio-mp3.mp3"), "no audio-mp3.mp3; run scripts/testmedia.sh").absolutePath
+        val output = CapturingOutput()
+        val check = ViewerCheck(after = 500.milliseconds, wait = 60.seconds)
+        val player = KitePlayer.create(PlayerConfig(backends = Backends(ObservedBackend(), output), viewerCheck = check))
+        try {
+            ServerSocketChannel.open().bind(InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).use { listener ->
+                SocketChannel.open(listener.localAddress).use { ours ->
+                    KitePlayerMediaSession(player, listener.accept()).use {
+                        val bus = Bus(ours)
+                        bus.greet(DBusSessionBus.userNumber())
+                        withTimeout(15.seconds) { player.open(MediaItem(film)) }
+                        player.play()
+                        val _ = withTimeout(10.seconds) { player.state.first { it.asksViewer } }
+                        bus.call("org.freedesktop.DBus.Properties", "Set", MprisServer.PLAYER, "Volume", DBusVariant(0.5))
+                        val _ = withTimeout(2.seconds) { player.state.first { !it.asksViewer && it.playRequested } }
                     }
                 }
             }

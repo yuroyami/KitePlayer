@@ -6,7 +6,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** What every platform's full screen has in common (#1700). */
+/**
+ * What every platform's full screen has in common (#1700). It runs on the JVM alone, because Kotlin/Wasm cannot link a
+ * test class that overrides an internal member of the module it tests.
+ */
 class KitePlayerFullScreenTest {
 
     private class Scripted(override val isAvailable: Boolean = true) : KitePlayerFullScreen() {

@@ -421,6 +421,8 @@ public class KitePlayerMediaSession(
         // double press (#437).
         override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
             val event = mediaButtonIntent.keyEvent() ?: return super.onMediaButtonEvent(mediaButtonIntent)
+            // A key that the platform or the application answers is a press too.
+            player.reportViewerAct()
             return when (mediaKeyActionFor(event, event.keyCode, event.action, event.repeatCount, mediaButtonHandler)) {
                 // The application handled it (#431).
                 MediaKeyAction.Application -> true
@@ -451,6 +453,7 @@ public class KitePlayerMediaSession(
         override fun onRewind() = skipBy(-skipInterval)
 
         override fun onCustomAction(action: String, extras: Bundle?) {
+            player.reportViewerAct()
             customActionHandler?.invoke(action)
         }
 

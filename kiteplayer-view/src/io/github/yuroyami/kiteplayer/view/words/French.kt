@@ -65,6 +65,7 @@ skipAd=Passer la publicité
 playNext=Lire le suivant
 nextIn=Suivant dans {0}
 stayHere=Rester ici
+stillWatching=Toujours là ? Continuer
 lock=Verrouiller les commandes
 unlock=Déverrouiller les commandes
 lockHint=Maintenez le cadenas pour déverrouiller

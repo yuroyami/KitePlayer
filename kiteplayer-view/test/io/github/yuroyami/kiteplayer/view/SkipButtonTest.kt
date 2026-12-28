@@ -59,6 +59,31 @@ class SkipButtonTest {
         assertNull(text(85.seconds))
     }
 
+    /** Any touch answers, and what the controls do by themselves does not (#1790). */
+    @Test
+    fun theQuestionWhetherSomebodyWatchesHasItsButton() = runTest {
+        val player = ScriptedControlsPlayer(playingSnapshot(duration = 100))
+        val model = controlsModel(player)
+        model.options = PlayerControlsOptions(showsSkipButton = false)
+        player.state.value = player.state.value.copy(asksViewer = true)
+        at(player, 5.seconds)
+        assertEquals("Still watching? Continue", model.state.value.skipText)
+        assertEquals(0, player.acts)
+        model.skip()
+        assertEquals(1, player.acts)
+        assertEquals(emptyList(), player.commands())
+        model.poke()
+        model.toggleVisible()
+        assertEquals(3, player.acts)
+        // The countdown opens the next item, and nobody pressed anything.
+        model.options = PlayerControlsOptions(nextCountdown = 5.seconds)
+        player.state.value = episode
+        at(player, 80.seconds)
+        at(player, 86.seconds)
+        assertEquals("next", player.commands().last())
+        assertEquals(3, player.acts)
+    }
+
     @Test
     fun theCreditsCountDownToTheNextItemUnlessTheViewerStays() = runTest {
         val player = ScriptedControlsPlayer(episode)

@@ -467,7 +467,10 @@ internal fun Controls(
     // A failed item keeps them up too, with the button that tries it again.
     val held = seekBar.scrubbing || openMenu != null || status.error != null
     LaunchedEffect(status.error) { if (status.error != null) visibility.show() }
-    SideEffect { visibility.held = held }
+    SideEffect {
+        visibility.held = held
+        visibility.onTouch = source.target::viewerActed
+    }
     LaunchedEffect(visibility.visible) {
         if (visibility.visible) return@LaunchedEffect
         openMenu = null
@@ -507,7 +510,7 @@ internal fun Controls(
     }
     LaunchedEffect(source) {
         snapshotFlow { SkipInputs(source.snapshot, source.progress, source.interstitial, skipOptions, skipWords) }.collect { now ->
-            if (skips.update(now.player, now.progress.position, now.ad, now.options, now.progress)) source.launch("next") { next() }
+            if (skips.update(now.player, now.progress.position, now.ad, now.options, now.progress)) source.launch("nextByItself", byViewer = false) { nextByItself() }
             showSkip()
         }
     }
@@ -515,6 +518,7 @@ internal fun Controls(
         when (val offer = skips.offer) {
             null -> Unit
             SkipOffer.Ad -> source.launch("skipInterstitial") { skipInterstitial() }
+            SkipOffer.StillWatching -> source.send("reportViewerAct") {}
             SkipOffer.NextItem -> {
                 skips.stop()
                 source.launch("next") { next() }
@@ -1873,13 +1877,13 @@ internal class SubtitleLift {
     fun raise(source: ControlsSource, bottom: Float) {
         if (shown == bottom) return
         shown = bottom
-        source.send("setControlsInset") { setControlsInset(bottom) }
+        source.send("setControlsInset", byViewer = false) { setControlsInset(bottom) }
     }
 
     /** Lets subtitles use the output down to the application's own safe area again. */
     fun settle(source: ControlsSource) {
         if (shown == null) return
         shown = null
-        source.send("setControlsInset") { setControlsInset(0f) }
+        source.send("setControlsInset", byViewer = false) { setControlsInset(0f) }
     }
 }

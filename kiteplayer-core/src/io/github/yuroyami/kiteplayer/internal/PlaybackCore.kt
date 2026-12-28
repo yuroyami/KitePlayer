@@ -2033,7 +2033,7 @@ internal class PlaybackCore(
         PlaybackStatus.Paused -> pauseReason.takeIf { !publishedPlayIntent() }
         // An end is no pause, but for a queue that something keeps there.
         PlaybackStatus.Ended -> pauseReason.takeIf {
-            !playRequested && (it == PauseReason.SleepTimer || it == PauseReason.ItemEnd || it == PauseReason.LoopRounds ||
+            !playRequested && (it == PauseReason.SleepTimer || it == PauseReason.ItemEnd || it == PauseReason.LoopRounds || it == PauseReason.NoViewer ||
                 // A pause in the silence between two rounds holds a loop that goes on with a play (#1763).
                 roundWaitUntilNanos != NO_POSITION && rounds != null)
         } ?: PauseReason.LoopRounds.takeIf { waitsForRepeat() }
@@ -2283,6 +2283,22 @@ internal class PlaybackCore(
 
     /** The armed sleep timer and its fade length. */
     private var sleepTimer: SleepTimer? = null
+
+    // The count of PlayerConfig.viewerCheck (#1790): what the viewer did when it began, how long the player played
+    // since, how many items ended, and the instant the time was last counted at.
+    private var viewerActsSeen = 0L
+    private var noViewerNanos = 0L
+    private var noViewerItems = 0
+    private var noViewerCountedAt = NO_POSITION
+
+    /** See `PlayerSnapshot.asksViewer`. */
+    private var asksViewer = false
+
+    /** Nobody answered, and the player pauses at the end of this item. */
+    private var stopsWithNoViewer = false
+
+    /** Something ends playback at the end of this item, so nothing follows it. */
+    private val endsWithItem: Boolean get() = sleepTimer == SleepTimer.EndOfItem || stopsWithNoViewer
     private var sleepFade: Duration = Duration.ZERO
 
     /**
@@ -2934,6 +2950,7 @@ internal class PlaybackCore(
         Handler("handleLiveDelay") { handleLiveDelay() },
         Handler("handleSoundFades") { handleSoundFades() },
         Handler("handleSleepTimer") { handleSleepTimer() },
+        Handler("handleViewerCheck") { handleViewerCheck() },
         Handler("handleQueueAdvance") {
             val before = session
             handleQueueAdvance()
@@ -3792,6 +3809,14 @@ internal class PlaybackCore(
     private val transport = atomic(TransportStamp(0L, Long.MIN_VALUE))
 
     private val outputChangeAsked = atomic<OutputChange?>(null)
+
+    /** How many acts of the viewer were reported, from any thread. */
+    private val viewerActs = atomic(0L)
+
+    /** See `KitePlayer.reportViewerAct`. */
+    fun viewerActed() {
+        viewerActs.incrementAndGet()
+    }
 
     /** See `KitePlayer.transportMark`. */
     val transportMark: Long get() = transport.value.mark
@@ -14160,7 +14185,7 @@ internal class PlaybackCore(
         // "Finish this one and stop" outranks every repeat. handleQueueAdvance, later in the same
         // pass, sees Ended, disarms the timer and withdraws play, and a stopped end is not repeated
         // on the passes after it (#216).
-        if (sleepTimer == SleepTimer.EndOfItem || !playRequested) return
+        if (endsWithItem || !playRequested) return
         // Ahead of every repeat, and after the advertisements that play at the end.
         if (!postRollAhead() && stopAtItemEnd()) return
         if (isLastRound && !postRollAhead()) {
@@ -14668,6 +14693,56 @@ internal class PlaybackCore(
         snapshotDirty = true
     }
 
+    /** Starts the count of `PlayerConfig.viewerCheck` again. */
+    private fun forgetNoViewer() {
+        noViewerNanos = 0L
+        noViewerItems = 0
+        noViewerCountedAt = NO_POSITION
+        stopsWithNoViewer = false
+        if (asksViewer) snapshotDirty = true
+        asksViewer = false
+    }
+
+    /** Asks whether somebody still watches, and pauses when nobody answers (#1790). */
+    private suspend fun handleViewerCheck() {
+        val acts = viewerActs.value
+        val check = config.viewerCheck
+        if (check == null || acts != viewerActsSeen) {
+            viewerActsSeen = acts
+            forgetNoViewer()
+        }
+        if (check == null) return
+        if (!status.isActive) {
+            noViewerCountedAt = NO_POSITION
+            return
+        }
+        val now = clock.nanos()
+        if (noViewerCountedAt != NO_POSITION) noViewerNanos += now - noViewerCountedAt
+        noViewerCountedAt = now
+        if (!asksViewer) {
+            val overTime = check.after?.let { noViewerNanos.nanoseconds >= it } == true
+            if (!overTime && check.items?.let { noViewerItems >= it } != true) return
+            // From here the time counts the wait for the answer.
+            asksViewer = true
+            noViewerNanos = 0L
+            snapshotDirty = true
+        }
+        if (stopsWithNoViewer || noViewerNanos.nanoseconds < check.wait) return
+        if (check.atItemEnd && session?.itemEndUs != null) {
+            stopsWithNoViewer = true
+            // What follows may be opened already, and a part of its sound handed over.
+            if (pendingNext != null) dropPending(null)
+            return
+        }
+        if (playRequested) {
+            stopped.value = StoppedAt(Clock.System.now().toEpochMilliseconds(), clock.nanos())
+            withdrawPlay(PauseReason.NoViewer)
+        }
+        applyPause()
+        forgetNoViewer()
+        snapshotDirty = true
+    }
+
     /** True after the engine told the renderer to clear its picture, until an item shows one again (#598). */
     private var rendererPictureCleared = false
 
@@ -14717,7 +14792,15 @@ internal class PlaybackCore(
             waitsAtItemEnd = pauseAtItemEnd
             withdrawPlay(PauseReason.SleepTimer)
             session?.audio?.setFadeLevel(1f)
+            forgetNoViewer()
             snapshotDirty = true
+            return
+        }
+        if (stopsWithNoViewer) {
+            // The viewer who comes back goes on with the next item.
+            waitsAtItemEnd = queueItems.size > 1 && neighbourInOrder(1) != null
+            withdrawPlay(PauseReason.NoViewer)
+            forgetNoViewer()
             return
         }
         // The timer stopped the queue here in an earlier pass, and it stays stopped (#1841).
@@ -15051,7 +15134,7 @@ internal class PlaybackCore(
      */
     private fun joinTarget(active: OpenSession): Join? {
         if (!config.queue.gapless || config.queue.preloadNext <= Duration.ZERO) return null
-        if (sleepTimer == SleepTimer.EndOfItem || pauseAtItemEnd || turnA != null || repeatsOne || pausesAtEndOfRounds()) return null
+        if (endsWithItem || pauseAtItemEnd || turnA != null || repeatsOne || pausesAtEndOfRounds()) return null
         // A marker near the start of the next item could not stop sound that joined already (#1814).
         if (markers.any { it.stops }) return null
         if (queueItems.size <= 1 || active.preloading.value || active.clipEndUs == NO_CLIP_END) return null
@@ -15479,7 +15562,7 @@ internal class PlaybackCore(
     private fun passMayFollow(active: OpenSession, index: Int): Boolean {
         val policy = config.queue
         if (!policy.gapless || policy.preloadNext <= Duration.ZERO) return false
-        if (sleepTimer == SleepTimer.EndOfItem) return false
+        if (endsWithItem) return false
         if (gaplessRefused == (active.token to index)) return false
         if (active.itemEndUs == null) return false
         return active.source.seekable && !active.isStillImage
@@ -21208,6 +21291,7 @@ internal class PlaybackCore(
             subtitleTypesetter = session?.typeset?.providerId,
             audioDelay = audioDelay,
             audioDelays = audioDelays,
+            asksViewer = asksViewer,
             audioRoute = audioRoute.takeIf { session?.sink != null },
             abLoopA = abLoopA,
             abLoopB = abLoopB,
@@ -21505,6 +21589,7 @@ internal class PlaybackCore(
 
     private fun finishShowing(end: SummaryEnd, error: PlaybackError? = null) {
         if (end == SummaryEnd.Stopped) tellUnseen()
+        if (end == SummaryEnd.Ended) noViewerItems++
         showing.finish(end, error)?.let { emitEvent(PlayerEvent.ItemFinished(it)) }
     }
 

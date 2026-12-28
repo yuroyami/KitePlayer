@@ -156,7 +156,7 @@ internal fun stringsOf(language: String, tag: String, own: Map<String, String>):
         faster = words["faster"], slower = words["slower"], toggleSubtitles = words["toggleSubtitles"],
         nextSubtitles = words["nextSubtitles"], nextAudio = words["nextAudio"], skip = words["skip"],
         skipSection = { words[skipKey(it)] },
-        skipAd = words["skipAd"], playNext = words["playNext"],
+        skipAd = words["skipAd"], playNext = words["playNext"], stillWatching = words["stillWatching"],
         nextIn = { words.with("nextIn", "$it") },
         stayHere = words["stayHere"], lock = words["lock"], unlock = words["unlock"],
         lockHint = words["lockHint"], lockLeave = words["lockLeave"], chapters = words["chapters"],

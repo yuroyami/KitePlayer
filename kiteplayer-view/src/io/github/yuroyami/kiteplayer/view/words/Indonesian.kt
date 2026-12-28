@@ -62,6 +62,7 @@ skipAd=Lewati iklan
 playNext=Putar berikutnya
 nextIn=Berikutnya dalam {0}
 stayHere=Tetap di sini
+stillWatching=Masih menonton? Lanjutkan
 lock=Kunci kontrol
 unlock=Buka kunci kontrol
 lockHint=Tahan gembok untuk membuka kunci

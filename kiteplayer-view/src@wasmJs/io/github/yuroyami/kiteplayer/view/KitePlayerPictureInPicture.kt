@@ -105,7 +105,10 @@ public class KitePlayerPictureInPicture internal constructor(
             documentPictureInPicture = webDocumentPictureInPicture(),
             canvas = canvas,
             setViewport = renderer::setViewport,
-            play = player::play,
+            play = {
+                player.reportViewerAct()
+                player.play()
+            },
             pause = { player.pause(PauseReason.Viewer) },
             playRequested = player.state.map { it.playRequested },
             seeks = player.events.filterIsInstance<PlayerEvent.SeekCompleted>(),

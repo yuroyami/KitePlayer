@@ -200,6 +200,7 @@ class WorkerProtocolTest {
         subtitleTypesetter = "libass",
         audioDelay = 200.milliseconds,
         audioDelays = mapOf("bt" to 200.milliseconds),
+        asksViewer = true,
         audioRoute = AudioRoute("bt", "Speaker", AudioRouteKind.Bluetooth),
         abLoopA = 10.seconds,
         abLoopB = 20.seconds,
@@ -445,6 +446,7 @@ class WorkerProtocolTest {
         interstitialWait = 9.seconds,
         stillDuration = 8.seconds,
         resumeRewind = listOf(ResumeRewind(60.seconds, 5.seconds), ResumeRewind(kotlin.time.Duration.INFINITE, 9.seconds)),
+        viewerCheck = ViewerCheck(3.seconds, 4, 5.seconds, atItemEnd = true),
         maxBitrate = 2_000_000,
         maxVideoHeight = 480,
         decoderTuning = DecoderTuning(lowDelayDecode = true, options = mapOf("skip_frame" to "nokey")),
@@ -490,7 +492,7 @@ class WorkerProtocolTest {
             "offline", "retryOpenFor",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "keepTrackChoice", "shuffleRule", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
-            "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "maxBitrate", "maxVideoHeight",
+            "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "viewerCheck", "items", "wait", "atItemEnd", "maxBitrate", "maxVideoHeight",
             // The last is the option that the test's own config sets.
             "decoderTuning", "lowDelayDecode", "options", "skip_frame",
         )
@@ -632,6 +634,7 @@ class WorkerProtocolTest {
             Control.SetOutputMode(AudioOutputMode.Passthrough, PassthroughConfig(setOf(AudioEncoding.Dts), dtsCoreFallback = false)),
             Control.SetPitch(7.0),
             Control.SetPauseAtItemEnd(true),
+            Control.ReportViewerAct,
             Control.SetKeptTracks(KeptTracks(subtitlesOff = true)),
             Control.SetKeptTracks(null),
             Control.SetSkipSilence(true),
@@ -684,7 +687,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(50, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(51, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

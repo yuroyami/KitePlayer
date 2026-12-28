@@ -47,6 +47,13 @@ internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(
     val calls = mutableListOf<String>()
     var refuseEverything = false
 
+    /** How often the controls reported an act of the viewer. */
+    var acts = 0
+
+    override fun viewerActed() {
+        acts++
+    }
+
     private fun record(call: String) {
         if (refuseEverything) throw IllegalStateException("the player is closed")
         calls += call

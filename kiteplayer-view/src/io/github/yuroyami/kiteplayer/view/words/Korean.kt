@@ -62,6 +62,7 @@ skipAd=광고 건너뛰기
 playNext=다음 재생
 nextIn={0}초 후 다음 재생
 stayHere=계속 보기
+stillWatching=아직 보고 계신가요? 계속 보기
 lock=컨트롤 잠금
 unlock=컨트롤 잠금 해제
 lockHint=자물쇠를 길게 누르면 잠금이 해제됩니다

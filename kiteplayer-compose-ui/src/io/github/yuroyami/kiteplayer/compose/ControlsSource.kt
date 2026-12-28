@@ -57,6 +57,12 @@ internal interface ControlsTarget {
     suspend fun stepFrame(direction: StepDirection)
     suspend fun skipInterstitial()
     suspend fun next()
+
+    /** [next] at the end of the countdown, which no viewer pressed. */
+    suspend fun nextByItself() = next()
+
+    /** The viewer touched, pressed or turned something (#1790). */
+    fun viewerActed() = Unit
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
     suspend fun selectSecondarySubtitle(track: TrackId?)
@@ -92,6 +98,8 @@ private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
         val _ = player.skipInterstitial()
     }
     override suspend fun next() = presses.next()
+    override suspend fun nextByItself() = presses.nextByItself()
+    override fun viewerActed() = player.reportViewerAct()
     override suspend fun previous() = presses.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
         player.selectTrack(kind, track)
@@ -127,7 +135,9 @@ internal class ControlsSource(
     val progress: Progress get() = progressState.value
     val interstitial: InterstitialPlayback? get() = interstitialState?.value
 
-    fun send(name: String, command: ControlsTarget.() -> Unit) {
+    /** [byViewer] is false for what the controls do by themselves. */
+    fun send(name: String, byViewer: Boolean = true, command: ControlsTarget.() -> Unit) {
+        if (byViewer) target.viewerActed()
         try {
             target.command()
         } catch (refused: IllegalStateException) {
@@ -137,8 +147,9 @@ internal class ControlsSource(
         }
     }
 
-    fun launch(name: String, command: suspend ControlsTarget.() -> Unit): Job =
-        commands.launch {
+    fun launch(name: String, byViewer: Boolean = true, command: suspend ControlsTarget.() -> Unit): Job {
+        if (byViewer) target.viewerActed()
+        return commands.launch {
             try {
                 target.command()
             } catch (cancelled: CancellationException) {
@@ -147,6 +158,7 @@ internal class ControlsSource(
                 refusedCommand(name, refused)
             }
         }
+    }
 
     private fun refusedCommand(name: String, error: Exception) {
         KiteLog.log(LOG_TAG, "the player refused $name from the controls: ${error.message}")

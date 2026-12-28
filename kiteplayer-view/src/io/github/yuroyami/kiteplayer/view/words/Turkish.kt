@@ -65,6 +65,7 @@ skipAd=Reklamı atla
 playNext=Sonrakini oynat
 nextIn=Sonraki: {0}
 stayHere=Burada kal
+stillWatching=Hâlâ izliyor musunuz? Devam et
 lock=Denetimleri kilitle
 unlock=Denetimlerin kilidini aç
 lockHint=Açmak için kilidi basılı tut

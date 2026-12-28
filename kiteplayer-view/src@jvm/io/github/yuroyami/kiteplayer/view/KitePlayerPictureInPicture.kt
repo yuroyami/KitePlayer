@@ -159,6 +159,7 @@ public class KitePlayerPictureInPicture private constructor(
 
     private fun togglePlayback() {
         val player = view.player ?: return
+        player.reportViewerAct()
         // As the controls decide it: a player opening or buffering after a play is paused by the
         // button, not asked to play again (#943).
         if (player.state.value.playRequested) player.pause(PauseReason.Viewer) else player.play()

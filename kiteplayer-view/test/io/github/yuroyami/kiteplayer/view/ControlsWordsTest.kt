@@ -45,7 +45,7 @@ class ControlsWordsTest {
         showControls, hideControls, subtitlesOff, automaticQuality, time(83.seconds), positionOf(83.seconds, 296.seconds), positionOf(83.seconds, null),
         volumeLevel(0.5f), speedName(1.0), speedName(1.25), exitFullScreen, live, behindLive(83.seconds), more, loading,
         failed(PlaybackError.RuntimeCompromised("x")), retry, stepBack, stepForward, back, shortcuts, nextChapter, previousChapter, toStart, toEnd,
-        toTenth, nextPicture, previousPicture, faster, slower, toggleSubtitles, nextSubtitles, nextAudio, skip, skipAd, playNext, nextIn(4), stayHere,
+        toTenth, nextPicture, previousPicture, faster, slower, toggleSubtitles, nextSubtitles, nextAudio, skip, skipAd, playNext, nextIn(4), stayHere, stillWatching,
         lock, unlock, lockHint, lockLeave, chapters, chapterName(Chapter(0, 83.seconds, 90.seconds, "The bridge")), chapterName(Chapter(1, 83.seconds, 90.seconds, null)),
         pictureSize, pictureFit, pictureFill, pictureStretch, sleepTimer, sleepOff, sleepAtEnd, sleepAtChapterEnd, sound, nightMode, clearSpeech,
         soundDelay, delay(150.milliseconds), delay((-50).milliseconds), delay(0.minutes), equalizer, equalizerBand(60f), equalizerBand(2_500f),

@@ -45,6 +45,7 @@ internal class KitePlayerSeam(private val player: KitePlayer) : PictureInPicture
     // The window's button can be pressed after the player closed, when both calls throw, and a
     // Kotlin exception that leaves an Objective-C callback ends the process.
     override fun play() {
+        player.reportViewerAct()
         val _ = runCatching { player.play() }
     }
 

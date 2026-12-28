@@ -62,6 +62,7 @@ skipAd=広告をスキップ
 playNext=次を再生
 nextIn=次の再生まで {0} 秒
 stayHere=このまま見る
+stillWatching=まだご覧になっていますか？続ける
 lock=操作をロック
 unlock=ロックを解除
 lockHint=鍵を長押しすると解除されます

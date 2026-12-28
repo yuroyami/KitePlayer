@@ -561,6 +561,9 @@ public class KitePlayerWorker private constructor(
     /** Replaces the choice of tracks that the next items play. See [KitePlayer.setKeptTracks]. */
     public fun setKeptTracks(tracks: KeptTracks?): Unit = send(Control.SetKeptTracks(tracks))
 
+    /** Says that the viewer did something. See [KitePlayer.reportViewerAct]. */
+    public fun reportViewerAct(): Unit = send(Control.ReportViewerAct)
+
     /** Stops the queue at the end of each item until [play]. See [KitePlayer.setPauseAtItemEnd]. */
     public fun setPauseAtItemEnd(on: Boolean): Unit = send(Control.SetPauseAtItemEnd(on))
 

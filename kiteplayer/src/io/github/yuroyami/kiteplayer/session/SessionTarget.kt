@@ -42,6 +42,7 @@ internal interface SessionTarget {
  * system. Such a press can arrive after the player closed, when both calls throw, so it is dropped.
  */
 internal fun KitePlayer.playFromRemote() {
+    reportViewerAct()
     val _ = runCatching { play() }
 }
 
@@ -75,7 +76,10 @@ internal class PlayerSessionTarget(private val player: KitePlayer) : SessionTarg
     override val videoEnabled: Boolean get() = player.state.value.videoEnabled
     override val hasPicture: Boolean
         get() = player.state.value.playsPicture
-    override fun play() = player.playFromRemote()
+    override fun play() {
+        // No press: the guard gives back what it paused.
+        val _ = runCatching { player.play() }
+    }
     @OptIn(KitePlayerInternalApi::class)
     override fun pause(reason: PauseReason, resumes: Boolean) {
         val _ = runCatching { if (resumes) player.pauseForNow(reason) else player.pause(reason) }

@@ -296,6 +296,11 @@ public class PlayerSnapshot(
      * [KitePlayer.setAudioDelays].
      */
     public val audioDelays: Map<String, Duration>? = null,
+    /**
+     * Whether the player asks if somebody still watches, and will pause when nobody answers (#1790). An act of the
+     * viewer answers. See [PlayerConfig.viewerCheck] and [KitePlayer.reportViewerAct].
+     */
+    public val asksViewer: Boolean = false,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -497,7 +502,8 @@ public class PlayerSnapshot(
             keptTracks == other.keptTracks &&
             dialogueSource == other.dialogueSource &&
             audioRoute == other.audioRoute &&
-            audioDelays == other.audioDelays
+            audioDelays == other.audioDelays &&
+            asksViewer == other.asksViewer
     }
 
     override fun hashCode(): Int {
@@ -577,6 +583,7 @@ public class PlayerSnapshot(
         result = 31 * result + dialogueSource.hashCode()
         result = 31 * result + audioRoute.hashCode()
         result = 31 * result + audioDelays.hashCode()
+        result = 31 * result + asksViewer.hashCode()
         return result
     }
 
@@ -607,7 +614,7 @@ public class PlayerSnapshot(
             "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData, " +
             "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, " +
             "container=$container, sizeBytes=$sizeBytes, keptTracks=$keptTracks, dialogueSource=$dialogueSource, " +
-            "audioRoute=$audioRoute, audioDelays=$audioDelays)"
+            "audioRoute=$audioRoute, audioDelays=$audioDelays, asksViewer=$asksViewer)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -687,6 +694,7 @@ public class PlayerSnapshot(
         dialogueSource: DialogueSource = this.dialogueSource,
         audioRoute: AudioRoute? = this.audioRoute,
         audioDelays: Map<String, Duration>? = this.audioDelays,
+        asksViewer: Boolean = this.asksViewer,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -764,6 +772,7 @@ public class PlayerSnapshot(
         dialogueSource = dialogueSource,
         audioRoute = audioRoute,
         audioDelays = audioDelays,
+        asksViewer = asksViewer,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

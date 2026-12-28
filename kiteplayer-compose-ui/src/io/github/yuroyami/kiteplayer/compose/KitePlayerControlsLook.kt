@@ -167,6 +167,8 @@ public class KitePlayerControlsLabels(
     public val nextIn: (Int) -> String = DefaultStrings.nextIn,
     /** The button that stops the countdown to the next item. */
     public val stayHere: String = DefaultStrings.stayHere,
+    /** The button that asks whether somebody still watches, and goes on. See [io.github.yuroyami.kiteplayer.PlayerConfig.viewerCheck]. */
+    public val stillWatching: String = DefaultStrings.stillWatching,
     /** The button that locks the controls against touches. */
     public val lock: String = DefaultStrings.lock,
     /** What a screen reader calls the way out of the locked controls. */
@@ -278,7 +280,7 @@ public class KitePlayerControlsLabels(
         nextSubtitles = strings.nextSubtitles, nextAudio = strings.nextAudio,
         lock = strings.lock, unlock = strings.unlock, lockHint = strings.lockHint, lockLeave = strings.lockLeave,
         skip = strings.skip, skipSection = strings.skipSection, skipAd = strings.skipAd, playNext = strings.playNext,
-        nextIn = strings.nextIn, stayHere = strings.stayHere,
+        nextIn = strings.nextIn, stayHere = strings.stayHere, stillWatching = strings.stillWatching,
         back = strings.back, chapters = strings.chapters, chapterName = strings.chapterName,
         pictureSize = strings.pictureSize, pictureFit = strings.pictureFit,
         pictureFill = strings.pictureFill, pictureStretch = strings.pictureStretch,
@@ -349,6 +351,7 @@ public class KitePlayerControlsLabels(
         toggleSubtitles = toggleSubtitles, nextSubtitles = nextSubtitles, nextAudio = nextAudio,
         lock = lock, unlock = unlock, lockHint = lockHint, lockLeave = lockLeave,
         skip = skip, skipSection = skipSection, skipAd = skipAd, playNext = playNext, nextIn = nextIn, stayHere = stayHere,
+        stillWatching = stillWatching,
         back = back, chapters = chapters, chapterName = chapterName, pictureSize = pictureSize,
         pictureFit = pictureFit, pictureFill = pictureFill, pictureStretch = pictureStretch,
         sleepTimer = sleepTimer, sleepOff = sleepOff, sleepMinutes = sleepMinutes,

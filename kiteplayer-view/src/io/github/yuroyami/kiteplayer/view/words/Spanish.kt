@@ -65,6 +65,7 @@ skipAd=Saltar el anuncio
 playNext=Ver el siguiente
 nextIn=Siguiente en {0}
 stayHere=Quedarse aquí
+stillWatching=¿Sigues ahí? Continuar
 lock=Bloquear los controles
 unlock=Desbloquear los controles
 lockHint=Mantén pulsado el candado para desbloquear

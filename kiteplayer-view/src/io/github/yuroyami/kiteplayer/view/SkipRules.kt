@@ -27,6 +27,9 @@ public sealed interface SkipOffer {
     /** To open the next item, in the credits at the end of this one. */
     public data object NextItem : SkipOffer
 
+    /** To say that somebody still watches (#1790). */
+    public data object StillWatching : SkipOffer
+
     /** To go to the end of a chapter of the kind [type]. */
     public class Section(public val type: ChapterSkipType, public val start: Duration, public val end: Duration) : SkipOffer {
         override fun equals(other: Any?): Boolean = other is Section && type == other.type && start == other.start && end == other.end
@@ -46,6 +49,7 @@ public fun skipOfferAt(player: PlayerSnapshot, position: Duration, ad: Interstit
         PlaybackStatus.Playing, PlaybackStatus.Paused, PlaybackStatus.Buffering -> Unit
         PlaybackStatus.Idle, PlaybackStatus.Opening, PlaybackStatus.Ended, PlaybackStatus.Failed -> return null
     }
+    if (player.asksViewer) return SkipOffer.StillWatching
     // The chapters stand still while an ad plays in their place.
     if (ad != null) return if (ad.skippable) SkipOffer.Ad else null
     val at = player.chapters.indexOfLast { it.start <= position }
@@ -79,7 +83,7 @@ public class SkipState {
 
     /** Follows the player. True once, when the countdown of [options] ran out and the next item is to open. */
     public fun update(player: PlayerSnapshot, position: Duration, ad: InterstitialPlayback?, options: PlayerControlsOptions, progress: Progress = Progress()): Boolean {
-        val now = if (options.showsSkipButton) skipOfferAt(player, position, ad, progress) else null
+        val now = skipOfferAt(player, position, ad, progress)?.takeIf { options.showsSkipButton || it == SkipOffer.StillWatching }
         if (now != offer) {
             offer = now
             countsFrom = null
@@ -109,6 +113,7 @@ public class SkipState {
     public fun text(words: PlayerControlsStrings): String? = when (val now = offer) {
         null -> null
         SkipOffer.Ad -> words.skipAd
+        SkipOffer.StillWatching -> words.stillWatching
         SkipOffer.NextItem -> secondsLeft?.let(words.nextIn) ?: words.playNext
         is SkipOffer.Section -> words.skipSection(now.type)
     }

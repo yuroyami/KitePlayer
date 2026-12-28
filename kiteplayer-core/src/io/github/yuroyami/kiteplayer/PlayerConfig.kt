@@ -160,6 +160,11 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * recording and a player that follows an [ExternalClock] go on where they were.
      */
     public val resumeRewind: List<ResumeRewind> = emptyList(),
+    /**
+     * Asks after hours or items without an act of the viewer whether somebody still watches, and pauses when nobody
+     * answers (#1790). Null, the default, never asks. See [ViewerCheck].
+     */
+    public val viewerCheck: ViewerCheck? = null,
 ) {
     init {
         checkVariantLimits(maxBitrate, maxVideoHeight)
@@ -201,7 +206,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             stillDuration == other.stillDuration &&
             itemResolver == other.itemResolver &&
             variantPolicy == other.variantPolicy &&
-            resumeRewind == other.resumeRewind
+            resumeRewind == other.resumeRewind &&
+            viewerCheck == other.viewerCheck
     }
 
     override fun hashCode(): Int {
@@ -233,6 +239,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + itemResolver.hashCode()
         result = 31 * result + variantPolicy.hashCode()
         result = 31 * result + resumeRewind.hashCode()
+        result = 31 * result + viewerCheck.hashCode()
         return result
     }
 
@@ -246,7 +253,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "flashGuard=$flashGuard, interstitials=$interstitials, " +
             "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration, itemResolver=$itemResolver, " +
-            "variantPolicy=$variantPolicy, resumeRewind=$resumeRewind)"
+            "variantPolicy=$variantPolicy, resumeRewind=$resumeRewind, viewerCheck=$viewerCheck)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -325,6 +332,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         itemResolver: MediaItemResolver? = this.itemResolver,
         variantPolicy: VariantPolicy? = this.variantPolicy,
         resumeRewind: List<ResumeRewind> = this.resumeRewind,
+        viewerCheck: ViewerCheck? = this.viewerCheck,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -354,6 +362,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         itemResolver = itemResolver,
         variantPolicy = variantPolicy,
         resumeRewind = resumeRewind,
+        viewerCheck = viewerCheck,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -408,6 +417,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         itemResolver = itemResolver,
         variantPolicy = variantPolicy,
         resumeRewind = resumeRewind,
+        viewerCheck = viewerCheck,
     )
 }
 

@@ -65,6 +65,7 @@ skipAd=Skip ad
 playNext=Play next
 nextIn=Next in {0}
 stayHere=Stay here
+stillWatching=Still watching? Continue
 lock=Lock the controls
 unlock=Unlock the controls
 lockHint=Hold the lock to unlock

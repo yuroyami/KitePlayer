@@ -254,8 +254,18 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      */
     @Throws(IllegalStateException::class, IllegalArgumentException::class)
     public fun pause(reason: PauseReason) {
+        if (reason == PauseReason.Viewer || reason == PauseReason.Remote) core.viewerActed()
         core.noteTransport()
         core.pause(reason)
+    }
+
+    /**
+     * Says that the viewer did something, which starts the count of [PlayerConfig.viewerCheck] again and answers its
+     * question (#1790). The ready made controls and the media session report their presses by themselves. Call this for
+     * a press on controls that the app draws itself. It does nothing on a closed player.
+     */
+    public fun reportViewerAct() {
+        core.viewerActed()
     }
 
     /** A pause by a guard that will call [play] itself later, which [PlayerSnapshot.resumesByItself] shows. */

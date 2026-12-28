@@ -62,6 +62,7 @@ skipAd=跳过广告
 playNext=播放下一个
 nextIn={0} 秒后播放下一个
 stayHere=留在这里
+stillWatching=还在看吗？继续播放
 lock=锁定控件
 unlock=解锁控件
 lockHint=长按锁图标解锁

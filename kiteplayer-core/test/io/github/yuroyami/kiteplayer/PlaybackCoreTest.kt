@@ -86,6 +86,7 @@ class PlaybackCoreTest {
             // Before the timer and the queue, so a pause at the end of its fade stops both (#1759).
             "handleSoundFades",
             "handleSleepTimer",
+            "handleViewerCheck",
             "handleQueueAdvance",
             "handleQueuedSeek",
             // Last before the publication, once the queue and the repeat had their turn, so an

@@ -87,14 +87,18 @@ public class KitePlayerMediaSession internal constructor(
     }
 
     private fun start(bridge: WebMediaSessionBridge) {
-        bridge.onAction("play") { _, _ -> val _ = runCatching { player.play() } }
-        bridge.onAction("pause") { _, _ -> val _ = runCatching { player.pause() } }
-        bridge.onAction("stop") { _, _ -> val _ = runCatching { player.pause() } }
-        bridge.onAction("nexttrack") { _, _ -> if (viewerMayLeave(now, sampled)) scope.launch { val _ = runCatching { player.next() } } }
-        bridge.onAction("previoustrack") { _, _ -> if (viewerMayGoBack(now, sampled)) scope.launch { val _ = runCatching { player.previousOrRestart() } } }
-        bridge.onAction("seekforward") { _, offset -> skipBy(if (offset > 0.0) offset.seconds else skipInterval) }
-        bridge.onAction("seekbackward") { _, offset -> skipBy(-(if (offset > 0.0) offset.seconds else skipInterval)) }
-        bridge.onAction("seekto") { time, _ ->
+        fun press(name: String, act: (Double, Double) -> Unit) = bridge.onAction(name) { time, offset ->
+            player.reportViewerAct()
+            act(time, offset)
+        }
+        press("play") { _, _ -> val _ = runCatching { player.play() } }
+        press("pause") { _, _ -> val _ = runCatching { player.pause() } }
+        press("stop") { _, _ -> val _ = runCatching { player.pause() } }
+        press("nexttrack") { _, _ -> if (viewerMayLeave(now, sampled)) scope.launch { val _ = runCatching { player.next() } } }
+        press("previoustrack") { _, _ -> if (viewerMayGoBack(now, sampled)) scope.launch { val _ = runCatching { player.previousOrRestart() } } }
+        press("seekforward") { _, offset -> skipBy(if (offset > 0.0) offset.seconds else skipInterval) }
+        press("seekbackward") { _, offset -> skipBy(-(if (offset > 0.0) offset.seconds else skipInterval)) }
+        press("seekto") { time, _ ->
             val to = if (time >= 0.0) viewerPlace(now, sampled, sampled.position, time.seconds) else null
             if (to != null) scope.launch { val _ = runCatching { player.seek(to) } }
         }
@@ -163,6 +167,7 @@ internal interface WebSessionPlayer {
     val state: StateFlow<PlayerSnapshot>
     val progress: StateFlow<Progress>
     val coverArt: StateFlow<CoverArt?>
+    fun reportViewerAct()
     fun play()
     fun pause()
     suspend fun next()
@@ -176,6 +181,7 @@ private class PageSessionPlayer(private val player: KitePlayer) : WebSessionPlay
     override val state get() = player.state
     override val progress get() = player.progress
     override val coverArt get() = player.coverArt
+    override fun reportViewerAct() = player.reportViewerAct()
     override fun play() = player.play()
     override fun pause() = player.pause(PauseReason.Remote)
     override suspend fun next() = player.next()
@@ -189,6 +195,7 @@ private class WorkerSessionPlayer(private val player: KitePlayerWorker) : WebSes
     override val state get() = player.state
     override val progress get() = player.progress
     override val coverArt get() = player.coverArt
+    override fun reportViewerAct() = player.reportViewerAct()
     override fun play() = player.play()
     override fun pause() = player.pause(PauseReason.Remote)
     override suspend fun next() = player.next()

@@ -271,6 +271,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Control.SetOutputMode -> setOutputMode(control.mode, control.passthrough)
             is Control.SetPitch -> setPitch(control.semitones)
             is Control.SetKeptTracks -> setKeptTracks(control.tracks)
+            Control.ReportViewerAct -> reportViewerAct()
             is Control.SetPauseAtItemEnd -> setPauseAtItemEnd(control.on)
             is Control.SetSkipSilence -> setSkipSilence(control.on)
             is Control.SetMuted -> setMuted(control.value)

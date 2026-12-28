@@ -160,6 +160,7 @@ internal sealed class Control(val member: String) {
     data class SetPitch(val semitones: Double) : Control("setPitch")
     data class SetKeptTracks(val tracks: KeptTracks?) : Control("setKeptTracks")
     data class SetPauseAtItemEnd(val on: Boolean) : Control("setPauseAtItemEnd")
+    data object ReportViewerAct : Control("reportViewerAct")
     data class SetSkipSilence(val on: Boolean) : Control("setSkipSilence")
     data class SetMuted(val value: Boolean) : Control("setMuted")
     data class SetVideoEnabled(val enabled: Boolean) : Control("setVideoEnabled")
@@ -255,7 +256,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 58
+internal const val WORKER_PROTOCOL: Int = 59
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -501,7 +502,7 @@ private fun encodeCommand(command: Command): JsAny = record {
 private fun encodeControl(control: Control): JsAny = record {
     kind(control.member)
     when (control) {
-        Control.Play -> Unit
+        Control.Play, Control.ReportViewerAct -> Unit
         is Control.Pause -> put("value", control.reason)
         is Control.SetViewport -> {
             put("width", control.width)
@@ -823,6 +824,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("subtitleTypesetter", snapshot.subtitleTypesetter)
     put("audioDelay", snapshot.audioDelay)
     put("audioDelays", snapshot.audioDelays?.let(::encodeDelays))
+    put("asksViewer", snapshot.asksViewer)
     snapshot.audioRoute?.let { route ->
         put("audioRoute", record {
             put("id", route.id)
@@ -1256,6 +1258,14 @@ private fun encodeConfig(config: PlayerConfig): JsAny = record {
     put("interstitialWait", config.interstitialWait)
     put("stillDuration", config.stillDuration)
     put("resumeRewind", config.resumeRewind.encodeEach { step -> record { put("after", step.after); put("back", step.back) } })
+    config.viewerCheck?.let { check ->
+        put("viewerCheck", record {
+            put("after", check.after)
+            put("items", check.items)
+            put("wait", check.wait)
+            put("atItemEnd", check.atItemEnd)
+        })
+    }
     put("maxBitrate", config.maxBitrate)
     put("maxVideoHeight", config.maxVideoHeight)
     put("lowDelayDecode", config.decoderTuning.lowDelayDecode)
@@ -2149,6 +2159,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     )
     "setPitch" -> Control.SetPitch(o.num("value") ?: missing("value"))
     "setKeptTracks" -> Control.SetKeptTracks(o.child("value")?.let(::decodeKeptTracks))
+    "reportViewerAct" -> Control.ReportViewerAct
     "setPauseAtItemEnd" -> Control.SetPauseAtItemEnd(o.bool("value") ?: missing("value"))
     "setSkipSilence" -> Control.SetSkipSilence(o.bool("value") ?: missing("value"))
     "setMuted" -> Control.SetMuted(o.flag("value"))
@@ -2337,6 +2348,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         subtitleTypesetter = o.str("subtitleTypesetter"),
         audioDelay = o.micros("audioDelay") ?: default.audioDelay,
         audioDelays = decodeDelays(o, "audioDelays"),
+        asksViewer = o.flag("asksViewer"),
         audioRoute = o.child("audioRoute")?.let { route ->
             AudioRoute(
                 route.str("id") ?: missing("id"),
@@ -2734,6 +2746,9 @@ private fun decodeConfig(o: JsAny): PlayerConfig {
         interstitialWait = o.micros("interstitialWait") ?: default.interstitialWait,
         stillDuration = o.micros("stillDuration") ?: default.stillDuration,
         resumeRewind = o.list("resumeRewind") { ResumeRewind(it.micros("after") ?: missing("after"), it.micros("back") ?: missing("back")) } ?: default.resumeRewind,
+        viewerCheck = o.child("viewerCheck")?.let {
+            ViewerCheck(it.micros("after"), it.int("items"), it.micros("wait") ?: missing("wait"), it.flag("atItemEnd"))
+        },
         maxBitrate = o.long("maxBitrate"),
         maxVideoHeight = o.int("maxVideoHeight"),
         decoderTuning = DecoderTuning(

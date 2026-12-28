@@ -60,8 +60,17 @@ internal class KitePlayerDoor(private val player: KitePlayer, focusContext: Cont
     override val progress: StateFlow<Progress> get() = player.progress
     override fun position(): Duration = player.position()
 
-    override fun play() = player.play()
-    override fun pause() = player.pause()
+    // Media3 gives the presses of its session and its views through the same calls as the app's, so each of these counts.
+    override fun play() {
+        player.reportViewerAct()
+        player.play()
+    }
+
+    override fun pause() {
+        player.reportViewerAct()
+        player.pause()
+    }
+
     override suspend fun stop() = player.stop()
 
     override suspend fun openQueue(items: List<MediaItem>, startIndex: Int) {
@@ -70,9 +79,21 @@ internal class KitePlayerDoor(private val player: KitePlayer, focusContext: Cont
         player.openQueue(items, startIndex)
     }
 
-    override suspend fun seek(to: Duration) = player.seek(to)
-    override suspend fun next() = player.next()
-    override suspend fun previous() = player.previous()
+    override suspend fun seek(to: Duration) {
+        player.reportViewerAct()
+        player.seek(to)
+    }
+
+    override suspend fun next() {
+        player.reportViewerAct()
+        player.next()
+    }
+
+    override suspend fun previous() {
+        player.reportViewerAct()
+        player.previous()
+    }
+
     override suspend fun addToQueue(items: List<MediaItem>, index: Int) = player.addToQueue(items, index)
     override suspend fun removeFromQueue(index: Int) = player.removeFromQueue(index)
     override suspend fun moveInQueue(from: Int, to: Int) = player.moveInQueue(from, to)

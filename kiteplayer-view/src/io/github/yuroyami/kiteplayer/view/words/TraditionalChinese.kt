@@ -62,6 +62,7 @@ skipAd=略過廣告
 playNext=播放下一個
 nextIn={0} 秒後播放下一個
 stayHere=留在這裡
+stillWatching=還在看嗎？繼續播放
 lock=鎖定控制項
 unlock=解鎖控制項
 lockHint=長按鎖頭即可解鎖

@@ -119,6 +119,8 @@ public class PlayerControlsStrings(
     public val nextIn: (Int) -> String = { "Next in $it" },
     /** The button that stops the countdown to the next item. */
     public val stayHere: String = "Stay here",
+    /** The button that asks whether somebody still watches, and goes on. See [io.github.yuroyami.kiteplayer.PlayerConfig.viewerCheck]. */
+    public val stillWatching: String = "Still watching? Continue",
     /** The button that locks the controls against touches. */
     public val lock: String = "Lock the controls",
     /** What a screen reader calls the way out of the locked controls. */

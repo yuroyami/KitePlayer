@@ -661,6 +661,12 @@ internal interface ControlsPlayer {
     suspend fun stepFrame(direction: StepDirection)
     suspend fun skipInterstitial()
     suspend fun next()
+
+    /** [next] at the end of the countdown, which no viewer pressed. */
+    suspend fun nextByItself() = next()
+
+    /** The viewer touched, pressed or turned something (#1790). */
+    fun viewerActed() = Unit
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
     suspend fun selectSecondarySubtitle(track: TrackId?)
@@ -695,6 +701,8 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
         val _ = player.skipInterstitial()
     }
     override suspend fun next() = presses.next()
+    override suspend fun nextByItself() = presses.nextByItself()
+    override fun viewerActed() = player.reportViewerAct()
     override suspend fun previous() = presses.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
         player.selectTrack(kind, track)
@@ -891,7 +899,7 @@ public class PlayerControlsModel internal constructor(
                 val failedNow = snapshot.status == PlaybackStatus.Failed
                 if (failedNow && !failed) {
                     failed = true
-                    poke()
+                    show()
                 } else if (snapshot.playRequested != playRequested || failedNow != failed) {
                     failed = failedNow
                     playRequested = snapshot.playRequested
@@ -1363,7 +1371,7 @@ public class PlayerControlsModel internal constructor(
     private fun followSkips() {
         if (closed) return
         if (skips.update(target.state.value, target.progress.value.position, target.interstitial.value, options, target.progress.value)) {
-            val _ = launch("next") { next() }
+            val _ = launch("nextByItself", byViewer = false) { nextByItself() }
         }
     }
 
@@ -1375,6 +1383,7 @@ public class PlayerControlsModel internal constructor(
         when (val offer = skips.offer) {
             null -> Unit
             SkipOffer.Ad -> launch("skipInterstitial") { skipInterstitial() }
+            SkipOffer.StillWatching -> send("reportViewerAct") {}
             SkipOffer.NextItem -> {
                 skips.stop()
                 launch("next") { next() }
@@ -1410,6 +1419,11 @@ public class PlayerControlsModel internal constructor(
 
     /** Shows the controls and starts the timeout again. Call it for every touch, key and pointer move. */
     public fun poke() {
+        target.viewerActed()
+        show()
+    }
+
+    private fun show() {
         if (locked) return showLock(leaving = false)
         visible = true
         rearm()
@@ -1438,6 +1452,7 @@ public class PlayerControlsModel internal constructor(
 
     /** Hides the controls when they show, and shows them otherwise, as a tap on the picture does. */
     public fun toggleVisible() {
+        target.viewerActed()
         if (locked) pressLock() else if (visible) hide() else poke()
     }
 
@@ -1576,6 +1591,7 @@ public class PlayerControlsModel internal constructor(
     }
 
     private fun send(name: String, command: ControlsPlayer.() -> Unit) {
+        target.viewerActed()
         try {
             target.command()
         } catch (refused: IllegalStateException) {
@@ -1585,8 +1601,9 @@ public class PlayerControlsModel internal constructor(
         }
     }
 
-    private fun launch(name: String, command: suspend ControlsPlayer.() -> Unit): Job =
-        commands.launch {
+    private fun launch(name: String, byViewer: Boolean = true, command: suspend ControlsPlayer.() -> Unit): Job {
+        if (byViewer) target.viewerActed()
+        return commands.launch {
             try {
                 target.command()
             } catch (cancelled: CancellationException) {
@@ -1595,6 +1612,7 @@ public class PlayerControlsModel internal constructor(
                 refusedCommand(name, refused)
             }
         }
+    }
 
     private fun refusedCommand(name: String, error: Exception) {
         KiteLog.log(LOG_TAG, "the player refused $name from the controls: ${error.message}")

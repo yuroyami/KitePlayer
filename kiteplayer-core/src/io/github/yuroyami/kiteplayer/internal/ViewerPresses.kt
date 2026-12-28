@@ -96,37 +96,50 @@ public class ViewerPresses(private val player: KitePlayer) {
     private val progress get() = player.progress.value
 
     public fun requestSeek(to: Duration, mode: SeekMode = SeekMode.KeyframeThenRefine) {
+        player.reportViewerAct()
         player.requestSeek(viewerPlace(now, progress, player.position(), to) ?: return, mode)
     }
 
     public suspend fun seek(to: Duration) {
+        player.reportViewerAct()
         player.seek(viewerPlace(now, progress, player.position(), to) ?: return)
     }
 
     public fun requestSeekBy(by: Duration) {
+        player.reportViewerAct()
         if (viewerRulesOf(now).seeking == ViewerSeeking.Anywhere) return player.requestSeekBy(by)
         player.requestSeek(viewerStep(now, progress, player.position(), by) ?: return, SeekMode.KeyframeThenRefine)
     }
 
     public suspend fun seekToLiveEdge() {
+        player.reportViewerAct()
         val reach = viewerReach(now, progress, player.position())
         val edge = progress.liveWindow?.edge
         if (reach == null || viewerMaySeek(now) && edge != null && edge <= reach) player.seekToLiveEdge()
     }
 
     public suspend fun stepFrame(direction: StepDirection) {
+        player.reportViewerAct()
         if (direction == StepDirection.Forward || viewerRulesOf(now).seeking != ViewerSeeking.Nowhere) player.stepFrame(direction)
     }
 
     public suspend fun next() {
+        player.reportViewerAct()
+        if (viewerMayLeave(now, progress)) player.next()
+    }
+
+    /** [next] at the end of a countdown, which no viewer pressed. */
+    public suspend fun nextByItself() {
         if (viewerMayLeave(now, progress)) player.next()
     }
 
     public suspend fun previousOrRestart() {
+        player.reportViewerAct()
         if (viewerMayGoBack(now, progress)) player.previousOrRestart()
     }
 
     public fun setSpeed(value: Double) {
+        player.reportViewerAct()
         player.chooseSpeed(value.coerceAtMost(viewerTopSpeed(now)))
     }
 }

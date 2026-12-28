@@ -710,11 +710,22 @@ public class KiteFFmpegSource internal constructor(
         check(readStreams.isNotEmpty()) { "streams must be selected before a recording starts" }
         // The web reads through the async runtime, and the web has no muxer to record with either.
         val recorder = recorder ?: throw UnsupportedOperationException("this platform cannot record a stream")
-        recorder.start(
-            source.streams.filterNot { it.disposition.attachedPicture },
-            source.streams.map { it.index }.toSet(),
-            readStreams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }?.index,
-        )
+        val now = recordedStreams()
+        recorder.start(now.all, now.known, now.picture)
+    }
+
+    private fun recordedStreams() = RecordedStreams(
+        all = source.streams.filterNot { it.disposition.attachedPicture },
+        known = source.streams.map { it.index }.toSet(),
+        picture = readStreams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }?.index,
+    )
+
+    override fun splitRecording(path: String) {
+        checkNotNull(recorder) { "no recording runs" }.split(path, ::recordedStreams)
+    }
+
+    override fun splitRecording(next: () -> io.github.yuroyami.kiteplayer.RecordingSink) {
+        checkNotNull(recorder) { "no recording runs" }.split(next, ::recordedStreams)
     }
 
     override fun recordUpTo(position: Pts): Boolean {

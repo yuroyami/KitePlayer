@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.CoreCommand
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore
+import io.github.yuroyami.kiteplayer.internal.RecordingPlace
 import io.github.yuroyami.kiteplayer.internal.SeekResult
 import io.github.yuroyami.kiteplayer.internal.SubtitleEncodings
 import io.github.yuroyami.kiteplayer.internal.platformPlaybackDispatchers
@@ -1853,6 +1854,38 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     @Throws(Exception::class)
     public suspend fun stopRecording() {
         core.stopRecording()
+    }
+
+    /**
+     * Records [media] into a Matroska file at [path] with a reader of its own, with no re-encode (#1537). It records
+     * what the stream sends and not what the viewer watches, so a seek, a pause and another item leave it alone, and it
+     * needs no playback at all. For the programme that plays, pass [PlayerSnapshot.media]. [startRecording] is for the
+     * part that the viewer watches.
+     *
+     * The item opens as [open] opens it, with the settings of this player, and is read a second time: over a network
+     * that is a second download, which [StreamRecordingState.bytesRead] counts. With [NetworkConfig.segmentStore] set, an
+     * HLS or DASH segment that the player already read comes from there. A camera or a server that lets
+     * each viewer in once may refuse it.
+     *
+     * The file holds the picture and every sound and text of its programme. [options] says when to begin and to end, and
+     * when to go on in another file: those after `film.mkv` are `film-2.mkv`, `film-3.mkv` and so on, and no picture is
+     * lost between two. A stream that is lost is opened again. A file can be played while it is written,
+     * and after a crash up to its last seconds. A clip of [media] does not cut the recording, and a film is
+     * read as fast as its source gives it.
+     *
+     * The recording ends with the player. [closeAndAwait] returns once its file is whole.
+     *
+     * @throws IllegalStateException when the player is closed.
+     */
+    @Throws(IllegalStateException::class)
+    public fun recordStream(media: MediaItem, path: String, options: RecordingOptions = RecordingOptions()): StreamRecording {
+        return core.recordStream(media, RecordingPlace(path, null), options)
+    }
+
+    /** The same recording into the places that [sinks] opens, one for each file. See [startRecording] for what a sink is. */
+    @Throws(IllegalStateException::class)
+    public fun recordStream(media: MediaItem, sinks: RecordingSinkFactory, options: RecordingOptions = RecordingOptions()): StreamRecording {
+        return core.recordStream(media, RecordingPlace(null, sinks), options)
     }
 
     /**

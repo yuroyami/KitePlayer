@@ -14,7 +14,10 @@ import io.github.yuroyami.kiteplayer.PlayerConfigBuilder
 import io.github.yuroyami.kiteplayer.PlayerMemento
 import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
+import io.github.yuroyami.kiteplayer.RecordingOptions
 import io.github.yuroyami.kiteplayer.StepDirection
+import io.github.yuroyami.kiteplayer.StreamRecordingState
+import io.github.yuroyami.kiteplayer.StreamRecording
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.SubtitleLineFilter
 import io.github.yuroyami.kiteplayer.SubtitleLineTrack
@@ -223,6 +226,19 @@ public object KiteSwift {
 
     public fun stepFrame(player: KitePlayer, direction: StepDirection, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.stepFrame(direction) }
+
+    /** `KitePlayer.recordStream`, with its times in seconds since 1970 and its lengths in seconds (#1537). */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun recordStream(
+        player: KitePlayer, media: MediaItem, path: String, start: Double?, end: Double?, partSeconds: Double?, partBytes: Long?,
+    ): StreamRecording {
+        fun at(seconds: Double) = kotlin.time.Instant.fromEpochMilliseconds((seconds * 1000).toLong())
+        val options = RecordingOptions(start?.let(::at), end?.let(::at), partSeconds?.let(::duration), partBytes)
+        return player.recordStream(media, path, options)
+    }
+
+    public fun stopStream(recording: StreamRecording, done: (StreamRecordingState?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { recording.stop() }
 
     public fun startRecording(player: KitePlayer, path: String, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.startRecording(path) }

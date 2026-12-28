@@ -83,6 +83,8 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegSource : io/gi
 	public fun seekToSound-2B_AeQs (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun selectStreams (Ljava/util/Set;)V
 	public final fun setOnWarning (Lkotlin/jvm/functions/Function1;)V
+	public fun splitRecording (Ljava/lang/String;)V
+	public fun splitRecording (Lkotlin/jvm/functions/Function0;)V
 	public fun startRecording (Lio/github/yuroyami/kiteplayer/RecordingSink;)V
 	public fun startRecording (Ljava/lang/String;)V
 	public fun stopRecording ()V

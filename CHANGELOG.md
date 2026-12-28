@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayer.recordStream` records an item with a reader of its own, so a seek, a pause or another channel leaves the
+  recording alone. It needs no playback, starts and ends by the clock, cuts its files by length or size with no picture
+  lost between them, opens a lost stream again, and says how many bytes it read. Backends take part with
+  `RecordingCapable.splitRecording` (#1537).
 - An item can say what the viewer may do, for a course that must be watched in full: `MediaItem.viewerRules` allows no jump
   past the furthest place seen, no jump at all, or no faster speed. It holds for the ready-made controls, the keys, the
   lock screen, a car and MPRIS, and never for the app's own calls. `Progress.furthest` says how far the viewer got,
@@ -1019,6 +1023,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A recording of a stream with AAC sound into a `RecordingSink` that cannot seek works now, as from most live channels. It
+  ended at its first packet (#1537).
 - `DeinterlacePolicy.Auto` deinterlaces the files of a MiniDV camera and interlaced MPEG-4, ProRes and DNxHD, whose
   container does not say that they are interlaced (#1306).
 - Subtitles in a stream look as they do in a file. TTML in DASH and HLS keeps its colours, backgrounds, sizes, fonts and

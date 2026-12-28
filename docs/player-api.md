@@ -53,7 +53,7 @@ if (french != null) player.selectTrack(TrackKind.Audio, french.id)
 | **Resume** | `memento()` saves the item, position, tracks and speed. `restore(memento)` puts them back |
 | **Screenshots** | `captureFrame`. A paused live stream moves on by one picture for it, because it cannot read the picture on the screen again. `kiteplayer-ffmpeg` encodes the frame to PNG or JPEG with `encodeImage`, and makes thumbnails and waveforms. `captureFrame(withSubtitles = true)` takes the subtitles too, `encodeImage` draws them, and `toRgba` gives the picture as pixels. On the web, the browser encodes the images |
 | **Seek bar pictures** | `thumbnailAt` gives the picture of a position: from `MediaItem.thumbnails`, a WebVTT or a BIF file, or from the set an HLS or DASH stream carries, or else from the film itself. A picture of the film is the keyframe at or before the position, read through a second open of the file. That is on for a file on the device and off for an address, and `MediaItem.thumbnailsFromVideo` changes both. `Thumbnails.at` makes a grid of pictures without a player |
-| **Recording** | `startRecording` copies what the viewer watches, or on a live stream what the player reads, into a Matroska file, with no re-encode, or into a `RecordingSink` for a place with no path, such as a document the user picked on Android. `stopRecording` finishes the file. A seek ends a recording. The web build cannot record |
+| **Recording** | `startRecording` copies what the viewer watches, or on a live stream what the player reads, into a Matroska file, with no re-encode, or into a `RecordingSink` for a place with no path, such as a document the user picked on Android. `stopRecording` finishes the file. A seek ends a recording. `recordStream` records a stream with a reader of its own instead, whatever the viewer does: see [below](#recording-a-programme). The web build cannot record |
 | **Picture-in-picture** | `KitePlayerPictureInPicture.createOrNull` on iOS, macOS, the desktop JVM and the web, then `start` and `stop`. On the desktop JVM it opens a floating window. On Android, call `KitePlayerView.enterPictureInPicture(activity)`. The activity needs `android:supportsPictureInPicture`, and the window has its buttons once `attachMediaSession` is called |
 | **Rendering** | `attachRenderer`, `detachRenderer`, swappable while media plays. `attachRendererAndAwait` refuses a renderer that cannot show the running decoder's frames, and keeps the renderer that was there before |
 | **Diagnosis** | `diagnosticsDump`, `warningHistory`, `supportBundle`, and `KiteLog` as the one logging seam, silent by default. `KiteTrace` records a timeline that Chrome's trace viewer and Perfetto open, also silent by default |
@@ -101,6 +101,31 @@ player.setFurthestPosition(server.furthestPlaceOf("lesson-2")) // what this view
   `state.value.media?.viewerRules` and `progress.value.furthest`.
 - `Progress.furthest` is the furthest place seen of the open item, for every item. The player keeps one for each item of the
   queue, and a memento carries them. A seek of the app counts as seen once it lands.
+
+## Recording a programme
+
+`recordStream` reads an item for itself, so the viewer can jump back, pause, or watch another channel. It needs no
+playback, and it can start and end by the clock, for a programme picked from a guide:
+
+```kotlin
+val recording = player.recordStream(
+    MediaItem("https://tv.example/news.m3u8"),
+    "$folder/news.mkv",
+    RecordingOptions(start = programme.start, end = programme.end, partDuration = 30.minutes),
+)
+recording.state.collect { println("${it.status}: ${it.recorded}, ${it.bytesRead} bytes") }
+```
+
+- The files after `news.mkv` are `news-2.mkv` and so on. Each begins at a keyframe, and no picture or sound is lost
+  between two of them. A `RecordingSinkFactory` gives a place for each file where there is no path.
+- The stream is read a second time, so on a mobile network it costs data beside the playback. `bytesRead` says how
+  much. With `NetworkConfig.segmentStore` set, HLS and DASH segments that the player read already come from the store.
+- A file has everything up to its last few seconds when the app crashes.
+- A live stream that breaks off is opened again for `retryFor`, and goes on in another file, which can repeat the last
+  seconds of the one before.
+- The process has to be alive at the start time: the recording does not wake the device. On Android and iOS that is the
+  part of your app.
+- The recording ends when the player closes.
 
 ## State and events
 

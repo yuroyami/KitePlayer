@@ -1163,6 +1163,10 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public static synthetic fun readPlaylistEntries$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun readSubtitleLines-u3zM3e0 (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun reconfigure (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun recordStream (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/RecordingSinkFactory;Lio/github/yuroyami/kiteplayer/RecordingOptions;)Lio/github/yuroyami/kiteplayer/StreamRecording;
+	public final fun recordStream (Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/RecordingOptions;)Lio/github/yuroyami/kiteplayer/StreamRecording;
+	public static synthetic fun recordStream$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/RecordingSinkFactory;Lio/github/yuroyami/kiteplayer/RecordingOptions;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/StreamRecording;
+	public static synthetic fun recordStream$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/MediaItem;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/RecordingOptions;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/StreamRecording;
 	public final fun redrawPicture ()V
 	public final fun reloadExternalSubtitle-EKZIWLs (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun reloadExternalSubtitle-EKZIWLs$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -3934,6 +3938,22 @@ public final class io/github/yuroyami/kiteplayer/QueueItemFailure : java/lang/En
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/QueueItemFailure;
 }
 
+public final class io/github/yuroyami/kiteplayer/RecordingOptions {
+	public fun <init> ()V
+	public synthetic fun <init> (Lkotlin/time/Instant;Lkotlin/time/Instant;Lkotlin/time/Duration;Ljava/lang/Long;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlin/time/Instant;Lkotlin/time/Instant;Lkotlin/time/Duration;Ljava/lang/Long;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-ZWgiZlo (Lkotlin/time/Instant;Lkotlin/time/Instant;Lkotlin/time/Duration;Ljava/lang/Long;J)Lio/github/yuroyami/kiteplayer/RecordingOptions;
+	public static synthetic fun copy-ZWgiZlo$default (Lio/github/yuroyami/kiteplayer/RecordingOptions;Lkotlin/time/Instant;Lkotlin/time/Instant;Lkotlin/time/Duration;Ljava/lang/Long;JILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/RecordingOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lkotlin/time/Instant;
+	public final fun getPartBytes ()Ljava/lang/Long;
+	public final fun getPartDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getRetryFor-UwyO8pc ()J
+	public final fun getStart ()Lkotlin/time/Instant;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class io/github/yuroyami/kiteplayer/RecordingSink : java/lang/AutoCloseable {
 	public abstract fun close ()V
 	public fun getName ()Ljava/lang/String;
@@ -3949,6 +3969,10 @@ public final class io/github/yuroyami/kiteplayer/RecordingSink$DefaultImpls {
 public final class io/github/yuroyami/kiteplayer/RecordingSink_androidKt {
 	public static final fun recordingSink (Landroid/os/ParcelFileDescriptor;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/RecordingSink;
 	public static synthetic fun recordingSink$default (Landroid/os/ParcelFileDescriptor;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/RecordingSink;
+}
+
+public abstract interface class io/github/yuroyami/kiteplayer/RecordingSinkFactory {
+	public abstract fun open (I)Lio/github/yuroyami/kiteplayer/RecordingSink;
 }
 
 public final class io/github/yuroyami/kiteplayer/RenderQuality {
@@ -4239,6 +4263,33 @@ public final class io/github/yuroyami/kiteplayer/StereoMode : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/StereoMode;
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/StereoMode;
+}
+
+public final class io/github/yuroyami/kiteplayer/StreamRecording {
+	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun stop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/StreamRecordingState {
+	public final fun getBytesRead ()J
+	public final fun getError ()Lio/github/yuroyami/kiteplayer/PlaybackError;
+	public final fun getParts ()Ljava/util/List;
+	public final fun getRecorded-UwyO8pc ()J
+	public final fun getRecordedMillis ()J
+	public final fun getStatus ()Lio/github/yuroyami/kiteplayer/StreamRecordingStatus;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/StreamRecordingStatus : java/lang/Enum {
+	public static final field Connecting Lio/github/yuroyami/kiteplayer/StreamRecordingStatus;
+	public static final field Failed Lio/github/yuroyami/kiteplayer/StreamRecordingStatus;
+	public static final field Finished Lio/github/yuroyami/kiteplayer/StreamRecordingStatus;
+	public static final field Recording Lio/github/yuroyami/kiteplayer/StreamRecordingStatus;
+	public static final field Waiting Lio/github/yuroyami/kiteplayer/StreamRecordingStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/StreamRecordingStatus;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/StreamRecordingStatus;
 }
 
 public final class io/github/yuroyami/kiteplayer/StreamThumbnail {
@@ -6036,6 +6087,8 @@ public final class io/github/yuroyami/kiteplayer/spi/ReadState : java/lang/Enum 
 public abstract interface class io/github/yuroyami/kiteplayer/spi/RecordingCapable {
 	public abstract fun getRecordingPath ()Ljava/lang/String;
 	public fun recordUpTo-gzNCz5I (J)Z
+	public fun splitRecording (Ljava/lang/String;)V
+	public fun splitRecording (Lkotlin/jvm/functions/Function0;)V
 	public fun startRecording (Lio/github/yuroyami/kiteplayer/RecordingSink;)V
 	public abstract fun startRecording (Ljava/lang/String;)V
 	public abstract fun stopRecording ()V
@@ -6043,6 +6096,8 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/RecordingCapab
 
 public final class io/github/yuroyami/kiteplayer/spi/RecordingCapable$DefaultImpls {
 	public static fun recordUpTo-gzNCz5I (Lio/github/yuroyami/kiteplayer/spi/RecordingCapable;J)Z
+	public static fun splitRecording (Lio/github/yuroyami/kiteplayer/spi/RecordingCapable;Ljava/lang/String;)V
+	public static fun splitRecording (Lio/github/yuroyami/kiteplayer/spi/RecordingCapable;Lkotlin/jvm/functions/Function0;)V
 	public static fun startRecording (Lio/github/yuroyami/kiteplayer/spi/RecordingCapable;Lio/github/yuroyami/kiteplayer/RecordingSink;)V
 }
 

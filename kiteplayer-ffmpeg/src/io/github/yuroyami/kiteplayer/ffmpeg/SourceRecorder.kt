@@ -60,6 +60,34 @@ internal class SourceRecorder(
         begin(into.name, streams, known, picture, bytes) { MediaSink.open(bytes, format = "matroska") }
     }
 
+    /** Goes on in a new file at [path] from the next keyframe on (#1537). [now] lists the streams there are by then. */
+    fun split(path: String, now: () -> RecordedStreams) = splitWith {
+        var wasEmpty = false
+        val streams = now()
+        make(path, streams.all, streams.known, streams.picture, null, discard = { if (wasEmpty) deleteFile(path) }) {
+            wasEmpty = createEmptyFile(path)
+            MediaSink.open(path, format = "matroska")
+        }
+    }
+
+    /** The same into the sink that [next] opens. */
+    fun split(next: () -> RecordingSink, now: () -> RecordedStreams) = splitWith {
+        val into = next()
+        val bytes = RecordingBytes(into)
+        val streams = now()
+        try {
+            make(into.name, streams.all, streams.known, streams.picture, bytes, {}) { MediaSink.open(bytes, format = "matroska") }
+        } catch (failure: Throwable) {
+            val _ = runCatching { into.close() }
+            throw failure
+        }
+    }
+
+    private fun splitWith(open: () -> Recording) = synchronized(lock) {
+        val running = checkNotNull(recording) { "no recording runs" }
+        running.next = open
+    }
+
     private fun begin(
         name: String,
         streams: List<StreamInfo>,
@@ -71,18 +99,30 @@ internal class SourceRecorder(
     ) {
         synchronized(lock) {
             recording?.let { error("a recording to ${it.path} already runs; stop it first") }
-            val sink = try {
-                open()
-            } catch (refusal: FFmpegException) {
-                throw refusal.asRecordingRefusal(name)
-            }
-            bytes?.owned = true
-            recording = Recording(name, sink, streams.filter { matroskaHolds(it) || it.isTimedText }, known, picture, bytes, discard)
+            recording = make(name, streams, known, picture, bytes, discard, open)
         }
         for (stream in streams) {
             if (stream.type != MediaType.Subtitle || matroskaHolds(stream) || stream.isTimedText) continue
             warn(PlaybackWarning.RecordingTrackLeftOut(name, TrackKind.Subtitle, stream.metadata["language"], stream.codec.name))
         }
+    }
+
+    private fun make(
+        name: String,
+        streams: List<StreamInfo>,
+        known: Set<Int>,
+        picture: Int?,
+        bytes: RecordingBytes?,
+        discard: () -> Unit,
+        open: () -> MediaSink,
+    ): Recording {
+        val sink = try {
+            open()
+        } catch (refusal: FFmpegException) {
+            throw refusal.asRecordingRefusal(name)
+        }
+        bytes?.owned = true
+        return Recording(name, sink, streams.filter { matroskaHolds(it) || it.isTimedText }, known, picture, bytes, discard)
     }
 
     /**
@@ -101,12 +141,23 @@ internal class SourceRecorder(
      * in microseconds that the packet plays at when its own time says nothing, as with a camera's pictures (#1803).
      */
     fun copy(packet: Packet, arrivedAt: Long? = null) = write { running ->
-        if (arrivedAt == null) return@write running.copy(packet, source)
+        if (arrivedAt == null) return@write goOn(running, packet).copy(packet, source)
         val dated = Packet.of(
             packet.copyBytes(), Rational(1, 1_000_000), arrivedAt, arrivedAt,
             isKeyframe = packet.isKeyframe, duration = 0L, streamIndex = packet.streamIndex,
         )
-        dated.use { running.copy(it, source) }
+        dated.use { goOn(running, it).copy(it, source) }
+    }
+
+    /** The recording that takes [packet]: [running], or the next file when that begins with this packet (#1537). */
+    private fun goOn(running: Recording, packet: Packet): Recording {
+        val next = running.next ?: return running
+        if (running.isEmpty || !running.mayEndBefore(packet)) return running
+        running.next = null
+        return next().also {
+            it.before = running
+            recording = it
+        }
     }
 
     /** Lets the file have what the viewer saw, up to [micros] of the container's time (#1842). */
@@ -119,8 +170,10 @@ internal class SourceRecorder(
                 step(running)
                 return
             } catch (failure: Exception) {
+                // The next file may have begun in this step.
+                val ended = recording ?: running
                 recording = null
-                running to failure
+                ended to failure
             }
         }
         val _ = runCatching { ended.end() }
@@ -180,11 +233,46 @@ internal class SourceRecorder(
         /** Takes the file away again when nothing went into it. */
         private val discard: () -> Unit,
     ) {
+        /** Begins the file after this one, once the next keyframe comes (#1537). */
+        var next: (() -> Recording)? = null
+
+        /** The file before this one, while sound of before this one's first picture can still arrive. */
+        var before: Recording? = null
+
+        /** Whether another file can begin with [packet]. */
+        fun mayEndBefore(packet: Packet): Boolean =
+            if (picture == null) packet.streamIndex in copied else packet.streamIndex == picture && packet.isKeyframe
+
+        /** Gives the file before this one the sound that is its own, and ends it when no more can come. */
+        private fun finishBefore(packet: Packet, at: Long, start: Long) {
+            val earlier = before ?: return
+            if (at < start) {
+                // A picture of before the keyframe is made from it, so the earlier file could not show it.
+                if (packet.streamIndex != picture && packet.streamIndex in earlier.copied) earlier.write(packet)
+            } else if (at - start > LATE_SOUND_US) {
+                before = null
+                earlier.end()
+            }
+        }
+
         /** Finishes the file, and closes the caller's sink whether or not the muxer reached it. */
         fun end() {
+            val earlier = before
+            before = null
+            try {
+                earlier?.end()
+            } finally {
+                endThis()
+            }
+        }
+
+        private fun endThis() {
             try {
                 writeWatched()
+                writeEarly()
             } finally {
+                early.forEach { it.close() }
+                early.clear()
                 waiting.forEach { it.close() }
                 waiting.clear()
                 try {
@@ -305,16 +393,63 @@ internal class SourceRecorder(
                 if (picture != null && (packet.streamIndex != picture || !packet.isKeyframe)) return
                 at.also { startMicros = it }
             }
+            finishBefore(packet, at, start)
             // Read after the keyframe but timed before it: sound with no picture yet, or a picture
             // that needs frames from before the keyframe.
             if (at < start) return
             write(packet)
         }
 
+        /**
+         * AAC sound that states its format in each packet and not in the stream, as MPEG-TS has it. Matroska wants it in the
+         * header, where FFmpeg writes it later, which a sink that cannot go back does not let it. So the file then
+         * begins once each such stream gave a packet, and has what the packet says (#1537).
+         */
+        private val unsaid = if (bytes?.seekable != false) mutableSetOf() else {
+            streams.filter { it.codec.name == "aac" && it.codecExtradata?.isNotEmpty() != true }.mapTo(HashSet()) { it.index }
+        }
+        private val saidByPackets = HashMap<Int, ByteArray>()
+
+        /** What was read before the file could begin. */
+        private val early = ArrayList<Packet>()
+
         private fun write(packet: Packet) {
+            if (copies == null && unsaid.isNotEmpty()) {
+                if (packet.streamIndex in unsaid) adtsConfig(packet.copyBytes())?.let {
+                    saidByPackets[packet.streamIndex] = it
+                    unsaid -= packet.streamIndex
+                }
+                early += packet.copy()
+                val waited = (packet.ptsMicros ?: packet.order) - (early.first().ptsMicros ?: early.first().order)
+                if (unsaid.isEmpty() || waited > LATE_SOUND_US) writeEarly()
+                return
+            }
+            writeNow(packet)
+        }
+
+        /** Begins the file with what waited. A sound that said nothing by then is left out. */
+        private fun writeEarly() {
+            val waited = early.toList()
+            early.clear()
+            try {
+                waited.filter { it.streamIndex !in unsaid }.forEach(::writeNow)
+            } finally {
+                waited.forEach { it.close() }
+            }
+        }
+
+        private fun writeNow(packet: Packet) {
             val copies = this.copies ?: declare(checkNotNull(source), packet).also { this.copies = it }
-            val copy = copies.getValue(packet.streamIndex)
+            val copy = copies[packet.streamIndex] ?: return
             isEmpty = false
+            if (packet.streamIndex in saidByPackets) {
+                val sound = packet.copyBytes()
+                val bare = Packet.of(
+                    sound.copyOfRange(adtsHeaderSize(sound), sound.size), packet.timeBase, packet.pts, isKeyframe = true,
+                    duration = packet.duration.coerceAtLeast(0L), streamIndex = packet.streamIndex,
+                )
+                return bare.use(copy::write)
+            }
             if (packet.streamIndex !in timedText) return copy.write(packet)
             val text = timedTextAsSubRip(packet.copyBytes(), timedText[packet.streamIndex]) ?: return
             val written = Packet.of(
@@ -332,10 +467,13 @@ internal class SourceRecorder(
         private fun declare(source: MediaSource, first: Packet): Map<Int, CopyStream> = try {
             val tags = source.metadata.filterKeys { it.lowercase() !in TAGS_OF_THE_CONTAINER }
             if (tags.isNotEmpty()) sink.setMetadata(tags)
-            streams.associate { stream ->
+            streams.filter { it.index !in unsaid }.associate { stream ->
                 // A packet stream takes no language, and a sink no chapters at its end (yuroyami/KiteFFmpeg#600).
                 stream.index to when {
                     stream.isTimedText -> sink.addPacketStream(CodecId("subrip"), timeBase = stream.timeBase, streamIndex = stream.index)
+                    stream.index in saidByPackets -> sink.addPacketStream(
+                        stream.codec, saidByPackets[stream.index], null, stream.audio, stream.timeBase, stream.index,
+                    )
                     first.streamIndex == stream.index && first.timeBase != stream.timeBase -> sink.addPacketStream(
                         stream.codec, stream.codecExtradata, stream.video, stream.audio, first.timeBase, stream.index,
                     )
@@ -437,6 +575,31 @@ internal fun matroskaHolds(stream: StreamInfo): Boolean = when (stream.type) {
 
 /** MP4's own text, which is written as SubRip (#1843). */
 private val StreamInfo.isTimedText: Boolean get() = type == MediaType.Subtitle && codec.name == "mov_text"
+
+/** The length of the ADTS header that [packet] starts with, or 0 for a packet of AAC without one. */
+internal fun adtsHeaderSize(packet: ByteArray): Int = when {
+    packet.size < 7 || packet[0].toInt() and 0xFF != 0xFF || packet[1].toInt() and 0xF6 != 0xF0 -> 0
+    // The last bit says that no checksum follows.
+    packet[1].toInt() and 1 == 1 -> 7
+    else -> 9
+}
+
+/** The AudioSpecificConfig that the ADTS header of [packet] amounts to, or null when it has none or names no channels. */
+internal fun adtsConfig(packet: ByteArray): ByteArray? {
+    if (adtsHeaderSize(packet) == 0) return null
+    val third = packet[2].toInt() and 0xFF
+    val type = (third shr 6) + 1
+    val rate = third shr 2 and 0xF
+    val channels = (third and 1 shl 2) or (packet[3].toInt() and 0xFF shr 6)
+    if (channels == 0 || rate > 12) return null
+    return byteArrayOf((type shl 3 or (rate shr 1)).toByte(), (rate and 1 shl 7 or (channels shl 3)).toByte())
+}
+
+/** The streams of a source as a file begins. See [SourceRecorder.start]. */
+internal class RecordedStreams(val all: List<StreamInfo>, val known: Set<Int>, val picture: Int?)
+
+/** How far behind the picture the sound of a stream may come, in microseconds. */
+private const val LATE_SOUND_US = 3_000_000L
 
 private const val NOTHING_RECORDED = "nothing was recorded: it ended before the first picture it could start on"
 

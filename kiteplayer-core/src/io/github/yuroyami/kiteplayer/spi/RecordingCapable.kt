@@ -42,6 +42,23 @@ public interface RecordingCapable {
         throw UnsupportedOperationException("this backend records to a file path only")
 
     /**
+     * Has the recording go on in a new file at [path], with no picture and no sound lost between the two (#1537). The
+     * new file begins at the next keyframe of the picture, or at the next packet when no picture is read, and has every
+     * stream the source has by then. The file before it is finished then, and [recordingPath] answers [path] from there
+     * on. When the new file cannot be written, the recording ends with
+     * [io.github.yuroyami.kiteplayer.PlaybackWarning.RecordingStopped]. The default refuses.
+     *
+     * @throws IllegalStateException when no recording runs.
+     * @throws UnsupportedOperationException when this source cannot go on in another file.
+     */
+    public fun splitRecording(path: String): Unit =
+        throw UnsupportedOperationException("this backend cannot split a recording")
+
+    /** The same, into the sink that [next] opens when the new file begins. This source closes that sink. */
+    public fun splitRecording(next: () -> io.github.yuroyami.kiteplayer.RecordingSink): Unit =
+        throw UnsupportedOperationException("this backend cannot split a recording")
+
+    /**
      * Has the recording hold what the viewer watches, not what is read (#1842). [position] is what the
      * screen shows now, on this source's timeline.
      *

@@ -1236,6 +1236,12 @@ internal class ScriptedRecordingSource(private val inner: ScriptedSource) :
         recordingPath = sink.name
     }
 
+    override fun splitRecording(path: String) {
+        checkNotNull(recordingPath) { "no recording runs" }
+        calls += "split $path"
+        recordingPath = path
+    }
+
     /** What the viewer had watched, in microseconds, at each call that said so (#1842). */
     val watchedUs: MutableList<Long> = mutableListOf()
 

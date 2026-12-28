@@ -262,6 +262,42 @@ public class KitePlayerJava(
     public fun captureFrameAsync(withSubtitles: Boolean = false): CompletableFuture<CapturedFrame> =
         calls.future { player.captureFrame(withSubtitles) }
 
+    /**
+     * `KitePlayer.recordStream` into files at [path] (#1537). The times are milliseconds since 1970, and null for now and
+     * for no end. [partMillis] and [partBytes] begin another file, and null never does.
+     */
+    @JvmOverloads
+    public fun recordStream(
+        media: MediaItem,
+        path: String,
+        startEpochMillis: Long? = null,
+        endEpochMillis: Long? = null,
+        partMillis: Long? = null,
+        partBytes: Long? = null,
+    ): StreamRecording = player.recordStream(media, path, recordingOptions(startEpochMillis, endEpochMillis, partMillis, partBytes))
+
+    /** The same into the places that [sinks] opens. */
+    @JvmOverloads
+    public fun recordStream(
+        media: MediaItem,
+        sinks: RecordingSinkFactory,
+        startEpochMillis: Long? = null,
+        endEpochMillis: Long? = null,
+        partMillis: Long? = null,
+        partBytes: Long? = null,
+    ): StreamRecording = player.recordStream(media, sinks, recordingOptions(startEpochMillis, endEpochMillis, partMillis, partBytes))
+
+    private fun recordingOptions(startEpochMillis: Long?, endEpochMillis: Long?, partMillis: Long?, partBytes: Long?) = RecordingOptions(
+        start = startEpochMillis?.let(kotlin.time.Instant::fromEpochMilliseconds),
+        end = endEpochMillis?.let(kotlin.time.Instant::fromEpochMilliseconds),
+        partDuration = partMillis?.milliseconds,
+        partBytes = partBytes,
+    )
+
+    /** `StreamRecording.stop`: completes with what the recording made, once its last file is whole. */
+    public fun stopStreamAsync(recording: StreamRecording): CompletableFuture<StreamRecordingState> =
+        calls.future { recording.stop() }
+
     /** `KitePlayer.startRecording`. */
     public fun startRecordingAsync(path: String): CompletableFuture<Void?> = launchCall { player.startRecording(path) }
 

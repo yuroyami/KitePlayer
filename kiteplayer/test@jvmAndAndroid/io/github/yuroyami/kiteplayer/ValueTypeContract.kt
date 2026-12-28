@@ -163,6 +163,8 @@ internal object ValueTypeContract {
             type == java.lang.Float::class.java -> return plain(((current as Float?) ?: 0f) + 1f)
             type == java.lang.Double::class.java -> return plain(((current as Double?) ?: 0.0) + 1.0)
             type == java.lang.Boolean::class.java -> return plain(!((current as Boolean?) ?: false))
+            type == kotlin.time.Instant::class.java ->
+                return plain(((current as kotlin.time.Instant?) ?: kotlin.time.Instant.fromEpochSeconds(0)) + kotlin.time.Duration.parse("1s"))
             type == List::class.java -> return plain(if ((current as List<*>?).isNullOrEmpty()) listOf("x") else emptyList<Any>())
             type == Set::class.java -> return plain(if ((current as Set<*>?).isNullOrEmpty()) setOf("x") else emptySet<Any>())
             type == Map::class.java -> return plain(if ((current as Map<*, *>?).isNullOrEmpty()) mapOf("x" to "y") else emptyMap<Any, Any>())

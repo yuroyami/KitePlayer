@@ -3298,6 +3298,61 @@ internal class PlaybackCore(
         awaitReply(reply)
     }
 
+    /** The recordings with a reader of their own that still run, which [closeAndAwait] waits for (#1537). */
+    private val ownRecordings = atomic<List<Job>>(emptyList())
+
+    /** Starts a recording of [media] beside whatever plays. See [io.github.yuroyami.kiteplayer.KitePlayer.recordStream]. */
+    fun recordStream(
+        media: MediaItem,
+        place: RecordingPlace,
+        options: io.github.yuroyami.kiteplayer.RecordingOptions,
+    ): io.github.yuroyami.kiteplayer.StreamRecording {
+        check(!closedNow.value) { "the player is closed, so it records nothing" }
+        val lane = dispatchers.opening()
+        val calm = dispatchers.parse
+        val recorder = StreamRecorder(place, options, media.uri, media.demux.program, config.buffer.stallTimeout, clock, calm, ::reportWarning) { watch, heard ->
+            val opened = lookedUp(media)
+            namingAsked(media, opened) {
+                openScanSession(
+                    backend, opened, openContext(opened),
+                    resolve = { input -> resolveMediaIo(input, config.network, openContext(input))?.let { ProgressReportingMediaIo(it, watch) } },
+                    warn = heard,
+                )
+            }
+        }
+        val reading = GlobalScope.launch(lane + CoroutineName("kiteplayer-record"), start = CoroutineStart.LAZY) {
+            var failure: Throwable? = null
+            try {
+                recorder.run()
+            } catch (ended: Throwable) {
+                failure = ended
+            }
+            recorder.ended(failure)
+        }
+        ownRecordings.update { it + reading }
+        val limits = GlobalScope.launch(calm + CoroutineName("kiteplayer-record-limits")) {
+            val closing = launch {
+                closeAsked.await()
+                reading.cancel()
+            }
+            options.end?.let { end ->
+                launch {
+                    recorder.waitUntil(end)
+                    reading.cancel()
+                }
+            }
+            closing.join()
+        }
+        reading.invokeOnCompletion { _ ->
+            limits.cancel()
+            ownRecordings.update { it - reading }
+            // One that was stopped before its first step never got to say so.
+            if (recorder.state.value.status < io.github.yuroyami.kiteplayer.StreamRecordingStatus.Finished) recorder.ended(null)
+        }
+        val _ = reading.start()
+        return io.github.yuroyami.kiteplayer.StreamRecording(recorder.state, reading) { reading.cancel() }
+    }
+
     suspend fun startRecording(path: String) {
         val reply = CompletableDeferred<Unit>()
         send(CoreCommand.StartRecording(path, reply) { it.startRecording(path) })
@@ -4264,6 +4319,7 @@ internal class PlaybackCore(
         // Join on both non-cancelled outcomes. The result is settled only after terminal cleanup, but
         // actor completion is the ownership proof that no tail of the loop remains.
         actor.join()
+        ownRecordings.value.forEach { it.join() }
         reportedFailure?.let { throw it }
     }
 

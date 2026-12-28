@@ -281,6 +281,29 @@ extension KitePlayer {
         try await kotlinCallOrNil { done in KiteSwift.shared.thumbnailAt(player: self.kotlin, seconds: seconds, done: done) }
     }
 
+    /// Records `item` with a reader of its own, so nothing the viewer does ends it, and nothing has to play. It runs
+    /// from `start` to `end`, or from now until the stream ends or `stop(_:)`. A new file, `news-2.mkv` after `news.mkv`,
+    /// begins after `partSeconds` or `partBytes`. The app has to be running all that time.
+    public func recordStream(
+        _ item: MediaItem, to path: String, from start: Date? = nil, until end: Date? = nil,
+        partSeconds: TimeInterval? = nil, partBytes: Int64? = nil
+    ) throws -> StreamRecording {
+        try kotlinThrows {
+            try KiteSwift.shared.recordStream(
+                player: self.kotlin, media: item, path: path,
+                start: start.map { KotlinDouble(value: $0.timeIntervalSince1970) },
+                end: end.map { KotlinDouble(value: $0.timeIntervalSince1970) },
+                partSeconds: partSeconds.map { KotlinDouble(value: $0) }, partBytes: partBytes.map { KotlinLong(value: $0) }
+            )
+        }
+    }
+
+    /// Ends `recording` and returns once its last file is whole.
+    @discardableResult
+    public func stop(_ recording: StreamRecording) async throws -> StreamRecordingState {
+        try await kotlinCall { done in KiteSwift.shared.stopStream(recording: recording, done: done) }
+    }
+
     /// Writes what plays to a file at `path`, with no new encoding, until ``stopRecording()``.
     public func startRecording(to path: String) async throws {
         try await kotlinCall { done in KiteSwift.shared.startRecording(player: self.kotlin, path: path, done: done) }

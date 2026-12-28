@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A download goes through a proxy, with its login: `KiteDownloads.download` and `KiteDownloadManager` take a
+  `NetworkProxy` (#1528).
 - `AudioConfig.dolbyCompression` sets how much of its own compression a Dolby Digital sound keeps, also while it plays. The
   night mode uses the late-hours gain of an AC-3 sound when it has one. A decoder of your own can follow both through
   `AudioDecoder.setDynamicRange` and `AudioBuffer.isNightCompressed` (#1820).

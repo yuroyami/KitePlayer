@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
@@ -71,6 +72,7 @@ public class KiteDownloadManager internal constructor(
      *
      * [device] answers what the library cannot know, such as whether an iPhone charges. [playsCodec] is the
      * [DownloadSelection.playsCodec] of every download, because a restart cannot keep the one of a request.
+     * Every request goes through [proxy] when there is one, as [KiteDownloads.download] says (#1528).
      *
      * [itemFor] makes the item of a request before each try, so it is the place to add headers or a fresh login,
      * which are not kept. The item it answers keeps the address of the request. A failure of it is tried again like one
@@ -84,10 +86,12 @@ public class KiteDownloadManager internal constructor(
         rules: DownloadRules = DownloadRules(),
         device: DownloadDevice? = null,
         playsCodec: ((String) -> Boolean)? = null,
+        proxy: NetworkProxy? = null,
         itemFor: suspend (DownloadRequest) -> MediaItem = { MediaItem(it.uri) },
     ) : this(
         store, rules, device, playsCodec, itemFor, Dispatchers.Default, TimeSource.Monotonic,
-        { Clock.System.now().toEpochMilliseconds() }, KiteDownloads::download,
+        { Clock.System.now().toEpochMilliseconds() },
+        { item, selection, files -> KiteDownloads.download(item, selection, files, proxy) },
     )
 
     private class Task(var kept: KeptDownload) {

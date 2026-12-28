@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.NetworkConfig
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
@@ -69,15 +70,25 @@ public object KiteDownloads {
      *
      * The item's headers go with every request. The files are read and written off the
      * thread that collects.
+     *
+     * With a [proxy], such as the [NetworkConfig.proxy] of the player, every request goes through it, with its
+     * login, and none past it (#1528). On Apple platforms a proxy with a login cannot be served, so the
+     * download fails with [PlaybackError.ConfigurationInvalid] before any request. A browser applies its own proxy settings.
      */
     public fun download(
         item: MediaItem,
         selection: DownloadSelection = DownloadSelection(),
         store: SegmentStore,
+        proxy: NetworkProxy? = null,
     ): Flow<DownloadProgress> = flow {
+        if (proxy?.username != null && !clientSendsProxyLogin) {
+            throw PlaybackException(
+                PlaybackError.ConfigurationInvalid("this platform cannot send the login of the proxy $proxy, and a download does not go past it"),
+            )
+        }
         val files = ReportingStore(store, item.uri)
         val downloads = Downloads(files, offline = false, item.uri)
-        val client = itemClient()
+        val client = itemClient(proxy)
         try {
             Downloader(item, selection, files, downloads).run(client) { emit(it) }
         } catch (failure: CancellationException) {
@@ -91,6 +102,14 @@ public object KiteDownloads {
         }
         // With no buffer between, a collector that stops after a value stops the download there.
     }.buffer(Channel.RENDEZVOUS).flowOn(Dispatchers.Default)
+
+    /** The form from before the proxy, kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun download(
+        item: MediaItem,
+        selection: DownloadSelection = DownloadSelection(),
+        store: SegmentStore,
+    ): Flow<DownloadProgress> = download(item, selection, store, proxy = null)
 
     /**
      * How far the download of [item] in [store] has come, or null when it never started. It reads

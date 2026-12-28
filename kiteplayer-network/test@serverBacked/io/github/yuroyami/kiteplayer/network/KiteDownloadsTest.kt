@@ -4,6 +4,7 @@ package io.github.yuroyami.kiteplayer.network
 
 import io.github.yuroyami.kiteplayer.DownloadRefusal
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SegmentStore
@@ -104,6 +105,38 @@ class KiteDownloadsTest {
         assertEquals(emptyList(), server.take(), "the second token fetched everything again")
         KiteDownloads.remove(film(), store)
         assertEquals(emptySet(), kept(), "files stayed after the removal")
+    }
+
+    /** The proxy knows the host of the film, and nobody else does, so a request past it would fail (#1528). */
+    @Test
+    fun aDownloadAsksForEverythingThroughTheProxy() = runBlocking {
+        server.put("/film.m3u8", playlist("seg-1.ts", "seg-2.ts"))
+        for (part in 1..2) server.put("/seg-$part.ts", ByteArray(100 * part))
+        val host = "origin.kite.test"
+        for ((username, password) in listOf(null to null, "ana" to "s3cret", "ana" to "wrong")) {
+            val works = username == null || clientSendsProxyLogin && password == "s3cret"
+            TestProxy(mapOf("$host:80" to server.root.substringAfterLast(':').toInt()), username, password.takeIf { it != "wrong" } ?: "s3cret").use { proxy ->
+                val setting = NetworkProxy("http://127.0.0.1:${proxy.port}", username, password)
+                val film = MediaItem("http://$host/film.m3u8")
+                val managed = MediaItem("http://$host/film.m3u8?managed")
+                val outcome = runCatching { KiteDownloads.download(film, store = store, proxy = setting).last() }
+                assertEquals(works, outcome.getOrNull()?.finished == true, "$username: $outcome")
+                val manager = KiteDownloadManager(store, DownloadRules(keepFreeBytes = 0, maxRetries = 0), { DownloadConditions(online = true) }, proxy = setting)
+                manager.add(DownloadRequest("managed", managed.uri))
+                manager.runUntilDone()
+                assertEquals(works, manager.downloads.value.single().status == DownloadStatus.Finished)
+                if (username != null && !clientSendsProxyLogin) {
+                    assertIs<PlaybackError.ConfigurationInvalid>(assertIs<PlaybackException>(outcome.exceptionOrNull()).error)
+                    assertEquals(emptyList(), proxy.log)
+                }
+                val carried = proxy.carried.map { it.substringAfter(host) }.filter { "GET" !in it }.map { it.substringBefore('?') }
+                assertEquals(server.take().sorted(), carried.sorted(), "a request came past the proxy")
+                if (!works) assertEquals(emptyList(), carried)
+                if (!works) assertFalse("wrong" in outcome.exceptionOrNull().toString())
+                manager.remove("managed")
+                KiteDownloads.remove(film, store)
+            }
+        }
     }
 
     private fun bytes(count: Int, seed: Int = 0) = ByteArray(count) { ((it * 31) xor (it shr 9) xor seed).toByte() }

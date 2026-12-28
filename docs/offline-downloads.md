@@ -201,6 +201,20 @@ Opening the store, `KiteDownloads.status` and `KiteDownloads.remove` read files,
 the main thread. The collection of a download reads and writes its files off the thread that
 collects.
 
+## Through a proxy
+
+Give a download the proxy that the player has, and every request goes through it, with its login:
+
+```kotlin
+val proxy = NetworkProxy("http://proxy.example.com:3128", username = "ana", password = "...")
+KiteDownloads.download(lesson, store = downloads, proxy = proxy).collect { showProgress(it) }
+```
+
+`KiteDownloadManager` takes a `proxy` for all of its downloads. Nothing goes past the proxy. Apple platforms cannot send a
+proxy login, so there a download with one fails with `ConfigurationInvalid` before any request. A browser
+applies its own proxy settings and ignores this one, as it does for playback. See
+[streaming.md](streaming.md#through-a-proxy).
+
 ## Scheduling
 
 The download runs while its collection runs, so the app decides when. On Android, collect in a
@@ -214,5 +228,4 @@ collect again when it is given time.
 - The web has no durable file store, so `fileDownloadStore` answers null there.
 - Smooth Streaming plays, and it is not downloaded.
 - An explicit `NetworkConfig.ioResolver` does not read the download store.
-- A download goes through no proxy.
 - Image tracks, the thumbnails of HLS and DASH, are not downloaded.

@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.SleepTimer
+import io.github.yuroyami.kiteplayer.StepDirection
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoScale
@@ -548,6 +549,7 @@ internal interface ControlsPlayer {
     fun setVideoScale(mode: VideoScale)
     fun setVideoTransform(value: VideoTransform)
     suspend fun seekToLiveEdge()
+    suspend fun stepFrame(direction: StepDirection)
     suspend fun next()
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
@@ -572,6 +574,7 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override fun setVideoScale(mode: VideoScale) = player.setVideoScale(mode)
     override fun setVideoTransform(value: VideoTransform) = player.setVideoTransform(value)
     override suspend fun seekToLiveEdge() = player.seekToLiveEdge()
+    override suspend fun stepFrame(direction: StepDirection) = player.stepFrame(direction)
     override suspend fun next() = player.next()
     override suspend fun previous() = player.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
@@ -941,17 +944,93 @@ public class PlayerControlsModel internal constructor(
         pinch = null
     }
 
-    /** Does what [command] of a key says. */
-    internal fun run(command: ControlsCommand) = when (command) {
-        ControlsCommand.TogglePlay -> togglePlay()
-        ControlsCommand.Play -> play()
-        ControlsCommand.Pause -> pause()
-        ControlsCommand.Next -> next()
-        ControlsCommand.Previous -> previous()
-        ControlsCommand.Forward -> stepBy(SeekStep)
-        ControlsCommand.Back -> stepBy(-SeekStep)
-        ControlsCommand.NextChapter -> stepChapter(1)
-        ControlsCommand.PreviousChapter -> stepChapter(-1)
+    /** Does what [command] says, for one that opens nothing. [key] is the one that asked, for its number. */
+    internal fun run(command: PlayerControlsCommand, key: PlayerControlsKey? = null) {
+        val words = strings
+        val player = target.state.value
+        when (command) {
+            PlayerControlsCommand.TogglePlay -> togglePlay()
+            PlayerControlsCommand.Play -> play()
+            PlayerControlsCommand.Pause -> pause()
+            PlayerControlsCommand.Next -> next()
+            PlayerControlsCommand.Previous -> previous()
+            PlayerControlsCommand.Forward -> stepBy(SeekStep)
+            PlayerControlsCommand.Back -> stepBy(-SeekStep)
+            PlayerControlsCommand.NextChapter -> stepChapter(1)
+            PlayerControlsCommand.PreviousChapter -> stepChapter(-1)
+            PlayerControlsCommand.ToStart -> jumpTo(0f)
+            PlayerControlsCommand.ToEnd -> jumpTo(1f)
+            PlayerControlsCommand.ToTenth -> key?.let { jumpTo(tenthOf(it)) }
+            PlayerControlsCommand.NextPicture -> stepPicture(StepDirection.Forward)
+            PlayerControlsCommand.PreviousPicture -> stepPicture(StepDirection.Backward)
+            PlayerControlsCommand.Faster -> speedStep(speedEntries(player, speeds, words), player, 1)?.let(::choose)
+            PlayerControlsCommand.Slower -> speedStep(speedEntries(player, speeds, words), player, -1)?.let(::choose)
+            PlayerControlsCommand.ToggleMute -> toggleMute()
+            PlayerControlsCommand.ToggleSubtitles -> subtitleSwitch.press(trackEntries(player, TrackKind.Subtitle, words))?.let(::choose)
+            PlayerControlsCommand.NextSubtitles -> nextEntry(trackEntries(player, TrackKind.Subtitle, words))?.let(::choose)
+            PlayerControlsCommand.NextAudio -> nextEntry(trackEntries(player, TrackKind.Audio, words))?.let(::choose)
+            PlayerControlsCommand.GoLive -> goLive()
+            PlayerControlsCommand.Retry -> retry()
+            PlayerControlsCommand.FullScreen -> toggleFullScreen()
+            PlayerControlsCommand.PictureInPicture -> enterPictureInPicture()
+            PlayerControlsCommand.AudioMenu, PlayerControlsCommand.SubtitleMenu, PlayerControlsCommand.QualityMenu,
+            PlayerControlsCommand.SpeedMenu, PlayerControlsCommand.ShowShortcuts,
+            -> Unit
+        }
+    }
+
+    private val subtitleSwitch = SubtitleSwitch()
+    private var pictureStep: Job? = null
+
+    private fun jumpTo(fraction: Float) {
+        beginScrub(fraction)
+        endScrub()
+    }
+
+    private fun stepPicture(direction: StepDirection) {
+        // The first press only stops the film, and a step waits for the one before it.
+        if (target.state.value.playRequested) return pause()
+        if (pictureStep?.isActive == true) return
+        pictureStep = launch("stepFrame") { stepFrame(direction) }
+    }
+
+    private fun can(command: PlayerControlsCommand): Boolean {
+        val now = state.value
+        val sides = now.sideButtons()
+        return canRun(command, target.state.value, now.seekable, now.behindLive != null, now.hasQueue) { it in sides }
+    }
+
+    /**
+     * A press of [key] on a keyboard, with or without [shift]. True when it did something, and false for a key
+     * that is left to the application. [repeated] is a key held down, which goes on only through the film. The view
+     * opens the menu of a button in [openMenu], and the list of the keys in [showShortcuts].
+     */
+    internal fun key(
+        key: PlayerControlsKey,
+        shift: Boolean,
+        repeated: Boolean,
+        openMenu: (SideButton) -> Unit,
+        showShortcuts: (List<String>) -> Unit,
+    ): Boolean {
+        val own = ownButtonOf(key, shift)?.let(buttons::getOrNull)
+        val shortcut = shortcutOf(options.shortcuts, key, shift, ::can)
+        val command = shortcut?.command
+        return when {
+            own != null -> repeated || press(own.id)
+            shortcut == null -> false
+            repeated && (command == null || !runsOn(command)) -> true
+            else -> {
+                poke()
+                when (command) {
+                    null -> shortcut.onPress?.invoke()
+                    PlayerControlsCommand.AudioMenu, PlayerControlsCommand.SubtitleMenu, PlayerControlsCommand.QualityMenu, PlayerControlsCommand.SpeedMenu ->
+                        sideButtonOf(command)?.let(openMenu)
+                    PlayerControlsCommand.ShowShortcuts -> showShortcuts(shortcutLines(options.shortcuts, strings, ::can))
+                    else -> run(command, key)
+                }
+                true
+            }
+        }
     }
 
     /**
@@ -1082,7 +1161,7 @@ public class PlayerControlsModel internal constructor(
         }
     }
 
-    private fun launch(name: String, command: suspend ControlsPlayer.() -> Unit) {
+    private fun launch(name: String, command: suspend ControlsPlayer.() -> Unit): Job =
         commands.launch {
             try {
                 target.command()
@@ -1092,7 +1171,6 @@ public class PlayerControlsModel internal constructor(
                 refusedCommand(name, refused)
             }
         }
-    }
 
     private fun refusedCommand(name: String, error: Exception) {
         KiteLog.log(LOG_TAG, "the player refused $name from the controls: ${error.message}")

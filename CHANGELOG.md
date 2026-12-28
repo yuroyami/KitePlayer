@@ -21,6 +21,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The ready-made controls have a row at the top with the title of the item and a second line, such as the artist. The
   text comes from the item, then from the tags of the file, then from its name, as in the notification. `onBack` adds
   a button that leaves the player, and `PlayerControlsOptions.showsTitle` turns the title off (#1771).
+- The Compose controls know the letter keys of the native views, and both sets know more: J, K and L, the numbers for a
+  tenth of the film, Home and End, V for the subtitles on or off, Shift with A or C for the next track, and the comma and
+  the full stop for one picture back or ahead and, with Shift, for the speed. H lists the keys that do something now.
+  `PlayerControlsOptions.shortcuts` changes them, adds keys of your own or turns them off. A phone or a tablet with a
+  keyboard has them too. An own button of the native views now takes Shift with its number (#1624).
 - The ready-made controls say why an item cannot play, such as `You are offline` or `This format does not play
   here`, where they said `This cannot be played` for each error. The button to try again shows only where
   that can help, and `PlayerControlsSnapshot.canRetry` and `PlaybackStatusState.canRetry` tell controls of

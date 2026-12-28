@@ -219,8 +219,8 @@ class IosPlayerControlsTest {
             assertEquals(inRows == own.size, overlay.moreButton.hidden, "at $width")
             assertFalse(overlay.topBar.hidden)
             pressed.clear()
-            for (at in 0L..4L) assertTrue(overlay.keyPressed(UIKeyboardHIDUsageKeyboard1 + at))
-            assertFalse(overlay.keyPressed(UIKeyboardHIDUsageKeyboard1 + 5L))
+            for (at in 0L..4L) assertTrue(overlay.keyPressed(UIKeyboardHIDUsageKeyboard1 + at, shift = true))
+            assertFalse(overlay.keyPressed(UIKeyboardHIDUsageKeyboard1 + 5L, shift = true))
             assertEquals(own.map { it.id }, pressed)
         }
         overlay.model.buttons = own.take(1).map { it.copy(name = "Unlike", isOn = true) }

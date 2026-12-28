@@ -161,10 +161,10 @@ class MoreMenusTest {
         assertEquals(listOf("1:00  The end"), model.chosen(menu))
         model.pick(menu, "0:00  The bridge")
         assertEquals("seek 0s KeyframeThenRefine", player.calls.last())
-        model.run(ControlsCommand.PreviousChapter)
+        model.run(PlayerControlsCommand.PreviousChapter)
         assertEquals("seek 30s KeyframeThenRefine", player.calls.last())
         val asked = player.calls.size
-        model.run(ControlsCommand.NextChapter)
+        model.run(PlayerControlsCommand.NextChapter)
         assertEquals(asked, player.calls.size, "there is no chapter after the last one")
     }
 

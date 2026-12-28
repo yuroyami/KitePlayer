@@ -131,7 +131,7 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
-import io.github.yuroyami.kiteplayer.view.ControlsCommand
+import io.github.yuroyami.kiteplayer.view.PlayerControlsCommand
 import io.github.yuroyami.kiteplayer.view.PictureDrag
 import io.github.yuroyami.kiteplayer.view.PicturePinch
 import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
@@ -149,6 +149,23 @@ import io.github.yuroyami.kiteplayer.view.readableMarks
 import io.github.yuroyami.kiteplayer.view.sleepEntries
 import io.github.yuroyami.kiteplayer.view.TITLE_LEAST_HEIGHT
 import io.github.yuroyami.kiteplayer.view.TITLE_LEAST_WIDTH
+import io.github.yuroyami.kiteplayer.StepDirection
+import io.github.yuroyami.kiteplayer.view.MenuEntry
+import io.github.yuroyami.kiteplayer.view.PlayerControlsKey
+import io.github.yuroyami.kiteplayer.view.SubtitleSwitch
+import io.github.yuroyami.kiteplayer.view.canRun
+import io.github.yuroyami.kiteplayer.view.nextEntry
+import io.github.yuroyami.kiteplayer.view.ownButtonOf
+import io.github.yuroyami.kiteplayer.view.runsOn
+import io.github.yuroyami.kiteplayer.view.shortcutLines
+import io.github.yuroyami.kiteplayer.view.shortcutOf
+import io.github.yuroyami.kiteplayer.view.sideButtonOf
+import io.github.yuroyami.kiteplayer.view.speedEntries
+import io.github.yuroyami.kiteplayer.view.speedStep
+import io.github.yuroyami.kiteplayer.view.tenthOf
+import io.github.yuroyami.kiteplayer.view.trackEntries
+import androidx.compose.ui.input.key.isShiftPressed
+import kotlinx.coroutines.Job
 import io.github.yuroyami.kiteplayer.view.standard
 import io.github.yuroyami.kiteplayer.view.subtitleOf
 import io.github.yuroyami.kiteplayer.view.titleOf
@@ -275,10 +292,10 @@ public fun KitePlayerControls(
     KitePlayerControls(player, modifier, visibility, style, labels, onFullScreen, onPictureInPicture, windowInsets, isFullScreen = false)
 }
 
-/** The menus of the controls. [More] holds the buttons that have no place in the row. */
+/** The menus of the controls. [More] holds the buttons that have no place in the row, and [Shortcuts] is the list of the keys. */
 internal enum class ControlsMenu(val button: SideButton?) {
     Audio(SideButton.Audio), Subtitles(SideButton.Subtitles), Quality(SideButton.Quality), Speed(SideButton.Speed),
-    Chapters(SideButton.Chapters), PictureSize(SideButton.PictureSize), SleepTimer(SideButton.SleepTimer), More(null),
+    Chapters(SideButton.Chapters), PictureSize(SideButton.PictureSize), SleepTimer(SideButton.SleepTimer), More(null), Shortcuts(null),
 }
 
 /** How far the arrow keys move the seek bar. */
@@ -330,6 +347,7 @@ internal fun Controls(
     val playFocus = remember { FocusRequester() }
     var focusPlay by remember { mutableStateOf(false) }
     var focusInside by remember { mutableStateOf(false) }
+    var focusInOwnContent by remember { mutableStateOf(false) }
     var inMore by remember { mutableStateOf(emptyList<SideButton>()) }
     var moreShown by remember { mutableStateOf(false) }
     var topContentWidth by remember { mutableIntStateOf(0) }
@@ -357,6 +375,7 @@ internal fun Controls(
         ControlsMenu.PictureSize -> source.snapshot.videoSize != null
         ControlsMenu.SleepTimer -> source.snapshot.media != null
         ControlsMenu.More -> moreShown
+        ControlsMenu.Shortcuts -> true
     } && menu.button?.standard !in additions.hiddenButtons
 
     fun shows(button: SideButton): Boolean = when (button) {
@@ -396,6 +415,10 @@ internal fun Controls(
     fun closeMenu() {
         val closing = openMenu ?: return
         openMenu = null
+        if (closing == ControlsMenu.Shortcuts) {
+            if (menuByKey) focusPlay = true
+            return
+        }
         val from = if (closing.button in inMore) ControlsMenu.More else closing
         if (menuByKey && buttonShown(from)) returnFocusTo = from
     }
@@ -439,20 +462,79 @@ internal fun Controls(
     }
     DisposableEffect(lift) { onDispose { lift.settle(source) } }
 
-    fun run(command: ControlsCommand) {
+    val subtitleSwitch = remember(source) { SubtitleSwitch() }
+    val pictureStep = remember(source) { arrayOfNulls<Job>(1) }
+    fun choose(entry: MenuEntry?) = entry?.let { menuOption(it).apply(source) }
+    fun jumpTo(fraction: Float) {
+        seekBar.startScrub(fraction)
+        seekBar.endScrub()
+    }
+    fun stepPicture(direction: StepDirection) {
+        // The first press only stops the film, and a step waits for the one before it.
+        if (source.snapshot.playRequested) return transport.pause()
+        if (pictureStep[0]?.isActive == true) return
+        pictureStep[0] = source.launch("stepFrame") { stepFrame(direction) }
+    }
+
+    fun run(command: PlayerControlsCommand, key: PlayerControlsKey? = null) {
+        val words = labels.strings
+        val player = source.snapshot
         when (command) {
-            ControlsCommand.TogglePlay -> transport.togglePlay()
-            ControlsCommand.Play -> transport.play()
-            ControlsCommand.Pause -> transport.pause()
-            ControlsCommand.Next -> transport.next()
-            ControlsCommand.Previous -> transport.previous()
-            ControlsCommand.Forward -> seekBar.stepBy(SeekStep)
-            ControlsCommand.Back -> seekBar.stepBy(-SeekStep)
-            ControlsCommand.NextChapter, ControlsCommand.PreviousChapter -> {
-                val to = chapterStep(source.snapshot, source.target.position(), if (command == ControlsCommand.NextChapter) 1 else -1) ?: return
+            PlayerControlsCommand.TogglePlay -> transport.togglePlay()
+            PlayerControlsCommand.Play -> transport.play()
+            PlayerControlsCommand.Pause -> transport.pause()
+            PlayerControlsCommand.Next -> transport.next()
+            PlayerControlsCommand.Previous -> transport.previous()
+            PlayerControlsCommand.Forward -> seekBar.stepBy(SeekStep)
+            PlayerControlsCommand.Back -> seekBar.stepBy(-SeekStep)
+            PlayerControlsCommand.NextChapter, PlayerControlsCommand.PreviousChapter -> {
+                val to = chapterStep(player, source.target.position(), if (command == PlayerControlsCommand.NextChapter) 1 else -1) ?: return
                 source.send("requestSeek") { requestSeek(to, SeekMode.KeyframeThenRefine) }
             }
+            PlayerControlsCommand.ToStart -> jumpTo(0f)
+            PlayerControlsCommand.ToEnd -> jumpTo(1f)
+            PlayerControlsCommand.ToTenth -> key?.let { jumpTo(tenthOf(it)) }
+            PlayerControlsCommand.NextPicture -> stepPicture(StepDirection.Forward)
+            PlayerControlsCommand.PreviousPicture -> stepPicture(StepDirection.Backward)
+            PlayerControlsCommand.Faster -> choose(speedStep(speedEntries(player, DefaultSpeeds, words), player, 1))
+            PlayerControlsCommand.Slower -> choose(speedStep(speedEntries(player, DefaultSpeeds, words), player, -1))
+            PlayerControlsCommand.ToggleSubtitles -> choose(subtitleSwitch.press(trackEntries(player, TrackKind.Subtitle, words)))
+            PlayerControlsCommand.NextSubtitles -> choose(nextEntry(trackEntries(player, TrackKind.Subtitle, words)))
+            PlayerControlsCommand.NextAudio -> choose(nextEntry(trackEntries(player, TrackKind.Audio, words)))
+            PlayerControlsCommand.GoLive -> seekBar.goLive()
+            PlayerControlsCommand.Retry -> status.retry()
+            PlayerControlsCommand.ToggleMute, PlayerControlsCommand.FullScreen, PlayerControlsCommand.PictureInPicture,
+            PlayerControlsCommand.AudioMenu, PlayerControlsCommand.SubtitleMenu, PlayerControlsCommand.QualityMenu, PlayerControlsCommand.SpeedMenu,
+            -> sideButtonOf(command)?.let { press(it, byKey = true) }
+            PlayerControlsCommand.ShowShortcuts -> {
+                menuByKey = true
+                openMenu = if (openMenu == ControlsMenu.Shortcuts) null else ControlsMenu.Shortcuts
+            }
         }
+    }
+
+    fun can(command: PlayerControlsCommand): Boolean {
+        val queue = source.snapshot.queue.size > 1 && PlayerControlsStandardButton.PreviousAndNext !in additions.hiddenButtons
+        return canRun(command, source.snapshot, seekBar.seekable, seekBar.behindLive != null, queue, ::shows)
+    }
+
+    /** Does what the list of the shortcuts has for [event], and answers whether the key was taken (#1624). */
+    fun shortcut(event: KeyEvent, repeated: Boolean): Boolean {
+        val key = ShortcutKeys[event.key] ?: return false
+        if (event.type != KeyEventType.KeyDown) return keys.release(event.key)
+        val own = ownButtonOf(key, event.isShiftPressed)?.let(additions.buttons::getOrNull)
+        val shortcut = shortcutOf(options.shortcuts, key, event.isShiftPressed, ::can)
+        val command = shortcut?.command
+        if (own?.isEnabled != true && shortcut == null) return false
+        keys.take(event.key)
+        if (repeated && (command == null || !runsOn(command))) return true
+        visibility.show()
+        when {
+            own != null -> own.onPress()
+            command != null -> run(command, key)
+            else -> shortcut?.onPress?.invoke()
+        }
+        return true
     }
 
     Box(
@@ -468,13 +550,14 @@ internal fun Controls(
                 val command = CommandKeys[event.key]
                 if (command != null) {
                     // A held key runs on through the film, and does nothing else twice.
-                    val steps = command == ControlsCommand.Forward || command == ControlsCommand.Back
-                    if (event.type == KeyEventType.KeyDown && (!repeated || steps)) {
+                    if (event.type == KeyEventType.KeyDown && (!repeated || runsOn(command))) {
                         visibility.show()
                         run(command)
                     }
                     return@onPreviewKeyEvent true
                 }
+                // The application's own content in a row can hold a text field, which needs every letter.
+                if (!focusInOwnContent && shortcut(event, repeated)) return@onPreviewKeyEvent true
                 if (event.type != KeyEventType.KeyDown || (event.key !in WakeKeys && event.key != Key.Tab)) return@onPreviewKeyEvent false
                 val wasHidden = !visibility.visible
                 visibility.show()
@@ -544,7 +627,9 @@ internal fun Controls(
                 val own = additions.buttons
                 // Moved and not made again when the mute button leaves the row, so it keeps its state.
                 val bottomNow by rememberUpdatedState(additions.bottomContent)
-                val movable = remember { movableContentWithReceiverOf<RowScope> { bottomNow?.invoke(this) } }
+                val movable = remember { movableContentWithReceiverOf<RowScope> { 
+                    Row(Modifier.onFocusChanged { focusInOwnContent = it.hasFocus }, verticalAlignment = Alignment.CenterVertically) { bottomNow?.invoke(this) }
+                } }
                 val bottomContent = movable.takeIf { additions.bottomContent != null }
                 val buttonsOnTop = additions.topContent != null || additions.onBack != null || own.any { it.place == PlayerControlsPlace.Top }
                 val title = if (options.showsTitle && (buttonsOnTop || tallest >= TITLE_LEAST_HEIGHT.dp)) titleOf(source.snapshot) else null
@@ -585,7 +670,9 @@ internal fun Controls(
                         } else {
                             Spacer(Modifier.weight(1f))
                         }
-                        OwnContent(additions.topContent, this@BoxWithConstraints.maxWidth / 2) { topContentWidth = it }
+                        OwnContent(additions.topContent, this@BoxWithConstraints.maxWidth / 2, Modifier.onFocusChanged { focusInOwnContent = it.hasFocus }) {
+                            topContentWidth = it
+                        }
                         places.top.forEach { OwnButton(own[it], style, visibility) }
                     }
                 }
@@ -684,9 +771,11 @@ internal fun Controls(
                         ControlsMenu.Chapters -> chapterEntries(source.snapshot, source.progress.position, words).map { menuOption(it) }
                         ControlsMenu.PictureSize -> pictureSizeEntries(source.snapshot, words).map { menuOption(it) }
                         ControlsMenu.SleepTimer -> sleepEntries(source.snapshot, source.progress, words).map { menuOption(it, options.sleepFade) }
-                        ControlsMenu.More -> null
+                        ControlsMenu.Shortcuts, ControlsMenu.More -> null
                     }
-                    val lines = entries?.map { option -> MenuLine(option.key, option.label, option.selected) { option.apply(source); closeMenu() } }
+                    val lines = if (menu == ControlsMenu.Shortcuts) {
+                        shortcutLines(options.shortcuts, words, ::can).map { MenuLine(it, it, selected = null) { closeMenu() } }
+                    } else entries?.map { option -> MenuLine(option.key, option.label, option.selected) { option.apply(source); closeMenu() } }
                         ?: row.inMore.map { button ->
                             MenuLine(button.name, label(button), selected = null) {
                                 // A menu opens in place of this one, and the others act and close it.
@@ -704,7 +793,7 @@ internal fun Controls(
                     val above = tallest - barDp - 16.dp
                     val overBar = above < MenuRoom
                     key(menu) { MenuPanel(
-                        menu.button?.let(::label) ?: labels.more,
+                        if (menu == ControlsMenu.Shortcuts) labels.shortcuts else menu.button?.let(::label) ?: labels.more,
                         lines,
                         style,
                         focusFirst = menuByKey,
@@ -743,22 +832,29 @@ private val WakeKeys = setOf(
     Key.NumPadEnter,
 )
 
-/** The keys that do what they say wherever the focus is. */
-private val CommandKeys: Map<Key, ControlsCommand> = mapOf(
-    Key.Spacebar to ControlsCommand.TogglePlay,
-    Key.MediaPlayPause to ControlsCommand.TogglePlay,
-    Key.HeadsetHook to ControlsCommand.TogglePlay,
-    Key.MediaPlay to ControlsCommand.Play,
-    Key.MediaPause to ControlsCommand.Pause,
-    Key.MediaStop to ControlsCommand.Pause,
-    Key.MediaNext to ControlsCommand.Next,
-    Key.MediaPrevious to ControlsCommand.Previous,
-    Key.MediaFastForward to ControlsCommand.Forward,
-    Key.MediaSkipForward to ControlsCommand.Forward,
-    Key.MediaRewind to ControlsCommand.Back,
-    Key.MediaSkipBackward to ControlsCommand.Back,
-    Key.PageUp to ControlsCommand.NextChapter,
-    Key.PageDown to ControlsCommand.PreviousChapter,
+/** The keys of the shortcuts, as Compose names them. */
+private val ShortcutKeys: Map<Key, PlayerControlsKey> = listOf(
+    Key.A, Key.B, Key.C, Key.D, Key.E, Key.F, Key.G, Key.H, Key.I, Key.J, Key.K, Key.L, Key.M,
+    Key.N, Key.O, Key.P, Key.Q, Key.R, Key.S, Key.T, Key.U, Key.V, Key.W, Key.X, Key.Y, Key.Z,
+    Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine,
+    Key.Spacebar, Key.PageUp, Key.PageDown, Key.MoveHome, Key.MoveEnd, Key.Comma, Key.Period,
+).zip(PlayerControlsKey.entries).toMap() + listOf(
+    Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad3, Key.NumPad4, Key.NumPad5, Key.NumPad6, Key.NumPad7, Key.NumPad8, Key.NumPad9,
+).zip(PlayerControlsKey.entries.drop(PlayerControlsKey.Digit0.ordinal))
+
+/** The media keys, which do what they say wherever the focus is. */
+private val CommandKeys: Map<Key, PlayerControlsCommand> = mapOf(
+    Key.MediaPlayPause to PlayerControlsCommand.TogglePlay,
+    Key.HeadsetHook to PlayerControlsCommand.TogglePlay,
+    Key.MediaPlay to PlayerControlsCommand.Play,
+    Key.MediaPause to PlayerControlsCommand.Pause,
+    Key.MediaStop to PlayerControlsCommand.Pause,
+    Key.MediaNext to PlayerControlsCommand.Next,
+    Key.MediaPrevious to PlayerControlsCommand.Previous,
+    Key.MediaFastForward to PlayerControlsCommand.Forward,
+    Key.MediaSkipForward to PlayerControlsCommand.Forward,
+    Key.MediaRewind to PlayerControlsCommand.Back,
+    Key.MediaSkipBackward to PlayerControlsCommand.Back,
 )
 
 /** Which keys are held down, so a held one counts as one press (#1377). */
@@ -771,8 +867,21 @@ private class ControlsKeys {
         return event.type == KeyEventType.KeyDown && !down.add(event.key)
     }
 
+    private val taken = mutableSetOf<Key>()
+
+    /** [key] did something, so its release is not for the control with the focus. */
+    fun take(key: Key) {
+        taken += key
+    }
+
+    /** Whether the release of [key] belongs to a press that did something. */
+    fun release(key: Key): Boolean = taken.remove(key)
+
     /** A key let go of elsewhere is up. */
-    fun forget() = down.clear()
+    fun forget() {
+        down.clear()
+        taken.clear()
+    }
 }
 
 /** Moves focus for an arrow key no control took, the same on every platform. */
@@ -789,9 +898,9 @@ internal fun moveFocus(event: KeyEvent, move: (FocusDirection) -> Boolean): Bool
 
 /** What the application puts into a row, as wide as it asks up to [most]. [onWidth] learns its width in pixels. */
 @Composable
-private fun OwnContent(content: (@Composable RowScope.() -> Unit)?, most: Dp, onWidth: (Int) -> Unit) {
+private fun OwnContent(content: (@Composable RowScope.() -> Unit)?, most: Dp, modifier: Modifier = Modifier, onWidth: (Int) -> Unit) {
     if (content == null) return
-    Row(Modifier.widthIn(max = most).onSizeChanged { onWidth(it.width) }, verticalAlignment = Alignment.CenterVertically, content = content)
+    Row(modifier.widthIn(max = most).onSizeChanged { onWidth(it.width) }, verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
 /** The free middle of the bottom row, and after it what the application puts there (#1772). */
@@ -805,7 +914,7 @@ private fun RowScope.OwnPart(
     onWidth: (Int) -> Unit,
 ) {
     Spacer(Modifier.weight(1f))
-    OwnContent(content, most, onWidth)
+    OwnContent(content, most, onWidth = onWidth)
     buttons.forEach { OwnButton(it, style, visibility) }
 }
 

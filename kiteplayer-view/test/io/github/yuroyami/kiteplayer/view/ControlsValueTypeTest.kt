@@ -57,7 +57,7 @@ class ControlsValueTypeTest {
     @Test
     fun theOptionsGrowLikeADataClass() {
         val base = PlayerControlsOptions()
-        assertGrowsLikeADataClass(base, base.copy(), listOf("sleepFade", "showsTitle"), listOf(base.copy(sleepFade = 1.seconds), base.copy(showsTitle = false)))
+        assertGrowsLikeADataClass(base, base.copy(), listOf("sleepFade", "showsTitle", "shortcuts"), listOf(base.copy(sleepFade = 1.seconds), base.copy(showsTitle = false), base.copy(shortcuts = emptyList())))
     }
 }
 

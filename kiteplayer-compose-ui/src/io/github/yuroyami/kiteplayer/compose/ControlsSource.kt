@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.SleepTimer
 import io.github.yuroyami.kiteplayer.StreamThumbnail
+import io.github.yuroyami.kiteplayer.StepDirection
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoScale
@@ -19,6 +20,7 @@ import io.github.yuroyami.kiteplayer.VideoTransform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
@@ -40,6 +42,7 @@ internal interface ControlsTarget {
     fun setVideoScale(mode: VideoScale)
     fun setVideoTransform(value: VideoTransform)
     suspend fun seekToLiveEdge()
+    suspend fun stepFrame(direction: StepDirection)
     suspend fun next()
     suspend fun previous()
     suspend fun selectTrack(kind: TrackKind, track: TrackId?)
@@ -66,6 +69,7 @@ private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
     override suspend fun seekToLiveEdge() {
         player.seekToLiveEdge()
     }
+    override suspend fun stepFrame(direction: StepDirection) = player.stepFrame(direction)
     override suspend fun next() = player.next()
     override suspend fun previous() = player.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
@@ -108,7 +112,7 @@ internal class ControlsSource(
         }
     }
 
-    fun launch(name: String, command: suspend ControlsTarget.() -> Unit) {
+    fun launch(name: String, command: suspend ControlsTarget.() -> Unit): Job =
         commands.launch {
             try {
                 target.command()
@@ -118,7 +122,6 @@ internal class ControlsSource(
                 refusedCommand(name, refused)
             }
         }
-    }
 
     private fun refusedCommand(name: String, error: Exception) {
         KiteLog.log(LOG_TAG, "the player refused $name from the controls: ${error.message}")

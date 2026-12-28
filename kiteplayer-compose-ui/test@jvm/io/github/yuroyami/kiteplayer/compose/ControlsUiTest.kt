@@ -21,7 +21,9 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -790,5 +792,35 @@ class ControlsUiTest {
         size = DpSize(640.dp, 200.dp)
         waitForIdle()
         onNodeWithText(long).assertDoesNotExist()
+    }
+
+    @Test
+    fun theLettersWorkButNotWhileTheViewerTypes() = runComposeUiTest {
+        val target = ScriptedTarget(everything)
+        var text by mutableStateOf("")
+        showWithOwn(target, { DpSize(640.dp, 360.dp) }) {
+            ControlsAdditions(topContent = {
+                androidx.compose.foundation.text.BasicTextField(
+                    text, { text = it }, Modifier.size(80.dp, 30.dp).semantics { contentDescription = "Search" },
+                )
+            })
+        }
+        onNodeWithContentDescription("Play").requestFocus()
+        val root = onRoot()
+        root.performKeyInput { pressKey(Key.K); pressKey(Key.Five); pressKey(Key.M); withKeyDown(Key.ShiftLeft) { pressKey(Key.Period) } }
+        waitForIdle()
+        assertEquals(listOf("play", "seek 50s KeyframeThenRefine", "muted true", "speed 1.25"), target.commands())
+        root.performKeyInput { pressKey(Key.H) }
+        waitForIdle()
+        onNodeWithText("Keyboard shortcuts").assertExists()
+        onNodeWithText("Shift+A: Next audio track").assertExists()
+        root.performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithText("Keyboard shortcuts").assertDoesNotExist()
+        val before = target.commands()
+        onNodeWithContentDescription("Search").requestFocus()
+        root.performKeyInput { pressKey(Key.K); pressKey(Key.M); pressKey(Key.Spacebar) }
+        waitForIdle()
+        assertEquals(before, target.commands())
     }
 }

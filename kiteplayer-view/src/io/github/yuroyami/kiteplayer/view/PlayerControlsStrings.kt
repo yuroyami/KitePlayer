@@ -82,11 +82,28 @@ public class PlayerControlsStrings(
     public val retry: String = "Try again",
     /** The channels of an audio track, where two tracks are equal without them. `5.1` for six by default. */
     public val channelsName: (Int) -> String = ::channelsText,
-    /** The buttons of a television that go back and forward by [PlayerControlsModel.SeekStep]. */
+    /** The keys and the buttons of a television that go back and forward by [PlayerControlsModel.SeekStep]. */
     public val stepBack: String = "Back 10 seconds",
     public val stepForward: String = "Forward 10 seconds",
     /** The button that leaves the player. */
     public val back: String = "Back",
+    /** The list of the keys that do something. */
+    public val shortcuts: String = "Keyboard shortcuts",
+    public val nextChapter: String = "Next chapter",
+    public val previousChapter: String = "Previous chapter",
+    public val toStart: String = "Go to the start",
+    public val toEnd: String = "Go to the end",
+    /** What the number keys do. */
+    public val toTenth: String = "Go to 0 to 90 percent",
+    /** The picture after this one, in a paused film. */
+    public val nextPicture: String = "Next picture",
+    /** The picture before this one, in a paused film. */
+    public val previousPicture: String = "Previous picture",
+    public val faster: String = "Faster",
+    public val slower: String = "Slower",
+    public val toggleSubtitles: String = "Subtitles on or off",
+    public val nextSubtitles: String = "Next subtitles",
+    public val nextAudio: String = "Next audio track",
     /** The menu of the chapters. */
     public val chapters: String = "Chapters",
     /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */

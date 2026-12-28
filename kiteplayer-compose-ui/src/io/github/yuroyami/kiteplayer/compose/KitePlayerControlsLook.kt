@@ -129,6 +129,26 @@ public class KitePlayerControlsLabels(
     public val channelsName: (Int) -> String = DefaultStrings.channelsName,
     /** The button that leaves the player. */
     public val back: String = DefaultStrings.back,
+    /** The keys that go back and forward by ten seconds, in the list of the keys. */
+    public val stepBack: String = DefaultStrings.stepBack,
+    public val stepForward: String = DefaultStrings.stepForward,
+    /** The list of the keys that do something. */
+    public val shortcuts: String = DefaultStrings.shortcuts,
+    public val nextChapter: String = DefaultStrings.nextChapter,
+    public val previousChapter: String = DefaultStrings.previousChapter,
+    public val toStart: String = DefaultStrings.toStart,
+    public val toEnd: String = DefaultStrings.toEnd,
+    /** What the number keys do. */
+    public val toTenth: String = DefaultStrings.toTenth,
+    /** The picture after this one, in a paused film. */
+    public val nextPicture: String = DefaultStrings.nextPicture,
+    /** The picture before this one, in a paused film. */
+    public val previousPicture: String = DefaultStrings.previousPicture,
+    public val faster: String = DefaultStrings.faster,
+    public val slower: String = DefaultStrings.slower,
+    public val toggleSubtitles: String = DefaultStrings.toggleSubtitles,
+    public val nextSubtitles: String = DefaultStrings.nextSubtitles,
+    public val nextAudio: String = DefaultStrings.nextAudio,
     /** The menu of the chapters. */
     public val chapters: String = DefaultStrings.chapters,
     /** A chapter in the menu. By default its start and its title, or its number without one, as `1:23  The bridge`. */
@@ -170,6 +190,12 @@ public class KitePlayerControlsLabels(
         speedName = strings.speedName, exitFullScreen = strings.exitFullScreen, live = strings.live,
         behindLive = strings.behindLive, more = strings.more, loading = strings.loading,
         failed = strings.failed, retry = strings.retry, channelsName = strings.channelsName,
+        stepBack = strings.stepBack, stepForward = strings.stepForward, shortcuts = strings.shortcuts,
+        nextChapter = strings.nextChapter, previousChapter = strings.previousChapter,
+        toStart = strings.toStart, toEnd = strings.toEnd, toTenth = strings.toTenth,
+        nextPicture = strings.nextPicture, previousPicture = strings.previousPicture,
+        faster = strings.faster, slower = strings.slower, toggleSubtitles = strings.toggleSubtitles,
+        nextSubtitles = strings.nextSubtitles, nextAudio = strings.nextAudio,
         back = strings.back, chapters = strings.chapters, chapterName = strings.chapterName,
         pictureSize = strings.pictureSize, pictureFit = strings.pictureFit,
         pictureFill = strings.pictureFill, pictureStretch = strings.pictureStretch,
@@ -225,6 +251,10 @@ public class KitePlayerControlsLabels(
         speedName = speedName, exitFullScreen = exitFullScreen, live = live,
         behindLive = behindLive, more = more, loading = loading, failed = failed, retry = retry,
         channelsName = channelsName,
+        stepBack = stepBack, stepForward = stepForward, shortcuts = shortcuts, nextChapter = nextChapter,
+        previousChapter = previousChapter, toStart = toStart, toEnd = toEnd, toTenth = toTenth,
+        nextPicture = nextPicture, previousPicture = previousPicture, faster = faster, slower = slower,
+        toggleSubtitles = toggleSubtitles, nextSubtitles = nextSubtitles, nextAudio = nextAudio,
         back = back, chapters = chapters, chapterName = chapterName, pictureSize = pictureSize,
         pictureFit = pictureFit, pictureFill = pictureFill, pictureStretch = pictureStretch,
         sleepTimer = sleepTimer, sleepOff = sleepOff, sleepMinutes = sleepMinutes,

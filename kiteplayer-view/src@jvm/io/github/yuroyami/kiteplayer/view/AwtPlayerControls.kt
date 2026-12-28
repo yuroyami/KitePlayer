@@ -237,6 +237,9 @@ internal class AwtPlayerControls(
     /** Opens the menu of the buttons with no place. A test replaces it too. */
     var openMore: (List<SideButton>, x: Int, y: Int) -> Unit = ::showMore
 
+    /** Shows the list of the keys. A test replaces it too. */
+    var openShortcuts: (List<String>) -> Unit = ::showShortcuts
+
     private var pressed: AwtControl? = null
     private var pressedOwn: String? = null
     private var pressedOnPicture = false
@@ -267,7 +270,7 @@ internal class AwtPlayerControls(
         override fun keyPressed(event: KeyEvent) {
             // A key with Ctrl, Alt or Cmd is a shortcut of the application (#1377).
             if (event.isControlDown || event.isAltDown || event.isMetaDown) return
-            if (key(event.keyCode, repeated = heldKeys.pressed(event.keyCode, event.`when`))) event.consume()
+            if (key(event.keyCode, repeated = heldKeys.pressed(event.keyCode, event.`when`), shift = event.isShiftDown)) event.consume()
         }
 
         override fun keyReleased(event: KeyEvent) = heldKeys.released(event.keyCode, event.`when`)
@@ -504,37 +507,30 @@ internal class AwtPlayerControls(
      * Handles one key press, and answers true when the key was used. A key held down moves the seek
      * bar and the volume on, and does nothing more to what it switches.
      */
-    fun key(code: Int, repeated: Boolean = false): Boolean {
-        if (repeated && code !in StepKeys) return code == KeyEvent.VK_SPACE || code == KeyEvent.VK_PAGE_UP || code == KeyEvent.VK_PAGE_DOWN || code in Letters || ownOf(code) != null
-        // The first arrow or Enter while the controls are hidden only shows them.
-        if (code in WakeKeys && model.wake()) return true
+    fun key(code: Int, repeated: Boolean = false, shift: Boolean = false): Boolean {
+        if (code !in StepKeys) return letter(code, repeated, shift)
+        // The first arrow while the controls are hidden only shows them.
+        if (model.wake()) return true
         when (code) {
-            KeyEvent.VK_SPACE -> model.togglePlay()
             KeyEvent.VK_LEFT -> model.stepBy(-PlayerControlsModel.SeekStep)
             KeyEvent.VK_RIGHT -> model.stepBy(PlayerControlsModel.SeekStep)
             KeyEvent.VK_UP -> model.setVolumeLevel(shown.volumeLevel + PlayerControlsModel.VOLUME_STEP)
-            KeyEvent.VK_DOWN -> model.setVolumeLevel(shown.volumeLevel - PlayerControlsModel.VOLUME_STEP)
-            KeyEvent.VK_PAGE_UP -> model.run(ControlsCommand.NextChapter)
-            KeyEvent.VK_PAGE_DOWN -> model.run(ControlsCommand.PreviousChapter)
-            else -> return ownOf(code)?.let { model.press(it.id) } ?: press(Letters[code] ?: return false)
+            else -> model.setVolumeLevel(shown.volumeLevel - PlayerControlsModel.VOLUME_STEP)
         }
         return true
     }
 
-    /** The application's button that the number key [code] presses: 1 the first of its list, up to 9. */
-    private fun ownOf(code: Int): PlayerControlsButton? = when (code) {
-        in KeyEvent.VK_1..KeyEvent.VK_9 -> shown.buttons.getOrNull(code - KeyEvent.VK_1)
-        in KeyEvent.VK_NUMPAD1..KeyEvent.VK_NUMPAD9 -> shown.buttons.getOrNull(code - KeyEvent.VK_NUMPAD1)
-        else -> null
+    private fun letter(code: Int, repeated: Boolean, shift: Boolean): Boolean {
+        if (code == KeyEvent.VK_ENTER) return !repeated && model.wake()
+        return model.key(keyOf(code) ?: return false, shift, repeated, openMenu = { activate(AwtControl.valueOf(it.name)) }, showShortcuts = { openShortcuts(it) })
     }
 
-    /** Does what the button [control] does, or answers false when it has nothing to do now. */
-    private fun press(control: AwtControl): Boolean {
-        val layout = layout()
-        if (control !in layout.parts && control.side !in layout.inMore) return false
-        if (!enabled(control)) return false
-        activate(control)
-        return true
+    /** Lists the keys in a menu that no entry of can be pressed. */
+    private fun showShortcuts(lines: List<String>) {
+        if (GraphicsEnvironment.isHeadless()) return
+        val list = PopupMenu(model.strings.shortcuts)
+        lines.forEach { list.add(MenuItem(it).apply { isEnabled = false }) }
+        show(list, AwtControlsLayout.MARGIN, AwtControlsLayout.MARGIN)
     }
 
     override fun paint(graphics: Graphics2D, width: Int, height: Int) {
@@ -707,21 +703,20 @@ internal class AwtPlayerControls(
         /** The keys that keep on moving something while they are held down. */
         val StepKeys = setOf(KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN)
 
-        /** The keys of the buttons that Space and the arrows do not press, so a keyboard reaches every one. */
-        val Letters = mapOf(
-            KeyEvent.VK_F to AwtControl.FullScreen,
-            KeyEvent.VK_P to AwtControl.PictureInPicture,
-            KeyEvent.VK_N to AwtControl.Next,
-            KeyEvent.VK_B to AwtControl.Previous,
-            KeyEvent.VK_A to AwtControl.Audio,
-            KeyEvent.VK_C to AwtControl.Subtitles,
-            KeyEvent.VK_Q to AwtControl.Quality,
-            KeyEvent.VK_S to AwtControl.Speed,
-            KeyEvent.VK_L to AwtControl.Live,
-            KeyEvent.VK_R to AwtControl.Retry,
-            KeyEvent.VK_M to AwtControl.Mute,
-        )
-        val WakeKeys = setOf(KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_ENTER)
+        /** The key of the shortcuts that [code] is, or null. */
+        fun keyOf(code: Int): PlayerControlsKey? = when (code) {
+            in KeyEvent.VK_A..KeyEvent.VK_Z -> PlayerControlsKey.entries[code - KeyEvent.VK_A]
+            in KeyEvent.VK_0..KeyEvent.VK_9 -> PlayerControlsKey.entries[PlayerControlsKey.Digit0.ordinal + code - KeyEvent.VK_0]
+            in KeyEvent.VK_NUMPAD0..KeyEvent.VK_NUMPAD9 -> PlayerControlsKey.entries[PlayerControlsKey.Digit0.ordinal + code - KeyEvent.VK_NUMPAD0]
+            KeyEvent.VK_SPACE -> PlayerControlsKey.Space
+            KeyEvent.VK_PAGE_UP -> PlayerControlsKey.PageUp
+            KeyEvent.VK_PAGE_DOWN -> PlayerControlsKey.PageDown
+            KeyEvent.VK_HOME -> PlayerControlsKey.Home
+            KeyEvent.VK_END -> PlayerControlsKey.End
+            KeyEvent.VK_COMMA -> PlayerControlsKey.Comma
+            KeyEvent.VK_PERIOD -> PlayerControlsKey.Period
+            else -> null
+        }
 
         fun iconOf(control: AwtControl, now: PlayerControlsSnapshot): List<IconLayer> = when (control) {
             AwtControl.Previous -> ControlIconShapes.Previous

@@ -577,12 +577,18 @@ layout, and the icons are never mirrored.
 - Desktop: the controls are painted with Java2D into each frame the renderer shows, because the
   view is a heavyweight `Canvas` and nothing a toolkit draws shows above it. The renderer must be
   an `AwtControlsCanvas`, as the default renderer is; with another renderer the view paints the
-  controls itself. A volume slider shows from 480 pixels of width. Space plays or pauses, the left
-  and right arrows move ten seconds, the up and down arrows change the volume, M mutes and F asks
-  for full screen. N and B open the next and the previous item, A, C, Q and S open the menus of the
-  audio, the subtitles, the quality and the speed, P asks for picture in picture, L goes to the live
-  edge and R tries a failed item again. Each control is an accessible child of the view with a name,
+  controls itself. A volume slider shows from 480 pixels of width. The left and right arrows move ten
+  seconds, the up and down arrows change the volume, and the letters are those of the next section.
+  Each control is an accessible child of the view with a name,
   a role and an action, and a bar has one action for a step up and one for a step down (#1499).
+
+**Keys.** `PlayerControlsOptions.shortcuts` holds the keys and what each does, for the native views and
+for the Compose controls (#1624). `PlayerControlsShortcut.Default` lists them, and H shows the ones that
+do something now. An application adds keys of its own, takes some out, or gives an empty list. A key
+that has nothing to do is left to the application, and so is one with Ctrl, Alt or Cmd. Shift with 1 to 9
+presses one of the application's own buttons. The keys work while the player has the focus, and a text
+field in the content of the Compose controls keeps every letter. The arrows, Enter and the media keys are
+not in the list.
 
 For the desktop, `AwtCanvasVideoRenderer` in `kiteplayer-output` gains `setDecoration` and
 `repaint`, with the `AwtCanvasDecoration` interface, and `DesktopAwtPlayerViewRenderer` in

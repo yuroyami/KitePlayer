@@ -717,10 +717,154 @@ public val SideButton.standard: PlayerControlsStandardButton?
         SideButton.PictureInPicture, SideButton.FullScreen -> null
     }
 
-/** What a key of a keyboard, a remote or a headset asks of the controls wherever the focus is (#1377). */
+/** The side button whose menu [command] opens, or whose work it does, or null for a command with no such button. */
 @KitePlayerInternalApi
 @HiddenFromObjC
-public enum class ControlsCommand { TogglePlay, Play, Pause, Next, Previous, Forward, Back, NextChapter, PreviousChapter }
+public fun sideButtonOf(command: PlayerControlsCommand): SideButton? = when (command) {
+    PlayerControlsCommand.ToggleMute -> SideButton.Mute
+    PlayerControlsCommand.AudioMenu, PlayerControlsCommand.NextAudio -> SideButton.Audio
+    PlayerControlsCommand.SubtitleMenu, PlayerControlsCommand.NextSubtitles, PlayerControlsCommand.ToggleSubtitles -> SideButton.Subtitles
+    PlayerControlsCommand.QualityMenu -> SideButton.Quality
+    PlayerControlsCommand.SpeedMenu, PlayerControlsCommand.Faster, PlayerControlsCommand.Slower -> SideButton.Speed
+    PlayerControlsCommand.FullScreen -> SideButton.FullScreen
+    PlayerControlsCommand.PictureInPicture -> SideButton.PictureInPicture
+    else -> null
+}
+
+/**
+ * Whether [command] has something to do now (#1624), for controls whose seek bar can move ([seekable]), which show a
+ * live stream ([live]) or the buttons of a queue ([hasQueue]), and which have a button when [shows] says so. A key
+ * with nothing to do is left to the application.
+ */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun canRun(
+    command: PlayerControlsCommand,
+    player: PlayerSnapshot,
+    seekable: Boolean,
+    live: Boolean,
+    hasQueue: Boolean,
+    shows: (SideButton) -> Boolean,
+): Boolean = when (command) {
+    PlayerControlsCommand.TogglePlay, PlayerControlsCommand.Play, PlayerControlsCommand.Pause, PlayerControlsCommand.ShowShortcuts -> true
+    PlayerControlsCommand.Next -> hasQueue && queueStep(player, 1)
+    PlayerControlsCommand.Previous -> hasQueue && (player.seekable || queueStep(player, -1))
+    PlayerControlsCommand.Forward, PlayerControlsCommand.Back, PlayerControlsCommand.ToStart, PlayerControlsCommand.ToEnd,
+    PlayerControlsCommand.ToTenth,
+    -> seekable
+    PlayerControlsCommand.NextChapter, PlayerControlsCommand.PreviousChapter -> seekable && player.chapters.size > 1
+    PlayerControlsCommand.NextPicture -> player.videoSize != null
+    PlayerControlsCommand.PreviousPicture -> player.videoSize != null && player.seekable
+    PlayerControlsCommand.GoLive -> live
+    PlayerControlsCommand.Retry -> player.status == PlaybackStatus.Failed && player.error?.let(::retryHelps) == true
+    else -> sideButtonOf(command)?.let(shows) == true
+}
+
+/** Whether a key held down does [command] again and again. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun runsOn(command: PlayerControlsCommand): Boolean = when (command) {
+    PlayerControlsCommand.Forward, PlayerControlsCommand.Back, PlayerControlsCommand.NextPicture, PlayerControlsCommand.PreviousPicture -> true
+    else -> false
+}
+
+/** The entry of [shortcuts] that [key] uses now, or null when it has nothing to do. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun shortcutOf(
+    shortcuts: List<PlayerControlsShortcut>,
+    key: PlayerControlsKey,
+    shift: Boolean,
+    can: (PlayerControlsCommand) -> Boolean,
+): PlayerControlsShortcut? = shortcuts.firstOrNull { it.key == key && it.shift == shift && it.command.let { command -> command == null || can(command) } }
+
+/** The place of the application's button that Shift and [key] press: 1 the first of its list, up to 9. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun ownButtonOf(key: PlayerControlsKey, shift: Boolean): Int? = key.digit?.takeIf { shift && it > 0 }?.minus(1)
+
+/** The part of the item that the number on [key] stands for. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun tenthOf(key: PlayerControlsKey): Float = (key.digit ?: 0) / 10f
+
+/** The entry after the chosen one of [entries], and after the last one the first. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun nextEntry(entries: List<MenuEntry>): MenuEntry? =
+    if (entries.isEmpty()) null else entries[(entries.indexOfFirst { it.selected } + 1) % entries.size]
+
+/** The next higher speed of [entries] for [by] 1 and the next lower one for -1, or null at the end of the list. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun speedStep(entries: List<MenuEntry>, player: PlayerSnapshot, by: Int): MenuEntry? {
+    val others = entries.filterNot { it.selected }.mapNotNull { entry -> (entry.choice as? MenuChoice.Speed)?.let { it.speed to entry } }
+    return if (by > 0) others.filter { it.first > player.speed }.minByOrNull { it.first }?.second
+    else others.filter { it.first < player.speed }.maxByOrNull { it.first }?.second
+}
+
+/** Turns the subtitles off, and on again with the track that showed last. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public class SubtitleSwitch {
+    private var last: String? = null
+
+    /** The entry of the subtitle menu that a press takes, or null with no subtitles. */
+    public fun press(entries: List<MenuEntry>): MenuEntry? {
+        val (off, tracks) = entries.partition { (it.choice as? MenuChoice.Track)?.id == null }
+        val shown = tracks.firstOrNull { it.selected }
+        if (shown != null) {
+            last = shown.key
+            return off.firstOrNull()
+        }
+        return tracks.firstOrNull { it.key == last } ?: tracks.firstOrNull()
+    }
+}
+
+/** What the list of the keys calls [command]. */
+private fun nameOf(command: PlayerControlsCommand, words: PlayerControlsStrings): String = when (command) {
+    PlayerControlsCommand.TogglePlay -> "${words.play}, ${words.pause}"
+    PlayerControlsCommand.Play -> words.play
+    PlayerControlsCommand.Pause -> words.pause
+    PlayerControlsCommand.Next -> words.next
+    PlayerControlsCommand.Previous -> words.previous
+    PlayerControlsCommand.Forward -> words.stepForward
+    PlayerControlsCommand.Back -> words.stepBack
+    PlayerControlsCommand.NextChapter -> words.nextChapter
+    PlayerControlsCommand.PreviousChapter -> words.previousChapter
+    PlayerControlsCommand.ToStart -> words.toStart
+    PlayerControlsCommand.ToEnd -> words.toEnd
+    PlayerControlsCommand.ToTenth -> words.toTenth
+    PlayerControlsCommand.NextPicture -> words.nextPicture
+    PlayerControlsCommand.PreviousPicture -> words.previousPicture
+    PlayerControlsCommand.Faster -> words.faster
+    PlayerControlsCommand.Slower -> words.slower
+    PlayerControlsCommand.ToggleMute -> words.mute
+    PlayerControlsCommand.ToggleSubtitles -> words.toggleSubtitles
+    PlayerControlsCommand.NextSubtitles -> words.nextSubtitles
+    PlayerControlsCommand.NextAudio -> words.nextAudio
+    PlayerControlsCommand.AudioMenu -> words.audio
+    PlayerControlsCommand.SubtitleMenu -> words.subtitles
+    PlayerControlsCommand.QualityMenu -> words.quality
+    PlayerControlsCommand.SpeedMenu -> words.speed
+    PlayerControlsCommand.GoLive -> words.live
+    PlayerControlsCommand.Retry -> words.retry
+    PlayerControlsCommand.FullScreen -> words.fullScreen
+    PlayerControlsCommand.PictureInPicture -> words.pictureInPicture
+    PlayerControlsCommand.ShowShortcuts -> words.shortcuts
+}
+
+/** The keys of [shortcuts] that do something now, each line with every key of one action, as `Space, K: Play, Pause`. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun shortcutLines(shortcuts: List<PlayerControlsShortcut>, words: PlayerControlsStrings, can: (PlayerControlsCommand) -> Boolean): List<String> =
+    shortcuts.filter { it === shortcutOf(shortcuts, it.key, it.shift, can) }
+        .groupBy { shortcut -> shortcut.command?.let { nameOf(it, words) } ?: shortcut.name.orEmpty() }
+        .map { (name, keys) ->
+            val digits = keys.all { it.key.digit != null && !it.shift } && keys.size > 2
+            val text = if (digits) "${keys.first().key.label} \u2013 ${keys.last().key.label}" else keys.joinToString { (if (it.shift) "Shift+" else "") + it.key.label }
+            "$text: $name"
+        }
 
 /**
  * Whether the controls show the turning mark round the play button: the player opens, waits for data (#1375), or is

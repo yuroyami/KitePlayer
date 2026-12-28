@@ -213,7 +213,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
     /**
      * Buttons of your own in the controls, in the order they stand in: an icon, a name and an action each,
      * in the row at the top or in the one at the bottom. Assign a new list to change one while the player
-     * plays. In a narrow player the ones with no place stand in the menu for more. On iOS the keys 1 to 9 of
+     * plays. In a narrow player the ones with no place stand in the menu for more. On iOS Shift with 1 to 9 of
      * a hardware keyboard press them in the order of the list. On tvOS a button with no place in the row at
      * the bottom stands in the one at the top.
      */

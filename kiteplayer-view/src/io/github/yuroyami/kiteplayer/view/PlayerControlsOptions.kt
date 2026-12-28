@@ -18,21 +18,30 @@ public class PlayerControlsOptions(
      * your application draws its own title. In a low player the title shows only when the row is there for a button.
      */
     public val showsTitle: Boolean = true,
+    /**
+     * The keys of a keyboard and what each does. An empty list turns them off. The arrows, Enter, the media keys and
+     * Shift with a number, which presses a button of your own, stay as they are.
+     */
+    public val shortcuts: List<PlayerControlsShortcut> = PlayerControlsShortcut.Default,
 ) {
     init {
         require(sleepFade.isFinite() && sleepFade >= Duration.ZERO) { "sleepFade must be finite and not negative, was $sleepFade" }
     }
 
     override fun equals(other: Any?): Boolean =
-        this === other || other is PlayerControlsOptions && sleepFade == other.sleepFade && showsTitle == other.showsTitle
+        this === other || other is PlayerControlsOptions && sleepFade == other.sleepFade && showsTitle == other.showsTitle &&
+            shortcuts == other.shortcuts
 
-    override fun hashCode(): Int = 31 * sleepFade.hashCode() + showsTitle.hashCode()
+    override fun hashCode(): Int = 31 * (31 * sleepFade.hashCode() + showsTitle.hashCode()) + shortcuts.hashCode()
 
-    override fun toString(): String = "PlayerControlsOptions(sleepFade=$sleepFade, showsTitle=$showsTitle)"
+    override fun toString(): String = "PlayerControlsOptions(sleepFade=$sleepFade, showsTitle=$showsTitle, shortcuts=$shortcuts)"
 
     /** Returns a copy of this value with the given properties replaced. */
-    public fun copy(sleepFade: Duration = this.sleepFade, showsTitle: Boolean = this.showsTitle): PlayerControlsOptions =
-        PlayerControlsOptions(sleepFade = sleepFade, showsTitle = showsTitle)
+    public fun copy(
+        sleepFade: Duration = this.sleepFade,
+        showsTitle: Boolean = this.showsTitle,
+        shortcuts: List<PlayerControlsShortcut> = this.shortcuts,
+    ): PlayerControlsOptions = PlayerControlsOptions(sleepFade = sleepFade, showsTitle = showsTitle, shortcuts = shortcuts)
 
     public companion object {
         /** The defaults, one instance for every default parameter. */

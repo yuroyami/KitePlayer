@@ -104,6 +104,7 @@ internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(
     override fun setControlsInset(bottom: Float) = record("inset ${thousandths(bottom)}")
 
     override suspend fun seekToLiveEdge() = record("live")
+    override suspend fun stepFrame(direction: io.github.yuroyami.kiteplayer.StepDirection) = record("step $direction")
     override suspend fun next() = record("next")
     override suspend fun previous() = record("previous")
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) = record("select $kind $track")

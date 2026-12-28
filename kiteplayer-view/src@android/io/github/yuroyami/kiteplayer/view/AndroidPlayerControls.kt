@@ -39,7 +39,7 @@ import kotlin.time.DurationUnit
 /** What the controls do with a key before any button sees it. */
 internal sealed interface ControlsKeyAction {
     /** Does [command], from anywhere. */
-    data class Run(val command: ControlsCommand) : ControlsKeyAction
+    data class Run(val command: PlayerControlsCommand) : ControlsKeyAction
 
     /** Only shows the controls. */
     data object Wake : ControlsKeyAction
@@ -56,20 +56,34 @@ internal sealed interface ControlsKeyAction {
  * first arrow, D-pad centre or Enter only shows them, as on a television.
  */
 internal fun controlsKeyAction(keyCode: Int, hidden: Boolean): ControlsKeyAction = when (keyCode) {
-    KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> ControlsKeyAction.Run(ControlsCommand.TogglePlay)
-    KeyEvent.KEYCODE_MEDIA_PLAY -> ControlsKeyAction.Run(ControlsCommand.Play)
-    KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> ControlsKeyAction.Run(ControlsCommand.Pause)
-    KeyEvent.KEYCODE_MEDIA_NEXT -> ControlsKeyAction.Run(ControlsCommand.Next)
-    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> ControlsKeyAction.Run(ControlsCommand.Previous)
-    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> ControlsKeyAction.Run(ControlsCommand.Forward)
-    KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> ControlsKeyAction.Run(ControlsCommand.Back)
-    KeyEvent.KEYCODE_PAGE_UP -> ControlsKeyAction.Run(ControlsCommand.NextChapter)
-    KeyEvent.KEYCODE_PAGE_DOWN -> ControlsKeyAction.Run(ControlsCommand.PreviousChapter)
+    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> ControlsKeyAction.Run(PlayerControlsCommand.TogglePlay)
+    KeyEvent.KEYCODE_MEDIA_PLAY -> ControlsKeyAction.Run(PlayerControlsCommand.Play)
+    KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> ControlsKeyAction.Run(PlayerControlsCommand.Pause)
+    KeyEvent.KEYCODE_MEDIA_NEXT -> ControlsKeyAction.Run(PlayerControlsCommand.Next)
+    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> ControlsKeyAction.Run(PlayerControlsCommand.Previous)
+    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> ControlsKeyAction.Run(PlayerControlsCommand.Forward)
+    KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> ControlsKeyAction.Run(PlayerControlsCommand.Back)
     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
     -> if (hidden) ControlsKeyAction.Wake else ControlsKeyAction.Use
     KeyEvent.KEYCODE_TAB -> ControlsKeyAction.Use
     else -> ControlsKeyAction.Pass
+}
+
+/** The key of the shortcuts that [keyCode] is, or null. */
+internal fun shortcutKeyOf(keyCode: Int): PlayerControlsKey? = when (keyCode) {
+    in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> PlayerControlsKey.entries[keyCode - KeyEvent.KEYCODE_A]
+    in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> PlayerControlsKey.entries[PlayerControlsKey.Digit0.ordinal + keyCode - KeyEvent.KEYCODE_0]
+    in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 ->
+        PlayerControlsKey.entries[PlayerControlsKey.Digit0.ordinal + keyCode - KeyEvent.KEYCODE_NUMPAD_0]
+    KeyEvent.KEYCODE_SPACE -> PlayerControlsKey.Space
+    KeyEvent.KEYCODE_PAGE_UP -> PlayerControlsKey.PageUp
+    KeyEvent.KEYCODE_PAGE_DOWN -> PlayerControlsKey.PageDown
+    KeyEvent.KEYCODE_MOVE_HOME -> PlayerControlsKey.Home
+    KeyEvent.KEYCODE_MOVE_END -> PlayerControlsKey.End
+    KeyEvent.KEYCODE_COMMA -> PlayerControlsKey.Comma
+    KeyEvent.KEYCODE_PERIOD -> PlayerControlsKey.Period
+    else -> null
 }
 
 /** How far a key moves the focused seek bar, or null for a key the bar does not take. */
@@ -587,7 +601,7 @@ internal class ControlsOverlay(
         when (val action = controlsKeyAction(event.keyCode, hidden = !shown.visible || isFocused)) {
             is ControlsKeyAction.Run -> {
                 // A held key runs on through the film, and does nothing else twice.
-                val steps = action.command == ControlsCommand.Forward || action.command == ControlsCommand.Back
+                val steps = action.command == PlayerControlsCommand.Forward || action.command == PlayerControlsCommand.Back
                 if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || steps)) model.run(action.command)
                 return true
             }
@@ -600,10 +614,34 @@ internal class ControlsOverlay(
                 return true
             }
             ControlsKeyAction.Use -> if (event.action == KeyEvent.ACTION_DOWN) model.poke()
-            ControlsKeyAction.Pass -> Unit
+            ControlsKeyAction.Pass -> if (letter(event)) return true
         }
         return super.dispatchKeyEvent(event)
     }
+
+    /** Does what the list of the shortcuts has for the key of [event]. */
+    private fun letter(event: KeyEvent): Boolean {
+        val key = shortcutKeyOf(event.keyCode) ?: return false
+        // A key with Ctrl, Alt or Meta is a shortcut of the application (#1377).
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
+        if (event.action != KeyEvent.ACTION_DOWN) return event.keyCode in takenKeys && takenKeys.remove(event.keyCode)
+        val taken = model.key(
+            key,
+            shift = event.isShiftPressed,
+            repeated = event.repeatCount > 0,
+            openMenu = { side -> side.menu?.let { menu -> openMenu(menu, sideButtons.getValue(side).takeIf { it.isShown } ?: play) } },
+            showShortcuts = { lines ->
+                val popup = PopupMenu(context, play)
+                lines.forEach { popup.menu.add(it).isEnabled = false }
+                show(popup)
+            },
+        )
+        if (taken) takenKeys += event.keyCode
+        return taken
+    }
+
+    /** The keys that are down and did something, whose release is not for the button with the focus. */
+    private val takenKeys = mutableSetOf<Int>()
 
     private companion object {
         const val CONTENT_COLOR = 0xFFFFFFFF.toInt()

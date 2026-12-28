@@ -18,16 +18,15 @@ class ControlsKeysTest {
     fun everyMediaKeyDoesWhatItSaysWhetherTheControlsShowOrNot() {
         for (hidden in listOf(true, false)) {
             val rows = mapOf(
-                KeyEvent.KEYCODE_SPACE to ControlsCommand.TogglePlay,
-                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE to ControlsCommand.TogglePlay,
-                KeyEvent.KEYCODE_HEADSETHOOK to ControlsCommand.TogglePlay,
-                KeyEvent.KEYCODE_MEDIA_PLAY to ControlsCommand.Play,
-                KeyEvent.KEYCODE_MEDIA_PAUSE to ControlsCommand.Pause,
-                KeyEvent.KEYCODE_MEDIA_STOP to ControlsCommand.Pause,
-                KeyEvent.KEYCODE_MEDIA_NEXT to ControlsCommand.Next,
-                KeyEvent.KEYCODE_MEDIA_PREVIOUS to ControlsCommand.Previous,
-                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD to ControlsCommand.Forward,
-                KeyEvent.KEYCODE_MEDIA_REWIND to ControlsCommand.Back,
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE to PlayerControlsCommand.TogglePlay,
+                KeyEvent.KEYCODE_HEADSETHOOK to PlayerControlsCommand.TogglePlay,
+                KeyEvent.KEYCODE_MEDIA_PLAY to PlayerControlsCommand.Play,
+                KeyEvent.KEYCODE_MEDIA_PAUSE to PlayerControlsCommand.Pause,
+                KeyEvent.KEYCODE_MEDIA_STOP to PlayerControlsCommand.Pause,
+                KeyEvent.KEYCODE_MEDIA_NEXT to PlayerControlsCommand.Next,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS to PlayerControlsCommand.Previous,
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD to PlayerControlsCommand.Forward,
+                KeyEvent.KEYCODE_MEDIA_REWIND to PlayerControlsCommand.Back,
             )
             for ((key, command) in rows) assertEquals(ControlsKeyAction.Run(command), controlsKeyAction(key, hidden), "key $key")
         }
@@ -49,6 +48,17 @@ class ControlsKeysTest {
         assertEquals(ControlsKeyAction.Pass, controlsKeyAction(KeyEvent.KEYCODE_A, hidden = true))
         // A volume key shows nothing either.
         assertEquals(ControlsKeyAction.Pass, controlsKeyAction(KeyEvent.KEYCODE_VOLUME_UP, hidden = true))
+    }
+
+    @Test
+    fun theLettersAndTheNumbersAreTheKeysOfTheShortcuts() {
+        assertEquals(PlayerControlsKey.A, shortcutKeyOf(KeyEvent.KEYCODE_A))
+        assertEquals(PlayerControlsKey.Z, shortcutKeyOf(KeyEvent.KEYCODE_Z))
+        assertEquals(PlayerControlsKey.Digit0, shortcutKeyOf(KeyEvent.KEYCODE_0))
+        assertEquals(PlayerControlsKey.Digit9, shortcutKeyOf(KeyEvent.KEYCODE_NUMPAD_9))
+        assertEquals(PlayerControlsKey.Home, shortcutKeyOf(KeyEvent.KEYCODE_MOVE_HOME))
+        assertNull(shortcutKeyOf(KeyEvent.KEYCODE_BACK))
+        assertNull(shortcutKeyOf(KeyEvent.KEYCODE_VOLUME_UP))
     }
 
     @Test

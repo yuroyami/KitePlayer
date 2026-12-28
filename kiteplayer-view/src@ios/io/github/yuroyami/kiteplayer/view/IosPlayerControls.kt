@@ -54,23 +54,21 @@ import platform.UIKit.UIKeyModifierAlternate
 import platform.UIKit.UIKeyModifierCommand
 import platform.UIKit.UIKeyModifierControl
 import platform.UIKit.UIKeyboardHIDUsageKeyboard1
+import platform.UIKit.UITextView
+import platform.UIKit.UIKeyModifierShift
+import platform.UIKit.UIKeyboardHIDUsageKeyboardPeriod
+import platform.UIKit.UIKeyboardHIDUsageKeyboardComma
+import platform.UIKit.UIKeyboardHIDUsageKeyboardEnd
+import platform.UIKit.UIKeyboardHIDUsageKeyboardHome
+import platform.UIKit.UIKeyboardHIDUsageKeyboardZ
+import platform.UIKit.UIKeyboardHIDUsageKeyboard0
 import platform.UIKit.UIKeyboardHIDUsageKeyboard9
 import platform.UIKit.UIKeyboardHIDUsageKeyboardA
-import platform.UIKit.UIKeyboardHIDUsageKeyboardB
-import platform.UIKit.UIKeyboardHIDUsageKeyboardC
 import platform.UIKit.UIKeyboardHIDUsageKeyboardDownArrow
-import platform.UIKit.UIKeyboardHIDUsageKeyboardF
-import platform.UIKit.UIKeyboardHIDUsageKeyboardL
 import platform.UIKit.UIKeyboardHIDUsageKeyboardLeftArrow
-import platform.UIKit.UIKeyboardHIDUsageKeyboardM
-import platform.UIKit.UIKeyboardHIDUsageKeyboardN
-import platform.UIKit.UIKeyboardHIDUsageKeyboardP
 import platform.UIKit.UIKeyboardHIDUsageKeyboardPageDown
 import platform.UIKit.UIKeyboardHIDUsageKeyboardPageUp
-import platform.UIKit.UIKeyboardHIDUsageKeyboardQ
-import platform.UIKit.UIKeyboardHIDUsageKeyboardR
 import platform.UIKit.UIKeyboardHIDUsageKeyboardRightArrow
-import platform.UIKit.UIKeyboardHIDUsageKeyboardS
 import platform.UIKit.UIKeyboardHIDUsageKeyboardSpacebar
 import platform.UIKit.UIKeyboardHIDUsageKeyboardUpArrow
 import platform.UIKit.UIPress
@@ -90,7 +88,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 import platform.UIKit.NSTextAlignmentNatural
 import platform.UIKit.UIUserInterfaceLayoutDirection
-import platform.UIKit.effectiveUserInterfaceLayoutDirection
 
 /**
  * The default controls of a [KitePlayerUIView]: a layer over the picture with a bar at its bottom,
@@ -135,6 +132,17 @@ internal class ControlsOverlayView(
     val timeLabel = whiteLabel()
     val scrubLabel = whiteLabel()
 
+    /** The list of the keys, which the next key or a tap on it takes away (#1624). */
+    val shortcuts = UITextView(frame = CGRectZero.readValue()).apply {
+        setEditable(false)
+        setSelectable(false)
+        hidden = true
+        textColor = UIColor.whiteColor
+        backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.85)
+        font = UIFontMetrics.defaultMetrics.scaledFontForFont(UIFont.systemFontOfSize(14.0), maximumPointSize = 20.0)
+        layer.cornerRadius = 8.0
+    }
+
     /** The row at the top: the way back, the title and its second line (#1771). */
     val backButton = iconButton(ControlIconShapes.Back) { model.goBack() }
     val titleLabel = titleLabel()
@@ -165,6 +173,7 @@ internal class ControlsOverlayView(
         addSubview(scrubLabel)
         topBar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.55)
         topBar.hidden = true
+        addSubview(shortcuts)
         listOf(backButton, titleLabel, subtitleLabel).forEach(topBar::addSubview)
         // The arrow points to the start of the line, which is on the right in a right-to-left layout.
         backButton.setImage(iconImage(ControlIconShapes.Back).imageFlippedForRightToLeftLayoutDirection(), forState = UIControlStateNormal)
@@ -347,38 +356,54 @@ internal class ControlsOverlayView(
     private fun keyPressed(key: UIKey): Boolean {
         // A key with Ctrl, Alt or Cmd is a shortcut of the application.
         val shortcut = UIKeyModifierControl or UIKeyModifierAlternate or UIKeyModifierCommand
-        return key.modifierFlags and shortcut == 0L && keyPressed(key.keyCode)
+        return key.modifierFlags and shortcut == 0L && keyPressed(key.keyCode, shift = key.modifierFlags and UIKeyModifierShift != 0L)
+    }
+
+    /** Shows the list of the keys and keeps the controls up for it, or takes it away for null. */
+    private fun listShortcuts(lines: List<String>?) {
+        if (lines == null && shortcuts.hidden) return
+        shortcuts.hidden = lines == null
+        shortcuts.text = lines.orEmpty().joinToString("\n")
+        model.hold(lines != null)
+    }
+
+    /** The key of the shortcuts that [code] is, or null. The numbers of the letters and of 1 to 9 follow each other. */
+    private fun keyOf(code: Long): PlayerControlsKey? = when (code) {
+        in UIKeyboardHIDUsageKeyboardA..UIKeyboardHIDUsageKeyboardZ -> PlayerControlsKey.entries[(code - UIKeyboardHIDUsageKeyboardA).toInt()]
+        in UIKeyboardHIDUsageKeyboard1..UIKeyboardHIDUsageKeyboard9 ->
+            PlayerControlsKey.entries[PlayerControlsKey.Digit1.ordinal + (code - UIKeyboardHIDUsageKeyboard1).toInt()]
+        UIKeyboardHIDUsageKeyboard0 -> PlayerControlsKey.Digit0
+        UIKeyboardHIDUsageKeyboardSpacebar -> PlayerControlsKey.Space
+        UIKeyboardHIDUsageKeyboardPageUp -> PlayerControlsKey.PageUp
+        UIKeyboardHIDUsageKeyboardPageDown -> PlayerControlsKey.PageDown
+        UIKeyboardHIDUsageKeyboardHome -> PlayerControlsKey.Home
+        UIKeyboardHIDUsageKeyboardEnd -> PlayerControlsKey.End
+        UIKeyboardHIDUsageKeyboardComma -> PlayerControlsKey.Comma
+        UIKeyboardHIDUsageKeyboardPeriod -> PlayerControlsKey.Period
+        else -> null
     }
 
     /** Does what the key [code] does, and answers false for one the controls do not take. */
-    internal fun keyPressed(code: Long): Boolean {
+    internal fun keyPressed(code: Long, shift: Boolean = false): Boolean {
         val arrows = code == UIKeyboardHIDUsageKeyboardLeftArrow || code == UIKeyboardHIDUsageKeyboardRightArrow ||
             code == UIKeyboardHIDUsageKeyboardUpArrow || code == UIKeyboardHIDUsageKeyboardDownArrow
         // The first arrow while the controls are hidden only shows them.
         if (arrows && model.wake()) return true
         when (code) {
-            UIKeyboardHIDUsageKeyboardSpacebar -> model.togglePlay()
             UIKeyboardHIDUsageKeyboardLeftArrow -> model.stepBy(-PlayerControlsModel.SeekStep)
             UIKeyboardHIDUsageKeyboardRightArrow -> model.stepBy(PlayerControlsModel.SeekStep)
             UIKeyboardHIDUsageKeyboardUpArrow -> model.setVolumeLevel(shown.volumeLevel + PlayerControlsModel.VOLUME_STEP)
             UIKeyboardHIDUsageKeyboardDownArrow -> model.setVolumeLevel(shown.volumeLevel - PlayerControlsModel.VOLUME_STEP)
-            UIKeyboardHIDUsageKeyboardPageUp -> model.run(ControlsCommand.NextChapter)
-            UIKeyboardHIDUsageKeyboardPageDown -> model.run(ControlsCommand.PreviousChapter)
-            UIKeyboardHIDUsageKeyboardN -> if (shown.canGoNext) model.next() else return false
-            UIKeyboardHIDUsageKeyboardB -> if (shown.canGoPrevious) model.previous() else return false
-            UIKeyboardHIDUsageKeyboardL -> if (shown.behindLive != null) model.goLive() else return false
-            UIKeyboardHIDUsageKeyboardR -> if (shown.canRetry) model.retry() else return false
-            UIKeyboardHIDUsageKeyboardM -> if (SideButton.Mute in shown.sideButtons()) model.toggleMute() else return false
-            UIKeyboardHIDUsageKeyboardF -> if (shown.canFullScreen) model.toggleFullScreen() else return false
-            UIKeyboardHIDUsageKeyboardP -> if (shown.canPictureInPicture) model.enterPictureInPicture() else return false
-            UIKeyboardHIDUsageKeyboardA -> return openMenu(SideButton.Audio)
-            UIKeyboardHIDUsageKeyboardC -> return openMenu(SideButton.Subtitles)
-            UIKeyboardHIDUsageKeyboardQ -> return openMenu(SideButton.Quality)
-            UIKeyboardHIDUsageKeyboardS -> return openMenu(SideButton.Speed)
-            // 1 presses the first of the application's buttons, and so on.
-            in UIKeyboardHIDUsageKeyboard1..UIKeyboardHIDUsageKeyboard9 ->
-                return shown.buttons.getOrNull((code - UIKeyboardHIDUsageKeyboard1).toInt())?.let { model.press(it.id) } ?: false
-            else -> return false
+            else -> {
+                listShortcuts(null)
+                return model.key(
+                    keyOf(code) ?: return false,
+                    shift,
+                    repeated = false,
+                    openMenu = { val _ = openMenu(it) },
+                    showShortcuts = ::listShortcuts,
+                )
+            }
         }
         return true
     }
@@ -430,6 +455,7 @@ internal class ControlsOverlayView(
         }
         menusShown = PlayerControlsMenu.entries.associateWith { now.options(it) }
         moreButton.setAccessibilityLabel(words.more)
+        if (!now.visible) listShortcuts(null)
         backButton.hidden = !now.canGoBack
         backButton.setAccessibilityLabel(words.back)
         titleLabel.text = now.title
@@ -584,6 +610,9 @@ internal class ControlsOverlayView(
                 button.setFrame(CGRectMake(rowLeft + (own?.top.orEmpty().size - 1 - at) * BUTTON, safeTop + MARGIN / 2, BUTTON, BUTTON))
             }
         }
+        val listWidth = minOf(360.0, rowRight - rowLeft).coerceAtLeast(0.0)
+        val listTop = safeTop + MARGIN + BUTTON
+        shortcuts.setFrame(CGRectMake((width - listWidth) / 2, listTop, listWidth, (height - listTop - BUTTON).coerceAtLeast(0.0)))
         backButton.setFrame(CGRectMake(if (fromRight) rowRight - BUTTON else rowLeft, safeTop + MARGIN / 2, BUTTON, BUTTON))
         val titleLeft = rowLeft + MARGIN + if (fromRight) ownWidth else backWidth
         val titleWidth = (rowRight - rowLeft - backWidth - ownWidth - 2 * MARGIN).coerceAtLeast(0.0)

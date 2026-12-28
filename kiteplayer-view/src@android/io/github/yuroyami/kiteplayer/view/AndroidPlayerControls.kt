@@ -3,6 +3,8 @@
 package io.github.yuroyami.kiteplayer.view
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -30,6 +32,7 @@ import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import io.github.yuroyami.kitecanvas.pixels.toAndroidBitmap
+import io.github.yuroyami.kiteplayer.VideoSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -296,6 +299,9 @@ internal class ControlsOverlay(
 
         addView(panel, LayoutParams(dp(320f), LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
 
+        model.copyText = { text ->
+            (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText(null, text))
+        }
         // The layer itself is the picture's button: it holds the focus while the bar is hidden.
         isClickable = true
         isFocusable = true
@@ -618,6 +624,7 @@ internal class ControlsOverlay(
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         // Subtitles stand above the bar while it shows, wherever its margin puts it (#1366).
+        if (width > 0 && height > 0) model.viewSize = VideoSize(width, height)
         if (bar.visibility == VISIBLE && height > 0) model.barShare = (height - bar.top).toFloat() / height
         // A new size or place can change what the insets take and what has a place. Asked for after
         // this layout, because a layout asked for inside one can be lost.

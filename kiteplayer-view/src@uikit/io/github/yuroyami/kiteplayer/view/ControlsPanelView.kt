@@ -5,13 +5,16 @@ package io.github.yuroyami.kiteplayer.view
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
 import platform.CoreGraphics.CGSizeMake
+import platform.QuartzCore.CAShapeLayer
 import platform.UIKit.NSTextAlignmentCenter
 import platform.UIKit.NSTextAlignmentRight
 import platform.UIKit.UIAccessibilityTraitHeader
 import platform.UIKit.UIAction
+import platform.UIKit.UIBezierPath
 import platform.UIKit.UIButton
 import platform.UIKit.UIButtonTypeSystem
 import platform.UIKit.UIColor
@@ -57,8 +60,9 @@ internal class ControlsPanelView(
         val more: UIButton?,
         val slider: PanelSlider?,
         val progress: UIProgressView?,
+        val graph: PanelGraph? = null,
     ) {
-        val views: List<UIView> get() = listOfNotNull(name, value, press, less, more, slider?.view, progress)
+        val views: List<UIView> get() = listOfNotNull(name, value, press, less, more, slider?.view, progress, graph)
     }
 
     private val title = label()
@@ -110,13 +114,21 @@ internal class ControlsPanelView(
     val wantedHeight: Double get() = size + exampleHeight + lines.values.sumOf(::heightOf) + GAP
 
     private val exampleHeight: Double get() = if (exampleBox.hidden) 0.0 else textSize * 5
-    private fun heightOf(line: Line): Double = if (line.kind == PlayerControlsRowKind.Slider) textSize * 2 + size else size
+    private fun heightOf(line: Line): Double = when (line.kind) {
+        PlayerControlsRowKind.Slider, PlayerControlsRowKind.Graph -> textSize * 2 + size
+        PlayerControlsRowKind.Text -> textSize * 2
+        else -> size
+    }
 
     private fun line(row: PlayerControlsRow): Line {
         val key = row.key
         return when (row.kind) {
             PlayerControlsRowKind.Heading, PlayerControlsRowKind.Example -> Line(
                 row.kind, label().apply { setAccessibilityTraits(UIAccessibilityTraitHeader) }, null, null, null, null, null, null,
+            )
+            PlayerControlsRowKind.Text, PlayerControlsRowKind.Graph -> Line(
+                row.kind, label().apply { textColor = UIColor.whiteColor.colorWithAlphaComponent(0.7) }, label().apply { textAlignment = NSTextAlignmentRight },
+                null, null, null, null, null, graph = if (row.kind == PlayerControlsRowKind.Graph) PanelGraph() else null,
             )
             PlayerControlsRowKind.Slider -> {
                 val slider = sliderFor(row)
@@ -142,6 +154,7 @@ internal class ControlsPanelView(
         line.name?.text = row.label
         line.value?.text = row.value
         line.slider?.show(row)
+        line.graph?.show(row.points)
         line.progress?.progress = if (row.lastStep == 0) 0f else row.step.toFloat() / row.lastStep
         line.less?.let {
             it.setAccessibilityLabel("${row.label} \u2212")
@@ -175,7 +188,11 @@ internal class ControlsPanelView(
         var y = 0.0
         val inner = width - 2 * GAP
         for (line in lines.values) {
-            if (line.kind == PlayerControlsRowKind.Slider) {
+            if (line.kind == PlayerControlsRowKind.Text || line.kind == PlayerControlsRowKind.Graph) {
+                line.name?.setFrame(CGRectMake(GAP, y, inner * 0.4, textSize * 2))
+                line.value?.setFrame(CGRectMake(GAP + inner * 0.4, y, inner * 0.6, textSize * 2))
+                line.graph?.setFrame(CGRectMake(GAP, y + textSize * 2, inner, size))
+            } else if (line.kind == PlayerControlsRowKind.Slider) {
                 line.name?.setFrame(CGRectMake(GAP, y, inner * 0.65, textSize * 2))
                 line.value?.setFrame(CGRectMake(GAP + inner * 0.65, y, inner * 0.35, textSize * 2))
                 val under = y + textSize * 2
@@ -201,6 +218,39 @@ internal class ControlsPanelView(
 }
 
 private const val GAP = 12.0
+
+/** The last minute, with now at the right edge. */
+internal class PanelGraph : UIView(frame = CGRectZero.readValue()) {
+    private var points: List<Float> = emptyList()
+    private val line = CAShapeLayer().apply {
+        fillColor = null
+        strokeColor = UIColor.whiteColor.CGColor
+        lineWidth = 2.0
+    }
+
+    init {
+        layer.addSublayer(line)
+        setIsAccessibilityElement(false)
+    }
+
+    fun show(points: List<Float>) {
+        this.points = points
+        setNeedsLayout()
+    }
+
+    override fun layoutSubviews() {
+        super.layoutSubviews()
+        val width = bounds.useContents { size.width }
+        val height = bounds.useContents { size.height }
+        val path = UIBezierPath()
+        val from = 60 - (points.size - 1)
+        points.forEachIndexed { index, value ->
+            val at = CGPointMake((from + index) * width / 60, 2 + (height - 4) * (1 - value))
+            if (index == 0) path.moveToPoint(at) else path.addLineToPoint(at)
+        }
+        line.path = path.CGPath
+    }
+}
 
 private fun argb(color: Int): UIColor = UIColor(
     red = (color shr 16 and 0xFF) / 255.0, green = (color shr 8 and 0xFF) / 255.0,

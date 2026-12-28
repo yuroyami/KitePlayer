@@ -61,7 +61,7 @@ class ControlsValueTypeTest {
     @Test
     fun theOptionsGrowLikeADataClass() {
         val base = PlayerControlsOptions()
-        assertGrowsLikeADataClass(base, base.copy(), listOf("sleepFade", "showsTitle", "shortcuts", "showsSkipButton", "skipPlace", "nextCountdown", "lockKeepsMediaKeys", "soundParts", "subtitleParts"), listOf(base.copy(sleepFade = 1.seconds), base.copy(showsTitle = false), base.copy(shortcuts = emptyList()), base.copy(showsSkipButton = false), base.copy(skipPlace = PlayerControlsSkipPlace.Start), base.copy(nextCountdown = 5.seconds), base.copy(lockKeepsMediaKeys = false), base.copy(soundParts = setOf(PlayerControlsSoundPart.Delay)), base.copy(subtitleParts = emptySet())))
+        assertGrowsLikeADataClass(base, base.copy(), listOf("sleepFade", "showsTitle", "shortcuts", "showsSkipButton", "skipPlace", "nextCountdown", "lockKeepsMediaKeys", "soundParts", "subtitleParts", "showsStatistics"), listOf(base.copy(sleepFade = 1.seconds), base.copy(showsTitle = false), base.copy(shortcuts = emptyList()), base.copy(showsSkipButton = false), base.copy(skipPlace = PlayerControlsSkipPlace.Start), base.copy(nextCountdown = 5.seconds), base.copy(lockKeepsMediaKeys = false), base.copy(soundParts = setOf(PlayerControlsSoundPart.Delay)), base.copy(subtitleParts = emptySet()), base.copy(showsStatistics = true)))
     }
 
     @Test
@@ -70,10 +70,10 @@ class ControlsValueTypeTest {
         assertGrowsLikeADataClass(
             base,
             base.copy(),
-            listOf("key", "kind", "label", "value", "isOn", "step", "lastStep", "textScale", "backgroundColor"),
+            listOf("key", "kind", "label", "value", "isOn", "step", "lastStep", "textScale", "backgroundColor", "points"),
             listOf(
                 base.copy(key = "b"), base.copy(kind = PlayerControlsRowKind.Slider), base.copy(label = "B"), base.copy(value = "1"),
-                base.copy(isOn = true), base.copy(step = 1), base.copy(lastStep = 2), base.copy(textScale = 2f), base.copy(backgroundColor = 1),
+                base.copy(isOn = true), base.copy(step = 1), base.copy(lastStep = 2), base.copy(textScale = 2f), base.copy(backgroundColor = 1), base.copy(points = listOf(1f)),
             ),
         )
     }

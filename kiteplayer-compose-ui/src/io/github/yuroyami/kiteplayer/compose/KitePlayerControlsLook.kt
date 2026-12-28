@@ -12,6 +12,7 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.view.PlayerControlsCurve
+import io.github.yuroyami.kiteplayer.view.PlayerControlsStatistic
 import io.github.yuroyami.kiteplayer.view.PlayerControlsStrings
 import kotlin.time.Duration
 
@@ -235,6 +236,17 @@ public class KitePlayerControlsLabels(
     public val resetSettings: String = DefaultStrings.resetSettings,
     /** The button that closes a panel. */
     public val close: String = DefaultStrings.close,
+    /** The panel of [PlayerControlsOptions.showsStatistics]. */
+    public val statistics: String = DefaultStrings.statistics,
+    /** The name of a line of the statistics. */
+    public val statistic: (PlayerControlsStatistic) -> String = DefaultStrings.statistic,
+    /** What decodes the picture when the hardware does not. */
+    public val softwareDecoder: String = DefaultStrings.softwareDecoder,
+    /** What decodes the picture, with the name of the system's decoder. */
+    public val hardwareDecoder: (String) -> String = DefaultStrings.hardwareDecoder,
+    public val channels: (Int) -> String = DefaultStrings.channels,
+    /** The button that copies the statistics. */
+    public val copyText: String = DefaultStrings.copyText,
 ) {
     /** The words of [strings], as the native player views take them. */
     public constructor(strings: PlayerControlsStrings) : this(
@@ -272,6 +284,8 @@ public class KitePlayerControlsLabels(
         subtitleSize = strings.subtitleSize, subtitlePlace = strings.subtitlePlace, subtitleHeight = strings.subtitleHeight, subtitleBackground = strings.subtitleBackground,
         subtitleDelay = strings.subtitleDelay, alignSubtitle = strings.alignSubtitle, secondSubtitles = strings.secondSubtitles, resetSettings = strings.resetSettings,
         close = strings.close,
+        statistics = strings.statistics, statistic = strings.statistic, softwareDecoder = strings.softwareDecoder,
+        hardwareDecoder = strings.hardwareDecoder, channels = strings.channels, copyText = strings.copyText,
     )
 
     /** The constructor from before [exitFullScreen], kept for compiled callers. */
@@ -337,6 +351,8 @@ public class KitePlayerControlsLabels(
         subtitleSize = subtitleSize, subtitlePlace = subtitlePlace, subtitleHeight = subtitleHeight, subtitleBackground = subtitleBackground,
         subtitleDelay = subtitleDelay, alignSubtitle = alignSubtitle, secondSubtitles = secondSubtitles, resetSettings = resetSettings,
         close = close,
+        statistics = statistics, statistic = statistic, softwareDecoder = softwareDecoder,
+        hardwareDecoder = hardwareDecoder, channels = channels, copyText = copyText,
     )
 }
 

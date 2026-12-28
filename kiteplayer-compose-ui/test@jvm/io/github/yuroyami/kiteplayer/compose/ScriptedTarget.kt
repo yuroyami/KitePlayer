@@ -57,7 +57,7 @@ internal class ScriptedTarget(snapshot: PlayerSnapshot = PlayerSnapshot(), progr
             is PanelChange.SubtitlePosition -> record("place ${thousandths(change.value)}").also { snapshot.value = snapshot.value.copy(subtitlePosition = change.value) }
             is PanelChange.SubtitleStyle -> record("box ${change.value?.backgroundColor?.toUInt()?.toString(16)}").also { snapshot.value = snapshot.value.copy(subtitleStyle = change.value) }
             is PanelChange.SubtitleDelay -> record("delay ${change.value}").also { snapshot.value = snapshot.value.copy(subtitleDelay = change.value) }
-            PanelChange.AlignSubtitle, is PanelChange.SecondSubtitle -> error("the player answers $change late")
+            PanelChange.AlignSubtitle, is PanelChange.SecondSubtitle, PanelChange.CopyText -> error("the player answers $change late")
         }
     }
 

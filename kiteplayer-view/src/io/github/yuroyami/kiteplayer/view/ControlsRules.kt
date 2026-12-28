@@ -615,7 +615,7 @@ public fun showsPlay(player: PlayerSnapshot): Boolean = !player.playRequested ||
 @KitePlayerInternalApi
 @HiddenFromObjC
 public enum class SideButton {
-    Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen, Chapters, PictureSize, SleepTimer, Sound, SubtitleLook, Lock;
+    Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen, Chapters, PictureSize, SleepTimer, Sound, SubtitleLook, Statistics, Lock;
 
     /** True for one that always stands inside the menu for more, because few viewers need it often. */
     public val onlyInMore: Boolean get() = this >= Chapters
@@ -716,6 +716,7 @@ public val SideButton.standard: PlayerControlsStandardButton?
         SideButton.SleepTimer -> PlayerControlsStandardButton.SleepTimer
         SideButton.Sound -> PlayerControlsStandardButton.Sound
         SideButton.SubtitleLook -> PlayerControlsStandardButton.SubtitleLook
+        SideButton.Statistics -> PlayerControlsStandardButton.Statistics
         SideButton.Lock -> PlayerControlsStandardButton.Lock
         SideButton.PictureInPicture, SideButton.FullScreen -> null
     }
@@ -731,6 +732,7 @@ public fun sideButtonOf(command: PlayerControlsCommand): SideButton? = when (com
     PlayerControlsCommand.SpeedMenu, PlayerControlsCommand.Faster, PlayerControlsCommand.Slower -> SideButton.Speed
     PlayerControlsCommand.FullScreen -> SideButton.FullScreen
     PlayerControlsCommand.PictureInPicture -> SideButton.PictureInPicture
+    PlayerControlsCommand.Statistics -> SideButton.Statistics
     else -> null
 }
 
@@ -858,6 +860,7 @@ private fun nameOf(command: PlayerControlsCommand, words: PlayerControlsStrings)
     PlayerControlsCommand.PictureInPicture -> words.pictureInPicture
     PlayerControlsCommand.ShowShortcuts -> words.shortcuts
     PlayerControlsCommand.Skip -> words.skip
+    PlayerControlsCommand.Statistics -> words.statistics
 }
 
 /** The keys of [shortcuts] that do something now, each line with every key of one action, as `Space, K: Play, Pause`. */

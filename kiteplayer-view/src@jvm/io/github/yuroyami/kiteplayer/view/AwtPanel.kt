@@ -6,6 +6,7 @@ import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
 import java.awt.Dimension
+import java.awt.Graphics
 import java.awt.GridBagConstraints
 import java.awt.GridBagLayout
 import java.awt.Rectangle
@@ -105,9 +106,10 @@ internal class AwtPanel(private val model: PlayerControlsModel) : JPanel(BorderL
                 PlayerControlsRowKind.Slider -> JSlider(0, row.lastStep, row.step).apply {
                     addChangeListener { if (!writes) this@AwtPanel.model.setRow(row.key, value) }
                 }
-                PlayerControlsRowKind.Heading, PlayerControlsRowKind.Example -> JLabel().apply { border = BorderFactory.createEmptyBorder(8, 4, 4, 4) }
+                PlayerControlsRowKind.Graph -> Graph()
+                PlayerControlsRowKind.Text, PlayerControlsRowKind.Heading, PlayerControlsRowKind.Example -> JLabel().apply { border = BorderFactory.createEmptyBorder(8, 4, 4, 4) }
             }
-            if (row.kind == PlayerControlsRowKind.Slider) {
+            if (row.kind == PlayerControlsRowKind.Slider || row.kind == PlayerControlsRowKind.Graph) {
                 val value = JLabel()
                 values[row.key] = value
                 add(JPanel(BorderLayout()).apply {
@@ -134,7 +136,13 @@ internal class AwtPanel(private val model: PlayerControlsModel) : JPanel(BorderL
             is JCheckBox -> { control.text = row.label; control.isSelected = row.isOn }
             is JRadioButton -> { control.text = row.label; control.isSelected = row.isOn }
             is JButton -> control.text = row.label
-            is JLabel -> control.text = row.label
+            is JLabel -> control.text = if (row.value.isEmpty()) row.label else "${row.label}: ${row.value}"
+            is Graph -> {
+                control.points = row.points
+                control.accessibleContext.accessibleName = "${row.label}: ${row.value}"
+                values[row.key]?.text = row.value
+                control.repaint()
+            }
             is JSlider -> {
                 if (control.maximum != row.lastStep) control.maximum = row.lastStep
                 if (control.value != row.step) control.value = row.step
@@ -142,6 +150,26 @@ internal class AwtPanel(private val model: PlayerControlsModel) : JPanel(BorderL
                 control.accessibleContext.accessibleDescription = row.value
                 values[row.key]?.text = row.value
             }
+        }
+    }
+
+    /** The last minute, with now at the right edge. */
+    private class Graph : JPanel() {
+        var points: List<Float> = emptyList()
+
+        init {
+            isOpaque = false
+            preferredSize = Dimension(WIDTH - 40, 40)
+        }
+
+        override fun paintComponent(graphics: Graphics) {
+            super.paintComponent(graphics)
+            graphics.color = foreground
+            graphics.drawLine(0, height - 1, width, height - 1)
+            val from = 60 - (points.size - 1)
+            fun x(point: Int) = (from + point) * width / 60
+            fun y(point: Int) = ((height - 2) * (1 - points[point])).toInt()
+            for (index in 1 until points.size) graphics.drawLine(x(index - 1), y(index - 1), x(index), y(index))
         }
     }
 

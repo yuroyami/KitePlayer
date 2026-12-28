@@ -53,6 +53,9 @@ public enum class PlayerControlsStandardButton {
     /** The panel of the look and the timing of the subtitles. */
     SubtitleLook,
 
+    /** The numbers of the player, which show only with [PlayerControlsOptions.showsStatistics]. */
+    Statistics,
+
     /** The entry that locks the controls against touches, inside the menu for more. */
     Lock,
 }

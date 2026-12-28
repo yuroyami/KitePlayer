@@ -49,6 +49,11 @@ public class PlayerControlsOptions(
      * stands above them.
      */
     public val subtitleParts: Set<PlayerControlsSubtitlePart> = PlayerControlsSubtitlePart.entries.toSet(),
+    /**
+     * Whether the menu for more and the key D open the numbers a support person asks for: the formats, the decoder, the
+     * dropped pictures, the buffer and the speed of the network. Off by default.
+     */
+    public val showsStatistics: Boolean = false,
 ) {
     init {
         require(nextCountdown == null || nextCountdown.isFinite() && nextCountdown > Duration.ZERO) { "nextCountdown must be finite and more than zero, was $nextCountdown" }
@@ -59,7 +64,8 @@ public class PlayerControlsOptions(
         this === other || other is PlayerControlsOptions && sleepFade == other.sleepFade && showsTitle == other.showsTitle &&
             shortcuts == other.shortcuts && showsSkipButton == other.showsSkipButton && skipPlace == other.skipPlace &&
             nextCountdown == other.nextCountdown && lockKeepsMediaKeys == other.lockKeepsMediaKeys &&
-            soundParts == other.soundParts && subtitleParts == other.subtitleParts
+            soundParts == other.soundParts && subtitleParts == other.subtitleParts &&
+            showsStatistics == other.showsStatistics
 
     override fun hashCode(): Int {
         var result = sleepFade.hashCode()
@@ -71,13 +77,15 @@ public class PlayerControlsOptions(
         result = 31 * result + lockKeepsMediaKeys.hashCode()
         result = 31 * result + soundParts.hashCode()
         result = 31 * result + subtitleParts.hashCode()
+        result = 31 * result + showsStatistics.hashCode()
         return result
     }
 
     override fun toString(): String =
         "PlayerControlsOptions(sleepFade=$sleepFade, showsTitle=$showsTitle, shortcuts=$shortcuts, " +
             "showsSkipButton=$showsSkipButton, skipPlace=$skipPlace, nextCountdown=$nextCountdown, " +
-            "lockKeepsMediaKeys=$lockKeepsMediaKeys, soundParts=$soundParts, subtitleParts=$subtitleParts)"
+            "lockKeepsMediaKeys=$lockKeepsMediaKeys, soundParts=$soundParts, subtitleParts=$subtitleParts, " +
+            "showsStatistics=$showsStatistics)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -90,9 +98,11 @@ public class PlayerControlsOptions(
         lockKeepsMediaKeys: Boolean = this.lockKeepsMediaKeys,
         soundParts: Set<PlayerControlsSoundPart> = this.soundParts,
         subtitleParts: Set<PlayerControlsSubtitlePart> = this.subtitleParts,
+        showsStatistics: Boolean = this.showsStatistics,
     ): PlayerControlsOptions =
         PlayerControlsOptions(
             sleepFade, showsTitle, shortcuts, showsSkipButton, skipPlace, nextCountdown, lockKeepsMediaKeys, soundParts, subtitleParts,
+            showsStatistics,
         )
 
     public companion object {

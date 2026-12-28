@@ -10,6 +10,7 @@ import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.InterstitialPlayback
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PauseReason
+import io.github.yuroyami.kiteplayer.PlaybackStats
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
@@ -115,6 +116,8 @@ internal class ControlsSource(
      */
     private val commands: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val interstitialState: State<InterstitialPlayback?>? = null,
+    /** The statistics, which only their panel reads. */
+    val stats: () -> PlaybackStats = { PlaybackStats() },
 ) {
     val snapshot: PlayerSnapshot get() = snapshotState.value
     val progress: Progress get() = progressState.value
@@ -154,6 +157,6 @@ internal fun rememberControlsSource(player: KitePlayer): ControlsSource {
     val progress = player.progress.collectAsState()
     val interstitial = player.interstitial.collectAsState()
     return remember(player, snapshot, progress, interstitial) {
-        ControlsSource(PlayerTarget(player), snapshot, progress, interstitialState = interstitial)
+        ControlsSource(PlayerTarget(player), snapshot, progress, interstitialState = interstitial, stats = { player.stats.value })
     }
 }

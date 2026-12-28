@@ -306,7 +306,8 @@ public fun KitePlayerControls(
 internal enum class ControlsMenu(val button: SideButton?, val panel: PlayerControlsPanel? = null) {
     Audio(SideButton.Audio), Subtitles(SideButton.Subtitles), Quality(SideButton.Quality), Speed(SideButton.Speed),
     Chapters(SideButton.Chapters), PictureSize(SideButton.PictureSize), SleepTimer(SideButton.SleepTimer),
-    Sound(SideButton.Sound, PlayerControlsPanel.Sound), SubtitleLook(SideButton.SubtitleLook, PlayerControlsPanel.Subtitles), More(null), Shortcuts(null),
+    Sound(SideButton.Sound, PlayerControlsPanel.Sound), SubtitleLook(SideButton.SubtitleLook, PlayerControlsPanel.Subtitles),
+    Statistics(SideButton.Statistics, PlayerControlsPanel.Statistics), More(null), Shortcuts(null),
 }
 
 /** How far the arrow keys move the seek bar. */
@@ -386,7 +387,7 @@ internal fun Controls(
         ControlsMenu.Chapters -> source.snapshot.seekable && source.snapshot.chapters.size > 1
         ControlsMenu.PictureSize -> source.snapshot.videoSize != null
         ControlsMenu.SleepTimer -> source.snapshot.media != null
-        ControlsMenu.Sound, ControlsMenu.SubtitleLook -> offersPanel(menu.panel!!, source.snapshot, options)
+        ControlsMenu.Sound, ControlsMenu.SubtitleLook, ControlsMenu.Statistics -> offersPanel(menu.panel!!, source.snapshot, options)
         ControlsMenu.More -> moreShown
         ControlsMenu.Shortcuts -> true
     } && menu.button?.standard !in additions.hiddenButtons
@@ -411,6 +412,7 @@ internal fun Controls(
         SideButton.Lock -> labels.lock
         SideButton.Sound -> labels.sound
         SideButton.SubtitleLook -> labels.subtitleLook
+        SideButton.Statistics -> labels.statistics
         SideButton.PictureInPicture -> labels.pictureInPicture
         SideButton.FullScreen -> if (isFullScreen) labels.exitFullScreen else labels.fullScreen
     }
@@ -552,6 +554,7 @@ internal fun Controls(
             PlayerControlsCommand.Skip -> skip()
             PlayerControlsCommand.ToggleMute, PlayerControlsCommand.FullScreen, PlayerControlsCommand.PictureInPicture,
             PlayerControlsCommand.AudioMenu, PlayerControlsCommand.SubtitleMenu, PlayerControlsCommand.QualityMenu, PlayerControlsCommand.SpeedMenu,
+            PlayerControlsCommand.Statistics,
             -> sideButtonOf(command)?.let { press(it, byKey = true) }
             PlayerControlsCommand.ShowShortcuts -> {
                 menuByKey = true
@@ -822,7 +825,7 @@ internal fun Controls(
                                     SideButton.Speed -> ControlIcons.Speed
                                     SideButton.PictureInPicture -> ControlIcons.PictureInPicture
                                     SideButton.FullScreen -> if (isFullScreen) ControlIcons.ExitFullScreen else ControlIcons.FullScreen
-                                    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer, SideButton.Sound, SideButton.SubtitleLook -> ControlIcons.More
+                                    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer, SideButton.Sound, SideButton.SubtitleLook, SideButton.Statistics -> ControlIcons.More
                                     SideButton.Lock -> ControlIcons.Lock
                                 }
                                 val menu = ControlsMenu.entries.firstOrNull { it.button == button }
@@ -862,7 +865,7 @@ internal fun Controls(
                         ControlsMenu.Chapters -> chapterEntries(source.snapshot, source.progress.position, words).map { menuOption(it) }
                         ControlsMenu.PictureSize -> pictureSizeEntries(source.snapshot, words).map { menuOption(it) }
                         ControlsMenu.SleepTimer -> sleepEntries(source.snapshot, source.progress, words).map { menuOption(it, options.sleepFade) }
-                        ControlsMenu.Shortcuts, ControlsMenu.More, ControlsMenu.Sound, ControlsMenu.SubtitleLook -> null
+                        ControlsMenu.Shortcuts, ControlsMenu.More, ControlsMenu.Sound, ControlsMenu.SubtitleLook, ControlsMenu.Statistics -> null
                     }
                     val lines = if (menu == ControlsMenu.Shortcuts) {
                         shortcutLines(options.shortcuts, words, ::can).map { MenuLine(it, it, selected = null) { closeMenu() } }
@@ -888,13 +891,15 @@ internal fun Controls(
                         .padding(end = 8.dp, bottom = if (overBar) 4.dp else barDp + 4.dp)
                         .heightIn(max = if (overBar) tallest - 8.dp else above)
                     val panel = menu.panel
+                    val reading = if (panel == PlayerControlsPanel.Statistics) rememberReading(source) { area?.takeIf { it.isAttached }?.size } else null
+                    val copy = rememberTextCopy()
                     key(menu) { if (panel != null) SettingsPanel(
                         label(menu.button!!),
-                        panelRows(panel, source.snapshot, options, words),
+                        panelRows(panel, source.snapshot, options, words, reading),
                         style,
                         labels,
                         focusFirst = menuByKey,
-                        onPress = { source.pressRow(panel, it, options, words) },
+                        onPress = { source.pressRow(panel, it, options, words, reading, copy) },
                         onStep = { row, step -> source.setRow(panel, row, step, options, words) },
                         onClose = ::closeMenu,
                         modifier = place,

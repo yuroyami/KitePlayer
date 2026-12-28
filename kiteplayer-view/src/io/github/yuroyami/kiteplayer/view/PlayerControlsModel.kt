@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.InterstitialPlayback
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PauseReason
+import io.github.yuroyami.kiteplayer.PlaybackStats
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
@@ -16,6 +17,7 @@ import io.github.yuroyami.kiteplayer.StepDirection
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoScale
+import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.VideoTransform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -528,6 +530,7 @@ internal fun PlayerControlsSnapshot.sideButtons(): List<SideButton> = SideButton
         SideButton.Lock -> canLock
         SideButton.Sound -> PlayerControlsPanel.Sound in panels
         SideButton.SubtitleLook -> PlayerControlsPanel.Subtitles in panels
+        SideButton.Statistics -> PlayerControlsPanel.Statistics in panels
         else -> offers(button.menu!!)
     }
 }
@@ -562,6 +565,7 @@ internal fun SideButton.label(now: PlayerControlsSnapshot, words: PlayerControls
     SideButton.Lock -> words.lock
     SideButton.Sound -> words.sound
     SideButton.SubtitleLook -> words.subtitleLook
+    SideButton.Statistics -> words.statistics
     SideButton.PictureInPicture -> words.pictureInPicture
     SideButton.FullScreen -> if (now.fullScreen) words.exitFullScreen else words.fullScreen
 }
@@ -576,7 +580,7 @@ internal fun SideButton.icon(now: PlayerControlsSnapshot): List<IconLayer> = whe
     SideButton.PictureInPicture -> ControlIconShapes.PictureInPicture
     SideButton.FullScreen -> if (now.fullScreen) ControlIconShapes.ExitFullScreen else ControlIconShapes.FullScreen
     // Their menus stand inside the menu for more, which has the one icon.
-    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer, SideButton.Sound, SideButton.SubtitleLook -> ControlIconShapes.More
+    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer, SideButton.Sound, SideButton.SubtitleLook, SideButton.Statistics -> ControlIconShapes.More
     SideButton.Lock -> ControlIconShapes.Lock
 }
 
@@ -589,6 +593,7 @@ internal fun SideButton.act(model: PlayerControlsModel) {
         SideButton.Lock -> model.lock()
         SideButton.Sound -> model.openPanel(PlayerControlsPanel.Sound)
         SideButton.SubtitleLook -> model.openPanel(PlayerControlsPanel.Subtitles)
+        SideButton.Statistics -> model.openPanel(PlayerControlsPanel.Statistics)
         else -> Unit
     }
 }
@@ -597,6 +602,7 @@ internal fun SideButton.act(model: PlayerControlsModel) {
 internal fun PlayerControlsPanel.title(words: PlayerControlsStrings): String = when (this) {
     PlayerControlsPanel.Sound -> words.sound
     PlayerControlsPanel.Subtitles -> words.subtitleLook
+    PlayerControlsPanel.Statistics -> words.statistics
 }
 
 /** The times as one line: `1:23 / 4:56`, or how far a live stream is behind. */
@@ -609,6 +615,7 @@ internal val PlayerControlsSnapshot.scrubLines: String? get() = scrubText?.let {
 internal interface ControlsPlayer {
     val state: StateFlow<PlayerSnapshot>
     val progress: StateFlow<Progress>
+    val stats: StateFlow<PlaybackStats>
     val interstitial: StateFlow<InterstitialPlayback?>
     fun position(): Duration
     fun play()
@@ -641,6 +648,7 @@ internal interface ControlsPlayer {
 private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override val state: StateFlow<PlayerSnapshot> get() = player.state
     override val progress: StateFlow<Progress> get() = player.progress
+    override val stats: StateFlow<PlaybackStats> get() = player.stats
     override val interstitial: StateFlow<InterstitialPlayback?> get() = player.interstitial
     override fun position(): Duration = player.position()
     override fun play() = player.play()
@@ -755,6 +763,21 @@ public class PlayerControlsModel internal constructor(
     private var choices: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
     private var moreChoices: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
     private var panel: PlayerControlsPanel? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            followStatistics()
+        }
+
+    /** What the panel of the statistics shows, or null while it is closed. */
+    private var reading: PanelReading? = null
+    private var readingJob: Job? = null
+
+    /** The size of the view in pixels, which the statistics show. */
+    internal var viewSize: VideoSize? = null
+
+    /** Puts text where the viewer can paste it, or null where the platform has no such place. */
+    internal var copyText: ((String) -> Unit)? = null
     private var closed = false
 
     /** Every word the controls show or a screen reader says. Assigning rebuilds [state]. */
@@ -1031,6 +1054,21 @@ public class PlayerControlsModel internal constructor(
         publish()
     }
 
+    /** Reads the statistics once a second while their panel is open, and nothing else at any other time. */
+    private fun followStatistics() {
+        readingJob?.cancel()
+        reading = null
+        if (panel != PlayerControlsPanel.Statistics) return
+        reading = PanelReading.first(target.stats.value, target.progress.value, viewSize, copies = copyText != null)
+        readingJob = scope.launch {
+            while (true) {
+                delay(1.seconds)
+                reading = reading?.next(target.stats.value, target.progress.value, viewSize)
+                publish()
+            }
+        }
+    }
+
     /** Presses the row [key] of the open panel: turns a switch, makes a choice or does what a button says. */
     public fun pressRow(key: String) {
         val open = panel ?: return
@@ -1052,11 +1090,12 @@ public class PlayerControlsModel internal constructor(
 
     /** The row as the player stands now, which is newer than what shows while two presses follow each other. */
     private fun rowOf(key: String): PlayerControlsRow? =
-        panel?.let { open -> panelRows(open, target.state.value, options, strings).firstOrNull { it.key == key } }
+        panel?.let { open -> panelRows(open, target.state.value, options, strings, reading).firstOrNull { it.key == key } }
 
     private fun change(changes: List<PanelChange>) {
         for (change in changes) when (change) {
             PanelChange.AlignSubtitle -> launch("alignSubtitle") { alignSubtitle() }
+            PanelChange.CopyText -> copyText?.invoke(panelText(state.value.rows))
             is PanelChange.SecondSubtitle -> launch("selectSecondarySubtitle") { selectSecondarySubtitle(change.track) }
             else -> send("a change of a panel") { make(change) }
         }
@@ -1122,6 +1161,8 @@ public class PlayerControlsModel internal constructor(
             PlayerControlsCommand.Skip -> skip()
             PlayerControlsCommand.FullScreen -> toggleFullScreen()
             PlayerControlsCommand.PictureInPicture -> enterPictureInPicture()
+            PlayerControlsCommand.Statistics ->
+                if (panel == PlayerControlsPanel.Statistics) closePanel() else openPanel(PlayerControlsPanel.Statistics)
             PlayerControlsCommand.AudioMenu, PlayerControlsCommand.SubtitleMenu, PlayerControlsCommand.QualityMenu,
             PlayerControlsCommand.SpeedMenu, PlayerControlsCommand.ShowShortcuts,
             -> Unit
@@ -1371,6 +1412,7 @@ public class PlayerControlsModel internal constructor(
         hideJob = null
         loadingJob?.cancel()
         lockJob?.cancel()
+        readingJob?.cancel()
         unlockJob?.cancel()
         lift.settle()
     }
@@ -1462,7 +1504,11 @@ public class PlayerControlsModel internal constructor(
             moreChoices = choices.filterKeys { it >= PlayerControlsMenu.Chapters }
         }
         val panels = PlayerControlsPanel.entries.filterTo(mutableSetOf()) { panel ->
-            val button = if (panel == PlayerControlsPanel.Sound) PlayerControlsStandardButton.Sound else PlayerControlsStandardButton.SubtitleLook
+            val button = when (panel) {
+                PlayerControlsPanel.Sound -> PlayerControlsStandardButton.Sound
+                PlayerControlsPanel.Subtitles -> PlayerControlsStandardButton.SubtitleLook
+                PlayerControlsPanel.Statistics -> PlayerControlsStandardButton.Statistics
+            }
             button !in hiddenButtons && offersPanel(panel, player, options)
         }
         val open = panel?.takeIf { it in panels }
@@ -1521,7 +1567,7 @@ public class PlayerControlsModel internal constructor(
             canLock = player.media != null && PlayerControlsStandardButton.Lock !in hiddenButtons,
             panels = panels,
             panel = open,
-            rows = open?.let { panelRows(it, player, options, words) }.orEmpty(),
+            rows = open?.let { panelRows(it, player, options, words, reading) }.orEmpty(),
         )
     }
 

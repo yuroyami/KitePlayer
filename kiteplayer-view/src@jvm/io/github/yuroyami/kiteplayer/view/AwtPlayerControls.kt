@@ -3,6 +3,8 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kitecanvas.pixels.asBufferedImage
+import io.github.yuroyami.kiteplayer.VideoSize
+import java.awt.datatransfer.StringSelection
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -75,7 +77,7 @@ public interface AwtControlsCanvas {
 /** The parts of the desktop controls a pointer can press. */
 internal enum class AwtControl {
     Previous, Play, Next, Volume, Seek, Live, Retry, Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen,
-    Chapters, PictureSize, SleepTimer, Sound, SubtitleLook, More, Back,
+    Chapters, PictureSize, SleepTimer, Sound, SubtitleLook, Statistics, More, Back,
 
     /** Skips an intro or an ad, and stops the countdown to the next item. Both show without the bar too. */
     Skip, StopCountdown,
@@ -307,6 +309,10 @@ internal class AwtPlayerControls(
             val before = shown
             shown = next
             model.barShare = layout().barShare
+            if (view.width > 0 && view.height > 0) {
+                val scale = view.graphicsConfiguration?.defaultTransform
+                model.viewSize = VideoSize((view.width * (scale?.scaleX ?: 1.0)).toInt(), (view.height * (scale?.scaleY ?: 1.0)).toInt())
+            }
             if (before.visible || next.visible || before.loading || next.loading || before.errorText != next.errorText) repaint()
             if (next.loading && !before.loading) turnLoadingMark(scope)
             if (next.panel != null || before.panel != null) showPanel(next.takeIf { it.panel != null })
@@ -325,6 +331,10 @@ internal class AwtPlayerControls(
     }
 
     init {
+        if (!GraphicsEnvironment.isHeadless()) {
+            // Another program can hold the clipboard, which throws, and then nothing is copied.
+            model.copyText = { text -> runCatching { view.toolkit.systemClipboard.setContents(StringSelection(text), null) } }
+        }
         view.addMouseListener(mouse)
         view.addMouseMotionListener(mouse)
         view.addKeyListener(keys)

@@ -189,6 +189,17 @@ public class PlayerControlsStrings(
     public val resetSettings: String = "Reset",
     /** The button that closes a panel. */
     public val close: String = "Close",
+    /** The panel of [PlayerControlsOptions.showsStatistics]. */
+    public val statistics: String = "Statistics",
+    /** The name of a line of the statistics. */
+    public val statistic: (PlayerControlsStatistic) -> String = ::statisticText,
+    /** What decodes the picture when the hardware does not. */
+    public val softwareDecoder: String = "Software",
+    /** What decodes the picture, with the name of the system's decoder. */
+    public val hardwareDecoder: (String) -> String = { "Hardware, $it" },
+    public val channels: (Int) -> String = { if (it == 1) "1 channel" else "$it channels" },
+    /** The button that copies the statistics. */
+    public val copyText: String = "Copy as text",
 ) {
     /** The constructor from before [exitFullScreen], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -245,6 +256,17 @@ private fun curveText(curve: PlayerControlsCurve): String = when (curve) {
     PlayerControlsCurve.MoreBass -> "More bass"
     PlayerControlsCurve.ClearVoice -> "Clear voice"
     PlayerControlsCurve.MoreTreble -> "More treble"
+}
+
+private fun statisticText(statistic: PlayerControlsStatistic): String = when (statistic) {
+    PlayerControlsStatistic.Video -> "Video"
+    PlayerControlsStatistic.Audio -> "Audio"
+    PlayerControlsStatistic.Decoder -> "Decoder"
+    PlayerControlsStatistic.View -> "Shown in"
+    PlayerControlsStatistic.Dropped -> "Dropped pictures"
+    PlayerControlsStatistic.Offset -> "Picture against sound"
+    PlayerControlsStatistic.Buffer -> "Buffer"
+    PlayerControlsStatistic.Network -> "Network"
 }
 
 private fun bandText(hertz: Float): String = if (hertz >= 1000) "${decimalText(hertz / 1000.0)} kHz" else "${hertz.roundToInt()} Hz"

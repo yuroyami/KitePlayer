@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.VideoSize
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCAction
@@ -227,7 +228,7 @@ internal class TvosControlsOverlayView(
         menusShown = menuButtons.keys.associateWith { side -> side.menu?.let(shown::options).orEmpty() }
         moreButton?.let { button ->
             val held = wanted.filter { it.onlyInMore }.mapNotNull { it.menu }.map { it to shown.options(it) }
-            val panels = wanted.filter { it == SideButton.Sound || it == SideButton.SubtitleLook }
+            val panels = wanted.filter { it == SideButton.Sound || it == SideButton.SubtitleLook || it == SideButton.Statistics }
             button.hidden = held.isEmpty() && panels.isEmpty()
             button.setAccessibilityLabel(strings.more)
             if (held != moreShown || panels != panelButtons) {
@@ -333,6 +334,7 @@ internal class TvosControlsOverlayView(
             val barHeight = BUTTON + 2 * MARGIN + safeAreaInsets.useContents { bottom }
             bar.setFrame(CGRectMake(0.0, height - barHeight, width, barHeight))
             // Subtitles stand above the bar while it shows.
+            if (width > 0.0 && height > 0.0) model.viewSize = VideoSize((width * contentScaleFactor).toInt(), (height * contentScaleFactor).toInt())
             if (height > 0.0) model.barShare = (barHeight / height).toFloat().coerceIn(0f, 1f)
             var x = left
             val standard = (buttons + menuButtons.values + listOfNotNull(moreButton)).filterNot { it.hidden }

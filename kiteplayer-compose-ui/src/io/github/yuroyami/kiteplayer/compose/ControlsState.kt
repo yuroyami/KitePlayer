@@ -20,6 +20,7 @@ import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.view.PanelChange
+import io.github.yuroyami.kiteplayer.view.PanelReading
 import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
 import io.github.yuroyami.kiteplayer.view.DefaultControlsSpeeds
 import io.github.yuroyami.kiteplayer.view.LoadingDelay
@@ -39,6 +40,7 @@ import io.github.yuroyami.kiteplayer.view.framingFor
 import io.github.yuroyami.kiteplayer.view.isWaiting
 import io.github.yuroyami.kiteplayer.view.markerDots
 import io.github.yuroyami.kiteplayer.view.panelRows
+import io.github.yuroyami.kiteplayer.view.panelText
 import io.github.yuroyami.kiteplayer.view.pressChanges
 import io.github.yuroyami.kiteplayer.view.qualityEntries
 import io.github.yuroyami.kiteplayer.view.queueStep
@@ -577,9 +579,10 @@ internal fun ControlsTimeout(visibility: ControlsVisibility, playing: Boolean, t
 }
 
 /** A press on the row [key] of [panel], from the values the player has now. */
-internal fun ControlsSource.pressRow(panel: PlayerControlsPanel, key: String, options: PlayerControlsOptions, words: PlayerControlsStrings) {
-    val row = panelRows(panel, snapshot, options, words).firstOrNull { it.key == key } ?: return
-    change(pressChanges(panel, row, snapshot, options))
+internal fun ControlsSource.pressRow(panel: PlayerControlsPanel, key: String, options: PlayerControlsOptions, words: PlayerControlsStrings, reading: PanelReading?, copy: (String) -> Unit) {
+    val rows = panelRows(panel, snapshot, options, words, reading)
+    val row = rows.firstOrNull { it.key == key } ?: return
+    change(pressChanges(panel, row, snapshot, options)) { copy(panelText(rows)) }
 }
 
 /** A slider [key] of [panel] that goes to where [step] puts it from its place now. */
@@ -588,9 +591,10 @@ internal fun ControlsSource.setRow(panel: PlayerControlsPanel, key: String, step
     change(slideChanges(row, step(row), snapshot))
 }
 
-private fun ControlsSource.change(changes: List<PanelChange>) {
+private fun ControlsSource.change(changes: List<PanelChange>, copy: () -> Unit = {}) {
     for (change in changes) when (change) {
         PanelChange.AlignSubtitle -> launch("alignSubtitle") { alignSubtitle() }
+        PanelChange.CopyText -> copy()
         is PanelChange.SecondSubtitle -> launch("selectSecondarySubtitle") { selectSecondarySubtitle(change.track) }
         else -> send("a change of a panel") { make(change) }
     }

@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The ready-made controls show the numbers that a support person asks for: the formats, the decoder, the size of the
+  view, the dropped pictures, the offset of picture and sound, and the last minute of the buffer and of the network. A
+  button copies them as text, with no title and no address in it. `PlayerControlsOptions.showsStatistics` turns on the
+  entry in the menu for more and the key D (#1623).
 - The menu for more of the ready-made controls opens a panel for the sound: night mode, clearer speech, the delay, and
   the equalizer with four curves and its ten bands. Each part is off until `PlayerControlsOptions.soundParts` asks for
   it, and one that the sound cannot use now does not show. One entry sets everything back (#1744).

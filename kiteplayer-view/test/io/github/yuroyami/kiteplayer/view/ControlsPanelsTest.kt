@@ -5,7 +5,11 @@ package io.github.yuroyami.kiteplayer.view
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.AudioOutputState
 import io.github.yuroyami.kiteplayer.EqualizerSettings
+import io.github.yuroyami.kiteplayer.HwdecKind
+import io.github.yuroyami.kiteplayer.HwdecStatus
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.PlaybackStats
+import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
@@ -177,5 +181,53 @@ class ControlsPanelsTest {
         model.pressRow("reset")
         runCurrent()
         assertTrue(player.changes().containsAll(listOf("second ${TrackId(3)}", "align", "size 1000", "place 1000", "box null", "delay ${Duration.ZERO}", "second null")), player.changes().toString())
+    }
+
+    @Test
+    fun theStatisticsAreReadOnlyWhileTheyShowAndCopyNoAddress() = runTest {
+        val secret = "https://user:pass@host.example/film.mkv?sig=5ecret"
+        val signed = film.copy(
+            media = MediaItem(secret, title = "Film $secret"),
+            tracks = film.tracks.copy(
+                all = film.tracks.all + TrackInfo(TrackId(9), TrackKind.Video, "h264", title = secret, frameRate = 23.976, bitrate = 4_200_000),
+                selectedVideo = TrackId(9),
+            ),
+        )
+        val player = ScriptedControlsPlayer(signed, Progress(bufferedAhead = 12.5.seconds))
+        player.stats.value = PlaybackStats(
+            decodedVideoFrames = 1200, droppedFramesLate = 3, avDrift = 12.milliseconds, ioBytesPerSecond = 250_000,
+            hardwareDecode = HwdecStatus.HardwareZeroCopy(HwdecKind.MediaCodec),
+        )
+        val model = controlsModel(player)
+        var copied = ""
+        model.copyText = { copied = it }
+        model.viewSize = VideoSize(1280, 720)
+        val press = { model.key(PlayerControlsKey.D, shift = false, repeated = false, openMenu = {}, showShortcuts = {}) }
+        assertFalse(press(), "the key belongs to the application until the option is on")
+        model.options = PlayerControlsOptions(showsStatistics = true)
+        assertTrue(press())
+        advanceTimeBy(2.seconds + 1.milliseconds)
+        assertEquals(List(3) { 1f }, model.row("Buffer").points)
+        advanceTimeBy(100.seconds)
+        assertEquals(61, model.row("Network").points.size)
+        model.pressRow("copy")
+        assertEquals(
+            """
+            Video: h264, 1920 x 1080, 24 fps, 4.2 Mbit/s
+            Audio: ac3, 6 channels
+            Decoder: Hardware, MediaCodec
+            Shown in: 1280 x 720
+            Dropped pictures: 3 / 1200
+            Picture against sound: +12 ms
+            Buffer: 12.5 s
+            Network: 2 Mbit/s
+            """.trimIndent(),
+            copied,
+        )
+        assertTrue(press())
+        assertNull(model.state.value.panel)
+        player.stats.value = PlaybackStats()
+        advanceTimeBy(5.seconds)
+        assertEquals(emptyList(), model.state.value.rows)
     }
 }

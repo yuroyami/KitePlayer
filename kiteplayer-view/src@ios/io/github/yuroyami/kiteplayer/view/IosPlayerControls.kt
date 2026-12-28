@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.view
 
+import io.github.yuroyami.kiteplayer.VideoSize
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -44,6 +45,7 @@ import platform.UIKit.UILabel
 import platform.UIKit.UIMenu
 import platform.UIKit.UILongPressGestureRecognizer
 import platform.UIKit.UIPanGestureRecognizer
+import platform.UIKit.UIPasteboard
 import platform.UIKit.UIPinchGestureRecognizer
 import platform.UIKit.UISemanticContentAttributeForceLeftToRight
 import platform.UIKit.UIActivityIndicatorView
@@ -232,6 +234,7 @@ internal class ControlsOverlayView(
         picture.addGestureRecognizer(UIPanGestureRecognizer(target = this, action = NSSelectorFromString("picturePanned:")).apply { maximumNumberOfTouches = 1u })
         picture.addGestureRecognizer(UIPinchGestureRecognizer(target = this, action = NSSelectorFromString("picturePinched:")))
 
+        model.copyText = { UIPasteboard.generalPasteboard.string = it }
         render(shown)
         watch = scope.launch { model.state.collect(::render) }
     }
@@ -699,6 +702,7 @@ internal class ControlsOverlayView(
         scrubLabel.setFrame(CGRectMake((width - labelWidth) / 2, (barTop - labelHeight) / 2, labelWidth, labelHeight))
         layoutBuffered()
         // Subtitles stand above the bar while it shows.
+        if (width > 0.0 && height > 0.0) model.viewSize = VideoSize((width * contentScaleFactor).toInt(), (height * contentScaleFactor).toInt())
         if (height > 0.0) model.barShare = (barHeight / height).toFloat().coerceIn(0f, 1f)
     }
 

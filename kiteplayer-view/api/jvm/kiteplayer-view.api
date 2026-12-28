@@ -54,7 +54,9 @@ public abstract interface class io/github/yuroyami/kiteplayer/view/AwtPlayerView
 public final class io/github/yuroyami/kiteplayer/view/ControlsPanelsKt {
 	public static final fun make (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/view/PanelChange;)V
 	public static final fun offersPanel (Lio/github/yuroyami/kiteplayer/view/PlayerControlsPanel;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;)Z
-	public static final fun panelRows (Lio/github/yuroyami/kiteplayer/view/PlayerControlsPanel;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)Ljava/util/List;
+	public static final fun panelRows (Lio/github/yuroyami/kiteplayer/view/PlayerControlsPanel;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;Lio/github/yuroyami/kiteplayer/view/PanelReading;)Ljava/util/List;
+	public static synthetic fun panelRows$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsPanel;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;Lio/github/yuroyami/kiteplayer/view/PanelReading;ILjava/lang/Object;)Ljava/util/List;
+	public static final fun panelText (Ljava/util/List;)Ljava/lang/String;
 	public static final fun pressChanges (Lio/github/yuroyami/kiteplayer/view/PlayerControlsPanel;Lio/github/yuroyami/kiteplayer/view/PlayerControlsRow;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;)Ljava/util/List;
 	public static final fun slideChanges (Lio/github/yuroyami/kiteplayer/view/PlayerControlsRow;ILio/github/yuroyami/kiteplayer/PlayerSnapshot;)Ljava/util/List;
 }
@@ -287,6 +289,13 @@ public final class io/github/yuroyami/kiteplayer/view/PanelChange$AudioDelay : i
 	public final fun getValue-UwyO8pc ()J
 }
 
+public final class io/github/yuroyami/kiteplayer/view/PanelChange$CopyText : io/github/yuroyami/kiteplayer/view/PanelChange {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/view/PanelChange$CopyText;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/view/PanelChange$DialogueLevel : io/github/yuroyami/kiteplayer/view/PanelChange {
 	public fun <init> (F)V
 	public final fun getDb ()F
@@ -325,6 +334,21 @@ public final class io/github/yuroyami/kiteplayer/view/PanelChange$SubtitleScale 
 public final class io/github/yuroyami/kiteplayer/view/PanelChange$SubtitleStyle : io/github/yuroyami/kiteplayer/view/PanelChange {
 	public fun <init> (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
 	public final fun getValue ()Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/PanelReading {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/view/PanelReading$Companion;
+	public fun <init> (Lio/github/yuroyami/kiteplayer/PlaybackStats;Ljava/util/List;Ljava/util/List;Lio/github/yuroyami/kiteplayer/VideoSize;Z)V
+	public final fun getBuffer ()Ljava/util/List;
+	public final fun getCopies ()Z
+	public final fun getSpeed ()Ljava/util/List;
+	public final fun getStats ()Lio/github/yuroyami/kiteplayer/PlaybackStats;
+	public final fun getView ()Lio/github/yuroyami/kiteplayer/VideoSize;
+	public final fun next (Lio/github/yuroyami/kiteplayer/PlaybackStats;Lio/github/yuroyami/kiteplayer/Progress;Lio/github/yuroyami/kiteplayer/VideoSize;)Lio/github/yuroyami/kiteplayer/view/PanelReading;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/PanelReading$Companion {
+	public final fun first (Lio/github/yuroyami/kiteplayer/PlaybackStats;Lio/github/yuroyami/kiteplayer/Progress;Lio/github/yuroyami/kiteplayer/VideoSize;Z)Lio/github/yuroyami/kiteplayer/view/PanelReading;
 }
 
 public final class io/github/yuroyami/kiteplayer/view/PictureDrag : java/lang/Enum {
@@ -389,6 +413,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsCommand : ja
 	public static final field Skip Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;
 	public static final field Slower Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;
 	public static final field SpeedMenu Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;
+	public static final field Statistics Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;
 	public static final field SubtitleMenu Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;
 	public static final field ToEnd Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;
 	public static final field ToStart Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;
@@ -573,15 +598,16 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsOption {
 public final class io/github/yuroyami/kiteplayer/view/PlayerControlsOptions {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions$Companion;
 	public fun <init> ()V
-	public synthetic fun <init> (JZLjava/util/List;ZLio/github/yuroyami/kiteplayer/view/PlayerControlsSkipPlace;Lkotlin/time/Duration;ZLjava/util/Set;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JZLjava/util/List;ZLio/github/yuroyami/kiteplayer/view/PlayerControlsSkipPlace;Lkotlin/time/Duration;ZLjava/util/Set;Ljava/util/Set;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-VId5KmI (JZLjava/util/List;ZLio/github/yuroyami/kiteplayer/view/PlayerControlsSkipPlace;Lkotlin/time/Duration;ZLjava/util/Set;Ljava/util/Set;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;
-	public static synthetic fun copy-VId5KmI$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;JZLjava/util/List;ZLio/github/yuroyami/kiteplayer/view/PlayerControlsSkipPlace;Lkotlin/time/Duration;ZLjava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;
+	public synthetic fun <init> (JZLjava/util/List;ZLio/github/yuroyami/kiteplayer/view/PlayerControlsSkipPlace;Lkotlin/time/Duration;ZLjava/util/Set;Ljava/util/Set;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JZLjava/util/List;ZLio/github/yuroyami/kiteplayer/view/PlayerControlsSkipPlace;Lkotlin/time/Duration;ZLjava/util/Set;Ljava/util/Set;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-AmsOMek (JZLjava/util/List;ZLio/github/yuroyami/kiteplayer/view/PlayerControlsSkipPlace;Lkotlin/time/Duration;ZLjava/util/Set;Ljava/util/Set;Z)Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;
+	public static synthetic fun copy-AmsOMek$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;JZLjava/util/List;ZLio/github/yuroyami/kiteplayer/view/PlayerControlsSkipPlace;Lkotlin/time/Duration;ZLjava/util/Set;Ljava/util/Set;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLockKeepsMediaKeys ()Z
 	public final fun getNextCountdown-FghU774 ()Lkotlin/time/Duration;
 	public final fun getShortcuts ()Ljava/util/List;
 	public final fun getShowsSkipButton ()Z
+	public final fun getShowsStatistics ()Z
 	public final fun getShowsTitle ()Z
 	public final fun getSkipPlace ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsSkipPlace;
 	public final fun getSleepFade-UwyO8pc ()J
@@ -597,6 +623,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsOptions$Comp
 
 public final class io/github/yuroyami/kiteplayer/view/PlayerControlsPanel : java/lang/Enum {
 	public static final field Sound Lio/github/yuroyami/kiteplayer/view/PlayerControlsPanel;
+	public static final field Statistics Lio/github/yuroyami/kiteplayer/view/PlayerControlsPanel;
 	public static final field Subtitles Lio/github/yuroyami/kiteplayer/view/PlayerControlsPanel;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsPanel;
@@ -612,16 +639,17 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsPlace : java
 }
 
 public final class io/github/yuroyami/kiteplayer/view/PlayerControlsRow {
-	public fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;Ljava/lang/String;Ljava/lang/String;ZIIFI)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;Ljava/lang/String;Ljava/lang/String;ZIIFIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;Ljava/lang/String;Ljava/lang/String;ZIIFI)Lio/github/yuroyami/kiteplayer/view/PlayerControlsRow;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsRow;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;Ljava/lang/String;Ljava/lang/String;ZIIFIILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsRow;
+	public fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;Ljava/lang/String;Ljava/lang/String;ZIIFILjava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;Ljava/lang/String;Ljava/lang/String;ZIIFILjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;Ljava/lang/String;Ljava/lang/String;ZIIFILjava/util/List;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsRow;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsRow;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;Ljava/lang/String;Ljava/lang/String;ZIIFILjava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsRow;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBackgroundColor ()I
 	public final fun getKey ()Ljava/lang/String;
 	public final fun getKind ()Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getLastStep ()I
+	public final fun getPoints ()Ljava/util/List;
 	public final fun getStep ()I
 	public final fun getTextScale ()F
 	public final fun getValue ()Ljava/lang/String;
@@ -634,9 +662,11 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsRowKind : ja
 	public static final field Button Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
 	public static final field Choice Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
 	public static final field Example Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
+	public static final field Graph Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
 	public static final field Heading Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
 	public static final field Slider Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
 	public static final field Switch Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
+	public static final field Text Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/PlayerControlsRowKind;
@@ -754,6 +784,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStandardButt
 	public static final field SleepTimer Lio/github/yuroyami/kiteplayer/view/PlayerControlsStandardButton;
 	public static final field Sound Lio/github/yuroyami/kiteplayer/view/PlayerControlsStandardButton;
 	public static final field Speed Lio/github/yuroyami/kiteplayer/view/PlayerControlsStandardButton;
+	public static final field Statistics Lio/github/yuroyami/kiteplayer/view/PlayerControlsStandardButton;
 	public static final field SubtitleLook Lio/github/yuroyami/kiteplayer/view/PlayerControlsStandardButton;
 	public static final field Subtitles Lio/github/yuroyami/kiteplayer/view/PlayerControlsStandardButton;
 	public static final field Volume Lio/github/yuroyami/kiteplayer/view/PlayerControlsStandardButton;
@@ -762,23 +793,39 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStandardButt
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/PlayerControlsStandardButton;
 }
 
+public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStatistic : java/lang/Enum {
+	public static final field Audio Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+	public static final field Buffer Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+	public static final field Decoder Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+	public static final field Dropped Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+	public static final field Network Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+	public static final field Offset Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+	public static final field Video Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+	public static final field View Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/PlayerControlsStatistic;
+}
+
 public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStrings {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings$Companion;
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;IIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAlignSubtitle ()Ljava/lang/String;
 	public final fun getAudio ()Ljava/lang/String;
 	public final fun getAutomaticQuality ()Ljava/lang/String;
 	public final fun getBack ()Ljava/lang/String;
 	public final fun getBehindLive ()Lkotlin/jvm/functions/Function1;
+	public final fun getChannels ()Lkotlin/jvm/functions/Function1;
 	public final fun getChannelsName ()Lkotlin/jvm/functions/Function1;
 	public final fun getChapterName ()Lkotlin/jvm/functions/Function1;
 	public final fun getChapters ()Ljava/lang/String;
 	public final fun getClearSpeech ()Ljava/lang/String;
 	public final fun getClose ()Ljava/lang/String;
+	public final fun getCopyText ()Ljava/lang/String;
 	public final fun getDecibels ()Lkotlin/jvm/functions/Function1;
 	public final fun getDelay ()Lkotlin/jvm/functions/Function1;
 	public final fun getEqualizer ()Ljava/lang/String;
@@ -788,6 +835,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStrings {
 	public final fun getFailed ()Lkotlin/jvm/functions/Function1;
 	public final fun getFaster ()Ljava/lang/String;
 	public final fun getFullScreen ()Ljava/lang/String;
+	public final fun getHardwareDecoder ()Lkotlin/jvm/functions/Function1;
 	public final fun getHideControls ()Ljava/lang/String;
 	public final fun getLive ()Ljava/lang/String;
 	public final fun getLoading ()Ljava/lang/String;
@@ -833,11 +881,14 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerControlsStrings {
 	public final fun getSleepOff ()Ljava/lang/String;
 	public final fun getSleepTimer ()Ljava/lang/String;
 	public final fun getSlower ()Ljava/lang/String;
+	public final fun getSoftwareDecoder ()Ljava/lang/String;
 	public final fun getSound ()Ljava/lang/String;
 	public final fun getSoundDelay ()Ljava/lang/String;
 	public final fun getSpeechLevel ()Lkotlin/jvm/functions/Function1;
 	public final fun getSpeed ()Ljava/lang/String;
 	public final fun getSpeedName ()Lkotlin/jvm/functions/Function1;
+	public final fun getStatistic ()Lkotlin/jvm/functions/Function1;
+	public final fun getStatistics ()Ljava/lang/String;
 	public final fun getStayHere ()Ljava/lang/String;
 	public final fun getStepBack ()Ljava/lang/String;
 	public final fun getStepForward ()Ljava/lang/String;
@@ -958,6 +1009,7 @@ public final class io/github/yuroyami/kiteplayer/view/SideButton : java/lang/Enu
 	public static final field SleepTimer Lio/github/yuroyami/kiteplayer/view/SideButton;
 	public static final field Sound Lio/github/yuroyami/kiteplayer/view/SideButton;
 	public static final field Speed Lio/github/yuroyami/kiteplayer/view/SideButton;
+	public static final field Statistics Lio/github/yuroyami/kiteplayer/view/SideButton;
 	public static final field SubtitleLook Lio/github/yuroyami/kiteplayer/view/SideButton;
 	public static final field Subtitles Lio/github/yuroyami/kiteplayer/view/SideButton;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;

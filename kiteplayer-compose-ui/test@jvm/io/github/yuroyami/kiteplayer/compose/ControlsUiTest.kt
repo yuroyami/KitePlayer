@@ -935,4 +935,26 @@ class ControlsUiTest {
         waitForIdle()
         onNodeWithText("Subtitles look like this", useUnmergedTree = true).assertDoesNotExist()
     }
+
+    @Test
+    fun theStatisticsOpenWithAKeyAndShowGraphs() = runComposeUiTest {
+        val target = ScriptedTarget(everything.copy(media = MediaItem("film.mp4")), Progress(bufferedAhead = 20.seconds))
+        setContent {
+            val source = remember { target.source() }
+            Controls(
+                source, Modifier.size(640.dp, 720.dp), remember { ControlsVisibility() }, DefaultControlsStyle, DefaultControlsLabels,
+                onFullScreen = null, onPictureInPicture = null,
+                options = io.github.yuroyami.kiteplayer.view.PlayerControlsOptions(showsStatistics = true),
+            )
+        }
+        onNodeWithContentDescription("Play").requestFocus()
+        onRoot().performKeyInput { pressKey(Key.D) }
+        waitForIdle()
+        onNodeWithText("aac").assertIsDisplayed()
+        onNodeWithText("20 s").assertIsDisplayed()
+        onNodeWithText("Copy as text").performClick()
+        onRoot().performKeyInput { pressKey(Key.D) }
+        waitForIdle()
+        onNodeWithText("Copy as text").assertDoesNotExist()
+    }
 }

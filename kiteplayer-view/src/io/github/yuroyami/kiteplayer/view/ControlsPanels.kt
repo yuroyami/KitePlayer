@@ -1,18 +1,23 @@
-@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+@file:OptIn(KitePlayerInternalApi::class, kotlin.experimental.ExperimentalObjCRefinement::class)
 
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.EqualizerSettings
+import io.github.yuroyami.kiteplayer.HwdecStatus
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.PlaybackStats
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -22,7 +27,13 @@ import kotlin.time.DurationUnit
  * A panel of the default controls that stays open while the viewer changes something in it: the sound (#1744) and the
  * look and the timing of the subtitles (#1626).
  */
-public enum class PlayerControlsPanel { Sound, Subtitles }
+public enum class PlayerControlsPanel {
+    Sound,
+    Subtitles,
+
+    /** What the player reads, decodes and drops, for [PlayerControlsOptions.showsStatistics]. */
+    Statistics,
+}
 
 /** A part of [PlayerControlsPanel.Sound], for [PlayerControlsOptions.soundParts]. */
 public enum class PlayerControlsSoundPart {
@@ -65,6 +76,33 @@ public enum class PlayerControlsCurve(public val gainsDb: List<Float>) {
     MoreTreble(listOf(0f, 0f, 0f, 0f, 0f, 1f, 2f, 4f, 5f, 6f)),
 }
 
+/** A line of the panel of the statistics, whose name [PlayerControlsStrings.statistic] gives. */
+public enum class PlayerControlsStatistic {
+    /** The codec, the size, the frame rate and the bitrate of the picture. */
+    Video,
+
+    /** The codec, the rate, the channels and the bitrate of the sound. */
+    Audio,
+
+    /** Whether the hardware decodes the picture. */
+    Decoder,
+
+    /** The size of the view in pixels. */
+    View,
+
+    /** The pictures that did not show, of all that were decoded. */
+    Dropped,
+
+    /** How far the picture is from the sound. */
+    Offset,
+
+    /** How much media is read ahead. */
+    Buffer,
+
+    /** How fast the media arrives. */
+    Network,
+}
+
 /** What a [PlayerControlsRow] is. */
 public enum class PlayerControlsRowKind {
     /** On or off, as [PlayerControlsRow.isOn] says. */
@@ -84,6 +122,12 @@ public enum class PlayerControlsRowKind {
 
     /** A line of text in the look the subtitles have now. */
     Example,
+
+    /** A name and a value that only show. */
+    Text,
+
+    /** A line over the last minute, from [PlayerControlsRow.points]. */
+    Graph,
 }
 
 /** One row of a [PlayerControlsPanel], which [PlayerControlsSnapshot.rows] lists. */
@@ -104,11 +148,14 @@ public class PlayerControlsRow(
     public val textScale: Float = 1f,
     /** The box behind the text of an example, in ARGB, or 0 for none. */
     public val backgroundColor: Int = 0,
+    /** The points of a graph from the oldest to now, one for each second, each from 0 to 1. */
+    public val points: List<Float> = emptyList(),
 ) {
     override fun equals(other: Any?): Boolean =
         this === other || other is PlayerControlsRow && key == other.key && kind == other.kind && label == other.label &&
             value == other.value && isOn == other.isOn && step == other.step && lastStep == other.lastStep &&
-            textScale.compareTo(other.textScale) == 0 && backgroundColor == other.backgroundColor
+            textScale.compareTo(other.textScale) == 0 && backgroundColor == other.backgroundColor &&
+            points == other.points
 
     override fun hashCode(): Int {
         var result = key.hashCode()
@@ -120,12 +167,13 @@ public class PlayerControlsRow(
         result = 31 * result + lastStep.hashCode()
         result = 31 * result + textScale.hashCode()
         result = 31 * result + backgroundColor.hashCode()
+        result = 31 * result + points.hashCode()
         return result
     }
 
     override fun toString(): String =
         "PlayerControlsRow(key=$key, kind=$kind, label=$label, value=$value, isOn=$isOn, step=$step, " +
-            "lastStep=$lastStep, textScale=$textScale, backgroundColor=$backgroundColor)"
+            "lastStep=$lastStep, textScale=$textScale, backgroundColor=$backgroundColor, points=$points)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -138,7 +186,8 @@ public class PlayerControlsRow(
         lastStep: Int = this.lastStep,
         textScale: Float = this.textScale,
         backgroundColor: Int = this.backgroundColor,
-    ): PlayerControlsRow = PlayerControlsRow(key, kind, label, value, isOn, step, lastStep, textScale, backgroundColor)
+        points: List<Float> = this.points,
+    ): PlayerControlsRow = PlayerControlsRow(key, kind, label, value, isOn, step, lastStep, textScale, backgroundColor, points)
 }
 
 /** What a row of a panel changes in the player. */
@@ -159,6 +208,9 @@ public sealed interface PanelChange {
 
     /** Shows [track] as the second subtitles, or none. The player answers it late. */
     public class SecondSubtitle(public val track: TrackId?) : PanelChange
+
+    /** Copies the statistics as text. The view that shows them does it, and not the player. */
+    public data object CopyText : PanelChange
 }
 
 /** Makes [change] in this player, for the ones that it takes at once. */
@@ -174,7 +226,7 @@ public fun KitePlayer.make(change: PanelChange) {
         is PanelChange.SubtitlePosition -> setSubtitlePosition(change.value)
         is PanelChange.SubtitleStyle -> setSubtitleStyle(change.value)
         is PanelChange.SubtitleDelay -> setSubtitleDelay(change.value)
-        PanelChange.AlignSubtitle, is PanelChange.SecondSubtitle -> Unit
+        PanelChange.AlignSubtitle, is PanelChange.SecondSubtitle, PanelChange.CopyText -> Unit
     }
 }
 
@@ -184,6 +236,7 @@ public fun KitePlayer.make(change: PanelChange) {
 public fun offersPanel(panel: PlayerControlsPanel, player: PlayerSnapshot, options: PlayerControlsOptions): Boolean = when (panel) {
     PlayerControlsPanel.Sound -> soundParts(player, options).isNotEmpty()
     PlayerControlsPanel.Subtitles -> subtitleParts(player, options).isNotEmpty()
+    PlayerControlsPanel.Statistics -> options.showsStatistics && player.media != null
 }
 
 /** The rows of [panel] for [player], with the parts that [options] asks for. Empty when it has nothing to offer. */
@@ -194,8 +247,10 @@ public fun panelRows(
     player: PlayerSnapshot,
     options: PlayerControlsOptions,
     words: PlayerControlsStrings,
+    reading: PanelReading? = null,
 ): List<PlayerControlsRow> {
     val rows = when (panel) {
+        PlayerControlsPanel.Statistics -> return reading?.let { statisticRows(player, it, words) }.orEmpty()
         PlayerControlsPanel.Sound -> soundRows(player, soundParts(player, options), words)
         PlayerControlsPanel.Subtitles -> subtitleRows(player, subtitleParts(player, options), words)
     }
@@ -292,6 +347,94 @@ private fun delayRow(key: String, label: String, delay: Duration, least: Int, wo
     return PlayerControlsRow(key, PlayerControlsRowKind.Slider, label, words.delay(delay), step = steps.roundToInt() + most, lastStep = 2 * most)
 }
 
+/** What the panel of the statistics shows beside the snapshot. [next] makes the one of a second later. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public class PanelReading(
+    public val stats: PlaybackStats,
+    /** Seconds of media read ahead, from the oldest to now. */
+    public val buffer: List<Float>,
+    /** Bytes a second, from the oldest to now. */
+    public val speed: List<Float>,
+    /** The size of the view in pixels, or null for one that has none yet. */
+    public val view: VideoSize?,
+    /** Whether the view can copy text. */
+    public val copies: Boolean,
+) {
+    public fun next(stats: PlaybackStats, progress: Progress, view: VideoSize?): PanelReading = PanelReading(
+        stats, (buffer + seconds(progress.bufferedAhead)).takeLast(MINUTE), (speed + stats.ioBytesPerSecond.toFloat()).takeLast(MINUTE), view, copies,
+    )
+
+    public companion object {
+        public fun first(stats: PlaybackStats, progress: Progress, view: VideoSize?, copies: Boolean): PanelReading =
+            PanelReading(stats, emptyList(), emptyList(), view, copies).next(stats, progress, view)
+
+        private fun seconds(value: Duration): Float = value.toDouble(DurationUnit.SECONDS).toFloat()
+        private const val MINUTE = 61
+    }
+}
+
+/** Codecs, sizes and numbers only: a title or an address would travel with the copied text. */
+private fun statisticRows(player: PlayerSnapshot, reading: PanelReading, words: PlayerControlsStrings) = buildList {
+    val stats = reading.stats
+    fun add(what: PlayerControlsStatistic, value: String?) {
+        if (value != null) add(PlayerControlsRow(what.name, PlayerControlsRowKind.Text, words.statistic(what), value))
+    }
+    fun graph(what: PlayerControlsStatistic, value: String, points: List<Float>, least: Float) {
+        val top = maxOf(least, points.max())
+        add(PlayerControlsRow(what.name, PlayerControlsRowKind.Graph, words.statistic(what), value, points = points.map { (it / top).coerceIn(0f, 1f) }))
+    }
+    fun selected(kind: TrackKind) = player.tracks.selected(kind)?.let(player.tracks::find)
+    if (reading.copies) add(PlayerControlsRow(COPY, PlayerControlsRowKind.Button, words.copyText))
+    val video = selected(TrackKind.Video)
+    add(
+        PlayerControlsStatistic.Video,
+        video?.let { track ->
+            val size = player.videoSize ?: track.videoSize
+            listOfNotNull(
+                track.codec, size?.let { "${it.width} x ${it.height}" }, track.frameRate?.let { "${oneDecimal(it)} fps" }, track.bitrate?.let(::bitText),
+            ).joinToString(", ")
+        },
+    )
+    add(
+        PlayerControlsStatistic.Audio,
+        selected(TrackKind.Audio)?.let { track ->
+            listOfNotNull(
+                track.codec, track.sampleRate?.let { "${oneDecimal(it / 1000.0)} kHz" }, track.channels?.let(words.channels), track.bitrate?.let(::bitText),
+            ).joinToString(", ")
+        },
+    )
+    if (video != null) {
+        add(
+            PlayerControlsStatistic.Decoder,
+            when (val used = stats.hardwareDecode) {
+                HwdecStatus.Software -> words.softwareDecoder
+                is HwdecStatus.HardwareZeroCopy -> words.hardwareDecoder(used.kind.name)
+                is HwdecStatus.HardwareWithDownload -> words.hardwareDecoder(used.kind.name)
+            },
+        )
+        add(PlayerControlsStatistic.View, reading.view?.let { "${it.width} x ${it.height}" })
+        val dropped = stats.droppedFramesLate + stats.droppedFramesDecode + stats.refusedFrames + (stats.lostFrames ?: 0)
+        add(PlayerControlsStatistic.Dropped, "$dropped / ${stats.decodedVideoFrames}")
+        add(PlayerControlsStatistic.Offset, words.delay(stats.avDrift))
+    }
+    graph(PlayerControlsStatistic.Buffer, "${oneDecimal(reading.buffer.last().toDouble())} s", reading.buffer, least = 10f)
+    graph(PlayerControlsStatistic.Network, bitText(reading.speed.last().toLong() * 8), reading.speed, least = 1000f)
+}
+
+private fun bitText(bits: Long): String = if (bits >= 1_000_000) "${oneDecimal(bits / 1e6)} Mbit/s" else "${bits / 1000} kbit/s"
+
+private fun oneDecimal(value: Double): String {
+    val tenths = (value * 10).roundToLong()
+    return if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${abs(tenths % 10)}"
+}
+
+/** [rows] as text for a support person, one line each. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun panelText(rows: List<PlayerControlsRow>): String =
+    rows.filter { it.kind == PlayerControlsRowKind.Text || it.kind == PlayerControlsRowKind.Graph }.joinToString("\n") { "${it.label}: ${it.value}" }
+
 /** What a press on [row] of [panel] changes, or nothing for a row that takes no press. */
 @KitePlayerInternalApi
 @HiddenFromObjC
@@ -314,8 +457,10 @@ public fun pressChanges(panel: PlayerControlsPanel, row: PlayerControlsRow, play
                 PlayerControlsSubtitlePart.SecondTrack -> PanelChange.SecondSubtitle(null)
             }
         }
+        PlayerControlsPanel.Statistics -> emptyList()
     }
     row.key == NIGHT -> listOf(PanelChange.NightMode(!row.isOn))
+    row.key == COPY -> listOf(PanelChange.CopyText)
     row.key == ALIGN -> listOf(PanelChange.AlignSubtitle)
     row.key == SECOND_OFF -> listOf(PanelChange.SecondSubtitle(null))
     row.key.startsWith(SECOND) ->
@@ -370,6 +515,7 @@ private const val PLACE = "place"
 private const val BOX = "background"
 private const val SUBTITLE_DELAY = "subtitle delay"
 private const val ALIGN = "align"
+private const val COPY = "copy"
 private const val SECOND = "second "
 private const val SECOND_OFF = "second off"
 

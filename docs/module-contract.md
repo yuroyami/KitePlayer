@@ -595,6 +595,10 @@ look of the system, leave `Size` and `Background` out, because the look of the s
 those of the player, so they stay with it and not with the item. A part shows only where it has an effect: a receiver
 that decodes the sound itself leaves only the delay, and clearer speech needs a sound with more than two channels.
 
+**Statistics.** `PlayerControlsOptions.showsStatistics` adds a third panel to the menu for more and to the key D. It
+reads `KitePlayer.stats` once a second while it is open and never while it is closed. The copied text holds codecs,
+sizes and numbers only. tvOS has no clipboard, so its panel has no button to copy.
+
 **Lock.** `PlayerControlsModel.lock` and `ControlsVisibility.lock`, or the entry in the menu for more, lock the
 controls against touches (#1552). The bar and the button to skip hide, and a touch, a drag or a key only shows a
 small lock with a line of text. A long press on it opens the controls, and so does a held Enter or space, or

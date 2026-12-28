@@ -41,6 +41,7 @@ import kotlin.time.Duration.Companion.seconds
 internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(), progress: Progress = Progress()) : ControlsPlayer {
     override val state = MutableStateFlow(snapshot)
     override val progress = MutableStateFlow(progress)
+    override val stats = MutableStateFlow(io.github.yuroyami.kiteplayer.PlaybackStats())
     override val interstitial = MutableStateFlow<io.github.yuroyami.kiteplayer.InterstitialPlayback?>(null)
     val calls = mutableListOf<String>()
     var refuseEverything = false
@@ -93,7 +94,7 @@ internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(
             is PanelChange.SubtitlePosition -> record("place ${thousandths(change.value)}").also { state.value = state.value.copy(subtitlePosition = change.value) }
             is PanelChange.SubtitleStyle -> record("box ${change.value?.backgroundColor?.toUInt()?.toString(16)}").also { state.value = state.value.copy(subtitleStyle = change.value) }
             is PanelChange.SubtitleDelay -> record("delay ${change.value}").also { state.value = state.value.copy(subtitleDelay = change.value) }
-            PanelChange.AlignSubtitle, is PanelChange.SecondSubtitle -> error("the player answers $change late")
+            PanelChange.AlignSubtitle, is PanelChange.SecondSubtitle, PanelChange.CopyText -> error("the player answers $change late")
         }
     }
 

@@ -4,7 +4,9 @@ package io.github.yuroyami.kiteplayer.view
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
@@ -118,6 +120,24 @@ internal class ControlsPanel(context: Context, private val model: PlayerControls
                 it.setPadding(0, dp(12f), 0, dp(4f))
                 Line(row, it, it, null)
             }
+            PlayerControlsRowKind.Text -> text(14f).let {
+                it.setPadding(0, dp(4f), 0, dp(4f))
+                Line(row, it, it, null)
+            }
+            PlayerControlsRowKind.Graph -> {
+                val name = text(14f)
+                val graph = PanelGraph(context)
+                val whole = LinearLayout(context).apply {
+                    orientation = VERTICAL
+                    setPadding(0, dp(4f), 0, dp(4f))
+                    addView(name)
+                    addView(graph, LayoutParams(LayoutParams.MATCH_PARENT, dp(40f)))
+                    // The focus stops here, so a D-pad can scroll to the last row.
+                    isFocusable = true
+                    setOnFocusChangeListener { view, focused -> view.setBackgroundColor(if (focused) 0x3DFFFFFF else Color.TRANSPARENT) }
+                }
+                Line(row, whole, graph, name)
+            }
             PlayerControlsRowKind.Slider -> {
                 val value = text(14f)
                 val bar = SeekBar(context).apply {
@@ -182,7 +202,12 @@ internal class ControlsPanel(context: Context, private val model: PlayerControls
                 if (control.contentDescription != said) control.contentDescription = said
                 line.value?.text = row.value
             }
-            is TextView -> control.text = row.label
+            is PanelGraph -> {
+                control.points = row.points
+                line.value?.text = "${row.label}: ${row.value}"
+                control.invalidate()
+            }
+            is TextView -> control.text = if (row.value.isEmpty()) row.label else "${row.label}: ${row.value}"
         }
     }
 
@@ -204,5 +229,25 @@ internal class ControlsPanel(context: Context, private val model: PlayerControls
         const val TEXT_SP = 15f
         const val PANEL_COLOR = 0xF0202124.toInt()
         const val EXAMPLE_COLOR = 0xFF5F6368.toInt()
+    }
+}
+
+/** The last minute, with now at the right edge. The text above it says the value. */
+private class PanelGraph(context: Context) : View(context) {
+    var points: List<Float> = emptyList()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        strokeWidth = 2 * resources.displayMetrics.density
+    }
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val from = 60 - (points.size - 1)
+        fun x(point: Int) = (from + point) * width / 60f
+        fun y(point: Int) = paint.strokeWidth + (height - 2 * paint.strokeWidth) * (1 - points[point])
+        for (index in 1 until points.size) canvas.drawLine(x(index - 1), y(index - 1), x(index), y(index), paint)
     }
 }

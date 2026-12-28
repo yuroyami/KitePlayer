@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.media3
 
 import android.graphics.SurfaceTexture
@@ -24,7 +26,15 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.ViewerSeeking
+import io.github.yuroyami.kiteplayer.internal.viewerMayGoBack
+import io.github.yuroyami.kiteplayer.internal.viewerMayLeave
+import io.github.yuroyami.kiteplayer.internal.viewerPlace
+import io.github.yuroyami.kiteplayer.internal.viewerReach
+import io.github.yuroyami.kiteplayer.internal.viewerRulesOf
+import io.github.yuroyami.kiteplayer.internal.viewerTopSpeed
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.view.AndroidPlayerViewRenderer
 import kotlinx.coroutines.CancellationException
@@ -78,7 +88,7 @@ internal class Media3Adapter(
 
     init {
         scope.launch {
-            combine(door.state, door.progress.map { it.liveWindow to it.bufferedAhead }.distinctUntilChanged()) { _, _ -> }.collect { refreshSoon() }
+            combine(door.state, door.progress.map { Triple(it.liveWindow, it.bufferedAhead, ruledPlace(it)) }.distinctUntilChanged()) { _, _ -> }.collect { refreshSoon() }
         }
     }
 
@@ -165,16 +175,28 @@ internal class Media3Adapter(
             .build()
     }
 
+    /** What the commands of an item with rules for the viewer follow (#1810), or null for one without. */
+    private fun ruledPlace(progress: Progress): Pair<Duration, Boolean>? =
+        if (viewerRulesOf(door.state.value).seeking == ViewerSeeking.Anywhere) null else progress.furthest to (progress.furthest > progress.position)
+
     /** Where the window of a live stream starts, which is zero to Media3. */
     private fun liveStart(): Duration = door.progress.value.liveWindow?.start ?: Duration.ZERO
 
     private fun commandsFor(snapshot: PlayerSnapshot, live: Boolean): Player.Commands {
-        val seekable = snapshot.seekable || live
+        val progress = door.progress.value
+        val seekable = (snapshot.seekable || live) && viewerRulesOf(snapshot).seeking != ViewerSeeking.Nowhere
+        val leaves = viewerMayLeave(snapshot, progress)
+        val goesBack = viewerMayGoBack(snapshot, progress)
         return Player.Commands.Builder()
             .addAll(*ALWAYS)
+            .addIf(Player.COMMAND_SEEK_TO_NEXT, leaves)
+            .addIf(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, leaves)
+            .addIf(Player.COMMAND_SEEK_TO_PREVIOUS, goesBack)
+            .addIf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, goesBack)
+            .addIf(Player.COMMAND_SEEK_TO_DEFAULT_POSITION, goesBack)
             .addIf(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, seekable)
             .addIf(Player.COMMAND_SEEK_BACK, seekable)
-            .addIf(Player.COMMAND_SEEK_FORWARD, seekable)
+            .addIf(Player.COMMAND_SEEK_FORWARD, seekable && viewerReach(snapshot, progress, progress.position).let { it == null || it > progress.position })
             .build()
     }
 
@@ -228,7 +250,7 @@ internal class Media3Adapter(
     }
 
     override fun handleSetPlaybackParameters(playbackParameters: PlaybackParameters): ListenableFuture<*> {
-        val speed = playbackParameters.speed.toDouble()
+        val speed = playbackParameters.speed.toDouble().coerceAtMost(viewerTopSpeed(door.state.value))
         door.setSpeed(speed)
         return settled { it.speed == speed }
     }
@@ -308,8 +330,13 @@ internal class Media3Adapter(
         if (current && seekCommand !in ITEM_STEPS) {
             // The default position of a live stream is its edge.
             val target = if (positionMs == C.TIME_UNSET) window?.edge ?: Duration.ZERO else start + positionMs.milliseconds
-            return later("seek") { door.seek(target) }
+            val allowed = viewerPlace(snapshot, door.progress.value, door.position(), target) ?: return DONE
+            return later("seek") { door.seek(allowed) }
         }
+        val back = seekCommand == Player.COMMAND_SEEK_TO_PREVIOUS || seekCommand == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ||
+            seekCommand !in ITEM_STEPS && mediaItemIndex < snapshot.queueIndex
+        val allowed = if (back) viewerMayGoBack(snapshot, door.progress.value) else viewerMayLeave(snapshot, door.progress.value)
+        if (!allowed) return DONE
         val plays = snapshot.playRequested
         val to = positionMs.takeIf { it != C.TIME_UNSET && it > 0 }?.milliseconds
         return later("change of item") {
@@ -504,9 +531,7 @@ internal class Media3Adapter(
 
         val ALWAYS = intArrayOf(
             Player.COMMAND_PLAY_PAUSE, Player.COMMAND_PREPARE, Player.COMMAND_STOP, Player.COMMAND_RELEASE,
-            Player.COMMAND_SEEK_TO_DEFAULT_POSITION, Player.COMMAND_SEEK_TO_MEDIA_ITEM,
-            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_MEDIA_ITEM,
             Player.COMMAND_SET_SPEED_AND_PITCH, Player.COMMAND_SET_SHUFFLE_MODE, Player.COMMAND_SET_REPEAT_MODE,
             Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE, Player.COMMAND_GET_METADATA,
             Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS,

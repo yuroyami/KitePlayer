@@ -79,6 +79,29 @@ in force, so what a setter changed earlier is kept.
 A subtitle file added with `addExternalSubtitle` was read with the old `hearingImpairedNotes`, so add it
 again to change that.
 
+## What the viewer may do
+
+A safety course must be watched in full, so its item says that the viewer may go back and may not jump over a part
+that was not seen:
+
+```kotlin
+val lesson = MediaItem(
+    "https://school.example/lesson-2.mp4",
+    viewerRules = ViewerRules(seeking = ViewerSeeking.UpToFurthest, fasterSpeed = false),
+)
+player.open(lesson)
+player.setFurthestPosition(server.furthestPlaceOf("lesson-2")) // what this viewer saw on another device
+```
+
+- `UpToFurthest` stops a jump ahead at the furthest place seen, and the next item of the queue opens once this one was
+  seen to its end. `Nowhere` allows no jump at all. `fasterSpeed = false` keeps the viewer at normal speed or slower.
+- The rules hold for the ready-made controls and their keys, the lock screen, the notification, a headset, a car, MPRIS, the
+  picture in picture window and [Media3](media3.md). The system shows only the buttons that work.
+- Your own calls always work: `seek`, `next` and `setSpeed` ask no rule. A control that you draw yourself has to read
+  `state.value.media?.viewerRules` and `progress.value.furthest`.
+- `Progress.furthest` is the furthest place seen of the open item, for every item. The player keeps one for each item of the
+  queue, and a memento carries them. A seek of the app counts as seen once it lands.
+
 ## State and events
 
 Flows tell your UI what is happening: `state`, `progress`, `stats`, `events`, `subtitleCues`,

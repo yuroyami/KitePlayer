@@ -21,6 +21,7 @@ import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoTransform
+import io.github.yuroyami.kiteplayer.internal.ViewerPresses
 import io.github.yuroyami.kiteplayer.view.PanelChange
 import io.github.yuroyami.kiteplayer.view.make
 import kotlinx.coroutines.CancellationException
@@ -64,12 +65,13 @@ internal interface ControlsTarget {
 }
 
 private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
+    private val presses = ViewerPresses(player)
     override val volumeCeiling: Float get() = player.volumeCeiling
     override fun position(): Duration = player.position()
     override fun play() = player.play()
     override fun pause() = player.pause(PauseReason.Viewer)
-    override fun requestSeek(to: Duration, mode: SeekMode) = player.requestSeek(to, mode)
-    override fun setSpeed(value: Double) = player.setSpeed(value)
+    override fun requestSeek(to: Duration, mode: SeekMode) = presses.requestSeek(to, mode)
+    override fun setSpeed(value: Double) = presses.setSpeed(value)
     override fun setVolume(value: Float) = player.setVolume(value)
     override fun setMuted(value: Boolean) = player.setMuted(value)
     override fun setSubtitlePosition(value: Float) = player.setSubtitlePosition(value)
@@ -83,14 +85,14 @@ private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
 
     override suspend fun alignSubtitle() = player.alignSubtitle()
     override suspend fun seekToLiveEdge() {
-        player.seekToLiveEdge()
+        presses.seekToLiveEdge()
     }
-    override suspend fun stepFrame(direction: StepDirection) = player.stepFrame(direction)
+    override suspend fun stepFrame(direction: StepDirection) = presses.stepFrame(direction)
     override suspend fun skipInterstitial() {
         val _ = player.skipInterstitial()
     }
-    override suspend fun next() = player.next()
-    override suspend fun previous() = player.previousOrRestart()
+    override suspend fun next() = presses.next()
+    override suspend fun previous() = presses.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
         player.selectTrack(kind, track)
     }

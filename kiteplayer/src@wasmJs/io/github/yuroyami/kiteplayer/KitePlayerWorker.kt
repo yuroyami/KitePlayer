@@ -642,6 +642,10 @@ public class KitePlayerWorker private constructor(
     /** Sets the ten-band equaliser. */
     public fun setEqualizer(settings: EqualizerSettings): Unit = send(Control.SetEqualizer(settings))
 
+    /** Says how far the viewer has seen an item. See [KitePlayer.setFurthestPosition]. */
+    public fun setFurthestPosition(position: Duration, queueIndex: Int? = null): Unit =
+        send(Control.SetFurthestPosition(position, queueIndex))
+
     /** Sets the positions to announce with [PlayerEvent.MarkerReached]. */
     public fun setMarkers(markers: List<Marker>): Unit = send(Control.SetMarkers(markers))
 

@@ -1,10 +1,11 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.internal.viewerMaySeek
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.readValue
 import kotlinx.coroutines.CoroutineScope
@@ -151,7 +152,7 @@ public class KitePlayerPictureInPicture internal constructor(
     /** The window reads its play button and range only when told they may have changed. */
     private suspend fun followWindowState() {
         player.state
-            .map { WindowFacts(it.status, it.duration, it.seekable, it.playRequested) }
+            .map { WindowFacts(it.status, it.duration, viewerMaySeek(it), it.playRequested) }
             .distinctUntilChanged()
             .collect { facts ->
                 control.requiresLinearPlayback = !facts.seekable

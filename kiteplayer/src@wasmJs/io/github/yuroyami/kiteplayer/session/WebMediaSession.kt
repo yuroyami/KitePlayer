@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.session
 
@@ -8,6 +8,11 @@ import io.github.yuroyami.kiteplayer.KitePlayerWorker
 import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
+import io.github.yuroyami.kiteplayer.internal.viewerMayGoBack
+import io.github.yuroyami.kiteplayer.internal.viewerMayLeave
+import io.github.yuroyami.kiteplayer.internal.viewerPlace
+import io.github.yuroyami.kiteplayer.internal.viewerReach
+import io.github.yuroyami.kiteplayer.internal.viewerStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,12 +90,13 @@ public class KitePlayerMediaSession internal constructor(
         bridge.onAction("play") { _, _ -> val _ = runCatching { player.play() } }
         bridge.onAction("pause") { _, _ -> val _ = runCatching { player.pause() } }
         bridge.onAction("stop") { _, _ -> val _ = runCatching { player.pause() } }
-        bridge.onAction("nexttrack") { _, _ -> scope.launch { val _ = runCatching { player.next() } } }
-        bridge.onAction("previoustrack") { _, _ -> scope.launch { val _ = runCatching { player.previousOrRestart() } } }
+        bridge.onAction("nexttrack") { _, _ -> if (viewerMayLeave(now, sampled)) scope.launch { val _ = runCatching { player.next() } } }
+        bridge.onAction("previoustrack") { _, _ -> if (viewerMayGoBack(now, sampled)) scope.launch { val _ = runCatching { player.previousOrRestart() } } }
         bridge.onAction("seekforward") { _, offset -> skipBy(if (offset > 0.0) offset.seconds else skipInterval) }
         bridge.onAction("seekbackward") { _, offset -> skipBy(-(if (offset > 0.0) offset.seconds else skipInterval)) }
         bridge.onAction("seekto") { time, _ ->
-            if (time >= 0.0) scope.launch { val _ = runCatching { player.seek(time.seconds) } }
+            val to = if (time >= 0.0) viewerPlace(now, sampled, sampled.position, time.seconds) else null
+            if (to != null) scope.launch { val _ = runCatching { player.seek(to) } }
         }
         val mirror = MediaSessionMirror<String>(bridge::publishMetadata, bridge::publishPlayback)
         scope.launch {
@@ -110,8 +116,16 @@ public class KitePlayerMediaSession internal constructor(
         }
     }
 
+    private val now get() = player.state.value
+    private val sampled get() = player.progress.value
+
     private fun skipBy(by: Duration) {
-        val _ = runCatching { player.requestSeekBy(by) }
+        if (viewerReach(now, sampled, sampled.position) == null) {
+            val _ = runCatching { player.requestSeekBy(by) }
+        } else {
+            val to = viewerStep(now, sampled, sampled.position, by) ?: return
+            scope.launch { val _ = runCatching { player.seek(to) } }
+        }
     }
 
     override fun close() {

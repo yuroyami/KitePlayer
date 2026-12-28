@@ -960,6 +960,13 @@ public class Progress(
      * See [KitePlayer.setSleepTimer].
      */
     public val sleepTimeLeft: Duration? = null,
+    /**
+     * The furthest place of the item that played, or that a seek of the app landed at (#1810). The player keeps it for each item of
+     * the queue until another queue opens, and [KitePlayer.memento] saves it. An app that knows it from
+     * another device sets it with [KitePlayer.setFurthestPosition]. It is as far as the viewer may jump
+     * under [ViewerSeeking.UpToFurthest].
+     */
+    public val furthest: Duration = ZERO,
 ) {
     /** The constructor from before [liveWindow], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -972,7 +979,7 @@ public class Progress(
         lastTimeOfDayMillis: Long? = null,
     ) : this(
         position, bufferedAhead, bufferedRanges, timeOfDayMillis, firstTimeOfDayMillis, lastTimeOfDayMillis,
-        liveWindow = null, sleepTimeLeft = null,
+        liveWindow = null, sleepTimeLeft = null, furthest = ZERO,
     )
 
     /** [position] in milliseconds. For Java, which cannot read a [Duration] (#394). */
@@ -980,6 +987,9 @@ public class Progress(
 
     /** [bufferedAhead] in milliseconds. For Java, which cannot read a [Duration] (#394). */
     public val bufferedAheadMillis: Long get() = bufferedAhead.inWholeMilliseconds
+
+    /** [furthest] in milliseconds. For Java, which cannot read a [Duration]. */
+    public val furthestMillis: Long get() = furthest.inWholeMilliseconds
 
     /** [sleepTimeLeft] in milliseconds, or null. For Java, which cannot read a [Duration]. */
     public val sleepTimeLeftMillis: Long? get() = sleepTimeLeft?.inWholeMilliseconds
@@ -998,7 +1008,8 @@ public class Progress(
             firstTimeOfDayMillis == other.firstTimeOfDayMillis &&
             lastTimeOfDayMillis == other.lastTimeOfDayMillis &&
             liveWindow == other.liveWindow &&
-            sleepTimeLeft == other.sleepTimeLeft
+            sleepTimeLeft == other.sleepTimeLeft &&
+            furthest == other.furthest
     }
 
     override fun hashCode(): Int {
@@ -1010,6 +1021,7 @@ public class Progress(
         result = 31 * result + lastTimeOfDayMillis.hashCode()
         result = 31 * result + liveWindow.hashCode()
         result = 31 * result + sleepTimeLeft.hashCode()
+        result = 31 * result + furthest.hashCode()
         return result
     }
 
@@ -1017,7 +1029,7 @@ public class Progress(
         "Progress(position=$position, bufferedAhead=$bufferedAhead, " +
             "bufferedRanges=$bufferedRanges, timeOfDayMillis=$timeOfDayMillis, " +
             "firstTimeOfDayMillis=$firstTimeOfDayMillis, lastTimeOfDayMillis=$lastTimeOfDayMillis, " +
-            "liveWindow=$liveWindow, sleepTimeLeft=$sleepTimeLeft)"
+            "liveWindow=$liveWindow, sleepTimeLeft=$sleepTimeLeft, furthest=$furthest)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1029,6 +1041,7 @@ public class Progress(
         lastTimeOfDayMillis: Long? = this.lastTimeOfDayMillis,
         liveWindow: LiveWindow? = this.liveWindow,
         sleepTimeLeft: Duration? = this.sleepTimeLeft,
+        furthest: Duration = this.furthest,
     ): Progress = Progress(
         position = position,
         bufferedAhead = bufferedAhead,
@@ -1038,6 +1051,7 @@ public class Progress(
         lastTimeOfDayMillis = lastTimeOfDayMillis,
         liveWindow = liveWindow,
         sleepTimeLeft = sleepTimeLeft,
+        furthest = furthest,
     )
 
     /** The copy from before [liveWindow], kept for compiled callers. */
@@ -1058,6 +1072,7 @@ public class Progress(
         lastTimeOfDayMillis = lastTimeOfDayMillis,
         liveWindow = liveWindow,
         sleepTimeLeft = sleepTimeLeft,
+        furthest = furthest,
     )
 }
 

@@ -124,6 +124,7 @@ internal fun continuesInFile(current: MediaItem, next: MediaItem): Boolean {
         cover = current.cover,
         chapters = current.chapters,
         keepsFileChapters = current.keepsFileChapters,
+        viewerRules = current.viewerRules,
         // How a crossfade treats the join is no part of which file is played (#434).
         runsIntoNext = current.runsIntoNext,
     )

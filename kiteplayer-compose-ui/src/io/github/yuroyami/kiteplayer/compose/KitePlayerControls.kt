@@ -135,10 +135,12 @@ import io.github.yuroyami.kiteplayer.InterstitialPlayback
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StepDirection
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.internal.viewerMaySeek
 import io.github.yuroyami.kiteplayer.view.EDGE_GESTURES
 import io.github.yuroyami.kiteplayer.view.MenuEntry
 import io.github.yuroyami.kiteplayer.view.NoteTime
@@ -396,7 +398,7 @@ internal fun Controls(
         ControlsMenu.Subtitles -> subtitles.options.isNotEmpty()
         ControlsMenu.Quality -> quality.options.size > 2
         ControlsMenu.Speed -> speed.options.isNotEmpty()
-        ControlsMenu.Chapters -> source.snapshot.seekable && source.snapshot.chapters.size > 1
+        ControlsMenu.Chapters -> viewerMaySeek(source.snapshot) && source.snapshot.chapters.size > 1
         ControlsMenu.PictureSize -> source.snapshot.videoSize != null
         ControlsMenu.SleepTimer -> source.snapshot.media != null
         ControlsMenu.Sound, ControlsMenu.SubtitleLook, ControlsMenu.Statistics -> offersPanel(menu.panel!!, source.snapshot, options)
@@ -504,8 +506,8 @@ internal fun Controls(
         skipCounts = skips.secondsLeft != null
     }
     LaunchedEffect(source) {
-        snapshotFlow { SkipInputs(source.snapshot, source.progress.position, source.interstitial, skipOptions, skipWords) }.collect { now ->
-            if (skips.update(now.player, now.position, now.ad, now.options)) source.launch("next") { next() }
+        snapshotFlow { SkipInputs(source.snapshot, source.progress, source.interstitial, skipOptions, skipWords) }.collect { now ->
+            if (skips.update(now.player, now.progress.position, now.ad, now.options, now.progress)) source.launch("next") { next() }
             showSkip()
         }
     }
@@ -577,7 +579,7 @@ internal fun Controls(
 
     fun can(command: PlayerControlsCommand): Boolean {
         val queue = source.snapshot.queue.size > 1 && PlayerControlsStandardButton.PreviousAndNext !in additions.hiddenButtons
-        return canRun(command, source.snapshot, seekBar.seekable, seekBar.behindLive != null, queue, skipText != null, ::shows)
+        return canRun(command, source.snapshot, seekBar.seekable, seekBar.behindLive != null, queue, skipText != null, source.progress, ::shows)
     }
 
     /** Does what the list of the shortcuts has for [event], and answers whether the key was taken (#1624). */
@@ -1144,7 +1146,7 @@ private fun ItemTitle(title: String, subtitle: String?, style: KitePlayerControl
 /** What decides about the button to skip, read together so one change of any of them is one look. */
 private class SkipInputs(
     val player: PlayerSnapshot,
-    val position: Duration,
+    val progress: Progress,
     val ad: InterstitialPlayback?,
     val options: PlayerControlsOptions,
     val words: KitePlayerControlsLabels,

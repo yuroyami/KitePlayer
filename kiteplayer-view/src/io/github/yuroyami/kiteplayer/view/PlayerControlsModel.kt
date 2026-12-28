@@ -19,6 +19,7 @@ import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.VideoTransform
+import io.github.yuroyami.kiteplayer.internal.ViewerPresses
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -667,6 +668,7 @@ internal interface ControlsPlayer {
 }
 
 private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
+    private val presses = ViewerPresses(player)
     override val state: StateFlow<PlayerSnapshot> get() = player.state
     override val progress: StateFlow<Progress> get() = player.progress
     override val stats: StateFlow<PlaybackStats> get() = player.stats
@@ -675,8 +677,8 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override fun position(): Duration = player.position()
     override fun play() = player.play()
     override fun pause() = player.pause(PauseReason.Viewer)
-    override fun requestSeek(to: Duration, mode: SeekMode) = player.requestSeek(to, mode)
-    override fun setSpeed(value: Double) = player.setSpeed(value)
+    override fun requestSeek(to: Duration, mode: SeekMode) = presses.requestSeek(to, mode)
+    override fun setSpeed(value: Double) = presses.setSpeed(value)
     override fun setVolume(value: Float) = player.setVolume(value)
     override fun setMuted(value: Boolean) = player.setMuted(value)
     override fun setSubtitlePosition(value: Float) = player.setSubtitlePosition(value)
@@ -687,13 +689,13 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override fun setVideoTransform(value: VideoTransform) = player.setVideoTransform(value)
     override fun make(change: PanelChange) = player.make(change)
     override suspend fun alignSubtitle() = player.alignSubtitle()
-    override suspend fun seekToLiveEdge() = player.seekToLiveEdge()
-    override suspend fun stepFrame(direction: StepDirection) = player.stepFrame(direction)
+    override suspend fun seekToLiveEdge() = presses.seekToLiveEdge()
+    override suspend fun stepFrame(direction: StepDirection) = presses.stepFrame(direction)
     override suspend fun skipInterstitial() {
         val _ = player.skipInterstitial()
     }
-    override suspend fun next() = player.next()
-    override suspend fun previous() = player.previousOrRestart()
+    override suspend fun next() = presses.next()
+    override suspend fun previous() = presses.previousOrRestart()
     override suspend fun selectTrack(kind: TrackKind, track: TrackId?) {
         player.selectTrack(kind, track)
     }
@@ -1302,7 +1304,7 @@ public class PlayerControlsModel internal constructor(
     private fun can(command: PlayerControlsCommand): Boolean {
         val now = state.value
         val sides = now.sideButtons()
-        return canRun(command, target.state.value, now.seekable, now.behindLive != null, now.hasQueue, now.skipText != null) { it in sides }
+        return canRun(command, target.state.value, now.seekable, now.behindLive != null, now.hasQueue, now.skipText != null, target.progress.value) { it in sides }
     }
 
     /**
@@ -1360,7 +1362,7 @@ public class PlayerControlsModel internal constructor(
 
     private fun followSkips() {
         if (closed) return
-        if (skips.update(target.state.value, target.progress.value.position, target.interstitial.value, options)) {
+        if (skips.update(target.state.value, target.progress.value.position, target.interstitial.value, options, target.progress.value)) {
             val _ = launch("next") { next() }
         }
     }
@@ -1642,8 +1644,8 @@ public class PlayerControlsModel internal constructor(
             visible = visible,
             showsPlay = showsPlay(player),
             hasQueue = player.queue.size > 1 && PlayerControlsStandardButton.PreviousAndNext !in hiddenButtons,
-            canGoPrevious = player.seekable || queueStep(player, -1),
-            canGoNext = queueStep(player, 1),
+            canGoPrevious = canGoPrevious(player, progress),
+            canGoNext = canGoNext(player, progress),
             position = progress.position,
             duration = total,
             seekable = scrub.seekable,

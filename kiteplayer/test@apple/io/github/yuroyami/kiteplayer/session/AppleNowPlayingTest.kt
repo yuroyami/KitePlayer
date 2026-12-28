@@ -69,6 +69,11 @@ class AppleNowPlayingTest {
             assertFalse(commands.nextTrackCommand.enabled)
             assertFalse(commands.changePlaybackPositionCommand.enabled)
             assertEquals(MediaSessionPhase.Paused, played.last())
+
+            // The furthest place of a course that must be seen in full (#1810).
+            card.show(state("A Holiday").copy(canSkipForward = false), null)
+            assertFalse(commands.skipForwardCommand.enabled)
+            assertTrue(commands.skipBackwardCommand.enabled)
         } finally {
             card.close()
             player.close()

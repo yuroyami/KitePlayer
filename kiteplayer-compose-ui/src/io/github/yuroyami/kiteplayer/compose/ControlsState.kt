@@ -44,7 +44,8 @@ import io.github.yuroyami.kiteplayer.view.panelRows
 import io.github.yuroyami.kiteplayer.view.panelText
 import io.github.yuroyami.kiteplayer.view.pressChanges
 import io.github.yuroyami.kiteplayer.view.qualityEntries
-import io.github.yuroyami.kiteplayer.view.queueStep
+import io.github.yuroyami.kiteplayer.view.canGoNext
+import io.github.yuroyami.kiteplayer.view.canGoPrevious
 import io.github.yuroyami.kiteplayer.view.retryHelps
 import io.github.yuroyami.kiteplayer.view.showsPlay
 import io.github.yuroyami.kiteplayer.view.slideChanges
@@ -78,10 +79,10 @@ public class TransportState internal constructor(private val source: ControlsSou
     public val showsPlay: Boolean get() = showsPlay(source.snapshot)
 
     /** True when the previous button does something: the item can start again, or the queue has one before it. */
-    public val canGoPrevious: Boolean get() = source.snapshot.seekable || queueStep(source.snapshot, -1)
+    public val canGoPrevious: Boolean get() = canGoPrevious(source.snapshot, source.progress)
 
     /** True when the queue has an item after this one, counting a queue that repeats as round. */
-    public val canGoNext: Boolean get() = queueStep(source.snapshot, 1)
+    public val canGoNext: Boolean get() = canGoNext(source.snapshot, source.progress)
 
     /** Plays when [showsPlay], and pauses otherwise. */
     public fun togglePlay() {

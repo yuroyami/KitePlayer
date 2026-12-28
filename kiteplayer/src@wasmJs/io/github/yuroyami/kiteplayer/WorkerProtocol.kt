@@ -185,6 +185,7 @@ internal sealed class Control(val member: String) {
     data class SetAudioDelay(val value: Duration) : Control("setAudioDelay")
     data class SetSleepTimer(val timer: SleepTimer?, val fade: Duration) : Control("setSleepTimer")
     data class SetEqualizer(val settings: EqualizerSettings) : Control("setEqualizer")
+    data class SetFurthestPosition(val position: Duration, val queueIndex: Int?) : Control("setFurthestPosition")
     data class SetMarkers(val markers: List<Marker>) : Control("setMarkers")
 }
 
@@ -252,7 +253,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 53
+internal const val WORKER_PROTOCOL: Int = 54
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -584,6 +585,10 @@ private fun encodeControl(control: Control): JsAny = record {
             put("fade", control.fade)
         }
         is Control.SetEqualizer -> put("value", encodeEqualizer(control.settings))
+        is Control.SetFurthestPosition -> {
+            put("position", control.position)
+            put("queueIndex", control.queueIndex)
+        }
         is Control.SetMarkers -> put("value", control.markers.encodeEach(::encodeMarker))
     }
 }
@@ -692,6 +697,8 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     put("chapters", item.chapters.encodeEach(::encodeChapter))
     put("keepsFileChapters", item.keepsFileChapters)
     put("stillDuration", item.stillDuration)
+    put("viewerSeeking", item.viewerRules.seeking.name)
+    put("viewerFasterSpeed", item.viewerRules.fasterSpeed)
     put("cover", item.cover?.let(::encodeCoverSource))
     if (item.runsIntoNext) put("runsIntoNext", true)
     item.replayGainDb?.let { put("replayGainDb", it) }
@@ -1371,6 +1378,7 @@ private fun encodeProgress(progress: Progress): JsAny = record {
     put("firstTimeOfDay", progress.firstTimeOfDayMillis)
     put("lastTimeOfDay", progress.lastTimeOfDayMillis)
     put("sleepTimeLeft", progress.sleepTimeLeft)
+    put("furthest", progress.furthest)
     // The window of a live stream that a seek reaches (#677).
     put(
         "liveWindow",
@@ -2137,6 +2145,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "setAudioDelay" -> Control.SetAudioDelay(o.micros("value") ?: missing("value"))
     "setSleepTimer" -> Control.SetSleepTimer(o.child("value")?.let(::decodeSleepTimer), o.micros("fade") ?: missing("fade"))
     "setEqualizer" -> Control.SetEqualizer(decodeEqualizer(o.child("value") ?: missing("value")))
+    "setFurthestPosition" -> Control.SetFurthestPosition(o.micros("position") ?: missing("position"), o.int("queueIndex"))
     "setMarkers" -> Control.SetMarkers(o.list("value", ::decodeMarker) ?: missing("value"))
     else -> null
 }
@@ -2194,6 +2203,7 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     chapters = o.list("chapters", ::decodeChapter).orEmpty(),
     keepsFileChapters = o.flag("keepsFileChapters"),
     stillDuration = o.micros("stillDuration"),
+    viewerRules = ViewerRules(o.enum<ViewerSeeking>("viewerSeeking") ?: ViewerSeeking.Anywhere, o.bool("viewerFasterSpeed") ?: true),
     cover = o.child("cover")?.let(::decodeCoverSource),
     runsIntoNext = o.flag("runsIntoNext"),
     replayGainDb = o.float("replayGainDb"),
@@ -2830,6 +2840,7 @@ private fun decodeProgress(o: JsAny): Progress = Progress(
         LiveWindow(window.micros("start") ?: missing("start"), window.micros("edge") ?: missing("edge"))
     },
     sleepTimeLeft = o.micros("sleepTimeLeft"),
+    furthest = o.micros("furthest") ?: Duration.ZERO,
 )
 
 private fun decodeStats(o: JsAny): PlaybackStats {

@@ -8,6 +8,8 @@ import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
+import io.github.yuroyami.kiteplayer.ViewerSeeking
+import io.github.yuroyami.kiteplayer.ViewerRules
 import io.github.yuroyami.kiteplayer.VideoSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,6 +58,22 @@ class MediaSessionStateTest {
         assertEquals(listOf(null, "one", "two"), listOf(0, 5, 20).map { at(it).chapter?.title })
         assertTrue(at(20).needsPush(at(19), 1.seconds), "a crossing is news")
         assertFalse(at(7).needsPush(at(6), 1.seconds))
+    }
+
+    /** The system shows only what the rules of the item allow (#1810). */
+    @Test
+    fun aCourseOffersOnlyWhatTheViewerMayDo() {
+        fun course(seeking: ViewerSeeking) = snapshot(queueSize = 3, queueIndex = 1, queueOrder = listOf(0, 1, 2))
+            .copy(status = PlaybackStatus.Playing, media = MediaItem("a.mp4", viewerRules = ViewerRules(seeking)))
+        fun MediaSessionState.offers() = listOf(canSeek, canSkipForward, hasNext, hasPrevious)
+        val edge = Progress(position = 20.seconds, furthest = 20.seconds)
+        assertEquals(listOf(true, false, false, true), course(ViewerSeeking.UpToFurthest).toMediaSessionState(edge).offers())
+        assertEquals(listOf(true, true, false, true), course(ViewerSeeking.UpToFurthest).toMediaSessionState(edge.copy(position = 5.seconds)).offers())
+        val seen = Progress(position = 20.seconds, furthest = 60.seconds)
+        assertEquals(listOf(true, true, true, true), course(ViewerSeeking.UpToFurthest).toMediaSessionState(seen).offers())
+        assertEquals(listOf(false, false, false, false), course(ViewerSeeking.Nowhere).toMediaSessionState(edge).offers())
+        assertEquals(listOf(false, false, true, true), course(ViewerSeeking.Nowhere).toMediaSessionState(seen).offers())
+        assertEquals(listOf(true, true, true, true), course(ViewerSeeking.Anywhere).toMediaSessionState(edge).offers())
     }
 
     /** A radio station's song is the title, and the station moves to the artist line (#423). */

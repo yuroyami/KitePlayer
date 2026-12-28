@@ -498,6 +498,12 @@ public class KitePlayerJava(
         player.setSleepTimer(timer, fadeMillis.milliseconds)
     }
 
+    /** `KitePlayer.setFurthestPosition` at [positionMillis] of the item at [queueIndex], or of the open one for null (#1810). */
+    @JvmOverloads
+    public fun setFurthestPosition(positionMillis: Long, queueIndex: Int? = null) {
+        player.setFurthestPosition(positionMillis.milliseconds, queueIndex)
+    }
+
     /** `KitePlayer.setAbLoop` between [aMillis] and [bMillis]. Null for A clears the loop. */
     @JvmOverloads
     public fun setAbLoop(aMillis: Long?, bMillis: Long? = null) {

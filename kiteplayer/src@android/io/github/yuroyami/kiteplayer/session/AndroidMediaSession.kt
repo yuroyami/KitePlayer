@@ -22,6 +22,7 @@ import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
 import io.github.yuroyami.kiteplayer.Progress
+import io.github.yuroyami.kiteplayer.internal.ViewerPresses
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -408,6 +409,8 @@ public class KitePlayerMediaSession(
     }
 
     private inner class Callback : MediaSession.Callback() {
+        private val presses = ViewerPresses(player)
+
         override fun onPlay() = player.playFromRemote()
         override fun onPause() = player.pauseFromRemote()
         override fun onStop() = player.pauseFromRemote()
@@ -433,15 +436,15 @@ public class KitePlayerMediaSession(
 
         // A refused seek throws, and an exception that leaves this scope ends the process.
         override fun onSeekTo(positionMillis: Long) {
-            scope.launch { val _ = runCatching { player.seek(positionMillis.milliseconds) } }
+            scope.launch { val _ = runCatching { presses.seek(positionMillis.milliseconds) } }
         }
 
         override fun onSkipToNext() {
-            scope.launch { val _ = runCatching { player.next() } }
+            scope.launch { val _ = runCatching { presses.next() } }
         }
 
         override fun onSkipToPrevious() {
-            scope.launch { val _ = runCatching { player.previousOrRestart() } }
+            scope.launch { val _ = runCatching { presses.previousOrRestart() } }
         }
 
         override fun onFastForward() = skipBy(skipInterval)
@@ -481,7 +484,7 @@ public class KitePlayerMediaSession(
         }
 
         private fun skipBy(by: Duration) {
-            val _ = runCatching { player.requestSeekBy(by) }
+            val _ = runCatching { presses.requestSeekBy(by) }
         }
     }
 
@@ -627,10 +630,9 @@ internal fun actionsFor(state: MediaSessionState): Long {
         PlaybackState.ACTION_PLAY_PAUSE or
         PlaybackState.ACTION_STOP
     if (state.canSeek) {
-        actions = actions or PlaybackState.ACTION_SEEK_TO or
-            PlaybackState.ACTION_FAST_FORWARD or
-            PlaybackState.ACTION_REWIND
+        actions = actions or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_REWIND
     }
+    if (state.canSkipForward) actions = actions or PlaybackState.ACTION_FAST_FORWARD
     if (state.hasNext) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
     // Previous also starts the item again, so it is there whenever the item can seek (#424).
     if (state.offersPrevious) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS

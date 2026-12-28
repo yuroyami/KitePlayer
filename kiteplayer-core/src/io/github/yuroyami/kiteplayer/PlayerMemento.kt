@@ -121,6 +121,11 @@ public class PlayerMemento(
     public val subtitleStretch: Double = 1.0,
     /** The same for the second subtitle track. */
     public val secondarySubtitleStretch: Double = 1.0,
+    /**
+     * The furthest place that was seen of each item of [queue], in its order, as [Progress.furthest] says it
+     * (#1810). Empty when nothing was seen yet.
+     */
+    public val furthestPositions: List<Duration> = emptyList(),
 ) {
     /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -187,7 +192,7 @@ public class PlayerMemento(
      * `.selectImmediately` and `.added` for one that was added while the item played,
      * for each linked file `queue.N.linkedFile.M.uri`, `queue.N.thumbnails.uri` and
      * `queue.N.thumbnailsFromVideo`, `queue.N.cover.uri`, `queue.N.cover.preferFile`, `queue.N.keepsFileChapters`,
-     * `queue.N.stillDuration`,
+     * `queue.N.stillDuration`, `queue.N.viewerRules.seeking`, `queue.N.viewerRules.fasterSpeed`,
      * for each chapter `queue.N.chapter.M.start`, `end`, `title`, `skipType`, `imageUri` and `link`, and for each interstitial `queue.N.interstitial.M.at`,
      * `.skippable`, `.once`, `.resumeOffset`, `.playoutLimit`, `.skipAfter`,
      * `.assetSkipAfter.K` and `.link.K`, with the keys of each asset after
@@ -224,6 +229,7 @@ public class PlayerMemento(
         put("subtitleDelay", subtitleDelay.inWholeMicroseconds.toString())
         put("subtitleStretch", subtitleStretch.toString())
         put("secondarySubtitleStretch", secondarySubtitleStretch.toString())
+        if (furthestPositions.isNotEmpty()) put("furthestPositions", furthestPositions.joinToString(" ") { it.inWholeMicroseconds.toString() })
         put("audioDelay", audioDelay.inWholeMicroseconds.toString())
         audioLanguage?.let { put("audioLanguage", it) }
         subtitleLanguage?.let { put("subtitleLanguage", it) }
@@ -455,6 +461,10 @@ public class PlayerMemento(
                     }.toList(),
                 stillDuration = properties["${at}stillDuration"]?.let(::durationFromMemento),
                 keepsFileChapters = properties["${at}keepsFileChapters"]?.toBooleanStrict() ?: false,
+                viewerRules = ViewerRules(
+                    seeking = properties["${at}viewerRules.seeking"]?.let(ViewerSeeking::valueOf) ?: ViewerSeeking.Anywhere,
+                    fasterSpeed = properties["${at}viewerRules.fasterSpeed"]?.toBooleanStrict() ?: true,
+                ),
                 thumbnailsFromVideo = properties["${at}thumbnailsFromVideo"]?.toBooleanStrict(),
                 replayGainDb = properties["${at}replayGainDb"]?.toFloat(),
                 drm = drmKeys[at]?.let { DrmConfig(keys = it) },
@@ -484,6 +494,8 @@ public class PlayerMemento(
                 subtitleDelay = need("subtitleDelay").toLong().microseconds,
                 subtitleStretch = properties["subtitleStretch"]?.toDouble() ?: 1.0,
                 secondarySubtitleStretch = properties["secondarySubtitleStretch"]?.toDouble() ?: 1.0,
+                furthestPositions = properties["furthestPositions"]
+                    ?.split(" ")?.filter { it.isNotBlank() }?.map { it.toLong().microseconds }.orEmpty(),
                 audioDelay = need("audioDelay").toLong().microseconds,
                 audioLanguage = properties["audioLanguage"],
                 subtitleLanguage = properties["subtitleLanguage"],
@@ -598,6 +610,7 @@ public class PlayerMemento(
             subtitleDelay == other.subtitleDelay &&
             subtitleStretch == other.subtitleStretch &&
             secondarySubtitleStretch == other.secondarySubtitleStretch &&
+            furthestPositions == other.furthestPositions &&
             audioDelay == other.audioDelay &&
             audioLanguage == other.audioLanguage &&
             audioTrack == other.audioTrack &&
@@ -650,6 +663,7 @@ public class PlayerMemento(
         result = 31 * result + subtitleDelay.hashCode()
         result = 31 * result + subtitleStretch.hashCode()
         result = 31 * result + secondarySubtitleStretch.hashCode()
+        result = 31 * result + furthestPositions.hashCode()
         result = 31 * result + audioDelay.hashCode()
         result = 31 * result + audioLanguage.hashCode()
         result = 31 * result + audioTrack.hashCode()
@@ -707,7 +721,7 @@ public class PlayerMemento(
             "stereo3dMode=$stereo3dMode, audioTrack=$audioTrack, subtitleTrack=$subtitleTrack, " +
             "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd, stoppedAtMillis=$stoppedAtMillis, " +
-            "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch)"
+            "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, furthestPositions=$furthestPositions)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -760,6 +774,7 @@ public class PlayerMemento(
         stoppedAtMillis: Long? = this.stoppedAtMillis,
         subtitleStretch: Double = this.subtitleStretch,
         secondarySubtitleStretch: Double = this.secondarySubtitleStretch,
+        furthestPositions: List<Duration> = this.furthestPositions,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -810,6 +825,7 @@ public class PlayerMemento(
         stoppedAtMillis = stoppedAtMillis,
         subtitleStretch = subtitleStretch,
         secondarySubtitleStretch = secondarySubtitleStretch,
+        furthestPositions = furthestPositions,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -871,6 +887,7 @@ public class PlayerMemento(
         stoppedAtMillis = this.stoppedAtMillis,
         subtitleStretch = this.subtitleStretch,
         secondarySubtitleStretch = this.secondarySubtitleStretch,
+        furthestPositions = this.furthestPositions,
     )
 }
 
@@ -1052,6 +1069,8 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
     }
     item.stillDuration?.let { put("${at}stillDuration", it.asMemento()) }
     if (item.keepsFileChapters) put("${at}keepsFileChapters", "true")
+    if (item.viewerRules.seeking != ViewerSeeking.Anywhere) put("${at}viewerRules.seeking", item.viewerRules.seeking.name)
+    if (!item.viewerRules.fasterSpeed) put("${at}viewerRules.fasterSpeed", "false")
     item.thumbnailsFromVideo?.let { put("${at}thumbnailsFromVideo", it.toString()) }
     item.replayGainDb?.let { put("${at}replayGainDb", it.toString()) }
 }

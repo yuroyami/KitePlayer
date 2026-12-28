@@ -1,9 +1,13 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.internal.ViewerPresses
+import io.github.yuroyami.kiteplayer.internal.viewerTopSpeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,7 +98,7 @@ public class KitePlayerMediaSession internal constructor(
         val mirror = MediaSessionMirror<TrackFace>(
             writeMetadata = { _, _ -> server.changed(listOf("Metadata")) },
             writePlayback = {
-                server.changed(listOf("PlaybackStatus", "Rate", "CanGoNext", "CanGoPrevious", "CanSeek"))
+                server.changed(listOf("PlaybackStatus", "Rate", "MaximumRate", "CanGoNext", "CanGoPrevious", "CanSeek"))
                 server.seeked()
             },
         )
@@ -144,6 +148,7 @@ public class KitePlayerMediaSession internal constructor(
 
     /** The desktop's view of [player]. A press after the player closed does nothing. */
     private inner class DesktopPlayer : MprisPlayer {
+        private val presses = ViewerPresses(player)
         private val snapshot get() = player.state.value
         private val shown get() = snapshot.toMediaSessionState(player.progress.value)
 
@@ -154,7 +159,7 @@ public class KitePlayerMediaSession internal constructor(
             MediaSessionPhase.Stopped -> "Stopped"
         }
         override val rate get() = snapshot.speed
-        override val rates = KitePlayer.SPEED_MIN..KitePlayer.SPEED_MAX
+        override val rates get() = KitePlayer.SPEED_MIN..viewerTopSpeed(snapshot)
         override val volume get() = snapshot.volume.toDouble()
         override val positionMicros get() = runCatching { player.position() }.getOrDefault(Duration.ZERO).inWholeMicroseconds
         override val canGoNext get() = shown.hasNext
@@ -177,18 +182,18 @@ public class KitePlayerMediaSession internal constructor(
         override fun pause() = press { player.pause(PauseReason.Remote) }
         override fun playPause() = press { if (snapshot.playRequested) player.pause(PauseReason.Remote) else player.play() }
         override fun stop() = press { player.pause(PauseReason.Remote) }
-        override fun next() = wait { player.next() }
-        override fun previous() = wait { player.previousOrRestart() }
-        override fun seekBy(micros: Long) = press { player.requestSeekBy(micros.microseconds) }
+        override fun next() = wait { presses.next() }
+        override fun previous() = wait { presses.previousOrRestart() }
+        override fun seekBy(micros: Long) = press { presses.requestSeekBy(micros.microseconds) }
         override fun setPosition(track: String, micros: Long) {
             // The interface says to ignore a position for a track that is over, or outside this one.
             val duration = snapshot.duration
             if (track != snapshot.trackPath() || micros < 0 || (duration != null && micros.microseconds > duration)) return
-            wait { player.seek(micros.microseconds) }
+            wait { presses.seek(micros.microseconds) }
         }
         override fun setRate(value: Double) = press {
             // A rate of zero is a pause, by the interface.
-            if (value == 0.0) player.pause(PauseReason.Remote) else if (value.isFinite()) player.setSpeed(value.coerceIn(rates))
+            if (value == 0.0) player.pause(PauseReason.Remote) else if (value.isFinite()) presses.setSpeed(value.coerceIn(rates))
         }
         override fun setVolume(value: Double) = press {
             if (value.isFinite()) player.setVolume(value.toFloat().coerceIn(0f, 1f))

@@ -158,9 +158,9 @@ internal fun webActionsFor(state: MediaSessionState): Set<String> = buildSet {
     add("stop")
     if (state.canSeek) {
         add("seekto")
-        add("seekforward")
         add("seekbackward")
     }
+    if (state.canSkipForward) add("seekforward")
     if (state.hasNext) add("nexttrack")
     // Previous also starts the item again, so it is there whenever the item can seek (#424).
     if (state.offersPrevious) add("previoustrack")

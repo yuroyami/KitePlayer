@@ -5,6 +5,7 @@ package io.github.yuroyami.kiteplayer.view
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.internal.viewerTopSpeed
 import kotlin.math.abs
 import kotlin.math.cbrt
 import kotlin.native.HiddenFromObjC
@@ -184,7 +185,9 @@ public class PictureHold {
 
     /** Starts, and answers false where there is nothing to run through or the film is as fast already. */
     public fun begin(speed: Double?, player: PlayerSnapshot, setSpeed: (Double) -> Unit): Boolean {
-        if (speed == null || from != null || player.status != PlaybackStatus.Playing || player.duration == null || player.speed >= speed) return false
+        if (speed == null || from != null || player.status != PlaybackStatus.Playing || player.duration == null || player.speed >= speed ||
+            speed > viewerTopSpeed(player)
+        ) return false
         from = player.speed
         setSpeed(speed)
         return true

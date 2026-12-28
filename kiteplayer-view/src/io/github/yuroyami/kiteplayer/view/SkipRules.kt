@@ -7,6 +7,10 @@ import io.github.yuroyami.kiteplayer.InterstitialPlayback
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.Progress
+import io.github.yuroyami.kiteplayer.internal.viewerMayLeave
+import io.github.yuroyami.kiteplayer.internal.viewerMaySeek
+import io.github.yuroyami.kiteplayer.internal.viewerReach
 import kotlin.math.ceil
 import kotlin.native.HiddenFromObjC
 import kotlin.time.Duration
@@ -37,7 +41,7 @@ private val LeastToSkip: Duration = 1.seconds
 /** What [player] at [position] offers to skip, while the ad [ad] plays or none does. */
 @KitePlayerInternalApi
 @HiddenFromObjC
-public fun skipOfferAt(player: PlayerSnapshot, position: Duration, ad: InterstitialPlayback?): SkipOffer? {
+public fun skipOfferAt(player: PlayerSnapshot, position: Duration, ad: InterstitialPlayback?, progress: Progress = Progress()): SkipOffer? {
     when (player.status) {
         PlaybackStatus.Playing, PlaybackStatus.Paused, PlaybackStatus.Buffering -> Unit
         PlaybackStatus.Idle, PlaybackStatus.Opening, PlaybackStatus.Ended, PlaybackStatus.Failed -> return null
@@ -49,11 +53,12 @@ public fun skipOfferAt(player: PlayerSnapshot, position: Duration, ad: Interstit
     val type = chapter.skipType ?: return null
     val end = chapter.end ?: player.chapters.getOrNull(at + 1)?.start ?: player.duration ?: return null
     if (end - position < LeastToSkip) return null
-    if (type == ChapterSkipType.EndCredits && queueStep(player, 1)) return SkipOffer.NextItem
+    if (type == ChapterSkipType.EndCredits && queueStep(player, 1)) return if (viewerMayLeave(player, progress)) SkipOffer.NextItem else null
     // There is nothing behind the credits of the last item but its end.
     val rest = player.duration?.let { it - end }
     if (type == ChapterSkipType.EndCredits && rest != null && rest < LeastToSkip) return null
-    return if (player.seekable) SkipOffer.Section(type, chapter.start, end) else null
+    val reach = viewerReach(player, progress, position)
+    return if (viewerMaySeek(player) && (reach == null || end <= reach)) SkipOffer.Section(type, chapter.start, end) else null
 }
 
 /**
@@ -73,8 +78,8 @@ public class SkipState {
     private var stopped = false
 
     /** Follows the player. True once, when the countdown of [options] ran out and the next item is to open. */
-    public fun update(player: PlayerSnapshot, position: Duration, ad: InterstitialPlayback?, options: PlayerControlsOptions): Boolean {
-        val now = if (options.showsSkipButton) skipOfferAt(player, position, ad) else null
+    public fun update(player: PlayerSnapshot, position: Duration, ad: InterstitialPlayback?, options: PlayerControlsOptions, progress: Progress = Progress()): Boolean {
+        val now = if (options.showsSkipButton) skipOfferAt(player, position, ad, progress) else null
         if (now != offer) {
             offer = now
             countsFrom = null

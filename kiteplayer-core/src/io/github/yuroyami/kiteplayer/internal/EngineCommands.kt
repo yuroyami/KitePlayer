@@ -156,6 +156,10 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class RestoreQueueOrder(val order: List<Int>, val strict: Boolean, val reply: CompletableDeferred<Unit>) :
         CoreCommand(if (strict) "setQueueOrder" else "restoreQueueOrder", reply)
 
+    /** The furthest places seen, by the place of the item in the queue, or by -1 for the item that is open (#1810). */
+    class SetFurthest(val places: Map<Int, kotlin.time.Duration>, val reply: CompletableDeferred<Unit>) :
+        CoreCommand("setFurthestPosition", reply)
+
     class SetMarkers(val markers: List<Marker>, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setMarkers", reply)
 
@@ -208,7 +212,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
      */
     class Stop(val reply: CompletableDeferred<Unit>, val owner: Any? = null, val restore: Long? = null) : CoreCommand("stop", reply)
     class Close(val reply: CompletableDeferred<Unit>) : CoreCommand("close", reply)
-    class SetSpeed(val value: Double, val reply: CompletableDeferred<Unit>) : CoreCommand("setSpeed", reply), LatestValueSetting
+    class SetSpeed(val value: Double, val reply: CompletableDeferred<Unit>, val byViewer: Boolean = false) :
+        CoreCommand("setSpeed", reply), LatestValueSetting
     class SetVolume(val value: Float, val reply: CompletableDeferred<Unit>, val over: kotlin.time.Duration = kotlin.time.Duration.ZERO) :
         CoreCommand("setVolume", reply), LatestValueSetting
     class SetBalance(val value: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setBalance", reply), LatestValueSetting

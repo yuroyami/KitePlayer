@@ -16,6 +16,8 @@ import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.Tracks
+import io.github.yuroyami.kiteplayer.ViewerRules
+import io.github.yuroyami.kiteplayer.ViewerSeeking
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
 import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
@@ -273,5 +275,28 @@ class Media3PlayerTest {
         val cue = cuesOf(overlay).single()
         assertEquals(listOf(0.25f, 0.75f, 0.5f, 0.125f), listOf(cue.position, cue.line, cue.size, cue.bitmapHeight))
         assertEquals(emptyList(), cuesOf(null))
+    }
+
+    /** A course that must be seen in full, behind a screen or a session of Media3 (#1810). */
+    @Test
+    fun theRulesOfTheItemHoldForEveryPress() {
+        val course = MediaItem("a.mp4", viewerRules = ViewerRules(ViewerSeeking.UpToFurthest, fasterSpeed = false))
+        door.progress.value = Progress(position = 20.seconds, furthest = 20.seconds)
+        door.state.value = PlayerSnapshot(
+            status = PlaybackStatus.Playing, playRequested = true, media = course, queue = listOf(course, MediaItem("b.mp4")), queueIndex = 0,
+            queueOrder = listOf(0, 1), duration = 60.seconds, seekable = true,
+        )
+        until("the course") { player.mediaItemCount == 2 }
+        assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_FORWARD))
+        assertTrue(player.isCommandAvailable(Player.COMMAND_SEEK_BACK))
+        player.seekTo(50_000)
+        until("the seek") { door.calls.any { it.startsWith("seek") } }
+        assertEquals("seek 20s", door.calls.last())
+        player.seekTo(1, 0)
+        player.setPlaybackSpeed(2f)
+        until("the speed") { door.calls.any { it.startsWith("speed") } }
+        assertEquals("speed 1.0", door.calls.last())
+        assertTrue(door.calls.none { it.startsWith("open") }, "the viewer left the course: ${door.calls}")
     }
 }

@@ -86,6 +86,12 @@ public object KiteSwift {
         player.setVolume(value, duration(seconds))
     }
 
+    /** Says how far the viewer has seen the item at [index], or the open one for null, in seconds (#1810). */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setFurthestPosition(player: KitePlayer, position: Double, index: Int?) {
+        player.setFurthestPosition(duration(position), index)
+    }
+
     /**
      * Sets the A-B loop in seconds, null for no such end. Swift cannot make the nullable [Duration]
      * that [KitePlayer.setAbLoop] takes, and a plain number passed for one is read wrongly (#1085).

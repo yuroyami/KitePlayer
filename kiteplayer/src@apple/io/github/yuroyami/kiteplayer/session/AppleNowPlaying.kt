@@ -1,7 +1,10 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.CoverArt
 import io.github.yuroyami.kiteplayer.KitePlayer
+import io.github.yuroyami.kiteplayer.internal.ViewerPresses
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -153,7 +156,7 @@ internal class AppleNowPlaying(
         commands.previousTrackCommand.enabled = state.offersPrevious
         commands.changePlaybackPositionCommand.enabled = state.canSeek
         // One pair beside play: the interval pair only where there is no track to go to (#836).
-        commands.skipForwardCommand.enabled = state.offersSkipInterval
+        commands.skipForwardCommand.enabled = state.offersSkipInterval && state.canSkipForward
         commands.skipBackwardCommand.enabled = state.offersSkipInterval
         onPlayback(state)
     }
@@ -174,6 +177,8 @@ internal class AppleNowPlaying(
         infoCenter.nowPlayingInfo = info.filterValues { it != null }
     }
 
+    private val presses get() = ViewerPresses(player)
+
     private fun wireCommands() {
         commands.skipForwardCommand.preferredIntervals = listOf(NSNumber.numberWithDouble(skipInterval.toDouble(DurationUnit.SECONDS)))
         commands.skipBackwardCommand.preferredIntervals = listOf(NSNumber.numberWithDouble(skipInterval.toDouble(DurationUnit.SECONDS)))
@@ -185,8 +190,8 @@ internal class AppleNowPlaying(
             if (player.state.value.status.isActive) player.pauseFromRemote() else player.playFromRemote()
         }
         handle(commands.stopCommand) { player.pauseFromRemote() }
-        handle(commands.nextTrackCommand) { scope.launch { val _ = runCatching { player.next() } } }
-        handle(commands.previousTrackCommand) { scope.launch { val _ = runCatching { player.previousOrRestart() } } }
+        handle(commands.nextTrackCommand) { scope.launch { val _ = runCatching { presses.next() } } }
+        handle(commands.previousTrackCommand) { scope.launch { val _ = runCatching { presses.previousOrRestart() } } }
         handle(commands.skipForwardCommand) { skipBy(skipInterval) }
         handle(commands.skipBackwardCommand) { skipBy(-skipInterval) }
 
@@ -196,7 +201,7 @@ internal class AppleNowPlaying(
             if (at == null || retired) {
                 MPRemoteCommandHandlerStatusCommandFailed
             } else {
-                scope.launch { val _ = runCatching { player.seek(at.seconds) } }
+                scope.launch { val _ = runCatching { presses.seek(at.seconds) } }
                 MPRemoteCommandHandlerStatusSuccess
             }
         }
@@ -216,7 +221,7 @@ internal class AppleNowPlaying(
     }
 
     private fun skipBy(by: Duration) {
-        val _ = runCatching { player.requestSeekBy(by) }
+        val _ = runCatching { presses.requestSeekBy(by) }
     }
 
     /** Withdraws the buttons and stops writing. The card is left to whoever owns it next. */

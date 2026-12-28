@@ -1,10 +1,11 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlayerSnapshot
+import io.github.yuroyami.kiteplayer.internal.ViewerPresses
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
@@ -51,7 +52,7 @@ internal class KitePlayerSeam(private val player: KitePlayer) : PictureInPicture
         val _ = runCatching { player.pause(PauseReason.Viewer) }
     }
 
-    override fun seekBy(by: Duration) = player.requestSeekBy(by)
+    override fun seekBy(by: Duration) = ViewerPresses(player).requestSeekBy(by)
 }
 
 /** The system controller as the window class uses it, so a test can stand in for it. */

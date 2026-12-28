@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- An item can say what the viewer may do, for a course that must be watched in full: `MediaItem.viewerRules` allows no jump
+  past the furthest place seen, no jump at all, or no faster speed. It holds for the ready-made controls, the keys, the
+  lock screen, a car and MPRIS, and never for the app's own calls. `Progress.furthest` says how far the viewer got,
+  `KitePlayer.setFurthestPosition` sets it, and a memento keeps it (#1810).
 - A download goes through a proxy, with its login: `KiteDownloads.download` and `KiteDownloadManager` take a
   `NetworkProxy` (#1528).
 - `AudioConfig.dolbyCompression` sets how much of its own compression a Dolby Digital sound keeps, also while it plays. The
@@ -426,7 +430,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 53, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 54, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

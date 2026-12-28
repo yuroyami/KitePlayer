@@ -69,6 +69,15 @@ class AndroidMediaSessionActionsTest {
         )
     }
 
+    /** At the furthest place of a course that must be seen in full, there is nothing to skip to (#1810). */
+    @Test
+    fun theSkipAheadGoesAwayWhereTheRulesForbidIt() {
+        val actions = actionsFor(state().copy(canSkipForward = false))
+        assertEquals(false, actions.has(PlaybackState.ACTION_FAST_FORWARD))
+        assertEquals(true, actions.has(PlaybackState.ACTION_REWIND))
+        assertEquals(true, actions.has(PlaybackState.ACTION_SEEK_TO))
+    }
+
     // Previous also starts the song again, so a single seekable file offers it too (#424).
     @Test
     fun previousIsOfferedForASingleSeekableFile() {

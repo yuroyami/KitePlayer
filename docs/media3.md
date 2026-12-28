@@ -36,6 +36,10 @@ player.asMedia3Player(toMediaItem = { item -> kiteMediaItem(item).copy(headers =
 An item opens as soon as it is set, paused, so `prepare()` has nothing left to do. After an error,
 `prepare()` opens the item again where it stopped.
 
+The [rules for the viewer](player-api.md#what-the-viewer-may-do) of an item hold for every call on the Media3 player, because
+a screen, a media session and a car all press its buttons through it. Call the `KitePlayer` itself where the rules
+must not hold.
+
 ## Tracks and subtitles
 
 Each track is in a group of its own. The track menu of `PlayerView` works, and so do track overrides,

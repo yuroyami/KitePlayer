@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.session
 
 import io.github.yuroyami.kiteplayer.Chapter
@@ -9,6 +11,10 @@ import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.internal.itemAlbum
 import io.github.yuroyami.kiteplayer.internal.itemArtist
 import io.github.yuroyami.kiteplayer.internal.itemTitle
+import io.github.yuroyami.kiteplayer.internal.viewerMayGoBack
+import io.github.yuroyami.kiteplayer.internal.viewerMayLeave
+import io.github.yuroyami.kiteplayer.internal.viewerMaySeek
+import io.github.yuroyami.kiteplayer.internal.viewerReach
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -45,6 +51,11 @@ public class MediaSessionState(
     public val chapters: List<Chapter> = emptyList(),
     /** The chapter that plays now, or null outside every chapter (#1682). */
     public val chapter: Chapter? = null,
+    /**
+     * Whether a step ahead moves anything. False at the furthest place seen of an item whose rules allow no jump
+     * past it ([io.github.yuroyami.kiteplayer.ViewerRules]) (#1810).
+     */
+    public val canSkipForward: Boolean = canSeek,
 ) {
     /** The constructor from before [live], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -60,7 +71,7 @@ public class MediaSessionState(
         album: String?,
         hasNext: Boolean,
         hasPrevious: Boolean,
-    ) : this(phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = false, mediaId = null, chapters = emptyList(), chapter = null)
+    ) : this(phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = false, mediaId = null, chapters = emptyList(), chapter = null, canSkipForward = canSeek)
 
     /** True only while sound is moving. */
     public val playing: Boolean get() = phase == MediaSessionPhase.Playing
@@ -82,7 +93,8 @@ public class MediaSessionState(
             live == other.live &&
             mediaId == other.mediaId &&
             chapters == other.chapters &&
-            chapter == other.chapter
+            chapter == other.chapter &&
+            canSkipForward == other.canSkipForward
     }
 
     override fun hashCode(): Int {
@@ -101,6 +113,7 @@ public class MediaSessionState(
         result = 31 * result + mediaId.hashCode()
         result = 31 * result + chapters.hashCode()
         result = 31 * result + chapter.hashCode()
+        result = 31 * result + canSkipForward.hashCode()
         return result
     }
 
@@ -108,7 +121,7 @@ public class MediaSessionState(
         "MediaSessionState(phase=$phase, position=$position, duration=$duration, speed=$speed, " +
             "canSeek=$canSeek, hasVideo=$hasVideo, title=$title, artist=$artist, album=$album, " +
             "hasNext=$hasNext, hasPrevious=$hasPrevious, live=$live, mediaId=$mediaId, " +
-            "chapters=$chapters, chapter=$chapter)"
+            "chapters=$chapters, chapter=$chapter, canSkipForward=$canSkipForward)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -127,6 +140,7 @@ public class MediaSessionState(
         mediaId: String? = this.mediaId,
         chapters: List<Chapter> = this.chapters,
         chapter: Chapter? = this.chapter,
+        canSkipForward: Boolean = this.canSkipForward,
     ): MediaSessionState = MediaSessionState(
         phase = phase,
         position = position,
@@ -143,6 +157,7 @@ public class MediaSessionState(
         mediaId = mediaId,
         chapters = chapters,
         chapter = chapter,
+        canSkipForward = canSkipForward,
     )
 
     /** The copy from before [live], kept for compiled callers. */
@@ -162,6 +177,7 @@ public class MediaSessionState(
     ): MediaSessionState = copy(
         phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = this.live,
         mediaId = this.mediaId, chapters = this.chapters, chapter = this.chapter,
+        canSkipForward = this.canSkipForward && canSeek,
     )
 }
 
@@ -181,7 +197,8 @@ public enum class MediaSessionPhase { Playing, Paused, Buffering, Stopped }
  * Opening counts as buffering, and idle, ended and failed all count as stopped, except a queue that waits at the end
  * of an item for a play ([PlayerSnapshot.pauseAtItemEnd]), which counts as paused. An open item is live
  * when it has no length and either a window of the past or nothing to seek in, so a file that states
- * no length is not (#1319).
+ * no length is not (#1319). The rules of the item ([io.github.yuroyami.kiteplayer.ViewerRules]) take away what the
+ * viewer may not do (#1810).
  */
 @OptIn(KitePlayerInternalApi::class)
 public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionState {
@@ -198,13 +215,13 @@ public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionS
         position = progress.position,
         duration = duration,
         speed = speed,
-        canSeek = seekable,
+        canSeek = viewerMaySeek(this),
         hasVideo = videoSize != null,
         title = itemTitle(),
         artist = itemArtist(),
         album = itemAlbum(),
-        hasNext = hasNext,
-        hasPrevious = hasPrevious,
+        hasNext = hasNext && viewerMayLeave(this, progress),
+        hasPrevious = hasPrevious && viewerMayGoBack(this, progress),
         live = duration == null && (progress.liveWindow != null || !seekable) && when (status) {
             PlaybackStatus.Playing, PlaybackStatus.Paused, PlaybackStatus.Buffering -> true
             PlaybackStatus.Opening, PlaybackStatus.Idle, PlaybackStatus.Ended, PlaybackStatus.Failed -> false
@@ -213,6 +230,7 @@ public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionS
         chapters = chapters,
         // The latest one that holds the position, as KitePlayer.chapterAt answers.
         chapter = chapters.lastOrNull { it.start <= progress.position && it.end.let { end -> end == null || progress.position < end } },
+        canSkipForward = viewerMaySeek(this) && viewerReach(this, progress, progress.position).let { it == null || it > progress.position },
     )
 }
 
@@ -270,10 +288,11 @@ internal data class MediaSessionTransport(
     val hasPrevious: Boolean,
     val duration: Duration?,
     val chapter: Chapter?,
+    val canSkipForward: Boolean = canSeek,
 )
 
 internal fun MediaSessionState.transport(): MediaSessionTransport =
-    MediaSessionTransport(phase, speed, canSeek, hasNext, hasPrevious, duration, chapter)
+    MediaSessionTransport(phase, speed, canSeek, hasNext, hasPrevious, duration, chapter, canSkipForward)
 
 /**
  * Whether a platform must be told about this state, [elapsed] after it was told about [previous].

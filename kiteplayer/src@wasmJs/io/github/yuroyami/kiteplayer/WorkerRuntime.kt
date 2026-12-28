@@ -301,6 +301,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Control.SetAudioDelay -> setAudioDelay(control.value)
             is Control.SetSleepTimer -> setSleepTimer(control.timer, control.fade)
             is Control.SetEqualizer -> setEqualizer(control.settings)
+            is Control.SetFurthestPosition -> setFurthestPosition(control.position, control.queueIndex)
             is Control.SetMarkers -> setMarkers(control.markers)
         }
     }

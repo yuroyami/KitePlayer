@@ -19,6 +19,11 @@ import io.github.yuroyami.kiteplayer.VideoTransform
 import io.github.yuroyami.kiteplayer.internal.itemAlbum
 import io.github.yuroyami.kiteplayer.internal.itemArtist
 import io.github.yuroyami.kiteplayer.internal.itemTitle
+import io.github.yuroyami.kiteplayer.internal.viewerMayGoBack
+import io.github.yuroyami.kiteplayer.internal.viewerMayLeave
+import io.github.yuroyami.kiteplayer.internal.viewerMaySeek
+import io.github.yuroyami.kiteplayer.internal.viewerPlace
+import io.github.yuroyami.kiteplayer.internal.viewerTopSpeed
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.math.abs
 import kotlin.math.cbrt
@@ -104,14 +109,14 @@ public class SeekScrub(
     /** The span the bar shows now: that of the scrub while one runs, and the player's otherwise. */
     public val span: SeekSpan? get() = began?.span ?: seekSpanOf(snapshot(), progress())
 
-    public val seekable: Boolean get() = snapshot().seekable && span != null
+    public val seekable: Boolean get() = viewerMaySeek(snapshot()) && span != null
 
     /** Starts a scrub at [fraction] of the span. Ignored when the item cannot seek. */
     public fun begin(fraction: Float) {
         endIfItemChanged()
         val player = snapshot()
         val span = span
-        if (!player.seekable || span == null) return
+        if (!viewerMaySeek(player) || span == null) return
         if (began == null) {
             val at = progress().position
             began = Began(player.media, player.queueIndex, at, span.live && countsAsLive(span.end - at), span)
@@ -161,8 +166,8 @@ public class SeekScrub(
         val span = span
         if (span == null || !seekable) return false
         val from = target ?: position()
-        val to = (from + delta).coerceIn(span.start, span.end)
-        if (to == from) return false
+        val to = viewerPlace(snapshot(), progress(), from, (from + delta).coerceIn(span.start, span.end))
+        if (to == null || to == from) return false
         if (began != null) moveTo(span.fractionOf(to)) else ask(to, span)
         return true
     }
@@ -173,6 +178,8 @@ public class SeekScrub(
         // The end of an item under a held finger is the start of the next one, so a scrub stops
         // just short of it while there is a next one (#1494).
         if (!span.live && queueStep(snapshot(), 1)) to = to.coerceAtMost(span.end - minOf(EndMargin, span.length / 20))
+        // Under a rule against jumps ahead, a scrub stops at the furthest place seen (#1810).
+        to = viewerPlace(snapshot(), progress(), position(), to) ?: return
         if (to == target) return
         target = to
         ask(to, span)
@@ -238,6 +245,17 @@ public fun queueStep(player: PlayerSnapshot, direction: Int): Boolean {
     if (place < 0) return false
     return (place + direction) in order.indices
 }
+
+/** True when the next button does something, which an item that must be seen first may forbid (#1810). */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun canGoNext(player: PlayerSnapshot, progress: Progress): Boolean = queueStep(player, 1) && viewerMayLeave(player, progress)
+
+/** True when the previous button does something: the item can start again, or the queue has one before it. */
+@KitePlayerInternalApi
+@HiddenFromObjC
+public fun canGoPrevious(player: PlayerSnapshot, progress: Progress): Boolean =
+    (player.seekable || queueStep(player, -1)) && viewerMayGoBack(player, progress)
 
 /**
  * The buffered ranges as fractions of [span]. When the player reports no ranges, as for HLS or
@@ -330,7 +348,7 @@ public fun qualityEntries(player: PlayerSnapshot, words: PlayerControlsStrings):
 @KitePlayerInternalApi
 @HiddenFromObjC
 public fun speedEntries(player: PlayerSnapshot, speeds: List<Double>, words: PlayerControlsStrings): List<MenuEntry> =
-    speeds.filter { it >= KitePlayer.SPEED_MIN && it <= KitePlayer.SPEED_MAX }.map { speed ->
+    speeds.filter { it >= KitePlayer.SPEED_MIN && it <= viewerTopSpeed(player) }.map { speed ->
         MenuEntry("speed:$speed", words.speedName(speed), abs(speed - player.speed) < SPEED_MATCH, MenuChoice.Speed(speed))
     }
 
@@ -380,7 +398,7 @@ public fun chapterTitleAt(player: PlayerSnapshot, position: Duration): String? =
 @KitePlayerInternalApi
 @HiddenFromObjC
 public fun chapterStep(player: PlayerSnapshot, position: Duration, by: Int): Duration? {
-    if (!player.seekable) return null
+    if (!viewerMaySeek(player)) return null
     val starts = player.chapters.map { it.start }
     return if (by > 0) starts.firstOrNull { it > position } else starts.lastOrNull { it <= position - 3.seconds } ?: starts.firstOrNull()
 }
@@ -389,7 +407,7 @@ public fun chapterStep(player: PlayerSnapshot, position: Duration, by: Int): Dur
 @KitePlayerInternalApi
 @HiddenFromObjC
 public fun chapterEntries(player: PlayerSnapshot, position: Duration, words: PlayerControlsStrings): List<MenuEntry> {
-    if (!player.seekable) return emptyList()
+    if (!viewerMaySeek(player)) return emptyList()
     val now = chapterIndexAt(player, position)
     return player.chapters.mapIndexed { index, chapter ->
         MenuEntry("chapter:$index", words.chapterName(chapter), index == now, MenuChoice.ChapterAt(chapter.start))
@@ -757,17 +775,18 @@ public fun canRun(
     live: Boolean,
     hasQueue: Boolean,
     skips: Boolean,
+    progress: Progress = Progress(),
     shows: (SideButton) -> Boolean,
 ): Boolean = when (command) {
     PlayerControlsCommand.TogglePlay, PlayerControlsCommand.Play, PlayerControlsCommand.Pause, PlayerControlsCommand.ShowShortcuts -> true
-    PlayerControlsCommand.Next -> hasQueue && queueStep(player, 1)
-    PlayerControlsCommand.Previous -> hasQueue && (player.seekable || queueStep(player, -1))
+    PlayerControlsCommand.Next -> hasQueue && canGoNext(player, progress)
+    PlayerControlsCommand.Previous -> hasQueue && canGoPrevious(player, progress)
     PlayerControlsCommand.Forward, PlayerControlsCommand.Back, PlayerControlsCommand.ToStart, PlayerControlsCommand.ToEnd,
     PlayerControlsCommand.ToTenth,
     -> seekable
     PlayerControlsCommand.NextChapter, PlayerControlsCommand.PreviousChapter -> seekable && player.chapters.size > 1
     PlayerControlsCommand.NextPicture -> player.videoSize != null
-    PlayerControlsCommand.PreviousPicture -> player.videoSize != null && player.seekable
+    PlayerControlsCommand.PreviousPicture -> player.videoSize != null && viewerMaySeek(player)
     PlayerControlsCommand.GoLive -> live
     PlayerControlsCommand.Skip -> skips
     PlayerControlsCommand.Retry -> player.status == PlaybackStatus.Failed && player.error?.let(::retryHelps) == true

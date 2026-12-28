@@ -275,6 +275,11 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * song with a cover do not.
      */
     public val stillDuration: Duration? = null,
+    /**
+     * What the viewer may do with this item: no jump past the furthest place seen, no jump at all, or no faster
+     * speed (#1810). The default allows everything.
+     */
+    public val viewerRules: ViewerRules = ViewerRules(),
 ) {
     public companion object {}
 
@@ -334,6 +339,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         chapters = emptyList(),
         keepsFileChapters = false,
         stillDuration = null,
+        viewerRules = ViewerRules(),
     )
 
     /**
@@ -404,6 +410,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (chapters.isNotEmpty()) append(", chapters=").append(chapters.size)
         if (keepsFileChapters) append(", keepsFileChapters")
         if (stillDuration != null) append(", stillDuration=").append(stillDuration)
+        if (viewerRules != ViewerRules()) append(", viewerRules=").append(viewerRules)
         append(")")
     }
 
@@ -446,7 +453,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             cover == other.cover &&
             chapters == other.chapters &&
             keepsFileChapters == other.keepsFileChapters &&
-            stillDuration == other.stillDuration
+            stillDuration == other.stillDuration &&
+            viewerRules == other.viewerRules
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -481,6 +489,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + chapters.hashCode()
         result = 31 * result + keepsFileChapters.hashCode()
         result = 31 * result + stillDuration.hashCode()
+        result = 31 * result + viewerRules.hashCode()
         return result
     }
 
@@ -518,6 +527,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         chapters: List<Chapter> = this.chapters,
         keepsFileChapters: Boolean = this.keepsFileChapters,
         stillDuration: Duration? = this.stillDuration,
+        viewerRules: ViewerRules = this.viewerRules,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -549,6 +559,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         chapters = chapters,
         keepsFileChapters = keepsFileChapters,
         stillDuration = stillDuration,
+        viewerRules = viewerRules,
     ).also { it.found = found }
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -607,6 +618,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         chapters = chapters,
         keepsFileChapters = keepsFileChapters,
         stillDuration = stillDuration,
+        viewerRules = viewerRules,
     ).also { it.found = found }
 }
 

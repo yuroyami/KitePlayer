@@ -101,6 +101,7 @@ class WorkerProtocolTest {
         chapters = listOf(Chapter(0, 5.seconds, null, "Theme", ChapterSkipType.OpeningCredits, "https://example.com/1.png", "https://example.com/1")),
         keepsFileChapters = true,
         stillDuration = kotlin.time.Duration.INFINITE,
+        viewerRules = ViewerRules(ViewerSeeking.UpToFurthest, fasterSpeed = false),
         cover = CoverSource("https://example.com/cover.png", preferFile = true),
         extras = mapOf("page" to "7", "drm.key.1" to ""),
     )
@@ -665,6 +666,8 @@ class WorkerProtocolTest {
             Control.SetEqualizer(snapshot.equalizer),
             Control.SetMarkers(listOf(Marker(1.seconds, "a"), Marker(2.seconds, "b", stops = true, resumeAfter = 3.seconds, showsOnSeekBar = true))),
             Control.SetMarkers(emptyList()),
+            Control.SetFurthestPosition(95.seconds, 2),
+            Control.SetFurthestPosition(95.seconds, null),
             Control.SetLoop(LoopMode.One, LoopRounds(count = 2)),
             Control.SetAbLoop(1.seconds, null, LoopRounds(pause = 1.seconds, speedStep = -0.5)),
         )
@@ -672,7 +675,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(47, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(48, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test
@@ -809,6 +812,7 @@ class WorkerProtocolTest {
                     lastTimeOfDayMillis = 1_791_408_870_000L,
                     liveWindow = LiveWindow(start = 4_321_987L.microseconds, edge = 64_321_987L.microseconds),
                     sleepTimeLeft = 90.seconds,
+                    furthest = 95.seconds,
                 ),
             ),
             WorkerMessage.Progressed(Progress()),

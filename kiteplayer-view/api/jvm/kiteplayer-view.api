@@ -75,7 +75,10 @@ public final class io/github/yuroyami/kiteplayer/view/ControlsRulesKt {
 	public static final field TITLE_LEAST_WIDTH F
 	public static final fun behindLiveOf (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/Progress;)Lkotlin/time/Duration;
 	public static final fun bufferedFractions (Lio/github/yuroyami/kiteplayer/Progress;Lio/github/yuroyami/kiteplayer/view/SeekSpan;)Ljava/util/List;
-	public static final fun canRun (Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;ZZZZLkotlin/jvm/functions/Function1;)Z
+	public static final fun canGoNext (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/Progress;)Z
+	public static final fun canGoPrevious (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/Progress;)Z
+	public static final fun canRun (Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;ZZZZLio/github/yuroyami/kiteplayer/Progress;Lkotlin/jvm/functions/Function1;)Z
+	public static synthetic fun canRun$default (Lio/github/yuroyami/kiteplayer/view/PlayerControlsCommand;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;ZZZZLio/github/yuroyami/kiteplayer/Progress;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Z
 	public static final fun chapterEntries-8Mi8wO0 (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;JLio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)Ljava/util/List;
 	public static final fun chapterIndexAt-HG0u8IE (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;J)I
 	public static final fun chapterMarks (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/view/SeekSpan;)Ljava/util/List;
@@ -1139,7 +1142,8 @@ public final class io/github/yuroyami/kiteplayer/view/SkipOffer$Section : io/git
 }
 
 public final class io/github/yuroyami/kiteplayer/view/SkipRulesKt {
-	public static final fun skipOfferAt-8Mi8wO0 (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;JLio/github/yuroyami/kiteplayer/InterstitialPlayback;)Lio/github/yuroyami/kiteplayer/view/SkipOffer;
+	public static final fun skipOfferAt-dWUq8MI (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;JLio/github/yuroyami/kiteplayer/InterstitialPlayback;Lio/github/yuroyami/kiteplayer/Progress;)Lio/github/yuroyami/kiteplayer/view/SkipOffer;
+	public static synthetic fun skipOfferAt-dWUq8MI$default (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;JLio/github/yuroyami/kiteplayer/InterstitialPlayback;Lio/github/yuroyami/kiteplayer/Progress;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/SkipOffer;
 }
 
 public final class io/github/yuroyami/kiteplayer/view/SkipState {
@@ -1148,7 +1152,8 @@ public final class io/github/yuroyami/kiteplayer/view/SkipState {
 	public final fun getSecondsLeft ()Ljava/lang/Integer;
 	public final fun stop ()V
 	public final fun text (Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)Ljava/lang/String;
-	public final fun update-dWUq8MI (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;JLio/github/yuroyami/kiteplayer/InterstitialPlayback;Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;)Z
+	public final fun update-WPwdCS8 (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;JLio/github/yuroyami/kiteplayer/InterstitialPlayback;Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;Lio/github/yuroyami/kiteplayer/Progress;)Z
+	public static synthetic fun update-WPwdCS8$default (Lio/github/yuroyami/kiteplayer/view/SkipState;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;JLio/github/yuroyami/kiteplayer/InterstitialPlayback;Lio/github/yuroyami/kiteplayer/view/PlayerControlsOptions;Lio/github/yuroyami/kiteplayer/Progress;ILjava/lang/Object;)Z
 }
 
 public final class io/github/yuroyami/kiteplayer/view/SubtitleSwitch {

@@ -455,6 +455,27 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.post(CoreCommand.SetSpeed(value, CompletableDeferred()))
     }
 
+    /** [setSpeed] for a choice of the viewer, which an item with [ViewerRules.fasterSpeed] off takes back (#1810). */
+    internal fun chooseSpeed(value: Double) {
+        checkSpeed(value)
+        core.post(CoreCommand.SetSpeed(value, CompletableDeferred(), byViewer = true))
+    }
+
+    /**
+     * Says how far the viewer has seen the item at [queueIndex], or the open item when it is null, for an app whose server
+     * knows it from another device (#1810). [Progress.furthest] reports it, and [ViewerSeeking.UpToFurthest] lets the viewer
+     * jump up to it. A smaller place than the present one takes jumps back, but the position that
+     * plays always counts as seen. Call it once the item or its queue is open: an open starts every item at zero.
+     *
+     * @throws IllegalArgumentException when [position] is negative or infinite, or [queueIndex] is negative.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setFurthestPosition(position: Duration, queueIndex: Int? = null) {
+        require(position.isFinite() && position >= Duration.ZERO) { "the furthest position must be finite and not negative, was $position" }
+        require(queueIndex == null || queueIndex >= 0) { "queueIndex must not be negative, was $queueIndex" }
+        core.post(CoreCommand.SetFurthest(mapOf((queueIndex ?: -1) to position), CompletableDeferred()))
+    }
+
     private fun checkSpeed(value: Double) = require(value.isFinite() && value >= SPEED_MIN && value <= SPEED_MAX) {
         "speed must be within $SPEED_MIN..$SPEED_MAX, was $value"
     }
@@ -1988,7 +2009,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         val snapshot = state.value
         val tracks = snapshot.tracks
         // What a lookup found has addresses that end, and the restored item is looked up again (#1573).
-        val queue = snapshot.queue.ifEmpty { listOfNotNull(snapshot.media) }.map { it.ownWords() }
+        val items = snapshot.queue.ifEmpty { listOfNotNull(snapshot.media) }
+        val queue = items.map { it.ownWords() }
+        val furthest = items.map { core.furthestOf(it) }
         val index = if (snapshot.queue.isEmpty()) queue.lastIndex else snapshot.queueIndex
         fun saved(id: TrackId?, among: List<TrackInfo>) = id?.let { tracks.find(it) }?.let { TrackMemento.of(it, among) }
         return PlayerMemento(
@@ -2002,6 +2025,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             loop = if (snapshot.loop == LoopMode.One && snapshot.loopRounds != null && snapshot.abLoopA == null) LoopMode.Off else snapshot.loop,
             shuffle = snapshot.shuffle,
             pauseAtItemEnd = snapshot.pauseAtItemEnd,
+            furthestPositions = if (furthest.all { it == Duration.ZERO }) emptyList() else furthest,
             stoppedAtMillis = core.stoppedAtMillis(),
             subtitleDelay = snapshot.subtitleDelay,
             subtitleStretch = snapshot.subtitleStretch,
@@ -2098,6 +2122,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         require(memento.queueOrder.isEmpty() || memento.queueOrder.sorted() == memento.queue.indices.toList()) {
             "queueOrder ${memento.queueOrder} is not an order of a queue of ${memento.queue.size}"
         }
+        require(memento.furthestPositions.isEmpty() || memento.furthestPositions.size == memento.queue.size && memento.furthestPositions.all { it.isFinite() && it >= Duration.ZERO }) {
+            "furthestPositions must hold a place for each of the ${memento.queue.size} items, was ${memento.furthestPositions}"
+        }
         val loopA = memento.abLoopA
         val loopB = memento.abLoopB
         checkAbLoop(loopA, loopB)
@@ -2161,6 +2188,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         val resumeAt = memento.position.takeIf { it > Duration.ZERO || memento.queue[memento.queueIndex].startPosition != null }
         core.openQueue(memento.queue, memento.queueIndex, startAt = resumeAt, restore = turn)
         core.checkRestore(turn)
+        if (memento.furthestPositions.isNotEmpty()) {
+            core.post(CoreCommand.SetFurthest(memento.furthestPositions.withIndex().associate { (at, place) -> at to place }, CompletableDeferred()))
+        }
         setLoop(memento.loop)
         // The saved order continues, so the items already heard stay behind (#214).
         if (memento.shuffle && memento.queueOrder.isNotEmpty()) {

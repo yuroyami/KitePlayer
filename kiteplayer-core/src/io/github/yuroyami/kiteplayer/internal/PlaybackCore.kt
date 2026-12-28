@@ -4986,6 +4986,7 @@ internal class PlaybackCore(
                 // A plain open is single-media by contract: whatever queue existed is replaced.
                 queueItems = emptyList()
                 queueIndex = -1
+                seenPlaces.value = emptyMap()
                 failedQueueIndices = emptySet()
                 rebuildQueueOrder()
                 runOpen(command)
@@ -4995,6 +4996,7 @@ internal class PlaybackCore(
                 if (command.restore == null) turn.incrementAndGet()
                 queueItems = command.items
                 queueIndex = command.startIndex
+                seenPlaces.value = emptyMap()
                 failedQueueIndices = emptySet()
                 rebuildQueueOrder()
                 openQueueItem(command.reply, step = 1, startAt = command.startAt)
@@ -5038,6 +5040,7 @@ internal class PlaybackCore(
                 command.reply.complete(Unit)
             }
             is CoreCommand.SkipInterstitial -> command.reply.complete(skipInterstitialNow())
+            is CoreCommand.SetFurthest -> setFurthest(command)
             is CoreCommand.SetMarkers -> {
                 markers = command.markers.sortedBy { it.position }
                 session?.let(::settleTurn)
@@ -5360,6 +5363,7 @@ internal class PlaybackCore(
                     command.reply.completeExceptionally(failure)
                 } else {
                     speed = command.value
+                    speedByViewer = command.byViewer
                     command.reply.complete(Unit)
                 }
             }
@@ -6526,7 +6530,7 @@ internal class PlaybackCore(
         discardPendingSelections("a new media item was opened before the selection could be applied")
         maskedSeekTargetMicros.value = NO_SEEK_MASK
         publishedPositionMicros.value = 0L
-        progressState.value = Progress(position = Duration.ZERO, bufferedAhead = Duration.ZERO)
+        progressState.value = Progress(position = Duration.ZERO, bufferedAhead = Duration.ZERO, furthest = furthestSeen())
         firstFrameSeen = false
         damageTold.value = false
         divergencesReported = false
@@ -14823,7 +14827,7 @@ internal class PlaybackCore(
         armJoin(active)
         if (active.join == null) active.lanesEndUs.value = active.clipEndUs
         active.furthestPositionUs = maxOf(active.furthestPositionUs, active.clipStartUs)
-        progressState.value = Progress(position = itemTime(currentPosition().micros).microseconds, bufferedAhead = Duration.ZERO)
+        progressState.value = Progress(position = itemTime(currentPosition().micros).microseconds, bufferedAhead = Duration.ZERO, furthest = furthestSeen())
         emitEvent(PlayerEvent.Opened(item, tracks))
         readItemThumbnails()
         readItemCover()
@@ -16267,6 +16271,45 @@ internal class PlaybackCore(
             incoming.audioDecoder?.isDrained != false && incoming.audioInFlight.value == 0
     }
 
+    /** Whether the speed is the viewer's choice and not the app's. */
+    private var speedByViewer = false
+
+    /** Which item a furthest place belongs to. Its title and pictures may change while it plays. */
+    private data class SeenItem(val id: String?, val uri: String, val clip: io.github.yuroyami.kiteplayer.MediaClip?)
+
+    /** The furthest place seen of each item since the queue opened, in microseconds of the item (#1810). */
+    private val seenPlaces = atomic<Map<SeenItem, Long>>(emptyMap())
+
+    private fun seenKey(item: MediaItem) = SeenItem(item.id, item.uri, item.clip)
+
+    private fun furthestSeen(): Duration = media?.let { furthestOf(it) } ?: Duration.ZERO
+
+    /** The furthest place seen of [item], which is zero for one that never played. Any thread may ask. */
+    fun furthestOf(item: MediaItem): Duration = (seenPlaces.value[seenKey(item)] ?: 0L).microseconds
+
+    private fun setFurthest(command: CoreCommand.SetFurthest) {
+        val found = command.places.mapNotNull { (at, place) ->
+            val item = if (at < 0) media else queueItems.getOrNull(at) ?: media.takeIf { at == 0 && queueItems.isEmpty() }
+            item?.let { seenKey(it) to place.inWholeMicroseconds }
+        }
+        if (found.size < command.places.size) {
+            command.reply.completeExceptionally(IllegalArgumentException("no such item is open: ${command.places.keys}"))
+            return
+        }
+        seenPlaces.value = seenPlaces.value + found
+        progressState.value = progressState.value.copy(furthest = furthestSeen())
+        command.reply.complete(Unit)
+    }
+
+    /** Moves the furthest place of the open item on. A seek that runs has shown nothing of its target yet. */
+    private fun noteSeen() {
+        if (seekPhase.isRunning || pendingSeek != null || detour != null || heldPositionMicros.value != NO_POSITION) return
+        val item = media ?: return
+        val here = itemTime(currentPosition().micros)
+        val key = seenKey(item)
+        if (here > (seenPlaces.value[key] ?: 0L)) seenPlaces.value = seenPlaces.value + (key to here)
+    }
+
     /**
      * Moves [active]'s furthest position on, and republishes the snapshot when its length is an
      * estimate that playback has now passed by a second or more, so the seek bar and the lock screen
@@ -16727,7 +16770,7 @@ internal class PlaybackCore(
         // pass starts (#524).
         publishedPositionMicros.value = if (incoming.audioLane == null) incoming.startUs else currentPosition().micros
         startStillImage(next.item, incoming)
-        progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO)
+        progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO, furthest = furthestSeen())
         next.build.warnings.release()
         next.build.events.forEach(::emitEvent)
         adoptExternalSubtitles(prepared.opened, prepared.externals)
@@ -16810,7 +16853,7 @@ internal class PlaybackCore(
         // A silent item reads no position until its first picture is shown, and starts where its
         // pass starts (#524).
         publishedPositionMicros.value = if (incoming.audioLane == null) incoming.startUs else currentPosition().micros
-        progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO)
+        progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO, furthest = furthestSeen())
         // The pass's own warnings are news; its events, the picture size, are what the item said,
         // unless the pass plays another file of an ordered edition (#501).
         next.build.warnings.release()
@@ -17431,7 +17474,7 @@ internal class PlaybackCore(
         incoming.videoParked.value = !videoEnabled
         incoming.audio?.commitJoin()
         publishedPositionMicros.value = currentPosition().micros
-        progressState.value = Progress(position = playing.heldItemUs.microseconds, bufferedAhead = Duration.ZERO)
+        progressState.value = Progress(position = playing.heldItemUs.microseconds, bufferedAhead = Duration.ZERO, furthest = furthestSeen())
         next.build.warnings.release()
         refreshTypesetting()
         workers.startAudioEventCollector(incoming)
@@ -17477,7 +17520,7 @@ internal class PlaybackCore(
         markerCursorEpoch = requestedEpoch
         timedCursorUs = resumeItemUs
         timedCursorEpoch = requestedEpoch
-        progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO)
+        progressState.value = Progress(position = itemTime(publishedPositionMicros.value).microseconds, bufferedAhead = Duration.ZERO, furthest = furthestSeen())
         next.build.warnings.release()
         // An asset that opened on its own made the player forget them (#1194).
         restoreItemChoices(playing.choices)
@@ -19890,7 +19933,7 @@ internal class PlaybackCore(
         // session would describe media that no longer exists.
         maskedSeekTargetMicros.value = NO_SEEK_MASK
         publishedPositionMicros.value = 0L
-        progressState.value = Progress(position = Duration.ZERO, bufferedAhead = Duration.ZERO)
+        progressState.value = Progress(position = Duration.ZERO, bufferedAhead = Duration.ZERO, furthest = furthestSeen())
         setStatus(PlaybackStatus.Idle)
         publishSnapshot()
         clearRendererPicture()
@@ -20223,7 +20266,7 @@ internal class PlaybackCore(
         tracks = Tracks.Empty
         maskedSeekTargetMicros.value = NO_SEEK_MASK
         publishedPositionMicros.value = 0L
-        progressState.value = Progress(position = Duration.ZERO, bufferedAhead = Duration.ZERO)
+        progressState.value = Progress(position = Duration.ZERO, bufferedAhead = Duration.ZERO, furthest = furthestSeen())
         // The totals survive the close because they belong to the player and every session was
         // retired into them; every gauge is at its empty value because nothing is measurable any
         // more. Built by hand rather than through publishProgressAndStats for the reason below:
@@ -20922,6 +20965,7 @@ internal class PlaybackCore(
         if (force || (now - lastProgressAtNanos).nanoseconds >= config.progressInterval) {
             lastProgressAtNanos = now
             if (session != null && detour == null) noteFurthestPosition(session)
+            if (session != null) noteSeen()
             publishInterstitialPosition(session)
             // The masked read, deliberately: the progress flow feeds the same seek bars that
             // poll position(), and the two must never disagree about which timeline is current.
@@ -20936,6 +20980,7 @@ internal class PlaybackCore(
                 lastTimeOfDayMillis = span?.last,
                 liveWindow = session?.let(::shownLiveWindow),
                 sleepTimeLeft = sleepTimeLeft(shown),
+                furthest = furthestSeen(),
             )
         }
         // An interval shorter than the ordinary pace of the passes sets the pace while playing.
@@ -21153,6 +21198,8 @@ internal class PlaybackCore(
         unseen.clear()
         seekAskedFor = false
         showing.begin(item.id, queueIndex, openedAhead)
+        // A viewer who chose to go faster in the item before may not in this one (#1810).
+        if (speedByViewer && speed > 1.0 && !item.viewerRules.fasterSpeed) post(CoreCommand.SetSpeed(1.0, CompletableDeferred()))
     }
 
     /** True while a seek opens another run of the item, before it can seek there. For the summary (#1539). */

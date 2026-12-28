@@ -145,6 +145,16 @@ public final class KitePlayer: ObservableObject {
         try kotlinThrows { try KiteSwift.shared.setVolume(player: kotlin, value: value, seconds: seconds) }
     }
 
+    /// Says how far the viewer has seen the item at `index` of the queue, or the open one for nil, in seconds. A jump of
+    /// the viewer goes no further in an item whose rules say so.
+    public func setFurthestPosition(_ seconds: TimeInterval, ofItem index: Int? = nil) throws {
+        try kotlinThrows {
+            try KiteSwift.shared.setFurthestPosition(
+                player: kotlin, position: seconds, index: index.map { KotlinInt(int: Int32(clamping: $0)) }
+            )
+        }
+    }
+
     /// Plays from `start` to `end` again and again, in seconds. Nil for both ends it.
     public func setLoop(from start: TimeInterval?, to end: TimeInterval? = nil) throws {
         try kotlinThrows {

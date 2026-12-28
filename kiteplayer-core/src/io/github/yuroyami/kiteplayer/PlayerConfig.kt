@@ -1497,7 +1497,11 @@ public enum class ReplayGainMode {
 public enum class DeinterlacePolicy {
     /**
      * Deinterlaces a stream whose container says it is interlaced, and only its frames that are
-     * marked interlaced. A stream of unknown field order plays as it is. The default.
+     * marked interlaced. The default.
+     *
+     * Some containers never say it, as with the files of a MiniDV camera and interlaced MPEG-4. A stream of
+     * unknown field order in DV, MPEG-4 Part 2, ProRes or DNxHD is therefore looked at frame by frame. In
+     * any other codec it plays as it is, because the check would keep it off the hardware decoder.
      */
     Auto,
 

@@ -1008,6 +1008,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `DeinterlacePolicy.Auto` deinterlaces the files of a MiniDV camera and interlaced MPEG-4, ProRes and DNxHD, whose
+  container does not say that they are interlaced (#1306).
 - Subtitles in a stream look as they do in a file. TTML in DASH and HLS keeps its colours, backgrounds, sizes, fonts and
   regions, and WebVTT in MP4 segments keeps its settings, its identifiers and the style blocks of its track. A line
   that the segments cut is one line in `subtitleLines` (#1585, #1704).

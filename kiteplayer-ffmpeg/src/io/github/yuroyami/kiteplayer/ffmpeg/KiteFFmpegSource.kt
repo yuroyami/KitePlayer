@@ -1923,8 +1923,10 @@ public class KiteFFmpegVideoDecoderFactory internal constructor(
      */
     private fun videoFilterChain(stream: PlayerStreamInfo, policy: DeinterlacePolicy): String? {
         val itemFilter = source.videoFilterDescription
-        val deinterlacer = deinterlaceFilter(policy, stream.fieldOrder) ?: return itemFilter
+        val deinterlacer = deinterlaceFilter(policy, stream.fieldOrder, stream.codec) ?: return itemFilter
         if (!io.github.yuroyami.kiteffmpeg.FFmpeg.hasFilter(DEINTERLACER)) {
+            // Nothing says that a stream of unknown order needed it.
+            if (policy == DeinterlacePolicy.Auto && !stream.fieldOrder.isInterlaced) return itemFilter
             source.onWarning(PlaybackWarning.DeinterlaceUnavailable(stream.codec, "this build has no $DEINTERLACER filter"))
             return itemFilter
         }
@@ -1951,14 +1953,21 @@ private const val DEINTERLACER = "bwdif"
 
 /**
  * The deinterlacing filter [policy] asks for on a stream of [fieldOrder], or null for none. Under
- * [DeinterlacePolicy.Auto] only a stream the container calls interlaced gets one, and it touches
+ * [DeinterlacePolicy.Auto] a stream the container calls interlaced gets one, and so does one of unknown
+ * order in a [codec] that marks its frames and has no hardware route to lose (#1306). It touches
  * only the frames marked interlaced; [DeinterlacePolicy.Always] deinterlaces every frame.
  */
-internal fun deinterlaceFilter(policy: DeinterlacePolicy, fieldOrder: FieldOrder): String? = when (policy) {
+internal fun deinterlaceFilter(policy: DeinterlacePolicy, fieldOrder: FieldOrder, codec: String): String? = when (policy) {
     DeinterlacePolicy.Off -> null
-    DeinterlacePolicy.Auto -> if (fieldOrder.isInterlaced) "$DEINTERLACER=mode=send_frame:parity=auto:deint=interlaced" else null
+    DeinterlacePolicy.Auto -> {
+        val marked = fieldOrder.isInterlaced || fieldOrder == FieldOrder.Unknown && codec in INTERLACED_IN_SOFTWARE
+        if (marked) "$DEINTERLACER=mode=send_frame:parity=auto:deint=interlaced" else null
+    }
     DeinterlacePolicy.Always -> "$DEINTERLACER=mode=send_frame:parity=auto:deint=all"
 }
+
+/** The codecs of cameras and capture cards that can be interlaced and that no hardware route here decodes. */
+private val INTERLACED_IN_SOFTWARE = setOf("dvvideo", "mpeg4", "prores", "dnxhd")
 
 /** Two frame times this close are one time written in two time bases: a millisecond. */
 private const val SAME_TIME_US: Long = 1_000

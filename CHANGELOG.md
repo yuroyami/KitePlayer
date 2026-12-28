@@ -1008,6 +1008,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A thumbnail and a saved picture have the colours of the screen: the matrix and the range of the video count, and HDR is
+  brought down to standard range. A film in ICtCp or in BT.2020 with constant luminance gives thumbnails too (#1142, #1197).
 - A change of quality that opens the stream again keeps the audio track or the added file that the viewer chose, and so
   does the open after a wait for the network (#1926).
 - An interstitial in the middle of a stream whose codec changes along it plays with gapless playback on too. The

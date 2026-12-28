@@ -1,15 +1,13 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteffmpeg.CodecId
-import io.github.yuroyami.kiteffmpeg.FilterGraph
 import io.github.yuroyami.kiteffmpeg.Frame
 import io.github.yuroyami.kiteffmpeg.PixelFormat
-import io.github.yuroyami.kiteffmpeg.Rational
 import io.github.yuroyami.kiteplayer.CapturedFrame
-import io.github.yuroyami.kiteplayer.spi.ColorMatrix
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame
 import io.github.yuroyami.kiteplayer.spi.SubtitleOverlay
+import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import kotlinx.coroutines.withContext
 
 /**
@@ -24,7 +22,8 @@ public enum class SnapshotFormat { Png, Jpeg }
  *
  * The image is the picture as a renderer shows it (#608): the frame's crop comes off, its pixels
  * become square by its pixel aspect, and its mirror and turn apply, so a portrait phone recording
- * saves upright and an anamorphic picture keeps its proportions. The subtitles that a
+ * saves upright and an anamorphic picture keeps its proportions. Its colours are those on the screen, and HDR is
+ * brought down to standard range. The subtitles that a
  * `CapturedFrame` took with it are drawn on top (#1229), unless [subtitles] is false.
  * Runs the pixel conversion FFmpeg needs on the calling thread and leaves this frame untouched.
  * A hardware frame that is read through a downloaded copy, such as a VideoToolbox frame, encodes
@@ -52,64 +51,23 @@ internal fun SoftwareReadableFrame.encodeWith(format: SnapshotFormat, overlay: S
     if (browserImages != null) {
         throw UnsupportedOperationException("encode cannot wait for the browser's image encoder; call encodeImage, which suspends")
     }
-    // FFmpeg's scaler has no Identity matrix: named yuv444p, these planes would be read as YCbCr.
-    // Named gbrp, they are the picture.
-    val name = if (planeFormat == PlayerPixelFormat.Yuv444p && colorSpace.matrix == ColorMatrix.Identity) {
-        "gbrp"
-    } else {
-        planeFormat.ffmpegName()
-            ?: throw UnsupportedOperationException("a $planeFormat frame has no pixels an image encoder can take")
+    return shownRgba(overlay).encodeWithFFmpeg(format)
+}
+
+/** This opaque picture as an image file. FFmpeg gets it in RGB, so it has no matrix, range or HDR to guess (#1142, #1197). */
+internal fun RgbaBitmap.encodeWithFFmpeg(format: SnapshotFormat): ByteArray {
+    val rgb = ByteArray(width * height * RGB_PIXEL)
+    var to = 0
+    for (from in 0 until width * height * RGBA_BYTES step RGBA_BYTES) {
+        rgb[to++] = pixels[from]
+        rgb[to++] = pixels[from + 1]
+        rgb[to++] = pixels[from + 2]
     }
     val codec = if (format == SnapshotFormat.Png) CodecId.Png else CodecId.Mjpeg
-    val frame = Frame.ofVideo(tightlyPackedPlanes(), size.width, size.height, PixelFormat(name))
-    val shown = shownGeometry(
-        size.width, size.height, size.pixelAspectNumerator, size.pixelAspectDenominator,
-        crop, rotationDegrees, mirrored,
-    )
-    // Subtitles are blended in RGB, on the picture as it is shown.
-    val filter = if (overlay == null) shown.filter else listOfNotNull(shown.filter, "format=rgb24").joinToString(",")
-    if (filter == null) {
-        try {
-            return frame.encodeImage(codec)
-        } finally {
-            frame.close()
-        }
-    }
-    val graph = try {
-        FilterGraph.buildVideo(
-            description = filter,
-            width = size.width,
-            height = size.height,
-            pixelFormat = PixelFormat(name),
-            timeBase = Rational(1, 1_000_000),
-            frameRate = Rational(25, 1),
-            sampleAspectRatio = Rational(1, 1),
-        )
-    } catch (failure: Throwable) {
-        frame.close()
-        throw failure
-    }
-    try {
-        var image: ByteArray? = null
-        val take: (Frame) -> Unit = { out ->
-            if (image == null) image = if (overlay == null) out.encodeImage(codec) else out.encodeWith(overlay, shown, codec)
-        }
-        // The graph closes the frame it is fed.
-        graph.feedInput(0, frame, take)
-        if (image == null) graph.flushInput(0, take)
-        return image ?: error("the filters produced no frame to encode")
-    } finally {
-        graph.close()
-    }
+    return Frame.ofVideo(rgb, width, height, PixelFormat("rgb24")).use { it.encodeImage(codec) }
 }
 
-/** This rgb24 frame, [shown] in size, encoded with [overlay] on it. */
-private fun Frame.encodeWith(overlay: SubtitleOverlay, shown: ShownGeometry, codec: CodecId): ByteArray {
-    val rgb = copyPlanesToByteArray()
-    drawOverlay(rgb, shown.width, shown.height, RGB_PIXEL, overlay)
-    return Frame.ofVideo(rgb, shown.width, shown.height, PixelFormat("rgb24")).use { it.encodeImage(codec) }
-}
-
+private const val RGBA_BYTES = 4
 private const val RGB_PIXEL = 3
 
 /**

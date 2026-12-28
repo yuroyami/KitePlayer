@@ -79,6 +79,8 @@ import io.github.yuroyami.kiteplayer.Tracks
 import io.github.yuroyami.kiteplayer.VideoPlayback
 import io.github.yuroyami.kiteplayer.VideoAdjustments
 import io.github.yuroyami.kiteplayer.VideoProjection
+import io.github.yuroyami.kiteplayer.WatchEntry
+import io.github.yuroyami.kiteplayer.WatchHistory
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoTransform
 import io.github.yuroyami.kiteplayer.ProjectionKind
@@ -6475,6 +6477,8 @@ internal class PlaybackCore(
         media: MediaItem,
         source: PlayerMediaSource,
         timeline: EditionTimeline?,
+        /** The item of the queue that [media] was looked up for, by which the watch history knows it. */
+        asked: MediaItem? = media,
         report: (PlaybackWarning) -> Unit = ::warn,
     ): ItemStart {
         val clipStartUs = media.clip.startUs
@@ -6484,7 +6488,8 @@ internal class PlaybackCore(
         val ceilingUs = itemSeekCeilingUs(media.clip.endUs, source)
         // The media's own start point (#627), only when the item names none, and quietly dropped
         // where it cannot be honoured, since nobody asked for it by name.
-        val suggested = source.suggestedStart?.takeIf { media.startPosition == null && it > Duration.ZERO && source.seekable }
+        // Where the viewer stopped goes before it (#1683).
+        val suggested = (asked?.let(::placeInHistory) ?: source.suggestedStart)?.takeIf { media.startPosition == null && it > Duration.ZERO && source.seekable }
             ?.inWholeMicroseconds
             ?.takeIf { us ->
                 if (timeline != null) us < timeline.lengthUs else ceilingUs == null || clipStartUs + us < ceilingUs
@@ -6752,7 +6757,7 @@ internal class PlaybackCore(
                 itemStart(opened.copy(startPosition = at), built.source, built.timeline) { refused ->
                     if (!built.source.seekable) warn(refused)
                 }
-            } ?: itemStart(opened, built.source, built.timeline)
+            } ?: itemStart(opened, built.source, built.timeline, command.media)
             val timeline = built.timeline
             if (timeline != null && timeline.playsApart(start.run, built.openedKey)) {
                 // The part the item starts in is in another file, or another stream run, which the
@@ -6964,6 +6969,7 @@ internal class PlaybackCore(
         /** What the app's lookup answered for [item], when the caller asked it already (#1573). */
         lookedUp: LookedUpItem? = null,
     ): OpenSession {
+        val askedItem = item
         val report: (PlaybackWarning) -> Unit = pending?.report ?: ::warn
         @OptIn(io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi::class)
         val itemVideoFilter = item.videoFilter
@@ -7061,7 +7067,7 @@ internal class PlaybackCore(
                 }
             val audioCandidate =
                 resolveStreamChoice(audioChoice, source.streams, TrackKind.Audio, report, item.externalAudio) {
-                    pickAudio(candidates)
+                    pickAudio(candidates, tracksFor(askedItem))
                 }
             var preferredExternal: TrackId? = null
             // A caption track inside the picture is made again once the pictures are decoded, and
@@ -7071,7 +7077,7 @@ internal class PlaybackCore(
                 resolveStreamChoice(if (wantedCaptions != null) StreamChoice.None else subtitleChoice, source.streams, TrackKind.Subtitle, report) {
                     // An external file that matches the preferences better leaves the container's unselected,
                     // and the open selects the file once its track exists (#514).
-                    val (container, external) = pickSubtitle(candidates, externalSubtitles, audioCandidate)
+                    val (container, external) = pickSubtitle(candidates, externalSubtitles, audioCandidate, tracksFor(askedItem))
                     if (external != null) {
                         preferredExternal = external.id
                         null
@@ -7273,7 +7279,7 @@ internal class PlaybackCore(
             }
             // A stream in runs that plays as one open tells why the rest is not played (#706).
             if (timeline == null && !plain && played == null) streamRunsLeftOut(item, source)?.let(report)
-            val start = if (startAtItem) itemStart(item, source, played, report) else null
+            val start = if (startAtItem) itemStart(item, source, played, askedItem.takeIf { !repeatsPlaying(it) }, report) else null
             val readFromUs = if (start != null) start.fileUs ?: 0L else startUs
             withContext(dispatchers.demux) { source.selectStreams(readStreams) }
             // Bounded as the seek of a user's is (#591), and preempted by a stop or a close when
@@ -8140,8 +8146,8 @@ internal class PlaybackCore(
         streams: List<PlayerStreamInfo>,
         externals: List<TrackInfo>,
         audio: PlayerStreamInfo?,
+        kept: io.github.yuroyami.kiteplayer.KeptTracks?,
     ): Pair<PlayerStreamInfo?, TrackInfo?> {
-        val kept = keptTracks
         if (kept?.subtitlesOff == true) {
             val rules = config.subtitles.copy(autoSelect = false)
             val forced = pickSubtitleStream(streams.filter { it.kind != TrackKind.Subtitle || it.isForced }, audio, rules)
@@ -8155,21 +8161,76 @@ internal class PlaybackCore(
         return container to preferredExternalSubtitle(container, externals, audio, config.subtitles)
     }
 
-    private fun pickAudio(streams: List<PlayerStreamInfo>): PlayerStreamInfo? {
+    private fun pickAudio(streams: List<PlayerStreamInfo>, wanted: io.github.yuroyami.kiteplayer.KeptTracks?): PlayerStreamInfo? {
         val channels = if (config.audio.matchOutputChannels) {
             runCatching { audioSinks.outputChannelCount() }.getOrNull()?.takeIf { it > 0 }
         } else {
             null
         }
         val sounds = streams.filter { it.kind == TrackKind.Audio }
-        val kept = keptTracks?.audio?.let { wanted -> sounds.likeKept(wanted, { it.title }, ::keptTrackOf) }
+        val kept = wanted?.audio?.let { sounds.likeKept(it, { it.title }, ::keptTrackOf) }
         if (kept != null) return if (channels == null) kept else closerMixOf(kept, sounds, channels)
         return pickAudioStream(streams, config.audio.preferredLanguages, outputChannels = channels)
     }
 
     /** Whether [track] of [item] asks to show at once. A viewer who turned the subtitles off before wins over the item (#1727). */
     private fun showsAtOnce(item: MediaItem, track: ExternalSubtitleTrack): Boolean =
-        item.externalSubtitles.getOrNull(-track.id.value - 1)?.let { it.selectImmediately && (it.isAdded || keptTracks?.subtitlesOff != true) } == true
+        item.externalSubtitles.getOrNull(-track.id.value - 1)?.let { it.selectImmediately && (it.isAdded || tracksFor(item)?.subtitlesOff != true) } == true
+
+    /** What the viewer chose for [item]: in it the last time (#1683), or else in the items before it (#1727). */
+    private fun tracksFor(item: MediaItem?): io.github.yuroyami.kiteplayer.KeptTracks? =
+        item?.let { known -> config.watchHistory?.takeIf { it.rules.resumes }?.entryOf(known)?.tracks } ?: keptTracks
+
+    /** Where [item] was stopped the last time, or null for one that was seen or that has a start of its own (#1683). */
+    private fun placeInHistory(item: MediaItem): Duration? =
+        config.watchHistory?.takeIf { it.rules.resumes }?.entryOf(item)?.takeIf { !it.isSeen }?.position
+
+    /** Whether [item], opened ahead, is the one that plays: a repeat starts at the beginning and not where it is now. */
+    private fun repeatsPlaying(item: MediaItem): Boolean = media?.let { WatchHistory.keyOf(it) == WatchHistory.keyOf(item) } == true
+
+    /** What the watch history gets of the item that plays, and the entry it got last. Each is null before the first. */
+    private var watchedNow: WatchEntry? = null
+    private var watchedWritten: WatchEntry? = null
+
+    /** Tells the watch history where the item is: at a pause, after a jump and every few seconds (#1683). */
+    private fun followHistory() {
+        val history = config.watchHistory ?: return
+        val item = media ?: return
+        val active = session ?: return
+        if (detour != null || openingInterstitial != null || returnsFromAsset || seekPhase != SeekPhase.Idle || pendingSeek != null) return
+        if (status != PlaybackStatus.Playing && status != PlaybackStatus.Paused && status != PlaybackStatus.Ended) return
+        val length = publishedDuration(active)?.takeIf { it >= history.rules.minimumLength && it > Duration.ZERO } ?: return
+        if (active.source.realTime || liveWindowOf(active.source) != null) return
+        val key = WatchHistory.keyOf(item)
+        val before = watchedWritten?.takeIf { it.key == key }
+        val at = if (status == PlaybackStatus.Ended) length else position().coerceIn(Duration.ZERO, length)
+        // A film that only just began, perhaps under the question whether to go on, keeps its place.
+        if (before == null && at < WATCHED_AT_LEAST) return
+        val audio = active.audioStream?.let(::keptTrackOf)
+        val subtitle = tracks.selectedSubtitle?.let { id -> tracks.subtitles.firstOrNull { it.id == id } }?.let(::keptTrackOf)
+        val entry = WatchEntry(
+            key = key,
+            position = at,
+            duration = length,
+            watchedAtMillis = Clock.System.now().toEpochMilliseconds(),
+            isSeen = at >= length * history.rules.seenAt,
+            tracks = io.github.yuroyami.kiteplayer.KeptTracks(audio, subtitle, subtitlesOff = subtitle == null && tracks.subtitles.isNotEmpty()),
+            speed = speed,
+            title = item.title ?: active.source.metadata.entries.firstOrNull { it.key.equals("title", ignoreCase = true) }?.value,
+        )
+        watchedNow = entry
+        val moved = before == null || (entry.position - before.position).absoluteValue >= HISTORY_STEP
+        val stands = status != PlaybackStatus.Playing && entry.position != before?.position
+        if (moved || stands || entry.isSeen != before.isSeen || entry.tracks != before.tracks) writeHistory()
+    }
+
+    /** Writes the last place of the item that plays. */
+    private fun writeHistory() {
+        val entry = watchedNow ?: return
+        watchedNow = null
+        watchedWritten = entry
+        config.watchHistory?.put(entry)
+    }
 
     /** Keeps the viewer's choice of [track] for the items that follow, when the queue is set to (#1727). */
     private fun keepChoice(kind: TrackKind, track: TrackId?) {
@@ -8676,6 +8737,7 @@ internal class PlaybackCore(
         val program = source.programs.firstOrNull { it.number == tracks.selectedProgram }
         val (container, external) = pickSubtitle(
             programCandidates(session.streams, source.programs, program), externalSubtitleTracks.map { it.info }, session.audioStream,
+            tracksFor(media),
         )
         val target = external?.id ?: container?.let { TrackId(it.index) }
         if (target == tracks.selectedSubtitle) return
@@ -21374,6 +21436,7 @@ internal class PlaybackCore(
         if (force || (now - lastProgressAtNanos).nanoseconds >= config.progressInterval) {
             lastProgressAtNanos = now
             if (session != null && detour == null) noteFurthestPosition(session)
+            followHistory()
             if (session != null) noteSeen()
             publishInterstitialPosition(session)
             // The masked read, deliberately: the progress flow feeds the same seek bars that
@@ -21598,6 +21661,8 @@ internal class PlaybackCore(
     private fun finishShowing(end: SummaryEnd, error: PlaybackError? = null) {
         if (end == SummaryEnd.Stopped) tellUnseen()
         if (end == SummaryEnd.Ended) noViewerItems++
+        writeHistory()
+        watchedWritten = null
         showing.finish(end, error)?.let { emitEvent(PlayerEvent.ItemFinished(it)) }
     }
 
@@ -22093,6 +22158,10 @@ internal class PlaybackCore(
          * word would be worse than cutting the line short.
          */
         val SUBTITLE_TAIL_MAX: Duration = 10.seconds
+
+        /** How far playback goes between two notes of the watch history, and from where a film was watched at all (#1683). */
+        private val HISTORY_STEP = 5.seconds
+        private val WATCHED_AT_LEAST = 10.seconds
 
         /** How long a capture waits for a picture whose packets have not come (#1192). */
         private val CAPTURE_GRACE = 500.milliseconds

@@ -88,6 +88,8 @@ class ValueTypeContractTest {
         Marker(1.seconds, "m"),
         LoopRounds(),
         ViewerCheck(items = 2),
+        WatchEntry("a", 1.seconds, 2.seconds, 3L),
+        WatchHistoryRules(),
         AudioFades(),
         MediaEdition(0, "Main", 7L, true, false, true, 2.seconds),
         MediaInspection(3.seconds, Tracks(), mapOf("title" to "t"), listOf(chapter), true),
@@ -174,6 +176,7 @@ class ValueTypeContractTest {
 
     // Types that are not value types of their own but appear as a property of one.
     private val extras: List<Any> = listOf(
+        WatchHistory(),
         0L..1L, bitmap, ProjectionKind.Cubemap(1), MediaClip(1.seconds), VideoSize(2, 2),
         PlaybackError.Internal("x"), DolbyVisionInfo(8, 6, 1), DashTiles(2, 2),
         Vp9CodecConfiguration(null, null, null, null), HdrStaticMetadata(maxContentLightNits = 1000),
@@ -185,7 +188,7 @@ class ValueTypeContractTest {
     fun everyValueTypeKeepsTheContractOfADataClass() {
         val donors = samples + extras
         val failures = samples.mapNotNull { sample ->
-            runCatching { ValueTypeContract.check(sample, donors, hidesText = sample is MediaItem) }
+            runCatching { ValueTypeContract.check(sample, donors, hidesText = sample is MediaItem || sample is WatchEntry) }
                 .exceptionOrNull()?.let { "${sample.javaClass.simpleName}: ${it.message}" }
         }
         assertEquals(emptyList(), failures)
@@ -194,6 +197,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(101, samples.size)
+        assertEquals(103, samples.size)
     }
 }

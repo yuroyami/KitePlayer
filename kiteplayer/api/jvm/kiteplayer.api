@@ -58,6 +58,8 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public static final fun itemResolver (Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
 	public static final fun itemResolver (Ljava/util/function/Function;Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
 	public final fun loadSessionDataAsync (Lio/github/yuroyami/kiteplayer/HlsSessionData;)Ljava/util/concurrent/CompletableFuture;
+	public static final fun loadWatchHistoryAsync (Ljava/util/function/Supplier;Ljava/util/function/Consumer;)Ljava/util/concurrent/CompletableFuture;
+	public static final fun loadWatchHistoryAsync (Ljava/util/function/Supplier;Ljava/util/function/Consumer;Lio/github/yuroyami/kiteplayer/WatchHistoryRules;)Ljava/util/concurrent/CompletableFuture;
 	public static final fun marker (JLjava/lang/String;)Lio/github/yuroyami/kiteplayer/Marker;
 	public final fun measureLoudnessAsync (Lio/github/yuroyami/kiteplayer/MediaItem;)Ljava/util/concurrent/CompletableFuture;
 	public final fun moveInQueueAsync (II)Ljava/util/concurrent/CompletableFuture;
@@ -197,6 +199,9 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava$Companion {
 	public final fun itemResolver (Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
 	public final fun itemResolver (Ljava/util/function/Function;Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
 	public static synthetic fun itemResolver$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava$Companion;Ljava/util/function/Function;Ljava/util/function/Function;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
+	public final fun loadWatchHistoryAsync (Ljava/util/function/Supplier;Ljava/util/function/Consumer;)Ljava/util/concurrent/CompletableFuture;
+	public final fun loadWatchHistoryAsync (Ljava/util/function/Supplier;Ljava/util/function/Consumer;Lio/github/yuroyami/kiteplayer/WatchHistoryRules;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun loadWatchHistoryAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava$Companion;Ljava/util/function/Supplier;Ljava/util/function/Consumer;Lio/github/yuroyami/kiteplayer/WatchHistoryRules;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public final fun marker (JLjava/lang/String;)Lio/github/yuroyami/kiteplayer/Marker;
 	public final fun sleepAfter (J)Lio/github/yuroyami/kiteplayer/SleepTimer;
 	public final fun sleepAt (J)Lio/github/yuroyami/kiteplayer/SleepTimer;

@@ -329,6 +329,7 @@ internal fun crossingRefusal(config: PlayerConfig): PlaybackException? {
         "queue.shuffleRule".takeIf { config.queue.shuffleRule !in CROSSING_SHUFFLE_RULES },
         "itemResolver".takeIf { config.itemResolver != null },
         "variantPolicy".takeIf { config.variantPolicy != null },
+        "watchHistory".takeIf { config.watchHistory != null },
         "audio.resampler".takeIf { config.audio.resampler != null },
     )
     if (set.isEmpty()) return null

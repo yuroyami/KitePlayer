@@ -26,7 +26,7 @@ package io.github.yuroyami.kiteplayer
  *           value crosses to the worker. A field that holds code cannot cross a thread, so `start`
  *           refuses a config in which one is set: [Backends.backend], [Backends.output],
  *           [NetworkConfig.ioResolver], [NetworkConfig.segmentStore], [NetworkConfig.downloadStore],
- *           [NetworkRecovery.status], [PlayerConfig.itemResolver], [PlayerConfig.variantPolicy], [AudioConfig.resampler] and a
+ *           [NetworkRecovery.status], [PlayerConfig.itemResolver], [PlayerConfig.variantPolicy], [PlayerConfig.watchHistory], [AudioConfig.resampler] and a
  *           [QueueConfig.shuffleRule] of your own.
  * @property jspiUrl the async codec module `kite-jspi.mjs`, for a browser with JavaScript Promise
  *           Integration. By default it is beside [codecUrl]. A relative address is read against

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
@@ -21,6 +22,7 @@ import java.util.concurrent.Executor
 import java.util.function.BiFunction
 import java.util.function.Consumer
 import java.util.function.Function
+import java.util.function.Supplier
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -648,6 +650,25 @@ public class KitePlayerJava(
             override suspend fun resolve(item: MediaItem): MediaItem = lookup.apply(item).await()
 
             override fun validFor(resolved: MediaItem): Duration? = validFor?.apply(resolved)?.milliseconds
+        }
+
+        /**
+         * A [WatchHistory] that [read] gives the text of, or null at the first start, and that hands each change to
+         * [write] (#1683). Both run on a thread of the background, one call at a time.
+         */
+        @JvmStatic
+        @JvmOverloads
+        public fun loadWatchHistoryAsync(
+            read: Supplier<String?>,
+            write: Consumer<String>,
+            rules: WatchHistoryRules = WatchHistoryRules(),
+        ): CompletableFuture<WatchHistory> = CoroutineScope(Dispatchers.IO).future {
+            val store = object : WatchHistoryStore {
+                override suspend fun read(): String? = withContext(Dispatchers.IO) { read.get() }
+
+                override suspend fun write(text: String) = withContext(Dispatchers.IO) { write.accept(text) }
+            }
+            WatchHistory.load(store, rules)
         }
 
         /**

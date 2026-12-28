@@ -444,6 +444,17 @@ public class KitePlayerJavaTest {
         }
     }
 
+    /** The list of where each film was stopped, kept by a Java app (#1683). */
+    @Test
+    public void aJavaAppKeepsItsWatchHistory() throws Exception {
+        java.util.concurrent.BlockingQueue<String> written = new java.util.concurrent.LinkedBlockingQueue<>();
+        WatchHistory history = KitePlayerJava.loadWatchHistoryAsync(() -> null, written::add).get(WAIT_SECONDS, TimeUnit.SECONDS);
+        history.put(WatchEntry.ofMillis("film", 60_000L, 600_000L, 5L, false, null, 1.0, "A film"));
+        String text = written.poll(WAIT_SECONDS, TimeUnit.SECONDS);
+        WatchHistory again = KitePlayerJava.loadWatchHistoryAsync(() -> text, written::add).get(WAIT_SECONDS, TimeUnit.SECONDS);
+        assertEquals(60_000L, again.getEntries().getValue().get(0).getPositionMillis());
+    }
+
     @Test
     public void aListenerPaysOnlyForTheMethodsItHas() {
         assertFalse(KitePlayerJavaKt.overrides(new Heard(), "onStats", PlaybackStats.class));

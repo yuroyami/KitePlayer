@@ -57,6 +57,15 @@ config.setItemResolver(KitePlayerJava.itemResolver(
         item -> 5 * 60_000L)); // How long an address works
 ```
 
+The list of where each film was stopped is kept in a file like this:
+
+```java
+KitePlayerJava.loadWatchHistoryAsync(
+    () -> Files.exists(file) ? readText(file) : null,
+    text -> writeText(file, text)
+).thenAccept(history -> config.setWatchHistory(history));
+```
+
 On Android, Java attaches the media session and its notification with builders of their own:
 
 ```java

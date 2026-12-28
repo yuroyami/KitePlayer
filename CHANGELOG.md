@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The player can remember where each film was stopped, for a line such as "Continue at 42:10". `PlayerConfig.watchHistory`
+  takes a `WatchHistory`, which notes the position, the length, the tracks and the speed of each item, and the item opens
+  there the next time. `WatchHistoryStore` keeps the list in a file or in the settings of an app. It is off by default. (#1683)
 - An album in one FLAC, WavPack or other file with its cue sheet in the tag `CUESHEET` plays as its songs.
   `openPlaylist` and `readPlaylist` take the address of the file, `MediaInspection.songs` lists the songs, and a file
   opened as one item has a chapter for each song. The lock screen gets the number of a song too, from the cue sheet in

@@ -111,7 +111,7 @@ KDoc lists, such as recording. It takes an address, not an item with its own rea
 recovery, the queue and the decode policies all reach it. The parts of a config that hold code
 cannot cross to a worker, so `start` refuses a config that sets one: `backends`,
 `network.ioResolver`, `network.segmentStore`, `network.downloadStore`,
-`network.recovery.status`, `itemResolver`, `variantPolicy` and `audio.resampler`.
+`network.recovery.status`, `itemResolver`, `variantPolicy`, `watchHistory` and `audio.resampler`.
 `memento()` and `restore()` work there too. `WorkerOptions` and these two calls are *not released
 yet*.
 

@@ -498,7 +498,7 @@ class WorkerProtocolTest {
         )
         // The style's own fields, which the controls already carry.
         val style = Regex("""(\w+)=""").findAll(this.style.toString()).map { it.groupValues[1] }.toSet()
-        val refused = setOf("backends", "backend", "output", "ioResolver", "segmentStore", "downloadStore", "status", "resampler", "itemResolver", "variantPolicy")
+        val refused = setOf("backends", "backend", "output", "ioResolver", "segmentStore", "downloadStore", "status", "resampler", "itemResolver", "variantPolicy", "watchHistory")
         val named = Regex("""(\w+)=""").findAll(config.toString()).map { it.groupValues[1] }.toSet()
         val unknown = named - carried - style - refused
         assertTrue(unknown.isEmpty(), "the worker protocol neither carries nor refuses $unknown")
@@ -530,6 +530,7 @@ class WorkerProtocolTest {
             ),
             "queue.shuffleRule" to PlayerConfig(queue = QueueConfig(shuffleRule = ShuffleRule { items, _, _, _ -> items.indices.toList() })),
             "itemResolver" to PlayerConfig(itemResolver = MediaItemResolver { it }),
+            "watchHistory" to PlayerConfig(watchHistory = WatchHistory()),
             "variantPolicy" to PlayerConfig(variantPolicy = VariantPolicy { it.playerChoice }),
             "audio.resampler" to PlayerConfig(audio = AudioConfig(resampler = AudioResamplerFactory { _, _, _ -> error("unused") })),
         )

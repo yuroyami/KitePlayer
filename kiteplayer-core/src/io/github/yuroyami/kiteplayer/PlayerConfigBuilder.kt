@@ -152,6 +152,9 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.watchHistory]. */
     public var watchHistory: WatchHistory? = from.watchHistory
 
+    /** See [PlayerConfig.meteredLimits]. */
+    public var meteredLimits: MeteredLimits? = from.meteredLimits
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -215,6 +218,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         resumeRewind = resumeRewind,
         viewerCheck = viewerCheck,
         watchHistory = watchHistory,
+        meteredLimits = meteredLimits,
     )
 }
 

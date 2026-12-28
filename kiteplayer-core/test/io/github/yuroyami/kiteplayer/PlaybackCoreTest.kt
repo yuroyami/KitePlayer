@@ -87,6 +87,7 @@ class PlaybackCoreTest {
             "handleSoundFades",
             "handleSleepTimer",
             "handleViewerCheck",
+            "handleNetworkCost",
             "handleQueueAdvance",
             "handleQueuedSeek",
             // Last before the publication, once the queue and the repeat had their turn, so an

@@ -90,6 +90,7 @@ class ValueTypeContractTest {
         Marker(1.seconds, "m"),
         LoopRounds(),
         ViewerCheck(items = 2),
+        MeteredLimits(),
         WatchEntry("a", 1.seconds, 2.seconds, 3L),
         WatchHistoryRules(),
         MediaMirror("https://b.test/a.mp4"),
@@ -201,6 +202,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(106, samples.size)
+        assertEquals(107, samples.size)
     }
 }

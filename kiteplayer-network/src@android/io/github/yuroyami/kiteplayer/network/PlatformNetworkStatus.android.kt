@@ -35,6 +35,9 @@ private const val NO_CONTEXT: String =
  * and the player's timer alone tries.
  */
 internal class ConnectivityNetworkStatus(private val manager: ConnectivityManager) : NetworkStatus {
+    /** The system's Data Saver counts on a metered network only, so this answer covers it (#1541). */
+    override fun isMetered(): Boolean? = if (manager.activeNetwork == null) null else manager.isActiveNetworkMetered
+
     override fun watch(onChange: (online: Boolean) -> Unit): AutoCloseable {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = onChange(true)

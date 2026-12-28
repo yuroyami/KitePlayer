@@ -286,6 +286,7 @@ internal class PlaybackCore(
     /** What the worker loops see of the player (#1281). */
     private val workerHost = object : WorkerHost {
         override val config: PlayerConfig get() = configCell.value
+        override val readAheadUs: Long get() = readAhead().inWholeMicroseconds
         override val positionUs: Long get() = publishedPositionMicros.value
         override val speed: Double get() = speedCell.value
         override val audioDelay: Duration get() = audioDelayCell.value
@@ -2959,6 +2960,7 @@ internal class PlaybackCore(
         Handler("handleSoundFades") { handleSoundFades() },
         Handler("handleSleepTimer") { handleSleepTimer() },
         Handler("handleViewerCheck") { handleViewerCheck() },
+        Handler("handleNetworkCost") { handleNetworkCost() },
         Handler("handleQueueAdvance") {
             val before = session
             handleQueueAdvance()
@@ -3976,11 +3978,57 @@ internal class PlaybackCore(
     /** The limits of [demux] with the player's own beside them, the stricter one of each. */
     private fun limited(demux: DemuxPolicy): DemuxPolicy {
         val own = limits.value
-        if (own.maxBitrate == null && own.maxVideoHeight == null) return demux
+        val saving = heldBack()
+        if (own.maxBitrate == null && own.maxVideoHeight == null && saving?.maxBitrate == null && saving?.maxVideoHeight == null) return demux
         return demux.copy(
-            maxBitrate = listOfNotNull(demux.maxBitrate, own.maxBitrate).minOrNull(),
-            maxVideoHeight = listOfNotNull(demux.maxVideoHeight, own.maxVideoHeight).minOrNull(),
+            maxBitrate = listOfNotNull(demux.maxBitrate, own.maxBitrate, saving?.maxBitrate).minOrNull(),
+            maxVideoHeight = listOfNotNull(demux.maxVideoHeight, own.maxVideoHeight, saving?.maxVideoHeight).minOrNull(),
         )
+    }
+
+    /** Whether the network cost by the amount at the last look (#1541). */
+    private val metered = atomic(false)
+    private var meteredLookedAt = NO_POSITION
+
+    /** `PlayerConfig.meteredLimits` while the network costs by the amount, or null (#1541). */
+    private fun heldBack(): io.github.yuroyami.kiteplayer.MeteredLimits? = config.meteredLimits?.takeIf { metered.value }
+
+    /** How much media may be read ahead now (#1541). */
+    private fun readAhead(): Duration {
+        val whole = config.buffer.totalDuration
+        val saving = heldBack()?.readAhead ?: return whole
+        return minOf(whole, maxOf(saving, config.buffer.softTarget))
+    }
+
+    /** Asks the platform, or the app's own status, whether the network costs by the amount (#1541). */
+    private fun lookAtNetworkCost() {
+        metered.value = config.meteredLimits != null && try {
+            val status = config.network.recovery?.status ?: io.github.yuroyami.kiteplayer.spi.MediaIoProviders.networkStatus()
+            status?.isMetered() == true
+        } catch (failure: Exception) {
+            // As on a platform that cannot tell.
+            io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the cost of the network could not be read: ${failure.message}")
+            false
+        }
+    }
+
+    /** Follows a change between a free network and one that costs while an item is open (#1541). */
+    private fun handleNetworkCost() {
+        if (config.meteredLimits == null) {
+            metered.value = false
+            meteredLookedAt = NO_POSITION
+            return
+        }
+        if (session == null) return
+        val now = clock.nanos()
+        val since = if (meteredLookedAt == NO_POSITION) NETWORK_COST_LOOK else (now - meteredLookedAt).nanoseconds
+        if (since < NETWORK_COST_LOOK) {
+            wakeIn(NETWORK_COST_LOOK - since)
+            return
+        }
+        meteredLookedAt = now
+        lookAtNetworkCost()
+        wakeIn(NETWORK_COST_LOOK)
     }
 
     /** Seeks and returns what happened to this request: it landed, or a later request replaced it. */
@@ -7148,6 +7196,7 @@ internal class PlaybackCore(
         val sessionIo = cachingIo ?: watchedIo
         val readItem = if (sessionIo == null) item else item.copy(io = { sessionIo })
         // The variant choice follows what the picture is drawn into, unless the item says (#447).
+        lookAtNetworkCost()
         val limits = limited(readItem.demux)
         val effectiveItem = readItem.copy(demux = if (limits.fit != null) limits else limits.copy(fit = outputFit()))
         // Only an open that reads through the engine's reader shows its progress, so only such
@@ -16696,6 +16745,8 @@ internal class PlaybackCore(
         // The next item waits for the item's post-roll, which plays at its end (#1010).
         if (!repeat && postRollAhead()) return
         val index = if (repeat) queueIndex else neighbourInOrder(1) ?: return
+        // Its data is paid for, and the viewer may leave before it plays (#1541).
+        if (!repeat && heldBack()?.preloadNext == false && isHttp(queueItems[index].uri)) return
         if (!passMayFollow(active, index)) return
         val durationUs = active.itemEndUs ?: return
         val wrapUs = loopWrapUs(active)
@@ -22171,6 +22222,7 @@ internal class PlaybackCore(
         appendLine("  syncMode          ${config.syncMode}")
         appendLine("  buffer            ready=${config.buffer.readyDuration}/${config.buffer.readyPackets}p " +
             "soft=${config.buffer.softTarget} frames=${config.buffer.videoFrameQueue}")
+        config.meteredLimits?.let { appendLine("  metered network   ${metered.value} $it") }
         appendLine("  readAhead         ${config.buffer.totalDuration}/${config.buffer.totalBytes}B " +
             "stallTimeout=${config.buffer.stallTimeout} decoderTimeout=${config.buffer.decoderTimeout} liveDelay=${config.buffer.liveDelay ?: "none"}")
         appendLine("  audio             ${config.audio}")
@@ -22823,6 +22875,9 @@ private val DISPATCHER_TICK: Duration = 1.milliseconds
 
 /** How long playback may wait for data before an HLS stream steps down a variant (#376). */
 private val VARIANT_STEP_DOWN_AFTER: Duration = 4.seconds
+
+/** How often the player asks whether the network costs by the amount (#1541). */
+private val NETWORK_COST_LOOK: Duration = 2.seconds
 
 /** How long the player counts lost pictures before it takes an easier variant (#1791). */
 private val DECODER_COUNT_FOR: Duration = 4.seconds

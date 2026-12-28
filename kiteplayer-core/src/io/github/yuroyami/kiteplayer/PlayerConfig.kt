@@ -171,6 +171,11 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * the list says what a person watched. See [WatchHistory].
      */
     public val watchHistory: WatchHistory? = null,
+    /**
+     * Holds back quality, read-ahead and the preload of the next item on a network that costs by the amount (#1541).
+     * Null, the default, treats every network alike. See [MeteredLimits].
+     */
+    public val meteredLimits: MeteredLimits? = null,
 ) {
     init {
         checkVariantLimits(maxBitrate, maxVideoHeight)
@@ -214,7 +219,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             variantPolicy == other.variantPolicy &&
             resumeRewind == other.resumeRewind &&
             viewerCheck == other.viewerCheck &&
-            watchHistory == other.watchHistory
+            watchHistory == other.watchHistory &&
+            meteredLimits == other.meteredLimits
     }
 
     override fun hashCode(): Int {
@@ -248,6 +254,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + resumeRewind.hashCode()
         result = 31 * result + viewerCheck.hashCode()
         result = 31 * result + watchHistory.hashCode()
+        result = 31 * result + meteredLimits.hashCode()
         return result
     }
 
@@ -261,7 +268,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "flashGuard=$flashGuard, interstitials=$interstitials, " +
             "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration, itemResolver=$itemResolver, " +
-            "variantPolicy=$variantPolicy, resumeRewind=$resumeRewind, viewerCheck=$viewerCheck, watchHistory=$watchHistory)"
+            "variantPolicy=$variantPolicy, resumeRewind=$resumeRewind, viewerCheck=$viewerCheck, watchHistory=$watchHistory, " +
+            "meteredLimits=$meteredLimits)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -342,6 +350,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         resumeRewind: List<ResumeRewind> = this.resumeRewind,
         viewerCheck: ViewerCheck? = this.viewerCheck,
         watchHistory: WatchHistory? = this.watchHistory,
+        meteredLimits: MeteredLimits? = this.meteredLimits,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -373,6 +382,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         resumeRewind = resumeRewind,
         viewerCheck = viewerCheck,
         watchHistory = watchHistory,
+        meteredLimits = meteredLimits,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -429,6 +439,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         resumeRewind = resumeRewind,
         viewerCheck = viewerCheck,
         watchHistory = watchHistory,
+        meteredLimits = meteredLimits,
     )
 }
 
@@ -691,6 +702,13 @@ public fun interface NetworkStatus {
      * the handle closes. [onChange] may be called from any thread.
      */
     public fun watch(onChange: (online: Boolean) -> Unit): AutoCloseable
+
+    /**
+     * Whether the network now costs by the amount, or the system asks to save data on it, or null, the default, when
+     * this status cannot tell (#1541). The player asks every two seconds while [PlayerConfig.meteredLimits] is set and an item is
+     * open, from any thread, so it must be quick.
+     */
+    public fun isMetered(): Boolean? = null
 }
 
 /**

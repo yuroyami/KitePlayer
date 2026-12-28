@@ -25,6 +25,9 @@ internal actual fun platformNetworkStatus(): NetworkStatus? = PathMonitorNetwork
  * one the system can bring up when a connection asks for it, such as a VPN on demand.
  */
 internal object PathMonitorNetworkStatus : NetworkStatus {
+    /** An expensive path, such as a mobile one, or one in Low Data Mode (#1541). The player's own loop asks, so it waits only shortly. */
+    override fun isMetered(): Boolean? = DownloadPath.conditions(waitMillis = 50).unmetered?.not()
+
     override fun watch(onChange: (online: Boolean) -> Unit): AutoCloseable {
         val reports = PathReports(onChange)
         val monitor = nw_path_monitor_create()
@@ -79,10 +82,10 @@ private object DownloadPath {
         nw_path_monitor_start(monitor)
     }
 
-    fun conditions(): DownloadConditions {
+    fun conditions(waitMillis: Int = 1_000): DownloadConditions {
         // The monitor reports within a few milliseconds, and a download must not start on a costly network before that.
         var waited = 0
-        while (last.value == null && waited < 1_000) {
+        while (last.value == null && waited < waitMillis) {
             val _ = usleep(5_000u)
             waited += 5
         }

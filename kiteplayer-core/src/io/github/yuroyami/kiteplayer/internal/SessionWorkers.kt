@@ -85,6 +85,9 @@ internal interface WorkerHost {
     /** The settings, which a new configuration replaces as a whole. */
     val config: PlayerConfig
 
+    /** How much media may be read ahead now, in microseconds, which a network that costs can lower (#1541). */
+    val readAheadUs: Long
+
     /** The position the player reports, in microseconds of the file. */
     val positionUs: Long
 
@@ -817,14 +820,14 @@ internal class SessionWorkers(
         // A sound on its way to be heard does need it (#1839).
         if (queues.isEmpty()) {
             val arriving = session.arrivingSound?.let { session.audioQueues[it.index] } ?: return true
-            return arriving.bufferedUs >= config.buffer.totalDuration.inWholeMicroseconds || arriving.bytesBuffered >= config.buffer.totalBytes
+            return arriving.bufferedUs >= host.readAheadUs || arriving.bytesBuffered >= config.buffer.totalBytes
         }
         // Every alternate cache counts toward the BYTE cap: retained packets are real memory. Only
         // playback-carrying queues count toward duration, otherwise retained history looks like
         // forward read-ahead and can deadlock the demuxer.
         val bytes = session.allPacketQueues.sumOf { it.bytesBuffered }
         val longest = queues.maxOf { it.bufferedUs }
-        return bytes >= config.buffer.totalBytes || longest >= config.buffer.totalDuration.inWholeMicroseconds
+        return bytes >= config.buffer.totalBytes || longest >= host.readAheadUs
     }
 
     /**

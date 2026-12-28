@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `PlayerConfig.meteredLimits` lowers the quality, the read-ahead and the preload of the next item on a network that costs by the
+  amount (#1541), such as a mobile one or one in Low Data Mode, and follows a change while it plays. It is off by default.
+  `NetworkStatus.isMetered` tells it for a status of the app's own.
 - An app with its own network code plays its downloads: a player with a `NetworkConfig.ioResolver` and a `downloadStore`
   reads the store first and asks the app's reader only for the rest. `KiteDownloads.download` and `KiteDownloadManager`
   take a `reader` too, and then every byte comes through it (#1529).- A stream moves to a quality that is easier to decode when the device loses many pictures while the data arrives in time,
@@ -534,7 +537,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 66, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 67, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

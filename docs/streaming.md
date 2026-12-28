@@ -123,6 +123,31 @@ as [Interstitials](interstitials.md) describes (#1010).
   report the address it read in `location` when it was redirected. Without a `location`, the item's
   own address is the base of relative addresses.
 
+### Saving data on a mobile network
+
+A 4K stream costs gigabytes an hour, which hurts on a network that is paid for by the amount. `meteredLimits` holds only
+such a network back:
+
+```kotlin
+val config = PlayerConfig(
+    meteredLimits = MeteredLimits(maxVideoHeight = 480, readAhead = 15.seconds, preloadNext = false),
+)
+```
+
+The player asks the system at each open and every two seconds after that, and follows a change while it plays: down at once, and up again as
+the network carries it. The stricter of these limits and those of the item and the player counts. A quality that the
+viewer selected stays.
+
+| Platform | What counts |
+|---|---|
+| Android | A metered network. The app needs the `ACCESS_NETWORK_STATE` permission in its manifest |
+| Apple | An expensive path, such as a mobile one, and Low Data Mode |
+| Web | A mobile connection and the data saver, in a browser that tells them, which is Chromium |
+| Desktop | Nothing tells it. Give `NetworkRecovery.status` a `NetworkStatus` of your own with `isMetered` |
+
+The system's answer comes from `kiteplayer-network`. `preloadNext = false` holds back only an `http` or `https` item, and there
+is a short gap before it.
+
 ### Choosing the quality by your own rule
 
 An app can know more than the measured speed: what the data costs, or what the viewer paid for. Set

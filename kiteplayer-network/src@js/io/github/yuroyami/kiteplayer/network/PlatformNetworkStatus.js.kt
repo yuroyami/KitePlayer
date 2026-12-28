@@ -10,6 +10,14 @@ internal actual fun platformNetworkStatus(): NetworkStatus? =
  * starting from `navigator.onLine`. Node has neither, so there is none there.
  */
 private object OnlineEventsNetworkStatus : NetworkStatus {
+    /** Chromium tells the kind of connection and the data saver, and other browsers tell neither (#1541). */
+    override fun isMetered(): Boolean? {
+        val connection: dynamic = js("globalThis.navigator && globalThis.navigator.connection")
+        if (connection == null) return null
+        if (connection.saveData == true || connection.type == "cellular") return true
+        return if (connection.saveData == null && connection.type == null) null else false
+    }
+
     override fun watch(onChange: (online: Boolean) -> Unit): AutoCloseable {
         val global: dynamic = js("globalThis")
         val on: (dynamic) -> Unit = { onChange(true) }

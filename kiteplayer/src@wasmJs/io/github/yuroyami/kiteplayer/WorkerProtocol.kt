@@ -257,7 +257,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 66
+internal const val WORKER_PROTOCOL: Int = 67
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1287,6 +1287,14 @@ private fun encodeConfig(config: PlayerConfig): JsAny = record {
             put("items", check.items)
             put("wait", check.wait)
             put("atItemEnd", check.atItemEnd)
+        })
+    }
+    config.meteredLimits?.let { limits ->
+        put("meteredLimits", record {
+            put("maxBitrate", limits.maxBitrate)
+            put("maxVideoHeight", limits.maxVideoHeight)
+            put("readAhead", limits.readAhead)
+            put("preloadNext", limits.preloadNext)
         })
     }
     put("maxBitrate", config.maxBitrate)
@@ -2796,6 +2804,9 @@ private fun decodeConfig(o: JsAny): PlayerConfig {
         resumeRewind = o.list("resumeRewind") { ResumeRewind(it.micros("after") ?: missing("after"), it.micros("back") ?: missing("back")) } ?: default.resumeRewind,
         viewerCheck = o.child("viewerCheck")?.let {
             ViewerCheck(it.micros("after"), it.int("items"), it.micros("wait") ?: missing("wait"), it.flag("atItemEnd"))
+        },
+        meteredLimits = o.child("meteredLimits")?.let {
+            MeteredLimits(it.long("maxBitrate"), it.int("maxVideoHeight"), it.micros("readAhead"), it.flag("preloadNext"))
         },
         maxBitrate = o.long("maxBitrate"),
         maxVideoHeight = o.int("maxVideoHeight"),

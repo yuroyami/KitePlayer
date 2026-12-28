@@ -7,15 +7,21 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.autoreleasepool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
+import platform.UIKit.UIAction
 import platform.UIKit.UIActivityIndicatorView
 import platform.UIKit.UIActivityIndicatorViewStyleLarge
 import platform.UIKit.UIButton
+import platform.UIKit.UIButtonTypeSystem
+import platform.UIKit.UIControlEventPrimaryActionTriggered
 import platform.UIKit.UILabel
+import platform.UIKit.UIMenu
 import platform.UIKit.UIProgressView
 import platform.UIKit.UIView
 import kotlin.experimental.ExperimentalNativeApi
@@ -45,6 +51,20 @@ class DroppedControlsTest {
             "with a button" to plain { addSubview(UIButton(frame = bounds)) },
             "with a label" to plain { addSubview(UILabel(frame = bounds)) },
             "with a progress bar" to plain { addSubview(UIProgressView(frame = bounds)) },
+            "with a button of the system and its action" to plain {
+                addSubview(UIButton.buttonWithType(UIButtonTypeSystem).apply { addAction(UIAction.actionWithHandler { _ -> }, forControlEvents = UIControlEventPrimaryActionTriggered) })
+            },
+            "with a button that shows a menu" to plain {
+                addSubview(
+                    UIButton(frame = bounds).apply {
+                        showsMenuAsPrimaryAction = true
+                        menu = UIMenu.menuWithTitle("a menu", children = listOf(UIAction.actionWithTitle("an entry", image = null, identifier = null) { _ -> }))
+                    },
+                )
+            },
+            "with a label that follows the text size" to plain { addSubview(UILabel(frame = bounds).apply { adjustsFontForContentSizeCategory = true }) },
+            "with a part in a field" to autoreleasepool { WeakReference<UIView>(FieldView()) },
+            "with a coroutine that is over" to autoreleasepool { WeakReference<UIView>(WatchingView().apply { watch.cancel() }) },
             "with a spinner" to plain { addSubview(UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)) },
         ).filterNot { (_, view) -> isFreed(view) }.map { it.first }
         assertNull(dropped.value, "something still holds the controls. Held as well: $held")
@@ -52,6 +72,15 @@ class DroppedControlsTest {
 
     /** A Kotlin view with one part of the system in it. */
     private class PlainView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0))
+
+    private class FieldView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
+        val part = UIView(frame = bounds).also { addSubview(it) }
+    }
+
+    private class WatchingView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
+        private val state = MutableStateFlow(false)
+        val watch = CoroutineScope(Dispatchers.Unconfined).launch { state.collect { setHidden(it) } }
+    }
 
     private fun plain(fill: UIView.() -> Unit): WeakReference<UIView> = autoreleasepool {
         val view = PlainView()

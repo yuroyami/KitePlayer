@@ -65,11 +65,16 @@ final class TaskBox: @unchecked Sendable {
 
 /// Runs a Kotlin call that takes a completion, as a Swift `async throws` call. Cancelling the Swift
 /// task cancels the Kotlin coroutine, and the call then throws `CancellationError`.
+///
+/// It stays on the main actor, as every caller does, so `start` and the Kotlin objects in it cross to no
+/// other actor. Kotlin completes the call on a thread of its own, so the completion is `@Sendable`: without
+/// the word Swift 6 can take it for one of the main actor and stop the app there.
+@MainActor
 func kotlinCall(_ start: @escaping (@escaping (KotlinThrowable?) -> Void) -> KiteTask) async throws {
     let box = TaskBox()
     try await withTaskCancellationHandler {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            box.set(start { failure in
+            box.set(start { @Sendable failure in
                 if let failure { continuation.resume(throwing: swiftError(failure)) } else { continuation.resume() }
             })
         }
@@ -79,6 +84,7 @@ func kotlinCall(_ start: @escaping (@escaping (KotlinThrowable?) -> Void) -> Kit
 }
 
 /// [kotlinCall] for a call with a result.
+@MainActor
 func kotlinCall<T>(_ start: @escaping (@escaping (T?, KotlinThrowable?) -> Void) -> KiteTask) async throws -> T {
     guard let value = try await kotlinCallOrNil(start) else {
         throw KitePlayerFailure.refused("the call returned nothing")
@@ -87,11 +93,12 @@ func kotlinCall<T>(_ start: @escaping (@escaping (T?, KotlinThrowable?) -> Void)
 }
 
 /// [kotlinCall] for a call whose result can be nothing.
+@MainActor
 func kotlinCallOrNil<T>(_ start: @escaping (@escaping (T?, KotlinThrowable?) -> Void) -> KiteTask) async throws -> T? {
     let box = TaskBox()
     let result: Handed<T?> = try await withTaskCancellationHandler {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Handed<T?>, Error>) in
-            box.set(start { value, failure in
+            box.set(start { @Sendable value, failure in
                 if let failure { continuation.resume(throwing: swiftError(failure)) } else { continuation.resume(returning: Handed(value)) }
             })
         }
@@ -101,8 +108,8 @@ func kotlinCallOrNil<T>(_ start: @escaping (@escaping (T?, KotlinThrowable?) -> 
     return result.value
 }
 
-/// Carries a Kotlin value to the task that waits for it. The Kotlin side keeps nothing of it.
-private struct Handed<T>: @unchecked Sendable {
+/// Carries a Kotlin value to the task that waits for it. The Kotlin side changes nothing of it afterwards.
+struct Handed<T>: @unchecked Sendable {
     let value: T
     init(_ value: T) { self.value = value }
 }
@@ -112,12 +119,12 @@ private struct Handed<T>: @unchecked Sendable {
 func kotlinStream<T>(
     _ flow: Kotlinx_coroutines_coreFlow,
     _ buffering: AsyncStream<T>.Continuation.BufferingPolicy,
-    _ transform: @escaping (Any?) -> T?
+    _ transform: @escaping @Sendable (Any?) -> T?
 ) -> AsyncStream<T> {
     AsyncStream(bufferingPolicy: buffering) { continuation in
         let box = TaskBox()
         box.set(KiteSwift.shared.watch(flow: flow) { value in
-            if let mapped = transform(value) { continuation.yield(mapped) }
+            if let mapped = transform(value) { continuation.yield(Handed(mapped).value) }
         })
         continuation.onTermination = { _ in box.cancel() }
     }

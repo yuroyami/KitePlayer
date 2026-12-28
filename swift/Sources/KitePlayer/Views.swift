@@ -13,7 +13,8 @@ public final class KitePlayerVideoUIView: UIView {
     /// The layer the picture is in, for a `KitePlayerPictureInPicture` that the app makes itself.
     public var displayLayer: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
 
-    private var attached: KiteLayerVideo?
+    // The end of the view reads it too, which Swift runs outside the main actor.
+    private nonisolated(unsafe) var attached: KiteLayerVideo?
 
     /// The player whose picture this view shows, or nil for none. A closed player shows nothing.
     public var player: KitePlayerCore? {
@@ -84,7 +85,8 @@ public final class KitePlayerVideoNSView: NSView {
     /// The layer the picture is in, for a `KitePlayerPictureInPicture` that the app makes itself.
     public let displayLayer = AVSampleBufferDisplayLayer()
 
-    private var attached: KiteLayerVideo?
+    // The end of the view reads it too, which Swift runs outside the main actor.
+    private nonisolated(unsafe) var attached: KiteLayerVideo?
 
     /// The player whose picture this view shows, or nil for none. A closed player shows nothing.
     public var player: KitePlayerCore? {

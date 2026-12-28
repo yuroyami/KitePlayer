@@ -60,7 +60,7 @@ class MemoryStaysLevelTest {
     /** The test above makes few players, so what each one leaves shows here. */
     @Test
     fun manyPlayersLeaveNothingBehind() = runBlocking {
-        val samples = play(9, opensPerPlayer = 1) { it % 8 == 0 }
+        val samples = play(SHORT_SAMPLES, opensPerPlayer = 1) { it % 8 == 0 }
         assertEquals(emptyList(), growth(samples), "the later players need more than the first:\n${samples.joinToString("\n")}")
     }
 
@@ -168,11 +168,17 @@ class MemoryStaysLevelTest {
         return Held(
             opens = opens,
             heap = runtime.totalMemory() - runtime.freeMemory(),
-            native = NativeHeap.bytes(),
+            native = leastNative(),
             process = processBytes(),
             files = system?.openFileDescriptorCount ?: 0,
             threads = ManagementFactory.getThreadMXBean().threadCount.toLong(),
         )
+    }
+
+    /** The compiler of the JVM takes its memory from the same allocator, and holds megabytes of it while it works. */
+    private fun leastNative(): Long = (1..10).minOf { round ->
+        if (round > 1) Thread.sleep(40)
+        NativeHeap.bytes()
     }
 
     private fun processBytes(): Long = runCatching {
@@ -231,7 +237,7 @@ class MemoryStaysLevelTest {
         const val LEAK_BYTES = 256 * 1024
         const val BYTES_PER_OPEN = 4 * 1024L
         const val HEAP_SLACK = 1024 * 1024L
-        const val NATIVE_SLACK = 2 * 1024 * 1024L
+        const val NATIVE_SLACK = 4 * 1024 * 1024L
         const val COUNT_SLACK = 6L
     }
 }

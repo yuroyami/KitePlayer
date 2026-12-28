@@ -47,7 +47,7 @@ class ViewRotationTest {
                     await("new frames after rotation ${turn + 1}") {
                         onMain { view.presentedFrames }.takeIf { it > before + MIN_NEW_FRAMES }
                     }
-                    await("the picture after rotation ${turn + 1}") {
+                    val _ = await("the picture after rotation ${turn + 1}") {
                         pictureBrightShare(instrumentation, view).takeIf { it > PICTURE_SHARE }
                     }
                 }

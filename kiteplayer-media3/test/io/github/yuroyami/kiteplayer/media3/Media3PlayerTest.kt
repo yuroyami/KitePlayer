@@ -55,7 +55,8 @@ class Media3PlayerTest {
         override suspend fun stop() = note("stop") { PlayerSnapshot() }
         override suspend fun openQueue(items: List<MediaItem>, startIndex: Int) = note("open $startIndex") {
             PlayerSnapshot(
-                status = PlaybackStatus.Paused, media = items[startIndex], queue = items, queueIndex = startIndex, duration = 60.seconds,
+                status = PlaybackStatus.Paused, media = items[startIndex], queue = items, queueIndex = startIndex,
+                queueOrder = items.indices.toList(), duration = 60.seconds,
                 seekable = true, metadata = mapOf("artist" to "Tagged"),
                 tracks = Tracks(
                     all = listOf(

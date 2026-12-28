@@ -104,8 +104,9 @@ extension KitePlayer {
             KiteSwift.shared.setSubtitleLineFilter(player: kotlin, filter: nil)
             return
         }
-        KiteSwift.shared.setSubtitleLineFilter(player: kotlin) { track, line, done in
-            Task { done(await filter(track, line)) }
+        KiteSwift.shared.setSubtitleLineFilter(player: kotlin) { @Sendable track, line, done in
+            let asked = Handed((track: track, line: line, done: done))
+            Task { _ = asked.value.done(await filter(asked.value.track, asked.value.line)) }
         }
     }
 

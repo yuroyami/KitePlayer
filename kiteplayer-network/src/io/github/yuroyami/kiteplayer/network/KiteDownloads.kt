@@ -49,7 +49,7 @@ public object KiteDownloads {
      * starts again when the file changed on the server, or when the server gives no ranges.
      *
      * An item that is no playlist and no manifest, such as an MP4 or an MP3 file, is stored whole as
-     * it is (#1185), and [selection] does not apply to it.
+     * it is (#1185), and [selection] does not apply to it, except that [DownloadPicture.Never] refuses a film.
      *
      * A call with another [selection] than the last one reads the playlist or the manifest from the
      * server again and fetches what the new choice adds (#1118). What only the old choice named
@@ -138,6 +138,25 @@ public object KiteDownloads {
     }
 }
 
+/** Whether a download takes the picture, in [DownloadSelection.picture] (#1886). */
+public enum class DownloadPicture {
+    /** The picture comes with the sound. */
+    Wanted,
+
+    /**
+     * Only the sound, for a talk or a concert that is listened to. A stream whose sound is only inside its picture is
+     * stored with its smallest picture, and a film in one file is stored whole.
+     * [DownloadProgress.pictureLeftOut] says how it went.
+     */
+    OnlyIfNeeded,
+
+    /**
+     * Only the sound, and nothing where that cannot be: a stream whose sound is only inside its picture is refused with
+     * [PictureInside][io.github.yuroyami.kiteplayer.DownloadRefusal.PictureInside], and so is a file that is not known to be sound alone.
+     */
+    Never,
+}
+
 /**
  * Which rendition [KiteDownloads.download] takes (#680). The video is the variant with the highest
  * bandwidth within [maxVideoHeight] and [maxBitrate], or the lowest one when none is within them.
@@ -166,6 +185,8 @@ public class DownloadSelection(
      * Two selections that differ here only are the same choice for a download that is stored.
      */
     public val playsCodec: ((String) -> Boolean)? = null,
+    /** Whether the picture comes too, or the sound alone (#1886). A later download that wants the picture adds only that. */
+    public val picture: DownloadPicture = DownloadPicture.Wanted,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -174,7 +195,8 @@ public class DownloadSelection(
             maxBitrate == other.maxBitrate &&
             audioLanguages == other.audioLanguages &&
             subtitleLanguages == other.subtitleLanguages &&
-            playsCodec == other.playsCodec
+            playsCodec == other.playsCodec &&
+            picture == other.picture
     }
 
     override fun hashCode(): Int {
@@ -183,21 +205,24 @@ public class DownloadSelection(
         result = 31 * result + audioLanguages.hashCode()
         result = 31 * result + subtitleLanguages.hashCode()
         result = 31 * result + playsCodec.hashCode()
+        result = 31 * result + picture.hashCode()
         return result
     }
 
     /** This choice as one line, which a download keeps to notice another one. */
-    internal fun key(): String = listOf(
+    internal fun key(): String = listOfNotNull(
         maxVideoHeight?.toString().orEmpty(),
         maxBitrate?.toString().orEmpty(),
         audioLanguages.joinToString(",").lowercase(),
         subtitleLanguages.joinToString(",").lowercase(),
+        // Left out for a download with a picture, whose key is then the one that an older version wrote.
+        picture.name.takeIf { picture != DownloadPicture.Wanted },
     ).joinToString(";").replace('\n', ' ')
 
     override fun toString(): String =
         "DownloadSelection(maxVideoHeight=$maxVideoHeight, maxBitrate=$maxBitrate, " +
             "audioLanguages=$audioLanguages, subtitleLanguages=$subtitleLanguages, " +
-            "playsCodec=${if (playsCodec == null) "null" else "given"})"
+            "playsCodec=${if (playsCodec == null) "null" else "given"}, picture=$picture)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -206,7 +231,9 @@ public class DownloadSelection(
         audioLanguages: List<String> = this.audioLanguages,
         subtitleLanguages: List<String> = this.subtitleLanguages,
         playsCodec: ((String) -> Boolean)? = this.playsCodec,
-    ): DownloadSelection = DownloadSelection(maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages, playsCodec)
+        picture: DownloadPicture = this.picture,
+    ): DownloadSelection =
+        DownloadSelection(maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages, playsCodec, picture)
 }
 
 /**
@@ -245,6 +272,12 @@ public class DownloadProgress(
     public val missingAudioLanguages: List<String> = emptyList(),
     /** Those of [DownloadSelection.subtitleLanguages] that no subtitles of the stream are in. */
     public val missingSubtitleLanguages: List<String> = emptyList(),
+    /**
+     * True when the stream has a picture and the download has none of it, because [DownloadSelection.picture] asked for
+     * the sound alone (#1886). The item then plays offline as sound, with no picture track to choose. False with such a
+     * selection means that the sound came only with the picture, or that there is no picture to leave out.
+     */
+    public val pictureLeftOut: Boolean = false,
 ) {
     /** True once every resource is stored but the [resourcesMissing], so the item plays with [NetworkConfig.offline] on. */
     public val finished: Boolean get() = resourcesTotal > 0 && resourcesDone + resourcesMissing == resourcesTotal
@@ -260,7 +293,8 @@ public class DownloadProgress(
             audioLanguages == other.audioLanguages &&
             subtitleLanguages == other.subtitleLanguages &&
             missingAudioLanguages == other.missingAudioLanguages &&
-            missingSubtitleLanguages == other.missingSubtitleLanguages
+            missingSubtitleLanguages == other.missingSubtitleLanguages &&
+            pictureLeftOut == other.pictureLeftOut
     }
 
     override fun hashCode(): Int {
@@ -273,6 +307,7 @@ public class DownloadProgress(
         result = 31 * result + subtitleLanguages.hashCode()
         result = 31 * result + missingAudioLanguages.hashCode()
         result = 31 * result + missingSubtitleLanguages.hashCode()
+        result = 31 * result + pictureLeftOut.hashCode()
         return result
     }
 
@@ -280,7 +315,8 @@ public class DownloadProgress(
         "DownloadProgress(resourcesDone=$resourcesDone, resourcesTotal=$resourcesTotal, " +
             "bytesDone=$bytesDone, bytesExpected=$bytesExpected, resourcesMissing=$resourcesMissing, " +
             "audioLanguages=$audioLanguages, subtitleLanguages=$subtitleLanguages, " +
-            "missingAudioLanguages=$missingAudioLanguages, missingSubtitleLanguages=$missingSubtitleLanguages)"
+            "missingAudioLanguages=$missingAudioLanguages, missingSubtitleLanguages=$missingSubtitleLanguages, " +
+            "pictureLeftOut=$pictureLeftOut)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -293,8 +329,9 @@ public class DownloadProgress(
         subtitleLanguages: List<String> = this.subtitleLanguages,
         missingAudioLanguages: List<String> = this.missingAudioLanguages,
         missingSubtitleLanguages: List<String> = this.missingSubtitleLanguages,
+        pictureLeftOut: Boolean = this.pictureLeftOut,
     ): DownloadProgress = DownloadProgress(
         resourcesDone, resourcesTotal, bytesDone, bytesExpected, resourcesMissing,
-        audioLanguages, subtitleLanguages, missingAudioLanguages, missingSubtitleLanguages,
+        audioLanguages, subtitleLanguages, missingAudioLanguages, missingSubtitleLanguages, pictureLeftOut,
     )
 }

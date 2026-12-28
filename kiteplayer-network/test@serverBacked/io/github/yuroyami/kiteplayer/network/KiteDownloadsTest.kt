@@ -719,6 +719,103 @@ class KiteDownloadsTest {
         assertTrue("/t-fr.vtt" in asked && "/t-en.vtt" !in asked, "asked for $asked")
     }
 
+    private val soundOnly = DownloadSelection(picture = DownloadPicture.OnlyIfNeeded)
+
+    /** #1886: the sound of a stream comes alone, and a later download adds only the picture. */
+    @Test
+    fun anHlsDownloadCanTakeTheSoundAlone() = runBlocking {
+        fun sound(name: String, language: String, more: String) =
+            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"$name\",LANGUAGE=\"$language\"$more,URI=\"$name.m3u8\"\n"
+        server.put(
+            "/talk.m3u8",
+            "#EXTM3U\n" + sound("en", "en", ",DEFAULT=YES") + sound("fr", "fr", "") +
+                "#EXT-X-STREAM-INF:BANDWIDTH=8000000,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x1080,AUDIO=\"a\"\nhigh.m3u8\n" +
+                "#EXT-X-STREAM-INF:BANDWIDTH=900000,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=640x360,AUDIO=\"a\"\nlow.m3u8\n",
+        )
+        for (name in listOf("en", "fr", "high", "low")) {
+            server.put("/$name.m3u8", playlist("$name-1.aac", "$name-2.aac"))
+            for (part in 1..2) server.put("/$name-$part.aac", ByteArray(100))
+        }
+        val talk = item("/talk.m3u8")
+        val first = KiteDownloads.download(talk, soundOnly, store).first()
+        assertTrue(first.pictureLeftOut)
+        assertEquals(listOf("en"), first.audioLanguages)
+        assertEquals(200, first.bytesExpected)
+        server.take()
+        val stopped = assertNotNull(KiteDownloads.status(talk, store))
+        assertEquals(true to 200L, stopped.pictureLeftOut to stopped.bytesExpected)
+        val last = download(talk, soundOnly)
+        assertTrue(last.finished && last.pictureLeftOut, "$last")
+        assertTrue(server.take().none { "high" in it || "low" in it }, "the picture came too")
+        val master = offline("/talk.m3u8", talk).decodeToString()
+        assertTrue("avc1" !in master && "high" !in master && "\nen.m3u8" in master && "URI" !in master, master)
+        assertTrue("BANDWIDTH=200," in master, master)
+        offline("/en-2.aac", talk)
+
+        val whole = download(talk)
+        assertTrue(whole.finished && !whole.pictureLeftOut)
+        val added = server.take()
+        assertTrue("/high-1.aac" in added && "/en-1.aac" !in added && "/en-2.aac" !in added, "asked for $added")
+    }
+
+    @Test
+    fun aSoundDownloadTakesTheVariantWithoutAPictureOrTheSmallestOne() = runBlocking {
+        val films = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,CODECS=\"avc1.640028,mp4a.40.2\"\nhigh.m3u8\n" +
+            "#EXT-X-STREAM-INF:BANDWIDTH=900000,CODECS=\"avc1.640028,mp4a.40.2\"\nlow.m3u8\n"
+        server.put("/muxed.m3u8", films)
+        server.put("/alone.m3u8", films + "#EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS=\"mp4a.40.2\"\nsound.m3u8\n")
+        for (name in listOf("high", "low", "sound")) {
+            server.put("/$name.m3u8", playlist("$name.ts"))
+            server.put("/$name.ts", ByteArray(100))
+        }
+        for (picture in listOf(DownloadPicture.OnlyIfNeeded, DownloadPicture.Never)) {
+            val alone = item("/alone.m3u8?$picture")
+            val last = download(alone, DownloadSelection(picture = picture))
+            assertTrue(last.finished && last.pictureLeftOut, "$last")
+            assertEquals(setOf("/alone.m3u8", "/sound.m3u8", "/sound.ts"), server.take().toSet())
+            assertTrue(download(alone, DownloadSelection(picture = picture)).pictureLeftOut, "forgotten by a second run")
+            server.take()
+            KiteDownloads.remove(alone, store)
+        }
+        val needed = download(item("/muxed.m3u8"), soundOnly)
+        assertTrue(needed.finished && !needed.pictureLeftOut, "$needed")
+        assertEquals(setOf("/muxed.m3u8", "/low.m3u8", "/low.ts"), server.take().toSet())
+        server.put("/film.mp4", ByteArray(1000))
+        server.put("/song.mp3", "ID3".encodeToByteArray() + ByteArray(1000))
+        val never = DownloadSelection(picture = DownloadPicture.Never)
+        for (path in listOf("/muxed.m3u8?2", "/low.m3u8", "/film.mp4")) {
+            val refusal = assertFailsWith<PlaybackException>(path) { download(item(path), never) }
+            assertEquals(DownloadRefusal.PictureInside, assertIs<PlaybackError.DownloadRefused>(refusal.error).reason)
+        }
+        assertTrue(download(item("/song.mp3"), never).finished)
+        assertTrue(download(item("/film.mp4"), soundOnly).finished)
+    }
+
+    @Test
+    fun aDashDownloadCanTakeTheSoundAlone() = runBlocking {
+        fun sound(id: String) =
+            "<AdaptationSet mimeType=\"audio/mp4\" lang=\"$id\">$template<Representation id=\"$id\" bandwidth=\"800\" codecs=\"mp4a.40.2\"/></AdaptationSet>"
+        fun files(vararg ids: String) = ids.flatMap { listOf("/$it-init.mp4", "/$it-1.m4s", "/$it-2.m4s") }
+        val film = mpd("<Period>${video("v", bandwidth = 8000)}${video("w", bandwidth = 80)}${sound("en")}</Period>")
+        val talk = item("/film.mpd")
+        server.put("/film.mpd", film)
+        for (file in files("v", "w", "en")) server.put(file, ByteArray(100))
+        val first = KiteDownloads.download(talk, soundOnly, store).first()
+        assertEquals(true to 800L, first.pictureLeftOut to first.bytesExpected)
+        KiteDownloads.remove(talk, store)
+        server.take()
+        assertEquals(files("en").toSet(), downloadDash(film, files("v", "w", "en"), soundOnly))
+        assertTrue(download(talk, soundOnly).pictureLeftOut, "forgotten by a second run")
+        assertTrue(download(talk).finished)
+        assertEquals((files("v") + "/film.mpd").toSet(), server.take().toSet(), "the picture is all that was missing")
+        KiteDownloads.remove(talk, store)
+        // A part with no sound of its own keeps the picture of the whole film.
+        val mixed = mpd("<Period>${video("v", bandwidth = 8000)}${video("w", bandwidth = 80)}</Period>")
+        assertEquals(files("w").toSet(), downloadDash(mixed, files("v", "w"), soundOnly))
+        val refusal = assertFailsWith<PlaybackException> { download(item("/film.mpd?2"), DownloadSelection(picture = DownloadPicture.Never)) }
+        assertEquals(DownloadRefusal.PictureInside, assertIs<PlaybackError.DownloadRefused>(refusal.error).reason)
+    }
+
     /** Ten real downloads through [KiteDownloadManager], one of which the server does not have (#1526). */
     @Test
     fun aManagerDownloadsTenFilesAndPlaysThemOffline() = runBlocking {

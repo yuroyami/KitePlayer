@@ -176,11 +176,20 @@ public final class io/github/yuroyami/kiteplayer/network/DownloadHold : java/lan
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/network/DownloadHold;
 }
 
+public final class io/github/yuroyami/kiteplayer/network/DownloadPicture : java/lang/Enum {
+	public static final field Never Lio/github/yuroyami/kiteplayer/network/DownloadPicture;
+	public static final field OnlyIfNeeded Lio/github/yuroyami/kiteplayer/network/DownloadPicture;
+	public static final field Wanted Lio/github/yuroyami/kiteplayer/network/DownloadPicture;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/network/DownloadPicture;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/network/DownloadPicture;
+}
+
 public final class io/github/yuroyami/kiteplayer/network/DownloadProgress {
-	public fun <init> (IIJLjava/lang/Long;ILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
-	public synthetic fun <init> (IIJLjava/lang/Long;ILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (IIJLjava/lang/Long;ILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/network/DownloadProgress;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/network/DownloadProgress;IIJLjava/lang/Long;ILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/DownloadProgress;
+	public fun <init> (IIJLjava/lang/Long;ILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Z)V
+	public synthetic fun <init> (IIJLjava/lang/Long;ILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (IIJLjava/lang/Long;ILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Z)Lio/github/yuroyami/kiteplayer/network/DownloadProgress;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/network/DownloadProgress;IIJLjava/lang/Long;ILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/DownloadProgress;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAudioLanguages ()Ljava/util/List;
 	public final fun getBytesDone ()J
@@ -188,6 +197,7 @@ public final class io/github/yuroyami/kiteplayer/network/DownloadProgress {
 	public final fun getFinished ()Z
 	public final fun getMissingAudioLanguages ()Ljava/util/List;
 	public final fun getMissingSubtitleLanguages ()Ljava/util/List;
+	public final fun getPictureLeftOut ()Z
 	public final fun getResourcesDone ()I
 	public final fun getResourcesMissing ()I
 	public final fun getResourcesTotal ()I
@@ -234,14 +244,15 @@ public final class io/github/yuroyami/kiteplayer/network/DownloadRules$Companion
 
 public final class io/github/yuroyami/kiteplayer/network/DownloadSelection {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/DownloadSelection;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/DownloadSelection;
+	public fun <init> (Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lio/github/yuroyami/kiteplayer/network/DownloadPicture;)V
+	public synthetic fun <init> (Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lio/github/yuroyami/kiteplayer/network/DownloadPicture;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lio/github/yuroyami/kiteplayer/network/DownloadPicture;)Lio/github/yuroyami/kiteplayer/network/DownloadSelection;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lio/github/yuroyami/kiteplayer/network/DownloadPicture;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/DownloadSelection;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAudioLanguages ()Ljava/util/List;
 	public final fun getMaxBitrate ()Ljava/lang/Long;
 	public final fun getMaxVideoHeight ()Ljava/lang/Integer;
+	public final fun getPicture ()Lio/github/yuroyami/kiteplayer/network/DownloadPicture;
 	public final fun getPlaysCodec ()Lkotlin/jvm/functions/Function1;
 	public final fun getSubtitleLanguages ()Ljava/util/List;
 	public fun hashCode ()I

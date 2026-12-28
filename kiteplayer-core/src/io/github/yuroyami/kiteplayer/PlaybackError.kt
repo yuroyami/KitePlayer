@@ -16,6 +16,9 @@ public enum class DownloadRefusal {
 
     /** A Smooth Streaming manifest. The player plays it, and a download does not take it. */
     SmoothStreaming,
+
+    /** The sound alone was asked for, and it is only there inside the picture, or nothing says that the file has no picture (#1886). */
+    PictureInside,
 }
 
 /**
@@ -174,6 +177,7 @@ public sealed class PlaybackError {
                 DownloadRefusal.LiveStream -> "it is live, and only a finished stream can be downloaded"
                 DownloadRefusal.ListOfItems -> "it is a list of items, so load the list and download each item of it"
                 DownloadRefusal.SmoothStreaming -> "it is a Smooth Streaming manifest, and a download takes HLS, DASH and plain files"
+                DownloadRefusal.PictureInside -> "only its sound was asked for, and that does not come without the picture"
             }
     }
 

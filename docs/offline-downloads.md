@@ -40,11 +40,12 @@ player.open(lesson)
 - It emits a `DownloadProgress` once the playlists are read, after each resource, and after every
   few megabytes of a large file.
 - An item that is no playlist and no manifest is one resource, stored whole as it is. Its size is in
-  the same `DownloadProgress`, and a `DownloadSelection` does not apply to it.
+  the same `DownloadProgress`, and a `DownloadSelection` does not apply to it, but for
+  `DownloadPicture.Never`.
 - A web page is refused, and so is any other document that is not media. A page in place of a
   segment, a key or a playlist, such as the login page of a hotel network, fails the download.
 - An address that holds something else than one finished stream or file is refused with
-  `PlaybackError.DownloadRefused`. Its `reason` is `LiveStream`, `ListOfItems` or `SmoothStreaming`. For a
+  `PlaybackError.DownloadRefused`. Its `reason` is `LiveStream`, `ListOfItems`, `SmoothStreaming` or `PictureInside`. For a
   list, load it with `player.readPlaylist` and download each item.
 - A segment that the server does not have, with an answer of 404 or 410, leaves a gap.
   `DownloadProgress.resourcesMissing` counts them, and offline playback skips them with a warning, as it
@@ -58,6 +59,13 @@ player.open(lesson)
 - It takes the highest quality within the limits whatever its codec is, unless
   `DownloadSelection.playsCodec` refuses it. Give it `::playsCodec` of `kiteplayer-ffmpeg`, the rule
   of the default player, so the stored quality is one that this device decodes.
+- With `DownloadSelection(picture = DownloadPicture.OnlyIfNeeded)` it takes the sound alone, for a talk or a
+  concert that is only listened to. HLS gives its sound renditions or its variant without a picture, and DASH
+  its sets with sound. Offline the item then plays as sound, with no picture track to choose. A stream whose
+  sound is only inside its picture comes with the smallest picture, and a film in one file comes whole.
+  `DownloadProgress.pictureLeftOut` says from the first progress on which of the two it is. With
+  `DownloadPicture.Never` such a stream or film is refused with `PictureInside`. A later download with the
+  picture fetches only the picture.
 - A stream protected by digital rights management is refused before its first segment.
 
 ## Pause, resume and remove

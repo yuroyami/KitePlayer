@@ -16,6 +16,7 @@ import io.github.yuroyami.kiteplayer.internal.tracksInLanguages
 import io.github.yuroyami.kiteplayer.network.dash.DashDownloads
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -61,6 +62,12 @@ internal class Downloader(
     /** What the stream has of the languages that were asked for (#1883). */
     private var languages = DownloadLanguages()
 
+    /** Whether the stream has a picture that this download leaves out (#1886). */
+    private var pictureLeftOut = false
+
+    /** What the state of a stored root that was cut to this very choice says, or null. The root itself no longer shows what it lost. */
+    private var before: DownloadState? = null
+
     /** The choice that the stored root was cut down to, or null when none is stored. */
     private var stored: String? = null
 
@@ -75,6 +82,7 @@ internal class Downloader(
         // A file has nothing to choose from.
         var changes = stored != null && stored != key && stored != FILE
         if (changes) downloads.refetched = item.uri
+        if (stored == key) before = downloads.state()
         val root = KtorMediaIo.open(item.uri, client, item.headers, HttpReaderPolicy(), redirects = null, downloads = downloads)
         root.use {
             val plan = plan(root)
@@ -195,7 +203,7 @@ internal class Downloader(
 
     /** Writes how far the download has come where [KiteDownloads.status] reads it, and tells [progress]. */
     private suspend fun report(progress: suspend (DownloadProgress) -> Unit) {
-        val state = DownloadState(done, total, bytes, stored.orEmpty(), expected, gone.size, languages)
+        val state = DownloadState(done, total, bytes, stored.orEmpty(), expected, gone.size, languages, pictureLeftOut)
         store.open(downloads.stateName).use { it.putRecord(state.encode()) }
         progress(state.progress())
     }
@@ -209,6 +217,7 @@ internal class Downloader(
         if (head.startsWith("[playlist]", ignoreCase = true)) refuse(DownloadRefusal.ListOfItems)
         if (!head.startsWith("#EXTM3U") && !head.startsWith("<")) {
             if (root.live) refuse(DownloadRefusal.LiveStream)
+            if (selection.picture == DownloadPicture.Never && !isSoundFile(root.contentType, first)) refuse(DownloadRefusal.PictureInside)
             expected = root.size
             return Plan(emptyList(), mapOf(rootName to item.uri), file = true)
         }
@@ -228,9 +237,12 @@ internal class Downloader(
                 val master = if ("#EXT-X-STREAM-INF:" in text) keepRendition(text) else null
                 bodies += Body(rootName, root.location, root.contentType, (master ?: text).encodeToByteArray())
                 if (master == null) {
+                    // One playlist does not say what its segments hold.
+                    if (selection.picture == DownloadPicture.Never && before == null && !isSoundPlaylist(text)) refuse(DownloadRefusal.PictureInside)
                     take(mediaFiles(text, root.location, HlsVariables.of(text, root.location)))
                 } else {
                     var seconds = 0.0
+                    var sound: Long? = 0
                     // The cut-down playlist keeps every tag of its own, these too.
                     val variables = HlsVariables.of(text, root.location)
                     for (child in masterChildren(master, root.location, variables)) {
@@ -241,20 +253,33 @@ internal class Downloader(
                         bodies += Body(downloads.name(child), playlist.location, playlist.contentType, body.encodeToByteArray())
                         take(mediaFiles(body, playlist.location, HlsVariables.of(body, playlist.location, variables)))
                         seconds = maxOf(seconds, secondsOf(body))
+                        if (pictureLeftOut && before == null) sound = sound?.let { sum -> soundBytes(root, body, playlist.location, variables)?.plus(sum) }
                     }
-                    expected = bandwidthOf(master)?.let { (it / 8.0 * seconds).toLong() }
+                    expected = when {
+                        !pictureLeftOut -> bandwidthOf(master)?.let { (it / 8.0 * seconds).toLong() }
+                        before != null -> before?.expected
+                        else -> sound
+                    }
+                    // The bandwidth that the playlist states counts the picture too.
+                    val bandwidth = expected?.takeIf { pictureLeftOut && before == null && it > 0 && seconds > 0 }?.let { (it * 8 / seconds).toLong() }
+                    if (bandwidth != null) {
+                        val stated = master.replace(Regex("(#EXT-X-STREAM-INF:BANDWIDTH=)[0-9]+")) { it.groupValues[1] + bandwidth }
+                        bodies[0] = Body(rootName, root.location, root.contentType, stated.encodeToByteArray())
+                    }
                 }
             }
             else -> {
                 val dash = DashDownloads.plan(
                     text.encodeToByteArray(), root.location,
                     selection.maxVideoHeight, selection.maxBitrate, selection.audioLanguages, selection.subtitleLanguages,
-                    selection.playsCodec,
+                    selection.playsCodec, soundOnly = selection.picture != DownloadPicture.Wanted,
                 ) ?: if ("<SmoothStreamingMedia" in text) refuse(DownloadRefusal.SmoothStreaming)
                 else if ("<playlist" in text && "xspf" in text) refuse(DownloadRefusal.ListOfItems)
                 else throw PlaybackException(
                     PlaybackError.NotMedia(item.uri, "it is a page or a document, not media, an HLS playlist or a DASH manifest"),
                 )
+                pictureLeftOut = dash.pictureLeftOut || before?.pictureLeftOut == true
+                if (dash.hasPicture && selection.picture == DownloadPicture.Never) refuse(DownloadRefusal.PictureInside)
                 bodies += Body(rootName, root.location, root.contentType, dash.manifest.encodeToByteArray())
                 dash.addresses.forEach { resources[downloads.name(it)] = it }
                 dash.segments.mapTo(tracks) { track -> track.map(downloads::name) }
@@ -440,13 +465,96 @@ internal class Downloader(
     private fun keepRendition(text: String): String? {
         val plays = selection.playsCodec ?: { true }
         // The network a steered stream starts on when it cannot ask, as an offline player cannot (#1426).
-        val master = keepOneHlsVariant(hlsSteering(text)?.master ?: text, selection.maxBitrate, selection.maxVideoHeight, decodable = plays) ?: return null
+        val whole = hlsSteering(text)?.master ?: text
+        pictureLeftOut = before?.pictureLeftOut == true
+        if (selection.picture != DownloadPicture.Wanted && !pictureLeftOut) keepSound(whole, plays)?.let { return it }
+        // With only the sound asked for, no bitrate fits, and then the smallest variant is taken.
+        val rate = if (selection.picture == DownloadPicture.Wanted) selection.maxBitrate else 0
+        val master = keepOneHlsVariant(whole, rate, selection.maxVideoHeight, decodable = plays) ?: return null
+        val one = master.variants[master.chosen]
+        if (selection.picture == DownloadPicture.Never && !pictureLeftOut && !one.audioOnly) refuse(DownloadRefusal.PictureInside)
         if (!master.variants[master.chosen].codecs.all(plays)) {
             throw PlaybackException(
                 PlaybackError.ConfigurationInvalid("no variant of ${shownUri(item.uri)} has only codecs that this device plays"),
             )
         }
-        val lines = master.playlist.split('\n')
+        return keepRenditions(master.playlist.split('\n'))
+    }
+
+    /**
+     * The master [text] with the sound alone, or null when its sound is only inside the picture (#1886). The sound
+     * renditions that the best variant names come, and the first of them takes the place of the variant. A master with
+     * none gives its variant without a picture.
+     */
+    private fun keepSound(text: String, plays: (String) -> Boolean): String? {
+        val best = keepOneHlsVariant(text, selection.maxBitrate, selection.maxVideoHeight, decodable = { hlsVideoCodecFamily(it) != null || plays(it) }) ?: return null
+        val variant = best.variants[best.chosen]
+        // With nothing but sound in the stream, the usual choice is right.
+        if (best.variants.all { it.audioOnly }) return null
+        val lines = best.playlist.split('\n').toMutableList()
+        val sounds = renditions(lines, "AUDIO")
+        val spoken = chosen(sounds, selection.audioLanguages).ifEmpty { sounds.filter { it.address }.take(1) }
+        if (spoken.isNotEmpty() && spoken.all { it.address }) {
+            val first = spoken.firstOrNull { it.default } ?: spoken.first()
+            val tag = lines.indexOfFirst { it.startsWith("#EXT-X-STREAM-INF:") }
+            val address = (tag + 1 until lines.size).first { lines[it].isNotBlank() && !lines[it].startsWith("#") }
+            val codecs = variant.attributes["CODECS"]?.split(',')?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && hlsVideoCodecFamily(it) == null && it.substringBefore('.') !in SUBTITLE_CODECS }.orEmpty()
+            lines[tag] = "#EXT-X-STREAM-INF:BANDWIDTH=${variant.bandwidth}" +
+                (if (codecs.isEmpty()) "" else ",CODECS=\"${codecs.joinToString(",")}\"") +
+                listOf("AUDIO", "SUBTITLES").mapNotNull { key -> variant.attributes[key]?.let { ",$key=\"$it\"" } }.joinToString("")
+            lines[address] = parseHlsAttributes(lines[first.line].substringAfter(':')).getValue("URI")
+            // A rendition with no address of its own is the one that the variant holds.
+            lines[first.line] = lines[first.line].replace(Regex("([:,])URI=\"[^\"]*\",?")) { it.groupValues[1] }.trimEnd(',')
+            for (one in sounds) if (!one.address) lines[one.line] = ""
+            pictureLeftOut = true
+            return keepRenditions(lines)
+        }
+        val alone = best.variants.withIndex().filter { it.value.audioOnly && it.value.codecs.all(plays) }
+        val one = (alone.filter { it.value.bandwidth <= (selection.maxBitrate ?: Long.MAX_VALUE) }.maxByOrNull { it.value.bandwidth } ?: alone.minByOrNull { it.value.bandwidth })
+            ?: return null
+        pictureLeftOut = true
+        return keepOneHlsVariant(text, null, null, wanted = one.index)?.let { keepRenditions(it.playlist.split('\n')) }
+    }
+
+    /**
+     * About how many bytes the sound of the media playlist [text] has (#1886). A master states no size for a sound of its own.
+     * So the size of one segment, from the middle, stands for all of them, unless the playlist says where each one lies.
+     */
+    private suspend fun soundBytes(root: KtorMediaIo, text: String, base: String, outer: HlsVariables): Long? {
+        val variables = HlsVariables.of(text, base, outer)
+        val segments = ArrayList<Triple<String, Double, Long?>>()
+        var length = 0.0
+        var range: Long? = null
+        for (raw in text.split('\n')) {
+            val line = raw.trim()
+            when {
+                line.startsWith("#EXTINF:") -> length = line.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0
+                line.startsWith("#EXT-X-BYTERANGE:") -> range = line.substringAfter(':').substringBefore('@').trim().toLongOrNull()
+                line.isEmpty() || line.startsWith("#") -> {}
+                else -> {
+                    segments += Triple(resolve(base, variables.replaceIn(line)), length, range)
+                    range = null
+                }
+            }
+        }
+        if (segments.isEmpty()) return null
+        if (segments.all { it.third != null }) return segments.sumOf { it.third ?: 0 }
+        val (address, seconds) = segments[segments.size / 2]
+        if (seconds <= 0.0) return null
+        val size = try {
+            root.openRelated(address, null)?.use { it.size }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The download itself says what is wrong with it.
+            null
+        }
+        return size?.let { (it / seconds * secondsOf(text)).toLong() }
+    }
+
+    /** [lines] of a master with one variant, with the sounds and the subtitles that were asked for. */
+    private fun keepRenditions(lines: List<String>): String {
         val dropped = HashSet<Int>()
         lines.forEachIndexed { at, line -> if (line.startsWith("#EXT-X-IMAGE-STREAM-INF:")) dropped += at }
         val sounds = renditions(lines, "AUDIO")
@@ -548,6 +656,23 @@ internal class Downloader(
         resolveReference(base, reference).firstOrNull() ?: base
 
     private companion object {
+        /** The subtitle formats that a variant names among its codecs. */
+        val SUBTITLE_CODECS = setOf("wvtt", "stpp")
+
+        /** The endings of a sound file and of a sound segment. */
+        val SOUND_ENDINGS = setOf("aac", "mp3", "m4a", "ac3", "ec3")
+
+        /** Whether the file of [contentType] that starts with [head] is known to be sound alone. */
+        fun isSoundFile(contentType: String?, head: ByteArray): Boolean {
+            if (contentType?.trim()?.startsWith("audio/", ignoreCase = true) == true) return true
+            fun has(text: String, at: Int) = head.size >= at + text.length && text.indices.all { head[at + it].toInt() == text[it].code }
+            return has("ID3", 0) || has("fLaC", 0) || has("RIFF", 0) && has("WAVE", 8) || has("ftypM4A", 4) || has("ftypM4B", 4)
+        }
+
+        /** Whether the segments of the media playlist [text] are sound by their names. */
+        fun isSoundPlaylist(text: String): Boolean = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+            .all { it.substringBefore('?').substringAfterLast('.', "").lowercase() in SOUND_ENDINGS }
+
         const val MAX_PLAYLIST_BYTES = 16 * 1024 * 1024
 
         /** Enough of the first bytes to tell a playlist or a manifest from a media file. */

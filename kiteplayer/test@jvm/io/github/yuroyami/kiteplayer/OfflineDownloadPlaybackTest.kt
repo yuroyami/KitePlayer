@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer
 
 import com.sun.net.httpserver.HttpServer
+import io.github.yuroyami.kiteplayer.network.DownloadPicture
 import io.github.yuroyami.kiteplayer.network.DownloadProgress
 import io.github.yuroyami.kiteplayer.network.DownloadSelection
 import io.github.yuroyami.kiteplayer.network.KiteDownloads
@@ -225,6 +226,51 @@ class OfflineDownloadPlaybackTest {
             }
         } finally {
             directory.deleteRecursively()
+        }
+    }
+
+    /** #1886: the sound of a film plays to its end offline, with no screen and nothing asked of the server. */
+    @Test
+    fun aDownloadOfTheSoundAlonePlaysOfflineToItsEnd() = runBlocking {
+        for ((kind, name) in listOf("hls" to "alt.m3u8", "dash" to "separate.mpd")) {
+            val directory = Files.createTempDirectory("kite-downloads").toFile()
+            try {
+                Server(fixtures(kind, name)).use { server ->
+                    val film = MediaItem("${server.root}/$name")
+                    openStore(directory).let { store ->
+                        try {
+                            val last = KiteDownloads.download(film, DownloadSelection(picture = DownloadPicture.OnlyIfNeeded), store).last()
+                            assertTrue(last.finished && last.pictureLeftOut, "$last")
+                        } finally {
+                            store.close()
+                        }
+                    }
+                    val pictures = if (kind == "hls") listOf("alt-0") else listOf("separate-0-", "separate-1-")
+                    assertEquals(emptyList(), server.take().filter { asked -> pictures.any(asked::startsWith) }, "a picture was downloaded")
+                    val store = openStore(directory)
+                    val backend = ObservedBackend()
+                    val output = CapturingOutput()
+                    val player = KitePlayer.create(PlayerConfig(backends = Backends(backend, output), network = NetworkConfig(downloadStore = store, offline = true)))
+                    try {
+                        withTimeout(15.seconds) { player.open(film) }
+                        val tracks = player.state.value.tracks
+                        assertEquals(0 to 1, tracks.video.size to tracks.audio.size, "$tracks")
+                        val length = assertNotNull(player.state.value.duration)
+                        assertTrue(length > 5.seconds, "$length")
+                        withTimeout(15.seconds) { player.seek(length - 3.seconds, SeekMode.Precise) }
+                        player.play()
+                        await("at the end of $name", player, output) { player.state.value.status == PlaybackStatus.Ended }
+                        assertEquals(emptyList(), server.take(), "the offline player asked the server")
+                    } finally {
+                        backend.source.get()?.interrupt()
+                        val _ = runCatching { withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } } }
+                        output.close()
+                        store.close()
+                    }
+                }
+            } finally {
+                directory.deleteRecursively()
+            }
         }
     }
 

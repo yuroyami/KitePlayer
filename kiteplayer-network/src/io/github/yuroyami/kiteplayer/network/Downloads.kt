@@ -193,16 +193,19 @@ internal class DownloadState(
     /** How many segments the server did not have (#1873). */
     val missing: Int = 0,
     val languages: DownloadLanguages = DownloadLanguages(),
+    /** Whether the stream has a picture that was not taken (#1886). */
+    val pictureLeftOut: Boolean = false,
 ) {
     fun encode(): ByteArray =
         ("$HEADER\ndone=$done\ntotal=$total\nbytes=$bytes\nexpected=${expected ?: ""}\nselection=$selection\nmissing=$missing" +
-            languages.lists().joinToString("") { (key, list) -> "\n$key=" + list.joinToString(",") { it.replace(Regex("[,\\s]"), "") } })
+            languages.lists().joinToString("") { (key, list) -> "\n$key=" + list.joinToString(",") { it.replace(Regex("[,\\s]"), "") } } +
+            if (pictureLeftOut) "\npictureLeftOut=1" else "")
             .encodeToByteArray()
 
     /** What was counted as an app reads it. */
     fun progress() = DownloadProgress(
         done, total, bytes, expected, missing,
-        languages.audio, languages.subtitles, languages.missingAudio, languages.missingSubtitles,
+        languages.audio, languages.subtitles, languages.missingAudio, languages.missingSubtitles, pictureLeftOut,
     )
 
     companion object {
@@ -220,6 +223,7 @@ internal class DownloadState(
                 expected = values["expected"]?.toLongOrNull(),
                 missing = values["missing"]?.toIntOrNull() ?: 0,
                 languages = DownloadLanguages.of { key -> values[key].orEmpty().split(',').filter { it.isNotEmpty() } },
+                pictureLeftOut = values["pictureLeftOut"] == "1",
             )
         }
     }

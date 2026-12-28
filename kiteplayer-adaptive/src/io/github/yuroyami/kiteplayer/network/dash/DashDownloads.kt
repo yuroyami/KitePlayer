@@ -33,6 +33,10 @@ public class DashDownload(
     /** The languages that were asked for and are in no Period. */
     public val missingAudioLanguages: List<String> = emptyList(),
     public val missingSubtitleLanguages: List<String> = emptyList(),
+    /** Whether the manifest has a picture that the download does not take (#1886). */
+    public val pictureLeftOut: Boolean = false,
+    /** Whether the download takes a picture. */
+    public val hasPicture: Boolean = false,
 )
 
 /**
@@ -50,7 +54,8 @@ public object DashDownloads {
      * The download of the manifest [body] at [mpdUrl], or null when [body] is not a DASH manifest.
      * Each Period gives one picture, the sound in [audioLanguages] or else its main sound, and the
      * subtitles in [subtitleLanguages] or else its main ones, with the forced ones of each sound.
-     * [playsCodec] refuses a picture or a sound whose codec the device cannot decode.
+     * [playsCodec] refuses a picture or a sound whose codec the device cannot decode. With [soundOnly] no
+     * Period gives a picture, where each of them has a sound of its own (#1886). Where one has none, each gives its smallest picture.
      *
      * A live manifest is refused with [PlaybackError.DownloadRefused], one with no picture that
      * [playsCodec] takes with [PlaybackError.ConfigurationInvalid], and a protected one with [PlaybackError.DrmUnsupported].
@@ -63,6 +68,7 @@ public object DashDownloads {
         audioLanguages: List<String> = emptyList(),
         subtitleLanguages: List<String> = emptyList(),
         playsCodec: ((String) -> Boolean)? = null,
+        soundOnly: Boolean = false,
     ): DashDownload? {
         val root = try {
             XmlMini.parse(body.decodeToString(), XmlLimits(maxLength = maxOf(XmlMini.MAX_LENGTH, body.size)))
@@ -76,6 +82,11 @@ public object DashDownloads {
             throw PlaybackException(PlaybackError.DownloadRefused(mpdUrl, DownloadRefusal.LiveStream))
         }
         DashDoor.refuseProtected(mpdUrl, manifest.withoutEmptyPeriods())
+
+        // One rule for all Periods, or the film would lose its picture in the middle.
+        val roles = manifest.periods.map { period -> DashHls.offered(period).filter { it.value.representations.isNotEmpty() }.map { DashHls.roleOf(it.value) } }
+            .filter { DashHlsRole.Video in it || DashHlsRole.Audio in it }
+        val withoutPicture = soundOnly && roles.isNotEmpty() && roles.all { DashHlsRole.Audio in it }
 
         fun decodable(codecs: String?): Boolean =
             playsCodec == null || codecs == null || codecs.split(',').map { it.trim() }.filter { it.isNotEmpty() }.all(playsCodec)
@@ -105,15 +116,16 @@ public object DashDownloads {
                 val listed = set.representations.map { set to it }
                 listed.filter { decodable(it.second.codecs) }.ifEmpty { null }
             }
-            val pictures = plays(DashHlsRole.Video).flatten()
+            val pictures = if (withoutPicture) emptyList() else plays(DashHlsRole.Video).flatten()
             val sounds = plays(DashHlsRole.Audio)
             for ((role, playable) in listOf(DashHlsRole.Video to pictures, DashHlsRole.Audio to sounds)) {
+                if (role == DashHlsRole.Video && withoutPicture) continue
                 if (playable.isEmpty() && sets.any { DashHls.roleOf(it) == role }) {
                     val kind = if (role == DashHlsRole.Video) "picture" else "sound"
                     throw PlaybackException(PlaybackError.ConfigurationInvalid("no $kind of ${shownUri(mpdUrl)} has a codec that this device plays"))
                 }
             }
-            if (pictures.isNotEmpty()) chosen += best(pictures, maxVideoHeight)
+            if (pictures.isNotEmpty()) chosen += if (soundOnly) pictures.minBy { it.second.bandwidth } else best(pictures, maxVideoHeight)
             if (sounds.isNotEmpty()) {
                 val soundSets = sounds.map { it.first().first }
                 val spoken = inLanguages(soundSets, audioLanguages).map(sounds::get)
@@ -166,6 +178,8 @@ public object DashDownloads {
         return DashDownload(
             text, addresses.toList(), (bits / 8).toLong().takeIf { it > 0 }, segments,
             spokenIn.toList(), readIn.toList(), audioLanguages.filter { it !in foundSounds }, subtitleLanguages.filter { it !in foundTexts },
+            hasPicture = !withoutPicture && roles.any { DashHlsRole.Video in it },
+            pictureLeftOut = withoutPicture && roles.any { DashHlsRole.Video in it },
         )
     }
 

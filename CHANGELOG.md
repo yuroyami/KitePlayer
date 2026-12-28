@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A download can take the sound alone (#1886). `DownloadSelection.picture` leaves the picture of an HLS or DASH stream
+  out, and `DownloadProgress.pictureLeftOut` says whether it could. A stream whose sound is only inside its picture
+  comes with its smallest one, or is refused, as the app chooses.
 - A film can have more than one address. `MediaItem.mirrors` lists other servers or other formats of it. When one does not open,
   or its connection breaks and stays broken, the next one goes on at the same place, and the viewer sees no error.
   `PlayerSnapshot.mirrorInUse` says which one plays. (#1743)

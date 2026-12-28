@@ -678,6 +678,7 @@ public final class io/github/yuroyami/kiteplayer/DolbyVisionInfo {
 public final class io/github/yuroyami/kiteplayer/DownloadRefusal : java/lang/Enum {
 	public static final field ListOfItems Lio/github/yuroyami/kiteplayer/DownloadRefusal;
 	public static final field LiveStream Lio/github/yuroyami/kiteplayer/DownloadRefusal;
+	public static final field PictureInside Lio/github/yuroyami/kiteplayer/DownloadRefusal;
 	public static final field SmoothStreaming Lio/github/yuroyami/kiteplayer/DownloadRefusal;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/DownloadRefusal;

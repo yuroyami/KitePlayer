@@ -298,6 +298,7 @@ internal class KeptDownload(
             put("bitrate", request.selection.maxBitrate)
             for (language in request.selection.audioLanguages) put("audio", language)
             for (language in request.selection.subtitleLanguages) put("subtitle", language)
+            if (request.selection.picture != DownloadPicture.Wanted) put("picture", request.selection.picture.name)
             if (request.data.isNotEmpty()) put("data", request.data)
             if (paused) put("paused", 1)
             if (finished) put("finished", 1)
@@ -309,7 +310,7 @@ internal class KeptDownload(
             val fields = line.split('\t').map { it.substringBefore('=') to unescape(it.substringAfter('=', "")) }
             fun one(key: String) = fields.firstOrNull { it.first == key }?.second
             fun all(key: String) = fields.filter { it.first == key }.map { it.second }
-            val selection = DownloadSelection(one("height")?.toInt(), one("bitrate")?.toLong(), all("audio"), all("subtitle"))
+            val selection = DownloadSelection(one("height")?.toInt(), one("bitrate")?.toLong(), all("audio"), all("subtitle"), picture = one("picture")?.let(DownloadPicture::valueOf) ?: DownloadPicture.Wanted)
             return KeptDownload(
                 DownloadRequest(one("id").orEmpty(), one("uri").orEmpty(), selection, one("data").orEmpty()),
                 paused = one("paused") != null,

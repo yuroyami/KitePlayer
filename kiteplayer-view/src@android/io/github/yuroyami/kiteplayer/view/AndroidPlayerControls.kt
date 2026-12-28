@@ -220,6 +220,8 @@ internal class ControlsOverlay(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    /** The sound or the subtitles, over the picture and above the bar (#1744). */
+    private val panel = ControlsPanel(context, model)
     private var shown: PlayerControlsSnapshot = model.state.value
     private val systemInsets = Rect()
     private val place = IntArray(2)
@@ -291,6 +293,8 @@ internal class ControlsOverlay(
         lock.addView(lockText, LinearLayout.LayoutParams(wrap, wrap))
         addView(lock, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START))
         addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+
+        addView(panel, LayoutParams(dp(320f), LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
 
         // The layer itself is the picture's button: it holds the focus while the bar is hidden.
         isClickable = true
@@ -379,11 +383,11 @@ internal class ControlsOverlay(
      */
     private fun followBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        val asks = isAttachedToWindow && !model.leavesOnBack
+        val asks = isAttachedToWindow && (!model.leavesOnBack || shown.panel != null)
         if (!asks) return stopAskingBack()
         if (backAsks != null) return
         val dispatcher = findOnBackInvokedDispatcher() ?: return
-        val callback = OnBackInvokedCallback { val _ = model.askBeforeLeaving() }
+        val callback = OnBackInvokedCallback { if (shown.panel != null) model.closePanel() else { val _ = model.askBeforeLeaving() } }
         dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
         backAsks = callback
     }
@@ -453,7 +457,10 @@ internal class ControlsOverlay(
         lock.visibility = if (now.lockText != null) VISIBLE else GONE
         lockText.showText(now.lockText)
         followBack()
-        if (!now.visible && wasVisible && (bar.hasFocus() || topBar.hasFocus())) requestFocus()
+        if (!now.visible && wasVisible && (bar.hasFocus() || topBar.hasFocus() || panel.hasFocus())) requestFocus()
+        // The focus of an open panel goes back to where it was opened.
+        if (now.visible && now.panel == null && panel.hasFocus()) more.requestFocus()
+        panel.show(now)
         bar.visibility = if (now.visible) VISIBLE else GONE
 
         previous.show(now.hasQueue, ControlIconShapes.Previous, words.previous, now.canGoPrevious)
@@ -475,6 +482,21 @@ internal class ControlsOverlay(
         skip.showText(now.skipText)
         stopCountdown.showText(now.skipStopText)
         placeSkips()
+        placePanel()
+    }
+
+    /** Puts the open panel above the bar, no higher than the picture has room for. */
+    private fun placePanel() {
+        val params = panel.layoutParams as? LayoutParams ?: return
+        val margins = bar.layoutParams as? LayoutParams ?: return
+        val below = dp(8f) + if (bar.height > 0) height - bar.top else 0
+        val above = dp(8f) + systemInsets.top
+        val side = dp(8f) + if (layoutDirection == LAYOUT_DIRECTION_RTL) margins.leftMargin else margins.rightMargin
+        if (params.bottomMargin == below && params.topMargin == above && params.marginEnd == side) return
+        params.setMargins(0, above, 0, below)
+        params.marginStart = dp(8f)
+        params.marginEnd = side
+        panel.layoutParams = params
     }
 
     /** Puts the buttons that skip something above the bar, or above the edge while it is hidden. */
@@ -697,6 +719,14 @@ internal class ControlsOverlay(
             return true
         }
         if (shown.locked) return lockedKey(event)
+        if (shown.panel != null) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) model.closePanel()
+                return true
+            }
+            // The arrows and the middle key belong to the rows.
+            if (panel.hasFocus() && super.dispatchKeyEvent(event)) return true
+        }
         // With the focus on the layer itself the bar is as far away as when it is hidden.
         when (val action = controlsKeyAction(event.keyCode, hidden = !shown.visible || isFocused)) {
             is ControlsKeyAction.Run -> {

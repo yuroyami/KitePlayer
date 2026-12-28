@@ -588,6 +588,13 @@ item, and `PlayerControlsOptions.nextCountdown` lets it open by itself, with a s
 countdown runs with the film, so a pause stops it. During an ad the button is there once the ad may be
 skipped. A press leaves hidden controls hidden, and so does Enter, or the middle key of a remote.
 
+**Panels.** The menu for more opens a panel of the sound for the parts that `PlayerControlsOptions.soundParts` lists,
+none by default, and one of the subtitles for `subtitleParts`, all by default. A panel stays open and keeps the controls
+up while its rows change the player, and follows changes that the application makes. While the player follows the caption
+look of the system, leave `Size` and `Background` out, because the look of the system stands above them. The values are
+those of the player, so they stay with it and not with the item. A part shows only where it has an effect: a receiver
+that decodes the sound itself leaves only the delay, and clearer speech needs a sound with more than two channels.
+
 **Lock.** `PlayerControlsModel.lock` and `ControlsVisibility.lock`, or the entry in the menu for more, lock the
 controls against touches (#1552). The bar and the button to skip hide, and a touch, a drag or a key only shows a
 small lock with a line of text. A long press on it opens the controls, and so does a held Enter or space, or

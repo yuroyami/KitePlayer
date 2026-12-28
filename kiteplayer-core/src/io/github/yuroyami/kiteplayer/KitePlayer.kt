@@ -1805,6 +1805,15 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     @Throws(IllegalStateException::class)
     public suspend fun stepSubtitleDelay(offset: Int): Duration = core.stepSubtitleDelay(offset)
 
+    /** [stepSubtitleDelay] with the line that starts nearest to now, for a press when a voice starts (#1626). */
+    @KitePlayerInternalApi
+    @HiddenFromObjC
+    @JvmSynthetic
+    @Throws(IllegalStateException::class)
+    public suspend fun alignSubtitle() {
+        val _ = core.stepSubtitleDelay(null)
+    }
+
     /**
      * The lines of the subtitle track [track] of the open item, for a transcript or a search (#1636).
      *

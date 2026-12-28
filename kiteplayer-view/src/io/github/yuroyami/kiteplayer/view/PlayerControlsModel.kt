@@ -204,6 +204,12 @@ public class PlayerControlsSnapshot(
     public val lockText: String? = null,
     /** True when the menu for more offers to lock the controls. */
     public val canLock: Boolean = false,
+    /** The panels that have something to offer now, for the menu for more. */
+    public val panels: Set<PlayerControlsPanel> = emptySet(),
+    /** The panel that is open, or null. See [PlayerControlsModel.openPanel]. */
+    public val panel: PlayerControlsPanel? = null,
+    /** The rows of the open panel, with the values the player has now. */
+    public val rows: List<PlayerControlsRow> = emptyList(),
 ) {
     /** The constructor from before [behindLive], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -306,7 +312,10 @@ public class PlayerControlsSnapshot(
             skipStopText == other.skipStopText &&
             locked == other.locked &&
             lockText == other.lockText &&
-            canLock == other.canLock
+            canLock == other.canLock &&
+            panels == other.panels &&
+            panel == other.panel &&
+            rows == other.rows
     }
 
     override fun hashCode(): Int {
@@ -354,6 +363,9 @@ public class PlayerControlsSnapshot(
         result = 31 * result + locked.hashCode()
         result = 31 * result + lockText.hashCode()
         result = 31 * result + canLock.hashCode()
+        result = 31 * result + panels.hashCode()
+        result = 31 * result + panel.hashCode()
+        result = 31 * result + rows.hashCode()
         return result
     }
 
@@ -371,7 +383,7 @@ public class PlayerControlsSnapshot(
             "hiddenButtons=$hiddenButtons, moreChoices=$moreChoices, chapterText=$chapterText, " +
             "chapterMarks=$chapterMarks, markerDots=$markerDots, title=$title, subtitle=$subtitle, canGoBack=$canGoBack, " +
             "skipText=$skipText, skipStopText=$skipStopText, " +
-            "locked=$locked, lockText=$lockText, canLock=$canLock)"
+            "locked=$locked, lockText=$lockText, canLock=$canLock, panels=$panels, panel=$panel, rows=$rows)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -419,6 +431,9 @@ public class PlayerControlsSnapshot(
         locked: Boolean = this.locked,
         lockText: String? = this.lockText,
         canLock: Boolean = this.canLock,
+        panels: Set<PlayerControlsPanel> = this.panels,
+        panel: PlayerControlsPanel? = this.panel,
+        rows: List<PlayerControlsRow> = this.rows,
     ): PlayerControlsSnapshot = PlayerControlsSnapshot(
         visible = visible,
         showsPlay = showsPlay,
@@ -464,6 +479,9 @@ public class PlayerControlsSnapshot(
         locked = locked,
         lockText = lockText,
         canLock = canLock,
+        panels = panels,
+        panel = panel,
+        rows = rows,
     )
 
     /** The copy from before [behindLive], kept for compiled callers. */
@@ -508,6 +526,8 @@ internal fun PlayerControlsSnapshot.sideButtons(): List<SideButton> = SideButton
         SideButton.PictureInPicture -> canPictureInPicture
         SideButton.FullScreen -> canFullScreen
         SideButton.Lock -> canLock
+        SideButton.Sound -> PlayerControlsPanel.Sound in panels
+        SideButton.SubtitleLook -> PlayerControlsPanel.Subtitles in panels
         else -> offers(button.menu!!)
     }
 }
@@ -540,6 +560,8 @@ internal fun SideButton.label(now: PlayerControlsSnapshot, words: PlayerControls
     SideButton.PictureSize -> words.pictureSize
     SideButton.SleepTimer -> words.sleepTimer
     SideButton.Lock -> words.lock
+    SideButton.Sound -> words.sound
+    SideButton.SubtitleLook -> words.subtitleLook
     SideButton.PictureInPicture -> words.pictureInPicture
     SideButton.FullScreen -> if (now.fullScreen) words.exitFullScreen else words.fullScreen
 }
@@ -554,7 +576,7 @@ internal fun SideButton.icon(now: PlayerControlsSnapshot): List<IconLayer> = whe
     SideButton.PictureInPicture -> ControlIconShapes.PictureInPicture
     SideButton.FullScreen -> if (now.fullScreen) ControlIconShapes.ExitFullScreen else ControlIconShapes.FullScreen
     // Their menus stand inside the menu for more, which has the one icon.
-    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer -> ControlIconShapes.More
+    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer, SideButton.Sound, SideButton.SubtitleLook -> ControlIconShapes.More
     SideButton.Lock -> ControlIconShapes.Lock
 }
 
@@ -565,8 +587,16 @@ internal fun SideButton.act(model: PlayerControlsModel) {
         SideButton.PictureInPicture -> model.enterPictureInPicture()
         SideButton.FullScreen -> model.toggleFullScreen()
         SideButton.Lock -> model.lock()
+        SideButton.Sound -> model.openPanel(PlayerControlsPanel.Sound)
+        SideButton.SubtitleLook -> model.openPanel(PlayerControlsPanel.Subtitles)
         else -> Unit
     }
+}
+
+/** What the open panel is called. */
+internal fun PlayerControlsPanel.title(words: PlayerControlsStrings): String = when (this) {
+    PlayerControlsPanel.Sound -> words.sound
+    PlayerControlsPanel.Subtitles -> words.subtitleLook
 }
 
 /** The times as one line: `1:23 / 4:56`, or how far a live stream is behind. */
@@ -594,6 +624,10 @@ internal interface ControlsPlayer {
     fun setSleepTimer(timer: SleepTimer?, fade: Duration)
     fun setVideoScale(mode: VideoScale)
     fun setVideoTransform(value: VideoTransform)
+
+    /** Makes a change of a panel that the player takes at once. */
+    fun make(change: PanelChange)
+    suspend fun alignSubtitle()
     suspend fun seekToLiveEdge()
     suspend fun stepFrame(direction: StepDirection)
     suspend fun skipInterstitial()
@@ -621,6 +655,8 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override fun setSleepTimer(timer: SleepTimer?, fade: Duration) = player.setSleepTimer(timer, fade)
     override fun setVideoScale(mode: VideoScale) = player.setVideoScale(mode)
     override fun setVideoTransform(value: VideoTransform) = player.setVideoTransform(value)
+    override fun make(change: PanelChange) = player.make(change)
+    override suspend fun alignSubtitle() = player.alignSubtitle()
     override suspend fun seekToLiveEdge() = player.seekToLiveEdge()
     override suspend fun stepFrame(direction: StepDirection) = player.stepFrame(direction)
     override suspend fun skipInterstitial() {
@@ -718,6 +754,7 @@ public class PlayerControlsModel internal constructor(
     private var entries: Map<PlayerControlsMenu, List<MenuEntry>> = emptyMap()
     private var choices: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
     private var moreChoices: Map<PlayerControlsMenu, List<PlayerControlsOption>> = emptyMap()
+    private var panel: PlayerControlsPanel? = null
     private var closed = false
 
     /** Every word the controls show or a screen reader says. Assigning rebuilds [state]. */
@@ -813,6 +850,8 @@ public class PlayerControlsModel internal constructor(
                 }
                 followSkips()
                 publish()
+                // Its sound or its subtitles are gone, so an open panel has nothing left to change.
+                if (panel != null && this@PlayerControlsModel.state.value.panel == null) closePanel()
             }
         }
         launch { merge(target.progress, target.interstitial).collect { followSkips(); publish() } }
@@ -972,6 +1011,56 @@ public class PlayerControlsModel internal constructor(
             is MenuChoice.Sleep -> send("setSleepTimer") { setSleepTimer(choice.timer, options.sleepFade) }
             MenuChoice.Keep -> Unit
         }
+    }
+
+    /**
+     * Opens [panel] and shows the controls, which stay up until [closePanel]. Nothing for a panel that
+     * [PlayerControlsSnapshot.panels] does not list.
+     */
+    public fun openPanel(panel: PlayerControlsPanel) {
+        if (closed || locked || panel !in state.value.panels) return
+        this.panel = panel
+        poke()
+    }
+
+    /** Closes the open panel, and starts the timeout of the controls again. */
+    public fun closePanel() {
+        if (panel == null) return
+        panel = null
+        rearm()
+        publish()
+    }
+
+    /** Presses the row [key] of the open panel: turns a switch, makes a choice or does what a button says. */
+    public fun pressRow(key: String) {
+        val open = panel ?: return
+        val row = rowOf(key) ?: return
+        change(pressChanges(open, row, target.state.value, options))
+    }
+
+    /** Moves the slider [key] of the open panel to [step], from 0 to its last one. */
+    public fun setRow(key: String, step: Int) {
+        val row = rowOf(key) ?: return
+        change(slideChanges(row, step, target.state.value))
+    }
+
+    /** Moves the slider [key] of the open panel on [by] steps, as an arrow key or a button beside it does. */
+    public fun moveRow(key: String, by: Int) {
+        val row = rowOf(key) ?: return
+        setRow(key, row.step + by)
+    }
+
+    /** The row as the player stands now, which is newer than what shows while two presses follow each other. */
+    private fun rowOf(key: String): PlayerControlsRow? =
+        panel?.let { open -> panelRows(open, target.state.value, options, strings).firstOrNull { it.key == key } }
+
+    private fun change(changes: List<PanelChange>) {
+        for (change in changes) when (change) {
+            PanelChange.AlignSubtitle -> launch("alignSubtitle") { alignSubtitle() }
+            is PanelChange.SecondSubtitle -> launch("selectSecondarySubtitle") { selectSecondarySubtitle(change.track) }
+            else -> send("a change of a panel") { make(change) }
+        }
+        poke()
     }
 
     private fun stepChapter(by: Int) {
@@ -1183,6 +1272,7 @@ public class PlayerControlsModel internal constructor(
     /** Hides the controls. */
     public fun hide() {
         visible = false
+        panel = null
         rearm()
         applyLift()
         publish()
@@ -1207,6 +1297,7 @@ public class PlayerControlsModel internal constructor(
         endPinch()
         locked = true
         held = false
+        panel = null
         visible = false
         rearm()
         applyLift()
@@ -1287,7 +1378,7 @@ public class PlayerControlsModel internal constructor(
     private fun rearm() {
         hideJob?.cancel()
         hideJob = null
-        if (closed || !visible || held || scrub.running || !playRequested || failed) return
+        if (closed || !visible || held || panel != null || scrub.running || !playRequested || failed) return
         hideJob = scope.launch {
             delay(recommendedHideAfter(hideAfter))
             hideJob = null
@@ -1370,6 +1461,11 @@ public class PlayerControlsModel internal constructor(
             choices = entries.mapValues { (_, list) -> list.map { PlayerControlsOption(it.label, it.selected, it.key) } }
             moreChoices = choices.filterKeys { it >= PlayerControlsMenu.Chapters }
         }
+        val panels = PlayerControlsPanel.entries.filterTo(mutableSetOf()) { panel ->
+            val button = if (panel == PlayerControlsPanel.Sound) PlayerControlsStandardButton.Sound else PlayerControlsStandardButton.SubtitleLook
+            button !in hiddenButtons && offersPanel(panel, player, options)
+        }
+        val open = panel?.takeIf { it in panels }
         val behind = span?.takeIf { it.live }?.let { (it.end - shown).coerceAtLeast(Duration.ZERO) }
         val behindText = behind?.let { if (countsAsLive(it)) words.live else words.behindLive(it) }
         val title = chapterTitleAt(player, shown)
@@ -1423,6 +1519,9 @@ public class PlayerControlsModel internal constructor(
             locked = locked,
             lockText = if (!lockShown) null else if (asksToLeave) words.lockLeave else words.lockHint,
             canLock = player.media != null && PlayerControlsStandardButton.Lock !in hiddenButtons,
+            panels = panels,
+            panel = open,
+            rows = open?.let { panelRows(it, player, options, words) }.orEmpty(),
         )
     }
 

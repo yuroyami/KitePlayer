@@ -12,6 +12,13 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The menu for more of the ready-made controls opens a panel for the sound: night mode, clearer speech, the delay, and
+  the equalizer with four curves and its ten bands. Each part is off until `PlayerControlsOptions.soundParts` asks for
+  it, and one that the sound cannot use now does not show. One entry sets everything back (#1744).
+- The same menu opens a panel for the subtitles while a track is selected: the size, the height, the box behind the
+  text, the delay with a button to press when a voice starts, and a second track, with an example line above them.
+  `PlayerControlsOptions.subtitleParts` leaves parts out. `PlayerControlsModel.openPanel` opens either panel from an
+  app's code, and `PlayerControlsSnapshot.rows` has its rows for an app that draws its own (#1626).
 - The menu for more of the ready-made controls holds three new menus. The sleep timer offers 15 to 60 minutes and the
   end of the item or the chapter, says how long is left and gives more time with one press. The sound fades first, for
   as long as `PlayerControlsOptions.sleepFade` says, and `Progress.sleepTimeLeft` has the time left (#1627). The

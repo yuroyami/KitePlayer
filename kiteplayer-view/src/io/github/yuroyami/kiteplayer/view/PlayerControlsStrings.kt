@@ -151,6 +151,44 @@ public class PlayerControlsStrings(
     public val sleepAtChapterEnd: String = "At the end of the chapter",
     /** How many minutes the sleep timer still has, less than one as 0. `12 minutes left` by default. */
     public val sleepLeft: (Int) -> String = ::sleepLeftText,
+    /** The panel that changes the sound. */
+    public val sound: String = "Sound",
+    public val nightMode: String = "Night mode",
+    /** The slider that makes the voices of a film louder. */
+    public val clearSpeech: String = "Clearer speech",
+    /** A step of [clearSpeech], from 0 to 3. `Off`, `Low`, `Medium` and `High` by default. */
+    public val speechLevel: (Int) -> String = ::speechText,
+    /** The slider that moves the sound against the picture. */
+    public val soundDelay: String = "Sound delay",
+    /** A delay of the sound or the subtitles. `+150 ms` by default. */
+    public val delay: (Duration) -> String = ::delayText,
+    public val equalizer: String = "Equalizer",
+    /** A named curve of the equalizer. */
+    public val equalizerCurve: (PlayerControlsCurve) -> String = ::curveText,
+    /** The band of the equalizer around a frequency in Hz. `4 kHz` by default. */
+    public val equalizerBand: (Float) -> String = ::bandText,
+    /** The gain of a band. `+3 dB` by default. */
+    public val decibels: (Float) -> String = ::decibelText,
+    /** The panel that changes the look and the timing of the subtitles. */
+    public val subtitleLook: String = "Subtitle settings",
+    /** The line that shows the size and the background of the subtitles. */
+    public val subtitleExample: String = "Subtitles look like this",
+    public val subtitleSize: String = "Size",
+    /** The slider that moves the subtitles up the picture. */
+    public val subtitlePlace: String = "Height",
+    /** How far up the picture the subtitles stand, from 0 to 1. `Bottom` for 0 by default, else `10 percent up`. */
+    public val subtitleHeight: (Float) -> String = ::heightText,
+    /** The slider of the dark box behind the subtitles. */
+    public val subtitleBackground: String = "Background",
+    public val subtitleDelay: String = "Subtitle delay",
+    /** The button that starts the nearest subtitle line now. */
+    public val alignSubtitle: String = "Press when a voice starts",
+    /** The choices of a second subtitle track. */
+    public val secondSubtitles: String = "Second subtitles",
+    /** The button that sets everything in a panel back. */
+    public val resetSettings: String = "Reset",
+    /** The button that closes a panel. */
+    public val close: String = "Close",
 ) {
     /** The constructor from before [exitFullScreen], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -194,6 +232,26 @@ public class PlayerControlsStrings(
 
 private fun positionText(position: Duration, duration: Duration?): String =
     if (duration == null) clockText(position) else "${clockText(position)} of ${clockText(duration)}"
+
+private fun speechText(step: Int): String = listOf("Off", "Low", "Medium", "High").getOrElse(step) { "$step" }
+
+private fun delayText(delay: Duration): String {
+    val milliseconds = delay.inWholeMilliseconds
+    return if (milliseconds > 0) "+$milliseconds ms" else "$milliseconds ms"
+}
+
+private fun curveText(curve: PlayerControlsCurve): String = when (curve) {
+    PlayerControlsCurve.Flat -> "No change"
+    PlayerControlsCurve.MoreBass -> "More bass"
+    PlayerControlsCurve.ClearVoice -> "Clear voice"
+    PlayerControlsCurve.MoreTreble -> "More treble"
+}
+
+private fun bandText(hertz: Float): String = if (hertz >= 1000) "${decimalText(hertz / 1000.0)} kHz" else "${hertz.roundToInt()} Hz"
+
+private fun decibelText(gain: Float): String = decimalText(gain.toDouble()).let { if (gain > 0) "+$it dB" else "$it dB" }
+
+private fun heightText(up: Float): String = (up * 100).roundToInt().let { if (it == 0) "Bottom" else "$it percent up" }
 
 private fun variantText(variant: StreamVariant): String = variant.height?.let { "${it}p" } ?: bitrateText(variant.bitrate)
 

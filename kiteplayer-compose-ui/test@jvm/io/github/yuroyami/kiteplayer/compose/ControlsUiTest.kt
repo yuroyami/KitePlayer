@@ -29,6 +29,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -893,5 +894,45 @@ class ControlsUiTest {
         waitForIdle()
         assertFalse(visibility.locked)
         assertEquals(emptyList(), target.commands())
+    }
+
+    @Test
+    fun aPanelStaysOpenWhileItsRowsChangeThePlayer() = runComposeUiTest {
+        val target = ScriptedTarget(everything.copy(videoSize = io.github.yuroyami.kiteplayer.VideoSize(640, 360), tracks = everything.tracks.copy(selectedSubtitle = TrackId(3))))
+        val visibility = ControlsVisibility()
+        setContent {
+            val source = remember { target.source() }
+            Controls(
+                source, Modifier.size(640.dp, 720.dp), visibility, DefaultControlsStyle, DefaultControlsLabels, onFullScreen = null, onPictureInPicture = null,
+                options = io.github.yuroyami.kiteplayer.view.PlayerControlsOptions(
+                    soundParts = io.github.yuroyami.kiteplayer.view.PlayerControlsSoundPart.entries.toSet(),
+                ),
+            )
+        }
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Sound").performScrollTo().performClick()
+        onNodeWithText("Night mode").performClick()
+        onNodeWithText("Night mode").assertIsOn()
+        val delay = onNodeWithContentDescription("Sound delay")
+        delay.performScrollTo().requestFocus()
+        onRoot().performKeyInput { pressKey(Key.DirectionRight); pressKey(Key.DirectionRight) }
+        waitForIdle()
+        delay.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "+100 ms"))
+        onNodeWithText("More treble").performScrollTo().performClick()
+        assertEquals(
+            listOf("night true", "sound delay 50ms", "sound delay 100ms", "equalizer [0, 0, 0, 0, 0, 1, 2, 4, 5, 6] -6"),
+            target.commands(),
+        )
+        onNodeWithText("Close").performClick()
+        onNodeWithText("Night mode").assertDoesNotExist()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Subtitle settings").performScrollTo().performClick()
+        onNodeWithText("Subtitles look like this", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("Press when a voice starts").performScrollTo().performClick()
+        waitForIdle()
+        assertEquals("align", target.commands().last())
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithText("Subtitles look like this", useUnmergedTree = true).assertDoesNotExist()
     }
 }

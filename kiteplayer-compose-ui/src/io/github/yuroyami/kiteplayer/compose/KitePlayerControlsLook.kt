@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.TrackInfo
+import io.github.yuroyami.kiteplayer.view.PlayerControlsCurve
 import io.github.yuroyami.kiteplayer.view.PlayerControlsStrings
 import kotlin.time.Duration
 
@@ -196,6 +197,44 @@ public class KitePlayerControlsLabels(
     public val sleepAtChapterEnd: String = DefaultStrings.sleepAtChapterEnd,
     /** How many minutes the sleep timer still has, less than one as 0. `12 minutes left` by default. */
     public val sleepLeft: (Int) -> String = DefaultStrings.sleepLeft,
+    /** The panel that changes the sound. */
+    public val sound: String = DefaultStrings.sound,
+    public val nightMode: String = DefaultStrings.nightMode,
+    /** The slider that makes the voices of a film louder. */
+    public val clearSpeech: String = DefaultStrings.clearSpeech,
+    /** A step of [clearSpeech], from 0 to 3. `Off`, `Low`, `Medium` and `High` by default. */
+    public val speechLevel: (Int) -> String = DefaultStrings.speechLevel,
+    /** The slider that moves the sound against the picture. */
+    public val soundDelay: String = DefaultStrings.soundDelay,
+    /** A delay of the sound or the subtitles. `+150 ms` by default. */
+    public val delay: (Duration) -> String = DefaultStrings.delay,
+    public val equalizer: String = DefaultStrings.equalizer,
+    /** A named curve of the equalizer. */
+    public val equalizerCurve: (PlayerControlsCurve) -> String = DefaultStrings.equalizerCurve,
+    /** The band of the equalizer around a frequency in Hz. `4 kHz` by default. */
+    public val equalizerBand: (Float) -> String = DefaultStrings.equalizerBand,
+    /** The gain of a band. `+3 dB` by default. */
+    public val decibels: (Float) -> String = DefaultStrings.decibels,
+    /** The panel that changes the look and the timing of the subtitles. */
+    public val subtitleLook: String = DefaultStrings.subtitleLook,
+    /** The line that shows the size and the background of the subtitles. */
+    public val subtitleExample: String = DefaultStrings.subtitleExample,
+    public val subtitleSize: String = DefaultStrings.subtitleSize,
+    /** The slider that moves the subtitles up the picture. */
+    public val subtitlePlace: String = DefaultStrings.subtitlePlace,
+    /** How far up the picture the subtitles stand, from 0 to 1. `Bottom` for 0 by default, else `10 percent up`. */
+    public val subtitleHeight: (Float) -> String = DefaultStrings.subtitleHeight,
+    /** The slider of the dark box behind the subtitles. */
+    public val subtitleBackground: String = DefaultStrings.subtitleBackground,
+    public val subtitleDelay: String = DefaultStrings.subtitleDelay,
+    /** The button that starts the nearest subtitle line now. */
+    public val alignSubtitle: String = DefaultStrings.alignSubtitle,
+    /** The choices of a second subtitle track. */
+    public val secondSubtitles: String = DefaultStrings.secondSubtitles,
+    /** The button that sets everything in a panel back. */
+    public val resetSettings: String = DefaultStrings.resetSettings,
+    /** The button that closes a panel. */
+    public val close: String = DefaultStrings.close,
 ) {
     /** The words of [strings], as the native player views take them. */
     public constructor(strings: PlayerControlsStrings) : this(
@@ -227,6 +266,12 @@ public class KitePlayerControlsLabels(
         sleepMinutes = strings.sleepMinutes, sleepMore = strings.sleepMore,
         sleepAtEnd = strings.sleepAtEnd, sleepAtChapterEnd = strings.sleepAtChapterEnd,
         sleepLeft = strings.sleepLeft,
+        sound = strings.sound, nightMode = strings.nightMode, clearSpeech = strings.clearSpeech, speechLevel = strings.speechLevel,
+        soundDelay = strings.soundDelay, delay = strings.delay, equalizer = strings.equalizer, equalizerCurve = strings.equalizerCurve,
+        equalizerBand = strings.equalizerBand, decibels = strings.decibels, subtitleLook = strings.subtitleLook, subtitleExample = strings.subtitleExample,
+        subtitleSize = strings.subtitleSize, subtitlePlace = strings.subtitlePlace, subtitleHeight = strings.subtitleHeight, subtitleBackground = strings.subtitleBackground,
+        subtitleDelay = strings.subtitleDelay, alignSubtitle = strings.alignSubtitle, secondSubtitles = strings.secondSubtitles, resetSettings = strings.resetSettings,
+        close = strings.close,
     )
 
     /** The constructor from before [exitFullScreen], kept for compiled callers. */
@@ -286,6 +331,12 @@ public class KitePlayerControlsLabels(
         sleepTimer = sleepTimer, sleepOff = sleepOff, sleepMinutes = sleepMinutes,
         sleepMore = sleepMore, sleepAtEnd = sleepAtEnd, sleepAtChapterEnd = sleepAtChapterEnd,
         sleepLeft = sleepLeft,
+        sound = sound, nightMode = nightMode, clearSpeech = clearSpeech, speechLevel = speechLevel,
+        soundDelay = soundDelay, delay = delay, equalizer = equalizer, equalizerCurve = equalizerCurve,
+        equalizerBand = equalizerBand, decibels = decibels, subtitleLook = subtitleLook, subtitleExample = subtitleExample,
+        subtitleSize = subtitleSize, subtitlePlace = subtitlePlace, subtitleHeight = subtitleHeight, subtitleBackground = subtitleBackground,
+        subtitleDelay = subtitleDelay, alignSubtitle = alignSubtitle, secondSubtitles = secondSubtitles, resetSettings = resetSettings,
+        close = close,
     )
 }
 

@@ -38,6 +38,17 @@ public class PlayerControlsOptions(
     public val nextCountdown: Duration? = null,
     /** Whether the media keys that reach the player and the button of a headset work while the controls are locked. */
     public val lockKeepsMediaKeys: Boolean = true,
+    /**
+     * What the panel of the sound offers, in the menu for more. Empty, the default, leaves the panel out. A part that
+     * the sound cannot use now does not show, such as the equalizer while a receiver decodes the sound itself.
+     */
+    public val soundParts: Set<PlayerControlsSoundPart> = emptySet(),
+    /**
+     * What the panel of the subtitles offers, in the menu for more while a subtitle track is selected. All of it by
+     * default. Leave the size and the background out while the player follows the caption look of the system, which
+     * stands above them.
+     */
+    public val subtitleParts: Set<PlayerControlsSubtitlePart> = PlayerControlsSubtitlePart.entries.toSet(),
 ) {
     init {
         require(nextCountdown == null || nextCountdown.isFinite() && nextCountdown > Duration.ZERO) { "nextCountdown must be finite and more than zero, was $nextCountdown" }
@@ -47,7 +58,8 @@ public class PlayerControlsOptions(
     override fun equals(other: Any?): Boolean =
         this === other || other is PlayerControlsOptions && sleepFade == other.sleepFade && showsTitle == other.showsTitle &&
             shortcuts == other.shortcuts && showsSkipButton == other.showsSkipButton && skipPlace == other.skipPlace &&
-            nextCountdown == other.nextCountdown && lockKeepsMediaKeys == other.lockKeepsMediaKeys
+            nextCountdown == other.nextCountdown && lockKeepsMediaKeys == other.lockKeepsMediaKeys &&
+            soundParts == other.soundParts && subtitleParts == other.subtitleParts
 
     override fun hashCode(): Int {
         var result = sleepFade.hashCode()
@@ -57,13 +69,15 @@ public class PlayerControlsOptions(
         result = 31 * result + skipPlace.hashCode()
         result = 31 * result + nextCountdown.hashCode()
         result = 31 * result + lockKeepsMediaKeys.hashCode()
+        result = 31 * result + soundParts.hashCode()
+        result = 31 * result + subtitleParts.hashCode()
         return result
     }
 
     override fun toString(): String =
         "PlayerControlsOptions(sleepFade=$sleepFade, showsTitle=$showsTitle, shortcuts=$shortcuts, " +
             "showsSkipButton=$showsSkipButton, skipPlace=$skipPlace, nextCountdown=$nextCountdown, " +
-            "lockKeepsMediaKeys=$lockKeepsMediaKeys)"
+            "lockKeepsMediaKeys=$lockKeepsMediaKeys, soundParts=$soundParts, subtitleParts=$subtitleParts)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -74,8 +88,12 @@ public class PlayerControlsOptions(
         skipPlace: PlayerControlsSkipPlace = this.skipPlace,
         nextCountdown: Duration? = this.nextCountdown,
         lockKeepsMediaKeys: Boolean = this.lockKeepsMediaKeys,
+        soundParts: Set<PlayerControlsSoundPart> = this.soundParts,
+        subtitleParts: Set<PlayerControlsSubtitlePart> = this.subtitleParts,
     ): PlayerControlsOptions =
-        PlayerControlsOptions(sleepFade, showsTitle, shortcuts, showsSkipButton, skipPlace, nextCountdown, lockKeepsMediaKeys)
+        PlayerControlsOptions(
+            sleepFade, showsTitle, shortcuts, showsSkipButton, skipPlace, nextCountdown, lockKeepsMediaKeys, soundParts, subtitleParts,
+        )
 
     public companion object {
         /** The defaults, one instance for every default parameter. */

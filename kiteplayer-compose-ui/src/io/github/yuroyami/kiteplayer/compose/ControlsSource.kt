@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.Composable
@@ -18,6 +20,8 @@ import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoTransform
+import io.github.yuroyami.kiteplayer.view.PanelChange
+import io.github.yuroyami.kiteplayer.view.make
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +46,10 @@ internal interface ControlsTarget {
     fun setSleepTimer(timer: SleepTimer?, fade: Duration)
     fun setVideoScale(mode: VideoScale)
     fun setVideoTransform(value: VideoTransform)
+
+    /** Makes a change of a panel that the player takes at once. */
+    fun make(change: PanelChange)
+    suspend fun alignSubtitle()
     suspend fun seekToLiveEdge()
     suspend fun stepFrame(direction: StepDirection)
     suspend fun skipInterstitial()
@@ -63,11 +71,14 @@ private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
     override fun setMuted(value: Boolean) = player.setMuted(value)
     override fun setSubtitlePosition(value: Float) = player.setSubtitlePosition(value)
 
-    @OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
     override fun setControlsInset(bottom: Float) = player.setControlsInset(bottom)
     override fun setSleepTimer(timer: SleepTimer?, fade: Duration) = player.setSleepTimer(timer, fade)
     override fun setVideoScale(mode: VideoScale) = player.setVideoScale(mode)
     override fun setVideoTransform(value: VideoTransform) = player.setVideoTransform(value)
+
+    override fun make(change: PanelChange) = player.make(change)
+
+    override suspend fun alignSubtitle() = player.alignSubtitle()
     override suspend fun seekToLiveEdge() {
         player.seekToLiveEdge()
     }

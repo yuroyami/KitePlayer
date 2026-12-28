@@ -3773,7 +3773,7 @@ internal class PlaybackCore(
     }
 
     /** Shifts the subtitle delay so the line [offset] lines from now starts now, and answers it (#491). */
-    suspend fun stepSubtitleDelay(offset: Int): kotlin.time.Duration {
+    suspend fun stepSubtitleDelay(offset: Int?): kotlin.time.Duration {
         val reply = CompletableDeferred<Long>()
         send(CoreCommand.SubtitleLine(offset, moveDelay = true, reply))
         return awaitReply(reply).microseconds
@@ -11428,11 +11428,12 @@ internal class PlaybackCore(
         val starts = (active.subtitleCues.map { it.startMicros } + remembered).distinct().map(primaryClock(active)::shownAt).sorted()
         val nowUs = maskedSeekTargetMicros.value.takeIf { it != NO_SEEK_MASK } ?: currentPosition().micros
         val showing = starts.indexOfLast { it <= nowUs + LINE_LANDING_SLACK_US }
-        val wanted = showing + command.offset
-        if (starts.isEmpty() || wanted !in starts.indices || (command.offset == 0 && showing < 0)) {
+        val offset = command.offset
+        val wanted = if (offset != null) showing + offset else starts.indices.minByOrNull { kotlin.math.abs(starts[it] - nowUs) } ?: -1
+        if (starts.isEmpty() || wanted !in starts.indices || (offset == 0 && showing < 0)) {
             return refuseLine(
                 reply,
-                if (command.offset > 0) "there is no later subtitle line read yet" else "there is no subtitle line there",
+                if (offset != null && offset > 0) "there is no later subtitle line read yet" else "there is no subtitle line there",
             )
         }
         val shownAtUs = starts[wanted]

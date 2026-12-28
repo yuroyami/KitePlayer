@@ -60,6 +60,7 @@ import platform.UIKit.UIKeyModifierShift
 import platform.UIKit.UIKeyboardHIDUsageKeyboardPeriod
 import platform.UIKit.UIKeyboardHIDUsageKeyboardComma
 import platform.UIKit.UIKeyboardHIDUsageKeyboardEnd
+import platform.UIKit.UIKeyboardHIDUsageKeyboardEscape
 import platform.UIKit.UIKeyboardHIDUsageKeyboardHome
 import platform.UIKit.UIKeyboardHIDUsageKeyboardZ
 import platform.UIKit.UIKeyboardHIDUsageKeyboard0
@@ -87,6 +88,7 @@ import platform.UIKit.setIsAccessibilityElement
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import platform.UIKit.NSTextAlignmentNatural
 import platform.UIKit.UIUserInterfaceLayoutDirection
@@ -115,6 +117,9 @@ internal class ControlsOverlayView(
 
     /** The strip of the top row, which shows only while a button of the application stands in it (#1772). */
     val topBar = UIView(frame = CGRectZero.readValue())
+
+    /** The sound or the subtitles, above the bar (#1744). */
+    val panel = ControlsPanelView(model, BUTTON, PANEL_TEXT) { row -> RowSlider(model, row) }
 
     /** The application's buttons that have a place, by their id. */
     val ownButtons = LinkedHashMap<String, UIButton>()
@@ -183,6 +188,7 @@ internal class ControlsOverlayView(
         topBar.backgroundColor = UIColor.blackColor.colorWithAlphaComponent(0.55)
         topBar.hidden = true
         addSubview(shortcuts)
+        addSubview(panel)
         listOf(backButton, titleLabel, subtitleLabel).forEach(topBar::addSubview)
         // The arrow points to the start of the line, which is on the right in a right-to-left layout.
         backButton.setImage(iconImage(ControlIconShapes.Back).imageFlippedForRightToLeftLayoutDirection(), forState = UIControlStateNormal)
@@ -415,6 +421,10 @@ internal class ControlsOverlayView(
             if (code == UIKeyboardHIDUsageKeyboardReturnOrEnter && shown.lockText != null) model.unlock() else model.poke()
             return true
         }
+        if (code == UIKeyboardHIDUsageKeyboardEscape && shown.panel != null) {
+            model.closePanel()
+            return true
+        }
         val arrows = code == UIKeyboardHIDUsageKeyboardLeftArrow || code == UIKeyboardHIDUsageKeyboardRightArrow ||
             code == UIKeyboardHIDUsageKeyboardUpArrow || code == UIKeyboardHIDUsageKeyboardDownArrow
         // The first arrow while the controls are hidden only shows them.
@@ -456,8 +466,9 @@ internal class ControlsOverlayView(
             now.canRetry != shown.canRetry || now.scrubLines != shown.scrubLines ||
             now.title != shown.title || now.subtitle != shown.subtitle || now.canGoBack != shown.canGoBack ||
             now.skipText != shown.skipText || now.skipStopText != shown.skipStopText ||
-            now.lockText != shown.lockText
+            now.lockText != shown.lockText || (now.panel != null && now.rows.size != shown.rows.size)
         shown = now
+        panel.show(now)
         bar.hidden = !now.visible
         picture.setAccessibilityHint(if (now.locked) words.unlock else if (now.visible) words.hideControls else words.showControls)
 
@@ -652,6 +663,10 @@ internal class ControlsOverlayView(
         val listWidth = minOf(360.0, rowRight - rowLeft).coerceAtLeast(0.0)
         val listTop = safeTop + MARGIN + BUTTON
         shortcuts.setFrame(CGRectMake((width - listWidth) / 2, listTop, listWidth, (height - listTop - BUTTON).coerceAtLeast(0.0)))
+        val panelTop = safeTop + MARGIN
+        val panelWidth = minOf(PANEL_WIDTH, rowRight - rowLeft).coerceAtLeast(0.0)
+        val panelHeight = minOf(panel.wantedHeight, barTop - MARGIN - panelTop).coerceAtLeast(0.0)
+        panel.setFrame(CGRectMake(if (fromRight) rowLeft else rowRight - panelWidth, barTop - MARGIN - panelHeight, panelWidth, panelHeight))
         backButton.setFrame(CGRectMake(if (fromRight) rowRight - BUTTON else rowLeft, safeTop + MARGIN / 2, BUTTON, BUTTON))
         val titleLeft = rowLeft + MARGIN + if (fromRight) ownWidth else backWidth
         val titleWidth = (rowRight - rowLeft - backWidth - ownWidth - 2 * MARGIN).coerceAtLeast(0.0)
@@ -742,6 +757,8 @@ private const val BUTTON = 44.0
 
 /** As high as a finger needs (#1377). */
 private const val SEEK_HEIGHT = 48.0
+private const val PANEL_WIDTH = 340.0
+private const val PANEL_TEXT = 15.0
 private const val TIME_HEIGHT = 28.0
 private const val ERROR_HEIGHT = 72.0
 private const val TRACK_HEIGHT = 4.0
@@ -774,6 +791,39 @@ private fun PlayerControlsModel.sliderMoved(value: Float, tracking: Boolean) {
         beginScrub(value)
         endScrub()
     }
+}
+
+/** The slider of one row of a panel (#1744). */
+internal class RowSlider(private val model: PlayerControlsModel, row: PlayerControlsRow) : PanelSlider {
+    private val slider = StepRowSlider(model, row.key).apply {
+        minimumTrackTintColor = UIColor.whiteColor
+        maximumTrackTintColor = UIColor.whiteColor.colorWithAlphaComponent(0.24)
+        semanticContentAttribute = UISemanticContentAttributeForceLeftToRight
+        val model = model
+        val key = row.key
+        addAction(
+            UIAction.actionWithHandler { action -> (action?.sender as? UISlider)?.let { model.setRow(key, it.value.roundToInt()) } },
+            forControlEvents = UIControlEventValueChanged,
+        )
+    }
+    override val view: UIView get() = slider
+
+    override fun show(row: PlayerControlsRow) {
+        slider.maximumValue = row.lastStep.toFloat()
+        // Under a finger it stands where the finger is, between two steps.
+        if (!slider.tracking) slider.value = row.step.toFloat()
+        slider.setAccessibilityLabel(row.label)
+        slider.setAccessibilityValue(row.value)
+    }
+}
+
+/** A slider that VoiceOver moves one step of the panel at a time. */
+internal class StepRowSlider(private val model: PlayerControlsModel, private val key: String) : UISlider(frame = CGRectZero.readValue()) {
+    @ObjCAction
+    fun accessibilityIncrement() = model.moveRow(key, 1)
+
+    @ObjCAction
+    fun accessibilityDecrement() = model.moveRow(key, -1)
 }
 
 /** The slider of the seek bar, whose step under VoiceOver is that of an arrow key and not a tenth of the film (#1499). */

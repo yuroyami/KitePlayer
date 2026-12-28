@@ -82,6 +82,23 @@ internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(
         state.value = state.value.copy(videoTransform = value)
     }
 
+    override fun make(change: PanelChange) {
+        when (change) {
+            is PanelChange.NightMode -> record("night ${change.on}").also { state.value = state.value.copy(nightMode = change.on) }
+            is PanelChange.DialogueLevel -> record("speech ${thousandths(change.db)}").also { state.value = state.value.copy(dialogueLevelDb = change.db) }
+            is PanelChange.AudioDelay -> record("sound delay ${change.value}").also { state.value = state.value.copy(audioDelay = change.value) }
+            is PanelChange.Equalizer -> record("equalizer ${change.value.gainsDb.map { it.roundToInt() }} ${change.value.preampDb.roundToInt()}")
+                .also { state.value = state.value.copy(equalizer = change.value) }
+            is PanelChange.SubtitleScale -> record("size ${thousandths(change.value)}").also { state.value = state.value.copy(subtitleScale = change.value) }
+            is PanelChange.SubtitlePosition -> record("place ${thousandths(change.value)}").also { state.value = state.value.copy(subtitlePosition = change.value) }
+            is PanelChange.SubtitleStyle -> record("box ${change.value?.backgroundColor?.toUInt()?.toString(16)}").also { state.value = state.value.copy(subtitleStyle = change.value) }
+            is PanelChange.SubtitleDelay -> record("delay ${change.value}").also { state.value = state.value.copy(subtitleDelay = change.value) }
+            PanelChange.AlignSubtitle, is PanelChange.SecondSubtitle -> error("the player answers $change late")
+        }
+    }
+
+    override suspend fun alignSubtitle() = record("align")
+
     override fun setSpeed(value: Double) {
         record("speed ${thousandths(value.toFloat())}")
         state.value = state.value.copy(speed = value)

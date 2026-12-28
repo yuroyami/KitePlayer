@@ -12,6 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The waiting calls of the Kotlin player that the Swift layer has no form of. Swift can still await them
 # on `player.kotlin`, where a failure is an NSError and a cancelled task cancels nothing (#1252).
 UNWRAPPED = {
+    "alignSubtitle",  # Internal: the panel of the controls calls it.
     "attachRendererAndAwait",  # The views attach.
     "awaitClose",  # close() waits.
     "loadSessionData",

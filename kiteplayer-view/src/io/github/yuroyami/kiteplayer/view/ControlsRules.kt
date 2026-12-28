@@ -555,7 +555,7 @@ private const val SPEED_MATCH = 1e-6
  * detail of [details] that differs inside a group of equal names joins them, then the next one for
  * those still equal. What stays equal after all of them is numbered.
  */
-private fun <T> distinctNames(items: List<T>, name: (T) -> String, details: List<(T) -> String?>): List<String> {
+internal fun <T> distinctNames(items: List<T>, name: (T) -> String, details: List<(T) -> String?>): List<String> {
     val names = items.map(name).toMutableList()
     fun equalOnes() = names.indices.groupBy { names[it] }.values.filter { it.size > 1 }
     for (detail in details) {
@@ -569,7 +569,7 @@ private fun <T> distinctNames(items: List<T>, name: (T) -> String, details: List
     return names
 }
 
-private fun trackDetails(words: PlayerControlsStrings): List<(TrackInfo) -> String?> = listOf(
+internal fun trackDetails(words: PlayerControlsStrings): List<(TrackInfo) -> String?> = listOf(
     { track -> track.channels?.let(words.channelsName) },
     { track -> track.codec.takeIf { it.isNotEmpty() }?.uppercase() },
     { track -> track.bitrate?.takeIf { it > 0 }?.let(::bitrateText) },
@@ -615,7 +615,7 @@ public fun showsPlay(player: PlayerSnapshot): Boolean = !player.playRequested ||
 @KitePlayerInternalApi
 @HiddenFromObjC
 public enum class SideButton {
-    Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen, Chapters, PictureSize, SleepTimer, Lock;
+    Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen, Chapters, PictureSize, SleepTimer, Sound, SubtitleLook, Lock;
 
     /** True for one that always stands inside the menu for more, because few viewers need it often. */
     public val onlyInMore: Boolean get() = this >= Chapters
@@ -714,6 +714,8 @@ public val SideButton.standard: PlayerControlsStandardButton?
         SideButton.Chapters -> PlayerControlsStandardButton.Chapters
         SideButton.PictureSize -> PlayerControlsStandardButton.PictureSize
         SideButton.SleepTimer -> PlayerControlsStandardButton.SleepTimer
+        SideButton.Sound -> PlayerControlsStandardButton.Sound
+        SideButton.SubtitleLook -> PlayerControlsStandardButton.SubtitleLook
         SideButton.Lock -> PlayerControlsStandardButton.Lock
         SideButton.PictureInPicture, SideButton.FullScreen -> null
     }

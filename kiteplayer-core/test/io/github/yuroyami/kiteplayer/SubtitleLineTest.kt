@@ -71,6 +71,21 @@ class SubtitleLineTest {
         harness.close()
     }
 
+    /** A press when a voice starts, with a line one second late and with one two seconds early (#1626). */
+    @OptIn(KitePlayerInternalApi::class)
+    @Test
+    fun theNearestLineStartsNow() = runTest {
+        for ((second, line) in listOf(4 to 5.seconds, 8 to 9.seconds, 6 to 5.seconds)) {
+            val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000, subtitleCues = lines))
+            val player = harness.playedTo(second)
+            player.pause()
+            harness.run(150.milliseconds)
+            player.alignSubtitle()
+            assertEquals(player.position() - line, player.state.value.subtitleDelay, "at $second s")
+            harness.close()
+        }
+    }
+
     @Test
     fun withNoSubtitleBothRefuse() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000))

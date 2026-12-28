@@ -1,9 +1,11 @@
-@file:OptIn(ExperimentalForeignApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+@file:OptIn(ExperimentalForeignApi::class, BetaInteropApi::class, io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
 
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.KitePlayer
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCAction
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
+import platform.Foundation.NSNumber
 import platform.Foundation.NSSelectorFromString
 import platform.QuartzCore.CALayer
 import platform.UIKit.NSTextAlignmentCenter
@@ -31,13 +34,16 @@ import platform.UIKit.UILabel
 import platform.UIKit.UIMenu
 import platform.UIKit.UIPress
 import platform.UIKit.UIPressTypeLeftArrow
+import platform.UIKit.UIPressTypeMenu
 import platform.UIKit.UIPressTypePlayPause
 import platform.UIKit.UIPressTypeRightArrow
 import platform.UIKit.UIPressTypeSelect
 import platform.UIKit.UIPressesEvent
 import platform.UIKit.UIProgressView
 import platform.UIKit.UIProgressViewStyle
+import platform.UIKit.UITapGestureRecognizer
 import platform.UIKit.UIView
+import platform.UIKit.allowedPressTypes
 import platform.UIKit.setAccessibilityLabel
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -98,6 +104,16 @@ internal class TvosControlsOverlayView(
         if (menuButtons.isEmpty()) null else button(iconImage(ControlIconShapes.More, BUTTON_ICON)) {}.apply { showsMenuAsPrimaryAction = true }
     private var moreShown: List<Pair<PlayerControlsMenu, List<PlayerControlsOption>>> = emptyList()
 
+    /** The sound or the subtitles, above the bar (#1744). */
+    internal val panel = ControlsPanelView(model, BUTTON, PANEL_TEXT)
+    private var panelButtons: List<SideButton> = emptyList()
+
+    /** The Menu button of the remote closes an open panel. Else it stays the way out of the application. */
+    private val menuPress = UITapGestureRecognizer(target = this, action = NSSelectorFromString("closePanel")).apply {
+        allowedPressTypes = listOf(NSNumber(integer = UIPressTypeMenu))
+        enabled = false
+    }
+
     /** The time that a step reached while the bar is hidden. */
     internal val stepLabel = UILabel(frame = CGRectZero.readValue()).apply {
         textColor = UIColor.whiteColor
@@ -154,8 +170,13 @@ internal class TvosControlsOverlayView(
             addSubview(it)
         }
         addSubview(stepLabel)
+        addSubview(panel)
+        addGestureRecognizer(menuPress)
         render(model.state.value)
     }
+
+    @ObjCAction
+    fun closePanel() = model.closePanel()
 
     fun close() {
         watch.cancel()
@@ -168,7 +189,10 @@ internal class TvosControlsOverlayView(
 
     private fun render(shown: PlayerControlsSnapshot) {
         val strings = model.strings
-        val moved = bar.hidden == shown.visible || skipButton.hidden == (shown.skipText != null)
+        val panelMoved = panel.hidden == (shown.panel != null)
+        panel.show(shown)
+        menuPress.enabled = shown.panel != null
+        val moved = panelMoved || bar.hidden == shown.visible || skipButton.hidden == (shown.skipText != null)
         skipButton.hidden = shown.skipText == null
         skipButton.setTitle(shown.skipText, forState = UIControlStateNormal)
         skipStopButton.hidden = shown.skipStopText == null
@@ -203,17 +227,22 @@ internal class TvosControlsOverlayView(
         menusShown = menuButtons.keys.associateWith { side -> side.menu?.let(shown::options).orEmpty() }
         moreButton?.let { button ->
             val held = wanted.filter { it.onlyInMore }.mapNotNull { it.menu }.map { it to shown.options(it) }
-            button.hidden = held.isEmpty()
+            val panels = wanted.filter { it == SideButton.Sound || it == SideButton.SubtitleLook }
+            button.hidden = held.isEmpty() && panels.isEmpty()
             button.setAccessibilityLabel(strings.more)
-            if (held != moreShown) {
+            if (held != moreShown || panels != panelButtons) {
+                val model = model
                 button.menu = UIMenu.menuWithTitle(
                     strings.more,
                     children = wanted.filter { it.onlyInMore }.mapNotNull { side ->
                         side.menu?.let { controlsMenu(model, it, side.label(shown, strings), shown.options(it)) }
+                    } + panels.map { side ->
+                        UIAction.actionWithTitle(side.label(shown, strings), image = null, identifier = null) { _ -> side.act(model) }
                     },
                 )
             }
             moreShown = held
+            panelButtons = panels
         }
         showOwn(shown.buttons)
         leaveButton.hidden = !shown.canGoBack
@@ -277,6 +306,7 @@ internal class TvosControlsOverlayView(
         !retryButton.hidden -> listOf(retryButton)
         bar.hidden && !skipButton.hidden -> listOf(skipButton)
         bar.hidden -> listOf(this)
+        !panel.hidden -> listOf(panel.firstFocus ?: panel)
         else -> listOf(playButton)
     }
 
@@ -336,6 +366,9 @@ internal class TvosControlsOverlayView(
             spinner.setFrame(CGRectMake(width / 2 - 40, height / 2 - 40, 80.0, 80.0))
             errorLabel.setFrame(CGRectMake(MARGIN, height / 2 - 130, width - 2 * MARGIN, 120.0))
             stepLabel.setFrame(CGRectMake((width - TIME_WIDTH) / 2, height - barHeight - BUTTON, TIME_WIDTH, BUTTON))
+            val panelTop = safeAreaInsets.useContents { top } + MARGIN
+            val panelHeight = minOf(panel.wantedHeight, height - barHeight - MARGIN - panelTop).coerceAtLeast(0.0)
+            panel.setFrame(CGRectMake(right - PANEL_WIDTH, height - barHeight - MARGIN - panelHeight, PANEL_WIDTH, panelHeight))
             var skipX = right
             val skipY = height - barHeight - BUTTON - MARGIN
             val atStart = model.options.skipPlace == PlayerControlsSkipPlace.Start
@@ -433,6 +466,8 @@ internal actual fun listenForExternalDisplays(listener: () -> Unit): AutoCloseab
 private const val MARGIN = 16.0
 private const val BUTTON = 66.0
 private const val BUTTON_ICON = 40.0
+private const val PANEL_WIDTH = 720.0
+private const val PANEL_TEXT = 28.0
 private const val TIME_WIDTH = 340.0
 
 /** The least length of the progress bar that the application's buttons leave it. */

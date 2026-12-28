@@ -282,10 +282,10 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class SetSubtitleDelay(val value: Duration, val reply: CompletableDeferred<Unit>) : CoreCommand("setSubtitleDelay", reply)
 
     /**
-     * The subtitle line [offset] lines from now (#491): where it starts in the item's time, or with
+     * The subtitle line [offset] lines from now (#491), or the one that starts nearest to now for null: where it starts in the item's time, or with
      * [moveDelay] the subtitle delay that starts it now, which is then set.
      */
-    class SubtitleLine(val offset: Int, val moveDelay: Boolean, val reply: CompletableDeferred<Long>) :
+    class SubtitleLine(val offset: Int?, val moveDelay: Boolean, val reply: CompletableDeferred<Long>) :
         CoreCommand(if (moveDelay) "stepSubtitleDelay" else "seekToSubtitleLine", reply)
     class SetSubtitleScale(val value: Float, val reply: CompletableDeferred<Unit>) : CoreCommand("setSubtitleScale", reply), LatestValueSetting
     class SetSubtitleStyle(

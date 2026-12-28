@@ -19,11 +19,15 @@ import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.view.PanelChange
 import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
 import io.github.yuroyami.kiteplayer.view.DefaultControlsSpeeds
 import io.github.yuroyami.kiteplayer.view.LoadingDelay
 import io.github.yuroyami.kiteplayer.view.MenuChoice
 import io.github.yuroyami.kiteplayer.view.MenuEntry
+import io.github.yuroyami.kiteplayer.view.PlayerControlsPanel
+import io.github.yuroyami.kiteplayer.view.PlayerControlsRow
+import io.github.yuroyami.kiteplayer.view.PlayerControlsStrings
 import io.github.yuroyami.kiteplayer.view.SeekScrub
 import io.github.yuroyami.kiteplayer.view.SeekSpan
 import io.github.yuroyami.kiteplayer.view.behindLiveOf
@@ -34,10 +38,13 @@ import io.github.yuroyami.kiteplayer.view.chapterTitleAt
 import io.github.yuroyami.kiteplayer.view.framingFor
 import io.github.yuroyami.kiteplayer.view.isWaiting
 import io.github.yuroyami.kiteplayer.view.markerDots
+import io.github.yuroyami.kiteplayer.view.panelRows
+import io.github.yuroyami.kiteplayer.view.pressChanges
 import io.github.yuroyami.kiteplayer.view.qualityEntries
 import io.github.yuroyami.kiteplayer.view.queueStep
 import io.github.yuroyami.kiteplayer.view.retryHelps
 import io.github.yuroyami.kiteplayer.view.showsPlay
+import io.github.yuroyami.kiteplayer.view.slideChanges
 import io.github.yuroyami.kiteplayer.view.speedEntries
 import io.github.yuroyami.kiteplayer.view.trackEntries
 import io.github.yuroyami.kiteplayer.view.volumeLevelOf
@@ -566,6 +573,26 @@ internal fun ControlsTimeout(visibility: ControlsVisibility, playing: Boolean, t
             do delay(wait) while (screenReader())
             visibility.hideLock()
         }
+    }
+}
+
+/** A press on the row [key] of [panel], from the values the player has now. */
+internal fun ControlsSource.pressRow(panel: PlayerControlsPanel, key: String, options: PlayerControlsOptions, words: PlayerControlsStrings) {
+    val row = panelRows(panel, snapshot, options, words).firstOrNull { it.key == key } ?: return
+    change(pressChanges(panel, row, snapshot, options))
+}
+
+/** A slider [key] of [panel] that goes to where [step] puts it from its place now. */
+internal fun ControlsSource.setRow(panel: PlayerControlsPanel, key: String, step: (PlayerControlsRow) -> Int, options: PlayerControlsOptions, words: PlayerControlsStrings) {
+    val row = panelRows(panel, snapshot, options, words).firstOrNull { it.key == key } ?: return
+    change(slideChanges(row, step(row), snapshot))
+}
+
+private fun ControlsSource.change(changes: List<PanelChange>) {
+    for (change in changes) when (change) {
+        PanelChange.AlignSubtitle -> launch("alignSubtitle") { alignSubtitle() }
+        is PanelChange.SecondSubtitle -> launch("selectSecondarySubtitle") { selectSecondarySubtitle(change.track) }
+        else -> send("a change of a panel") { make(change) }
     }
 }
 

@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.compose
 
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +12,7 @@ import io.github.yuroyami.kiteplayer.SleepTimer
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoTransform
+import io.github.yuroyami.kiteplayer.view.PanelChange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlin.math.roundToInt
@@ -40,6 +43,25 @@ internal class ScriptedTarget(snapshot: PlayerSnapshot = PlayerSnapshot(), progr
     override fun play() = record("play")
     override fun pause() = record("pause")
     override fun requestSeek(to: Duration, mode: SeekMode) = record("seek $to $mode")
+
+    private fun thousandths(value: Float): Int = (value * 1000).roundToInt()
+
+    override fun make(change: PanelChange) {
+        when (change) {
+            is PanelChange.NightMode -> record("night ${change.on}").also { snapshot.value = snapshot.value.copy(nightMode = change.on) }
+            is PanelChange.DialogueLevel -> record("speech ${thousandths(change.db)}").also { snapshot.value = snapshot.value.copy(dialogueLevelDb = change.db) }
+            is PanelChange.AudioDelay -> record("sound delay ${change.value}").also { snapshot.value = snapshot.value.copy(audioDelay = change.value) }
+            is PanelChange.Equalizer -> record("equalizer ${change.value.gainsDb.map { it.roundToInt() }} ${change.value.preampDb.roundToInt()}")
+                .also { snapshot.value = snapshot.value.copy(equalizer = change.value) }
+            is PanelChange.SubtitleScale -> record("size ${thousandths(change.value)}").also { snapshot.value = snapshot.value.copy(subtitleScale = change.value) }
+            is PanelChange.SubtitlePosition -> record("place ${thousandths(change.value)}").also { snapshot.value = snapshot.value.copy(subtitlePosition = change.value) }
+            is PanelChange.SubtitleStyle -> record("box ${change.value?.backgroundColor?.toUInt()?.toString(16)}").also { snapshot.value = snapshot.value.copy(subtitleStyle = change.value) }
+            is PanelChange.SubtitleDelay -> record("delay ${change.value}").also { snapshot.value = snapshot.value.copy(subtitleDelay = change.value) }
+            PanelChange.AlignSubtitle, is PanelChange.SecondSubtitle -> error("the player answers $change late")
+        }
+    }
+
+    override suspend fun alignSubtitle() = record("align")
 
     override fun setSpeed(value: Double) {
         record("speed $value")

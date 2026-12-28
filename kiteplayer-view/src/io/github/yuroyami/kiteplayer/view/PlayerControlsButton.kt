@@ -47,6 +47,12 @@ public enum class PlayerControlsStandardButton {
     /** The menu of the sleep timer, inside the menu for more. */
     SleepTimer,
 
+    /** The panel of the sound, which shows only with [PlayerControlsOptions.soundParts]. */
+    Sound,
+
+    /** The panel of the look and the timing of the subtitles. */
+    SubtitleLook,
+
     /** The entry that locks the controls against touches, inside the menu for more. */
     Lock,
 }

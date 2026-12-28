@@ -75,7 +75,7 @@ public interface AwtControlsCanvas {
 /** The parts of the desktop controls a pointer can press. */
 internal enum class AwtControl {
     Previous, Play, Next, Volume, Seek, Live, Retry, Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen,
-    Chapters, PictureSize, SleepTimer, More, Back,
+    Chapters, PictureSize, SleepTimer, Sound, SubtitleLook, More, Back,
 
     /** Skips an intro or an ad, and stops the countdown to the next item. Both show without the bar too. */
     Skip, StopCountdown,
@@ -262,6 +262,10 @@ internal class AwtPlayerControls(
     /** Shows the list of the keys. A test replaces it too. */
     var openShortcuts: (List<String>) -> Unit = ::showShortcuts
 
+    /** Shows the panel that is open, or takes it away for null. A test replaces it too. */
+    var showPanel: (PlayerControlsSnapshot?) -> Unit = ::showWindow
+
+    private var panelWindow: AwtPanelWindow? = null
     private var pressed: AwtControl? = null
     private var pressedOwn: String? = null
     private var pressedOnPicture = false
@@ -305,6 +309,7 @@ internal class AwtPlayerControls(
             model.barShare = layout().barShare
             if (before.visible || next.visible || before.loading || next.loading || before.errorText != next.errorText) repaint()
             if (next.loading && !before.loading) turnLoadingMark(scope)
+            if (next.panel != null || before.panel != null) showPanel(next.takeIf { it.panel != null })
         }
     }
 
@@ -335,6 +340,7 @@ internal class AwtPlayerControls(
         view.removeKeyListener(keys)
         popup?.let(view::remove)
         popup = null
+        showPanel(null)
         model.close()
     }
 
@@ -482,6 +488,15 @@ internal class AwtPlayerControls(
     private fun addChoices(into: Menu, menu: PlayerControlsMenu) {
         for (option in shown.options(menu)) {
             into.add(CheckboxMenuItem(option.label, option.selected).apply { addItemListener { model.select(menu, option) } })
+        }
+    }
+
+    private fun showWindow(now: PlayerControlsSnapshot?) {
+        if (now == null) {
+            panelWindow?.close()
+            panelWindow = null
+        } else if (!GraphicsEnvironment.isHeadless() && view.isShowing) {
+            (panelWindow ?: AwtPanelWindow(view, model).also { panelWindow = it }).show(now)
         }
     }
 

@@ -135,12 +135,15 @@ import io.github.yuroyami.kiteplayer.view.PlayerControlsCommand
 import io.github.yuroyami.kiteplayer.view.PictureDrag
 import io.github.yuroyami.kiteplayer.view.PicturePinch
 import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
+import io.github.yuroyami.kiteplayer.view.PlayerControlsPanel
 import io.github.yuroyami.kiteplayer.view.PlayerControlsPlace
 import io.github.yuroyami.kiteplayer.view.PlayerControlsStandardButton
 import io.github.yuroyami.kiteplayer.view.SideButton
 import io.github.yuroyami.kiteplayer.view.chapterEntries
 import io.github.yuroyami.kiteplayer.view.chapterStep
 import io.github.yuroyami.kiteplayer.view.countsAsLive
+import io.github.yuroyami.kiteplayer.view.offersPanel
+import io.github.yuroyami.kiteplayer.view.panelRows
 import io.github.yuroyami.kiteplayer.view.pictureDrag
 import io.github.yuroyami.kiteplayer.view.pictureScrubShare
 import io.github.yuroyami.kiteplayer.view.pictureSizeEntries
@@ -300,9 +303,10 @@ public fun KitePlayerControls(
 }
 
 /** The menus of the controls. [More] holds the buttons that have no place in the row, and [Shortcuts] is the list of the keys. */
-internal enum class ControlsMenu(val button: SideButton?) {
+internal enum class ControlsMenu(val button: SideButton?, val panel: PlayerControlsPanel? = null) {
     Audio(SideButton.Audio), Subtitles(SideButton.Subtitles), Quality(SideButton.Quality), Speed(SideButton.Speed),
-    Chapters(SideButton.Chapters), PictureSize(SideButton.PictureSize), SleepTimer(SideButton.SleepTimer), More(null), Shortcuts(null),
+    Chapters(SideButton.Chapters), PictureSize(SideButton.PictureSize), SleepTimer(SideButton.SleepTimer),
+    Sound(SideButton.Sound, PlayerControlsPanel.Sound), SubtitleLook(SideButton.SubtitleLook, PlayerControlsPanel.Subtitles), More(null), Shortcuts(null),
 }
 
 /** How far the arrow keys move the seek bar. */
@@ -317,9 +321,9 @@ private val WideControls: Dp = 480.dp
 /** As high as a button, so a finger finds it (#1377). */
 private val SeekBarHeight: Dp = 48.dp
 private val VolumeWidth: Dp = 96.dp
-private val ThumbRadius: Dp = 7.dp
+internal val ThumbRadius: Dp = 7.dp
 private val PreviewWidth: Dp = 160.dp
-private val MenuShape = RoundedCornerShape(8.dp)
+internal val MenuShape = RoundedCornerShape(8.dp)
 private val BarGap = Color(0xC0000000)
 private val BarDot = Color(0xFFFFD54F)
 
@@ -382,6 +386,7 @@ internal fun Controls(
         ControlsMenu.Chapters -> source.snapshot.seekable && source.snapshot.chapters.size > 1
         ControlsMenu.PictureSize -> source.snapshot.videoSize != null
         ControlsMenu.SleepTimer -> source.snapshot.media != null
+        ControlsMenu.Sound, ControlsMenu.SubtitleLook -> offersPanel(menu.panel!!, source.snapshot, options)
         ControlsMenu.More -> moreShown
         ControlsMenu.Shortcuts -> true
     } && menu.button?.standard !in additions.hiddenButtons
@@ -404,6 +409,8 @@ internal fun Controls(
         SideButton.PictureSize -> labels.pictureSize
         SideButton.SleepTimer -> labels.sleepTimer
         SideButton.Lock -> labels.lock
+        SideButton.Sound -> labels.sound
+        SideButton.SubtitleLook -> labels.subtitleLook
         SideButton.PictureInPicture -> labels.pictureInPicture
         SideButton.FullScreen -> if (isFullScreen) labels.exitFullScreen else labels.fullScreen
     }
@@ -815,7 +822,7 @@ internal fun Controls(
                                     SideButton.Speed -> ControlIcons.Speed
                                     SideButton.PictureInPicture -> ControlIcons.PictureInPicture
                                     SideButton.FullScreen -> if (isFullScreen) ControlIcons.ExitFullScreen else ControlIcons.FullScreen
-                                    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer -> ControlIcons.More
+                                    SideButton.Chapters, SideButton.PictureSize, SideButton.SleepTimer, SideButton.Sound, SideButton.SubtitleLook -> ControlIcons.More
                                     SideButton.Lock -> ControlIcons.Lock
                                 }
                                 val menu = ControlsMenu.entries.firstOrNull { it.button == button }
@@ -855,7 +862,7 @@ internal fun Controls(
                         ControlsMenu.Chapters -> chapterEntries(source.snapshot, source.progress.position, words).map { menuOption(it) }
                         ControlsMenu.PictureSize -> pictureSizeEntries(source.snapshot, words).map { menuOption(it) }
                         ControlsMenu.SleepTimer -> sleepEntries(source.snapshot, source.progress, words).map { menuOption(it, options.sleepFade) }
-                        ControlsMenu.Shortcuts, ControlsMenu.More -> null
+                        ControlsMenu.Shortcuts, ControlsMenu.More, ControlsMenu.Sound, ControlsMenu.SubtitleLook -> null
                     }
                     val lines = if (menu == ControlsMenu.Shortcuts) {
                         shortcutLines(options.shortcuts, words, ::can).map { MenuLine(it, it, selected = null) { closeMenu() } }
@@ -876,16 +883,28 @@ internal fun Controls(
                     // Over a low bar a menu covers it, as there is no room for one above it.
                     val above = tallest - barDp - 16.dp
                     val overBar = above < MenuRoom
-                    key(menu) { MenuPanel(
+                    val place = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 8.dp, bottom = if (overBar) 4.dp else barDp + 4.dp)
+                        .heightIn(max = if (overBar) tallest - 8.dp else above)
+                    val panel = menu.panel
+                    key(menu) { if (panel != null) SettingsPanel(
+                        label(menu.button!!),
+                        panelRows(panel, source.snapshot, options, words),
+                        style,
+                        labels,
+                        focusFirst = menuByKey,
+                        onPress = { source.pressRow(panel, it, options, words) },
+                        onStep = { row, step -> source.setRow(panel, row, step, options, words) },
+                        onClose = ::closeMenu,
+                        modifier = place,
+                    ) else MenuPanel(
                         if (menu == ControlsMenu.Shortcuts) labels.shortcuts else menu.button?.let(::label) ?: labels.more,
                         lines,
                         style,
                         focusFirst = menuByKey,
                         onClose = ::closeMenu,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 8.dp, bottom = if (overBar) 4.dp else barDp + 4.dp)
-                            .heightIn(max = if (overBar) tallest - 8.dp else above),
+                        modifier = place,
                     ) }
                     BackCloses(::closeMenu)
                 }

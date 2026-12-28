@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -44,6 +45,36 @@ class FileWithAHolePlaybackTest {
             assertEquals(1, player.warningHistory().map { it.warning }.filterIsInstance<PlaybackWarning.SourceDamaged>().size)
         } finally {
             withTimeout(15.seconds) { player.closeAndAwait() }
+        }
+    }
+
+    /** A TV recording with 1 MB missing, made with FFmpeg as #1137 has it: both halves are heard. */
+    @Test
+    fun aRecordingWithAMissingPiecePlaysBothHalves() = runBlocking {
+        val clean = File.createTempFile("recording", ".ts")
+        val output = CapturingOutput()
+        val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), output)))
+        try {
+            val made = ProcessBuilder(
+                "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "20",
+                "-c:v", "mpeg2video", "-b:v", "1M", "-c:a", "aac", "-b:a", "96k", clean.path,
+            ).inheritIO().start().waitFor()
+            assertEquals(0, made, "ffmpeg made no recording")
+            val bytes = clean.readBytes()
+            val hole = 400_000
+            val from = (bytes.size - hole) / 2 / 188 * 188
+            bytes.fill(0, from, from + hole)
+            clean.writeBytes(bytes)
+            withTimeout(30.seconds) { player.open(MediaItem(clean.path)) }
+            player.setSpeed(4.0)
+            player.play()
+            withTimeout(60.seconds) { while (player.state.value.status != PlaybackStatus.Ended) delay(50) }
+            assertEquals(null, player.state.value.error)
+            assertTrue(player.progress.value.position > 19.seconds, "it ended at ${player.progress.value.position}")
+        } finally {
+            withTimeout(15.seconds) { player.closeAndAwait() }
+            clean.delete()
         }
     }
 

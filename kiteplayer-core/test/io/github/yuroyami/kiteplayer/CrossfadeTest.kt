@@ -1,5 +1,8 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.spi.AudioFormat
+import io.github.yuroyami.kiteplayer.spi.SampleFormat
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.math.PI
@@ -90,7 +93,7 @@ class CrossfadeTest {
     }
 
     /** The amplitude of the [hz] tone in [samples] from [from] for [count] samples. */
-    private fun amplitude(samples: FloatArray, hz: Double, from: Int, count: Int): Double {
+    private fun amplitude(samples: FloatArray, hz: Double, from: Int, count: Int, rate: Int = this.rate): Double {
         var re = 0.0
         var im = 0.0
         for (i in from until from + count) {
@@ -478,40 +481,119 @@ class CrossfadeTest {
         assertEquals(0, harness.ledger.liveCount, "nothing leaked")
     }
 
-    @Test
-    fun aNextItemOfAnotherSampleRateJoinsWithoutAFade() = runTest {
-        val other = MediaScript(durationUs = 20_000_000, hasVideo = false, audioToneHz = 660.0, audioMarker = 0.5f, sampleRate = 44_100)
-        val harness = queue(5.seconds, highScript = other)
+    /** Two songs of any format: how long both sound, and the quietest and loudest tenth of a second around the fade. */
+    private suspend fun TestScope.fadeOf(
+        first: MediaScript,
+        second: MediaScript,
+        output: AudioFormat = AudioFormat(48_000, 2, SampleFormat.F32),
+    ) {
+        val crossfade = 3.seconds
+        val rate = output.sampleRate
+        val name = "${first.sampleRate}/${first.channels} into ${second.sampleRate}/${second.channels}"
+        val harness = CoreHarness(this, script = first, config = PlayerConfig(queue = QueueConfig(crossfade = crossfade)), sinkAccepts = output)
+        harness.backend.scriptFor = { item -> if (item.uri.endsWith("high")) second else first }
+        harness.sink.recordsSamples = true
         harness.playToTheEnd()
         val heard = harness.sink.recorded.toFloatArray()
-        val first = heard.copyOfRange(0, framesOf(low))
-        val (worst, where) = worstAgainst(first) { i -> tone(440.0, i) }
+        val window = rate / 10
+        val lengthUs = first.durationUs
+        val fadeUs = crossfade.inWholeMicroseconds
+        val slack = (rate * 0.15).toInt()
+        assertTrue(abs(heard.size - ((lengthUs + second.durationUs - fadeUs) * rate / 1_000_000L).toInt()) < slack, "$name lasted ${heard.size} frames")
+        var both = 0
+        var at = ((lengthUs - fadeUs - 1_000_000) * rate / 1_000_000L).toInt()
+        val until = ((lengthUs + 1_000_000) * rate / 1_000_000L).toInt()
+        val full = rms(heard, at, window)
+        while (at < until) {
+            val loudness = 20 * kotlin.math.log10(rms(heard, at, window) / full)
+            assertTrue(abs(loudness) < 1.0, "$name: $loudness dB at ${at.toDouble() / rate} s")
+            if (amplitude(heard, 440.0, at, window, rate) > 0.025 && amplitude(heard, 660.0, at, window, rate) > 0.025) both += window
+            at += window
+        }
+        assertTrue(both.toDouble() / rate in 2.4..3.1, "$name: both sound for ${both.toDouble() / rate} s")
+        // No hole at the end of the fade, where the next song takes the output over.
+        val end = ((lengthUs - 100_000) * rate / 1_000_000L).toInt()
+        for (from in end until end + rate / 5 step 240) assertTrue(rms(heard, from, 240) > 0.2, "$name: a hole at ${from.toDouble() / rate} s")
+        assertEquals(1, harness.sink.openCount, "$name: one output")
+        assertEquals(emptyList(), harness.core.warningHistory().map { it.warning }.filter { it is PlaybackWarning.GaplessFallback || it is PlaybackWarning.AudioSourceFormatChanged })
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount, "$name: nothing leaked")
+    }
+
+    private fun song(hz: Double, sampleRate: Int, channels: Int, durationUs: Long = 10_000_000, guessedUs: Long? = null) = MediaScript(
+        durationUs = durationUs, hasVideo = false, audioToneHz = hz, audioMarker = 0.5f, sampleRate = sampleRate, channels = channels,
+        declaredDurationUs = guessedUs, durationIsEstimate = guessedUs != null,
+    )
+
+    @Test
+    fun songsOfAnyRateAndChannelCountFadeIntoEachOther() = runTest {
+        val formats = listOf(48_000 to 2, 44_100 to 2, 48_000 to 1, 44_100 to 1, 96_000 to 2)
+        for ((firstRate, firstChannels) in formats) for ((nextRate, nextChannels) in formats) {
+            fadeOf(song(440.0, firstRate, firstChannels), song(660.0, nextRate, nextChannels))
+        }
+        // An output that runs at the first song's own rate.
+        fadeOf(song(440.0, 44_100, 2), song(660.0, 48_000, 2), AudioFormat(44_100, 2, SampleFormat.F32))
+    }
+
+    @Test
+    fun aSongWithAGuessedLengthFadesHoweverWrongTheGuessIs() = runTest {
+        for (guess in listOf(9_000_000L, 10_000_000L, 11_000_000L)) {
+            fadeOf(song(440.0, 48_000, 2, guessedUs = guess), song(660.0, 44_100, 2, guessedUs = guess))
+        }
+    }
+
+    @Test
+    fun aBitPerfectOutputKeepsTheHardCut() = runTest {
+        val other = song(660.0, 44_100, 2)
+        val harness = CoreHarness(
+            this, script = low, sinkOutputModes = setOf(AudioOutputMode.BitPerfect),
+            config = PlayerConfig(audio = AudioConfig(outputMode = AudioOutputMode.BitPerfect), queue = QueueConfig(crossfade = 5.seconds)),
+        )
+        harness.backend.scriptFor = { item -> if (item.uri.endsWith("high")) other else low }
+        harness.sink.recordsSamples = true
+        harness.playToTheEnd()
+        val heard = harness.sink.recorded.toFloatArray()
+        val (worst, where) = worstAgainst(heard.copyOfRange(0, framesOf(low))) { i -> tone(440.0, i) }
         assertTrue(worst < 1e-5, "the first item is heard whole and unfaded: $where")
+        assertEquals(2, harness.sink.openCount)
         harness.close()
     }
 
     @Test
-    fun anItemSwitchedToATrackOfAnotherRateJoinsWithoutAFade() = runTest {
-        // No output opens at the second track's rate, so the switch keeps the device, which was opened
-        // for the first track's 48 kHz (#1857). The next item at 48 kHz then fits the handoff; the mix
-        // comes before the rate conversion and cannot.
-        val switched = MediaScript(
-            durationUs = 20_000_000, hasVideo = false, audioMarker = 0.5f,
-            additionalAudioTracks = listOf(ScriptedAudioTrack(index = 1, marker = 0.25f, sampleRate = 44_100)),
-        )
-        val harness = CoreHarness(this, script = switched, config = PlayerConfig(queue = QueueConfig(crossfade = 5.seconds)))
-        harness.backend.scriptFor = { item -> if (item.uri.endsWith("high")) high else switched }
-        harness.sink.recordsSamples = true
+    fun aPauseGivesTheNextSongAnOutputOfItsOwnFormat() = runTest {
+        val harness = CoreHarness(this, script = song(440.0, 44_100, 1), config = PlayerConfig(queue = QueueConfig(crossfade = 3.seconds)))
+        harness.backend.scriptFor = { item -> if (item.uri.endsWith("high")) song(660.0, 48_000, 2) else null }
         harness.core.openQueue(items, 0)
         harness.core.play()
-        assertTrue(harness.runUntil(10.seconds) { harness.core.position() >= 2.seconds })
-        harness.output.laterSinks += ScriptedSink(faults = FaultPlan().also { it.sinkOpenFails = true })
-        assertEquals(TrackChange.Applied(TrackKind.Audio, TrackId(1)), KitePlayer(harness.core).selectTrack(TrackKind.Audio, TrackId(1)))
-        assertTrue(harness.runUntil(60.seconds) { harness.core.snapshots.value.status == PlaybackStatus.Ended }, "the queue did not end")
+        assertTrue(harness.runUntil(20.seconds) { harness.core.snapshots.value.queueIndex == 1 })
+        harness.run(1.seconds)
+        assertEquals(1, harness.sink.openCount, "the output stays while the song is heard")
+        val speakers = ScriptedSink()
+        harness.output.laterSinks += speakers
+        backgroundScope.launch { speakers.runDevice(harness.clock) }
+        harness.core.pause()
+        harness.run(500.milliseconds)
+        assertEquals(listOf(48_000 to 2), speakers.openRequests.map { it.sampleRate to it.channels }, "a pause opens one for the song")
+        val before = harness.core.position()
+        harness.core.play()
+        harness.run(1.seconds)
+        assertTrue(speakers.channelPeak(0) > 0.4f, "and it is heard there")
+        assertTrue(harness.core.position() - before in 0.7.seconds..1.3.seconds, "it goes on from its place: $before to ${harness.core.position()}")
+        assertEquals(PlaybackStatus.Playing, harness.core.snapshots.value.status)
+        harness.close()
+        assertEquals(0, harness.ledger.liveCount, "nothing leaked")
+    }
+
+    @Test
+    fun withTheSettingASongOfAnotherFormatFollowsWithoutAGap() = runTest {
+        val harness = CoreHarness(this, script = song(440.0, 48_000, 2), config = PlayerConfig(queue = QueueConfig(gaplessAcrossFormats = true)), sinkAccepts = AudioFormat(48_000, 2, SampleFormat.F32))
+        harness.backend.scriptFor = { item -> if (item.uri.endsWith("high")) song(660.0, 44_100, 1) else null }
+        harness.sink.recordsSamples = true
+        harness.playToTheEnd()
         val heard = harness.sink.recorded.toFloatArray()
-        val window = rate / 10
-        val steady = rms(heard, at(10.0), window)
-        assertTrue(abs(rms(heard, at(19.5), window) - steady) < 0.02, "the first item is unfaded near its end: ${rms(heard, at(19.5), window)} against $steady")
+        assertEquals(1, harness.sink.openCount)
+        assertTrue(abs(heard.size - 20 * rate) < rate / 10, "${heard.size} frames")
+        for (from in 0 until heard.size - rate / 10 step 240) assertTrue(rms(heard, from, 240) > 0.2, "a hole at ${from.toDouble() / rate} s")
         harness.close()
     }
 

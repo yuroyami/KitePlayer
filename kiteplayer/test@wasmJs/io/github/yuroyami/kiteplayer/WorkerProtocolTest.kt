@@ -439,6 +439,7 @@ class WorkerProtocolTest {
             crossfade = 3.seconds,
             shuffleRule = ShuffleRule.SpreadArtists,
             keepTrackChoice = true,
+            gaplessAcrossFormats = true,
         ),
         hdrPolicy = HdrPolicy.ToneMap,
         externalClock = ExternalClockPolicy(maxTrim = 0.01),
@@ -493,7 +494,7 @@ class WorkerProtocolTest {
             "recovery", "maxWait", "proxy", "address", "host", "port", "username", "password",
             "offline", "retryOpenFor",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
-            "crossfade", "keepTrackChoice", "shuffleRule", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
+            "crossfade", "keepTrackChoice", "gaplessAcrossFormats", "shuffleRule", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
             "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "viewerCheck", "items", "wait", "atItemEnd", "maxBitrate", "maxVideoHeight",
             // The last is the option that the test's own config sets.
             "decoderTuning", "lowDelayDecode", "options", "skip_frame",

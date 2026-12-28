@@ -567,6 +567,9 @@ public class QueueConfigBuilder(from: QueueConfig = QueueConfig()) {
     /** See [QueueConfig.keepTrackChoice]. */
     public var keepTrackChoice: Boolean = from.keepTrackChoice
 
+    /** See [QueueConfig.gaplessAcrossFormats]. */
+    public var gaplessAcrossFormats: Boolean = from.gaplessAcrossFormats
+
     /** The [QueueConfig] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): QueueConfig = QueueConfig(
@@ -577,5 +580,6 @@ public class QueueConfigBuilder(from: QueueConfig = QueueConfig()) {
         crossfade = crossfade,
         shuffleRule = shuffleRule,
         keepTrackChoice = keepTrackChoice,
+        gaplessAcrossFormats = gaplessAcrossFormats,
     )
 }

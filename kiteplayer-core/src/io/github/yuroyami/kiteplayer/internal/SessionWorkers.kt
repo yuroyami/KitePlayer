@@ -23,6 +23,7 @@ import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.AUDIO_PRUNE
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.AUDIO_SWITCH_MIN_HISTORY_US
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.CUE_PRUNE_BEHIND_MICROS
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.DEMUX_WORKER
+import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.HANDOFF_MARGIN
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.HANDOFF_POLL
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.HANDOVER_RETRY
 import io.github.yuroyami.kiteplayer.internal.PlaybackCore.Companion.INTERLEAVE_REACH_US
@@ -1886,11 +1887,11 @@ internal class SessionWorkers(
         // The buffer that reaches past a taken pass end, kept unwritten from the end on.
         var held: AudioBuffer? = null
         var heldAt: PassEnd? = null
-        // After a crossfade gave this item the ring: the buffer the mix was in, the frames of it
-        // already heard, and the rest of a fade-in that the item before ended short of (#434).
+        // After a crossfade gave this item the ring: the buffers the mix was in, the frames of the
+        // first already heard, and the rest of a fade-in that the item before ended short of (#434).
         val rest = session.fadeInRest
         session.fadeInRest = null
-        var carried: AudioBuffer? = rest?.buffer
+        val carried = ArrayDeque(rest?.buffers.orEmpty())
         var carriedSkip = rest?.skipFrames ?: 0
         var fadeInDone = rest?.done ?: 0L
         var fadeInFrames = rest?.frames ?: 0L
@@ -1920,9 +1921,8 @@ internal class SessionWorkers(
                 val waiting = held
                 var resumeFromUs = Long.MIN_VALUE
                 var skipFrames = 0
-                val pickedUp = carried
+                val pickedUp = carried.removeFirstOrNull()
                 val buffer = if (pickedUp != null) {
-                    carried = null
                     skipFrames = carriedSkip
                     carriedSkip = 0
                     pickedUp
@@ -2120,7 +2120,9 @@ internal class SessionWorkers(
                     // A crossfade into the next item mixes its share in here, before the taps and the
                     // ring, and the next item finishes a fade-in the item before ended short of (#434).
                     session.crossfade.value?.takeIf { it.epoch == epoch }?.let { fade ->
-                        mixCrossfade(fade, pts, interleaved, frames, buffer.format, epoch)
+                        val outputChannels = session.negotiatedFormat?.channels ?: 2
+                        awaitShare(fade, audio, worker, pts, frames, buffer.format, epoch, outputChannels)
+                        mixCrossfade(fade, pts, interleaved, frames, buffer.format, epoch, outputChannels)
                     }
                     if (fadeInDone < fadeInFrames) {
                         fadeInDone = fadeIn(interleaved, frames, buffer.format.channels, fadeInDone, fadeInFrames)
@@ -2164,7 +2166,7 @@ internal class SessionWorkers(
                 kept.close()
                 session.audioInFlight.decrementAndGet()
             }
-            carried?.let { left ->
+            carried.forEach { left ->
                 left.close()
                 session.audioInFlight.decrementAndGet()
             }
@@ -2177,7 +2179,15 @@ internal class SessionWorkers(
      * and the next item by sin(pi/2 x), with x the part of the fade written so far, so two unrelated
      * sounds keep their loudness through it. Past the fade, the current item is silent.
      */
-    private fun mixCrossfade(fade: Crossfade, pts: Pts, out: FloatArray, frames: Int, format: AudioFormat, epoch: Generation) {
+    private fun mixCrossfade(
+        fade: Crossfade,
+        pts: Pts,
+        out: FloatArray,
+        frames: Int,
+        format: AudioFormat,
+        epoch: Generation,
+        outputChannels: Int,
+    ) {
         val rate = format.sampleRate
         val channels = format.channels
         if (rate <= 0 || channels <= 0) return
@@ -2192,7 +2202,7 @@ internal class SessionWorkers(
                 val left = (fade.endUs - maxOf(fade.startUs, pts.micros)) * rate / 1_000_000L
                 if (left <= 0L) {
                     // Written past the end already: nothing is left to fade, and the join is gapless.
-                    fade.dropBuffer()
+                    fade.dropBuffers()
                     fade.incoming = null
                     fade.frames = -1L
                     return
@@ -2201,7 +2211,7 @@ internal class SessionWorkers(
             }
             if (fade.frames < 0L) return
             while (at < frames) {
-                val available = nextShare(fade, frames - at, format, epoch)
+                val available = nextShare(fade, frames - at, format, epoch, outputChannels)
                 val count = if (available > 0) available else frames - at
                 for (i in 0 until count) {
                     val x = (fade.done + i).toDouble() / fade.frames
@@ -2216,7 +2226,10 @@ internal class SessionWorkers(
                         for (c in 0 until channels) out[o + c] *= outGain
                     }
                 }
-                if (available > 0) fade.used += available
+                if (available > 0) {
+                    fade.used += available
+                    fade.taken += available
+                }
                 fade.done += count
                 at += count
             }
@@ -2225,38 +2238,74 @@ internal class SessionWorkers(
 
     /**
      * How many frames of the next item's sound [fade] has ready, up to [max], pulling its next
-     * decoded buffer when the one being mixed is used up (#434). The next item's own start, a start
+     * decoded buffer when the one being mixed is used up (#434), in the current item's [format] (#1878). The next item's own start, a start
      * position or a clip's, trims its first buffer to the sample, as its feeder would. Zero when its
      * sound is taken back or not decoded yet. Under the fade's lock.
      */
-    private fun nextShare(fade: Crossfade, max: Int, format: AudioFormat, epoch: Generation): Int {
-        val incoming = fade.incoming ?: return 0
+    private fun nextShare(fade: Crossfade, max: Int, format: AudioFormat, epoch: Generation, outputChannels: Int): Int {
         while (true) {
-            val held = fade.buffer
-            if (held != null && fade.used < held.frameCount) return minOf(max, held.frameCount - fade.used)
-            fade.dropBuffer()
-            val next = incoming.decodedAudio.tryReceive().getOrNull() ?: return 0
-            val sameFormat = next.format.sampleRate == format.sampleRate && next.format.channels == format.channels
-            if (next.generation != epoch || !sameFormat) {
-                next.close()
-                incoming.audioInFlight.decrementAndGet()
-                if (!sameFormat) {
-                    // A sound that changed its format part way cannot be mixed sample for sample.
-                    fade.incoming = null
-                    return 0
-                }
-                continue
-            }
-            fade.buffer = next
-            fade.samples = fade.interleaver.interleave(next)
-            val discardBefore = incoming.discardBeforeUs.value
-            fade.used = if (discardBefore != Long.MIN_VALUE && next.pts.micros < discardBefore) {
-                ((discardBefore - next.pts.micros) * format.sampleRate / 1_000_000L).coerceIn(0L, next.frameCount.toLong()).toInt()
-            } else {
-                0
-            }
+            if (fade.used < fade.ready) return minOf(max, fade.ready - fade.used)
+            if (!pullShare(fade, format, epoch, outputChannels)) return 0
         }
     }
+
+    /**
+     * Waits until [fade] has the next item's sound for the [frames] frames at [pts], which can take more
+     * buffers than the decoder keeps ready, while the ring still covers the wait (#1878).
+     */
+    private suspend fun awaitShare(
+        fade: Crossfade,
+        audio: AudioPlayback,
+        worker: Worker,
+        pts: Pts,
+        frames: Int,
+        format: AudioFormat,
+        epoch: Generation,
+        outputChannels: Int,
+    ) {
+        if (fade.frames < 0L || pts.micros + format.durationOf(frames).micros <= fade.startUs) return
+        while (!worker.quiesceRequested) {
+            val enough = synchronized(fade.lock) {
+                while (fade.ready - fade.used < frames && pullShare(fade, format, epoch, outputChannels)) { /* one more */ }
+                val incoming = fade.incoming
+                incoming == null || fade.ready - fade.used >= frames ||
+                    incoming.audioQueue?.let { it.isEndOfStream && it.count == 0 } == true && incoming.audioInFlight.value <= fade.held.size
+            }
+            if (enough || audio.buffered <= HANDOFF_MARGIN) return
+            worker.nap(HANDOFF_POLL)
+        }
+    }
+
+    /** Takes the next decoded buffer of [fade]'s next item, if there is one, and makes it fit [format]. Under the fade's lock. */
+    private fun pullShare(fade: Crossfade, format: AudioFormat, epoch: Generation, outputChannels: Int): Boolean {
+        val incoming = fade.incoming ?: return false
+        fade.releaseHeard()
+        val next = incoming.decodedAudio.tryReceive().getOrNull() ?: return false
+        val converter = fade.converter
+            ?: FadeConverter(next.format, format, config.audio.downmix, outputChannels).also { fade.converter = it }
+        val sameFormat = alike(next.format, converter.source) && alike(format, converter.target)
+        if (next.generation != epoch || !sameFormat) {
+            next.close()
+            incoming.audioInFlight.decrementAndGet()
+            // A sound that changed its format part way cannot be mixed sample for sample.
+            if (!sameFormat) fade.incoming = null
+            return sameFormat
+        }
+        val discardBefore = incoming.discardBeforeUs.value
+        val skip = if (discardBefore != Long.MIN_VALUE && next.pts.micros < discardBefore) {
+            ((discardBefore - next.pts.micros) * next.format.sampleRate / 1_000_000L).coerceIn(0L, next.frameCount.toLong()).toInt()
+        } else {
+            0
+        }
+        fade.held.addLast(HeldShare(next, fade.fed - skip))
+        fade.fed += next.frameCount - skip
+        val made = converter.convert(fade.interleaver.interleave(next), skip, next.frameCount - skip)
+        fade.add(converter.output, made, format.channels)
+        return true
+    }
+
+    private fun alike(one: AudioFormat, other: AudioFormat): Boolean =
+        one.sampleRate == other.sampleRate && one.channels == other.channels
 
     /** Fades the last moment before a stop out, which is [leftUs] after the first frame of [out], so it ends without a click (#1814). */
     private fun fadeToStop(out: FloatArray, frames: Int, format: AudioFormat, leftUs: Long) {

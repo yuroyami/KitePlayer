@@ -10756,6 +10756,7 @@ internal class PlaybackCore(
         askForReadableSound(active)
         takeDeviceChange(active)
         askForLivingOutput(active)
+        askForOwnFormat(active)
         val asked = outputChangeAsked.value ?: return
         val old = active?.audio
         val lane = active?.audioLane
@@ -16806,7 +16807,7 @@ internal class PlaybackCore(
         // Set first, so that every drop from here on releases the opened item.
         next.prepared = prepared
         val incoming = prepared.session
-        if (!next.coldOnly) handoffRefusal(active, incoming)?.let { refusal ->
+        if (!next.coldOnly) handoffRefusal(active, next, incoming)?.let { refusal ->
             // A repeat's old path seeks back rather than opening anything, so the pass goes.
             if (next.repeat) {
                 dropPending(refusal)
@@ -16845,7 +16846,7 @@ internal class PlaybackCore(
     }
 
     /** Why the preloaded item cannot take the current item's ring, or null when it can. */
-    private fun handoffRefusal(active: OpenSession, incoming: OpenSession): String? {
+    private fun handoffRefusal(active: OpenSession, next: PendingNext, incoming: OpenSession): String? {
         // Two silent items join by their pictures, and one silent item cannot join one with sound,
         // whose ring has nothing before it to follow or nothing after it to time the swap (#524).
         if (active.audioLane == null) {
@@ -16859,6 +16860,11 @@ internal class PlaybackCore(
         if (ourPass != theirPass) return "the next item does not pass through as ${ourPass?.encoding ?: "PCM"}"
         val device = active.deviceRequest ?: return "the current item has no audio device open"
         if (format.sampleRate != device.sampleRate || format.channels != device.channels) {
+            // The output may still be the one an item before this opened, and both sound alike in it (#1878).
+            val ours = active.audioDecoder?.outputFormat
+            if (ours != null && ours.sampleRate == format.sampleRate && ours.channels == format.channels) return null
+            if (config.queue.gaplessAcrossFormats && followsInPlace(active, incoming)) return null
+            if (crossfadeIntoUs(active, next, incoming) != null) return null
             return "the next item has ${format.sampleRate} Hz and ${format.channels} channels, and the " +
                 "device was opened for ${device.sampleRate} Hz and ${device.channels} channels"
         }
@@ -17041,27 +17047,64 @@ internal class PlaybackCore(
         val wanted = config.queue.crossfade.inWholeMicroseconds
         if (wanted <= 0L || repeat || !config.queue.gapless || config.queue.preloadNext <= Duration.ZERO) return null
         if (media?.runsIntoNext == true || active.audioLane == null || showsPicture(active)) return null
-        if (active.itemEndIsEstimate) return null
-        val endUs = active.itemEndUs ?: return null
-        return minOf(wanted, (endUs - active.clipStartUs) / 2).takeIf { it > 0L }
+        val endUs = knownEndUs(active) ?: return null
+        val longest = minOf(wanted, (endUs - active.clipStartUs) / 2)
+        // The end of a guessed length shows only once the reads are there, which can be nearer than the
+        // fade is long. The fade is then as long as what is left (#1878).
+        val left = if (active.itemEndIsEstimate) endUs - currentPosition().micros else Long.MAX_VALUE
+        return minOf(longest, left).takeIf { it > 0L }
     }
 
-    /** [crossfadeOutUs] with the next item's side: no picture, the same rate and channels, and half its length. */
+    /**
+     * Where [active] ends in its file: its stated end, or for a guessed length the end of the last sound
+     * read, once the reads came to the end of the file (#1878). Null while nothing says.
+     */
+    private fun knownEndUs(active: OpenSession): Long? = when {
+        !active.itemEndIsEstimate -> active.itemEndUs
+        demuxReachedEnd(active) && active.audioQueue?.isOverForNow == false -> active.audioQueue?.newestEndUs
+        else -> null
+    }
+
+    /** [crossfadeOutUs] with the next item's side: no picture, a sound that can follow, and half its length. */
     private fun crossfadeIntoUs(active: OpenSession, next: PendingNext, incoming: OpenSession): Long? {
         if (next.wrapUs != null) return null
         val outUs = crossfadeOutUs(active, next.repeat) ?: return null
         if (incoming.audioLane == null || showsPicture(incoming)) return null
         // A stream passing through to a receiver has no samples to mix (#180).
         if (active.audioLane?.decoder.passing != null || incoming.audioLane?.decoder.passing != null) return null
-        val ours = active.audioLane?.decoder?.outputFormat ?: return null
-        val theirs = incoming.audioLane?.decoder?.outputFormat ?: return null
-        if (ours.sampleRate != theirs.sampleRate || ours.channels != theirs.channels) return null
+        if (!followsInPlace(active, incoming)) return null
         val theirLengthUs = incoming.itemEndUs?.let { it - incoming.clipStartUs }
         return (if (theirLengthUs != null) minOf(outUs, theirLengthUs / 2) else outUs).takeIf { it > 0L }
     }
 
     /** True when [target] shows a picture, which a crossfade does not mix (#434). Cover art is no picture here. */
     private fun showsPicture(target: OpenSession): Boolean = target.videoStream?.let { !it.isCoverArt } == true
+
+    /**
+     * Whether the sound of [incoming] can go through the output of [active] as well as through one of its
+     * own, but for a conversion (#1878). A bit-perfect output takes no converted sample, and one channel
+     * reaches only one speaker of an output with more than two.
+     */
+    private fun followsInPlace(active: OpenSession, incoming: OpenSession): Boolean {
+        val ours = active.audioLane?.decoder?.outputFormat ?: return false
+        val theirs = incoming.audioLane?.decoder?.outputFormat ?: return false
+        if (ours.sampleRate == theirs.sampleRate && ours.channels == theirs.channels) return true
+        if (active.sink?.outputState?.mode == AudioOutputMode.BitPerfect) return false
+        return theirs.channels > 1 || (active.negotiatedFormat?.channels ?: 2) <= 2
+    }
+
+    /**
+     * Asks for an output of [active]'s own format when it plays through the one an item of another format
+     * opened (#1878), at a moment nobody hears: a pause, or a seek, which breaks the sound off anyway.
+     */
+    private fun askForOwnFormat(active: OpenSession?) {
+        if (active == null || !active.outputOfAnother || !active.ownsAudio) return
+        val silent = status == PlaybackStatus.Paused && !playRequested
+        if (!silent && !seekPhase.isRunning) return
+        val playback = active.audio ?: return
+        active.outputOfAnother = false
+        outputChangeAsked.compareAndSet(null, OutputChange(playback, "the item has another format than the one before it", replace = false))
+    }
 
     /**
      * Arms the crossfade into [next] once one applies and the next item is primed (#434). Once an
@@ -17074,12 +17117,12 @@ internal class PlaybackCore(
         // The mix knows no stop (#1814).
         if (active.passEnd.value?.stops == true || incoming.passEnd.value?.stops == true) return
         val fadeUs = crossfadeIntoUs(active, next, incoming) ?: return
-        val endUs = active.itemEndUs ?: return
+        val endUs = knownEndUs(active) ?: return
         val audio = active.audio ?: return
         if (!pendingPrimed(incoming)) return
         val startUs = endUs - fadeUs
         // Heard past the start already: the item ends gapless rather than with a fade cut short.
-        if (currentPosition().micros >= startUs) {
+        if (!active.itemEndIsEstimate && currentPosition().micros >= startUs) {
             active.crossfadeEpoch = requestedEpoch
             return
         }
@@ -17099,25 +17142,29 @@ internal class PlaybackCore(
         val fade = active.crossfade.value ?: return
         synchronized(fade.lock) {
             if (fade.incoming !== incoming) return
-            fade.dropBuffer()
+            fade.dropBuffers()
             fade.incoming = null
         }
     }
 
     /**
      * What the next item's feeder picks up from [fade] at the handoff (#434), with the current
-     * item's feeder parked: the buffer the mix was in, past the frames already heard, and the rest
+     * item's feeder parked: the buffers the mix was in, past the frames already heard, and the rest
      * of the fade-in. Null when the fade had not started, which leaves an ordinary gapless join.
      */
     private fun takeFadeInRest(fade: Crossfade, incoming: OpenSession): FadeInRest? = synchronized(fade.lock) {
         if (fade.incoming !== incoming || fade.done == 0L) {
-            fade.dropBuffer()
+            fade.dropBuffers()
             return@synchronized null
         }
-        val buffer = fade.buffer?.takeIf { fade.used < it.frameCount }
-        if (buffer == null) fade.dropBuffer()
-        fade.buffer = null
-        FadeInRest(buffer, fade.used, fade.done, fade.frames)
+        fade.releaseHeard()
+        val heard = fade.heardOfOldest()
+        val buffers = fade.held.map { it.buffer }
+        fade.held.clear()
+        // The rest is counted in the next item's own frames, whose rate can be another (#1878).
+        val from = fade.converter?.target?.sampleRate ?: 1
+        val to = fade.converter?.source?.sampleRate ?: 1
+        FadeInRest(buffers, heard, fade.done * to / from, fade.frames * to / from)
     }
 
     /** True when the ring holds too little of the current item to wait for the next one any longer. */
@@ -17161,6 +17208,7 @@ internal class PlaybackCore(
         incoming.sink = active.sink
         incoming.negotiatedFormat = active.negotiatedFormat
         incoming.deviceRequest = active.deviceRequest
+        incoming.outputOfAnother = incoming.audioDecoder?.let { !outputFits(incoming, audio, it) } == true
         // The taps have every block of the current item, since blocks reach them as they are
         // written. What follows comes from somewhere else, so they hear that first, and the next
         // item's blocks arrive under a generation of their own. The ring still plays the current

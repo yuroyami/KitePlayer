@@ -1009,9 +1009,10 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
      * fading out while the second fades in, each on an equal power curve (#434). Zero, the default,
      * keeps the gapless join, sample after sample. At most [MAX_CROSSFADE].
      *
-     * It applies between two items with no picture, cover art aside, that decode to the same rate
-     * and channels, whose first item states its length and does not [MediaItem.runsIntoNext], and
-     * only when the next item is ready in time. Every other join stays gapless. The next item
+     * It applies between two items with no picture, cover art aside, whose first item does not
+     * [MediaItem.runsIntoNext], and only when the next item is ready in time. Items of another rate or
+     * channel count are converted to the output that plays, which takes the next item's own format at the
+     * next pause or seek (#1878). An output in [AudioOutputMode.BitPerfect] keeps the hard cut there. Every other join stays gapless. The next item
      * becomes the current one at the end of the fade, when the last sample of the item before it is
      * heard, so its position then reads the fade's length into it. `docs/gapless-queue.md` has the
      * whole rule.
@@ -1029,6 +1030,14 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
      * item with the preferred languages, and switching it off forgets what was kept.
      */
     public val keepTrackChoice: Boolean = false,
+    /**
+     * Let an item of another sample rate or channel count follow the current one without a gap too (#1878).
+     * Its sound is converted to the output that plays, which takes the item's own format at the next pause
+     * or seek. False, the default, opens a new output in the right format, with a short silence between the
+     * two. A [crossfade] needs no such setting, and an output in [AudioOutputMode.BitPerfect] or
+     * [AudioOutputMode.Passthrough] always opens anew.
+     */
+    public val gaplessAcrossFormats: Boolean = false,
 ) {
     init {
         require(!preloadNext.isNegative() && preloadNext.isFinite()) {
@@ -1070,7 +1079,8 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
             onItemFailure == other.onItemFailure &&
             crossfade == other.crossfade &&
             shuffleRule == other.shuffleRule &&
-            keepTrackChoice == other.keepTrackChoice
+            keepTrackChoice == other.keepTrackChoice &&
+            gaplessAcrossFormats == other.gaplessAcrossFormats
     }
 
     override fun hashCode(): Int {
@@ -1081,13 +1091,14 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + crossfade.hashCode()
         result = 31 * result + shuffleRule.hashCode()
         result = 31 * result + keepTrackChoice.hashCode()
+        result = 31 * result + gaplessAcrossFormats.hashCode()
         return result
     }
 
     override fun toString(): String =
         "QueueConfig(preloadNext=$preloadNext, gapless=$gapless, " +
             "reshuffleEachLap=$reshuffleEachLap, onItemFailure=$onItemFailure, crossfade=$crossfade, shuffleRule=$shuffleRule, " +
-            "keepTrackChoice=$keepTrackChoice)"
+            "keepTrackChoice=$keepTrackChoice, gaplessAcrossFormats=$gaplessAcrossFormats)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1099,6 +1110,7 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         crossfade: Duration = this.crossfade,
         shuffleRule: ShuffleRule = this.shuffleRule,
         keepTrackChoice: Boolean = this.keepTrackChoice,
+        gaplessAcrossFormats: Boolean = this.gaplessAcrossFormats,
     ): QueueConfig = QueueConfig(
         preloadNext = preloadNext,
         gapless = gapless,
@@ -1107,6 +1119,7 @@ public class QueueConfig @Throws(IllegalArgumentException::class) constructor(
         crossfade = crossfade,
         shuffleRule = shuffleRule,
         keepTrackChoice = keepTrackChoice,
+        gaplessAcrossFormats = gaplessAcrossFormats,
     )
 
     /** The copy from before [shuffleRule], kept for compiled callers. */

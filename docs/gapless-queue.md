@@ -246,9 +246,13 @@ the join is the gapless one, with nothing warned, because a missing fade is not 
   so does the next part of the same file, which plays on the current item's reads and opens
   nothing (see [Parts of one file](#parts-of-one-file)).
 - Neither item shows a picture. Cover art is not a picture here. Items with pictures come later.
-- The current item's length is stated rather than guessed (#422), because the fade starts that
-  long before it.
-- The two items decode to the same sample rate and channel count, as the handoff needs anyway.
+- The end of the current item is known, because the fade starts that long before it. A stated length
+  gives it from the start. A guessed one (#422) gives it once the reads have come to the end of the
+  file, up to 30 seconds ahead of what is heard (#1878). When less than the fade is left by then, the
+  fade is as long as what is left.
+- Both items play as decoded sound. An item that passes through to a receiver has no samples to mix.
+- The output is not in `AudioOutputMode.BitPerfect` when the two items differ in sample rate or channel
+  count, and a mono item does not follow in an output of more than two channels.
 - The next item is primed when the fade is due to start. A next item still opening keeps the
   gapless join for this pair.
 
@@ -271,6 +275,12 @@ cos(pi/2 x) and the next by sin(pi/2 x), with x running from 0 to 1 over the fad
 sounds keep their loudness through it. Where the current item runs past the planned end, its
 share is silent; where it ends early, the next item's feeder finishes the fade-in on its own.
 
+**Two formats.** The mix is in the current item's format, so a next item of another sample rate or
+channel count is converted to it for the time of the fade (#1878). After the fade the device stays open
+as it is, and the next item's own sound is converted to the device's format, as the sound of any item is.
+A mono item first can leave the rest of the queue in mono, so the player opens an output in the format of
+the item that plays at the next moment nobody hears: a pause, or a seek.
+
 **The defined point.** The next item becomes the current one at the end of the fade, when the last
 sample of the current item is heard. The current item's sound comes from its own reads until then,
 so it stays the current item, and the swap above runs as it does for a gapless join: `Ended` fires,
@@ -292,8 +302,8 @@ With the crossfade at zero, the device hears exactly the first item's samples fo
 second's, as it does today. An item that runs into the next, a next item with a picture, a seek
 and `next` during a fade, a queue edit during a fade, a pause during a fade, a speed change during
 a fade, a next item that is not primed in time, one primed just before the start, one with a start
-position, one that reads slower than it plays, and an item switched to a track of another rate
-each have a test.
+position, one that reads slower than it plays, songs of every pair of formats, a guessed length that is right, too
+long and too short, and a bit-perfect output each have a test.
 
 ## Items with no sound
 
@@ -356,7 +366,9 @@ stops, `PlayerEvent.Ended` fires, and the next item opens with a device of its o
 - The current item has no selected audio track, and the preload was still opening or priming
   when the slot of its last picture ended.
 - The sample rate or the channel count of the next item differs from the format that the device
-  was opened for.
+  was opened for. This is no reason when a crossfade joins the two, when the item before it has the
+  same format as the next, or with `QueueConfig.gaplessAcrossFormats` on, which converts the next item
+  as after a crossfade (#1878). It stays one for a bit-perfect output.
 
 When the reason is the audio of the next item, its format or a missing track, the preload stays
 and the next item opens from it, without a second open of its source. For the other reasons the

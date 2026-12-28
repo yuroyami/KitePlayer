@@ -12,6 +12,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- Songs of any sample rate and channel count fade into each other with `QueueConfig.crossfade`, and so do
+  songs whose length is a guess, such as an MP3 without a length header (#1878). Before, only two songs of
+  one format with a stated length did, and the others ended with a hard cut. The output stays open, and
+  takes the new song's own format at the next pause or seek. `QueueConfig.gaplessAcrossFormats` lets such
+  songs follow without a gap when there is no crossfade. A bit-perfect output keeps the cut.
 - **A SOCKS5 proxy.** `NetworkProxy` takes `socks5://` and `socks5h://` addresses, and with the second the proxy looks up the names,
   as Tor needs. Web requests go through it, and so do RTMP, and RTSP over TCP, which no HTTP proxy carries (#1577).
 - A subtitle track can be saved as a file (#1635). `KitePlayer.exportSubtitles` writes SubRip, WebVTT or ASS, keeps the
@@ -499,7 +504,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 60, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 61, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

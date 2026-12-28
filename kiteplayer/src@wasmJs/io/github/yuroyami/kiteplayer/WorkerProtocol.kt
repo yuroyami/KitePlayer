@@ -256,7 +256,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 60
+internal const val WORKER_PROTOCOL: Int = 61
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1402,6 +1402,7 @@ private fun encodeQueueConfig(value: QueueConfig): JsAny = record {
     put("crossfade", value.crossfade)
     put("shuffleRule", value.shuffleRule.toString())
     put("keepTrackChoice", value.keepTrackChoice)
+    put("gaplessAcrossFormats", value.gaplessAcrossFormats)
 }
 
 private fun latin1(bytes: ByteArray): String = buildString(bytes.size) { bytes.forEach { append((it.toInt() and 0xFF).toChar()) } }
@@ -2898,6 +2899,7 @@ private fun decodeQueueConfig(o: JsAny): QueueConfig {
         crossfade = o.micros("crossfade") ?: default.crossfade,
         shuffleRule = o.str("shuffleRule").let { name -> CROSSING_SHUFFLE_RULES.firstOrNull { it.toString() == name } } ?: default.shuffleRule,
         keepTrackChoice = o.bool("keepTrackChoice") ?: default.keepTrackChoice,
+        gaplessAcrossFormats = o.bool("gaplessAcrossFormats") ?: default.gaplessAcrossFormats,
     )
 }
 

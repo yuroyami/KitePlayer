@@ -3996,17 +3996,18 @@ public final class io/github/yuroyami/kiteplayer/QueueConfig {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/QueueConfig$Companion;
 	public fun <init> ()V
 	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;ZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy-5n7pao4 (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;J)Lio/github/yuroyami/kiteplayer/QueueConfig;
 	public static synthetic fun copy-5n7pao4$default (Lio/github/yuroyami/kiteplayer/QueueConfig;JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/QueueConfig;
-	public final fun copy-6ZlxTqA (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;Z)Lio/github/yuroyami/kiteplayer/QueueConfig;
-	public static synthetic fun copy-6ZlxTqA$default (Lio/github/yuroyami/kiteplayer/QueueConfig;JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/QueueConfig;
+	public final fun copy-Yp_wbFY (JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;ZZ)Lio/github/yuroyami/kiteplayer/QueueConfig;
+	public static synthetic fun copy-Yp_wbFY$default (Lio/github/yuroyami/kiteplayer/QueueConfig;JZZLio/github/yuroyami/kiteplayer/QueueItemFailure;JLio/github/yuroyami/kiteplayer/ShuffleRule;ZZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/QueueConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCrossfade-UwyO8pc ()J
 	public final fun getCrossfadeMillis ()J
 	public final fun getGapless ()Z
+	public final fun getGaplessAcrossFormats ()Z
 	public final fun getKeepTrackChoice ()Z
 	public final fun getOnItemFailure ()Lio/github/yuroyami/kiteplayer/QueueItemFailure;
 	public final fun getPreloadNext-UwyO8pc ()J
@@ -4029,6 +4030,7 @@ public final class io/github/yuroyami/kiteplayer/QueueConfigBuilder {
 	public final fun getCrossfade-UwyO8pc ()J
 	public final fun getCrossfadeMillis ()J
 	public final fun getGapless ()Z
+	public final fun getGaplessAcrossFormats ()Z
 	public final fun getKeepTrackChoice ()Z
 	public final fun getOnItemFailure ()Lio/github/yuroyami/kiteplayer/QueueItemFailure;
 	public final fun getPreloadNext-UwyO8pc ()J
@@ -4038,6 +4040,7 @@ public final class io/github/yuroyami/kiteplayer/QueueConfigBuilder {
 	public final fun setCrossfade-LRDsOJo (J)V
 	public final fun setCrossfadeMillis (J)V
 	public final fun setGapless (Z)V
+	public final fun setGaplessAcrossFormats (Z)V
 	public final fun setKeepTrackChoice (Z)V
 	public final fun setOnItemFailure (Lio/github/yuroyami/kiteplayer/QueueItemFailure;)V
 	public final fun setPreloadNext-LRDsOJo (J)V

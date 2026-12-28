@@ -503,6 +503,9 @@ internal class OpenSession(
     /** The format the audio device was opened for, which a gapless handoff compares against. Actor only. */
     var deviceRequest: AudioFormat? = null
 
+    /** Whether [audio] was opened for an item of another format, which a pause or a seek puts right (#1878). Actor only. */
+    var outputOfAnother: Boolean = false
+
     /** The sound tracks that no longer pass through to a receiver, and why (#1148). Actor only. */
     val passthroughBlocked = HashMap<Int, String>()
 

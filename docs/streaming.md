@@ -60,6 +60,12 @@ as [Interstitials](interstitials.md) describes (#1010).
   amount, and by 2 Mbit/s before the first measure. A stream that started low then goes straight to the best quality that fits.
   `PlayerConfig.startQuality` sets this, null starts with the best quality at any price, and `KitePlayer.measuredStartQuality`
   gives the figures to store for the next run of the app. A server on the device itself has no network, so its streams start with the best.
+- Where a size comes in several codecs, the player takes the newest one that the device decodes in hardware, which needs
+  less data and little battery (#1695). A size that only the processor decodes plays just when nothing else fits, or when you
+  select it. The player asks the device while the stream opens and keeps the answers: the decoder list on Android, VideoToolbox on
+  Apple platforms, the browser, and the graphics driver on the desktop. Where it cannot tell, the bitrate decides as before.
+  `PlayerConfig.videoCodecOrder`, such as `listOf("hevc", "avc")`, sets your own order, and an empty list leaves the codec out of
+  the choice. A step to another quality stays in the codec that plays, unless only another codec has the bigger picture.
 - The choice follows the screen. Under `HdrPolicy.Auto`, an HDR version plays on a display that
   shows HDR as HDR, and the SDR one plays elsewhere. The player does not choose a variant larger
   than the smallest one that fills the view, so a phone does not fetch 4K. The cap rises when the

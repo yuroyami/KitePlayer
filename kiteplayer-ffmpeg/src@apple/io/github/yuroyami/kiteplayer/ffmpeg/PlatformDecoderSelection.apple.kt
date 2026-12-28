@@ -47,3 +47,7 @@ internal actual fun platformAudioDecoder(codec: String): DecoderId? = when (code
     "eac3" -> DecoderId("eac3_at")
     else -> null
 }
+
+/** The graphics driver answers, through the routes of [platformDecoderSelection] (#1695). */
+internal actual suspend fun platformDecodesInHardware(codec: String, decoder: String, width: Int, height: Int): Boolean? =
+    routeDecodesInHardware(codec, decoder, width, height)

@@ -3,7 +3,13 @@ package io.github.yuroyami.kiteplayer.ffmpeg
 import io.github.yuroyami.kiteplayer.HwdecKind
 import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteffmpeg.DecoderId
+import io.github.yuroyami.kiteffmpeg.CodecId
+import io.github.yuroyami.kiteffmpeg.FFmpeg
 import io.github.yuroyami.kiteffmpeg.HardwareAccel
+import io.github.yuroyami.kiteffmpeg.HardwareSupport
+import io.github.yuroyami.kiteplayer.network.hlsVideoCodecFamily
+import kotlinx.atomicfu.atomic
+import kotlinx.atomicfu.update
 
 /**
  * How a platform reaches its hardware decoder, because FFmpeg has two shapes and they open
@@ -43,6 +49,56 @@ internal data class DecoderSelection(
 ) {
     /** The first route, or null to decode in software. */
     val hardware: HardwareRoute? get() = routes.firstOrNull()
+}
+
+/**
+ * Whether this device decodes the picture codec [codec] in hardware for a picture of [width] x [height], or null when it cannot
+ * tell. [codec] is a name as a playlist or a manifest writes it, such as `hvc1.1.6.L93.B0`; without a size it asks for 720p.
+ *
+ * The player chooses the codec of a stream by it (#1695). Give it to a download, so what is stored plays from the chip too:
+ * `DownloadSelection(decodesInHardware = ::decodesInHardware)`. It asks `MediaCodecList` on Android, VideoToolbox on Apple
+ * platforms, the browser's `MediaCapabilities`, and the graphics driver on the desktop. The first question for a codec can take some
+ * tenths of a second there. An answer is no promise: the player still falls back to the processor when the chip refuses.
+ */
+public suspend fun decodesInHardware(codec: String, width: Int?, height: Int?): Boolean? {
+    val name = codec.trim()
+    val decoder = ffmpegDecoderForCodec(name.lowercase())?.takeIf { hlsVideoCodecFamily(name) != null } ?: return null
+    val key = "$name $width $height"
+    hardwareAnswers.value[key]?.let { return it.yes }
+    val answer = platformDecodesInHardware(name, decoder, width?.takeIf { it > 0 } ?: 1280, height?.takeIf { it > 0 } ?: 720)
+    hardwareAnswers.update { if (it.size < MOST_ANSWERS) it + (key to HardwareAnswer(answer)) else mapOf(key to HardwareAnswer(answer)) }
+    return answer
+}
+
+private class HardwareAnswer(val yes: Boolean?)
+
+private val hardwareAnswers = atomic(emptyMap<String, HardwareAnswer>())
+private const val MOST_ANSWERS = 256
+
+/** The question of [decodesInHardware], where [codec] is the name in the stream and [decoder] the one FFmpeg uses. */
+internal expect suspend fun platformDecodesInHardware(codec: String, decoder: String, width: Int, height: Int): Boolean?
+
+/** The answer of the driver behind each route that this platform offers for [decoder]: yes when one takes it, no when none does. */
+internal fun routeDecodesInHardware(codec: String, decoder: String, width: Int, height: Int): Boolean? {
+    val accels = platformDecoderSelection(decoder, HwdecPolicy.Auto).routes.filterIsInstance<HardwareRoute.Accel>()
+    val answers = accels.map { route ->
+        // VideoToolbox answers for a codec only, and a chip that takes HEVC takes its ten bits too, but for a few of 2015.
+        val profile = if (route.accel == HardwareAccel.VideoToolbox) null else profileOf(codec)
+        val answer = runCatching { FFmpeg.hardwareDecodeSupport(CodecId(decoder), route.accel, width, height, profile) }.getOrDefault(HardwareSupport.Unknown)
+        if (answer == HardwareSupport.Yes) return true
+        answer
+    }
+    return if (HardwareSupport.Unknown in answers) null else false
+}
+
+/** The profile that [codec] names, as FFmpeg writes it, or null for the usual one with 8 bits. */
+private fun profileOf(codec: String): String? {
+    val parts = codec.lowercase().split('.')
+    return when (hlsVideoCodecFamily(codec)) {
+        "hevc" -> if (parts.getOrNull(1)?.trimStart('a', 'b', 'c') == "2") "Main 10" else null
+        "vp09" -> if (parts.getOrNull(1)?.toIntOrNull() == 2) "Profile 2" else null
+        else -> null
+    }
 }
 
 /** Resolves [policy] against the hardware routes the current platform can actually open. */

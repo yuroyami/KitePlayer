@@ -4,6 +4,8 @@ import io.github.yuroyami.kiteplayer.DownloadRefusal
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
+import io.github.yuroyami.kiteplayer.StreamVariant
+import io.github.yuroyami.kiteplayer.internal.CodecChoice
 import io.github.yuroyami.kiteplayer.internal.tracksInLanguages
 import io.github.yuroyami.kiteplayer.network.xml.XmlElement
 import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
@@ -60,12 +62,13 @@ public object DashDownloads {
      * subtitles in [subtitleLanguages] or else its main ones, with the forced ones of each sound.
      * [playsCodec] refuses a picture or a sound whose codec the device cannot decode. With [soundOnly] no
      * Period gives a picture, where each of them has a sound of its own (#1886). Where one has none, each gives its smallest picture.
+     * [codecs] chooses the picture codec that the device decodes in hardware (#1695).
      * With [thumbnails] the pictures of the seek bar come, the tallest within [maxThumbnailHeight] or else the smallest (#1527).
      *
      * A live manifest is refused with [PlaybackError.DownloadRefused], one with no picture that
      * [playsCodec] takes with [PlaybackError.ConfigurationInvalid], and a protected one with [PlaybackError.DrmUnsupported].
      */
-    public fun plan(
+    public suspend fun plan(
         body: ByteArray,
         mpdUrl: String,
         maxVideoHeight: Int? = null,
@@ -76,6 +79,7 @@ public object DashDownloads {
         soundOnly: Boolean = false,
         thumbnails: Boolean = false,
         maxThumbnailHeight: Int? = null,
+        codecs: CodecChoice? = null,
     ): DashDownload? {
         val root = try {
             XmlMini.parse(body.decodeToString(), XmlLimits(maxLength = maxOf(XmlMini.MAX_LENGTH, body.size)))
@@ -106,6 +110,19 @@ public object DashDownloads {
             return fitting.maxByOrNull { it.second.bandwidth } ?: from.minBy { it.second.bandwidth }
         }
 
+        /** The picture to take: the best by the bandwidth, or one of a codec that the device has a chip for. */
+        suspend fun bestPicture(from: List<Pair<DashAdaptationSet, DashRepresentation>>): Pair<DashAdaptationSet, DashRepresentation> {
+            val usual = best(from, maxVideoHeight)
+            codecs ?: return usual
+            val variants = from.mapIndexed { at, (set, one) ->
+                StreamVariant(at, one.bandwidth, one.width, one.height, one.frameRate, one.codecs)
+            }
+            val chosen = codecs.choose(variants, from.indexOf(usual)) {
+                (maxBitrate == null || it.bitrate <= maxBitrate) && (maxVideoHeight == null || (it.height ?: 0) <= maxVideoHeight)
+            }
+            return from[chosen]
+        }
+
         fun inLanguages(sets: List<DashAdaptationSet>, wanted: List<String>): List<Int> =
             tracksInLanguages(sets.map { it.lang to it.label }, wanted).toList()
 
@@ -115,7 +132,7 @@ public object DashDownloads {
         val foundTexts = HashSet<String>()
 
         /** The picture, the sounds and the subtitles that [period] gives the download. */
-        fun choose(period: DashPeriod): List<Pair<DashAdaptationSet, DashRepresentation>> {
+        suspend fun choose(period: DashPeriod): List<Pair<DashAdaptationSet, DashRepresentation>> {
             // The sets that the player itself offers (#1164): no protected one, and no second camera.
             val sets = DashHls.offered(period).map { it.value }.filter { it.representations.isNotEmpty() }
             val chosen = ArrayList<Pair<DashAdaptationSet, DashRepresentation>>()
@@ -132,7 +149,7 @@ public object DashDownloads {
                     throw PlaybackException(PlaybackError.ConfigurationInvalid("no $kind of ${shownUri(mpdUrl)} has a codec that this device plays"))
                 }
             }
-            if (pictures.isNotEmpty()) chosen += if (soundOnly) pictures.minBy { it.second.bandwidth } else best(pictures, maxVideoHeight)
+            if (pictures.isNotEmpty()) chosen += if (soundOnly) pictures.minBy { it.second.bandwidth } else bestPicture(pictures)
             if (sounds.isNotEmpty()) {
                 val soundSets = sounds.map { it.first().first }
                 val spoken = inLanguages(soundSets, audioLanguages).map(sounds::get)

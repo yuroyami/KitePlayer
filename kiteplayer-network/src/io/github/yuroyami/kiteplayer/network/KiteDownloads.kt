@@ -246,6 +246,16 @@ public class DownloadSelection(
      * within this comes. Null, or a height that none fits, takes the smallest.
      */
     public val maxThumbnailHeight: Int? = null,
+    /**
+     * Answers whether the device decodes a codec at a width and a height in hardware, or null when it cannot tell (#1695).
+     * The codec is written as in [playsCodec]. The download then takes the biggest picture that the device decodes in hardware,
+     * in the newest codec it has a chip for, and not the highest bitrate. `decodesInHardware` in `kiteplayer-ffmpeg` answers for
+     * the default player. One that answers false for a codec keeps the download from it where there is another. Null leaves the
+     * choice to the bitrate.
+     *
+     * Two selections that differ here only are the same choice for a download that is stored.
+     */
+    public val decodesInHardware: (suspend (codec: String, width: Int?, height: Int?) -> Boolean?)? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -258,7 +268,8 @@ public class DownloadSelection(
             picture == other.picture &&
             itemFiles == other.itemFiles &&
             thumbnails == other.thumbnails &&
-            maxThumbnailHeight == other.maxThumbnailHeight
+            maxThumbnailHeight == other.maxThumbnailHeight &&
+            decodesInHardware == other.decodesInHardware
     }
 
     override fun hashCode(): Int {
@@ -271,6 +282,7 @@ public class DownloadSelection(
         result = 31 * result + itemFiles.hashCode()
         result = 31 * result + thumbnails.hashCode()
         result = 31 * result + maxThumbnailHeight.hashCode()
+        result = 31 * result + decodesInHardware.hashCode()
         return result
     }
 
@@ -290,7 +302,8 @@ public class DownloadSelection(
         "DownloadSelection(maxVideoHeight=$maxVideoHeight, maxBitrate=$maxBitrate, " +
             "audioLanguages=$audioLanguages, subtitleLanguages=$subtitleLanguages, " +
             "playsCodec=${if (playsCodec == null) "null" else "given"}, picture=$picture, itemFiles=$itemFiles, " +
-            "thumbnails=$thumbnails, maxThumbnailHeight=$maxThumbnailHeight)"
+            "thumbnails=$thumbnails, maxThumbnailHeight=$maxThumbnailHeight, " +
+            "decodesInHardware=${if (decodesInHardware == null) "null" else "given"})"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -303,8 +316,9 @@ public class DownloadSelection(
         itemFiles: Boolean = this.itemFiles,
         thumbnails: Boolean = this.thumbnails,
         maxThumbnailHeight: Int? = this.maxThumbnailHeight,
+        decodesInHardware: (suspend (codec: String, width: Int?, height: Int?) -> Boolean?)? = this.decodesInHardware,
     ): DownloadSelection = DownloadSelection(
-        maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages, playsCodec, picture, itemFiles, thumbnails, maxThumbnailHeight,
+        maxVideoHeight, maxBitrate, audioLanguages, subtitleLanguages, playsCodec, picture, itemFiles, thumbnails, maxThumbnailHeight, decodesInHardware,
     )
 }
 

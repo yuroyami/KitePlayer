@@ -16,6 +16,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegMediaBackend :
 	public fun <init> ()V
 	public fun <init> (Lkotlin/jvm/functions/Function1;Ljava/util/Map;Z)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function1;Ljava/util/Map;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun decodesInHardware (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun describeForDiagnostics ()Ljava/lang/String;
 	public fun getVersion ()Ljava/lang/String;
 	public fun open (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/spi/OpenContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -129,6 +130,10 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegVideoFrame : i
 	public fun getSourceIsHdr ()Z
 	public fun planeHeight (I)I
 	public fun planeStride (I)I
+}
+
+public final class io/github/yuroyami/kiteplayer/ffmpeg/PlatformDecoderSelectionKt {
+	public static final fun decodesInHardware (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/ShownPictureKt {

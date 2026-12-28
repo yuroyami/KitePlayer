@@ -138,6 +138,10 @@ public class KiteFFmpegMediaBackend(
         }
     }
 
+    /** [decodesInHardware] of this device (#1695). */
+    override suspend fun decodesInHardware(codec: String, width: Int?, height: Int?): Boolean? =
+        io.github.yuroyami.kiteplayer.ffmpeg.decodesInHardware(codec, width, height)
+
     override suspend fun open(media: MediaItem): BackendSession = open(media, URL_FALLBACK_READ_TIMEOUT, DecoderTuning(), itemKeysOf(media.drm))
 
     @OptIn(KitePlayerLowLevelApi::class)

@@ -1032,6 +1032,17 @@ internal class ScriptedBackend(
      */
     var textDecoder: ((ByteArray, String) -> String?)? = null
 
+    /** What the device decodes in hardware, by the name in the stream and the height (#1695). Null cannot tell. */
+    var chip: (codec: String, height: Int?) -> Boolean? = { _, _ -> null }
+
+    /** The questions about the chip, as `codec height`, oldest first. */
+    val chipQuestions: MutableList<String> = mutableListOf()
+
+    override suspend fun decodesInHardware(codec: String, width: Int?, height: Int?): Boolean? {
+        chipQuestions += "$codec $height"
+        return chip(codec, height)
+    }
+
     /** The parser's reader of the other formats (#492), as the FFmpeg backend's asks FFmpeg. */
     var otherSubtitleReader: (suspend (bytes: ByteArray, text: String, uri: String) -> io.github.yuroyami.kiteplayer.spi.SubtitleFileReading?)? = null
 

@@ -62,6 +62,7 @@ public class KiteDownloadManager internal constructor(
     rules: DownloadRules,
     private val device: DownloadDevice?,
     private val playsCodec: ((String) -> Boolean)?,
+    private val decodesInHardware: (suspend (codec: String, width: Int?, height: Int?) -> Boolean?)?,
     private val itemFor: suspend (DownloadRequest) -> MediaItem,
     private val dispatcher: CoroutineDispatcher,
     private val time: TimeSource,
@@ -72,7 +73,8 @@ public class KiteDownloadManager internal constructor(
      * A manager of the downloads in [store].
      *
      * [device] answers what the library cannot know, such as whether an iPhone charges. [playsCodec] is the
-     * [DownloadSelection.playsCodec] of every download, because a restart cannot keep the one of a request.
+     * [DownloadSelection.playsCodec] of every download, and [decodesInHardware] its [DownloadSelection.decodesInHardware],
+     * because a restart cannot keep those of a request.
      * Every request goes through [proxy] when there is one, as [KiteDownloads.download] says (#1528), or through the
      * app's own [reader] (#1529).
      *
@@ -90,9 +92,10 @@ public class KiteDownloadManager internal constructor(
         playsCodec: ((String) -> Boolean)? = null,
         proxy: NetworkProxy? = null,
         reader: MediaIoResolver? = null,
+        decodesInHardware: (suspend (codec: String, width: Int?, height: Int?) -> Boolean?)? = null,
         itemFor: suspend (DownloadRequest) -> MediaItem = { MediaItem(it.uri) },
     ) : this(
-        store, rules, device, playsCodec, itemFor, Dispatchers.Default, TimeSource.Monotonic,
+        store, rules, device, playsCodec, decodesInHardware, itemFor, Dispatchers.Default, TimeSource.Monotonic,
         { Clock.System.now().toEpochMilliseconds() },
         { item, selection, files -> KiteDownloads.download(item, selection, files, proxy, reader) },
     )
@@ -528,7 +531,10 @@ public class KiteDownloadManager internal constructor(
 
     private suspend fun fetch(task: Task) {
         val request = task.kept.request
-        val selection = request.selection.copy(playsCodec = playsCodec ?: request.selection.playsCodec)
+        val selection = request.selection.copy(
+            playsCodec = playsCodec ?: request.selection.playsCodec,
+            decodesInHardware = decodesInHardware ?: request.selection.decodesInHardware,
+        )
         download(itemFor(request).copy(uri = request.uri), selection, store).collect { progress ->
             state.withLock {
                 // Something came, so the network and the server are there again.

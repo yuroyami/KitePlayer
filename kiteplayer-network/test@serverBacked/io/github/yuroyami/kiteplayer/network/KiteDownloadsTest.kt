@@ -363,6 +363,37 @@ class KiteDownloadsTest {
         }
     }
 
+    @Test
+    fun aDownloadTakesTheNewestCodecThatTheDeviceHasAChipFor() = runBlocking {
+        val names = mapOf("avc" to "avc1.640028", "hevc" to "hvc1.1.6.L120.90", "av1" to "av01.0.08M.08")
+        val chip = mapOf(
+            "hevc" to setOf("avc1", "hvc1"), "av1" to setOf("avc1", "hvc1", "av01"), "avc" to emptySet<String>(),
+        )
+        server.put(
+            "/film.m3u8",
+            "#EXTM3U\n" + names.entries.withIndex().joinToString("") { (at, one) ->
+                "#EXT-X-STREAM-INF:BANDWIDTH=${8 - at}000000,RESOLUTION=1920x1080,CODECS=\"${one.value},mp4a.40.2\"\n${one.key}.m3u8\n"
+            },
+        )
+        server.put(
+            "/film.mpd",
+            mpd("<Period>" + names.entries.withIndex().joinToString("", "<AdaptationSet mimeType=\"video/mp4\">", "</AdaptationSet>") { (at, one) ->
+                "<Representation id=\"$at\" bandwidth=\"${8 - at}000000\" width=\"1920\" height=\"1080\" codecs=\"${one.value}\"><BaseURL>${one.key}.ts</BaseURL></Representation>"
+            } + "</Period>"),
+        )
+        for (name in names.keys) {
+            server.put("/$name.m3u8", playlist("$name.ts"))
+            server.put("/$name.ts", ByteArray(10))
+        }
+        for ((expected, decodes) in chip) for (film in listOf("/film.m3u8", "/film.mpd")) {
+            server.take()
+            val selection = DownloadSelection(decodesInHardware = { codec, _, _ -> codec.substringBefore('.') in decodes })
+            assertTrue(download(item("$film?$expected"), selection).finished)
+            assertEquals(listOf("/$expected.ts"), server.take().filter { it.endsWith(".ts") }, "$film with a chip for $decodes")
+            KiteDownloads.remove(item("$film?$expected"), store)
+        }
+    }
+
     private val noHevc = DownloadSelection(playsCodec = { !it.startsWith("hvc1") && !it.startsWith("hev1") })
 
     @Test

@@ -59,6 +59,9 @@ player.open(lesson)
 - It takes the highest quality within the limits whatever its codec is, unless
   `DownloadSelection.playsCodec` refuses it. Give it `::playsCodec` of `kiteplayer-ffmpeg`, the rule
   of the default player, so the stored quality is one that this device decodes.
+- With `DownloadSelection(decodesInHardware = ::decodesInHardware)` it takes the biggest picture that the device decodes in
+  hardware, in the newest codec it has a chip for, as the player does (#1695). That function is in `kiteplayer-ffmpeg` too. Your own
+  one can answer false for a codec that you do not want. A `KiteDownloadManager` takes it once for all its downloads.
 - It takes the small pictures of the seek bar, those of the stream and those of `MediaItem.thumbnails` (#1527). Of
   several sizes the smallest comes, or the tallest within `DownloadSelection.maxThumbnailHeight`. With
   `thumbnails = false` none does. Pictures that the server does not have are counted in `resourcesMissing`. A

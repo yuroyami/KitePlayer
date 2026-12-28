@@ -34,6 +34,7 @@ import io.github.yuroyami.kiteplayer.network.HlsLowLatencyPlaylist
 import io.github.yuroyami.kiteplayer.network.HlsVariables
 import io.github.yuroyami.kiteplayer.network.readSwitchablePlaylist
 import io.github.yuroyami.kiteplayer.network.StreamKeys
+import io.github.yuroyami.kiteplayer.network.asStreamVariant
 import io.github.yuroyami.kiteplayer.network.chooseHlsVariant
 import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
 import io.github.yuroyami.kiteplayer.network.hlsSuggestedStartUs
@@ -189,25 +190,21 @@ internal suspend fun openHls(
     }
 }
 
-private fun HlsVariant.asStreamVariant(index: Int): StreamVariant = StreamVariant(
-    index = index,
-    bitrate = bandwidth,
-    width = width,
-    height = height,
-    frameRate = frameRate,
-    codecs = attributes["CODECS"],
-    hdr = hdr,
-    supplementalCodecs = supplementalCodecs,
-    score = score,
-    videoLayout = videoLayout,
-)
-
 /** Keeps the variant that a stream starts on: the one [item] names, or the one the app's rule [asks] for (#1579), or our own choice. */
 private class FirstVariant(private val item: MediaItem, private val asks: FirstVariantChoice?) {
     /** What the app's rule answered. A later one stands in for one that cannot play, for a missing key or sound. */
     private val answers = ArrayList<Int>()
 
-    fun keep(master: String, refused: Set<Int>): HlsMaster? {
+    /** The codec of the last answer, which was chosen for this device (#1695). */
+    @kotlin.concurrent.Volatile
+    private var codec: String? = null
+
+    /** [chosen], or the best variant with the same picture in the codec that the open took. */
+    fun inItsCodec(chosen: HlsVariant, offered: List<HlsVariant>): HlsVariant = codec?.let { codec ->
+        offered.filter { it.videoCodec == codec && it.size == chosen.size && it.hdr == chosen.hdr }.maxByOrNull { it.bandwidth }
+    } ?: chosen
+
+    suspend fun keep(master: String, refused: Set<Int>): HlsMaster? {
         if (asks == null || item.demux.variant != null) return kept(master, refused, item.demux.variant)
         answers.firstOrNull { it !in refused }?.let { return kept(master, refused, it) }
         val own = kept(master, refused, null) ?: return null
@@ -217,6 +214,7 @@ private class FirstVariant(private val item: MediaItem, private val asks: FirstV
         val plays = there.filter { (_, variant) -> variant.codecs.all(::hlsCodecDecodable) }.ifEmpty { there }
         val answer = asks.choose(plays.map { (index, variant) -> variant.asStreamVariant(index) }, own.chosen)
         answers += answer
+        codec = own.variants.getOrNull(answer)?.videoCodec
         return if (answer == own.chosen) own else kept(master, refused, answer)
     }
 
@@ -336,9 +334,9 @@ private suspend fun openHls(
             traits = master.variants,
             initial = master.chosen,
             choose = {
-                master.variants.indexOf(
-                    chooseHlsVariant(master.variants.filterIndexed { at, _ -> at !in sounds.refused }, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.fit, ::hlsCodecDecodable),
-                )
+                val offered = master.variants.filterIndexed { at, _ -> at !in sounds.refused }
+                val best = chooseHlsVariant(offered, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.fit, ::hlsCodecDecodable)
+                master.variants.indexOf(first.inItsCodec(best, offered))
             },
             openAddress = reads::open,
             openAddressAt = { address, offset, length ->
@@ -474,7 +472,7 @@ private suspend fun soundsThere(
     mayChange: Boolean,
     base: String,
     lost: suspend (address: String) -> String?,
-    keep: (String, Set<Int>) -> HlsMaster?,
+    keep: suspend (String, Set<Int>) -> HlsMaster?,
 ): SoundsThere {
     val known = HashMap<String, String?>()
     val passedOver = LinkedHashMap<Int, String>()

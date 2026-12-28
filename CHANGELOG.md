@@ -537,7 +537,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 68, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 69, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream
@@ -783,6 +783,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- Where a stream has the same picture in several codecs, the player takes the newest one that the device decodes in hardware,
+  and a size that only the processor decodes just when nothing else fits (#1695). Before, the highest bitrate won, so a phone
+  with a chip for HEVC got H.264, and one without could get AV1 in 4K. `PlayerConfig.videoCodecOrder` sets another order, and an
+  empty list brings the old choice back. The steps up and down stay in the codec that plays. A `MediaBackend` answers through
+  the new `decodesInHardware`, and `DownloadSelection.decodesInHardware` gives downloads the same rule.
 - A stream from a server now starts in a quality that the network carries, not in the best one (#1694), so a slow network shows the first
   picture without a long wait. The player goes by the speed it measured before, and by 2 Mbit/s the first time.
   `PlayerConfig.startQuality` sets it, and null keeps the choice of 0.4.0. `KitePlayer.measuredStartQuality` gives the

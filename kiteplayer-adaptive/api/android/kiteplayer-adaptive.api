@@ -111,6 +111,7 @@ public final class io/github/yuroyami/kiteplayer/network/HlsMediaPlaylist {
 }
 
 public final class io/github/yuroyami/kiteplayer/network/HlsPlaylistsKt {
+	public static final synthetic fun asStreamVariant (Lio/github/yuroyami/kiteplayer/network/HlsVariant;I)Lio/github/yuroyami/kiteplayer/StreamVariant;
 	public static final synthetic fun chooseHlsVariant (Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;)Lio/github/yuroyami/kiteplayer/network/HlsVariant;
 	public static synthetic fun chooseHlsVariant$default (Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/VariantFit;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/HlsVariant;
 	public static final synthetic fun hlsDrmRefusal (Ljava/lang/String;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/PlaybackException;
@@ -396,8 +397,8 @@ public final class io/github/yuroyami/kiteplayer/network/dash/DashDownload {
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashDownloads {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/network/dash/DashDownloads;
-	public final fun plan ([BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZZLjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/network/dash/DashDownload;
-	public static synthetic fun plan$default (Lio/github/yuroyami/kiteplayer/network/dash/DashDownloads;[BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZZLjava/lang/Integer;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/dash/DashDownload;
+	public final fun plan ([BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/internal/CodecChoice;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun plan$default (Lio/github/yuroyami/kiteplayer/network/dash/DashDownloads;[BLjava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZZLjava/lang/Integer;Lio/github/yuroyami/kiteplayer/internal/CodecChoice;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/network/dash/DashManifest {
@@ -444,6 +445,7 @@ public final class io/github/yuroyami/kiteplayer/network/dash/DashMediaIo : io/g
 	public fun getSeekable ()Z
 	public fun getSize ()Ljava/lang/Long;
 	public fun getStreamRuns ()Lio/github/yuroyami/kiteplayer/MediaIoRuns;
+	public fun isForwardOnlyFile ()Z
 	public fun networkBitsPerSecond ()Ljava/lang/Long;
 	public fun openRelated (Ljava/lang/String;JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun openRelated (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

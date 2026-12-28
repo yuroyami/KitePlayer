@@ -19,3 +19,7 @@ internal actual fun platformDecoderSelection(codec: String, policy: HwdecPolicy)
  * its mf wrappers are encoders.
  */
 internal actual fun platformAudioDecoder(codec: String): DecoderId? = null
+
+/** The graphics driver answers, through the routes of [platformDecoderSelection] (#1695). */
+internal actual suspend fun platformDecodesInHardware(codec: String, decoder: String, width: Int, height: Int): Boolean? =
+    routeDecodesInHardware(codec, decoder, width, height)

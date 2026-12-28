@@ -4014,7 +4014,7 @@ internal class PlaybackCore(
         if (!isFirstStep() || session.videoParked.value || item.demux.variant != null && !variantChosenByPlayer) return false
         if (!mayChangeVariant(session)) return false
         val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return false
-        val better = decodableVariants().filter { it.bitrate > current.bitrate && it.hdr == current.hdr && withinCaps(it, item.demux) }
+        val better = inPlayingCodec(current, decodableVariants().filter { it.bitrate > current.bitrate && it.hdr == current.hdr && withinCaps(it, item.demux) })
         if (better.isEmpty()) return false
         val bits = startLinkBits(session, current) ?: return true
         return better.any { bits / speed >= it.bitrate * VARIANT_STEP_UP_HEADROOM }
@@ -8379,7 +8379,7 @@ internal class PlaybackCore(
             ) {
                 try {
                     openWithExternalAudio(
-                        backend, item, openContext(item).copy(firstVariant = firstVariantOf(item)),
+                        backend, item, openContext(item).copy(firstVariant = firstVariantOf(item, backend)),
                         StreamListRules(ownReader, config.subtitles.fallbackEncoding),
                     ) { input ->
                         resolveMediaIo(input, config.network, openContext(input))?.let { reader ->
@@ -12913,12 +12913,14 @@ internal class PlaybackCore(
     }
 
     /** Asks the app's policy which variant of [item] an open starts on. Called on the lane of the open. */
-    private fun firstVariantOf(item: MediaItem): io.github.yuroyami.kiteplayer.spi.FirstVariantChoice? {
+    private fun firstVariantOf(item: MediaItem, backend: MediaBackend): io.github.yuroyami.kiteplayer.spi.FirstVariantChoice? {
         val policy = config.variantPolicy
+        val codecs = codecsOf(backend)
         val byNetwork = config.startQuality?.takeIf { startsByNetwork(item) }
-        if (item.demux.variant != null || policy == null && decodeLimits.isEmpty && byNetwork == null) return null
+        if (item.demux.variant != null || policy == null && decodeLimits.isEmpty && byNetwork == null && !codecs.chooses) return null
         return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { variants, usual ->
-            val decoded = if (videoEnabled) decodableInTime(variants, usual, item.demux) else usual
+            val inHardware = if (videoEnabled) codecs.choose(variants, usual) { withinOpenLimits(it, variants, item.demux) } else usual
+            val decoded = if (videoEnabled) decodableInTime(variants, inHardware, item.demux) else usual
             val chosen = if (byNetwork == null) decoded else carriedFromTheStart(variants, decoded, item.demux, startSpeed(byNetwork))
             if (policy == null) return@FirstVariantChoice chosen
             val within = variants.filter { withinLimits(it, item.demux) || it.index == chosen }
@@ -12950,7 +12952,40 @@ internal class PlaybackCore(
                 it.isStereo3d == first.isStereo3d && it.degrees == first.degrees && !decodeLimits.refuses(it, speed) && withinLimits(it, demux)
         }
         val worth: Comparator<StreamVariant> = if (variants.all { it.score != null }) compareBy({ it.score }, { it.bitrate }) else compareBy { it.bitrate }
-        return (lighter.filter(::carried).maxWithOrNull(worth) ?: lighter.minByOrNull { it.bitrate } ?: first).index
+        // The codec that was chosen for this device goes before another one (#1695).
+        val sameCodec = inCodecOf(first, lighter)
+        val any = notInSoftware(lighter)
+        return (sameCodec.filter(::carried).maxWithOrNull(worth) ?: any.filter(::carried).maxWithOrNull(worth)
+            ?: any.minByOrNull { it.bitrate } ?: first).index
+    }
+
+    /** Which codec to play on this device (#1695), made again when the backend or the settings it goes by change. */
+    @kotlin.concurrent.Volatile
+    private var codecChoice: Triple<MediaBackend, List<String>?, CodecChoice>? = null
+
+    private fun codecsOf(backend: MediaBackend): CodecChoice {
+        val order = if (config.hardwareDecode == HwdecPolicy.Off) emptyList() else config.videoCodecOrder
+        codecChoice?.takeIf { it.first === backend && it.second == order }?.let { return it.third }
+        return CodecChoice(order, backend::decodesInHardware).also { codecChoice = Triple(backend, order, it) }
+    }
+
+    /** Those of [variants] in the codec of [plays], or all of them when it has none among them or the app wants no such choice. */
+    private fun inCodecOf(plays: StreamVariant, variants: List<StreamVariant>): List<StreamVariant> {
+        if (codecChoice?.third?.chooses != true) return variants
+        val family = CodecChoice.familyOf(plays) ?: return variants
+        return variants.filter { CodecChoice.familyOf(it) == family }.ifEmpty { variants }
+    }
+
+    /** [variants] without those that only the processor decodes, or all of them when nothing else is there. */
+    private fun notInSoftware(variants: List<StreamVariant>): List<StreamVariant> {
+        val codecs = codecChoice?.third?.takeIf { it.chooses } ?: return variants
+        return variants.filter { codecs.inHardware(it) != false }.ifEmpty { variants }
+    }
+
+    /** [withinLimits], and within what the view shows, for a stream that opens. */
+    private fun withinOpenLimits(variant: StreamVariant, all: List<StreamVariant>, demux: DemuxPolicy): Boolean {
+        val cap = (demux.fit ?: outputFit()).pixelCap(all.mapNotNull(::sizeOf)) ?: return withinLimits(variant, demux)
+        return withinLimits(variant, demux) && (sizeOf(variant)?.let { it.width.toLong() * it.height <= cap } ?: true)
     }
 
     /** [usual], or the best easier one of [variants] when the device already failed to decode the like in time (#1791). */
@@ -13169,8 +13204,8 @@ internal class PlaybackCore(
      * plays, or of any range when that one has none, because a stall outranks the range (#447).
      */
     private fun lowerVariants(current: StreamVariant): List<StreamVariant> {
-        val lower = decodableVariants().filter { it.bitrate < current.bitrate }
-        return lower.filter { it.hdr == current.hdr }.ifEmpty { lower }
+        val lower = notInSoftware(decodableVariants().filter { it.bitrate < current.bitrate })
+        return inCodecOf(current, lower.filter { it.hdr == current.hdr }.ifEmpty { lower })
     }
 
     /** Moves the stream to [target], a lower variant, and makes the next step up wait. */
@@ -13231,7 +13266,7 @@ internal class PlaybackCore(
         // size and took the top rung: down to the largest variant inside them, at once (#600). The
         // network steps only ever looked for more, so the 2160p rung played on a phone for good.
         if (!withinCaps(current, item.demux)) {
-            val lower = decodableVariants().filter { it.bitrate < current.bitrate && it.hdr == current.hdr }
+            val lower = inCodecOf(current, decodableVariants().filter { it.bitrate < current.bitrate && it.hdr == current.hdr })
             // The lowest one when none is inside, as at an open.
             val inside = best(lower.filter { withinCaps(it, item.demux) })
                 ?: lower.minByOrNull { it.bitrate } ?: return
@@ -13245,7 +13280,7 @@ internal class PlaybackCore(
         // (#600). The steps below keep the range that plays, so nothing else ever changed it.
         val wantsHdr = (item.demux.fit ?: outputFit()).showsHdr
         if (current.hdr != wantsHdr) {
-            val other = best(decodableVariants().filter { it.hdr == wantsHdr && withinCaps(it, item.demux) })
+            val other = best(notInSoftware(decodableVariants().filter { it.hdr == wantsHdr && withinCaps(it, item.demux) }))
             if (other != null) {
                 variantChosenByPlayer = true
                 lastStepWasUp = false
@@ -13260,6 +13295,7 @@ internal class PlaybackCore(
             .filter { worth.compare(it, current) > 0 && it.hdr == current.hdr && withinCaps(it, item.demux) }
             // The same picture without the Dolby Vision or HDR10+ that plays is no step up (#1709).
             .filter { serviceRanks() || current.supplementalCodecs == null || it.supplementalCodecs != null || it.height != current.height }
+            .let { inPlayingCodec(current, it) }
         if (better.isEmpty() || !wellBuffered(session)) return
         val startedLow = startsByNetwork(item) && isFirstStep()
         val linkBits = (if (startedLow) startLinkBits(session, current) else session.networkIo?.networkBitsPerSecond()) ?: return
@@ -13271,6 +13307,18 @@ internal class PlaybackCore(
         lastStepWasUp = true
         // Nobody waits on this reply either.
         pendingVariant = ownVariantRequest(higher.index, "the network carries $linkBits bits per second")
+    }
+
+    /**
+     * What a step up from [current] may take of [better]: the codec that plays, and another one only for a bigger picture that
+     * the playing one does not have and the device decodes in hardware, or cannot tell (#1695).
+     */
+    private fun inPlayingCodec(current: StreamVariant, better: List<StreamVariant>): List<StreamVariant> {
+        val codecs = codecChoice?.third?.takeIf { it.chooses } ?: return better
+        val family = CodecChoice.familyOf(current) ?: return better
+        val allowed = if (codecs.inHardware(current) == false) better else better.filter { codecs.inHardware(it) != false }
+        return allowed.filter { CodecChoice.familyOf(it) == family }
+            .ifEmpty { allowed.filter { CodecChoice.pixels(it) == 0L || CodecChoice.pixels(it) > CodecChoice.pixels(current) } }
     }
 
     /**

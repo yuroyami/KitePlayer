@@ -63,6 +63,13 @@ public interface MediaBackend {
      * decoders. With null, external subtitle entries warn typed and are skipped.
      */
     public fun subtitleFileParser(): SubtitleFileParser? = null
+
+    /**
+     * Whether this device decodes the picture codec [codec] in hardware for a picture of [width] x [height], or null when the
+     * backend cannot tell, as here (#1695). [codec] is a name as a playlist writes it, such as `hvc1.1.6.L93.B0`, and the size
+     * is null when the stream does not state it. The engine asks while an item opens, and keeps the answers.
+     */
+    public suspend fun decodesInHardware(codec: String, width: Int?, height: Int?): Boolean? = null
 }
 
 /** Parses one subtitle file's whole text into timed cues. See [MediaBackend.subtitleFileParser]. */

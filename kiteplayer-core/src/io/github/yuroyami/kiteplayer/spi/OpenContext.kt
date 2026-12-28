@@ -127,5 +127,5 @@ public class OpenContext(
 /** Which variant an adaptive stream starts on. See [OpenContext.firstVariant]. */
 public fun interface FirstVariantChoice {
     /** The [StreamVariant.index] to start on: one of [variants], or [chosen], which is the backend's own choice. */
-    public fun choose(variants: List<StreamVariant>, chosen: Int): Int
+    public suspend fun choose(variants: List<StreamVariant>, chosen: Int): Int
 }

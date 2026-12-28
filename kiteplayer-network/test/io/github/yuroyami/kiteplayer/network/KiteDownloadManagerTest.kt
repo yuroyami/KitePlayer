@@ -92,7 +92,7 @@ class KiteDownloadManagerTest {
         rules: DownloadRules = DownloadRules(),
         itemFor: suspend (DownloadRequest) -> MediaItem = { MediaItem(it.uri, headers = mapOf("token" to it.id)) },
     ) = KiteDownloadManager(
-        store, rules, { network.conditions }, null, itemFor,
+        store, rules, { network.conditions }, null, null, itemFor,
         StandardTestDispatcher(testScheduler), testTimeSource, { testScheduler.currentTime }, network::download,
     )
 

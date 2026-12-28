@@ -236,7 +236,7 @@ internal class HlsProtectedReader(
      *
      * @throws PlaybackException when nothing in it can play
      */
-    suspend fun offer(text: String, base: String, readsAhead: Boolean, keep: (String, Set<Int>) -> HlsMaster?): Offer {
+    suspend fun offer(text: String, base: String, readsAhead: Boolean, keep: suspend (String, Set<Int>) -> HlsMaster?): Offer {
         val named = hlsDrmRefusal(text, uri)
         if (keys == null && !readsAhead) {
             if (named != null) throw named

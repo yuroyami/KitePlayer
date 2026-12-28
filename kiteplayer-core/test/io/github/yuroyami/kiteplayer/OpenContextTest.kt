@@ -36,6 +36,8 @@ class OpenContextTest {
         buffer = BufferPolicy(stallTimeout = 7.seconds),
         network = NetworkConfig(segmentStore = store, proxy = proxy, retryOpenFor = 9.seconds),
         decoderTuning = DecoderTuning(lowDelayDecode = true),
+        // With an order the engine chooses the codec, and hands the backend a choice of the first variant.
+        videoCodecOrder = emptyList(),
     )
 
     private val expected = OpenContext(

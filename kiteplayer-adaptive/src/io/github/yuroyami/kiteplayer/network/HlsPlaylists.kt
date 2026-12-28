@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.VariantFit
+import io.github.yuroyami.kiteplayer.StreamVariant
 import io.github.yuroyami.kiteplayer.VideoSize
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
@@ -111,6 +112,24 @@ public class HlsVariant(public val tagLine: Int, public val uriLine: Int, public
     /** The network this variant is on, which content steering chooses by (#1426). */
     internal val pathway: String get() = attributes["PATHWAY-ID"] ?: "."
 }
+
+/** This variant as the player tells it to an app, at the place [index] of its playlist. */
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun HlsVariant.asStreamVariant(index: Int): StreamVariant = StreamVariant(
+    index = index,
+    bitrate = bandwidth,
+    width = width,
+    height = height,
+    frameRate = frameRate,
+    codecs = attributes["CODECS"],
+    hdr = hdr,
+    supplementalCodecs = supplementalCodecs,
+    score = score,
+    videoLayout = videoLayout,
+)
+
 
 /** The layouts of `REQ-VIDEO-LAYOUT` that play: one eye or two, flat, all around and the half in front. */
 private val KNOWN_LAYOUTS = setOf("CH-MONO", "CH-STEREO", "PROJ-RECT", "PROJ-EQUI", "PROJ-HEQU")

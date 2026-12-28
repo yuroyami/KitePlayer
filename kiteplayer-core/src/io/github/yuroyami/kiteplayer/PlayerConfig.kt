@@ -181,8 +181,18 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * quality within the limits, at the price of a wait on a slow network. See [StartQuality].
      */
     public val startQuality: StartQuality? = StartQuality(),
+    /**
+     * Which picture codec to take where a stream has the same size in more than one, the best first, such as
+     * `listOf("hevc", "avc")` (#1695). The names are `vvc`, `av1`, `hevc`, `vp9`, `avc` and `vp8`. Only a codec that the device
+     * decodes in hardware counts, and one that the list does not name comes last. Null, the default, takes the newest one.
+     * An empty list leaves the codec out of the choice, so the highest bitrate wins, and so does [HwdecPolicy.Off].
+     */
+    public val videoCodecOrder: List<String>? = null,
 ) {
     init {
+        videoCodecOrder?.forEach { name ->
+            require(io.github.yuroyami.kiteplayer.internal.videoCodecFamily(name) != null) { "videoCodecOrder names $name, which is no picture codec it knows" }
+        }
         checkVariantLimits(maxBitrate, maxVideoHeight)
         // Validated at construction, before a player exists to be wedged by it: a nonpositive
         // interval is a hot publication loop, and each nested policy carries its own checks.
@@ -226,7 +236,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             viewerCheck == other.viewerCheck &&
             watchHistory == other.watchHistory &&
             meteredLimits == other.meteredLimits &&
-            startQuality == other.startQuality
+            startQuality == other.startQuality &&
+            videoCodecOrder == other.videoCodecOrder
     }
 
     override fun hashCode(): Int {
@@ -262,6 +273,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + watchHistory.hashCode()
         result = 31 * result + meteredLimits.hashCode()
         result = 31 * result + startQuality.hashCode()
+        result = 31 * result + videoCodecOrder.hashCode()
         return result
     }
 
@@ -276,7 +288,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration, itemResolver=$itemResolver, " +
             "variantPolicy=$variantPolicy, resumeRewind=$resumeRewind, viewerCheck=$viewerCheck, watchHistory=$watchHistory, " +
-            "meteredLimits=$meteredLimits, startQuality=$startQuality)"
+            "meteredLimits=$meteredLimits, startQuality=$startQuality, videoCodecOrder=$videoCodecOrder)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -359,6 +371,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         watchHistory: WatchHistory? = this.watchHistory,
         meteredLimits: MeteredLimits? = this.meteredLimits,
         startQuality: StartQuality? = this.startQuality,
+        videoCodecOrder: List<String>? = this.videoCodecOrder,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -392,6 +405,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         watchHistory = watchHistory,
         meteredLimits = meteredLimits,
         startQuality = startQuality,
+        videoCodecOrder = videoCodecOrder,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -450,6 +464,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         watchHistory = watchHistory,
         meteredLimits = meteredLimits,
         startQuality = startQuality,
+        videoCodecOrder = videoCodecOrder,
     )
 }
 

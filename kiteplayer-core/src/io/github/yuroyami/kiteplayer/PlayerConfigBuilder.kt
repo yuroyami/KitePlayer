@@ -158,6 +158,9 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.startQuality]. */
     public var startQuality: StartQuality? = from.startQuality
 
+    /** See [PlayerConfig.videoCodecOrder]. */
+    public var videoCodecOrder: List<String>? = from.videoCodecOrder
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -223,6 +226,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         watchHistory = watchHistory,
         meteredLimits = meteredLimits,
         startQuality = startQuality,
+        videoCodecOrder = videoCodecOrder,
     )
 }
 

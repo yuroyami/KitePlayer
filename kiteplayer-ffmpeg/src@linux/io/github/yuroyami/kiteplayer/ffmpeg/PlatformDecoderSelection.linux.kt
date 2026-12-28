@@ -15,3 +15,6 @@ internal actual fun platformDecoderSelection(codec: String, policy: HwdecPolicy)
  * Linux has no platform audio decoder: there is no OS codec service to name.
  */
 internal actual fun platformAudioDecoder(codec: String): DecoderId? = null
+
+/** Every codec decodes on the processor here (#1695). */
+internal actual suspend fun platformDecodesInHardware(codec: String, decoder: String, width: Int, height: Int): Boolean? = false

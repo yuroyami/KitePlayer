@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.SegmentStore
 import io.github.yuroyami.kiteplayer.SegmentStoreEntry
+import io.github.yuroyami.kiteplayer.internal.CodecChoice
 import io.github.yuroyami.kiteplayer.internal.WEB_PAGE_HEAD
 import io.github.yuroyami.kiteplayer.internal.isWebPage
 import io.github.yuroyami.kiteplayer.internal.startsLikeMarkupList
@@ -375,6 +376,7 @@ internal class Downloader(
                     selection.maxVideoHeight, selection.maxBitrate, selection.audioLanguages, selection.subtitleLanguages,
                     selection.playsCodec, soundOnly = selection.picture != DownloadPicture.Wanted,
                     thumbnails = selection.thumbnails, maxThumbnailHeight = selection.maxThumbnailHeight,
+                    codecs = codecs,
                 ) ?: if ("<SmoothStreamingMedia" in text) refuse(DownloadRefusal.SmoothStreaming)
                 else if ("<playlist" in text && "xspf" in text) refuse(DownloadRefusal.ListOfItems)
                 else throw PlaybackException(
@@ -566,10 +568,13 @@ internal class Downloader(
 
     private fun refuse(reason: DownloadRefusal): Nothing = throw PlaybackException(PlaybackError.DownloadRefused(item.uri, reason))
 
+    /** The choice of the picture codec, or null when the app cannot tell what the device decodes in hardware. */
+    private val codecs = selection.decodesInHardware?.let { CodecChoice(order = null, decodes = it) }
+
     // HLS
 
     /** The master [text] with one variant, and the audio and subtitle renditions [selection] asks for. */
-    private fun keepRendition(text: String): String? {
+    private suspend fun keepRendition(text: String): String? {
         val plays = selection.playsCodec ?: { true }
         // The network a steered stream starts on when it cannot ask, as an offline player cannot (#1426).
         val whole = hlsSteering(text)?.master ?: text
@@ -577,7 +582,8 @@ internal class Downloader(
         if (selection.picture != DownloadPicture.Wanted && !pictureLeftOut) keepSound(whole, plays)?.let { return it }
         // With only the sound asked for, no bitrate fits, and then the smallest variant is taken.
         val rate = if (selection.picture == DownloadPicture.Wanted) selection.maxBitrate else 0
-        val master = keepOneHlsVariant(whole, rate, selection.maxVideoHeight, decodable = plays) ?: return null
+        val first = keepOneHlsVariant(whole, rate, selection.maxVideoHeight, decodable = plays) ?: return null
+        val master = if (selection.picture == DownloadPicture.Wanted) inHardware(whole, first, plays) else first
         val one = master.variants[master.chosen]
         if (selection.picture == DownloadPicture.Never && !pictureLeftOut && !one.audioOnly) refuse(DownloadRefusal.PictureInside)
         if (!master.variants[master.chosen].codecs.all(plays)) {
@@ -586,6 +592,18 @@ internal class Downloader(
             )
         }
         return keepRenditions(master.playlist.split('\n'))
+    }
+
+    /** The master [text] with the variant of [first], or with a better one that the device decodes in hardware (#1695). */
+    private suspend fun inHardware(text: String, first: HlsMaster, plays: (String) -> Boolean): HlsMaster {
+        val codecs = codecs ?: return first
+        val known = playableHlsVariants(first.variants)
+        val variants = first.variants.mapIndexed { at, variant -> variant.asStreamVariant(at) }
+        val chosen = codecs.choose(variants, first.chosen) { variant ->
+            variant.index in known && first.variants[variant.index].codecs.all(plays) && !first.variants[variant.index].dolbyVisionOnly &&
+                variant.bitrate <= (selection.maxBitrate ?: Long.MAX_VALUE) && (variant.height ?: 0) <= (selection.maxVideoHeight ?: Int.MAX_VALUE)
+        }
+        return if (chosen == first.chosen) first else keepOneHlsVariant(text, null, null, wanted = chosen) ?: first
     }
 
     /**

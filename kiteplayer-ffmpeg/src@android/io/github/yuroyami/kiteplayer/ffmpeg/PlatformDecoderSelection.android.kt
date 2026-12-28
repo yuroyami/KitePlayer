@@ -1,5 +1,9 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.os.Build
 import io.github.yuroyami.kiteplayer.HwdecKind
 import io.github.yuroyami.kiteplayer.HwdecPolicy
 import io.github.yuroyami.kiteffmpeg.DecoderId
@@ -24,3 +28,42 @@ private fun String.mediaCodecRoute(): HardwareRoute? = when (trim().lowercase())
  * name to hand it. An Android audio offload would go through AudioTrack, not through this seam.
  */
 internal actual fun platformAudioDecoder(codec: String): DecoderId? = null
+
+/** The phone's list of decoders answers (#1695). */
+internal actual suspend fun platformDecodesInHardware(codec: String, decoder: String, width: Int, height: Int): Boolean? {
+    val mime = when (decoder) {
+        "h264" -> MediaFormat.MIMETYPE_VIDEO_AVC
+        "hevc" -> MediaFormat.MIMETYPE_VIDEO_HEVC
+        "av1" -> "video/av01"
+        "vp9" -> MediaFormat.MIMETYPE_VIDEO_VP9
+        "vp8" -> MediaFormat.MIMETYPE_VIDEO_VP8
+        else -> return false
+    }
+    val tenBit = when (decoder) {
+        "hevc" -> codec.split('.').getOrNull(1)?.trimStart('A', 'B', 'C') == "2"
+        "vp9" -> codec.split('.').getOrNull(1)?.toIntOrNull() == 2
+        "av1" -> codec.split('.').getOrNull(3) == "10"
+        else -> false
+    }
+    return MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+        !info.isEncoder && info.isChip && info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
+            runCatching {
+                val can = info.getCapabilitiesForType(mime)
+                can.videoCapabilities?.isSizeSupported(width, height) == true && (!tenBit || can.takesTenBits(decoder))
+            }.getOrDefault(false)
+    }
+}
+
+/** Before Android 10 only the name tells Google's own decoders, which run on the processor, from the chip's. */
+private val MediaCodecInfo.isChip: Boolean
+    get() = if (Build.VERSION.SDK_INT >= 29) isHardwareAccelerated else !name.startsWith("OMX.google.") && !name.startsWith("c2.android.")
+
+private fun MediaCodecInfo.CodecCapabilities.takesTenBits(decoder: String): Boolean {
+    val wanted = when (decoder) {
+        "hevc" -> setOf(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10, 0x1000, 0x2000)
+        "vp9" -> setOf(MediaCodecInfo.CodecProfileLevel.VP9Profile2, MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR, 0x4000)
+        // AV1ProfileMain10 and its HDR10 and HDR10+ forms.
+        else -> setOf(0x2, 0x1000, 0x2000)
+    }
+    return profileLevels.any { it.profile in wanted }
+}

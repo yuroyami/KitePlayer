@@ -26,6 +26,9 @@ public object AndroidOutputBackend : OutputBackend {
     /** StaticLayout does the line breaking, bidi and shaping; see the rasteriser's own KDoc. */
     override val subtitleRasterizer: SubtitleRasterizer = AndroidSubtitleRasterizer()
 
+    /** Whether the viewer turned animations off in the system's settings. */
+    override val reducesMotion: Boolean get() = !android.animation.ValueAnimator.areAnimatorsEnabled()
+
     /**
      * This backend with a [context] its audio can ask about the route, so it can say how many
      * channels the output carries, which [io.github.yuroyami.kiteplayer.AudioConfig.matchOutputChannels]

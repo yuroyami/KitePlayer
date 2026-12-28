@@ -210,8 +210,12 @@ player.setSubtitleLineFilter { track, line ->
   selector it cannot read. A `SubtitleStyleOverride` still wins over the file's colors.
 - A WebVTT cue stands where its `line:`, `position:`, `size:` and `align:` settings say. A line number
   counts rows of text from the top, or from the bottom when it is negative, and `align:start` is the
-  right side of Arabic and Hebrew text. The player does not draw vertical text, and does not read
-  `REGION` blocks.
+  right side of Arabic and Hebrew text. The player does not draw vertical text.
+- A WebVTT `REGION` block names a box of rows, and the cues with its name in `region:` stand in it, the newest at
+  the bottom. With `scroll:up` a new line pushes the others up in 0.4 seconds. A viewer who asked the system for
+  less motion sees them jump, and `SubtitleConfig.reduceMotion` decides it by hand. The rows grow with the
+  viewer's text size. A cue with a `line:`, a `size:` or a `vertical:` of its own leaves its region, and
+  `position:` has no effect in one.
 - The player matches an ASS script's colors to the video through its `YCbCr Matrix` header, which
   keeps a sign that was colored to blend into the picture blending in. A script with no header
   counts as BT.601 at studio range. `None` keeps the script's colors, and so do HDR and RGB video.

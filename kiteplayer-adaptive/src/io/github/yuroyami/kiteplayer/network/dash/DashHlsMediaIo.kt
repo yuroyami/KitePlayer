@@ -6,11 +6,13 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoRuns
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.mp4.Fmp4
+import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
+import io.github.yuroyami.kiteplayer.network.webVttWithBlocks
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.spi.SourceRun
 import io.github.yuroyami.kiteplayer.spi.SourceRuns
-import io.github.yuroyami.kiteplayer.mp4.Fmp4
-import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
+import io.github.yuroyami.kiteplayer.subtitle.WebVttParser
 import io.github.yuroyami.kiteplayer.webm.Webm
 import io.github.yuroyami.kiteplayer.webm.WebmUnsupportedException
 import kotlinx.coroutines.CancellationException
@@ -553,7 +555,8 @@ internal class DashHlsMediaIo(
         val opened = ranged?.invoke(uri, offset, length) ?: openOriginal(uri, segment).at(offset)
         opened.setWarningSink(warningSink)
         // The segments of a set that declares events in segments are read for them as they pass (#702).
-        return inbandScanner(uri, offset)?.let { EmsgScanningMediaIo(opened, it) } ?: opened
+        inbandScanner(uri, offset)?.let { return EmsgScanningMediaIo(opened, it) }
+        return if (offset == 0L && length == null) webVttWithBlocks(opened, uri) { openOriginal(uri, segment) } else opened
     }
 
     /**
@@ -1245,7 +1248,7 @@ internal class DashHlsMediaIo(
             }
             DashSubtitleFormat.Ttml -> Ttml.cues(bytes.decodeToString())
             // WebVTT is converted only to move it, when Periods are joined.
-            DashSubtitleFormat.WebVtt -> return DashSubtitles.shiftWebVtt(bytes.decodeToString(), conversion.offsetMicros)
+            DashSubtitleFormat.WebVtt -> return DashSubtitles.shiftWebVtt(bytes.decodeToString(), conversion.offsetMicros).let { WebVttParser.carrying(it) ?: it }
         }
         return webVtt(DashSubtitles.shift(cues, conversion.offsetMicros))
     }

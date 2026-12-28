@@ -25,12 +25,18 @@ internal fun regionImages(
     viewportWidth: Int,
     viewportHeight: Int,
     budget: OverlayPixels,
+    rowPx: Float,
     drawText: (cue: SubtitleCue.Text, stackedBottom: Int, budget: OverlayPixels) -> OverlayImage?,
 ): List<OverlayImage> {
     val left = (region.left * viewportWidth).roundToInt()
-    val top = (region.top * viewportHeight).roundToInt()
+    // A region of rows is as high as its text needs, around its anchor (#1641).
+    val anchored = (region.top + region.anchorY * region.height) * viewportHeight
+    fun topOf(rows: Float) = (anchored - region.anchorY * region.lines * rows).roundToInt()
+    fun bottomOf(rows: Float) = (anchored + (1f - region.anchorY) * region.lines * rows).roundToInt()
+    val counted = region.lines > 0 && rowPx > 0f
+    val top = if (counted) topOf(rowPx) else (region.top * viewportHeight).roundToInt()
     val right = ((region.left + region.width) * viewportWidth).roundToInt()
-    val bottom = ((region.top + region.height) * viewportHeight).roundToInt()
+    val bottom = if (counted) bottomOf(rowPx) else ((region.top + region.height) * viewportHeight).roundToInt()
     if (right <= left || bottom <= top) return emptyList()
     val width = right - left
     val height = bottom - top
@@ -49,22 +55,36 @@ internal fun regionImages(
     if (innerWidth <= 0) return out
 
     val block = ArrayList<OverlayImage>()
+    val rises = ArrayList<Float>()
     for (cue in cues.sortedBy { it.layout.regionOrder }) {
         if (cue.spans.none { it.text.isNotEmpty() }) continue
-        drawText(inRegion(cue, innerLeft, innerWidth, innerTop, viewportWidth, viewportHeight), 0, budget)?.let { block += it }
+        drawText(inRegion(cue, innerLeft, innerWidth, innerTop, viewportWidth, viewportHeight), 0, budget)?.let {
+            block += it
+            rises += cue.layout.regionRise.coerceIn(0f, 1f)
+        }
         if (budget.exhausted) break
     }
     // Each paragraph starts where the one above it ended; the block sits as the region says.
-    val total = block.sumOf { it.bitmap.height }
+    // A line on its way up into the region counts as far as it has come.
+    val total = block.indices.sumOf { (block[it].bitmap.height * rises[it]).roundToInt() }
     var y = when (region.displayAlign) {
         CueDisplayAlign.Before -> innerTop
         CueDisplayAlign.Center -> innerTop + (innerBottom - innerTop - total) / 2
         CueDisplayAlign.After -> innerBottom - total
     }
+    var clipTop = top
+    var clipBottom = bottom
+    if (counted && block.isNotEmpty()) {
+        // The rows as this platform's font makes them, so that no edge of a row that left is in sight.
+        val row = block.maxOf { it.bitmap.height / (it.bitmap.height / rowPx).roundToInt().coerceAtLeast(1).toFloat() }
+        clipTop = topOf(row)
+        clipBottom = bottomOf(row)
+        if (region.displayAlign == CueDisplayAlign.After) y += clipBottom - bottom
+    }
     for (image in block) {
         val moved = image.copy(y = y)
         y += image.bitmap.height
-        if (!region.clip) out += moved else clipped(moved, left, top, right, bottom)?.let { out += it }
+        if (!region.clip) out += moved else clipped(moved, left, clipTop, right, clipBottom)?.let { out += it }
     }
     return out
 }
@@ -96,6 +116,7 @@ private fun inRegion(
             marginLeft = 0f,
             marginRight = 1f - (innerWidth + 0.5f) / viewportWidth,
             region = null,
+            regionRise = 1f,
         ),
     )
 }

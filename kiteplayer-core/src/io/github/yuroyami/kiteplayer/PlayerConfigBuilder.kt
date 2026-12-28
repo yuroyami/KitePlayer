@@ -343,6 +343,9 @@ public class SubtitleConfigBuilder(from: SubtitleConfig = SubtitleConfig()) {
     /** See [SubtitleConfig.secondaryPlacement]. */
     public var secondaryPlacement: SecondarySubtitlePlacement = from.secondaryPlacement
 
+    /** See [SubtitleConfig.reduceMotion]. */
+    public var reduceMotion: Boolean? = from.reduceMotion
+
     /** The [SubtitleConfig] these fields describe, checked as its constructor checks it. */
     @Throws(IllegalArgumentException::class)
     public fun build(): SubtitleConfig = SubtitleConfig(
@@ -362,6 +365,7 @@ public class SubtitleConfigBuilder(from: SubtitleConfig = SubtitleConfig()) {
         forcedPicturesWhenOff = forcedPicturesWhenOff,
         secondaryLanguages = secondaryLanguages,
         secondaryPlacement = secondaryPlacement,
+        reduceMotion = reduceMotion,
     )
 }
 

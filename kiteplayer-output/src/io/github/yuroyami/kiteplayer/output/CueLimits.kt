@@ -40,7 +40,8 @@ internal class OverlayPixels(viewportWidth: Int, viewportHeight: Int) {
 /**
  * The loop that every built-in rasterizer runs: the limits of [SubtitleRasterizer.Companion], the
  * implicit bottom stack, the place of the other cues beside each other and the pixel budget.
- * [picture] is where the video lies, which a picture cue is laid on. [drawText] lays out one text cue above a stack that
+ * [picture] is where the video lies, which a picture cue is laid on. [rowPx] is the height of one row of plain
+ * text, which a region with [CueRegion.lines] counts. [drawText] lays out one text cue above a stack that
  * is `stackedBottom` pixels high, asks the budget before it allocates, and returns null when it
  * draws nothing.
  *
@@ -51,6 +52,7 @@ internal fun rasterizeCues(
     viewportWidth: Int,
     viewportHeight: Int,
     picture: PictureArea? = null,
+    rowPx: Float = 0f,
     drawText: (cue: SubtitleCue.Text, stackedBottom: Int, budget: OverlayPixels) -> OverlayImage?,
 ): List<OverlayImage> {
     if (viewportWidth !in 1..SubtitleRasterizer.MAX_VIEWPORT_SIZE) return emptyList()
@@ -71,7 +73,7 @@ internal fun rasterizeCues(
         when {
             region != null -> if (placedRegions.add(region)) {
                 val members = order.filter { it is SubtitleCue.Text && it.layout.region == region }.map { it as SubtitleCue.Text }
-                val group = regionImages(region, members, viewportWidth, viewportHeight, budget, drawText)
+                val group = regionImages(region, members, viewportWidth, viewportHeight, budget, rowPx, drawText)
                 // Turned now so that the final turn of a reversed pile leaves the group in its own order.
                 drawnCues += (if (reversed) group.asReversed() else group).map { DrawnCue(it, layout = null) }
             }

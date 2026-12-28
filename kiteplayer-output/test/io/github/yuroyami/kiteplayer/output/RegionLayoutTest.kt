@@ -80,6 +80,33 @@ class RegionLayoutTest {
         }
     }
 
+    /** A region of three rows whose bottom edge stands at 450, as WebVTT has it (#1641). */
+    private val rows = CueRegion(
+        "v", left = 0f, top = 0.72f, width = 0.5f, height = 0.18f,
+        displayAlign = CueDisplayAlign.After, lines = 3, anchorY = 1f, scrollsUp = true,
+    )
+
+    private fun drawRows(rowPx: Float, vararg rises: Float) = rasterizeCues(
+        rises.mapIndexed { at, rise -> cue("line$at", CueLayout(region = rows, regionRise = rise), start = at.toLong()) },
+        W, H, rowPx = rowPx, drawText = drawer,
+    ).map { it.y to it.bitmap.height }
+
+    @Test
+    fun aRegionOfRowsKeepsItsNewestRowsAtItsAnchor() {
+        assertEquals(listOf(430 to 20), drawRows(20f, 1f))
+        assertEquals(listOf(390 to 20, 410 to 20, 430 to 20), drawRows(20f, 1f, 1f, 1f))
+        assertEquals(listOf(390 to 20, 410 to 20, 430 to 20), drawRows(20f, 1f, 1f, 1f, 1f), "the first line left")
+        // The rows of this font are lower than the count says, and no edge of the first line shows.
+        assertEquals(listOf(390 to 20, 410 to 20, 430 to 20), drawRows(21.5f, 1f, 1f, 1f, 1f))
+        assertEquals(listOf(390 to 20, 410 to 20, 430 to 20), drawRows(18.5f, 1f, 1f, 1f, 1f))
+    }
+
+    @Test
+    fun aNewLinePushesTheOthersUpAsFarAsItCame() {
+        assertEquals(listOf(390 to 15, 405 to 20, 425 to 20, 445 to 5), drawRows(20f, 1f, 1f, 1f, 0.25f))
+        assertEquals(listOf(390 to 20, 410 to 20, 430 to 20), drawRows(20f, 1f, 1f, 1f, 0f))
+    }
+
     @Test
     fun linesBreakAtTheWidthInsideThePaddingAndAlignThere() {
         val r = region()

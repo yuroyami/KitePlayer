@@ -41,7 +41,14 @@ public object WebOutputBackend : OutputBackend {
      * where there is no canvas, as under Node, and the player then draws no text cues.
      */
     override val subtitleRasterizer: SubtitleRasterizer? get() = WebSubtitleRasterizer.orNull()
+
+    /** The browser's `prefers-reduced-motion`. False in a worker, which has no window to ask. */
+    override val reducesMotion: Boolean get() = prefersReducedMotion()
 }
+
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@JsFun("() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches")
+private external fun prefersReducedMotion(): Boolean
 
 /**
  * `performance.now()`, which is the page's monotonic clock.

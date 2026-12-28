@@ -102,6 +102,9 @@ class WordTimesTest {
     @Test
     fun aCueThatIsCarriedKeepsItsWords() {
         val cue = ttml("", """<p begin="10s" end="12s"><span begin="0s" end="0.5s">la</span> <span begin="0.7s" end="1.5s">li</span></p>""").single()
-        assertEquals(cue, CarriedCue.read(CarriedCue.write(cue), cue.startMicros, cue.endMicros))
+        val read = assertNotNull(CarriedCue.read(CarriedCue.write(cue), cue.startMicros, cue.endMicros))
+        assertEquals(cue.spans, read.spans)
+        // The place holds floats, which have more digits in JavaScript than in the word.
+        assertEquals(CarriedCue.write(cue), CarriedCue.write(read))
     }
 }

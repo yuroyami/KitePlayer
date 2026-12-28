@@ -117,6 +117,9 @@ public object CarriedCue {
         out.number(region.backgroundColor)
         out.number(region.showBackground.ordinal)
         out.number(if (region.clip) 1 else 0)
+        out.number(region.lines)
+        out.number(region.anchorY)
+        out.number(if (region.scrollsUp) 1 else 0)
     }
 
     private fun layout(fields: Reader): CueLayout = CueLayout(
@@ -146,6 +149,9 @@ public object CarriedCue {
                 backgroundColor = fields.int(),
                 showBackground = fields.of(CueShowBackground.entries),
                 clip = fields.int() != 0,
+                lines = fields.int(),
+                anchorY = fields.float(),
+                scrollsUp = fields.int() != 0,
             )
         },
     )
@@ -153,13 +159,20 @@ public object CarriedCue {
     private class Writer {
         val fields = ArrayList<String>()
 
-        /** A float goes as its bits, because its text differs from platform to platform. */
-        fun number(value: Number?) {
-            fields += when (value) {
-                null -> ""
-                is Float -> value.toRawBits().toString()
-                else -> value.toString()
-            }
+        fun number(value: Int?) {
+            fields += value?.toString() ?: ""
+        }
+
+        fun number(value: Long?) {
+            fields += value?.toString() ?: ""
+        }
+
+        /**
+         * A float goes as its bits, because its text differs from platform to platform. It has a function of its own,
+         * because JavaScript cannot tell a whole float from an integer.
+         */
+        fun number(value: Float?) {
+            fields += value?.toRawBits()?.toString() ?: ""
         }
 
         /** Letters and digits as they are, and every other character as `_` and four digits. Null has a mark of its own. */

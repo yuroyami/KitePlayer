@@ -6,8 +6,10 @@
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.subtitle.mapWordOffsets
+import io.github.yuroyami.kiteplayer.subtitle.nextScrollAfter
 import io.github.yuroyami.kiteplayer.subtitle.nextWordAfter
 import io.github.yuroyami.kiteplayer.subtitle.paintedAt
+import io.github.yuroyami.kiteplayer.subtitle.scrolledAt
 import io.github.yuroyami.kiteplayer.AudioPlayback
 import io.github.yuroyami.kiteplayer.AudioClockSnapshot
 import io.github.yuroyami.kiteplayer.AudioContent
@@ -13180,10 +13182,13 @@ internal class PlaybackCore(
         }
         // A word that is not sung yet draws in its own colour, and what an app reads stays the line as it is (#1639).
         val secondaryPainted = secondaryActive.paintedAt(position2Us)
+        // The second track leaves its regions behind, so only the first one scrolls (#1641).
+        val scrolls = !(config.subtitles.reduceMotion ?: output.reducesMotion)
+        val primaryPainted = primaryActive.paintedAt(positionUs).let { if (scrolls) it.scrolledAt(positionUs) else it }
         val painted = when {
-            secondaryActive.isEmpty() -> primaryActive.paintedAt(positionUs)
-            secondaryFirst(primaryActive, placement) -> secondaryPainted + primaryActive.paintedAt(positionUs)
-            else -> primaryActive.paintedAt(positionUs) + secondaryPainted
+            secondaryActive.isEmpty() -> primaryPainted
+            secondaryFirst(primaryActive, placement) -> secondaryPainted + primaryPainted
+            else -> primaryPainted + secondaryPainted
         }
         // A typesetter that threw on its lane is abandoned here, on the actor, and the Kotlin tier
         // takes the track over on this very pass.
@@ -13227,6 +13232,7 @@ internal class PlaybackCore(
             secondaryIndex.nextChangeAfter(position2Us)?.let(secondaryClock::shownAt),
             primaryActive.nextWordAfter(positionUs)?.let(primaryClock::shownAt),
             secondaryActive.nextWordAfter(position2Us)?.let(secondaryClock::shownAt),
+            if (scrolls) primaryActive.nextScrollAfter(positionUs)?.let(primaryClock::shownAt) else null,
         ).minOrNull()?.let { nextUs ->
             val untilNext = (nextUs - filmUs).microseconds
             if (untilNext > Duration.ZERO) wakeIn(minOf(untilNext, WORKER_POLL))

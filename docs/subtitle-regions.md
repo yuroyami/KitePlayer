@@ -70,6 +70,9 @@ public enum class CueShowBackground { Always, WhenActive }
   while the region shows text.
 - `clip` cuts off what flows past the region's outer edges, TTML's `overflow="hidden"`, which is
   its default.
+- `lines`, `anchorY` and `scrollsUp` are for WebVTT regions (#1641). A region with `lines` is that many rows of text
+  high, whatever size the viewer reads at, and the part of its height that `anchorY` names keeps its place. With
+  `scrollsUp`, the player gives a new line a `CueLayout.regionRise` below 1 while it comes in.
 - `regionOrder` is the paragraph's place in the document. Paragraphs of one region flow in that
   order, whatever order their times put them in.
 - The horizontal part of `CueLayout.alignment` is the text's alignment inside the region, with

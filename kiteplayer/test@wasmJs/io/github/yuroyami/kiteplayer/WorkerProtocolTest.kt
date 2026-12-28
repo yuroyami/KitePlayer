@@ -411,6 +411,7 @@ class WorkerProtocolTest {
             forcedPicturesOnly = true,
             forcedPicturesWhenOff = true,
             assColorMatching = false,
+            reduceMotion = true,
             secondaryLanguages = listOf("en"),
             secondaryPlacement = SecondarySubtitlePlacement.BelowPrimary,
         ),
@@ -481,7 +482,7 @@ class WorkerProtocolTest {
             "fades", "pause", "play", "seek", "dolbyCompression",
             "subtitles", "autoSelectForced", "autoSelect", "delay", "fontScale", "style", "typesetting", "fonts",
             "hearingImpairedNotes", "fallbackEncoding", "withMatchingAudio", "forcedPicturesOnly",
-            "forcedPicturesWhenOff", "assColorMatching", "secondaryLanguages", "secondaryPlacement",
+            "forcedPicturesWhenOff", "assColorMatching", "reduceMotion", "secondaryLanguages", "secondaryPlacement",
             "progressInterval", "statsInterval", "frameEvents",
             "network", "ioCache", "enabled", "readChunkBytes", "backWindowBytes", "forwardWindowBytes", "autoResolve",
             // A proxy's host and port are read from its address, which crosses.

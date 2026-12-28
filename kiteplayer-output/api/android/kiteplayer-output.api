@@ -61,6 +61,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidOutputBackend : i
 	public fun getAudioDevices ()Lio/github/yuroyami/kiteplayer/spi/AudioOutputDevices;
 	public fun getAudioSink ()Lio/github/yuroyami/kiteplayer/spi/AudioSinkFactory;
 	public fun getClock ()Lio/github/yuroyami/kiteplayer/MonotonicClock;
+	public fun getReducesMotion ()Z
 	public fun getSubtitleRasterizer ()Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;
 	public final fun withContext (Landroid/content/Context;)Lio/github/yuroyami/kiteplayer/spi/OutputBackend;
 }

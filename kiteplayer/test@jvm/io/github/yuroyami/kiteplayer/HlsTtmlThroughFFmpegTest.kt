@@ -76,7 +76,7 @@ class HlsTtmlThroughFFmpegTest {
             asked += path
             val body = when {
                 path == "ttml.m3u8" || path == "regions.m3u8" -> master("avc1.42c01e,mp4a.40.2,stpp.ttml.im1t").encodeToByteArray()
-                path == "vtt.m3u8" -> master("avc1.42c01e,mp4a.40.2").encodeToByteArray()
+                path == "vtt.m3u8" || path == "vttregions.m3u8" -> master("avc1.42c01e,mp4a.40.2").encodeToByteArray()
                 path == "subs.m3u8" -> subtitles(
                     when {
                         asked.any { it == "regions.m3u8" } -> "rttml"
@@ -86,7 +86,9 @@ class HlsTtmlThroughFFmpegTest {
                 ).encodeToByteArray()
                 path.startsWith("sub-") && path.endsWith(".rttml") -> regionTtml(path.removePrefix("sub-").substringBefore('.').toInt()).encodeToByteArray()
                 path.startsWith("sub-") && path.endsWith(".ttml") -> ttml(path.removePrefix("sub-").substringBefore('.').toInt()).encodeToByteArray()
-                path.startsWith("sub-") && path.endsWith(".vtt") -> vtt(path.removePrefix("sub-").substringBefore('.').toInt()).encodeToByteArray()
+                path.startsWith("sub-") && path.endsWith(".vtt") -> vtt(path.removePrefix("sub-").substringBefore('.').toInt()).let { body ->
+                    if (asked.any { it == "vttregions.m3u8" }) body.replace("WEBVTT\n", "WEBVTT\n\nREGION\nid:live\nlines:2\nscroll:up\n").replace(".000\nCue", ".000 region:live\nCue") else body
+                }.encodeToByteArray()
                 else -> File(media, path).takeIf { it.isFile && it.parentFile == media }?.readBytes()
             }
             if (body == null) {
@@ -172,9 +174,31 @@ class HlsTtmlThroughFFmpegTest {
      * the decoder has the cues at the top and at the bottom (#705).
      */
     @Test
-    fun aTtmlRenditionKeepsTheTopAndBottomOfItsRegions() = runBlocking {
-        val reader = KtorMediaIoResolver(client).resolve("$root/regions.m3u8")
-        val session = KiteFFmpegMediaBackend().open(MediaItem("$root/regions.m3u8", io = { checkNotNull(reader) }))
+    fun aTtmlRenditionKeepsTheTopAndBottomOfItsRegions() {
+        val placed = layoutsOf("regions.m3u8")
+        val top = assertNotNull(placed["Up here"], "the top cue did not arrive: $placed")
+        val bottom = assertNotNull(placed["Down here"], "the bottom cue did not arrive: $placed")
+        // The regions themselves arrive, as they do from a file (#1704).
+        assertEquals("top" to "bottom", top.region?.id to bottom.region?.id)
+        assertEquals(0.05f, assertNotNull(top.region).top, 1e-3f)
+        assertEquals(0.75f, assertNotNull(bottom.region).top, 1e-3f)
+        assertEquals(CueDisplayAlign.After, bottom.region?.displayAlign)
+        assertEquals(CueAlignment.TopCenter, top.alignment)
+    }
+
+    /** FFmpeg reads no `REGION` block, so each cue of a segment carries its region (#1641). */
+    @Test
+    fun aWebVttRenditionKeepsItsRegions() {
+        val region = assertNotNull(assertNotNull(layoutsOf("vttregions.m3u8")["Cue 1"]).region)
+        assertEquals("live", region.id)
+        assertEquals(2, region.lines)
+        assertTrue(region.scrollsUp)
+    }
+
+    /** The places of the first two cues of [path], by their text. */
+    private fun layoutsOf(path: String): Map<String, CueLayout> = runBlocking {
+        val reader = KtorMediaIoResolver(client).resolve("$root/$path")
+        val session = KiteFFmpegMediaBackend().open(MediaItem("$root/$path", io = { checkNotNull(reader) }))
         try {
             val source = session.source
             source.selectStreams(source.streams.map { it.index }.toSet())
@@ -202,14 +226,7 @@ class HlsTtmlThroughFFmpegTest {
             } finally {
                 decoder.close()
             }
-            val top = assertNotNull(placed["Up here"], "the top cue did not arrive: $placed")
-            val bottom = assertNotNull(placed["Down here"], "the bottom cue did not arrive: $placed")
-            // The regions themselves arrive, as they do from a file (#1704).
-            assertEquals("top" to "bottom", top.region?.id to bottom.region?.id)
-            assertEquals(0.05f, assertNotNull(top.region).top, 1e-3f)
-            assertEquals(0.75f, assertNotNull(bottom.region).top, 1e-3f)
-            assertEquals(CueDisplayAlign.After, bottom.region?.displayAlign)
-            assertEquals(CueAlignment.TopCenter, top.alignment)
+            placed
         } finally {
             session.close()
         }

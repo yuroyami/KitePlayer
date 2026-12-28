@@ -2,6 +2,8 @@ package io.github.yuroyami.kiteplayer.output
 
 import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.PictureArea
+import io.github.yuroyami.kiteplayer.subtitle.CueLayout
+import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import kotlin.concurrent.Volatile
 
@@ -48,7 +50,8 @@ internal class CueMemory {
         val images = HashMap<SubtitleCue.Text, Kept>()
         var room = viewportWidth.toLong() * viewportHeight
         try {
-            return rasterizeCues(cues, viewportWidth, viewportHeight, picture) { cue, stackedBottom, budget ->
+            val rowPx = CueMetrics(CueLayout(), viewportWidth, viewportHeight, fontScale).rowHeight(CueStyle())
+            return rasterizeCues(cues, viewportWidth, viewportHeight, picture, rowPx) { cue, stackedBottom, budget ->
                 val kept = before[cue]
                 val image = when {
                     kept == null -> drawText(cue, stackedBottom, budget)

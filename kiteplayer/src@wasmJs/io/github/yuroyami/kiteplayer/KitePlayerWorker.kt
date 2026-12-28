@@ -3,6 +3,7 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.output.WebDisplayAwake
+import io.github.yuroyami.kiteplayer.output.WebOutputBackend
 import io.github.yuroyami.kiteplayer.output.WebWorkletAudio
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleSafeArea
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
@@ -1031,7 +1032,11 @@ public class KitePlayerWorker private constructor(
                     channels = audio?.channels ?: 0,
                     latencySeconds = audio?.outputLatencySeconds,
                     libassUrl = libassUrl?.let(::pageAddress),
-                    config = options.config,
+                    config = options.config.let { config ->
+                        // The worker has no window to ask (#1641).
+                        val calm = config.subtitles.reduceMotion ?: WebOutputBackend.reducesMotion
+                        config.copy(subtitles = config.subtitles.copy(reduceMotion = calm))
+                    },
                     jspiUrl = options.jspiUrl?.let(::pageAddress),
                     asyncifyUrl = options.asyncifyUrl?.let(::pageAddress),
                 ).also { created.sentLatency = it.latencySeconds }.encode()

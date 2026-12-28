@@ -1763,7 +1763,39 @@ public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor
     public val secondaryLanguages: List<String> = emptyList(),
     /** Where the second subtitle track sits. See [SecondarySubtitlePlacement]. */
     public val secondaryPlacement: SecondarySubtitlePlacement = SecondarySubtitlePlacement.Top,
+    /**
+     * Whether the lines of a WebVTT region jump to their new row rather than slide there (#1641). Null, the
+     * default, does as the viewer asked the system: Remove animations on Android, Reduce Motion on Apple
+     * and `prefers-reduced-motion` on the web. The desktop has no such answer and slides.
+     */
+    public val reduceMotion: Boolean? = null,
 ) {
+    /** The constructor from before [reduceMotion], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public constructor(
+        preferredLanguages: List<String> = emptyList(),
+        autoSelectForced: Boolean = true,
+        autoSelect: Boolean = true,
+        delay: Duration = Duration.ZERO,
+        fontScale: Float = 1.0f,
+        style: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = null,
+        typesetting: Boolean = true,
+        fonts: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleFont> = emptyList(),
+        hearingImpairedNotes: HearingImpairedNotes = HearingImpairedNotes.Keep,
+        fallbackEncoding: String? = null,
+        withMatchingAudio: MatchingAudioSubtitles = MatchingAudioSubtitles.All,
+        forcedPicturesOnly: Boolean = false,
+        forcedPicturesWhenOff: Boolean = false,
+        assColorMatching: Boolean = true,
+        secondaryLanguages: List<String> = emptyList(),
+        secondaryPlacement: SecondarySubtitlePlacement = SecondarySubtitlePlacement.Top,
+    ) : this(
+        preferredLanguages, autoSelectForced, autoSelect, delay, fontScale, style, typesetting, fonts,
+        hearingImpairedNotes, fallbackEncoding, withMatchingAudio, forcedPicturesOnly, forcedPicturesWhenOff,
+        assColorMatching, secondaryLanguages, secondaryPlacement, reduceMotion = null,
+    )
+
     init {
         require(fallbackEncoding == null || SubtitleEncodings.canonical(fallbackEncoding) != null) {
             "fallbackEncoding $fallbackEncoding is not an encoding a subtitle file can be read in; " +
@@ -1796,7 +1828,8 @@ public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor
             forcedPicturesWhenOff == other.forcedPicturesWhenOff &&
             assColorMatching == other.assColorMatching &&
             secondaryLanguages == other.secondaryLanguages &&
-            secondaryPlacement == other.secondaryPlacement
+            secondaryPlacement == other.secondaryPlacement &&
+            reduceMotion == other.reduceMotion
     }
 
     override fun hashCode(): Int {
@@ -1816,6 +1849,7 @@ public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor
         result = 31 * result + assColorMatching.hashCode()
         result = 31 * result + secondaryLanguages.hashCode()
         result = 31 * result + secondaryPlacement.hashCode()
+        result = 31 * result + reduceMotion.hashCode()
         return result
     }
 
@@ -1826,7 +1860,8 @@ public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor
             "hearingImpairedNotes=$hearingImpairedNotes, fallbackEncoding=$fallbackEncoding, " +
             "withMatchingAudio=$withMatchingAudio, forcedPicturesOnly=$forcedPicturesOnly, " +
             "forcedPicturesWhenOff=$forcedPicturesWhenOff, assColorMatching=$assColorMatching, " +
-            "secondaryLanguages=$secondaryLanguages, secondaryPlacement=$secondaryPlacement)"
+            "secondaryLanguages=$secondaryLanguages, secondaryPlacement=$secondaryPlacement, " +
+            "reduceMotion=$reduceMotion)"
 
     /** Returns a copy of this value with the given properties replaced. */
     @Throws(IllegalArgumentException::class)
@@ -1847,6 +1882,7 @@ public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor
         assColorMatching: Boolean = this.assColorMatching,
         secondaryLanguages: List<String> = this.secondaryLanguages,
         secondaryPlacement: SecondarySubtitlePlacement = this.secondaryPlacement,
+        reduceMotion: Boolean? = this.reduceMotion,
     ): SubtitleConfig = SubtitleConfig(
         preferredLanguages = preferredLanguages,
         autoSelectForced = autoSelectForced,
@@ -1864,6 +1900,33 @@ public class SubtitleConfig @Throws(IllegalArgumentException::class) constructor
         assColorMatching = assColorMatching,
         secondaryLanguages = secondaryLanguages,
         secondaryPlacement = secondaryPlacement,
+        reduceMotion = reduceMotion,
+    )
+
+    /** The copy from before [reduceMotion], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    @Throws(IllegalArgumentException::class)
+    public fun copy(
+        preferredLanguages: List<String> = this.preferredLanguages,
+        autoSelectForced: Boolean = this.autoSelectForced,
+        autoSelect: Boolean = this.autoSelect,
+        delay: Duration = this.delay,
+        fontScale: Float = this.fontScale,
+        style: io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride? = this.style,
+        typesetting: Boolean = this.typesetting,
+        fonts: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleFont> = this.fonts,
+        hearingImpairedNotes: HearingImpairedNotes = this.hearingImpairedNotes,
+        fallbackEncoding: String? = this.fallbackEncoding,
+        withMatchingAudio: MatchingAudioSubtitles = this.withMatchingAudio,
+        forcedPicturesOnly: Boolean = this.forcedPicturesOnly,
+        forcedPicturesWhenOff: Boolean = this.forcedPicturesWhenOff,
+        assColorMatching: Boolean = this.assColorMatching,
+        secondaryLanguages: List<String> = this.secondaryLanguages,
+        secondaryPlacement: SecondarySubtitlePlacement = this.secondaryPlacement,
+    ): SubtitleConfig = SubtitleConfig(
+        preferredLanguages, autoSelectForced, autoSelect, delay, fontScale, style, typesetting, fonts,
+        hearingImpairedNotes, fallbackEncoding, withMatchingAudio, forcedPicturesOnly, forcedPicturesWhenOff,
+        assColorMatching, secondaryLanguages, secondaryPlacement, reduceMotion,
     )
 }
 

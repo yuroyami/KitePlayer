@@ -32,6 +32,9 @@ public object AppleOutputBackend : OutputBackend {
     override val subtitleRasterizer: io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer =
         AppleSubtitleRasterizer()
 
+    /** Whether the viewer turned Reduce Motion on in the system's settings. */
+    override val reducesMotion: Boolean get() = appleReducesMotion()
+
     /**
      * What `KitePlayer.setAudioOutputDevice` chooses from: the devices of [audioOutputDevices] on macOS
      * (#1182). Null on iOS and tvOS, where the audio session owns the route.
@@ -69,6 +72,7 @@ public object AppleOutputBackend : OutputBackend {
         override val audioSink: AudioSinkFactory = CoreAudioSinkFactory(id)
         override val subtitleRasterizer: io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer =
             this@AppleOutputBackend.subtitleRasterizer
+        override val reducesMotion: Boolean get() = this@AppleOutputBackend.reducesMotion
         override val audioDevices: AudioOutputDevices? get() = this@AppleOutputBackend.audioDevices
     }
 }

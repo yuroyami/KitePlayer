@@ -4399,8 +4399,12 @@ public final class io/github/yuroyami/kiteplayer/SubtitleCompositorKt {
 public final class io/github/yuroyami/kiteplayer/SubtitleConfig {
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/util/List;ZZJFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;ZZZLjava/util/List;Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;ZZJFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;ZZZLjava/util/List;Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;ZZJFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;ZZZLjava/util/List;Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;Ljava/lang/Boolean;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/util/List;ZZJFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;ZZZLjava/util/List;Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-ibMJvkU (Ljava/util/List;ZZJFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;ZZZLjava/util/List;Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;)Lio/github/yuroyami/kiteplayer/SubtitleConfig;
+	public final fun copy-8R9wTiA (Ljava/util/List;ZZJFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;ZZZLjava/util/List;Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;Ljava/lang/Boolean;)Lio/github/yuroyami/kiteplayer/SubtitleConfig;
+	public static synthetic fun copy-8R9wTiA$default (Lio/github/yuroyami/kiteplayer/SubtitleConfig;Ljava/util/List;ZZJFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;ZZZLjava/util/List;Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;Ljava/lang/Boolean;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/SubtitleConfig;
+	public final synthetic fun copy-ibMJvkU (Ljava/util/List;ZZJFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;ZZZLjava/util/List;Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;)Lio/github/yuroyami/kiteplayer/SubtitleConfig;
 	public static synthetic fun copy-ibMJvkU$default (Lio/github/yuroyami/kiteplayer/SubtitleConfig;Ljava/util/List;ZZJFLio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;ZLjava/util/List;Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/MatchingAudioSubtitles;ZZZLjava/util/List;Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/SubtitleConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAssColorMatching ()Z
@@ -4415,6 +4419,7 @@ public final class io/github/yuroyami/kiteplayer/SubtitleConfig {
 	public final fun getForcedPicturesWhenOff ()Z
 	public final fun getHearingImpairedNotes ()Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;
 	public final fun getPreferredLanguages ()Ljava/util/List;
+	public final fun getReduceMotion ()Ljava/lang/Boolean;
 	public final fun getSecondaryLanguages ()Ljava/util/List;
 	public final fun getSecondaryPlacement ()Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;
 	public final fun getStyle ()Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;
@@ -4441,6 +4446,7 @@ public final class io/github/yuroyami/kiteplayer/SubtitleConfigBuilder {
 	public final fun getForcedPicturesWhenOff ()Z
 	public final fun getHearingImpairedNotes ()Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;
 	public final fun getPreferredLanguages ()Ljava/util/List;
+	public final fun getReduceMotion ()Ljava/lang/Boolean;
 	public final fun getSecondaryLanguages ()Ljava/util/List;
 	public final fun getSecondaryPlacement ()Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;
 	public final fun getStyle ()Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;
@@ -4458,6 +4464,7 @@ public final class io/github/yuroyami/kiteplayer/SubtitleConfigBuilder {
 	public final fun setForcedPicturesWhenOff (Z)V
 	public final fun setHearingImpairedNotes (Lio/github/yuroyami/kiteplayer/HearingImpairedNotes;)V
 	public final fun setPreferredLanguages (Ljava/util/List;)V
+	public final fun setReduceMotion (Ljava/lang/Boolean;)V
 	public final fun setSecondaryLanguages (Ljava/util/List;)V
 	public final fun setSecondaryPlacement (Lio/github/yuroyami/kiteplayer/SecondarySubtitlePlacement;)V
 	public final fun setStyle (Lio/github/yuroyami/kiteplayer/subtitle/SubtitleStyleOverride;)V
@@ -5919,11 +5926,13 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/OutputBackend 
 	public fun getAudioDevices ()Lio/github/yuroyami/kiteplayer/spi/AudioOutputDevices;
 	public abstract fun getAudioSink ()Lio/github/yuroyami/kiteplayer/spi/AudioSinkFactory;
 	public abstract fun getClock ()Lio/github/yuroyami/kiteplayer/MonotonicClock;
+	public fun getReducesMotion ()Z
 	public fun getSubtitleRasterizer ()Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/OutputBackend$DefaultImpls {
 	public static fun getAudioDevices (Lio/github/yuroyami/kiteplayer/spi/OutputBackend;)Lio/github/yuroyami/kiteplayer/spi/AudioOutputDevices;
+	public static fun getReducesMotion (Lio/github/yuroyami/kiteplayer/spi/OutputBackend;)Z
 	public static fun getSubtitleRasterizer (Lio/github/yuroyami/kiteplayer/spi/OutputBackend;)Lio/github/yuroyami/kiteplayer/spi/SubtitleRasterizer;
 }
 
@@ -6966,12 +6975,12 @@ public final class io/github/yuroyami/kiteplayer/subtitle/CueLayout {
 	public fun <init> ()V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;I)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;ILjava/lang/Integer;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;ILjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;ILjava/lang/Integer;F)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;ILjava/lang/Integer;FILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy (Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;I)Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;
-	public final fun copy (Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;ILjava/lang/Integer;)Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;
+	public final fun copy (Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;ILjava/lang/Integer;F)Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;IILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;ILjava/lang/Integer;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;FFFLjava/lang/Float;Ljava/lang/Float;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;JJLio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;ILjava/lang/Integer;FILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/CueLayout;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlignment ()Lio/github/yuroyami/kiteplayer/subtitle/CueAlignment;
 	public final fun getAuthoredHeight ()Ljava/lang/Integer;
@@ -6985,6 +6994,7 @@ public final class io/github/yuroyami/kiteplayer/subtitle/CueLayout {
 	public final fun getPositionY ()Ljava/lang/Float;
 	public final fun getRegion ()Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;
 	public final fun getRegionOrder ()I
+	public final fun getRegionRise ()F
 	public final fun getScriptColorMatrix ()Lio/github/yuroyami/kiteplayer/subtitle/ScriptColorMatrix;
 	public final fun getStacking ()Lio/github/yuroyami/kiteplayer/subtitle/CueStacking;
 	public final fun getWrap ()Lio/github/yuroyami/kiteplayer/subtitle/CueWrap;
@@ -6993,18 +7003,25 @@ public final class io/github/yuroyami/kiteplayer/subtitle/CueLayout {
 }
 
 public final class io/github/yuroyami/kiteplayer/subtitle/CueRegion {
-	public fun <init> (Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;Z)V
+	public synthetic fun <init> (Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;Z)V
+	public fun <init> (Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;ZIFZ)V
+	public synthetic fun <init> (Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;ZIFZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy (Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;Z)Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;
+	public final synthetic fun copy (Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;Z)Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;
+	public final fun copy (Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;ZIFZ)Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;ZIFZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;Ljava/lang/String;FFFFLio/github/yuroyami/kiteplayer/subtitle/CueInsets;Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;ILio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/CueRegion;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnchorY ()F
 	public final fun getBackgroundColor ()I
 	public final fun getClip ()Z
 	public final fun getDisplayAlign ()Lio/github/yuroyami/kiteplayer/subtitle/CueDisplayAlign;
 	public final fun getHeight ()F
 	public final fun getId ()Ljava/lang/String;
 	public final fun getLeft ()F
+	public final fun getLines ()I
 	public final fun getPadding ()Lio/github/yuroyami/kiteplayer/subtitle/CueInsets;
+	public final fun getScrollsUp ()Z
 	public final fun getShowBackground ()Lio/github/yuroyami/kiteplayer/subtitle/CueShowBackground;
 	public final fun getTop ()F
 	public final fun getWidth ()F

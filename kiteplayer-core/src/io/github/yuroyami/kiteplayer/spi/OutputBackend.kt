@@ -39,6 +39,12 @@ public interface OutputBackend {
      * the operating system owns the route, as on Android, iOS and the web. Null is the default.
      */
     public val audioDevices: AudioOutputDevices? get() = null
+
+    /**
+     * Whether the viewer asked the system for less motion (#1641). The engine reads it while a caption
+     * scrolls, unless `SubtitleConfig.reduceMotion` says it. False is the default.
+     */
+    public val reducesMotion: Boolean get() = false
 }
 
 /**

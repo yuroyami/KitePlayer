@@ -4,7 +4,9 @@ import io.github.yuroyami.kiteplayer.spi.OverlayImage
 import io.github.yuroyami.kiteplayer.spi.SubtitleRasterizer
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
 import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
+import io.github.yuroyami.kiteplayer.subtitle.CueDisplayAlign
 import io.github.yuroyami.kiteplayer.subtitle.CueLayout
+import io.github.yuroyami.kiteplayer.subtitle.CueRegion
 import io.github.yuroyami.kiteplayer.subtitle.CueStacking
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
 import io.github.yuroyami.kiteplayer.subtitle.CueWrap
@@ -53,6 +55,36 @@ class DesktopSubtitleRasterizerTest {
         fontScale: Float = 1f,
         position: Float = 1f,
     ) = DesktopSubtitleRasterizer().rasterize(cues.toList(), width, height, fontScale, position)
+
+    /** A picture of a WebVTT region of three rows while a fourth line arrives (#1641). */
+    @Test
+    fun aFourthLineScrollsTheFirstOutOfItsRegion() {
+        val region = CueRegion(
+            "v", left = 0.1f, top = 0.72f, width = 0.8f, height = 0.18f,
+            displayAlign = CueDisplayAlign.After, lines = 3, anchorY = 1f, scrollsUp = true,
+        )
+        fun line(at: Int, rise: Float = 1f) = SubtitleCue.Text(
+            at.toLong(), 9, listOf(StyledSpan("gjpqy $at", CueStyle(outlineWidthPx = 0f, shadowOffsetPx = 0f))),
+            CueLayout(region = region, regionRise = rise),
+        )
+        for (scale in listOf(1f, 1.5f)) {
+            /** The rows of pixels that hold ink, over the whole picture. */
+            fun ink(rise: Float?): List<Int> = rasterize(
+                *listOfNotNull(line(1), line(2), line(3), rise?.let { line(4, it) }).toTypedArray(),
+                width = 1280, height = 720, fontScale = scale,
+            ).flatMap { image ->
+                (0 until image.bitmap.height).filter { y -> (0 until image.bitmap.width).any { x -> image.bitmap.pixels[(y * image.bitmap.width + x) * 4 + 3].toInt() != 0 } }.map { it + image.y }
+            }.distinct().sorted()
+            val three = ink(null)
+            val row = (three.last() - three.first()) / 3
+            assertTrue(three.last() < 648, "the region ends 90 percent down")
+            assertEquals(three, ink(0f), "a line under the edge changes nothing")
+            // The descenders of the first line are gone with it, and the same three rows are full.
+            assertEquals(three, ink(1f), "at scale $scale")
+            val half = ink(0.5f)
+            assertTrue(half != three && half.first() >= three.first() - row / 2 && half.last() < 648, "halfway: $half")
+        }
+    }
 
     // ── the alpha contract ─────────────────────────────────────────
 

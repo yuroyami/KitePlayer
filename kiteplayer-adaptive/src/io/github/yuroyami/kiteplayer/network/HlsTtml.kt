@@ -6,11 +6,13 @@ import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Playlists
+import io.github.yuroyami.kiteplayer.network.dash.DashResponseTooLargeException
 import io.github.yuroyami.kiteplayer.network.dash.DashSubtitles
 import io.github.yuroyami.kiteplayer.network.dash.Ttml
 import io.github.yuroyami.kiteplayer.network.dash.readAllBounded
 import io.github.yuroyami.kiteplayer.network.dash.shownUri
 import io.github.yuroyami.kiteplayer.network.dash.webVtt
+import io.github.yuroyami.kiteplayer.subtitle.WebVttParser
 import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,7 +37,9 @@ internal class HlsTtmlMediaIo(
     private val upstream: MediaIo,
     /** The addresses of the renditions to serve as WebVTT, resolved against the master's. */
     private val renditions: Set<String>,
-) : MediaIo by upstream {
+) : MediaIo by upstream, DownloadedMedia {
+
+    override val isDownloaded: Boolean get() = (upstream as? DownloadedMedia)?.isDownloaded == true
 
     private val lock = Mutex()
 
@@ -174,7 +178,7 @@ internal class HlsTtmlMediaIo(
         // parsing ciphertext as TTML, which failed as "not a well formed TTML document" (#742).
         if (segment.key != null && segment.key.method != "AES-128") return "WEBVTT\n\n"
         val bytes = decrypted(read(segment.url, segment.range, MAX_SEGMENT_BYTES), segment.key)
-        if (looksLikeWebVtt(bytes)) return bytes.decodeToString()
+        if (looksLikeWebVtt(bytes)) return bytes.decodeToString().let { WebVttParser.carrying(it) ?: it }
         val cues = if (looksLikeMp4(bytes)) {
             val initUrl = segment.initUrl ?: throw IllegalStateException("the MP4 subtitle segment ${shownUri(segment.url)} names no initialization")
             DashSubtitles.mp4Cues(initOf(initUrl, segment.initRange, segment.initKey), bytes)
@@ -231,7 +235,7 @@ internal class HlsTtmlMediaIo(
     }
 
     /** A playlist or a segment served from memory, at [location]. */
-    private class MemoryReader(private val bytes: ByteArray, override val location: String, override val contentType: String) : MediaIo {
+    internal class MemoryReader(private val bytes: ByteArray, override val location: String, override val contentType: String) : MediaIo {
         private var position = 0
         override val size: Long get() = bytes.size.toLong()
         override val seekable: Boolean get() = true
@@ -260,7 +264,7 @@ internal class HlsTtmlMediaIo(
         const val HOST: String = "kite-hls-subtitles.invalid"
 
         private const val HLS_TYPE = "application/vnd.apple.mpegurl"
-        private const val WEBVTT_TYPE = "text/vtt"
+        const val WEBVTT_TYPE: String = "text/vtt"
         private const val MAX_PLAYLIST_BYTES = 4L * 1024 * 1024
         private const val MAX_SEGMENT_BYTES = 4L * 1024 * 1024
         /** How many segments the reader keeps named beyond those the last playlist it served names. */
@@ -276,7 +280,7 @@ internal class HlsTtmlMediaIo(
 
         /**
          * The reader for [io] when it answers with an HLS master playlist whose variants name
-         * `stpp`, or null, when [io] then reads on from its first byte as before. Only a response
+         * `stpp`, or that has other subtitles, or null, when [io] then reads on from its first byte as before. Only a response
          * that says it is HLS, by its type or its address, is looked at.
          */
         suspend fun readerIfTtml(io: MediaIo, peek: suspend (bytes: Int) -> ByteArray): MediaIo? {
@@ -285,7 +289,10 @@ internal class HlsTtmlMediaIo(
             val head = peek(MAX_MASTER_BYTES + 1)
             if (head.size > MAX_MASTER_BYTES) return null
             val renditions = ttmlRenditions(head.decodeToString(), location)
-            if (renditions.isEmpty()) return null
+            if (renditions.isEmpty()) {
+                val captions = head.decodeToString().lineSequence().any { it.startsWith("#EXT-X-MEDIA:") && parseHlsAttributes(it.substringAfter(':'))["TYPE"] == "SUBTITLES" }
+                return if (captions) HlsWebVttMediaIo(io) else null
+            }
             KiteLog.log("KiteHls", "${renditions.size} TTML subtitle rendition(s) of ${shownUri(location)} are served as WebVTT")
             return HlsTtmlMediaIo(io, renditions)
         }
@@ -317,7 +324,7 @@ internal class HlsTtmlMediaIo(
             return path.endsWith(".m3u8")
         }
 
-        private fun looksLikeWebVtt(bytes: ByteArray): Boolean =
+        fun looksLikeWebVtt(bytes: ByteArray): Boolean =
             bytes.decodeToString(0, minOf(bytes.size, 16)).removePrefix("﻿").startsWith("WEBVTT")
 
         /** True when [bytes] start with an MP4 box of a kind a segment starts with. */
@@ -328,6 +335,45 @@ internal class HlsTtmlMediaIo(
         }
     }
 }
+
+/**
+ * The WebVTT subtitles of an HLS stream with what FFmpeg's reader drops (#1641): it reads the cues of a segment
+ * and none of its `STYLE` and `REGION` blocks, so each cue they change goes on whole beside its settings.
+ * Everything else opens through [upstream] as it is.
+ */
+internal class HlsWebVttMediaIo(private val upstream: MediaIo) : MediaIo by upstream, DownloadedMedia {
+
+    override val isDownloaded: Boolean get() = (upstream as? DownloadedMedia)?.isDownloaded == true
+
+    override suspend fun openRelated(uri: String): MediaIo? {
+        val io = upstream.openRelated(uri) ?: return null
+        return webVttWithBlocks(io, uri) { upstream.openRelated(uri) }
+    }
+}
+
+/**
+ * [io], the whole answer of [uri], or when that is WebVTT with `STYLE` or `REGION` blocks, a reader whose cues carry
+ * what the blocks say. [reopen] opens the address again when it holds more than any segment does.
+ */
+internal suspend fun webVttWithBlocks(io: MediaIo, uri: String, reopen: suspend () -> MediaIo?): MediaIo? {
+    val path = uri.substringBefore('#').substringBefore('?').lowercase()
+    val webVtt = io.contentType?.substringBefore(';')?.trim()?.lowercase() == HlsTtmlMediaIo.WEBVTT_TYPE ||
+        path.endsWith(".vtt") || path.endsWith(".webvtt")
+    val size = io.size
+    if (!webVtt || size != null && size > MAX_WEBVTT_BYTES) return io
+    val bytes = try {
+        readAllBounded(io, MAX_WEBVTT_BYTES, "the subtitle segment at ${shownUri(uri)}")
+    } catch (_: DashResponseTooLargeException) {
+        // Far longer than any segment, so it plays as it is.
+        return reopen()
+    } finally {
+        io.close()
+    }
+    val text = if (HlsTtmlMediaIo.looksLikeWebVtt(bytes)) WebVttParser.carrying(bytes.decodeToString()) else null
+    return HlsTtmlMediaIo.MemoryReader(text?.encodeToByteArray() ?: bytes, io.location ?: uri, io.contentType ?: HlsTtmlMediaIo.WEBVTT_TYPE)
+}
+
+private const val MAX_WEBVTT_BYTES = 4L * 1024 * 1024
 
 /**
  * The door to the reader that serves the TTML subtitles of an HLS stream as WebVTT (#439), for a
@@ -342,7 +388,7 @@ public object HlsTtml {
     /** True when a response says it is an HLS playlist, by its type or by an address ending in `.m3u8`. */
     public fun declaredHls(contentType: String?, address: String): Boolean = HlsTtmlMediaIo.declaredHls(contentType, address)
 
-    /** The reader that serves the TTML renditions of the master playlist [io] answers with as WebVTT, or null. */
+    /** The reader that serves the subtitles of the master playlist [io] answers with as WebVTT the player reads whole, or null. */
     public suspend fun readerIfTtml(io: MediaIo, peek: suspend (bytes: Int) -> ByteArray): MediaIo? =
         HlsTtmlMediaIo.readerIfTtml(io, peek)
 }

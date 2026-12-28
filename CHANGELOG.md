@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- WebVTT `REGION` blocks. Live captions roll up in their rows: a new line comes in at the bottom and pushes the
+  others up, and the oldest leaves at the top. The rows grow with the viewer's text size. A viewer who asked the
+  system for less motion sees the lines jump, and `SubtitleConfig.reduceMotion` decides it by hand. (#1641)
+- The `STYLE` blocks of WebVTT subtitles in HLS and DASH streams color the text, as they do in a file. (#1641)
 - `KitePlayer.setLoudnessTarget` plays each item at one loudness in LUFS, with or without tags. The next song in the
   queue is measured while the one before it plays, and a stream is levelled slowly as it plays.
   `PlayerEvent.LoudnessMeasured` and `KitePlayer.measureLoudness` give the value for the app to keep in
@@ -465,7 +469,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 57, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 58, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

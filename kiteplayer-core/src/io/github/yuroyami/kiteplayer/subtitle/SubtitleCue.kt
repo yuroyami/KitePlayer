@@ -481,6 +481,12 @@ public class CueLayout(
      * measures a row from the size of the cue's text. [positionY] wins over it.
      */
     public val lineNumber: Int? = null,
+    /**
+     * How much of this cue has moved up into its [region], from 0, still under the edge, to 1, there. The
+     * player sets it below 1 for a moment when a line comes to a [CueRegion.scrollsUp] region that has
+     * lines already (#1641).
+     */
+    public val regionRise: Float = 1f,
 ) {
     /** The constructor from before [lineNumber], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -503,6 +509,7 @@ public class CueLayout(
         alignment, marginLeft, marginRight, marginVertical, positionX, positionY, authoredHeight,
         wrap, stacking, fadeInMicros, fadeOutMicros, scriptColorMatrix, region, regionOrder,
         lineNumber = null,
+        regionRise = 1f,
     )
 
     override fun equals(other: Any?): Boolean {
@@ -522,7 +529,8 @@ public class CueLayout(
             scriptColorMatrix == other.scriptColorMatrix &&
             region == other.region &&
             regionOrder == other.regionOrder &&
-            lineNumber == other.lineNumber
+            lineNumber == other.lineNumber &&
+            regionRise.compareTo(other.regionRise) == 0
     }
 
     override fun hashCode(): Int {
@@ -541,6 +549,7 @@ public class CueLayout(
         result = 31 * result + region.hashCode()
         result = 31 * result + regionOrder.hashCode()
         result = 31 * result + lineNumber.hashCode()
+        result = 31 * result + regionRise.hashCode()
         return result
     }
 
@@ -550,7 +559,7 @@ public class CueLayout(
             "authoredHeight=$authoredHeight, wrap=$wrap, stacking=$stacking, " +
             "fadeInMicros=$fadeInMicros, fadeOutMicros=$fadeOutMicros, " +
             "scriptColorMatrix=$scriptColorMatrix, region=$region, regionOrder=$regionOrder, " +
-            "lineNumber=$lineNumber)"
+            "lineNumber=$lineNumber, regionRise=$regionRise)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -569,6 +578,7 @@ public class CueLayout(
         region: CueRegion? = this.region,
         regionOrder: Int = this.regionOrder,
         lineNumber: Int? = this.lineNumber,
+        regionRise: Float = this.regionRise,
     ): CueLayout = CueLayout(
         alignment = alignment,
         marginLeft = marginLeft,
@@ -585,6 +595,7 @@ public class CueLayout(
         region = region,
         regionOrder = regionOrder,
         lineNumber = lineNumber,
+        regionRise = regionRise,
     )
 
     /** The copy from before [lineNumber], kept for compiled callers. */
@@ -608,6 +619,7 @@ public class CueLayout(
         alignment, marginLeft, marginRight, marginVertical, positionX, positionY, authoredHeight,
         wrap, stacking, fadeInMicros, fadeOutMicros, scriptColorMatrix, region, regionOrder,
         lineNumber = this.lineNumber,
+        regionRise = this.regionRise,
     )
 }
 
@@ -635,7 +647,31 @@ public class CueRegion(
     public val showBackground: CueShowBackground = CueShowBackground.Always,
     /** Whether what flows past the region's edges is cut off, TTML's `overflow="hidden"`, its default. */
     public val clip: Boolean = true,
+    /**
+     * The height in rows of text, as a WebVTT region has it, or 0 for a region that is [height] high. The
+     * region then grows and shrinks with the text, around the place that [anchorY] names (#1641).
+     */
+    public val lines: Int = 0,
+    /** The part of the height, from the top, that stays where it is when [lines] make the region higher or lower. */
+    public val anchorY: Float = 0f,
+    /** Whether a new line pushes the ones before it up, WebVTT's `scroll:up`. */
+    public val scrollsUp: Boolean = false,
 ) {
+    /** The constructor from before [lines], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        id: String,
+        left: Float,
+        top: Float,
+        width: Float,
+        height: Float,
+        padding: CueInsets = CueInsets.None,
+        displayAlign: CueDisplayAlign = CueDisplayAlign.Before,
+        backgroundColor: Int = 0x00000000,
+        showBackground: CueShowBackground = CueShowBackground.Always,
+        clip: Boolean = true,
+    ) : this(id, left, top, width, height, padding, displayAlign, backgroundColor, showBackground, clip, lines = 0)
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is CueRegion) return false
@@ -648,7 +684,10 @@ public class CueRegion(
             displayAlign == other.displayAlign &&
             backgroundColor == other.backgroundColor &&
             showBackground == other.showBackground &&
-            clip == other.clip
+            clip == other.clip &&
+            lines == other.lines &&
+            anchorY.compareTo(other.anchorY) == 0 &&
+            scrollsUp == other.scrollsUp
     }
 
     override fun hashCode(): Int {
@@ -662,13 +701,16 @@ public class CueRegion(
         result = 31 * result + backgroundColor.hashCode()
         result = 31 * result + showBackground.hashCode()
         result = 31 * result + clip.hashCode()
+        result = 31 * result + lines
+        result = 31 * result + anchorY.hashCode()
+        result = 31 * result + scrollsUp.hashCode()
         return result
     }
 
     override fun toString(): String =
         "CueRegion(id=$id, left=$left, top=$top, width=$width, height=$height, padding=$padding, " +
             "displayAlign=$displayAlign, backgroundColor=$backgroundColor, " +
-            "showBackground=$showBackground, clip=$clip)"
+            "showBackground=$showBackground, clip=$clip, lines=$lines, anchorY=$anchorY, scrollsUp=$scrollsUp)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -682,6 +724,9 @@ public class CueRegion(
         backgroundColor: Int = this.backgroundColor,
         showBackground: CueShowBackground = this.showBackground,
         clip: Boolean = this.clip,
+        lines: Int = this.lines,
+        anchorY: Float = this.anchorY,
+        scrollsUp: Boolean = this.scrollsUp,
     ): CueRegion = CueRegion(
         id = id,
         left = left,
@@ -693,7 +738,25 @@ public class CueRegion(
         backgroundColor = backgroundColor,
         showBackground = showBackground,
         clip = clip,
+        lines = lines,
+        anchorY = anchorY,
+        scrollsUp = scrollsUp,
     )
+
+    /** The copy from before [lines], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        id: String = this.id,
+        left: Float = this.left,
+        top: Float = this.top,
+        width: Float = this.width,
+        height: Float = this.height,
+        padding: CueInsets = this.padding,
+        displayAlign: CueDisplayAlign = this.displayAlign,
+        backgroundColor: Int = this.backgroundColor,
+        showBackground: CueShowBackground = this.showBackground,
+        clip: Boolean = this.clip,
+    ): CueRegion = CueRegion(id, left, top, width, height, padding, displayAlign, backgroundColor, showBackground, clip, lines, anchorY, scrollsUp)
 }
 
 /** Four insets, each a fraction of the dimension it runs along. */

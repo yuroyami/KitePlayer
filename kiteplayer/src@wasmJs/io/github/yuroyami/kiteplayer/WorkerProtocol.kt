@@ -255,7 +255,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 57
+internal const val WORKER_PROTOCOL: Int = 58
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1347,6 +1347,7 @@ private fun encodeSubtitleConfig(value: SubtitleConfig): JsAny = record {
     put("forcedPicturesOnly", value.forcedPicturesOnly)
     put("forcedPicturesWhenOff", value.forcedPicturesWhenOff)
     put("assColorMatching", value.assColorMatching)
+    value.reduceMotion?.let { put("reduceMotion", it) }
     put("secondaryLanguages", strings(value.secondaryLanguages))
     put("secondaryPlacement", value.secondaryPlacement)
 }
@@ -2827,6 +2828,7 @@ private fun decodeSubtitleConfig(o: JsAny): SubtitleConfig {
         forcedPicturesOnly = o.bool("forcedPicturesOnly") ?: default.forcedPicturesOnly,
         forcedPicturesWhenOff = o.bool("forcedPicturesWhenOff") ?: default.forcedPicturesWhenOff,
         assColorMatching = o.bool("assColorMatching") ?: default.assColorMatching,
+        reduceMotion = o.bool("reduceMotion"),
         secondaryLanguages = o.strings("secondaryLanguages") ?: default.secondaryLanguages,
         secondaryPlacement = o.enum<SecondarySubtitlePlacement>("secondaryPlacement") ?: default.secondaryPlacement,
     )

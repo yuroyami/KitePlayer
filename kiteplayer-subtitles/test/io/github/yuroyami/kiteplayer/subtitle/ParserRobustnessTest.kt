@@ -42,6 +42,11 @@ class ParserRobustnessTest {
             listOfNotNull(AssParser.trackParser(it).parseEvent("0,0,Default,,0,0,0,,text", 0L, 1L))
         }
 
+    @Test
+    fun youTubeCaptionsSurviveTwoThousandMutationsOfEveryFixture() = with(YouTubeCaptionParserTest) {
+        fuzz("YouTube", listOf(SRV3, SRV1, JSON3, ROLLING_XML, ROLLING_JSON)) { YouTubeCaptionParser.parse(it) }
+    }
+
     private fun fuzz(name: String, seeds: List<String>, parse: (String) -> List<SubtitleCue>) {
         val random = Random(1)
         for ((seedIndex, seed) in seeds.withIndex()) {

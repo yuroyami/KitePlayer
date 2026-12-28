@@ -12,6 +12,8 @@ public object SubtitleText {
     public fun parse(text: String, vttHint: Boolean): List<SubtitleCue> = when {
         // A TTML or DFXP document is known by its root element, whatever its name (#492).
         TtmlParser.isTtml(text) -> TtmlParser.parse(text)
+        // The files that a tool saved from YouTube (#1835).
+        YouTubeCaptionParser.isYouTube(text) -> YouTubeCaptionParser.parse(text)
         // An ASS document announces itself; the hint flags are SRT/VTT's business.
         text.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("[Script Info]", ignoreCase = true) -> AssParser.parse(text)
         vttHint -> WebVttParser.parse(text)

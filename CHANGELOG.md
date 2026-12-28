@@ -81,6 +81,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `setSecondarySubtitleStretch` multiply the times of the lines, `SubtitleRates` has the usual values,
   `SubtitleTiming.fromTwoLines` finds the stretch and the delay from two lines, and `SubtitleSource.timing` keeps both
   for one file (#1762).
+- Caption files saved from YouTube load as external subtitles: `srv1`, `srv2`, `srv3` and `json3`, with their colours and
+  places, and with the two rolling lines of captions made by speech recognition (#1835).
 - `PlayerSnapshot.container` and `MediaInspection.container` name the kind of file or stream, read from its content, and
   `sizeBytes` beside each says how large the file is (#1776).
 - `PlayerSnapshot.sessionData` lists what an HLS stream carries for the app, its `EXT-X-SESSION-DATA` entries, and

@@ -68,6 +68,12 @@ public final class io/github/yuroyami/kiteplayer/subtitle/WebVttTrackParser {
 	public final fun parseCueBody (Ljava/lang/String;)Ljava/util/List;
 }
 
+public final class io/github/yuroyami/kiteplayer/subtitle/YouTubeCaptionParser {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/subtitle/YouTubeCaptionParser;
+	public final fun isYouTube (Ljava/lang/String;)Z
+	public final fun parse (Ljava/lang/String;)Ljava/util/List;
+}
+
 public final class io/github/yuroyami/kiteplayer/subtitle/xml/XmlElement : io/github/yuroyami/kiteplayer/subtitle/xml/XmlNode {
 	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Ljava/util/List;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

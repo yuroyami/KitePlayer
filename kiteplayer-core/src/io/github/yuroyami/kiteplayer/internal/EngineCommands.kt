@@ -320,6 +320,7 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     ) : CoreCommand("setSubtitleSafeArea", reply)
     class SetControlsInset(val bottom: Float, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setControlsInset", reply), LatestValueSetting
+    class SetAudioDelays(val value: Map<String, Duration>?, val reply: CompletableDeferred<Unit>) : CoreCommand("setAudioDelays", reply)
     class SetAudioDelay(val value: Duration, val reply: CompletableDeferred<Unit>) : CoreCommand("setAudioDelay", reply), LatestValueSetting
     class AddExternalSubtitle(val source: SubtitleSource, val select: Boolean, val reply: CompletableDeferred<TrackId>) :
         CoreCommand("addExternalSubtitle", reply)

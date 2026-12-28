@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.spi
 
+import io.github.yuroyami.kiteplayer.AudioRoute
 import io.github.yuroyami.kiteplayer.AudioContent
 import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.AudioOutputMode
@@ -78,6 +79,13 @@ public interface AudioSink : AutoCloseable {
      * engine reads it for every buffer, so a sink keeps the answer and changes it with the route.
      */
     public val playsOnHeadphones: Boolean? get() = null
+
+    /**
+     * The output that the sound comes out of now (#1753), or null while the sink is not open and when the platform does not
+     * say, which is the default. The engine reads it often and from its own thread, so a sink keeps the answer and changes
+     * it with the route.
+     */
+    public val route: AudioRoute? get() = null
 
     /**
      * Why the open device plays another mode than the one [setOutputMode] asked for, in plain words

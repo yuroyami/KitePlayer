@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.AudioRoute
 import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
@@ -26,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -230,7 +232,9 @@ class DesktopAudioSinkTest {
     fun `a bound sink whose mixer goes away fails typed while its write blocks`() = runBlocking {
         val present = AtomicBoolean(true)
         val s = DesktopAudioSink(BoundFactory(present), FixedClock(), watchPollMillis = 20)
+        assertNull(s.route, "a sink that is not open plays through nothing")
         s.open(stereo48k, FullBlockCallback())
+        assertEquals(AudioRoute("USB Audio", "USB Audio"), s.route)
         s.start()
         assertTrue(driver.writeEntered.await(5, TimeUnit.SECONDS), "the writer never reached the line")
         present.set(false)

@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.AudioRoute
+import io.github.yuroyami.kiteplayer.AudioRouteKind
 import io.github.yuroyami.kiteplayer.AudioOutputDevice
 import io.github.yuroyami.kiteplayer.rt.cinterop.kprt_sink_route_channels
 
@@ -84,6 +86,12 @@ internal interface AppleOutputDevices {
     }
 
     /**
+     * The output that [device] plays through, for the player to show (#1753), or null when the system does not say. 0 for
+     * [device] is the route the system already plays through. [watchRoute] calls back when this may change.
+     */
+    fun audioRoute(device: UInt): AudioRoute? = null
+
+    /**
      * Calls [onChange] each time [outputLatencyNanos] or [outputRoute] may answer differently for
      * [device]: the route changed, the device switched between its speaker and its headphone
      * jack, or it changed its latency or its sample rate. [onChange] runs on a notification
@@ -163,6 +171,21 @@ private val TERMINAL_HEADPHONES = fourCharacters("hdph")
 private val TERMINAL_SPEAKER = fourCharacters("spkr")
 private val SOURCE_HEADPHONES = fourCharacters("hdpn")
 private val SOURCE_INTERNAL_SPEAKER = fourCharacters("ispk")
+/** How a Mac's output is connected, by its [transport] and by whether [classifyOutput] found [headphones]. */
+internal fun routeKindOf(transport: UInt?, headphones: Boolean): AudioRouteKind = when (transport) {
+    TRANSPORT_BUILT_IN -> if (headphones) AudioRouteKind.Wired else AudioRouteKind.Speaker
+    TRANSPORT_BLUETOOTH, TRANSPORT_BLUETOOTH_LE -> AudioRouteKind.Bluetooth
+    TRANSPORT_USB -> AudioRouteKind.Usb
+    TRANSPORT_HDMI, TRANSPORT_DISPLAY_PORT -> AudioRouteKind.Hdmi
+    TRANSPORT_AIR_PLAY -> AudioRouteKind.AirPlay
+    else -> AudioRouteKind.Other
+}
+
+private val TRANSPORT_BUILT_IN = fourCharacters("bltn")
+private val TRANSPORT_USB = fourCharacters("usb ")
+private val TRANSPORT_HDMI = fourCharacters("hdmi")
+private val TRANSPORT_DISPLAY_PORT = fourCharacters("dprt")
+private val TRANSPORT_AIR_PLAY = fourCharacters("airp")
 private val TRANSPORT_BLUETOOTH = fourCharacters("blue")
 private val TRANSPORT_BLUETOOTH_LE = fourCharacters("blea")
 

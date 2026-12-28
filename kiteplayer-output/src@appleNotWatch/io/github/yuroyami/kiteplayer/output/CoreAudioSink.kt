@@ -5,6 +5,7 @@
 
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.AudioRoute
 import cnames.structs.kprt_ring
 import cnames.structs.kprt_sink
 import io.github.yuroyami.kiteplayer.AudioContent
@@ -314,6 +315,11 @@ public class CoreAudioSink private constructor(
 
     override val playsOnHeadphones: Boolean? get() = headphones.value
 
+    /** The output for the player to show, read when [headphones] is (#1753). */
+    private val shownRoute = atomic<AudioRoute?>(null)
+
+    override val route: AudioRoute? get() = shownRoute.value
+
     /**
      * Spatial audio while the open output has more than two channels and the route spatialises
      * them (#1012). The player then leaves the surround channels to the system and does not fold
@@ -382,7 +388,7 @@ public class CoreAudioSink private constructor(
     internal val outputLatencyNanos: Long get() = reportedOutputLatency.value ?: 0L
 
     /** What the route was when it was last read, to tell headphones giving way to speakers. */
-    private var route: OutputRoute = OutputRoute.Unknown
+    private var routeBefore: OutputRoute = OutputRoute.Unknown
 
     /**
      * Reads the route again: its latency goes to the C sink, and headphones that gave way to
@@ -395,10 +401,11 @@ public class CoreAudioSink private constructor(
         val (noisy, lease) = synchronized(lock) {
             val sink = handle ?: return
             applyOutputLatency(sink, deviceId)
-            val before = route
+            val before = routeBefore
             val now = readRoute(deviceId)
-            route = now
+            routeBefore = now
             headphones.value = readHeadphones(deviceId)
+            shownRoute.value = readShownRoute(deviceId)
             val spatialBefore = spatialRoute
             spatialRoute = readSpatial(deviceId)
             // A change of spatial audio changes who folds the surround channels, so the output is built again.
@@ -462,6 +469,12 @@ public class CoreAudioSink private constructor(
 
     private fun readHeadphones(deviceId: UInt): Boolean? = try {
         outputDevices.headphones(deviceId)
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun readShownRoute(deviceId: UInt): AudioRoute? = try {
+        outputDevices.audioRoute(deviceId)
     } catch (_: Throwable) {
         null
     }
@@ -634,6 +647,7 @@ public class CoreAudioSink private constructor(
             val openedOn = readRoute(deviceId)
             val openedSpatial = readSpatial(deviceId)
             headphones.value = readHeadphones(deviceId)
+            shownRoute.value = readShownRoute(deviceId)
 
             // Published inside the lock, so a diagnostic read from another thread sees either nothing
             // or the complete device/ring/session transaction. Opening itself belongs to the session
@@ -645,7 +659,7 @@ public class CoreAudioSink private constructor(
                 requestedChannels = request.channels
                 reportedChannels = 0
                 sessionLease = acquiredLease
-                route = openedOn
+                routeBefore = openedOn
                 spatialRoute = openedSpatial
                 deviceWatch = if (latencyWatch == null && resetWatch == null) watch else AutoCloseable {
                     try {
@@ -756,7 +770,8 @@ public class CoreAudioSink private constructor(
             sessionLease = null
             deviceWatch = null
             reportedOutputLatency.value = null
-            route = OutputRoute.Unknown
+            routeBefore = OutputRoute.Unknown
+            shownRoute.value = null
             pendingNoisy.value = null
             pendingFormat.value = null
             requestedChannels = 0

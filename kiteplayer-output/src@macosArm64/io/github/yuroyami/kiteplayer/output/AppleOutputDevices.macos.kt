@@ -2,6 +2,8 @@
 
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.AudioRoute
+import io.github.yuroyami.kiteplayer.AudioRouteKind
 import io.github.yuroyami.kiteplayer.AudioOutputDevice
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -216,6 +218,15 @@ internal object MacOutputDevices : AppleOutputDevices {
             dataSource = uintProperty(target, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput),
         )
         return OutputRoute(kind, deviceName(target))
+    }
+
+    /** The device by its UID. The jack of a Mac shares the device of its speaker, so headphones there get an id of their own. */
+    override fun audioRoute(device: UInt): AudioRoute? {
+        val target = if (device == 0u) defaultOutputDevice() else device
+        val uid = (if (target == 0u) null else deviceString(target, kAudioDevicePropertyDeviceUID)) ?: return null
+        val transport = uintProperty(target, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal)
+        val kind = routeKindOf(transport, headphones = outputRoute(target).kind == OutputRouteKind.Headphones)
+        return AudioRoute(if (kind == AudioRouteKind.Wired) "$uid/headphones" else uid, deviceName(target) ?: uid, kind)
     }
 
     /**

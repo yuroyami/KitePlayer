@@ -803,7 +803,7 @@ class KitePlayerTest {
         val withoutItem = open.copy(
             status = closed.status, media = null, duration = null, durationIsEstimate = false, seekable = closed.seekable,
             videoSize = null, tracks = Tracks.Empty, chapters = emptyList(), editions = emptyList(), edition = null,
-            metadata = emptyMap(), lyrics = null, audioSessionId = null, appliedReplayGainDb = null, audioOutput = null,
+            metadata = emptyMap(), lyrics = null, audioSessionId = null, appliedReplayGainDb = null, audioOutput = null, audioRoute = null,
             shownAspect = null, subtitleTypesetter = null, generation = closed.generation, playRequested = false,
             preloadedIndex = null, reconnecting = false, dialogueSource = closed.dialogueSource,
         )

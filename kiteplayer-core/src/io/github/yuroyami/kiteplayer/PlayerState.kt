@@ -289,6 +289,13 @@ public class PlayerSnapshot(
     public val keptTracks: KeptTracks? = null,
     /** What [KitePlayer.setDialogueLevel] moves in the sound that plays (#1789). */
     public val dialogueSource: DialogueSource = DialogueSource.None,
+    /** The output that plays now, or null while none is open and on a platform that does not say (#1753). */
+    public val audioRoute: AudioRoute? = null,
+    /**
+     * The sound delay of each output by its [AudioRoute.id], or null while one delay counts for every output. See
+     * [KitePlayer.setAudioDelays].
+     */
+    public val audioDelays: Map<String, Duration>? = null,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -403,6 +410,9 @@ public class PlayerSnapshot(
     /** [audioDelay] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
     public val audioDelayMillis: Long get() = audioDelay.inWholeMilliseconds
 
+    /** [audioDelays] in milliseconds. For Java, which cannot read a [Duration]. */
+    public val audioDelaysMillis: Map<String, Long>? get() = audioDelays?.mapValues { it.value.inWholeMilliseconds }
+
     /** [subtitleDelay] in milliseconds. For Java, which cannot read a [Duration] (#1241). */
     public val subtitleDelayMillis: Long get() = subtitleDelay.inWholeMilliseconds
 
@@ -485,7 +495,9 @@ public class PlayerSnapshot(
             container == other.container &&
             sizeBytes == other.sizeBytes &&
             keptTracks == other.keptTracks &&
-            dialogueSource == other.dialogueSource
+            dialogueSource == other.dialogueSource &&
+            audioRoute == other.audioRoute &&
+            audioDelays == other.audioDelays
     }
 
     override fun hashCode(): Int {
@@ -563,6 +575,8 @@ public class PlayerSnapshot(
         result = 31 * result + sizeBytes.hashCode()
         result = 31 * result + keptTracks.hashCode()
         result = 31 * result + dialogueSource.hashCode()
+        result = 31 * result + audioRoute.hashCode()
+        result = 31 * result + audioDelays.hashCode()
         return result
     }
 
@@ -592,7 +606,8 @@ public class PlayerSnapshot(
             "stoppedAtMarker=$stoppedAtMarker, loopRounds=$loopRounds, loopRound=$loopRound, " +
             "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData, " +
             "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, " +
-            "container=$container, sizeBytes=$sizeBytes, keptTracks=$keptTracks, dialogueSource=$dialogueSource)"
+            "container=$container, sizeBytes=$sizeBytes, keptTracks=$keptTracks, dialogueSource=$dialogueSource, " +
+            "audioRoute=$audioRoute, audioDelays=$audioDelays)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -670,6 +685,8 @@ public class PlayerSnapshot(
         sizeBytes: Long? = this.sizeBytes,
         keptTracks: KeptTracks? = this.keptTracks,
         dialogueSource: DialogueSource = this.dialogueSource,
+        audioRoute: AudioRoute? = this.audioRoute,
+        audioDelays: Map<String, Duration>? = this.audioDelays,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -745,6 +762,8 @@ public class PlayerSnapshot(
         sizeBytes = sizeBytes,
         keptTracks = keptTracks,
         dialogueSource = dialogueSource,
+        audioRoute = audioRoute,
+        audioDelays = audioDelays,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

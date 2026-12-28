@@ -126,6 +126,8 @@ public class PlayerMemento(
      * (#1810). Empty when nothing was seen yet.
      */
     public val furthestPositions: List<Duration> = emptyList(),
+    /** The sound delay of each output, as [PlayerSnapshot.audioDelays] says it, or null for one that counts for all (#1753). */
+    public val audioDelays: Map<String, Duration>? = null,
 ) {
     /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -230,6 +232,13 @@ public class PlayerMemento(
         put("subtitleStretch", subtitleStretch.toString())
         put("secondarySubtitleStretch", secondarySubtitleStretch.toString())
         if (furthestPositions.isNotEmpty()) put("furthestPositions", furthestPositions.joinToString(" ") { it.inWholeMicroseconds.toString() })
+        audioDelays?.let { delays ->
+            put("audioDelays.size", delays.size.toString())
+            delays.entries.forEachIndexed { at, (output, delay) ->
+                put("audioDelays.$at.output", output)
+                put("audioDelays.$at.delay", delay.inWholeMicroseconds.toString())
+            }
+        }
         put("audioDelay", audioDelay.inWholeMicroseconds.toString())
         audioLanguage?.let { put("audioLanguage", it) }
         subtitleLanguage?.let { put("subtitleLanguage", it) }
@@ -496,6 +505,9 @@ public class PlayerMemento(
                 secondarySubtitleStretch = properties["secondarySubtitleStretch"]?.toDouble() ?: 1.0,
                 furthestPositions = properties["furthestPositions"]
                     ?.split(" ")?.filter { it.isNotBlank() }?.map { it.toLong().microseconds }.orEmpty(),
+                audioDelays = properties["audioDelays.size"]?.toInt()?.let { size ->
+                    (0 until size).associate { need("audioDelays.$it.output") to need("audioDelays.$it.delay").toLong().microseconds }
+                },
                 audioDelay = need("audioDelay").toLong().microseconds,
                 audioLanguage = properties["audioLanguage"],
                 subtitleLanguage = properties["subtitleLanguage"],
@@ -611,6 +623,7 @@ public class PlayerMemento(
             subtitleStretch == other.subtitleStretch &&
             secondarySubtitleStretch == other.secondarySubtitleStretch &&
             furthestPositions == other.furthestPositions &&
+            audioDelays == other.audioDelays &&
             audioDelay == other.audioDelay &&
             audioLanguage == other.audioLanguage &&
             audioTrack == other.audioTrack &&
@@ -664,6 +677,7 @@ public class PlayerMemento(
         result = 31 * result + subtitleStretch.hashCode()
         result = 31 * result + secondarySubtitleStretch.hashCode()
         result = 31 * result + furthestPositions.hashCode()
+        result = 31 * result + audioDelays.hashCode()
         result = 31 * result + audioDelay.hashCode()
         result = 31 * result + audioLanguage.hashCode()
         result = 31 * result + audioTrack.hashCode()
@@ -721,7 +735,8 @@ public class PlayerMemento(
             "stereo3dMode=$stereo3dMode, audioTrack=$audioTrack, subtitleTrack=$subtitleTrack, " +
             "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd, stoppedAtMillis=$stoppedAtMillis, " +
-            "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, furthestPositions=$furthestPositions)"
+            "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, furthestPositions=$furthestPositions, " +
+            "audioDelays=$audioDelays)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -775,6 +790,7 @@ public class PlayerMemento(
         subtitleStretch: Double = this.subtitleStretch,
         secondarySubtitleStretch: Double = this.secondarySubtitleStretch,
         furthestPositions: List<Duration> = this.furthestPositions,
+        audioDelays: Map<String, Duration>? = this.audioDelays,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -826,6 +842,7 @@ public class PlayerMemento(
         subtitleStretch = subtitleStretch,
         secondarySubtitleStretch = secondarySubtitleStretch,
         furthestPositions = furthestPositions,
+        audioDelays = audioDelays,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -888,6 +905,7 @@ public class PlayerMemento(
         subtitleStretch = this.subtitleStretch,
         secondarySubtitleStretch = this.secondarySubtitleStretch,
         furthestPositions = this.furthestPositions,
+        audioDelays = this.audioDelays,
     )
 }
 

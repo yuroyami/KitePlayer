@@ -1392,6 +1392,26 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Keeps a sound delay for each output (#1753). A wireless speaker that needs 200 ms then leaves the delay of the
+     * phone's own speaker alone, and a change of the output brings the right delay with it.
+     *
+     * [delays] holds the delays from an earlier run, by [AudioRoute.id], and is empty the first time. From then on
+     * [setAudioDelay] sets the delay of the output that plays, and [PlayerSnapshot.audioDelays] has all of them for
+     * the app to store. An output with no delay of its own gets the one under the empty id, or none. The empty id also
+     * stands for the output of a platform that does not name it. A delay that is set when this is turned on stays with
+     * the output that plays.
+     *
+     * Null, which is the start, goes back to one delay for every output: the one that is set now.
+     *
+     * @throws IllegalArgumentException when a delay is not finite or is more than [DELAY_MAX] either way.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setAudioDelays(delays: Map<String, Duration>?) {
+        delays?.values?.forEach { checkDelay("audio delay", it) }
+        core.post(CoreCommand.SetAudioDelays(delays?.toMap(), CompletableDeferred()))
+    }
+
+    /**
      * Loads a subtitle FILE during playback, appends it to [PlayerSnapshot.tracks] as an
      * external track, selects it, and returns its id once it is really showing.
      *
@@ -2064,6 +2084,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             subtitleStretch = snapshot.subtitleStretch,
             secondarySubtitleStretch = snapshot.secondarySubtitleStretch,
             audioDelay = snapshot.audioDelay,
+            audioDelays = snapshot.audioDelays,
             audioLanguage = tracks.selectedAudio?.let { tracks.find(it) }?.language,
             subtitleLanguage = tracks.selectedSubtitle?.let { tracks.find(it) }?.language,
             subtitlesOff = tracks.selectedSubtitle == null && tracks.subtitles.isNotEmpty(),
@@ -2148,6 +2169,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         require(memento.pitchSemitones.isFinite()) { "the pitch must be finite, was ${memento.pitchSemitones}" }
         checkDelay("subtitle delay", memento.subtitleDelay)
         checkDelay("audio delay", memento.audioDelay)
+        memento.audioDelays?.values?.forEach { checkDelay("audio delay", it) }
         SubtitleTiming.checkStretch(memento.subtitleStretch)
         SubtitleTiming.checkStretch(memento.secondarySubtitleStretch)
         checkSubtitleScale(memento.subtitleScale)
@@ -2187,7 +2209,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             { setSubtitleDelay(memento.subtitleDelay) },
             { setSubtitleStretch(memento.subtitleStretch) },
             { setSecondarySubtitleStretch(memento.secondarySubtitleStretch) },
-            { setAudioDelay(memento.audioDelay) },
+            // The delay of the memento belongs to the output of that time, which may not be the one of now.
+            { setAudioDelays(memento.audioDelays) },
+            { if (memento.audioDelays == null) setAudioDelay(memento.audioDelay) },
             { setBalance(memento.balance) },
             { setStereoMode(memento.stereoMode) },
             { setNightMode(memento.nightMode) },

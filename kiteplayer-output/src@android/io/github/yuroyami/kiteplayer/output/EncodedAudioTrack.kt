@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.output
 
+import android.media.AudioRouting
+import io.github.yuroyami.kiteplayer.AudioRoute
 import android.media.AudioAttributes
 import android.media.AudioTimestamp
 import android.media.AudioTrack
@@ -39,6 +41,9 @@ internal interface EncodedTrackDriver {
 
     /** The platform's timestamp of a played frame, or null when it has none yet. */
     fun timestamp(): DriverTimestamp?
+
+    /** The output the track plays through now, or null when the platform has not said yet (#1753). */
+    fun route(): AudioRoute? = null
 }
 
 internal fun interface EncodedTrackDriverFactory {
@@ -121,6 +126,8 @@ internal class PlatformEncodedTrackDriver(format: EncodedAudioFormat, content: A
     private val stamp = AudioTimestamp()
     private val out = DriverTimestamp()
     private var buffer: java.nio.ByteBuffer = java.nio.ByteBuffer.allocateDirect(0)
+    @Volatile private var output: AudioRoute? = null
+    private val routing = AudioRouting.OnRoutingChangedListener { output = it.routedDevice?.let(::audioRouteOf) }
 
     init {
         val platform = requireNotNull(platformFormatOf(format)) { "this Android has no encoding for ${format.encoding}" }
@@ -134,6 +141,7 @@ internal class PlatformEncodedTrackDriver(format: EncodedAudioFormat, content: A
             track.release()
             throw IllegalStateException("AudioTrack did not initialise ${format.encoding} at ${format.sampleRate} Hz")
         }
+        track.addOnRoutingChangedListener(routing, null)
     }
 
     override fun onWriterThreadStart() {
@@ -144,7 +152,12 @@ internal class PlatformEncodedTrackDriver(format: EncodedAudioFormat, content: A
     override fun pause() = track.pause()
     override fun stop() = track.stop()
     override fun flush() = track.flush()
-    override fun release() = track.release()
+    override fun release() {
+        track.removeOnRoutingChangedListener(routing)
+        track.release()
+    }
+
+    override fun route(): AudioRoute? = output
     override fun setVolume(gain: Float) {
         track.setVolume(gain)
     }
@@ -187,6 +200,9 @@ internal class EncodedTrackOutput(
     /* The writer never takes [lock], because a lifecycle call may hold it, so the play head has its own. */
     private val lock = Any()
     private val headLock = Any()
+
+    fun route(): AudioRoute? = driver.route()
+
     private var released = false
     private var writer: Thread? = null
     @Volatile private var running = false

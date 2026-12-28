@@ -4,6 +4,8 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import io.github.yuroyami.kiteplayer.AudioRoute
+import io.github.yuroyami.kiteplayer.AudioRouteKind
 
 /**
  * How many channels the route that media plays through carries, or null when Android does not say
@@ -59,4 +61,28 @@ internal fun routeChannelCount(type: Int, channelCounts: IntArray): Int? = when 
     AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
     -> 2
     else -> channelCounts.maxOrNull()?.takeIf { it > 0 }
+}
+
+/**
+ * The output [device] as the player names it (#1753). Android numbers a device anew each time it connects, so the
+ * kind and the name are its id. Its address would need the Bluetooth permission.
+ */
+internal fun audioRouteOf(device: AudioDeviceInfo): AudioRoute {
+    val kind = routeKindOf(device.type)
+    val name = device.productName?.toString().orEmpty()
+    return AudioRoute("${kind.name}:$name", name.ifEmpty { kind.name }, kind)
+}
+
+/** How an output of [type] is connected. */
+internal fun routeKindOf(type: Int): AudioRouteKind = when (type) {
+    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> AudioRouteKind.Speaker
+    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_LINE_ANALOG,
+    AudioDeviceInfo.TYPE_LINE_DIGITAL, AudioDeviceInfo.TYPE_AUX_LINE,
+    -> AudioRouteKind.Wired
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET,
+    AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_BROADCAST, AudioDeviceInfo.TYPE_HEARING_AID,
+    -> AudioRouteKind.Bluetooth
+    AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_ACCESSORY, AudioDeviceInfo.TYPE_USB_HEADSET -> AudioRouteKind.Usb
+    AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC -> AudioRouteKind.Hdmi
+    else -> AudioRouteKind.Other
 }

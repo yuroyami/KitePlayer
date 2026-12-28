@@ -1,5 +1,14 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.AudioRoute
+import io.github.yuroyami.kiteplayer.AudioRouteKind
+import platform.AVFAudio.AVAudioSessionPortUSBAudio
+import platform.AVFAudio.AVAudioSessionPortLineOut
+import platform.AVFAudio.AVAudioSessionPortHDMI
+import platform.AVFAudio.AVAudioSessionPortBuiltInSpeaker
+import platform.AVFAudio.AVAudioSessionPortBuiltInReceiver
+import platform.AVFAudio.AVAudioSessionPortBluetoothHFP
+import platform.AVFAudio.AVAudioSessionPortAirPlay
 import io.github.yuroyami.kiteplayer.AudioOutputDevice
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionPortBluetoothA2DP
@@ -49,6 +58,21 @@ internal actual fun platformAppleOutputDevices(): AppleOutputDevices = object : 
         val ports = AVAudioSession.sharedInstance().currentRoute.outputs.mapNotNull { (it as? AVAudioSessionPortDescription)?.portType }
         if (ports.isEmpty()) return null
         return ports.any { it == AVAudioSessionPortHeadphones || it == AVAudioSessionPortBluetoothA2DP || it == AVAudioSessionPortBluetoothLE }
+    }
+
+    /** The first output of the current route, by the port that the session names. */
+    override fun audioRoute(device: UInt): AudioRoute? {
+        val port = AVAudioSession.sharedInstance().currentRoute.outputs.firstNotNullOfOrNull { it as? AVAudioSessionPortDescription } ?: return null
+        val kind = when (port.portType) {
+            AVAudioSessionPortBuiltInSpeaker, AVAudioSessionPortBuiltInReceiver -> AudioRouteKind.Speaker
+            AVAudioSessionPortHeadphones, AVAudioSessionPortLineOut -> AudioRouteKind.Wired
+            AVAudioSessionPortBluetoothA2DP, AVAudioSessionPortBluetoothLE, AVAudioSessionPortBluetoothHFP -> AudioRouteKind.Bluetooth
+            AVAudioSessionPortUSBAudio -> AudioRouteKind.Usb
+            AVAudioSessionPortHDMI -> AudioRouteKind.Hdmi
+            AVAudioSessionPortAirPlay -> AudioRouteKind.AirPlay
+            else -> AudioRouteKind.Other
+        }
+        return AudioRoute(port.UID, port.portName, kind)
     }
 
     /** The session's output latency for the current route, which is the only route there is. */

@@ -520,6 +520,11 @@ public class KitePlayerJava(
         player.setAudioDelay(millis.milliseconds)
     }
 
+    /** `KitePlayer.setAudioDelays`, in milliseconds. Null goes back to one delay for every output. */
+    public fun setAudioDelays(millis: Map<String, Long>?) {
+        player.setAudioDelays(millis?.mapValues { it.value.milliseconds })
+    }
+
     /** `KitePlayer.setSubtitleDelay`, in milliseconds. */
     public fun setSubtitleDelay(millis: Long) {
         player.setSubtitleDelay(millis.milliseconds)

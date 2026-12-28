@@ -183,6 +183,7 @@ internal sealed class Control(val member: String) {
     data class SetForcedPicturesOnly(val value: Boolean) : Control("setForcedPicturesOnly")
     data class SetSubtitleSafeArea(val value: SubtitleSafeArea) : Control("setSubtitleSafeArea")
     data class SetAudioDelay(val value: Duration) : Control("setAudioDelay")
+    data class SetAudioDelays(val delays: Map<String, Duration>?) : Control("setAudioDelays")
     data class SetSleepTimer(val timer: SleepTimer?, val fade: Duration) : Control("setSleepTimer")
     data class SetEqualizer(val settings: EqualizerSettings) : Control("setEqualizer")
     data class SetFurthestPosition(val position: Duration, val queueIndex: Int?) : Control("setFurthestPosition")
@@ -253,7 +254,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 54
+internal const val WORKER_PROTOCOL: Int = 55
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -580,6 +581,7 @@ private fun encodeControl(control: Control): JsAny = record {
         is Control.SetForcedPicturesOnly -> put("value", control.value)
         is Control.SetSubtitleSafeArea -> put("value", encodeSafeArea(control.value))
         is Control.SetAudioDelay -> put("value", control.value)
+        is Control.SetAudioDelays -> put("value", control.delays?.let(::encodeDelays))
         is Control.SetSleepTimer -> {
             put("value", control.timer?.let(::encodeSleepTimer))
             put("fade", control.fade)
@@ -817,6 +819,14 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("forcedPicturesOnly", snapshot.forcedPicturesOnly)
     put("subtitleTypesetter", snapshot.subtitleTypesetter)
     put("audioDelay", snapshot.audioDelay)
+    put("audioDelays", snapshot.audioDelays?.let(::encodeDelays))
+    snapshot.audioRoute?.let { route ->
+        put("audioRoute", record {
+            put("id", route.id)
+            put("name", route.name)
+            put("kind", route.kind.name)
+        })
+    }
     put("abLoopA", snapshot.abLoopA)
     put("abLoopB", snapshot.abLoopB)
     put("preservePitch", snapshot.preservePitch)
@@ -2142,6 +2152,7 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "setSubtitlePosition" -> Control.SetSubtitlePosition(o.float("value") ?: missing("value"))
     "setForcedPicturesOnly" -> Control.SetForcedPicturesOnly(o.bool("value") ?: missing("value"))
     "setSubtitleSafeArea" -> Control.SetSubtitleSafeArea(decodeSafeArea(o.child("value") ?: missing("value")))
+    "setAudioDelays" -> Control.SetAudioDelays(decodeDelays(o, "value"))
     "setAudioDelay" -> Control.SetAudioDelay(o.micros("value") ?: missing("value"))
     "setSleepTimer" -> Control.SetSleepTimer(o.child("value")?.let(::decodeSleepTimer), o.micros("fade") ?: missing("fade"))
     "setEqualizer" -> Control.SetEqualizer(decodeEqualizer(o.child("value") ?: missing("value")))
@@ -2304,6 +2315,14 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         forcedPicturesOnly = o.bool("forcedPicturesOnly") ?: default.forcedPicturesOnly,
         subtitleTypesetter = o.str("subtitleTypesetter"),
         audioDelay = o.micros("audioDelay") ?: default.audioDelay,
+        audioDelays = decodeDelays(o, "audioDelays"),
+        audioRoute = o.child("audioRoute")?.let { route ->
+            AudioRoute(
+                route.str("id") ?: missing("id"),
+                route.str("name") ?: missing("name"),
+                route.enum<AudioRouteKind>("kind") ?: AudioRouteKind.Other,
+            )
+        },
         abLoopA = o.micros("abLoopA"),
         abLoopB = o.micros("abLoopB"),
         preservePitch = o.bool("preservePitch") ?: default.preservePitch,
@@ -3187,6 +3206,12 @@ private inline fun <reified E : Enum<E>> JsAny.enum(key: String): E? {
     val name = str(key) ?: return null
     return enumValues<E>().firstOrNull { it.name == name }
 }
+
+/** Sound delays by output, in microseconds. */
+private fun encodeDelays(delays: Map<String, Duration>): JsAny = delays.mapValues { it.value.inWholeMicroseconds.toString() }.toJsObject()
+
+private fun decodeDelays(o: JsAny, key: String): Map<String, Duration>? =
+    if (o.child(key) == null) null else o.map(key).mapValues { it.value.toLong().microseconds }
 
 private fun JsAny.map(key: String): Map<String, String> {
     val o = child(key) ?: return emptyMap()

@@ -635,6 +635,9 @@ public class KitePlayerWorker private constructor(
     /** Delays the sound against the picture. */
     public fun setAudioDelay(value: Duration): Unit = send(Control.SetAudioDelay(value))
 
+    /** Keeps a sound delay for each output. A browser does not name its output, so all of them share the one under the empty id. */
+    public fun setAudioDelays(delays: Map<String, Duration>?): Unit = send(Control.SetAudioDelays(delays))
+
     /** Stops playback later, fading the sound down first. Null cancels an armed timer. */
     public fun setSleepTimer(timer: SleepTimer?, fade: Duration = KitePlayer.DEFAULT_SLEEP_FADE): Unit =
         send(Control.SetSleepTimer(timer, fade))

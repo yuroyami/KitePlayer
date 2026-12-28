@@ -67,7 +67,7 @@ classes:
 - What the player reports: `PlayerSnapshot`, `Progress`, `LiveWindow`, `PlaybackStats`, `PlayerMemento`,
   `Tracks`, `TrackInfo`, `KeptTracks`, `KeptTrack`, `StreamVariant`, `Chapter`, `Marker`, `HlsDateRange`, `HlsSessionData`, `SubtitleTiming`, `DashEvent`,
   `Scte35Splice`, `InterstitialPlayback`, `PeriodStart`, `MediaEdition`, `MediaProgram`,
-  `MediaInspection`, `InspectedRun`, `VideoProjection`, `Stereo3dLayout`, `AudioOutputDevice`, `SourceRefusal`, `ThumbnailSet`,
+  `MediaInspection`, `InspectedRun`, `VideoProjection`, `Stereo3dLayout`, `AudioOutputDevice`, `AudioRoute`, `SourceRefusal`, `ThumbnailSet`,
   `LoudnessResult`, `SubtitleLines`, `MediaSessionState`, `PlayerControlsSnapshot`, `PlayerControlsOption`,
   `DownloadProgress`, `DownloadEntry`, `PlaylistEntry`, `PlaylistContents` and `LibraryRequest`.
 - What a caller passes in: `MediaItem`, `LiveLimits`, `CaptionServiceInfo`, `ViewerRules`, `RecordingOptions`, `DrmConfig`, `LinkedFile`, `AudioSource`, `SubtitleSource`,

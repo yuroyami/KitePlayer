@@ -198,6 +198,8 @@ class WorkerProtocolTest {
         forcedPicturesOnly = true,
         subtitleTypesetter = "libass",
         audioDelay = 200.milliseconds,
+        audioDelays = mapOf("bt" to 200.milliseconds),
+        audioRoute = AudioRoute("bt", "Speaker", AudioRouteKind.Bluetooth),
         abLoopA = 10.seconds,
         abLoopB = 20.seconds,
         preservePitch = false,
@@ -659,6 +661,9 @@ class WorkerProtocolTest {
             Control.SetForcedPicturesOnly(false),
             Control.SetSubtitleSafeArea(SubtitleSafeArea(0.05f, 0.1f, 0.15f, 0.2f)),
             Control.SetAudioDelay(Duration.INFINITE),
+            Control.SetAudioDelays(mapOf("" to 40.milliseconds, "a b" to (-200).milliseconds)),
+            Control.SetAudioDelays(emptyMap()),
+            Control.SetAudioDelays(null),
             Control.SetSleepTimer(SleepTimer.After(30.minutes), 5.seconds),
             Control.SetSleepTimer(SleepTimer.At(90.seconds), Duration.ZERO),
             Control.SetSleepTimer(SleepTimer.EndOfItem, KitePlayer.DEFAULT_SLEEP_FADE),
@@ -675,7 +680,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(48, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(49, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.AudioRoute
 import io.github.yuroyami.kiteplayer.LatencyQuality
 import io.github.yuroyami.kiteplayer.MonotonicClock
 import io.github.yuroyami.kiteplayer.PlaybackError
@@ -67,6 +68,11 @@ public class DesktopAudioSink internal constructor(
     private val positionLock = Any()
 
     private var driver: SourceDataLineDriver? = null
+
+    /** The mixer that the line was opened on (#1753). Java Sound does not say when the system moves the sound of an open line. */
+    @Volatile
+    override var route: AudioRoute? = null
+        private set
     private var accepted: AudioFormat? = null
     private var render: AudioRenderCallback? = null
     private var blockFrames = 0
@@ -194,6 +200,7 @@ public class DesktopAudioSink internal constructor(
             submittedFrames = 0L
             rebasePosition(opened)
             startWatchLocked()
+            route = driverFactory.outputName()?.let { AudioRoute(it, it) }
             return format
         }
     }
@@ -387,6 +394,7 @@ public class DesktopAudioSink internal constructor(
              * failure, and the host suite's negative control proves it can. */
             d.close()
             driver = null
+            route = null
         }
     }
 

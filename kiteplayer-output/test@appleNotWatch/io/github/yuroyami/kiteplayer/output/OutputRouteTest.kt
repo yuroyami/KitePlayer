@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.AudioRouteKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -28,6 +29,16 @@ class OutputRouteTest {
         assertEquals(OutputRouteKind.Headphones, classifyOutput(bluetooth, code("hdph"), null))
         assertEquals(OutputRouteKind.Speakers, classifyOutput(bluetooth, code("spkr"), null), "a Bluetooth speaker is a speaker")
         assertEquals(OutputRouteKind.Headphones, classifyOutput(usb, code("hdph"), null), "a USB headset")
+    }
+
+    @Test
+    fun theShownRouteSaysHowTheOutputIsConnected() {
+        assertEquals(AudioRouteKind.Speaker, routeKindOf(builtIn, headphones = false))
+        assertEquals(AudioRouteKind.Wired, routeKindOf(builtIn, headphones = true))
+        assertEquals(AudioRouteKind.Bluetooth, routeKindOf(bluetoothLe, headphones = true))
+        assertEquals(AudioRouteKind.Usb, routeKindOf(usb, headphones = true))
+        assertEquals(AudioRouteKind.Hdmi, routeKindOf(hdmi, headphones = false))
+        assertEquals(AudioRouteKind.Other, routeKindOf(null, headphones = false))
     }
 
     @Test

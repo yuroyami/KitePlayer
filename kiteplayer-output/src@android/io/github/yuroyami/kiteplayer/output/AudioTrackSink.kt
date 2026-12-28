@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.AudioRoute
 import android.content.Context
 import android.media.AudioManager
 import io.github.yuroyami.kiteplayer.AudioContent
@@ -345,6 +346,8 @@ public class AudioTrackSink internal constructor(
 
     /** The writer thread asks the driver for its route on every block, which keeps this answer up to date. */
     override val playsOnHeadphones: Boolean? get() = driver?.playsOnHeadphones()
+
+    override val route: AudioRoute? get() = driver?.route() ?: encoded?.route()
 
     /* The mode the engine asks for before each open (#1008). */
     @Volatile private var outputMode: AudioOutputMode = AudioOutputMode.Pcm

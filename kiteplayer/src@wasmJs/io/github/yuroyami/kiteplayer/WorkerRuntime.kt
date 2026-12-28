@@ -299,6 +299,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Control.SetForcedPicturesOnly -> setForcedPicturesOnly(control.value)
             is Control.SetSubtitleSafeArea -> setSubtitleSafeArea(control.value)
             is Control.SetAudioDelay -> setAudioDelay(control.value)
+            is Control.SetAudioDelays -> setAudioDelays(control.delays)
             is Control.SetSleepTimer -> setSleepTimer(control.timer, control.fade)
             is Control.SetEqualizer -> setEqualizer(control.settings)
             is Control.SetFurthestPosition -> setFurthestPosition(control.position, control.queueIndex)

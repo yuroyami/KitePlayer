@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The player names the output that the sound comes out of, with its kind, in `PlayerSnapshot.audioRoute`. After
+  `setAudioDelays` it keeps a sound delay for each output, and a change of the output brings the right one with it (#1753).
 - Karaoke: the words of a line light up as they are sung, from enhanced LRC, WebVTT, ASS and TTML lyrics, on every renderer.
   `StyledSpan.wordOffsetMicros` gives an app the time of each word, and `CueStyle.unsungColor` its colour before that. Lyrics
   in Apple's TTML form open too (#1639).
@@ -443,7 +445,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 54, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 55, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

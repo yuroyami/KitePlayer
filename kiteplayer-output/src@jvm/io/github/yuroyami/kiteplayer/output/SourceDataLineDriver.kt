@@ -82,6 +82,9 @@ internal fun interface SourceDataLineDriverFactory {
     /** The output mixer every line of this factory comes from, or null for the system default. */
     val boundDevice: String? get() = null
 
+    /** The name of the mixer that its lines come from (#1753), or null when it cannot say. */
+    fun outputName(): String? = boundDevice
+
     /**
      * Whether [boundDevice] is still listed. The sink asks about once a second while it is open,
      * because a line on a mixer that went away may block in `write` and never report a thing.
@@ -118,6 +121,8 @@ internal fun wireFormatFor(accepted: AudioFormat): WireFormat = WireFormat(
 internal object PlatformSourceDataLineDriverFactory : SourceDataLineDriverFactory {
     override fun create(accepted: AudioFormat): SourceDataLineDriver =
         PlatformSourceDataLineDriver(accepted)
+
+    override fun outputName(): String? = runCatching { AudioSystem.getMixer(null).mixerInfo.name }.getOrNull()
 
     override fun supports(format: AudioFormat): Boolean = runCatching {
         AudioSystem.isLineSupported(DataLine.Info(SourceDataLine::class.java, wireFormatFor(format)))

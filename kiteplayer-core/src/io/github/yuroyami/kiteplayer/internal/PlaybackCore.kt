@@ -2478,6 +2478,37 @@ internal class PlaybackCore(
         set(value) {
             audioDelayCell.value = value
         }
+
+    /** The delay of each output by its id, or null while one delay counts for all of them (#1753). */
+    private var audioDelays: Map<String, Duration>? = null
+
+    /** The last output that a sink named. A sink that is not open yet names none, and the sound is most likely to come out of this one. */
+    private var audioRoute: io.github.yuroyami.kiteplayer.AudioRoute? = null
+
+    private fun setAudioDelays(delays: Map<String, Duration>?) {
+        val before = audioDelays
+        audioDelays = delays?.toMap()
+        if (delays == null) return
+        val output = audioRoute?.id ?: UNNAMED_OUTPUT
+        if (before == null && output !in delays && audioDelay != Duration.ZERO) {
+            // The delay that is heard now was set for this output.
+            audioDelays = delays + (output to audioDelay)
+        } else {
+            audioDelay = delayOf(output, delays)
+        }
+    }
+
+    private fun delayOf(output: String, delays: Map<String, Duration>): Duration = delays[output] ?: delays[UNNAMED_OUTPUT] ?: Duration.ZERO
+
+    /** Takes the output that [sink] plays through, and the delay that belongs to it (#1753). */
+    private fun followAudioRoute(sink: io.github.yuroyami.kiteplayer.spi.AudioSink?) {
+        val now = sink?.route ?: return
+        val before = audioRoute
+        if (now == before) return
+        audioRoute = now
+        if (now.id != before?.id) audioDelays?.let { audioDelay = delayOf(now.id, it) }
+        publishSnapshot()
+    }
     private var closed = false
     private var terminated = false
 
@@ -5791,8 +5822,13 @@ internal class PlaybackCore(
             }
             is CoreCommand.SetAudioDelay -> {
                 audioDelay = command.value
+                audioDelays = audioDelays?.plus((audioRoute?.id ?: UNNAMED_OUTPUT) to command.value)
                 // Nothing else to touch: the video schedule reads the biased master on its next
                 // tick and SyncLaw walks the picture over within a frame or two, smoothly.
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetAudioDelays -> {
+                setAudioDelays(command.value)
                 command.reply.complete(Unit)
             }
             is CoreCommand.AddExternalSubtitle -> addExternalSubtitle(command)
@@ -10297,6 +10333,7 @@ internal class PlaybackCore(
      */
     private suspend fun handleOutputChange() {
         val active = session
+        followAudioRoute(active?.sink)
         askForReadableSound(active)
         takeDeviceChange(active)
         askForLivingOutput(active)
@@ -10381,6 +10418,8 @@ internal class PlaybackCore(
         retireOutput(active, old)
         active.audio = prepared.playback
         active.sink = prepared.sink
+        // Before the sound moves, so that the picture and the new output start together.
+        followAudioRoute(prepared.sink)
         active.negotiatedFormat = prepared.negotiated
         active.deviceRequest = prepared.request
         if (decoder !== lane.decoder) {
@@ -10437,6 +10476,9 @@ internal class PlaybackCore(
         probedSink?.let { kept -> withContext(NonCancellable) { runCatching { kept.close() } } }
         probedSink = null
     }
+
+    /** The key in [audioDelays] for an output with no name, whose delay also counts for each output without one of its own. */
+    private val UNNAMED_OUTPUT = ""
 
     private fun deviceFailure(id: String?, failure: Throwable): PlaybackException {
         val error = (failure as? PlaybackException)?.error as? PlaybackError.AudioDeviceUnavailable
@@ -21006,6 +21048,8 @@ internal class PlaybackCore(
             forcedPicturesOnly = forcedPicturesOnly,
             subtitleTypesetter = session?.typeset?.providerId,
             audioDelay = audioDelay,
+            audioDelays = audioDelays,
+            audioRoute = audioRoute.takeIf { session?.sink != null },
             abLoopA = abLoopA,
             abLoopB = abLoopB,
             loopRounds = rounds,

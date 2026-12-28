@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.output
 
+import io.github.yuroyami.kiteplayer.AudioRoute
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioRouting
@@ -88,6 +89,9 @@ internal interface AudioTrackDriver {
 
     /** Whether that device is headphones or a headset, or null when the platform has not said yet (#1674). */
     fun playsOnHeadphones(): Boolean? = null
+
+    /** That device for the player to show, or null when the platform has not said yet (#1753). */
+    fun route(): AudioRoute? = null
 }
 
 /**
@@ -243,10 +247,12 @@ internal class PlatformAudioTrackDriver(
     @Volatile private var route: String? = null
     private val routing = AudioRouting.OnRoutingChangedListener { keepRoute(it.routedDevice) }
     @Volatile private var headphones: Boolean? = null
+    @Volatile private var output: AudioRoute? = null
 
     private fun keepRoute(device: AudioDeviceInfo?) {
         route = routeKeyOf(device)
         headphones = device?.let { isHeadphones(it.type) }
+        output = device?.let(::audioRouteOf)
     }
 
     init {
@@ -259,6 +265,8 @@ internal class PlatformAudioTrackDriver(
     }
 
     override fun playsOnHeadphones(): Boolean? = headphones
+
+    override fun route(): AudioRoute? = output
 
     override val bufferSizeInFrames: Int get() = track.bufferSizeInFrames
 

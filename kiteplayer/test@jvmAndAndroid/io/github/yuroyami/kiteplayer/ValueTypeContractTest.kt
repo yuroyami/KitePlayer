@@ -67,6 +67,7 @@ class ValueTypeContractTest {
         AudioConfig(),
         AudioSettings(),
         AudioOutputDevice("id", "Speakers", true),
+        AudioRoute("id", "Speakers", AudioRouteKind.Bluetooth),
         AudioOutputState(AudioOutputMode.Pcm, 2, 48_000),
         AudioSource("file:///a.m4a"),
         Backends(),
@@ -190,6 +191,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(97, samples.size)
+        assertEquals(98, samples.size)
     }
 }

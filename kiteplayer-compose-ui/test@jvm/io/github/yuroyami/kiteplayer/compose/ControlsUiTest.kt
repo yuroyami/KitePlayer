@@ -287,7 +287,7 @@ class ControlsUiTest {
         showControls(target)
         onNodeWithContentDescription("Play").requestFocus().assert(isFocused())
         onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
-        onNodeWithContentDescription("Next").assert(isFocused())
+        onNodeWithContentDescription("Forward 10 seconds").assert(isFocused())
         onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) }
         onNodeWithContentDescription("Play").assert(isFocused())
 

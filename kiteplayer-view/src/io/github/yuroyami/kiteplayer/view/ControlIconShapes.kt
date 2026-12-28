@@ -49,6 +49,21 @@ internal object ControlIconShapes {
         }
     }
 
+    /** Two triangles that point back, for a step through the film. */
+    val StepBack = icon {
+        filled {
+            polygon(12.0, 6.0, 4.0, 12.0, 12.0, 18.0)
+            polygon(20.0, 6.0, 12.0, 12.0, 20.0, 18.0)
+        }
+    }
+
+    val StepForward = icon {
+        filled {
+            polygon(4.0, 6.0, 12.0, 12.0, 4.0, 18.0)
+            polygon(12.0, 6.0, 20.0, 12.0, 12.0, 18.0)
+        }
+    }
+
     val Volume = icon {
         filled { speaker() }
         stroked {
@@ -166,7 +181,7 @@ internal object ControlIconShapes {
     /** Every icon, for the checks that cover all of them. */
     val All: List<List<IconLayer>> = listOf(
         Play, Pause, Previous, Next, Volume, Muted, Audio, Subtitles, Quality, Speed, FullScreen, ExitFullScreen, More,
-        PictureInPicture, Back, Lock,
+        PictureInPicture, Back, Lock, StepBack, StepForward,
     )
 
     /** The side of the grid every icon is drawn on. */

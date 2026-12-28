@@ -1085,6 +1085,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun getSubtitleCues ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getTimedEvents ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getTransportMark ()J
+	public final fun getVolumeCeiling ()F
 	public final fun inspect (Lio/github/yuroyami/kiteplayer/MediaItem;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun inspect (Lio/github/yuroyami/kiteplayer/MediaItem;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun loadSessionData (Lio/github/yuroyami/kiteplayer/HlsSessionData;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

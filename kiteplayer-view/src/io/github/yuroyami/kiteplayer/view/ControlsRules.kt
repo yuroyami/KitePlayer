@@ -208,14 +208,21 @@ public enum class PictureDrag {
 
     /** It goes up or down, so it belongs to whoever holds the player. */
     NotOurs,
+
+    /** It goes up or down where that changes the brightness or the volume (#1622). */
+    Levels,
 }
 
-/** Whether a finger that moved [dx] and [dy] scrubs, given the platform's [slop] in the same unit. */
+/**
+ * Whether a finger that moved [dx] and [dy] scrubs, given the platform's [slop] in the same unit. With [levels] a
+ * steep one changes a level, and one between the two directions does nothing.
+ */
 @KitePlayerInternalApi
 @HiddenFromObjC
-public fun pictureDrag(dx: Float, dy: Float, slop: Float): PictureDrag = when {
+public fun pictureDrag(dx: Float, dy: Float, slop: Float, levels: Boolean = false): PictureDrag = when {
     dx * dx + dy * dy <= slop * slop -> PictureDrag.Undecided
     abs(dx) > abs(dy) -> PictureDrag.Scrubs
+    levels && abs(dy) > 1.5f * abs(dx) -> PictureDrag.Levels
     else -> PictureDrag.NotOurs
 }
 

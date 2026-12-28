@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,6 +139,7 @@ import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.StepDirection
 import io.github.yuroyami.kiteplayer.StreamThumbnail
 import io.github.yuroyami.kiteplayer.TrackKind
+import io.github.yuroyami.kiteplayer.view.EDGE_GESTURES
 import io.github.yuroyami.kiteplayer.view.MenuEntry
 import io.github.yuroyami.kiteplayer.view.NoteTime
 import io.github.yuroyami.kiteplayer.view.PictureDrag
@@ -144,6 +147,7 @@ import io.github.yuroyami.kiteplayer.view.PicturePinch
 import io.github.yuroyami.kiteplayer.view.PlayerControlsCommand
 import io.github.yuroyami.kiteplayer.view.PlayerControlsKey
 import io.github.yuroyami.kiteplayer.view.PlayerControlsNote
+import io.github.yuroyami.kiteplayer.view.PlayerControlsNotePlace
 import io.github.yuroyami.kiteplayer.view.PlayerControlsOptions
 import io.github.yuroyami.kiteplayer.view.PlayerControlsPanel
 import io.github.yuroyami.kiteplayer.view.PlayerControlsPlace
@@ -177,6 +181,7 @@ import io.github.yuroyami.kiteplayer.view.sleepEntries
 import io.github.yuroyami.kiteplayer.view.speedEntries
 import io.github.yuroyami.kiteplayer.view.speedStep
 import io.github.yuroyami.kiteplayer.view.standard
+import io.github.yuroyami.kiteplayer.view.stepText
 import io.github.yuroyami.kiteplayer.view.subtitleOf
 import io.github.yuroyami.kiteplayer.view.tenthOf
 import io.github.yuroyami.kiteplayer.view.timeNote
@@ -643,7 +648,16 @@ internal fun Controls(
     }
     LaunchedEffect(visibility, visibility.notes) {
         delay(NoteTime)
-        visibility.note(null)
+        if (!visibility.noteStays) visibility.note(null)
+    }
+
+    val brightness = rememberPictureBrightness()
+    DisposableEffect(brightness) { onDispose { brightness?.restore() } }
+    val touch = remember(source) { PictureTouch(source, seekBar, visibility) }
+    SideEffect {
+        touch.options = options
+        touch.words = labels.strings
+        touch.brightness = brightness
     }
 
     if (visibility.locked && !visibility.asksToLeave) BackCloses { visibility.showLock(leaving = true) }
@@ -706,11 +720,13 @@ internal fun Controls(
             Modifier
                 .matchParentSize()
                 .then(if (pinches && !visibility.locked) Modifier.pointerInput(source) { picturePinch(source) } else Modifier)
-                .then(if (visibility.locked) Modifier else Modifier.pointerInput(seekBar, visibility) { pictureScrub(seekBar, visibility) })
+                .then(if (visibility.locked) Modifier else Modifier.pointerInput(touch) { pictureScrub(seekBar, visibility, touch) })
+                .pointerInput(touch) { touch.watchDowns(this) }
+                .then(if (visibility.locked) Modifier else Modifier.pointerInput(touch) { touch.hold(this) })
                 .focusRequester(pictureFocus)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
                     pictureFocus.requestFocus()
-                    if (visibility.locked) pressLock() else if (openMenu != null) closeMenu() else visibility.toggle()
+                    if (visibility.locked) pressLock() else if (openMenu != null) closeMenu() else touch.tapped()
                 }
                 .semantics { contentDescription = if (visibility.locked) labels.unlock else if (visibility.visible) labels.hideControls else labels.showControls },
         )
@@ -813,7 +829,11 @@ internal fun Controls(
                             error != null -> FailedItem(queue, transport, status, error, visibility, style, labels, Modifier.align(Alignment.Center))
                             joined -> if (status.loading) LoadingMark(style, labels, Modifier.align(Alignment.Center))
                             else -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                TransportRow(queue, transport, status.loading, visibility, style, labels, playFocus, Modifier.align(place))
+                                // The steps leave out in a player too narrow for all of them (#1621).
+                                val others = if (queue) 4 else 2
+                                val roomForSteps = this@BoxWithConstraints.maxWidth >= style.playButtonSize + (style.buttonSize + TransportGap) * others + 16.dp
+                                val length = options.stepLength.takeIf { options.showsStepButtons && seekBar.seekable && roomForSteps }
+                                TransportRow(queue, transport, status.loading, visibility, style, labels, playFocus, Modifier.align(place), length, seekBar::stepBy)
                             }
                         }
                     }
@@ -952,7 +972,13 @@ internal fun Controls(
             }
         }
         visibility.note?.let { note ->
-            NoteMark(note, style, Modifier.align(Alignment.TopCenter).recalculateWindowInsets().windowInsetsPadding(windowInsets).padding(top = 64.dp))
+            val place = when (note.place) {
+                PlayerControlsNotePlace.Middle -> Alignment.TopCenter
+                PlayerControlsNotePlace.Left -> AbsoluteAlignment.CenterLeft
+                PlayerControlsNotePlace.Right -> AbsoluteAlignment.CenterRight
+            }
+            val space = if (note.place == PlayerControlsNotePlace.Middle) Modifier.padding(top = 64.dp) else Modifier.padding(horizontal = 48.dp)
+            NoteMark(note, style, Modifier.align(place).recalculateWindowInsets().windowInsetsPadding(windowInsets).then(space))
         }
         if (visibility.locked) {
             if (visibility.lockShown) {
@@ -992,6 +1018,7 @@ private fun NoteMark(note: PlayerControlsNote, style: KitePlayerControlsStyle, m
                 Modifier.width(96.dp).height(3.dp).drawBehind {
                     drawRect(style.trackColor)
                     drawRect(style.accentColor, size = Size(size.width * level, size.height))
+                    note.mark?.let { drawRect(style.contentColor, Offset(size.width * it, -2.dp.toPx()), Size(1.dp.toPx(), size.height + 4.dp.toPx())) }
                 },
             )
         }
@@ -1177,11 +1204,16 @@ private fun TransportRow(
     labels: KitePlayerControlsLabels,
     playFocus: FocusRequester,
     modifier: Modifier,
+    stepLength: Duration?,
+    onStep: (Duration) -> Unit,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        TransportButtons(queue, transport, visibility, style, labels, playFocus, style.playButtonSize, style.iconSize * 1.5f, loading)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(TransportGap), verticalAlignment = Alignment.CenterVertically) {
+        TransportButtons(queue, transport, visibility, style, labels, playFocus, style.playButtonSize, style.iconSize * 1.5f, loading, stepLength, onStep)
     }
 }
+
+/** The space between the buttons in the middle of the picture. */
+private val TransportGap: Dp = 24.dp
 
 /** Play and pause between the moves through a queue, with the mark of a wait round the play button. */
 @Composable
@@ -1195,10 +1227,13 @@ private fun TransportButtons(
     playSize: Dp,
     playIconSize: Dp,
     loading: Boolean = false,
+    stepLength: Duration? = null,
+    onStep: (Duration) -> Unit = {},
 ) {
     if (queue) {
         ControlButton(ControlIcons.Previous, labels.previous, style, visibility, transport::previous, enabled = transport.canGoPrevious)
     }
+    if (stepLength != null) ControlButton(ControlIcons.StepBack, stepText(-stepLength, labels.strings), style, visibility, { onStep(-stepLength) })
     Box(contentAlignment = Alignment.Center) {
         ControlButton(
             icon = if (transport.showsPlay) ControlIcons.Play else ControlIcons.Pause,
@@ -1212,6 +1247,7 @@ private fun TransportButtons(
         )
         if (loading) LoadingMark(style, labels, Modifier, playSize)
     }
+    if (stepLength != null) ControlButton(ControlIcons.StepForward, stepText(stepLength, labels.strings), style, visibility, { onStep(stepLength) })
     if (queue) {
         ControlButton(ControlIcons.Next, labels.next, style, visibility, transport::next, enabled = transport.canGoNext)
     }
@@ -1769,12 +1805,23 @@ private suspend fun PointerInputScope.picturePinch(source: ControlsSource) {
 }
 
 /** A sideways drag of a finger over the picture scrubs. A mouse drag does not, and a tap still toggles. */
-private suspend fun PointerInputScope.pictureScrub(state: SeekBarState, visibility: ControlsVisibility) {
+private suspend fun PointerInputScope.pictureScrub(state: SeekBarState, visibility: ControlsVisibility, touch: PictureTouch) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (down.type != PointerType.Touch) return@awaitEachGesture
         val from = state.fraction
-        val drag = awaitSidewaysDrag(down) ?: return@awaitEachGesture
+        val (way, drag) = awaitPictureDrag(down, touch.options.dragsLevels) ?: return@awaitEachGesture
+        if (way == PictureDrag.Levels) {
+            val levels = touch.beginLevel(down.position, size.width.toFloat(), size.height.toFloat(), EDGE_GESTURES.dp.toPx()) ?: return@awaitEachGesture
+            drag.consume()
+            touch.moveLevel(levels, (down.position.y - drag.position.y) / size.height)
+            verticalDrag(drag.id) { change ->
+                touch.moveLevel(levels, (down.position.y - change.position.y) / size.height)
+                change.consume()
+            }
+            return@awaitEachGesture
+        }
+        drag.consume()
         val bar = state.span
         if (!state.seekable || bar == null || size.width <= 0) return@awaitEachGesture
         val span = pictureScrubShare(bar)
@@ -1795,18 +1842,18 @@ private suspend fun PointerInputScope.pictureScrub(state: SeekBarState, visibili
 }
 
 /**
- * The move with which the finger of [down] turned out to go sideways, or null when it goes up or
- * down, which is for whoever holds the player, such as a page that scrolls (#1373), or lets go.
+ * Which way the finger of [down] turned out to go, with the move that told it, or null when it lets go or goes up or
+ * down. That is for whoever holds the player, such as a page that scrolls (#1373), unless it changes [levels].
  */
-private suspend fun AwaitPointerEventScope.awaitSidewaysDrag(down: PointerInputChange): PointerInputChange? {
+private suspend fun AwaitPointerEventScope.awaitPictureDrag(down: PointerInputChange, levels: Boolean): Pair<PictureDrag, PointerInputChange>? {
     while (true) {
         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return null
         if (!change.pressed || change.isConsumed) return null
         val moved = change.position - down.position
-        when (pictureDrag(moved.x, moved.y, viewConfiguration.touchSlop)) {
+        when (val way = pictureDrag(moved.x, moved.y, viewConfiguration.touchSlop, levels)) {
             PictureDrag.Undecided -> Unit
             PictureDrag.NotOurs -> return null
-            PictureDrag.Scrubs -> return change.also { it.consume() }
+            PictureDrag.Scrubs, PictureDrag.Levels -> return way to change
         }
     }
 }

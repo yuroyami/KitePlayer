@@ -476,6 +476,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.post(CoreCommand.SetPreservePitch(value, CompletableDeferred()))
     }
 
+    /** The loudest volume that [setVolume] takes: [AudioConfig.volumeCeiling], and 1 when no boost is allowed. */
+    public val volumeCeiling: Float get() = core.volumeCeiling
+
     /**
      * Sets the volume, from silence at 0 to unity at 1, and up to
      * [AudioConfig.volumeCeiling] when that has been raised to allow a boost.

@@ -595,6 +595,14 @@ look of the system, leave `Size` and `Background` out, because the look of the s
 those of the player, so they stay with it and not with the item. A part shows only where it has an effect: a receiver
 that decodes the sound itself leaves only the delay, and clearer speech needs a sound with more than two channels.
 
+**Fingers on the picture.** A tap shows or hides the controls at once. A second tap within 300 ms on the same outer
+third takes that back and skips by `PlayerControlsOptions.stepLength`, and each further tap skips once more. Right is
+always forward, as the seek bar runs the same way in every language. A finger that rests for half a second plays the
+film at `holdSpeed`, and the old speed comes back when it lifts. With `dragsLevels` a steep drag changes the brightness
+on the left half and the volume on the right half, where the height of the picture is all of the level. One that begins
+within 32 dp of an edge belongs to the system. The volume goes on to `AudioConfig.volumeCeiling`, with a mark on its
+bar at full volume. A mouse does none of this, and the television views have none of it.
+
 **Mouse.** While the film plays, the pointer hides together with the controls, and a move brings both back. It stays
 over an open menu, during a pause and outside the picture. The wheel changes the volume by a twentieth of the slider for
 each notch, and by five seconds of film over the seek bar. `PlayerControlsOptions.hidesPointer` and `wheel` change both.

@@ -23,6 +23,7 @@ import kotlin.time.Duration
  * setting it is given shows in its state at once.
  */
 internal class ScriptedTarget(snapshot: PlayerSnapshot = PlayerSnapshot(), progress: Progress = Progress()) : ControlsTarget {
+    override var volumeCeiling: Float = 1f
     val snapshot = mutableStateOf(snapshot)
     val progress = mutableStateOf(progress)
     val calls = mutableListOf<String>()

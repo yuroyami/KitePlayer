@@ -3,6 +3,11 @@
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.VideoSize
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -12,18 +17,23 @@ import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import platform.CoreGraphics.CGLineCap
+import platform.CoreGraphics.CGLineJoin
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRect
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
 import platform.CoreGraphics.CGSizeMake
-import platform.CoreGraphics.CGLineCap
-import platform.CoreGraphics.CGLineJoin
+import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSSelectorFromString
 import platform.QuartzCore.CALayer
 import platform.QuartzCore.CATransaction
+import platform.UIKit.NSTextAlignmentCenter
+import platform.UIKit.NSTextAlignmentNatural
 import platform.UIKit.UIAccessibilityTraitButton
 import platform.UIKit.UIAction
+import platform.UIKit.UIActivityIndicatorView
+import platform.UIKit.UIActivityIndicatorViewStyleLarge
 import platform.UIKit.UIBezierPath
 import platform.UIKit.UIButton
 import platform.UIKit.UIColor
@@ -34,6 +44,8 @@ import platform.UIKit.UIControlEventTouchUpOutside
 import platform.UIKit.UIControlEventValueChanged
 import platform.UIKit.UIControlStateNormal
 import platform.UIKit.UIFont
+import platform.UIKit.UIFontMetrics
+import platform.UIKit.UIGestureRecognizer
 import platform.UIKit.UIGestureRecognizerStateBegan
 import platform.UIKit.UIGestureRecognizerStateCancelled
 import platform.UIKit.UIGestureRecognizerStateChanged
@@ -41,59 +53,48 @@ import platform.UIKit.UIGestureRecognizerStateEnded
 import platform.UIKit.UIGraphicsImageRenderer
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageRenderingMode
-import platform.UIKit.UILabel
-import platform.UIKit.UIMenu
-import platform.UIKit.UILongPressGestureRecognizer
-import platform.UIKit.UIPanGestureRecognizer
-import platform.UIKit.UIPasteboard
-import platform.UIKit.UIPinchGestureRecognizer
-import platform.UIKit.UISemanticContentAttributeForceLeftToRight
-import platform.UIKit.UIActivityIndicatorView
-import platform.UIKit.UIActivityIndicatorViewStyleLarge
-import platform.UIKit.UIFontMetrics
-import platform.UIKit.UIGestureRecognizer
 import platform.UIKit.UIKey
 import platform.UIKit.UIKeyModifierAlternate
 import platform.UIKit.UIKeyModifierCommand
 import platform.UIKit.UIKeyModifierControl
-import platform.UIKit.UIKeyboardHIDUsageKeyboard1
-import platform.UIKit.UITextView
 import platform.UIKit.UIKeyModifierShift
-import platform.UIKit.UIKeyboardHIDUsageKeyboardPeriod
+import platform.UIKit.UIKeyboardHIDUsageKeyboard0
+import platform.UIKit.UIKeyboardHIDUsageKeyboard1
+import platform.UIKit.UIKeyboardHIDUsageKeyboard9
+import platform.UIKit.UIKeyboardHIDUsageKeyboardA
 import platform.UIKit.UIKeyboardHIDUsageKeyboardComma
+import platform.UIKit.UIKeyboardHIDUsageKeyboardDownArrow
 import platform.UIKit.UIKeyboardHIDUsageKeyboardEnd
 import platform.UIKit.UIKeyboardHIDUsageKeyboardEscape
 import platform.UIKit.UIKeyboardHIDUsageKeyboardHome
-import platform.UIKit.UIKeyboardHIDUsageKeyboardZ
-import platform.UIKit.UIKeyboardHIDUsageKeyboard0
-import platform.UIKit.UIKeyboardHIDUsageKeyboard9
-import platform.UIKit.UIKeyboardHIDUsageKeyboardA
-import platform.UIKit.UIKeyboardHIDUsageKeyboardDownArrow
 import platform.UIKit.UIKeyboardHIDUsageKeyboardLeftArrow
 import platform.UIKit.UIKeyboardHIDUsageKeyboardPageDown
 import platform.UIKit.UIKeyboardHIDUsageKeyboardPageUp
+import platform.UIKit.UIKeyboardHIDUsageKeyboardPeriod
 import platform.UIKit.UIKeyboardHIDUsageKeyboardReturnOrEnter
 import platform.UIKit.UIKeyboardHIDUsageKeyboardRightArrow
 import platform.UIKit.UIKeyboardHIDUsageKeyboardSpacebar
 import platform.UIKit.UIKeyboardHIDUsageKeyboardUpArrow
+import platform.UIKit.UIKeyboardHIDUsageKeyboardZ
+import platform.UIKit.UILabel
+import platform.UIKit.UILongPressGestureRecognizer
+import platform.UIKit.UIMenu
+import platform.UIKit.UIPanGestureRecognizer
+import platform.UIKit.UIPasteboard
+import platform.UIKit.UIPinchGestureRecognizer
 import platform.UIKit.UIPress
 import platform.UIKit.UIPressesEvent
+import platform.UIKit.UISemanticContentAttributeForceLeftToRight
 import platform.UIKit.UISlider
 import platform.UIKit.UITapGestureRecognizer
+import platform.UIKit.UITextView
+import platform.UIKit.UIUserInterfaceLayoutDirection
 import platform.UIKit.UIView
-import platform.UIKit.NSTextAlignmentCenter
 import platform.UIKit.setAccessibilityHint
 import platform.UIKit.setAccessibilityLabel
 import platform.UIKit.setAccessibilityTraits
 import platform.UIKit.setAccessibilityValue
 import platform.UIKit.setIsAccessibilityElement
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
-import platform.UIKit.NSTextAlignmentNatural
-import platform.UIKit.UIUserInterfaceLayoutDirection
 
 /**
  * The default controls of a [KitePlayerUIView]: a layer over the picture with a bar at its bottom,
@@ -111,6 +112,10 @@ internal class ControlsOverlayView(
     val previousButton = iconButton(ControlIconShapes.Previous) { model.previous() }
     val playButton = iconButton(ControlIconShapes.Play) { model.togglePlay() }
     val nextButton = iconButton(ControlIconShapes.Next) { model.next() }
+
+    /** Go back and forward through the film, where the bar is wide enough (#1621). */
+    val stepBackButton = iconButton(ControlIconShapes.StepBack) { model.state.value.stepLength?.let { model.stepBy(-it) } }
+    val stepForwardButton = iconButton(ControlIconShapes.StepForward) { model.state.value.stepLength?.let(model::stepBy) }
     val sideButtons: Map<SideButton, UIButton> = SideButton.entries.associateWith { side ->
         val shape = side.icon(model.state.value)
         if (side.menu == null) iconButton(shape) { side.act(model) } else menuButton(shape)
@@ -178,6 +183,7 @@ internal class ControlsOverlayView(
     private var places: ControlsPlaces? = null
     private var titled = false
     private var panFrom = 0f
+    private var levelling = false
     private var seekLeft = 0.0
     private var seekWidth = 0.0
     private val watch: Job
@@ -198,7 +204,7 @@ internal class ControlsOverlayView(
         bar.layer.addSublayer(trackLayer)
         trackLayer.backgroundColor = UIColor.whiteColor.colorWithAlphaComponent(0.24).CGColor
         trackLayer.cornerRadius = TRACK_HEIGHT / 2
-        listOf(previousButton, playButton, nextButton, moreButton, liveButton).forEach(bar::addSubview)
+        listOf(previousButton, stepBackButton, playButton, stepForwardButton, nextButton, moreButton, liveButton).forEach(bar::addSubview)
         sideButtons.values.forEach(bar::addSubview)
         bar.addSubview(timeLabel)
         spinner.color = UIColor.whiteColor
@@ -230,7 +236,10 @@ internal class ControlsOverlayView(
 
         picture.setIsAccessibilityElement(true)
         picture.setAccessibilityTraits(UIAccessibilityTraitButton)
-        picture.addGestureRecognizer(UITapGestureRecognizer(target = this, action = NSSelectorFromString("pictureTapped")))
+        picture.addGestureRecognizer(UITapGestureRecognizer(target = this, action = NSSelectorFromString("pictureTapped:")))
+        picture.addGestureRecognizer(UILongPressGestureRecognizer(target = this, action = NSSelectorFromString("pictureHeld:")))
+        picture.dragsLevels = { model.options.dragsLevels && !shown.locked }
+        model.brightness = ScreenBrightness()
         picture.addGestureRecognizer(UIPanGestureRecognizer(target = this, action = NSSelectorFromString("picturePanned:")).apply { maximumNumberOfTouches = 1u })
         picture.addGestureRecognizer(UIPinchGestureRecognizer(target = this, action = NSSelectorFromString("picturePinched:")))
 
@@ -242,6 +251,8 @@ internal class ControlsOverlayView(
     override fun didMoveToWindow() {
         super.didMoveToWindow()
         if (window != null && seekBar == null) installSeekBar()
+        // The next screen has the brightness from before (#1622).
+        if (window == null) model.brightness?.restore()
     }
 
     private fun installSeekBar() {
@@ -333,10 +344,27 @@ internal class ControlsOverlayView(
     internal val showsSeekBar: Boolean get() = !trackLayer.hidden
 
     @ObjCAction
-    fun pictureTapped() {
+    fun pictureTapped(recognizer: UITapGestureRecognizer) {
+        val width = picture.bounds.useContents { size.width }
+        val x = recognizer.locationInView(picture).useContents { x }
+        pictureTapped(if (width > 0.0) (x / width).toFloat() else 0.5f)
+    }
+
+    /** A tap at [x] of the width, where the middle only shows or hides the bar. */
+    internal fun pictureTapped(x: Float = 0.5f) {
         // The keys of a hardware keyboard come to the player that was touched last, as on the desktop.
         val _ = becomeFirstResponder()
-        model.toggleVisible()
+        model.tapPicture(x, (NSProcessInfo.processInfo.systemUptime * 1000).toLong())
+    }
+
+    /** The film runs faster while a finger rests on the picture (#1621). */
+    @ObjCAction
+    fun pictureHeld(recognizer: UILongPressGestureRecognizer) {
+        when (recognizer.state) {
+            UIGestureRecognizerStateBegan -> { val _ = model.beginHold() }
+            UIGestureRecognizerStateEnded, UIGestureRecognizerStateCancelled -> model.endHold()
+            else -> Unit
+        }
     }
 
     @ObjCAction
@@ -364,8 +392,24 @@ internal class ControlsOverlayView(
     fun picturePanned(recognizer: UIPanGestureRecognizer) {
         if (shown.locked) return
         val width = picture.bounds.useContents { size.width }
+        val height = picture.bounds.useContents { size.height }
         val moved = recognizer.translationInView(picture)
         val dx = moved.useContents { x }
+        val dy = moved.useContents { y }
+        if (recognizer.state == UIGestureRecognizerStateBegan) {
+            levelling = abs(dy) > abs(dx)
+            if (levelling) {
+                val x = recognizer.locationInView(picture).useContents { x } - dx
+                val y = recognizer.locationInView(picture).useContents { y } - dy
+                val _ = model.beginLevel(x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), EDGE_GESTURES)
+            }
+        }
+        if (levelling) {
+            // One that began at an edge changes nothing.
+            if (recognizer.state == UIGestureRecognizerStateChanged) model.moveLevel((-dy / height).toFloat())
+            if (recognizer.state == UIGestureRecognizerStateEnded || recognizer.state == UIGestureRecognizerStateCancelled) model.endLevel()
+            return
+        }
         when (recognizer.state) {
             // The picture lets only a sideways drag begin, so the others go on to the application.
             UIGestureRecognizerStateBegan -> {
@@ -483,6 +527,11 @@ internal class ControlsOverlayView(
         previousButton.hidden = !now.hasQueue
         previousButton.enabled = now.canGoPrevious
         previousButton.setAccessibilityLabel(words.previous)
+        for (button in listOf(stepBackButton, stepForwardButton)) button.hidden = !showsSteps
+        now.stepLength?.let {
+            stepBackButton.setAccessibilityLabel(stepText(-it, words))
+            stepForwardButton.setAccessibilityLabel(stepText(it, words))
+        }
         nextButton.hidden = !now.hasQueue
         nextButton.enabled = now.canGoNext
         nextButton.setAccessibilityLabel(words.next)
@@ -546,7 +595,7 @@ internal class ControlsOverlayView(
     private fun placeSideButtons() {
         val wanted = shown.sideButtons()
         val width = bounds.useContents { size.width } - safeAreaInsets.useContents { left + right } - 2 * MARGIN
-        val transport = if (shown.hasQueue) 3 else 1
+        val transport = (if (shown.hasQueue) 3 else 1) + if (showsSteps) 2 else 0
         val unmeasured = width <= 0.0
         titled = shown.showsTitleAt(if (unmeasured) Float.MAX_VALUE else bounds.useContents { size.height }.toFloat())
         titleLabel.hidden = !titled
@@ -610,6 +659,9 @@ internal class ControlsOverlayView(
         button.backgroundColor = if (now.isOn == true) UIColor.whiteColor.colorWithAlphaComponent(0.24) else UIColor.clearColor
     }
 
+    /** Whether the bar is wide enough for the buttons that step through the film. */
+    private val showsSteps: Boolean get() = shown.stepLength != null && bounds.useContents { size.width } >= WIDE
+
     override fun layoutSubviews() {
         super.layoutSubviews()
         val width = bounds.useContents { size.width }
@@ -632,9 +684,10 @@ internal class ControlsOverlayView(
         seekBar?.setFrame(CGRectMake(seekLeft, MARGIN / 2, seekWidth, SEEK_HEIGHT))
 
         val rowTop = MARGIN / 2 + seekHeight
+        for (button in listOf(stepBackButton, stepForwardButton)) button.hidden = !showsSteps
         // Play, previous and next keep this order in a right-to-left layout too: they stand for time.
         var left = safeLeft + MARGIN
-        listOf(previousButton, playButton, nextButton).filterNot { it.hidden }.forEach { button ->
+        listOf(previousButton, stepBackButton, playButton, stepForwardButton, nextButton).filterNot { it.hidden }.forEach { button ->
             button.setFrame(CGRectMake(left, rowTop, BUTTON, BUTTON))
             left += BUTTON
         }
@@ -698,10 +751,15 @@ internal class ControlsOverlayView(
         }
         // The name of a chapter stands under the time, and takes what it needs (#1619).
         val named = shown.scrubText != null && shown.chapterText != null
-        val labelWidth = if (!named) SCRUB_LABEL_WIDTH else
+        val labelWidth = if (!named && shown.note == null) SCRUB_LABEL_WIDTH else
             (scrubLabel.intrinsicContentSize.useContents { this.width } + 2 * MARGIN).coerceIn(SCRUB_LABEL_WIDTH, maxOf(SCRUB_LABEL_WIDTH, width - 2 * MARGIN))
         val labelHeight = if (named) 2 * SCRUB_LABEL_HEIGHT else SCRUB_LABEL_HEIGHT
-        scrubLabel.setFrame(CGRectMake((width - labelWidth) / 2, (barTop - labelHeight) / 2, labelWidth, labelHeight))
+        val labelLeft = when (shown.note?.place?.takeIf { shown.scrubText == null }) {
+            PlayerControlsNotePlace.Left -> safeLeft + BUTTON
+            PlayerControlsNotePlace.Right -> width - safeRight - BUTTON - labelWidth
+            else -> (width - labelWidth) / 2
+        }
+        scrubLabel.setFrame(CGRectMake(labelLeft, (barTop - labelHeight) / 2, labelWidth, labelHeight))
         layoutBuffered()
         // Subtitles stand above the bar while it shows.
         if (width > 0.0 && height > 0.0) model.viewSize = VideoSize((width * contentScaleFactor).toInt(), (height * contentScaleFactor).toInt())
@@ -761,6 +819,9 @@ internal class ControlsOverlayView(
 private const val MARGIN = 8.0
 private const val BUTTON = 44.0
 
+/** Below this width the buttons that step through the film leave their room to the others. */
+private const val WIDE = 480.0
+
 /** As high as a finger needs (#1377). */
 private const val SEEK_HEIGHT = 48.0
 private const val PANEL_WIDTH = 340.0
@@ -783,9 +844,16 @@ private val MenuColor: UIColor get() = UIColor.colorWithRed(0.125, green = 0.129
  * the touch, and a page that scrolls would stand still under an upward one (#1373).
  */
 internal class PictureView : UIView(frame = CGRectZero.readValue()) {
+    /** Whether a drag up or down changes a level (#1622). */
+    var dragsLevels: () -> Boolean = { false }
+
     override fun gestureRecognizerShouldBegin(gestureRecognizer: UIGestureRecognizer): Boolean {
         val pan = gestureRecognizer as? UIPanGestureRecognizer ?: return super.gestureRecognizerShouldBegin(gestureRecognizer)
-        return pan.velocityInView(this).useContents { pictureDrag(x.toFloat(), y.toFloat(), slop = 0f) == PictureDrag.Scrubs }
+        val levels = dragsLevels()
+        return when (pan.velocityInView(this).useContents { pictureDrag(x.toFloat(), y.toFloat(), slop = 0f, levels) }) {
+            PictureDrag.Scrubs, PictureDrag.Levels -> true
+            PictureDrag.Undecided, PictureDrag.NotOurs -> false
+        }
     }
 }
 

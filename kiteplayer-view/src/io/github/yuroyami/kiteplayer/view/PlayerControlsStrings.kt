@@ -200,6 +200,11 @@ public class PlayerControlsStrings(
     public val channels: (Int) -> String = { if (it == 1) "1 channel" else "$it channels" },
     /** The button that copies the statistics. */
     public val copyText: String = "Copy as text",
+    /** The buttons that go back and forward, for another length than ten seconds. */
+    public val stepBackBy: (Duration) -> String = { "Back ${it.inWholeSeconds} seconds" },
+    public val stepForwardBy: (Duration) -> String = { "Forward ${it.inWholeSeconds} seconds" },
+    /** The brightness of the screen, which [volumeLevel] gives a number. */
+    public val brightness: String = "Brightness",
 ) {
     /** The constructor from before [exitFullScreen], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)

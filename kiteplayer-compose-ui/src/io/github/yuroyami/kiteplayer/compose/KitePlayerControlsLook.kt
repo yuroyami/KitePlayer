@@ -247,6 +247,11 @@ public class KitePlayerControlsLabels(
     public val channels: (Int) -> String = DefaultStrings.channels,
     /** The button that copies the statistics. */
     public val copyText: String = DefaultStrings.copyText,
+    /** The buttons that go back and forward, for another length than ten seconds. */
+    public val stepBackBy: (Duration) -> String = DefaultStrings.stepBackBy,
+    public val stepForwardBy: (Duration) -> String = DefaultStrings.stepForwardBy,
+    /** The brightness of the screen, which [volumeLevel] gives a number. */
+    public val brightness: String = DefaultStrings.brightness,
 ) {
     /** The words of [strings], as the native player views take them. */
     public constructor(strings: PlayerControlsStrings) : this(
@@ -286,6 +291,7 @@ public class KitePlayerControlsLabels(
         close = strings.close,
         statistics = strings.statistics, statistic = strings.statistic, softwareDecoder = strings.softwareDecoder,
         hardwareDecoder = strings.hardwareDecoder, channels = strings.channels, copyText = strings.copyText,
+        stepBackBy = strings.stepBackBy, stepForwardBy = strings.stepForwardBy, brightness = strings.brightness,
     )
 
     /** The constructor from before [exitFullScreen], kept for compiled callers. */
@@ -353,6 +359,7 @@ public class KitePlayerControlsLabels(
         close = close,
         statistics = statistics, statistic = statistic, softwareDecoder = softwareDecoder,
         hardwareDecoder = hardwareDecoder, channels = channels, copyText = copyText,
+        stepBackBy = stepBackBy, stepForwardBy = stepForwardBy, brightness = brightness,
     )
 }
 

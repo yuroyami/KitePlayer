@@ -59,6 +59,36 @@ internal object ControlIcons {
         }
     }
 
+    val StepBack: ImageVector by lazy {
+        icon("StepBack") {
+            filled {
+                moveTo(12f, 6f)
+                lineTo(4f, 12f)
+                lineTo(12f, 18f)
+                close()
+                moveTo(20f, 6f)
+                lineTo(12f, 12f)
+                lineTo(20f, 18f)
+                close()
+            }
+        }
+    }
+
+    val StepForward: ImageVector by lazy {
+        icon("StepForward") {
+            filled {
+                moveTo(4f, 6f)
+                lineTo(12f, 12f)
+                lineTo(4f, 18f)
+                close()
+                moveTo(12f, 6f)
+                lineTo(20f, 12f)
+                lineTo(12f, 18f)
+                close()
+            }
+        }
+    }
+
     val Volume: ImageVector by lazy {
         icon("Volume") {
             filled { speaker() }

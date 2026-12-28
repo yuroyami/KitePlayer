@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -126,6 +127,8 @@ internal class ControlsOverlay(
 
     private val previous = ControlIconButton(context).apply { setOnClickListener { model.previous() } }
     private val play = ControlIconButton(context).apply { setOnClickListener { model.togglePlay() } }
+    private val stepBack = ControlIconButton(context).apply { setOnClickListener { shown.stepLength?.let { model.stepBy(-it) } } }
+    private val stepForward = ControlIconButton(context).apply { setOnClickListener { shown.stepLength?.let(model::stepBy) } }
     private val next = ControlIconButton(context).apply { setOnClickListener { model.next() } }
     private val sideButtons = SideButton.entries.associateWith { side ->
         ControlIconButton(context).apply {
@@ -245,6 +248,18 @@ internal class ControlsOverlay(
     private var scrubbing = false
     private var pinchFrom = 0f
 
+    /** Where a finger that is about to click came down, and null for a mouse, a key or a screen reader. */
+    private var tappedAt: Float? = null
+    private var levelling = false
+    private var holds = false
+    private val hold = Runnable {
+        if (!scrubbing && !levelling && !notOurs && model.beginHold()) {
+            holds = true
+            notOurs = true
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+    }
+
     /** True once the finger went up or down, or left another one behind, so the touch is neither a scrub nor a tap. */
     private var notOurs = false
     private var inMore: List<SideButton> = emptyList()
@@ -258,7 +273,9 @@ internal class ControlsOverlay(
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LAYOUT_DIRECTION_LTR
             addView(previous, square())
+            addView(stepBack, square())
             addView(play, square())
+            addView(stepForward, square())
             addView(next, square())
         }
         val row = LinearLayout(context).apply {
@@ -315,7 +332,12 @@ internal class ControlsOverlay(
         // The layer itself is the picture's button: it holds the focus while the bar is hidden.
         isClickable = true
         isFocusable = true
-        setOnClickListener { model.toggleVisible() }
+        setOnClickListener {
+            val at = tappedAt
+            tappedAt = null
+            if (at != null && width > 0) model.tapPicture(at / width, SystemClock.uptimeMillis()) else model.toggleVisible()
+        }
+        model.brightness = WindowBrightness(context)
         render(shown)
         watch = scope.launch { model.state.collect(::render) }
     }
@@ -390,6 +412,10 @@ internal class ControlsOverlay(
 
     override fun onDetachedFromWindow() {
         stopAskingBack()
+        removeCallbacks(hold)
+        endTouch()
+        // The next screen has the brightness from before (#1622).
+        model.brightness?.restore()
         super.onDetachedFromWindow()
     }
 
@@ -499,6 +525,16 @@ internal class ControlsOverlay(
         time.showText(now.timesText.takeIf { now.behindLive == null })
         scrubTarget.showText(now.scrubLines)
         note.showText(now.note?.text)
+        val place = when (now.note?.place) {
+            PlayerControlsNotePlace.Left -> Gravity.CENTER_VERTICAL or Gravity.LEFT
+            PlayerControlsNotePlace.Right -> Gravity.CENTER_VERTICAL or Gravity.RIGHT
+            else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        }
+        (note.layoutParams as? LayoutParams)?.takeIf { now.note != null && it.gravity != place }?.let {
+            it.gravity = place
+            it.setMargins(dp(48f), if (now.note?.place == PlayerControlsNotePlace.Middle) dp(72f) else 0, dp(48f), 0)
+            note.layoutParams = it
+        }
         skip.showText(now.skipText)
         stopCountdown.showText(now.skipStopText)
         placeSkips()
@@ -538,7 +574,10 @@ internal class ControlsOverlay(
 
     /** Shows the side buttons that have a place, and the menu that holds the others (#1497). */
     private fun showSideButtons(now: PlayerControlsSnapshot) {
-        val transport = if (now.hasQueue) 3 else 1
+        val length = now.stepLength.takeIf { width >= dp(WIDE_DP) }
+        stepBack.show(length != null, ControlIconShapes.StepBack, length?.let { stepText(-it, model.strings) }.orEmpty())
+        stepForward.show(length != null, ControlIconShapes.StepForward, length?.let { stepText(it, model.strings) }.orEmpty())
+        val transport = (if (now.hasQueue) 3 else 1) + if (length != null) 2 else 0
         val margins = (bar.layoutParams as? LayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
         val room = width - margins - bar.paddingLeft - bar.paddingRight - transport * dp(BUTTON_DP)
         // Before the first layout every button shows, and the layout asks again.
@@ -695,9 +734,14 @@ internal class ControlsOverlay(
                 downY = event.y
                 scrubFrom = shown.fraction
                 scrubbing = false
+                levelling = false
                 notOurs = false
+                if (event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) postDelayed(hold, HOLD_MILLIS)
             }
             MotionEvent.ACTION_POINTER_DOWN -> if (event.pointerCount == 2 && height > 0) {
+                removeCallbacks(hold)
+                if (levelling) model.endLevel()
+                levelling = false
                 // Two fingers change the size of the picture (#1625), and end a scrub that one began.
                 pinchFrom = spread(event)
                 if (pinchFrom > 0f && model.beginPinch(width.toFloat() / height)) {
@@ -717,17 +761,26 @@ internal class ControlsOverlay(
                 // A finger scrubs; a mouse drag does not, and a tap still shows or hides.
                 if (index >= 0 && scrubbing) {
                     model.moveScrub(pictureFraction(event.getX(index)))
+                } else if (index >= 0 && levelling) {
+                    model.moveLevel((downY - event.getY(index)) / height)
                 } else if (index >= 0 && !notOurs && event.getToolType(index) == MotionEvent.TOOL_TYPE_FINGER) {
                     val x = event.getX(index)
-                    when (pictureDrag(x - downX, event.getY(index) - downY, touchSlop.toFloat())) {
-                        PictureDrag.Undecided -> Unit
+                    when (pictureDrag(x - downX, event.getY(index) - downY, touchSlop.toFloat(), model.options.dragsLevels)) {
+                        PictureDrag.Undecided -> return true
                         PictureDrag.NotOurs -> notOurs = true
+                        PictureDrag.Levels -> if (model.beginLevel(downX, downY, width.toFloat(), height.toFloat(), EDGE_GESTURES * density)) {
+                            levelling = true
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                        } else {
+                            notOurs = true
+                        }
                         PictureDrag.Scrubs -> if (shown.seekable && width > 0) {
                             scrubbing = true
                             parent?.requestDisallowInterceptTouchEvent(true)
                             model.beginScrub(pictureFraction(x))
                         }
                     }
+                    removeCallbacks(hold)
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> {
@@ -735,20 +788,36 @@ internal class ControlsOverlay(
                 model.endPinch()
                 if (event.getPointerId(event.actionIndex) == pointer) {
                     if (scrubbing) model.endScrub()
-                    scrubbing = false
+                    endTouch()
                     notOurs = true
                 }
             }
             MotionEvent.ACTION_UP -> {
-                if (scrubbing) model.endScrub() else if (!notOurs) performClick()
-                scrubbing = false
+                removeCallbacks(hold)
+                if (scrubbing) {
+                    model.endScrub()
+                } else if (!notOurs && !levelling) {
+                    if (event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) tappedAt = event.x
+                    performClick()
+                }
+                endTouch()
             }
             MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(hold)
                 if (scrubbing) model.cancelScrub()
-                scrubbing = false
+                endTouch()
             }
         }
         return true
+    }
+
+    /** Ends what a finger holds on for: a faster film or a level. */
+    private fun endTouch() {
+        scrubbing = false
+        if (levelling) model.endLevel()
+        levelling = false
+        if (holds) model.endHold()
+        holds = false
     }
 
     /** How far apart the first two fingers of [event] are. */
@@ -858,6 +927,9 @@ internal class ControlsOverlay(
 
         /** As high as a button, so a finger finds it (#1377). */
         const val SEEK_DP = 48f
+
+        /** Below this width the buttons that step through the film leave their room to the others. */
+        const val WIDE_DP = 480f
     }
 }
 

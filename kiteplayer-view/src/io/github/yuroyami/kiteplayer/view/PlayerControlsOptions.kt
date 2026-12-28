@@ -58,8 +58,26 @@ public class PlayerControlsOptions(
     public val hidesPointer: Boolean = true,
     /** What the wheel of a mouse does over the picture. */
     public val wheel: PlayerControlsWheel = PlayerControlsWheel.Automatic,
+    /** How far the buttons beside play and a double tap on the picture go. The arrow keys keep their ten seconds. */
+    public val stepLength: Duration = PlayerControlsModel.SeekStep,
+    /** Whether buttons that go back and forward by [stepLength] stand beside play, where the player has room for them. */
+    public val showsStepButtons: Boolean = true,
+    /**
+     * Whether a double tap of a finger on the left or the right third of the picture goes back or forward by
+     * [stepLength], and each further tap once more. A single tap shows or hides the controls at once either way.
+     */
+    public val doubleTapSteps: Boolean = true,
+    /** The speed of the film for as long as a finger rests on the picture, or null for a finger that does nothing. */
+    public val holdSpeed: Double? = 2.0,
+    /**
+     * Whether a finger that goes up or down over the left half of the picture changes the brightness, and over the right
+     * half the volume, up to [KitePlayer.volumeCeiling]. Off by default, as it takes such a drag from a page that scrolls.
+     */
+    public val dragsLevels: Boolean = false,
 ) {
     init {
+        require(stepLength.isFinite() && stepLength > Duration.ZERO) { "stepLength must be finite and more than zero, was $stepLength" }
+        require(holdSpeed == null || holdSpeed.isFinite() && holdSpeed > 0) { "holdSpeed must be finite and more than zero, was $holdSpeed" }
         require(nextCountdown == null || nextCountdown.isFinite() && nextCountdown > Duration.ZERO) { "nextCountdown must be finite and more than zero, was $nextCountdown" }
         require(sleepFade.isFinite() && sleepFade >= Duration.ZERO) { "sleepFade must be finite and not negative, was $sleepFade" }
     }
@@ -69,7 +87,9 @@ public class PlayerControlsOptions(
             shortcuts == other.shortcuts && showsSkipButton == other.showsSkipButton && skipPlace == other.skipPlace &&
             nextCountdown == other.nextCountdown && lockKeepsMediaKeys == other.lockKeepsMediaKeys &&
             soundParts == other.soundParts && subtitleParts == other.subtitleParts &&
-            showsStatistics == other.showsStatistics && hidesPointer == other.hidesPointer && wheel == other.wheel
+            showsStatistics == other.showsStatistics && hidesPointer == other.hidesPointer && wheel == other.wheel &&
+            stepLength == other.stepLength && showsStepButtons == other.showsStepButtons && doubleTapSteps == other.doubleTapSteps &&
+            holdSpeed == other.holdSpeed && dragsLevels == other.dragsLevels
 
     override fun hashCode(): Int {
         var result = sleepFade.hashCode()
@@ -84,6 +104,11 @@ public class PlayerControlsOptions(
         result = 31 * result + showsStatistics.hashCode()
         result = 31 * result + hidesPointer.hashCode()
         result = 31 * result + wheel.hashCode()
+        result = 31 * result + stepLength.hashCode()
+        result = 31 * result + showsStepButtons.hashCode()
+        result = 31 * result + doubleTapSteps.hashCode()
+        result = 31 * result + holdSpeed.hashCode()
+        result = 31 * result + dragsLevels.hashCode()
         return result
     }
 
@@ -91,7 +116,9 @@ public class PlayerControlsOptions(
         "PlayerControlsOptions(sleepFade=$sleepFade, showsTitle=$showsTitle, shortcuts=$shortcuts, " +
             "showsSkipButton=$showsSkipButton, skipPlace=$skipPlace, nextCountdown=$nextCountdown, " +
             "lockKeepsMediaKeys=$lockKeepsMediaKeys, soundParts=$soundParts, subtitleParts=$subtitleParts, " +
-            "showsStatistics=$showsStatistics, hidesPointer=$hidesPointer, wheel=$wheel)"
+            "showsStatistics=$showsStatistics, hidesPointer=$hidesPointer, wheel=$wheel, " +
+            "stepLength=$stepLength, showsStepButtons=$showsStepButtons, doubleTapSteps=$doubleTapSteps, holdSpeed=$holdSpeed, " +
+            "dragsLevels=$dragsLevels)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -107,10 +134,15 @@ public class PlayerControlsOptions(
         showsStatistics: Boolean = this.showsStatistics,
         hidesPointer: Boolean = this.hidesPointer,
         wheel: PlayerControlsWheel = this.wheel,
+        stepLength: Duration = this.stepLength,
+        showsStepButtons: Boolean = this.showsStepButtons,
+        doubleTapSteps: Boolean = this.doubleTapSteps,
+        holdSpeed: Double? = this.holdSpeed,
+        dragsLevels: Boolean = this.dragsLevels,
     ): PlayerControlsOptions =
         PlayerControlsOptions(
             sleepFade, showsTitle, shortcuts, showsSkipButton, skipPlace, nextCountdown, lockKeepsMediaKeys, soundParts, subtitleParts,
-            showsStatistics, hidesPointer, wheel,
+            showsStatistics, hidesPointer, wheel, stepLength, showsStepButtons, doubleTapSteps, holdSpeed, dragsLevels,
         )
 
     public companion object {

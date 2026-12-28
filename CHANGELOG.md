@@ -12,6 +12,14 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The ready-made controls skip by a double tap. Two taps of a finger on the left or right third of the picture go
+  back or forward by ten seconds, and each further tap once more, while the first tap still shows the controls at
+  once. Buttons beside play do the same where there is room. A finger that rests on the picture plays the film at
+  double speed until it lifts. `PlayerControlsOptions` has `stepLength`, `showsStepButtons`, `doubleTapSteps` and
+  `holdSpeed` to change or turn off each (#1621).
+- With `PlayerControlsOptions.dragsLevels` a finger that goes up or down changes the brightness on the left half of the
+  picture, and the volume on the right half, up to the new `KitePlayer.volumeCeiling`. The brightness is the window's
+  on Android and the screen's on iOS, and goes back to what it was when the player leaves. It is off by default (#1622).
 - The pointer of a mouse hides together with the ready-made controls while the film plays, and comes back at the first
   move. `PlayerControlsOptions.hidesPointer` turns it off. `Modifier.hidePointerWhilePlaying` does the same for a
   Compose player with controls of its own, and `PlayerControlsSnapshot.hidesPointer` for a native one (#1698).

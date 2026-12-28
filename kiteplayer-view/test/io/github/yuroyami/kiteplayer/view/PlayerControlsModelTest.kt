@@ -39,6 +39,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** A player that writes down every command, and answers as a player would: a setting shows in its state at once. */
 internal class ScriptedControlsPlayer(snapshot: PlayerSnapshot = PlayerSnapshot(), progress: Progress = Progress()) : ControlsPlayer {
+    override var volumeCeiling: Float = 1f
     override val state = MutableStateFlow(snapshot)
     override val progress = MutableStateFlow(progress)
     override val stats = MutableStateFlow(io.github.yuroyami.kiteplayer.PlaybackStats())

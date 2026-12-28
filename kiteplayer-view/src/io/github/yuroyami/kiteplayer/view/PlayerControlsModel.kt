@@ -2,8 +2,8 @@
 
 package io.github.yuroyami.kiteplayer.view
 
-import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.InterstitialPlayback
+import io.github.yuroyami.kiteplayer.KiteLog
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import io.github.yuroyami.kiteplayer.PauseReason
@@ -19,6 +19,10 @@ import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.VideoSize
 import io.github.yuroyami.kiteplayer.VideoTransform
+import kotlin.math.abs
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,9 +34,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 /** The menus of the default controls. */
 public enum class PlayerControlsMenu { Audio, Subtitles, Quality, Speed, Chapters, PictureSize, SleepTimer }
@@ -216,6 +217,8 @@ public class PlayerControlsSnapshot(
     public val note: PlayerControlsNote? = null,
     /** True while the pointer of a mouse is to hide over the picture. A [PlayerControlsModel.poke] brings it back. */
     public val hidesPointer: Boolean = false,
+    /** How far the buttons beside play go back and forward, or null while they have no place. See [PlayerControlsModel.stepBy]. */
+    public val stepLength: Duration? = null,
 ) {
     /** The constructor from before [behindLive], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -323,7 +326,8 @@ public class PlayerControlsSnapshot(
             panel == other.panel &&
             rows == other.rows &&
             note == other.note &&
-            hidesPointer == other.hidesPointer
+            hidesPointer == other.hidesPointer &&
+            stepLength == other.stepLength
     }
 
     override fun hashCode(): Int {
@@ -376,6 +380,7 @@ public class PlayerControlsSnapshot(
         result = 31 * result + rows.hashCode()
         result = 31 * result + note.hashCode()
         result = 31 * result + hidesPointer.hashCode()
+        result = 31 * result + stepLength.hashCode()
         return result
     }
 
@@ -394,7 +399,7 @@ public class PlayerControlsSnapshot(
             "chapterMarks=$chapterMarks, markerDots=$markerDots, title=$title, subtitle=$subtitle, canGoBack=$canGoBack, " +
             "skipText=$skipText, skipStopText=$skipStopText, " +
             "locked=$locked, lockText=$lockText, canLock=$canLock, panels=$panels, panel=$panel, rows=$rows, " +
-            "note=$note, hidesPointer=$hidesPointer)"
+            "note=$note, hidesPointer=$hidesPointer, stepLength=$stepLength)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -447,6 +452,7 @@ public class PlayerControlsSnapshot(
         rows: List<PlayerControlsRow> = this.rows,
         note: PlayerControlsNote? = this.note,
         hidesPointer: Boolean = this.hidesPointer,
+        stepLength: Duration? = this.stepLength,
     ): PlayerControlsSnapshot = PlayerControlsSnapshot(
         visible = visible,
         showsPlay = showsPlay,
@@ -497,6 +503,7 @@ public class PlayerControlsSnapshot(
         rows = rows,
         note = note,
         hidesPointer = hidesPointer,
+        stepLength = stepLength,
     )
 
     /** The copy from before [behindLive], kept for compiled callers. */
@@ -630,6 +637,7 @@ internal interface ControlsPlayer {
     val progress: StateFlow<Progress>
     val stats: StateFlow<PlaybackStats>
     val interstitial: StateFlow<InterstitialPlayback?>
+    val volumeCeiling: Float
     fun position(): Duration
     fun play()
     fun pause()
@@ -663,6 +671,7 @@ private class RealPlayer(private val player: KitePlayer) : ControlsPlayer {
     override val progress: StateFlow<Progress> get() = player.progress
     override val stats: StateFlow<PlaybackStats> get() = player.stats
     override val interstitial: StateFlow<InterstitialPlayback?> get() = player.interstitial
+    override val volumeCeiling: Float get() = player.volumeCeiling
     override fun position(): Duration = player.position()
     override fun play() = player.play()
     override fun pause() = player.pause(PauseReason.Viewer)
@@ -1028,9 +1037,65 @@ public class PlayerControlsModel internal constructor(
         return true
     }
 
-    private fun note(now: PlayerControlsNote) {
+    private val taps = PictureTaps()
+    private val holding = PictureHold()
+    private var levels: PictureLevels? = null
+
+    /** Changes the brightness for a drag over the picture, on a platform where the view can. */
+    internal var brightness: PictureBrightness? = null
+
+    /** A finger tapped the picture at [x], as a share of its width, and at [millis] (#1621). */
+    internal fun tapPicture(x: Float, millis: Long) {
+        if (locked) return pressLock()
+        val steps = if (options.doubleTapSteps && scrub.seekable) taps.tap(x, millis, visible) else 0
+        if (steps == 0) return toggleVisible()
+        if (abs(steps) == 1 && taps.shownBefore != visible) if (taps.shownBefore) poke() else hide()
+        scrub.step(if (steps < 0) -options.stepLength else options.stepLength)
+        if (visible) poke()
+        note(stepNote(steps, options.stepLength, strings))
+    }
+
+    /** A finger rests on the picture. False when that does nothing, and [endHold] ends it. */
+    internal fun beginHold(): Boolean {
+        val speed = options.holdSpeed
+        if (closed || locked || !holding.begin(speed, target.state.value, ::setHoldSpeed)) return false
+        note(PlayerControlsNote(strings.speedName(speed!!)), stays = true)
+        return true
+    }
+
+    internal fun endHold() {
+        if (!holding.end(::setHoldSpeed)) return
+        noteJob?.cancel()
+        note = null
+        publish()
+    }
+
+    private fun setHoldSpeed(speed: Double) = send("setSpeed") { setSpeed(speed) }
+
+    /** Whether a finger that goes up or down from [x] and [y] changes a level (#1622). All of it is in pixels or points. */
+    internal fun beginLevel(x: Float, y: Float, width: Float, height: Float, edge: Float): Boolean {
+        if (closed || locked || !options.dragsLevels) return false
+        levels = PictureLevels.begin(x, y, width, height, edge, target.state.value.volume, target.volumeCeiling, brightness)
+        return levels != null
+    }
+
+    /** The finger is [up] of the height above the place it came down at. */
+    internal fun moveLevel(up: Float) {
+        val now = levels?.move(up, strings) { value ->
+            send("setVolume") { setVolume(value) }
+            if (value > 0f && up > 0f && target.state.value.muted) send("setMuted") { setMuted(false) }
+        } ?: return
+        note(now)
+    }
+
+    internal fun endLevel() {
+        levels = null
+    }
+
+    private fun note(now: PlayerControlsNote, stays: Boolean = false) {
         note = now
         noteJob?.cancel()
+        if (stays) return publish()
         noteJob = scope.launch {
             delay(NoteTime)
             note = null
@@ -1386,6 +1451,8 @@ public class PlayerControlsModel internal constructor(
         if (closed || locked) return
         cancelScrub()
         endPinch()
+        endHold()
+        endLevel()
         locked = true
         held = false
         panel = null
@@ -1456,6 +1523,8 @@ public class PlayerControlsModel internal constructor(
     /** Stops following the player and puts subtitles back. Every later call does nothing useful. */
     public fun close() {
         if (closed) return
+        endHold()
+        brightness?.restore()
         closed = true
         watch.cancel()
         hideJob?.cancel()
@@ -1621,6 +1690,7 @@ public class PlayerControlsModel internal constructor(
             rows = open?.let { panelRows(it, player, options, words, reading) }.orEmpty(),
             note = note,
             hidesPointer = hidesPointer(options, player, controlsShow = visible || lockShown),
+            stepLength = options.stepLength.takeIf { options.showsStepButtons && scrub.seekable },
         )
     }
 

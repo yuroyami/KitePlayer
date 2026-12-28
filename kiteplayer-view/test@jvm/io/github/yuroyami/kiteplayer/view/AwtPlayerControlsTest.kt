@@ -381,6 +381,8 @@ class AwtPlayerControlsTest {
         canvas.setSize(960, 300)
         assertTrue(AwtControl.Speed in controls.layout().parts && AwtControl.Volume in controls.layout().parts)
         controls.model.hiddenButtons = PlayerControlsStandardButton.entries.toSet()
+        assertEquals(setOf(AwtControl.StepBack, AwtControl.Play, AwtControl.StepForward, AwtControl.Seek), controls.layout().parts.keys)
+        controls.model.options = controls.model.options.copy(showsStepButtons = false)
         assertEquals(setOf(AwtControl.Play, AwtControl.Seek), controls.layout().parts.keys)
         assertFalse(press(KeyEvent.VK_S))
         assertFalse(press(KeyEvent.VK_M))

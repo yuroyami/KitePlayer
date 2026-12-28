@@ -12,7 +12,7 @@ class ControlIconTest {
 
     @Test
     fun everyIconStaysInsideItsGrid() {
-        assertEquals(16, ControlIconShapes.All.size)
+        assertEquals(18, ControlIconShapes.All.size)
         ControlIconShapes.All.forEach { icon ->
             assertTrue(icon.isNotEmpty())
             icon.forEach { layer ->

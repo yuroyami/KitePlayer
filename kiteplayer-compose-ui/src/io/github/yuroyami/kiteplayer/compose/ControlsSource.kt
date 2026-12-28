@@ -33,6 +33,7 @@ import kotlin.time.Duration
 
 /** The player commands the controls give, so the state holders can be tested against a script. */
 internal interface ControlsTarget {
+    val volumeCeiling: Float
     fun position(): Duration
     fun play()
     fun pause()
@@ -63,6 +64,7 @@ internal interface ControlsTarget {
 }
 
 private class PlayerTarget(private val player: KitePlayer) : ControlsTarget {
+    override val volumeCeiling: Float get() = player.volumeCeiling
     override fun position(): Duration = player.position()
     override fun play() = player.play()
     override fun pause() = player.pause(PauseReason.Viewer)

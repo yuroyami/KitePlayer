@@ -409,8 +409,13 @@ public class ControlsVisibility internal constructor(visible: Boolean = true) {
     internal var notes: Int by mutableIntStateOf(0)
         private set
 
-    internal fun note(now: PlayerControlsNote?) {
+    /** True for a note that stays until another takes its place, as the one of a held finger does. */
+    internal var noteStays: Boolean = false
+        private set
+
+    internal fun note(now: PlayerControlsNote?, stays: Boolean = false) {
         note = now
+        noteStays = stays
         if (now != null) notes++
     }
 

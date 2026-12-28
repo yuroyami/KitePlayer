@@ -83,6 +83,9 @@ internal enum class AwtControl {
     Previous, Play, Next, Volume, Seek, Live, Retry, Mute, Audio, Subtitles, Quality, Speed, PictureInPicture, FullScreen,
     Chapters, PictureSize, SleepTimer, Sound, SubtitleLook, Statistics, More, Back,
 
+    /** Go back and forward through the film, in a wide canvas (#1621). */
+    StepBack, StepForward,
+
     /** Skips an intro or an ad, and stops the countdown to the next item. Both show without the bar too. */
     Skip, StopCountdown,
 
@@ -173,7 +176,10 @@ internal class AwtControlsLayout(
                 left += partWidth
             }
             if (shown.hasQueue) onLeft(AwtControl.Previous)
+            val steps = wide && shown.stepLength != null
+            if (steps) onLeft(AwtControl.StepBack)
             onLeft(AwtControl.Play)
+            if (steps) onLeft(AwtControl.StepForward)
             if (shown.hasQueue) onLeft(AwtControl.Next)
             val sideButtons = shown.sideButtons()
             if (wide && SideButton.Mute in sideButtons) {
@@ -393,6 +399,8 @@ internal class AwtPlayerControls(
             AwtControl.Previous -> words.previous
             AwtControl.Play -> if (shown.showsPlay) words.play else words.pause
             AwtControl.Next -> words.next
+            AwtControl.StepBack -> shown.stepLength?.let { stepText(-it, words) }.orEmpty()
+            AwtControl.StepForward -> shown.stepLength?.let { stepText(it, words) }.orEmpty()
             AwtControl.Volume -> words.volume
             AwtControl.Seek -> words.seekBar
             AwtControl.Live -> words.live
@@ -463,6 +471,8 @@ internal class AwtPlayerControls(
             AwtControl.Previous -> model.previous()
             AwtControl.Play -> model.togglePlay()
             AwtControl.Next -> model.next()
+            AwtControl.StepBack -> shown.stepLength?.let { model.stepBy(-it) }
+            AwtControl.StepForward -> shown.stepLength?.let(model::stepBy)
             AwtControl.Live -> model.goLive()
             AwtControl.Retry -> model.retry()
             AwtControl.More -> {
@@ -738,6 +748,7 @@ internal class AwtPlayerControls(
         val level = note.level ?: return
         val full = boxWidth - 2 * AwtControlsLayout.MARGIN
         g.fillRect(box.x + AwtControlsLayout.MARGIN, box.y + box.height - 6, (full * level).toInt(), 3)
+        note.mark?.let { g.fillRect(box.x + AwtControlsLayout.MARGIN + (full * it).toInt(), box.y + box.height - 8, 1, 7) }
     }
 
     private fun paintLock(g: Graphics2D, at: Rectangle, text: String) {
@@ -855,6 +866,8 @@ internal class AwtPlayerControls(
             AwtControl.Previous -> ControlIconShapes.Previous
             AwtControl.Play -> if (now.showsPlay) ControlIconShapes.Play else ControlIconShapes.Pause
             AwtControl.Next -> ControlIconShapes.Next
+            AwtControl.StepBack -> ControlIconShapes.StepBack
+            AwtControl.StepForward -> ControlIconShapes.StepForward
             AwtControl.More -> ControlIconShapes.More
             AwtControl.Back -> ControlIconShapes.Back
             AwtControl.Unlock -> ControlIconShapes.Lock

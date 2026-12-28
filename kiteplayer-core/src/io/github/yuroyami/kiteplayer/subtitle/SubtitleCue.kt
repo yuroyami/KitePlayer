@@ -197,7 +197,21 @@ public sealed interface SubtitleCue {
 public data class StyledSpan(
     val text: String,
     val style: CueStyle = CueStyle(),
-)
+    /**
+     * How long after the start of its cue this part is sung or said, in microseconds, or null when nothing says
+     * (#1639). LRC lyrics, WebVTT, ASS and TTML can time each word or syllable. The time of a part on the timeline
+     * is [SubtitleCue.startMicros] plus this. The built-in drawing gives the part [CueStyle.unsungColor] until then.
+     */
+    val wordOffsetMicros: Long? = null,
+) {
+    /** The constructor from before [wordOffsetMicros], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(text: String, style: CueStyle = CueStyle()) : this(text, style, wordOffsetMicros = null)
+
+    /** The copy from before [wordOffsetMicros], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(text: String = this.text, style: CueStyle = this.style): StyledSpan = StyledSpan(text, style, wordOffsetMicros)
+}
 
 /**
  * Visual style for a run of text.
@@ -213,7 +227,7 @@ public data class StyledSpan(
  *
  * | Field | Applied |
  * |---|---|
- * | [primaryColor], [bold], [italic], [underline], [strikeThrough] | per span |
+ * | [primaryColor], [unsungColor], [bold], [italic], [underline], [strikeThrough] | per span |
  * | [fontFamily], [fontSizePx], [relativeSize], [outlineColor], [outlineWidthPx] | per span |
  * | [shadowColor], [shadowOffsetPx] | first span, whole cue |
  * | [backgroundColor], [backgroundPaddingPx] | first span, whole cue |
@@ -269,7 +283,34 @@ public class CueStyle(
      * default, as a WebVTT stylesheet's `font-size: 120%` gives one. 1 leaves the size alone.
      */
     public val relativeSize: Float = 1f,
+    /**
+     * The colour of a part before its [StyledSpan.wordOffsetMicros], from when [primaryColor] takes over, or null when
+     * the time changes nothing (#1639). ASS names it as the secondary colour of a karaoke line.
+     */
+    public val unsungColor: Int? = null,
 ) {
+    /** The constructor from before [unsungColor], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        fontFamily: String? = null,
+        fontSizePx: Float? = null,
+        bold: Boolean = false,
+        italic: Boolean = false,
+        underline: Boolean = false,
+        strikeThrough: Boolean = false,
+        primaryColor: Int = 0xFFFFFFFF.toInt(),
+        outlineColor: Int = 0xFF000000.toInt(),
+        shadowColor: Int = 0x80000000.toInt(),
+        outlineWidthPx: Float = 5f,
+        shadowOffsetPx: Float = 1f,
+        backgroundColor: Int = 0x00000000,
+        backgroundPaddingPx: Float = 4f,
+        relativeSize: Float = 1f,
+    ) : this(
+        fontFamily, fontSizePx, bold, italic, underline, strikeThrough, primaryColor, outlineColor, shadowColor,
+        outlineWidthPx, shadowOffsetPx, backgroundColor, backgroundPaddingPx, relativeSize, unsungColor = null,
+    )
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is CueStyle) return false
@@ -286,7 +327,8 @@ public class CueStyle(
             shadowOffsetPx.compareTo(other.shadowOffsetPx) == 0 &&
             backgroundColor == other.backgroundColor &&
             backgroundPaddingPx.compareTo(other.backgroundPaddingPx) == 0 &&
-            relativeSize.compareTo(other.relativeSize) == 0
+            relativeSize.compareTo(other.relativeSize) == 0 &&
+            unsungColor == other.unsungColor
     }
 
     override fun hashCode(): Int {
@@ -304,6 +346,7 @@ public class CueStyle(
         result = 31 * result + backgroundColor.hashCode()
         result = 31 * result + backgroundPaddingPx.hashCode()
         result = 31 * result + relativeSize.hashCode()
+        result = 31 * result + unsungColor.hashCode()
         return result
     }
 
@@ -312,7 +355,7 @@ public class CueStyle(
             "underline=$underline, strikeThrough=$strikeThrough, primaryColor=$primaryColor, " +
             "outlineColor=$outlineColor, shadowColor=$shadowColor, outlineWidthPx=$outlineWidthPx, " +
             "shadowOffsetPx=$shadowOffsetPx, backgroundColor=$backgroundColor, " +
-            "backgroundPaddingPx=$backgroundPaddingPx, relativeSize=$relativeSize)"
+            "backgroundPaddingPx=$backgroundPaddingPx, relativeSize=$relativeSize, unsungColor=$unsungColor)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -330,6 +373,7 @@ public class CueStyle(
         backgroundColor: Int = this.backgroundColor,
         backgroundPaddingPx: Float = this.backgroundPaddingPx,
         relativeSize: Float = this.relativeSize,
+        unsungColor: Int? = this.unsungColor,
     ): CueStyle = CueStyle(
         fontFamily = fontFamily,
         fontSizePx = fontSizePx,
@@ -345,6 +389,29 @@ public class CueStyle(
         backgroundColor = backgroundColor,
         backgroundPaddingPx = backgroundPaddingPx,
         relativeSize = relativeSize,
+        unsungColor = unsungColor,
+    )
+
+    /** The copy from before [unsungColor], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        fontFamily: String? = this.fontFamily,
+        fontSizePx: Float? = this.fontSizePx,
+        bold: Boolean = this.bold,
+        italic: Boolean = this.italic,
+        underline: Boolean = this.underline,
+        strikeThrough: Boolean = this.strikeThrough,
+        primaryColor: Int = this.primaryColor,
+        outlineColor: Int = this.outlineColor,
+        shadowColor: Int = this.shadowColor,
+        outlineWidthPx: Float = this.outlineWidthPx,
+        shadowOffsetPx: Float = this.shadowOffsetPx,
+        backgroundColor: Int = this.backgroundColor,
+        backgroundPaddingPx: Float = this.backgroundPaddingPx,
+        relativeSize: Float = this.relativeSize,
+    ): CueStyle = CueStyle(
+        fontFamily, fontSizePx, bold, italic, underline, strikeThrough, primaryColor, outlineColor, shadowColor,
+        outlineWidthPx, shadowOffsetPx, backgroundColor, backgroundPaddingPx, relativeSize, unsungColor,
     )
 }
 

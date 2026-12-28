@@ -61,6 +61,12 @@ on each renderer, and [TTML regions](subtitle-regions.md) describes how TTML tex
   tags has the codec `tag/lrc` and the English title "Lyrics", so a menu can tell it by the codec and
   give it a name in the viewer's language. Lyrics without
   times are `PlayerSnapshot.lyrics`, for the application to show.
+- Words that light up as they are sung (#1639): the word times of enhanced LRC, WebVTT (`<00:01.500>`), ASS (`\k`, `\K`,
+  `\kf`, `\ko`, `\kt`) and TTML lyrics. Each part of a line says when it is sung in `StyledSpan.wordOffsetMicros`, counted
+  from the start of its line, so an application that draws the lyrics itself has them too. Every built-in renderer
+  draws a word in `CueStyle.unsungColor` until then. ASS names that colour as the secondary colour of the style, WebVTT with
+  `::cue(:future)` and `::cue(:past)`, and lyrics in LRC and TTML get a darker shade of their own. A WebVTT file that names no
+  such colour looks as before. A syllable changes whole, at its start: only the libass module fills it from the left.
 
 ## Files beside the film
 

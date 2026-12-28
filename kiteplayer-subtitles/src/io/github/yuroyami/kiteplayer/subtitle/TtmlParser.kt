@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.subtitle
 
 import io.github.yuroyami.kiteplayer.subtitle.xml.XmlElement
@@ -100,12 +102,23 @@ public object TtmlParser {
         /** [name] of [element] as a time, null when absent, and [UNREADABLE] when it cannot be read and this reader is not strict. */
         private fun time(element: XmlElement, name: String): Long? {
             val expression = element.attr(name) ?: return null
+            if (isLyrics) lyricsTime(expression)?.let { return it }
             if (strict) return clock.micros(expression)
             return try {
                 clock.micros(expression)
             } catch (_: IllegalArgumentException) {
                 UNREADABLE
             }
+        }
+
+        /** True for a document in the form of Apple's lyrics, whose root says how fine its times are (#1639). */
+        private val isLyrics = root.attr("timing") != null
+
+        /** A time of such lyrics, `9.73`, `1:02.3` or `1:01:02.3`, which TTML itself has no form for, or null for any other. */
+        private fun lyricsTime(expression: String): Long? {
+            val (hours, minutes, seconds) = LYRICS_TIME.matchEntire(expression.trim())?.destructured ?: return null
+            val whole = (hours.ifEmpty { "0" }.toDouble() * 60 + minutes.ifEmpty { "0" }.toDouble()) * 60 + seconds.toDouble()
+            return (whole * 1_000_000).roundToLong()
         }
 
         /** [name] of [element] as a time, with an unreadable one counted as absent. */
@@ -217,6 +230,14 @@ public object TtmlParser {
             val def = regionId?.let(regions::get)
             var look = Look.DEFAULT.with(def?.effect, space)
             for (effect in chain) look = look.with(effect, space)
+            val words = wordsOf(element, begin, until)
+            if (words != null) {
+                val runs = ArrayList<Run>()
+                sung(element, look, ownBackground(chain.last()), preserve, words, 0L, runs)
+                val spans = spansOf(runs.filterNot { it.look.isHidden })
+                if (spans.isNotEmpty()) cueOf(begin, until, spans, runs, look, def)
+                return
+            }
             val runs = ArrayList<Run>()
             runs(element, look, ownBackground(chain.last()), preserve, begin, until, runs)
             var paragraphEnd = until
@@ -344,6 +365,73 @@ public object TtmlParser {
             }
         }
 
+        /**
+         * When the words of a line of lyrics are sung, in microseconds from its [begin], or null when [element] is none
+         * (#1639). TTML shows a span only in its own time, and lyrics show the whole line, so only two forms count: a
+         * document that says `timing="Word"`, as Apple's lyrics do, and a line whose every word has a span with a begin and
+         * an end of its own, one after the other. Lyrics count their times from the start of the document, and TTML
+         * from the start of the line, so the times that fit in the line decide.
+         */
+        private fun wordsOf(element: XmlElement, begin: Long, until: Long): Map<XmlElement, Long>? {
+            if (until == INDEFINITE) return null
+            val timed = ArrayList<XmlElement>()
+            fun collect(from: XmlElement) {
+                for (child in from.children) {
+                    if (child.name != "span") continue
+                    if (child.attr("begin") != null) timed += child else collect(child)
+                }
+            }
+            collect(element)
+            if (timed.isEmpty()) return null
+            val times = timed.map { timeOrAbsent(it, "begin") to timeOrAbsent(it, "end") }
+            if (!saysWords) {
+                if (timed.size < 2 || element.content.any { it is XmlText && it.value.isNotBlank() }) return null
+                if (timed.any { span -> span.children.isNotEmpty() || span.text.isBlank() || span.text.trim().any { it.isWhitespace() } }) return null
+                if (times.any { it.first == null || it.second == null }) return null
+                if (times.zipWithNext().any { (one, next) -> next.first!! < one.second!! }) return null
+            }
+            val last = times.mapNotNull { it.second ?: it.first }.max()
+            val first = times.mapNotNull { it.first }.minOrNull() ?: return null
+            // The marked form is written on the clock of the document, and any other as TTML says.
+            val onClock = first >= begin && last <= until
+            val inLine = begin + last <= until
+            val base = if (onClock && (saysWords || !inLine)) begin else if (inLine) 0L else return null
+            return timed.indices.mapNotNull { at -> times[at].first?.let { timed[at] to it - base } }.toMap()
+        }
+
+        /** True for lyrics with a time for each word, which Apple's documents say on their root. */
+        private val saysWords = root.attr("timing").equals("word", ignoreCase = true)
+
+        /** The runs of a line of lyrics, each with the time of its word from [words] and none that hides it. */
+        private fun sung(
+            element: XmlElement,
+            look: Look,
+            background: Int?,
+            preserve: Boolean,
+            words: Map<XmlElement, Long>,
+            at: Long,
+            out: MutableList<Run>,
+        ) {
+            var now = at
+            for (node in element.content) {
+                when (node) {
+                    is XmlText -> {
+                        val text = if (preserve) node.value else node.value.replace(WHITESPACE, " ")
+                        if (text.isNotEmpty()) out += Run(text, look, background, preserve = preserve, word = now)
+                    }
+                    is XmlElement -> when (node.name) {
+                        "br" -> out += Run("\n", look, background, preserve = preserve, word = now)
+                        "span" -> {
+                            val effect = effectOf(node)
+                            now = words[node] ?: now
+                            sung(node, look.with(effect, space), ownBackground(effect) ?: background, spaceOf(node, preserve), words, now, out)
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
+
         /** What [element]'s named styles set, each after the styles that one names, then its own attributes. */
         private fun effectOf(element: XmlElement): Effect = styles.effectOf(element.attr("style")).then(Effect.of(element))
 
@@ -374,8 +462,10 @@ public object TtmlParser {
         val begin: Long = 0L,
         val end: Long = Long.MAX_VALUE,
         val preserve: Boolean = false,
+        /** When the word is sung, from the start of its cue, or null for text with no such time. */
+        val word: Long? = null,
     ) {
-        fun with(text: String): Run = Run(text, look, background, begin, end, preserve)
+        fun with(text: String): Run = Run(text, look, background, begin, end, preserve, word)
     }
 
     /**
@@ -406,8 +496,9 @@ public object TtmlParser {
         val spans = ArrayList<StyledSpan>()
         val text = StringBuilder()
         var style = CueStyle()
+        var word: Long? = null
         fun flush() {
-            if (text.isNotEmpty()) spans += StyledSpan(text.toString(), style)
+            if (text.isNotEmpty()) spans += StyledSpan(text.toString(), if (word == null) style else style.copy(unsungColor = unsungColorOf(style.primaryColor)), word)
             text.clear()
         }
         for (index in first..last) {
@@ -416,8 +507,9 @@ public object TtmlParser {
             if (index > first) text.append('\n')
             for (run in lineRuns) {
                 val runStyle = run.look.styleWith(run.background)
-                if (text.isNotEmpty() && style != runStyle) flush()
+                if (text.isNotEmpty() && (style != runStyle || word != run.word)) flush()
                 style = runStyle
+                word = run.word
                 text.append(run.text)
             }
         }
@@ -1011,6 +1103,7 @@ public object TtmlParser {
     private val MULTIPLIER_SEPARATOR = Regex("[\\s:]+")
     private val NUMBER = Regex("""^[+-]?(?:\d+(?:\.\d+)?|\.\d+)""")
     private val CLOCK_TIME = Regex("""(\d+):(\d{2}):(\d{2})(?:(\.\d+)|:(\d+)(?:\.(\d+))?)?""")
+    private val LYRICS_TIME = Regex("""(?:(?:(\d{1,3}):)?(\d{1,4}):)?(\d{1,6}(?:\.\d{1,9})?)""")
     private val OFFSET_TIME = Regex("""(\d+(?:\.\d+)?)(h|ms|m|s|f|t)""")
 }
 

@@ -1,8 +1,12 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.SubtitleLineFilter
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
+import io.github.yuroyami.kiteplayer.subtitle.mapWordOffsets
+import io.github.yuroyami.kiteplayer.subtitle.whenCueStartsLater
 import io.github.yuroyami.kiteplayer.subtitle.closeOpenCues
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -154,6 +158,7 @@ internal fun SubtitleCue.Text.onItemTime(originUs: Long, untilUs: Long = NO_CLIP
     return copy(
         startMicros = (startMicros - originUs).coerceAtLeast(0L),
         endMicros = if (open) endMicros else endMicros - originUs,
+        spans = spans.whenCueStartsLater((originUs - startMicros).coerceAtLeast(0L)),
     )
 }
 
@@ -161,6 +166,7 @@ internal fun SubtitleCue.Text.onItemTime(originUs: Long, untilUs: Long = NO_CLIP
 internal fun SubtitleCue.Text.timedBy(timing: io.github.yuroyami.kiteplayer.SubtitleTiming): SubtitleCue.Text = if (timing.isNone) this else copy(
     startMicros = timing.shownAtMicros(startMicros),
     endMicros = if (endMicros == SubtitleCue.OPEN_END) endMicros else timing.shownAtMicros(endMicros),
+    spans = spans.mapWordOffsets { timing.shownAtMicros(startMicros + it) - timing.shownAtMicros(startMicros) },
 )
 
 /** The lines of an item's main file that [timeline] plays, each at its place on it (#501). */
@@ -168,6 +174,6 @@ internal fun linesOnTimeline(lines: List<SubtitleCue.Text>, timeline: EditionTim
     timeline.runs.filter { it.segmentUid == null }.flatMap { run ->
         lines.mapNotNull { line ->
             line.takeIf { it.endMicros > run.startUs }?.onItemTime(run.originUs, untilUs = run.endUs)
-                ?.let { if (it.startMicros < run.atUs) it.copy(startMicros = run.atUs) else it }
+                ?.let { if (it.startMicros < run.atUs) it.copy(startMicros = run.atUs, spans = it.spans.whenCueStartsLater(run.atUs - it.startMicros)) else it }
         }
     }.sortedBy { it.startMicros }

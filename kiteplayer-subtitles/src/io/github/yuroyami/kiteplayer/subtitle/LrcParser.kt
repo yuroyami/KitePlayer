@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.subtitle
 
 /**
@@ -12,7 +14,8 @@ package io.github.yuroyami.kiteplayer.subtitle
  *   format's own description and FFmpeg read it.
  * - The other tags, `[ar:]`, `[ti:]`, `[al:]`, `[by:]` and the rest, which are not lyrics and draw
  *   nothing.
- * - The enhanced form's word stamps, `<mm:ss.xx>`, which are dropped, so each line shows whole.
+ * - The enhanced form's word stamps, `<mm:ss.xx>`. The line shows whole, each word has its time in
+ *   [StyledSpan.wordOffsetMicros], and the words that were not sung yet are darker (#1639).
  * - A line with a stamp and no text, which ends the line before it and draws nothing.
  * - Lines out of order, and Windows, Unix or old Mac line ends, mixed.
  *
@@ -43,7 +46,7 @@ public object LrcParser {
         var offsetMillis = 0L
         var lengthMicros: Long? = null
         // Each stamp of each line, with the line's text, or null for a stamp that only ends a line.
-        val stamped = mutableListOf<Pair<Long, String?>>()
+        val stamped = mutableListOf<Pair<Long, List<StyledSpan>?>>()
         for (raw in text.removePrefix("\uFEFF").split(LINE_BREAK)) {
             if (stamped.size >= MAX_FILE_CUES) break
             val line = raw.trim()
@@ -73,7 +76,8 @@ public object LrcParser {
                 break
             }
             if (tagOnly || stamps.isEmpty()) continue
-            val words = withoutWordStamps(line.substring(at)).trim().takeIf { it.isNotEmpty() }
+            // The words count from the first stamp, so a line that repeats is sung alike each time.
+            val words = wordsOf(line.substring(at), stamps.first()).takeIf { it.isNotEmpty() }
             for (stamp in stamps) {
                 if (stamped.size >= MAX_FILE_CUES) break
                 stamped += (stamp - offsetMillis * 1_000L).coerceAtLeast(0L) to words
@@ -94,7 +98,7 @@ public object LrcParser {
                 lengthMicros != null && lengthMicros > start -> lengthMicros
                 else -> start + LAST_LINE_MICROS
             }
-            cues += SubtitleCue.Text(start, end, listOf(StyledSpan(words)), IN_FILE_ORDER)
+            cues += SubtitleCue.Text(start, end, words, IN_FILE_ORDER)
         }
         return cues
     }
@@ -149,10 +153,21 @@ public object LrcParser {
         return value
     }
 
-    /** [text] without the enhanced form's `<mm:ss.xx>` word stamps, and the spaces they leave doubled. */
-    private fun withoutWordStamps(text: String): String {
-        if ('<' !in text) return text
+    /**
+     * The words of [text] with the times that the enhanced form's `<mm:ss.xx>` stamps give them, counted from [start], and
+     * without the spaces that the stamps leave doubled. A stamp from before the line counts as its start.
+     */
+    private fun wordsOf(text: String, start: Long): List<StyledSpan> {
+        if ('<' !in text) return text.trim().let { if (it.isEmpty()) emptyList() else listOf(StyledSpan(it)) }
+        val spans = ArrayList<StyledSpan>()
         val out = StringBuilder(text.length)
+        var offset: Long? = null
+        var timed = false
+        var lastWasSpace = true
+        fun flush() {
+            if (out.isNotEmpty()) spans += StyledSpan(out.toString(), wordOffsetMicros = offset)
+            out.clear()
+        }
         var at = 0
         // The next '>' at or after the cursor, found once and reused while it is still ahead, and
         // a stamp candidate measured before it is copied: searched and copied at every '<', a line
@@ -162,22 +177,33 @@ public object LrcParser {
             val char = text[at]
             if (char == '<' && close != -1) {
                 if (close < at) close = text.indexOf('>', at)
-                if (close > at && close - at - 1 <= MAX_STAMP_LENGTH &&
-                    stampMicros(text.substring(at + 1, close)) != null
-                ) {
+                val stamp = if (close > at && close - at - 1 <= MAX_STAMP_LENGTH) stampMicros(text.substring(at + 1, close)) else null
+                if (stamp != null) {
+                    flush()
+                    offset = (stamp - start).coerceAtLeast(0L)
+                    timed = true
                     at = close + 1
                     continue
                 }
             }
-            if (char == ' ' && out.endsWith(' ')) {
-                at++
-                continue
-            }
-            out.append(char)
             at++
+            if (char == ' ' && lastWasSpace) continue
+            lastWasSpace = char == ' '
+            out.append(char)
         }
-        return out.toString()
+        flush()
+        while (spans.isNotEmpty()) {
+            val last = spans.removeAt(spans.lastIndex)
+            val text = last.text.trimEnd()
+            if (text.isEmpty()) continue
+            spans += last.copy(text = text)
+            break
+        }
+        // Words before the first stamp are sung from the start of the line.
+        return if (!timed) spans else spans.map { it.copy(style = SUNG, wordOffsetMicros = it.wordOffsetMicros ?: 0L) }
     }
+
+    private val SUNG = CueStyle().let { it.copy(unsungColor = unsungColorOf(it.primaryColor)) }
 
     private val IN_FILE_ORDER = CueLayout(stacking = CueStacking.LastAtBottom)
 

@@ -213,7 +213,7 @@ class AssParserTest {
     }
 
     @Test
-    fun karaokeTagsAreStrippedWithTheirTextKept() {
+    fun karaokeTagsAreNoText() {
         val cues = AssParser.parse(
             document("""Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\k20}la{\k30}la{\k50}la"""),
         )

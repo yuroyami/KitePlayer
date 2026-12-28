@@ -27,6 +27,7 @@ public object CarriedCue {
         for (span in cue.spans) {
             out.text(span.text)
             style(out, span.style)
+            out.number(span.wordOffsetMicros)
         }
         return PREFIX + out.fields.joinToString(";")
     }
@@ -41,7 +42,7 @@ public object CarriedCue {
             val layer = fields.int()
             val voice = fields.text()
             val layout = layout(fields)
-            val spans = List(fields.int().also { require(it in 0..MAX_SPANS) }) { StyledSpan(requireNotNull(fields.text()), style(fields)) }
+            val spans = List(fields.int().also { require(it in 0..MAX_SPANS) }) { StyledSpan(requireNotNull(fields.text()), style(fields), fields.longOrNull()) }
             SubtitleCue.Text(startMicros, endMicros, spans, layout, layer, voice)
         } catch (_: IllegalArgumentException) {
             null
@@ -60,6 +61,7 @@ public object CarriedCue {
         out.number(style.backgroundColor)
         out.number(style.backgroundPaddingPx)
         out.number(style.relativeSize)
+        out.number(style.unsungColor)
     }
 
     private fun style(fields: Reader): CueStyle {
@@ -81,6 +83,7 @@ public object CarriedCue {
             backgroundColor = fields.int(),
             backgroundPaddingPx = fields.float(),
             relativeSize = fields.float(),
+            unsungColor = fields.intOrNull(),
         )
     }
 
@@ -181,6 +184,8 @@ public object CarriedCue {
         fun int(): Int = next().toInt()
 
         fun long(): Long = next().toLong()
+
+        fun longOrNull(): Long? = next().ifEmpty { null }?.toLong()
 
         fun floatOrNull(): Float? = intOrNull()?.let { Float.fromBits(it) }
 

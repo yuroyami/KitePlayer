@@ -21,7 +21,8 @@ package io.github.yuroyami.kiteplayer.subtitle
  *   italic and underline map to styles, the standard's colour classes such as `<c.yellow>` and
  *   `<c.bg_blue>` colour the text and its background, and the file's rules style classes and
  *   voices. Ruby keeps its reading after the base text in parentheses. Timestamp tags
- *   (`<00:00:01.000>`, karaoke) are stripped, because painting karaoke honestly is libass's job.
+ *   (`<00:00:01.000>`) give the words after them their time in [StyledSpan.wordOffsetMicros], and the
+ *   colours of `::cue(:past)` and `::cue(:future)` show it (#1639).
  */
 public object WebVttParser {
 
@@ -72,7 +73,10 @@ public object WebVttParser {
                 i++
             }
 
-            val spans = bodySpans(body.toString(), sheet, identifier)
+            val spans = bodySpans(body.toString(), sheet, identifier) { time ->
+                // A time outside of its cue is no time (WebVTT, 4.2.2).
+                (time - timing.start).takeIf { time >= timing.start && (timing.end == timing.start || time <= timing.end) }
+            }
             identifier = null
             if (spans.isNotEmpty()) {
                 cues += SubtitleCue.Text(
@@ -215,7 +219,7 @@ public object WebVttParser {
             it in 0f..1f
         }
 
-    private fun timestampToMicros(raw: String): Long? {
+    internal fun timestampToMicros(raw: String): Long? {
         if (raw.length > MAX_TIMESTAMP_LENGTH) return null
         val match = TIMESTAMP.matchEntire(raw) ?: return null
         val hours = match.groupValues[1].ifEmpty { "0" }.toLongOrNull() ?: return null
@@ -257,8 +261,8 @@ public object WebVttParser {
 }
 
 /** The spans of a cue's [body] without the white space at its ends, or none for a body with no text. */
-private fun bodySpans(body: String, sheet: VttStyleSheet, id: String?): List<StyledSpan> =
-    if (body.isBlank()) emptyList() else vttSpans(body.trim(::isXmlSpace).replace("\r\n", "\n").replace('\r', '\n'), sheet, id)
+private fun bodySpans(body: String, sheet: VttStyleSheet, id: String?, wordAt: (Long) -> Long? = { null }): List<StyledSpan> =
+    if (body.isBlank()) emptyList() else vttSpans(body.trim(::isXmlSpace).replace("\r\n", "\n").replace('\r', '\n'), sheet, id, wordAt)
 
 /** The cues of one WebVTT container track, styled by the `STYLE` blocks of its header (#498). */
 public class WebVttTrackParser internal constructor(private val sheet: VttStyleSheet) {
@@ -278,7 +282,7 @@ public class WebVttTrackParser internal constructor(private val sheet: VttStyleS
         settings: String = "",
         identifier: String? = null,
     ): SubtitleCue.Text? {
-        val spans = bodySpans(body, sheet, identifier?.trim()?.ifEmpty { null })
+        val spans = bodySpans(body, sheet, identifier?.trim()?.ifEmpty { null }, vttWordTimes(body, startMicros, endMicros))
         if (spans.isEmpty()) return null
         return SubtitleCue.Text(startMicros, endMicros, spans, layout = WebVttParser.layoutOf(settings, spans.joinToString("") { it.text }), voice = vttVoice(body))
     }

@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.subtitle.CarriedCue
@@ -6,6 +8,7 @@ import io.github.yuroyami.kiteplayer.subtitle.CueAlignment
 import io.github.yuroyami.kiteplayer.subtitle.CueDisplayAlign
 import io.github.yuroyami.kiteplayer.subtitle.CueRegion
 import io.github.yuroyami.kiteplayer.subtitle.StyledSpan
+import io.github.yuroyami.kiteplayer.subtitle.whenCueStartsLater
 import io.github.yuroyami.kiteplayer.subtitle.TtmlParser
 import kotlin.math.roundToInt
 
@@ -23,6 +26,10 @@ internal class TimedCue(
     val whole: SubtitleCue.Text? = null,
 ) {
     fun at(startMicros: Long, endMicros: Long): TimedCue = TimedCue(startMicros, endMicros, text, settings, id, whole)
+
+    /** The part of this cue from [from] to [until], whose words are sung when they were (#1639). */
+    fun cutTo(from: Long, until: Long): TimedCue =
+        TimedCue(from, until, text, settings, id, whole?.let { it.copy(spans = it.spans.whenCueStartsLater(from - startMicros)) })
 }
 
 /**

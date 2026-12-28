@@ -8,7 +8,8 @@ package io.github.yuroyami.kiteplayer.subtitle
  * that is only a colour), `font-weight`, `font-style`, `text-decoration`, `font-family`, and
  * `font-size` as a percentage or in `em`, which scales the size the cue would have had. Its
  * selectors may be `::cue`, `::cue(#id)` for the cue of that identifier, and `::cue(...)` around
- * one element of the cue's text: a tag name, classes, and `[voice="name"]` on a `v`. A rule that
+ * one element of the cue's text: a tag name, classes, and `[voice="name"]` on a `v`. `:past` and `:future`
+ * after them give the colour of the words that were sung and of those that were not yet (#1639). A rule that
  * holds anything else, a selector or a property or a value, is ignored whole, never half applied,
  * as CSS ignores a rule it cannot read. Rules apply by specificity and then in file order, after
  * the standard's colour classes, which any rule of the file overrides.
@@ -34,6 +35,23 @@ internal class VttStyleSheet private constructor(private val rules: List<Rule>) 
         return out
     }
 
+    /**
+     * [style] of a word with a time, inside [open], the elements around it, of the cue [id]: the colour of the `:future`
+     * rules until its time and that of the `:past` rules from then on (#1639).
+     */
+    fun timedStyle(style: CueStyle, open: List<VttElement>, id: String?): CueStyle {
+        var past: Int? = null
+        var future: Int? = null
+        for (rule in rules) {
+            val color = rule.declarations.color ?: continue
+            val sung = rule.selector.sung ?: continue
+            if (!rule.selector.matchesWord(open, id)) continue
+            if (sung) past = color else future = color
+        }
+        if (past == null && future == null) return style
+        return style.copy(primaryColor = past ?: style.primaryColor, unsungColor = future ?: style.primaryColor)
+    }
+
     /** This sheet with the rules of [css], a `STYLE` block's text, after its own. */
     fun plus(css: CharSequence): VttStyleSheet {
         val added = parseRules(css, firstOrder = rules.size)
@@ -46,17 +64,24 @@ internal class VttStyleSheet private constructor(private val rules: List<Rule>) 
 
     /**
      * What `::cue(...)` holds: a [tag] or none, [classes], a [voice] for `[voice=...]`, an [id], or
-     * nothing at all, which is the bare `::cue`.
+     * nothing at all, which is the bare `::cue`. [sung] is true for `:past`, false for `:future` and null for neither.
      */
-    private class Selector(val tag: String?, val classes: List<String>, val voice: String?, val id: String?) {
+    private class Selector(val tag: String?, val classes: List<String>, val voice: String?, val id: String?, val sung: Boolean? = null) {
         private val element = tag != null || classes.isNotEmpty() || voice != null
 
         /** CSS specificity folded into one number: ids, then classes and attributes, then tags. */
-        val specificity: Int = (if (id != null) 10_000 else 0) + (classes.size + (if (voice != null) 1 else 0)) * 100 + (if (tag != null) 1 else 0)
+        val specificity: Int = (if (id != null) 10_000 else 0) + (classes.size + (if (voice != null) 1 else 0) + (if (sung != null) 1 else 0)) * 100 + (if (tag != null) 1 else 0)
 
-        fun matchesCue(cueId: String?): Boolean = !element && (id == null || id == cueId)
+        fun matchesCue(cueId: String?): Boolean = sung == null && !element && (id == null || id == cueId)
 
-        fun matchesElement(name: String, elementClasses: List<String>, elementVoice: String?, cueId: String?): Boolean {
+        /** Whether a word inside [open] is one of these, whatever the time says. */
+        fun matchesWord(open: List<VttElement>, cueId: String?): Boolean =
+            if (element) open.any { holds(it.name, it.classes, it.voice, cueId) } else id == null || id == cueId
+
+        fun matchesElement(name: String, elementClasses: List<String>, elementVoice: String?, cueId: String?): Boolean =
+            sung == null && holds(name, elementClasses, elementVoice, cueId)
+
+        private fun holds(name: String, elementClasses: List<String>, elementVoice: String?, cueId: String?): Boolean {
             if (!element) return false
             if (id != null && id != cueId) return false
             if (tag != null && tag != name) return false
@@ -168,9 +193,11 @@ internal class VttStyleSheet private constructor(private val rules: List<Rule>) 
         private fun selector(text: String): Selector? {
             if (text == "::cue") return Selector(null, emptyList(), null, null)
             if (!text.startsWith("::cue(") || !text.endsWith(")")) return null
-            val inner = text.substring(6, text.length - 1).trim()
+            val whole = text.substring(6, text.length - 1).trim()
+            val sung = if (whole.endsWith(":past")) true else if (whole.endsWith(":future")) false else null
+            val inner = if (sung == null) whole else whole.substringBeforeLast(':')
+            if (inner == "*" || inner.isEmpty() && sung != null) return Selector(null, emptyList(), null, null, sung)
             if (inner.isEmpty()) return null
-            if (inner == "*") return Selector(null, emptyList(), null, null)
             var at = 0
             val tag = NAME.matchAt(inner, 0)?.value?.also { at = it.length }
             val classes = mutableListOf<String>()
@@ -193,12 +220,12 @@ internal class VttStyleSheet private constructor(private val rules: List<Rule>) 
                         voice = match.groupValues[1].ifEmpty { match.groupValues[2] }.ifEmpty { match.groupValues[3] }
                         at += match.value.length
                     }
-                    // A combinator, a pseudo-class such as :past, or anything else.
+                    // A combinator, another pseudo-class, or anything else.
                     else -> return null
                 }
             }
             if (id != null && (tag != null || classes.isNotEmpty() || voice != null)) return null
-            return Selector(tag, classes, voice, id)
+            return Selector(tag, classes, voice, id, sung)
         }
 
         /**
@@ -338,28 +365,29 @@ internal class VttStyleSheet private constructor(private val rules: List<Rule>) 
 /**
  * The spans of a WebVTT cue's text: `<b>`, `<i>`, `<u>`, classes on `<c>` and every other tag,
  * voices on `<v>`, language spans, and ruby, which keeps its reading after the base text in
- * parentheses because no text renderer here can draw it above the line (#511). Karaoke timestamps
- * are dropped. `<s>` and `<font color>`, which WebVTT converted from SubRip often keeps, still
+ * parentheses because no text renderer here can draw it above the line (#511). [wordAt] answers how
+ * long after the cue's start the words after a timestamp are, or null to leave their time out (#1639). `<s>` and `<font color>`, which WebVTT converted from SubRip often keeps, still
  * strike and colour. Any other tag stays text. Each span's style comes from [sheet] for the cue
  * [id] (#498).
  *
  * Each character is read a bounded number of times: a tag ends at the first `>` after its `<`,
  * and the search for that `>` only moves forward and stops for good once it finds none.
  */
-internal fun vttSpans(body: CharSequence, sheet: VttStyleSheet, id: String?): List<StyledSpan> {
+internal fun vttSpans(body: CharSequence, sheet: VttStyleSheet, id: String?, wordAt: (Long) -> Long? = { null }): List<StyledSpan> {
     val base = sheet.cueStyle(id)
     val spans = mutableListOf<StyledSpan>()
     val buffer = StringBuilder()
     var style = base
 
-    class Open(val name: String, val outer: CueStyle)
+    class Open(override val name: String, override val classes: List<String>, override val voice: String?, val outer: CueStyle) : VttElement
     val stack = ArrayDeque<Open>()
+    var word: Long? = null
     var rubies = 0
     var reading = false
 
     fun flush() {
         if (buffer.isNotEmpty()) {
-            spans += StyledSpan(buffer.toString(), style)
+            spans += StyledSpan(buffer.toString(), if (word == null) style else sheet.timedStyle(style, stack, id), word)
             buffer.clear()
         }
     }
@@ -369,13 +397,14 @@ internal fun vttSpans(body: CharSequence, sheet: VttStyleSheet, id: String?): Li
         val at = stack.indexOfLast { it.name == name }
         if (at < 0) return
         while (stack.size > at) {
-            val open = stack.removeLast()
+            val open = stack.last()
             if (open.name == "rt" && reading) {
                 buffer.append(')')
                 reading = false
             }
             if (open.name == "ruby") rubies--
             flush()
+            stack.removeLast()
             style = open.outer
         }
     }
@@ -397,7 +426,10 @@ internal fun vttSpans(body: CharSequence, sheet: VttStyleSheet, id: String?): Li
         val tag = if (close - i - 1 <= MAX_TAG_CHARS) VttTag.of(body, i + 1, close) else null
         when {
             tag == null -> buffer.append(body, i, close + 1)
-            tag.timestamp -> Unit
+            tag.time != null -> wordAt(tag.time)?.let {
+                flush()
+                word = it
+            }
             tag.end -> close(tag.name)
             else -> {
                 if (tag.name == "rt" && (rubies == 0 || reading)) {
@@ -414,7 +446,7 @@ internal fun vttSpans(body: CharSequence, sheet: VttStyleSheet, id: String?): Li
                     }
                     next = sheet.elementStyle(next, tag.name, tag.classes, tag.voice, id)
                     flush()
-                    stack.addLast(Open(tag.name, outer))
+                    stack.addLast(Open(tag.name, tag.classes, tag.voice, outer))
                     style = next
                     if (tag.name == "ruby") rubies++
                     if (tag.name == "rt") {
@@ -431,6 +463,38 @@ internal fun vttSpans(body: CharSequence, sheet: VttStyleSheet, id: String?): Li
     // WebVTT keeps a no-break space unbreakable and decodes every reference (#764).
     return spans.decodeSpanEntities(nbsp = '\u00A0')
 }
+
+/** One open element of a cue's text. */
+internal interface VttElement {
+    val name: String
+    val classes: List<String>
+    val voice: String?
+}
+
+/**
+ * Whether the times in a cue's [body] count on the timeline of the cue, from [startMicros] to [endMicros], as a file writes
+ * them, or from the cue's own start, as Matroska does, and what [vttSpans] makes of each. Times that fit neither, such as
+ * those of an HLS stream with a clock of its own, are left out.
+ */
+internal fun vttWordTimes(body: String, startMicros: Long, endMicros: Long): (Long) -> Long? {
+    val times = ArrayList<Long>()
+    var at = body.indexOf('<')
+    while (at >= 0) {
+        val close = body.indexOf('>', at)
+        if (close < 0) break
+        if (close - at <= MAX_TIME_CHARS) WebVttParser.timestampToMicros(body.substring(at + 1, close))?.let { times += it }
+        at = body.indexOf('<', at + 1)
+    }
+    val length = endMicros - startMicros
+    return when {
+        times.isEmpty() -> { _ -> null }
+        times.all { it in startMicros..endMicros } -> { time -> (time - startMicros).takeIf { it >= 0 } }
+        times.all { it <= length } -> { time -> time.takeIf { it >= 0 } }
+        else -> { _ -> null }
+    }
+}
+
+private const val MAX_TIME_CHARS = 32
 
 /** The name in the first `<v Name>` of a cue's [body], or null. */
 internal fun vttVoice(body: String): String? {
@@ -454,9 +518,12 @@ private class VttTag(
     val classes: List<String>,
     val voice: String?,
     val fontColor: Int?,
-    val timestamp: Boolean,
+    /** The time of a timestamp tag, in microseconds as it is written, or null for any other tag. */
+    val time: Long?,
 ) {
     companion object {
+        /** A time as other writers put it, which is left out as before. */
+        private const val NO_TIME = -1L
         private val KNOWN = setOf("b", "i", "u", "c", "v", "lang", "ruby", "rt", "s", "font")
         private val KARAOKE = Regex("""\d{1,3}:?\d{1,2}:\d{1,2}\.\d{1,3}""")
         private val FONT_COLOR = Regex("""color\s*=\s*["']?([^"'>\s]+)""", RegexOption.IGNORE_CASE)
@@ -464,13 +531,14 @@ private class VttTag(
         /** The tag between [from] and [to] of [text], or null when it is not one this reads. */
         fun of(text: CharSequence, from: Int, to: Int): VttTag? {
             val inside = text.substring(from, to)
-            if (KARAOKE.matches(inside)) return VttTag("", false, emptyList(), null, null, timestamp = true)
+            WebVttParser.timestampToMicros(inside)?.let { return VttTag("", false, emptyList(), null, null, time = it) }
+            if (KARAOKE.matches(inside)) return VttTag("", false, emptyList(), null, null, time = NO_TIME)
             val end = inside.startsWith('/')
             val body = if (end) inside.drop(1).trim() else inside
             val head = body.substringBefore(' ').substringBefore('\t').substringBefore('\n')
             val name = head.substringBefore('.').lowercase()
             if (name !in KNOWN) return null
-            if (end) return VttTag(name, true, emptyList(), null, null, timestamp = false)
+            if (end) return VttTag(name, true, emptyList(), null, null, time = null)
             val classes = head.split('.').drop(1).filter { it.isNotEmpty() }
             val annotation = body.substring(head.length).trim().ifEmpty { null }
             return VttTag(
@@ -483,7 +551,7 @@ private class VttTag(
                 } else {
                     null
                 },
-                timestamp = false,
+                time = null,
             )
         }
     }

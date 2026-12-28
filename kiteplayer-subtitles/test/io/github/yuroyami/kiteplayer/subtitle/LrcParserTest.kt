@@ -59,7 +59,7 @@ class LrcParserTest {
     }
 
     @Test
-    fun theEnhancedFormsWordStampsAreDropped() {
+    fun theEnhancedFormsWordStampsAreNoText() {
         val lyrics = "[00:01.00]<00:01.00>Every <00:01.50>word <00:02.00>timed\n[00:03.00]Next"
         assertEquals("Every word timed", LrcParser.parse(lyrics).first().plainText)
     }

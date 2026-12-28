@@ -82,7 +82,7 @@ class WebVttStyleTest {
     @Test
     fun aRuleWhoseSelectorItCannotReadIsIgnoredWhole() {
         val style = """
-            ::cue(.past), ::cue(:past) { color: red }
+            ::cue(.past), ::cue(:hover) { color: red }
             @media (min-width: 100px) { ::cue(.media) { color: red } }
             /* ::cue(.comment) { color: red } */
             ::cue(.ok) { color: red }

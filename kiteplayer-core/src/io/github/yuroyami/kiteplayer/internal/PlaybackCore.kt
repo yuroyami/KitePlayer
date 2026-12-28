@@ -5,6 +5,9 @@
 
 package io.github.yuroyami.kiteplayer.internal
 
+import io.github.yuroyami.kiteplayer.subtitle.mapWordOffsets
+import io.github.yuroyami.kiteplayer.subtitle.nextWordAfter
+import io.github.yuroyami.kiteplayer.subtitle.paintedAt
 import io.github.yuroyami.kiteplayer.AudioPlayback
 import io.github.yuroyami.kiteplayer.AudioClockSnapshot
 import io.github.yuroyami.kiteplayer.AudioContent
@@ -1228,7 +1231,8 @@ internal class PlaybackCore(
                 (cue.endMicros * scale).roundToLong()
             }
             when (cue) {
-                is io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text -> cue.copy(startMicros = start, endMicros = end)
+                is io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text ->
+                    cue.copy(startMicros = start, endMicros = end, spans = cue.spans.mapWordOffsets { (it * scale).roundToLong() })
                 is io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Bitmap -> cue.copy(startMicros = start, endMicros = end)
             }
         }
@@ -3022,7 +3026,7 @@ internal class PlaybackCore(
     /** The capture state now. The video schedule calls this as it copies a frame, on its own lane. */
     private fun captureMomentNow(): CaptureMoment = CaptureMoment(
         transform = snapshotState.value.videoTransform,
-        cues = overSystemLook(subtitleCues.value),
+        cues = overSystemLook(if (subtitleCues.value.isEmpty()) emptyList() else paintedCues),
         colorTarget = assColorTargetOf(session),
         style = subtitleStyle,
         scale = subtitleScale,
@@ -12992,6 +12996,13 @@ internal class PlaybackCore(
             secondaryFirst(primaryActive, placement) -> secondaryActive + primaryActive
             else -> primaryActive + secondaryActive
         }
+        // A word that is not sung yet draws in its own colour, and what an app reads stays the line as it is (#1639).
+        val secondaryPainted = secondaryActive.paintedAt(position2Us)
+        val painted = when {
+            secondaryActive.isEmpty() -> primaryActive.paintedAt(positionUs)
+            secondaryFirst(primaryActive, placement) -> secondaryPainted + primaryActive.paintedAt(positionUs)
+            else -> primaryActive.paintedAt(positionUs) + secondaryPainted
+        }
         // A typesetter that threw on its lane is abandoned here, on the actor, and the Kotlin tier
         // takes the track over on this very pass.
         var lane = session.typeset
@@ -13008,21 +13019,22 @@ internal class PlaybackCore(
         val canvasNow = session.renderer.outputSize?.let { it.width to it.height }
         // Only a picture subtitle is laid on the video, so only it follows a new size or scale of it.
         val pictureNow = if (active.any { it is io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Bitmap }) shownPicture(session) else null
-        if (active != session.publishedCueKey || canvasNow != session.publishedCanvas || pictureNow != session.publishedPicture) {
-            session.publishedCueKey = active.toList()
+        if (painted != session.publishedCueKey || canvasNow != session.publishedCanvas || pictureNow != session.publishedPicture) {
+            session.publishedCueKey = painted.toList()
             session.publishedPicture = pictureNow
             session.publishedCanvas = canvasNow
             // Published from the same branch that decides the overlay, so what an application reads
             // and what the renderer draws can never be two different sets.
+            paintedCues = painted
             cuesState.value = active
-            if (lane == null) publishOverlay(session, active)
+            if (lane == null) publishOverlay(session, painted)
         }
         if (!lineRehearsed && lane == null) rehearseLine(session)
         lane?.let { live ->
             // The typesetter owns the primary track's text. Bitmap cues and the secondary lane
             // are still the rasterizer's, drawn beside the typeset images by the same job.
             val others = primaryActive.filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Bitmap>() +
-                giveHeldEvents(session, live, positionUs) + secondaryActive
+                giveHeldEvents(session, live, positionUs) + secondaryPainted
             driveTypesetting(session, live, positionUs, overSystemLook(others))
         }
 
@@ -13031,6 +13043,8 @@ internal class PlaybackCore(
         listOfNotNull(
             primaryIndex.nextChangeAfter(positionUs)?.let(primaryClock::shownAt),
             secondaryIndex.nextChangeAfter(position2Us)?.let(secondaryClock::shownAt),
+            primaryActive.nextWordAfter(positionUs)?.let(primaryClock::shownAt),
+            secondaryActive.nextWordAfter(position2Us)?.let(secondaryClock::shownAt),
         ).minOrNull()?.let { nextUs ->
             val untilNext = (nextUs - filmUs).microseconds
             if (untilNext > Duration.ZERO) wakeIn(minOf(untilNext, WORKER_POLL))
@@ -13289,6 +13303,10 @@ internal class PlaybackCore(
 
     /** True once a line of text was drawn, or its draw was asked for, in this player. */
     private var lineRehearsed = false
+
+    /** The cues on screen as they were last drawn, with the words that are not sung yet in their own colour (#1639). */
+    @kotlin.concurrent.Volatile
+    private var paintedCues: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue> = emptyList()
 
     /**
      * Draws one line of the track and shows it to nobody (#1863). The first text a desktop process

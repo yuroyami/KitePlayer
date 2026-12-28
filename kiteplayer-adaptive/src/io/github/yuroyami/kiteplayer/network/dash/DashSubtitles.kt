@@ -44,7 +44,7 @@ internal object DashSubtitles {
                 val until = minOf(cue.endMicros, end)
                 if (until <= from) continue
                 val before = if (track.sampleEntry == "wvtt") out.indexOfLast { it.endMicros == from && it.goesOnAs(cue) } else -1
-                if (before >= 0) out[before] = out[before].at(out[before].startMicros, until) else out += cue.at(from, until)
+                if (before >= 0) out[before] = out[before].at(out[before].startMicros, until) else out += cue.cutTo(from, until)
             }
         }
         return out

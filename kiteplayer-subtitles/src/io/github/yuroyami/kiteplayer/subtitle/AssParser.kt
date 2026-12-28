@@ -10,7 +10,7 @@ package io.github.yuroyami.kiteplayer.subtitle
  * (`\fad`). Line breaks are honoured as libass reads them: `\N` always breaks, `\n` breaks only
  * in wrap style 2 and is a space in every other, and `\h` is a space that never wraps. The wrap
  * style starts from the script's `WrapStyle:` and `\q` changes it. Style resets (`\r`) are
- * honoured, and a tag with no value goes back to the style of the line; karaoke timing tags are stripped with their text kept; vector drawings (`\p`) are
+ * honoured, and a tag with no value goes back to the style of the line; karaoke tags give each syllable its time and its colour before that (#1639); vector drawings (`\p`) are
  * dropped whole, and an animated `\t` is skipped whole, so the line shows its start state. The
  * first `\an` or `\a` and the first `\pos` or `\move` of a line win, as in libass. Everything
  * beyond that (rotation, shear, clipping, the animation of `\t`, `\fade`'s seven-argument form) is
@@ -74,6 +74,8 @@ internal class AssStyle(
     val marginV: Int,
     /** `BorderStyle: 3`: an opaque box behind the text, in the outline's colour, in place of an outline. */
     val opaqueBox: Boolean = false,
+    /** The secondary colour, in which a karaoke syllable waits (#1639). */
+    val secondary: Int = 0xFF00FFFF.toInt(),
 )
 
 /** The parsed header plus the raw Dialogue lines when the text carried an `[Events]` section. */
@@ -188,6 +190,7 @@ internal class AssDocument(text: String) {
             marginR = f["marginr"]?.toIntOrNull() ?: 0,
             marginV = f["marginv"]?.toIntOrNull() ?: 0,
             opaqueBox = f["borderstyle"]?.toIntOrNull() == 3,
+            secondary = assColor(f["secondarycolour"]) ?: 0xFF00FFFF.toInt(),
         )
     }
 
@@ -267,10 +270,15 @@ private fun parseOverrideText(
     var fadeIn = 0L
     var fadeOut = 0L
     var drawing = false
+    // The syllable of a karaoke line: when it is sung and when the next one is, in microseconds of the line.
+    var secondary = base.secondary
+    var sung: Long? = null
+    var nextSyllable = 0L
 
     fun flushSpan() {
         if (current.isNotEmpty()) {
-            spans += StyledSpan(current.toString(), if (opaqueBox) style.asOpaqueBox() else style)
+            val drawn = if (opaqueBox) style.asOpaqueBox() else style
+            spans += StyledSpan(current.toString(), if (sung == null) drawn else drawn.copy(unsungColor = secondary), sung)
             current.clear()
         }
     }
@@ -302,6 +310,8 @@ private fun parseOverrideText(
                     val tag = block.substring(tagAt + 1, tagEnd).trim()
                     var newStyle = style
                     var newBox = opaqueBox
+                    var newSecondary = secondary
+                    var newSung = sung
                     // A tag with no value goes back to the style of the line, as in libass (#1364).
                     val own = base.style
                     when {
@@ -325,28 +335,32 @@ private fun parseOverrideText(
                         // `\fscx`, `\fscy` and `\fsp` start the same way and are no sizes.
                         tag.startsWith("fs") && (tag.length == 2 || tag[2].isDigit() || tag[2] in "+-.") ->
                             newStyle = sized(newStyle, own, tag.drop(2))
-                        // An alpha tag sets the alpha alone, of all four colours or of one; the
-                        // secondary colour is karaoke's, which this tier does not draw (#765).
-                        tag == "alpha" -> newStyle = newStyle.copy(
-                            primaryColor = withAlpha(newStyle.primaryColor, own.primaryColor ushr 24),
-                            outlineColor = withAlpha(newStyle.outlineColor, own.outlineColor ushr 24),
-                            shadowColor = withAlpha(newStyle.shadowColor, own.shadowColor ushr 24),
-                        )
+                        // An alpha tag sets the alpha alone, of all four colours or of one (#765).
+                        tag == "alpha" -> {
+                            newStyle = newStyle.copy(
+                                primaryColor = withAlpha(newStyle.primaryColor, own.primaryColor ushr 24),
+                                outlineColor = withAlpha(newStyle.outlineColor, own.outlineColor ushr 24),
+                                shadowColor = withAlpha(newStyle.shadowColor, own.shadowColor ushr 24),
+                            )
+                            newSecondary = withAlpha(newSecondary, base.secondary ushr 24)
+                        }
                         tag.startsWith("alpha") -> assAlpha(tag.drop(5))?.let { a ->
                             newStyle = newStyle.copy(
                                 primaryColor = withAlpha(newStyle.primaryColor, a),
                                 outlineColor = withAlpha(newStyle.outlineColor, a),
                                 shadowColor = withAlpha(newStyle.shadowColor, a),
                             )
+                            newSecondary = withAlpha(newSecondary, a)
                         }
                         tag.startsWith("1a") -> alphaOr(tag.drop(2), own.primaryColor)?.let { newStyle = newStyle.copy(primaryColor = withAlpha(newStyle.primaryColor, it)) }
-                        tag.startsWith("2a") -> Unit
+                        tag.startsWith("2a") -> alphaOr(tag.drop(2), base.secondary)?.let { newSecondary = withAlpha(newSecondary, it) }
                         tag.startsWith("3a") -> alphaOr(tag.drop(2), own.outlineColor)?.let { newStyle = newStyle.copy(outlineColor = withAlpha(newStyle.outlineColor, it)) }
                         tag.startsWith("4a") -> alphaOr(tag.drop(2), own.shadowColor)?.let { newStyle = newStyle.copy(shadowColor = withAlpha(newStyle.shadowColor, it)) }
                         // A colour tag changes the colour and keeps its alpha, as in libass: a
                         // six-digit value has no alpha digits and used to make the text opaque (#765).
                         tag.startsWith("1c") || (tag.startsWith("c") && !tag.startsWith("clip")) ->
                             colorOr(tag.substringAfter("c"), own.primaryColor)?.let { newStyle = newStyle.copy(primaryColor = withColor(newStyle.primaryColor, it)) }
+                        tag.startsWith("2c") -> colorOr(tag.drop(2), base.secondary)?.let { newSecondary = withColor(newSecondary, it) }
                         tag.startsWith("3c") -> colorOr(tag.drop(2), own.outlineColor)?.let { newStyle = newStyle.copy(outlineColor = withColor(newStyle.outlineColor, it)) }
                         tag.startsWith("4c") -> colorOr(tag.drop(2), own.shadowColor)?.let { newStyle = newStyle.copy(shadowColor = withColor(newStyle.shadowColor, it)) }
                         tag.startsWith("bord") -> numberOr(tag.drop(4), own.outlineWidthPx)?.let { newStyle = newStyle.copy(outlineWidthPx = it) }
@@ -374,11 +388,22 @@ private fun parseOverrideText(
                             val named = styleNamed(tag.drop(1)) ?: base
                             newStyle = named.style
                             newBox = named.opaqueBox
+                            newSecondary = named.secondary
                         }
-                        // Karaoke and everything else: unknown tags are ignored, text kept.
+                        // The next syllable starts at this time of the line.
+                        tag.startsWith("kt") -> tag.drop(2).toFloatOrNull()?.let { nextSyllable = (it * CENTISECOND).toLong().coerceAtLeast(0L) }
+                        // A syllable, for as many hundredths of a second as it says and one second when it says none, as
+                        // in libass. One that fills from the left (`\kf`, `\K`) changes whole here, at its start (#1639).
+                        KARAOKE.matches(tag) -> {
+                            newSung = nextSyllable
+                            nextSyllable += ((KARAOKE.matchEntire(tag)?.groupValues?.get(1)?.toFloatOrNull() ?: 100f) * CENTISECOND).toLong().coerceIn(0L, LONGEST_SYLLABLE)
+                        }
+                        // Everything else: unknown tags are ignored, text kept.
                     }
-                    if (newStyle != style || newBox != opaqueBox) {
+                    if (newStyle != style || newBox != opaqueBox || newSung != sung || newSecondary != secondary) {
                         flushSpan()
+                        secondary = newSecondary
+                        sung = newSung
                         style = newStyle
                         opaqueBox = newBox
                     }
@@ -404,6 +429,13 @@ private fun parseOverrideText(
     val wrap = if (wrapStyle == 2) CueWrap.Never else CueWrap.Balanced
     return ParsedText(spans, alignment, posX, posY, wrap, fadeIn, fadeOut)
 }
+
+/** A karaoke tag with its hundredths of a second: `\k`, `\K`, `\kf` or `\ko`. */
+private val KARAOKE = Regex("""(?:k[fo]?|K)\s*(-?[\d.]+)?""")
+
+/** A hundredth of a second, in microseconds. */
+private const val CENTISECOND = 10_000f
+private const val LONGEST_SYLLABLE = 3_600_000_000L
 
 /** A bold, italic, underline or strike tag, with its value or without one. */
 private val FLAG_TAG = Regex("""[bius]\s*(?:-?\d+)?""")

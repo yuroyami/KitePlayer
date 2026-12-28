@@ -2679,6 +2679,9 @@ internal class ScriptedOutput(
     /** The first-span style of every TEXT cue each raster call received, for the override tests. */
     val rasterizedCueStyles: MutableList<List<io.github.yuroyami.kiteplayer.subtitle.CueStyle>> = mutableListOf()
 
+    /** The cues of each draw, as the rasterizer was given them. */
+    val rasterizedCues: MutableList<List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>> = mutableListOf()
+
     /** Thrown by every raster call while set, after the call is recorded, as a broken font engine would. */
     var rasterizeFailure: Exception? = null
 
@@ -2742,6 +2745,7 @@ internal class ScriptedOutput(
                 fontScale: Float,
                 position: Float,
             ): List<io.github.yuroyami.kiteplayer.spi.OverlayImage> {
+                rasterizedCues += cues
                 rasterizedCueStyles += cues
                     .filterIsInstance<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>()
                     .mapNotNull { it.spans.firstOrNull()?.style }

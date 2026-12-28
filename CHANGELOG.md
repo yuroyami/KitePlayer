@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- Karaoke: the words of a line light up as they are sung, from enhanced LRC, WebVTT, ASS and TTML lyrics, on every renderer.
+  `StyledSpan.wordOffsetMicros` gives an app the time of each word, and `CueStyle.unsungColor` its colour before that. Lyrics
+  in Apple's TTML form open too (#1639).
 - The captions inside a TV picture have the language that the stream names, from an MPEG-TS caption service descriptor, the
   `CLOSED-CAPTIONS` renditions of HLS or the `Accessibility` elements of DASH, so the menu and the preferred languages know
   them. Other backends say the same with `PlayerMediaSource.captionServices` (#1643).

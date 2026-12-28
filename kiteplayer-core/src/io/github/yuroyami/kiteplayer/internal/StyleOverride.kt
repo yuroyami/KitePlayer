@@ -1,6 +1,9 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.subtitle.CueStyle
+import io.github.yuroyami.kiteplayer.subtitle.unsungColorOf
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleStyleOverride
 
@@ -59,6 +62,8 @@ private fun CueStyle.overridden(o: SubtitleStyleOverride): CueStyle = copy(
     fontFamily = o.fontFamily ?: fontFamily,
     fontSizePx = o.fontSizePx ?: fontSizePx,
     primaryColor = o.primaryColor ?: primaryColor,
+    // Words that are not sung yet stay apart from the sung ones in the viewer's colour.
+    unsungColor = unsungColor?.let { own -> o.primaryColor?.let(::unsungColorOf) ?: own },
     outlineColor = o.outlineColor ?: outlineColor,
     outlineWidthPx = o.outlineWidthPx ?: outlineWidthPx,
     shadowColor = o.shadowColor ?: shadowColor,

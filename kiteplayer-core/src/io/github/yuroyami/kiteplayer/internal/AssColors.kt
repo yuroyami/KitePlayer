@@ -48,6 +48,7 @@ private fun CueStyle.matched(header: ScriptColorMatrix, target: ColorSpaceInfo):
     outlineColor = matchAssColor(outlineColor, header, target),
     shadowColor = matchAssColor(shadowColor, header, target),
     backgroundColor = matchAssColor(backgroundColor, header, target),
+    unsungColor = unsungColor?.let { matchAssColor(it, header, target) },
 )
 
 /** The red and blue weights of one matrix, and whether its range is full. */

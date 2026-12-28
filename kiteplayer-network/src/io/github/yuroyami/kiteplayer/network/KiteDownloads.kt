@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.microseconds
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
@@ -40,6 +41,28 @@ import kotlinx.coroutines.flow.flowOn
  * that is stopped cancels the collection, and the next run collects again and resumes.
  */
 public object KiteDownloads {
+    /**
+     * Whether the downloads of this app wait while one of its players needs the network (#1807). A film that plays then
+     * keeps its quality on a slow network, and the downloads go on whenever its buffer is full. True by default. It counts
+     * for every download and for each player that reads through this module, and can change at any time.
+     */
+    @Volatile
+    public var givesWay: Boolean = true
+
+    /**
+     * The highest rate of all downloads of this app together, in bits per second, or null, the default, for no limit
+     * (#1807). It can change at any time.
+     *
+     * @throws IllegalArgumentException when it is set to less than 1.
+     */
+    @Volatile
+    @set:Throws(IllegalArgumentException::class)
+    public var maxBitsPerSecond: Long? = null
+        set(value) {
+            require(value == null || value > 0) { "maxBitsPerSecond must be positive, was $value" }
+            field = value
+        }
+
     /**
      * Downloads [item] into [store] and emits the progress when the
      * playlists or the manifest are read, and then after each initialization segment, key and media

@@ -418,8 +418,12 @@ public final class io/github/yuroyami/kiteplayer/network/KiteDownloads {
 	public static synthetic fun download$default (Lio/github/yuroyami/kiteplayer/network/KiteDownloads;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun download$default (Lio/github/yuroyami/kiteplayer/network/KiteDownloads;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/network/DownloadSelection;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun downloaded (Lio/github/yuroyami/kiteplayer/SegmentStore;)Ljava/util/List;
+	public final fun getGivesWay ()Z
+	public final fun getMaxBitsPerSecond ()Ljava/lang/Long;
 	public final fun items (Lio/github/yuroyami/kiteplayer/SegmentStore;)Ljava/util/List;
 	public final fun remove (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/SegmentStore;)V
+	public final fun setGivesWay (Z)V
+	public final fun setMaxBitsPerSecond (Ljava/lang/Long;)V
 	public final fun status (Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/network/DownloadProgress;
 }
 

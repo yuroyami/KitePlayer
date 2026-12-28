@@ -184,6 +184,19 @@ A download that fails throws a `PlaybackException`. Its error is `PlaybackError.
 the storage failed, as on a full disk, and `PlaybackError.SourceUnavailable` when the server did. A
 worker tries again after the second one only.
 
+## Downloads beside a film that plays
+
+A download uses what the network gives, and waits while a player of the same app needs it. That needs no code:
+
+- A player that fills its buffer reads as fast as the network allows. The downloads then stop reading, and go on when the
+  buffer is full or the player closes. A film that needs all of a slow network holds them back until it ends.
+- The speed that a player measures for its choice of quality stays that of the network.
+- A radio station, and a live stream that waits for its next part, hold nothing back.
+- `KiteDownloads.givesWay = false` turns this off.
+- `KiteDownloads.maxBitsPerSecond = 2_000_000` limits all downloads together. There is no limit by default.
+
+Players that read through a `MediaIo` of your own or through FFmpeg's own network code are not seen.
+
 ## The login and the address
 
 A download is known by the address of its item. The headers and the login do not count, so an item

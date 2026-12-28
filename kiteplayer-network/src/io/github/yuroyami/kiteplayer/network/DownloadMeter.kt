@@ -22,7 +22,10 @@ import kotlin.time.TimeSource
  * Recent bytes weigh more: each [HALF_LIFE_BYTES] halves the weight of what came before. Downloads
  * can run at the same time, one per rendition, so [add] may come from several threads.
  */
-internal class DownloadMeter {
+internal class DownloadMeter(
+    /** Whether a player reads these bytes, so that the downloads of the app give way to them (#1807). */
+    val forPlayer: Boolean = true,
+) {
     private class Sums(val bytes: Double, val nanos: Double, val counted: Long)
 
     private val sums = AtomicReference(Sums(0.0, 0.0, 0L))
@@ -75,6 +78,9 @@ internal class DownloadMeter {
  * The bytes of a resource that is [arriving], such as a low-latency segment, come as fast as the
  * server makes them. A chunk that came after a wait of more than [MADE_AFTER] says how long the
  * making took and nothing of the network, so only the chunks that follow it at once count (#1406).
+ *
+ * While a player waits for these bytes, the downloads of the app wait (#1807). Not so for one that is [endless], such
+ * as a radio station, whose bytes are waited for all the time, nor for one that is [arriving].
  */
 internal suspend fun copyMeasured(
     body: ByteReadChannel,
@@ -83,6 +89,20 @@ internal suspend fun copyMeasured(
     since: TimeMark,
     clock: TimeSource = TimeSource.Monotonic,
     arriving: Boolean = false,
+    endless: Boolean = false,
+) {
+    if (!meter.forPlayer || arriving || endless) return copy(body, pipe, meter, since, clock, arriving, null)
+    NetworkTurns.asPlayer { copy(body, pipe, meter, since, clock, arriving = false, it) }
+}
+
+private suspend fun copy(
+    body: ByteReadChannel,
+    pipe: ByteChannel,
+    meter: DownloadMeter,
+    since: TimeMark,
+    clock: TimeSource,
+    arriving: Boolean,
+    turn: NetworkTurns.Response?,
 ) {
     val chunk = ByteArray(COPY_CHUNK_BYTES)
     var waitStarted = since
@@ -90,7 +110,9 @@ internal suspend fun copyMeasured(
     var first = true
     var lastPipeWait: TimeMark? = null
     while (true) {
+        turn?.waits()
         val count = body.readAvailable(chunk, 0, chunk.size)
+        turn?.came()
         if (count < 0) return
         if (count == 0) continue
         val waited = waitStarted.elapsedNow()
@@ -98,7 +120,9 @@ internal suspend fun copyMeasured(
         first = false
         val writeStarted = clock.markNow()
         pipe.writeFully(chunk, 0, count)
-        if (writeStarted.elapsedNow() > PIPE_WAIT) {
+        val writing = writeStarted.elapsedNow()
+        turn?.given(writing)
+        if (writing > PIPE_WAIT) {
             measuring = false
             lastPipeWait = clock.markNow()
         } else if (!measuring && lastPipeWait!!.elapsedNow() >= RESUME_AFTER) {

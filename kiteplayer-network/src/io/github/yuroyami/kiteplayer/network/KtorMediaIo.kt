@@ -663,6 +663,11 @@ public class KtorMediaIo private constructor(
         peeked = null
     }
 
+    /** Ends the current response of a file with ranges, so that a long wait keeps no connection. The next read asks again from its place. */
+    internal fun letGo() {
+        if (seekable && !live && !closed) dropBody()
+    }
+
     /** Idempotent: closing twice is a no-op, and every later read or seek refuses typed. */
     override fun close() {
         if (closed) return
@@ -773,7 +778,7 @@ public class KtorMediaIo private constructor(
                         }
                         val bytes = if (coding == null) response.bodyAsChannel() else decodedWhole(response, coding, target, shown)
                         answered.complete(Unit)
-                        copyMeasured(bytes, pipe, meter, sent)
+                        copyMeasured(bytes, pipe, meter, sent, endless = live)
                         pipe.close()
                     }
                 }
@@ -1242,7 +1247,10 @@ public class KtorMediaIo private constructor(
                                     throw refusedOpen(shown, response)
                                 }
                             }
-                            copyMeasured(response.bodyAsChannel(), pipe, meter, sent, arriving = arriving)
+                            copyMeasured(
+                                response.bodyAsChannel(), pipe, meter, sent, arriving = arriving,
+                                endless = related.isItem(uri) && response.headers[HttpHeaders.ContentLength] == null,
+                            )
                             pipe.close()
                         }
                     }

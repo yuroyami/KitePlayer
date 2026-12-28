@@ -93,7 +93,7 @@ internal class Downloader(
         val signs = store.addressRule != null && stored != null && stored != FILE && (changes || state?.let { it.done < it.total } != false)
         downloads.refetchesAll = signs
         if (stored == key && !signs) before = state
-        val root = KtorMediaIo.open(item.uri, client, item.headers, HttpReaderPolicy(), redirects = null, downloads = downloads)
+        val root = KtorMediaIo.open(item.uri, client, item.headers, HttpReaderPolicy(), redirects = null, meter = DownloadMeter(forPlayer = false), downloads = downloads)
         root.use {
             val details = detailsOf()
             val plan = withFiles(plan(root), details, root)
@@ -443,6 +443,7 @@ internal class Downloader(
         if ((part?.end ?: 0L) != counted) moved((part?.end ?: 0L) - counted)
         while (true) {
             val from = part?.end ?: 0L
+            NetworkTurns.awaitTurn()
             val opened = try {
                 root.openRelated(address, null, from = from) ?: throw unreachable(address)
             } catch (refused: KtorMediaIoException) {
@@ -492,7 +493,9 @@ internal class Downloader(
                 val writer = entry.write(at)
                 try {
                     while (taken < PART_BYTES) {
+                        NetworkTurns.awaitTurn(io::letGo)
                         val read = io.read(buffer, 0, buffer.size)
+                        if (read > 0) DownloadPace.after(read)
                         if (read < 0) {
                             ended = true
                             break

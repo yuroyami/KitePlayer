@@ -690,3 +690,21 @@ Without `NetworkConfig.proxy`, what reaches a proxy depends on the transport.
   transport off, never see that client. FFmpeg's `http` reader takes the `http_proxy` environment
   variable of the process, or the `http_proxy` option in `MediaItem.openOptions`, for one item. Its
   `rtmp` and `rtsp` readers take no proxy there, and go only through the SOCKS proxy of `NetworkConfig.proxy`.
+
+## When the device runs out of memory
+
+By default the player holds up to 32 MiB of packets and a window of 32 MiB of the file that it reads. When Android or iOS warns
+that memory runs out, the player gives most of that back and plays on:
+
+- What it read more than 5 seconds ahead goes. The player reads it again when it is needed.
+- The reader keeps about 4 MiB for the next minute, and a next item that was opened early closes until its turn is near.
+- After a minute the player reads as far ahead as before.
+
+A stream that cannot be sought, and a live one, keeps what it has read ahead. `KitePlayer.releaseMemory()` starts the same step
+from your app, for example on a desktop, where no system sends the warning. `diagnosticsDump()` has a `memory` line with the
+bytes that went.
+
+On a device with about 2 GB of memory or less the defaults are lower: 12 MiB of packets and a window of 8 MiB. A value of your
+own in `BufferPolicy.totalBytes` or `IoCachePolicy` stays as it is. `PlayerConfig.savesMemory = false` turns all of this off.
+On Android the player needs the application context for this, which it has with `kiteplayer-io`, with `kiteplayer-network` or
+after `KitePlayer.install(context)`.

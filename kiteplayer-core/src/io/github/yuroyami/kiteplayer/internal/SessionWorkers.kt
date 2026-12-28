@@ -88,6 +88,15 @@ internal interface WorkerHost {
     /** How much media may be read ahead now, in microseconds, which a network that costs can lower (#1541). */
     val readAheadUs: Long
 
+    /** How many bytes of packets may be held (#1696). */
+    val packetBytes: Long
+
+    /** Whether the memory of the device ran low a short time ago (#1696). */
+    val memoryIsLow: Boolean
+
+    /** [bytes] went back to the system (#1696). */
+    fun gaveBack(bytes: Long)
+
     /** The position the player reports, in microseconds of the file. */
     val positionUs: Long
 
@@ -350,6 +359,7 @@ internal class SessionWorkers(
                 soundLook.restarted()
                 // A seek moved the reads, so the rate starts over from where they land.
                 session.readRate.restart()
+                session.giveBackPast.value = NO_POSITION
                 late.dropHeld()
                 session.readsEndedAtUs.value = NO_CLIP_END
                 lines.restarted()
@@ -375,6 +385,12 @@ internal class SessionWorkers(
                 if (change.readFromUs != null && session.videoStream?.index in change.add) session.pictureReadAgain.value = false
             }
             if (!late.idle) late.deliver(queueOf, epoch, ended)
+            val keepUntilUs = session.giveBackPast.getAndSet(NO_POSITION)
+            if (keepUntilUs != NO_POSITION && giveBackMemory(session, keepUntilUs, late, lastRead, readAgainUpTo)) {
+                ended = false
+                pastClipEnd.clear()
+                session.readsEndedAtUs.value = NO_CLIP_END
+            }
             // Behind the picture and the sound of the seek, which have what they need by now (#1387).
             if (session.linesWanted.value && lines.isDue(idle = ended || overBudget(session))) {
                 lines.look(worker, epoch, lastRead) { packet -> takeNews(session, late, packet) }
@@ -537,6 +553,51 @@ internal class SessionWorkers(
         }
     }
 
+    /**
+     * Gives back the packets past [keepUntilUs] and the bytes that the reader holds, because the memory runs low (#1696). The
+     * reads go back to the first packet that went, and what each stream still has is read past, so nothing is missing later.
+     * A source that cannot go back keeps its packets, and so does one whose reads are on another errand.
+     *
+     * @return true when the reads moved, so an end the lane saw no longer stands.
+     */
+    private suspend fun giveBackMemory(
+        session: OpenSession, keepUntilUs: Long, late: LateStreams, lastRead: HashMap<Int, Long>, readAgainUpTo: HashMap<Int, Long>,
+    ): Boolean {
+        val busy = readAgainUpTo.isNotEmpty() || !late.idle || session.arrivingSound != null || session.recordsWatched.value ||
+            session.readsAway.value != null || session.readChange.value != null
+        // The bytes of the reader go first, because the reads move away from them.
+        var given = session.cachingIo?.giveBack { host.memoryIsLow } ?: 0L
+        var moved = false
+        // The packets wait for the errand. A later warning or a seek replaces the wish.
+        if (busy && keepUntilUs != Long.MAX_VALUE && host.memoryIsLow) session.giveBackPast.compareAndSet(NO_POSITION, keepUntilUs)
+        if (keepUntilUs != Long.MAX_VALUE && !busy && session.source.seekable && !session.source.realTime && session.source.readState != ReadState.NeedsSeek) {
+            val cuts = session.allPacketQueues.mapNotNull { queue -> queue.firstAfter(keepUntilUs)?.let { queue to it } }
+            val from = cuts.minOfOrNull { it.second }
+            if (from != null) {
+                moved = try {
+                    session.source.seekToKeyframe(Pts(from))
+                    true
+                } catch (failure: Throwable) {
+                    throwIfOwnCancellation(failure)
+                    // The reads stay where they were, and so do the packets.
+                    false
+                }
+            }
+            if (moved) {
+                for ((queue, at) in cuts) {
+                    // A lane can have taken packets meanwhile, so the cut says where it was made.
+                    val cut = queue.cutFrom(at) ?: continue
+                    given += cut.bytes
+                    lastRead[queue.streamIndex] = cut.atUs - 1
+                }
+                readAgainUpTo.putAll(lastRead)
+                session.readRate.restart()
+            }
+        }
+        host.gaveBack(given)
+        return moved
+    }
+
     /** Takes what [packet] says about the container rather than about its own stream. */
     private fun takeNews(session: OpenSession, late: LateStreams, packet: PlayerPacket) {
         // A list the media announces does not know the item's external audio streams (#392).
@@ -682,7 +743,7 @@ internal class SessionWorkers(
      * a high bitrate held several times the budget.
      */
     private fun readsPastBudget(session: OpenSession): Boolean {
-        if (session.allPacketQueues.sumOf { it.bytesBuffered } < 2 * config.buffer.totalBytes) return true
+        if (session.allPacketQueues.sumOf { it.bytesBuffered } < 2 * host.packetBytes) return true
         val readyUs = host.readyUs(session)
         val readyPackets = host.readyPackets(session)
         return session.selectedQueues().any { !session.isReady(it, readyUs, readyPackets, host.positionUs) }
@@ -820,14 +881,14 @@ internal class SessionWorkers(
         // A sound on its way to be heard does need it (#1839).
         if (queues.isEmpty()) {
             val arriving = session.arrivingSound?.let { session.audioQueues[it.index] } ?: return true
-            return arriving.bufferedUs >= host.readAheadUs || arriving.bytesBuffered >= config.buffer.totalBytes
+            return arriving.bufferedUs >= host.readAheadUs || arriving.bytesBuffered >= host.packetBytes
         }
         // Every alternate cache counts toward the BYTE cap: retained packets are real memory. Only
         // playback-carrying queues count toward duration, otherwise retained history looks like
         // forward read-ahead and can deadlock the demuxer.
         val bytes = session.allPacketQueues.sumOf { it.bytesBuffered }
         val longest = queues.maxOf { it.bufferedUs }
-        return bytes >= config.buffer.totalBytes || longest >= host.readAheadUs
+        return bytes >= host.packetBytes || longest >= host.readAheadUs
     }
 
     /**
@@ -877,7 +938,7 @@ internal class SessionWorkers(
             val dueUs = session.videoOwed.firstUs
             val slideIsDue = pictures.count == 0 && !pictures.isEndOfStream && dueUs != Long.MAX_VALUE &&
                 !session.pictureStands(maxOf(host.positionUs, session.originUs) + INTERLEAVE_REACH_US)
-            return if (slideIsDue && session.allPacketQueues.sumOf { it.bytesBuffered } < config.buffer.totalBytes) Relief.ReadOn else Relief.None
+            return if (slideIsDue && session.allPacketQueues.sumOf { it.bytesBuffered } < host.packetBytes) Relief.ReadOn else Relief.None
         }
         queues.firstOrNull { it.count == 0 && !it.isEndOfStream && it.streamIndex in everRead }?.let { over ->
             // How much of the other streams was read since this one last gave a packet. A stream
@@ -886,12 +947,12 @@ internal class SessionWorkers(
             val last = lastRead[over.streamIndex]?.let { maxOf(it, readUpToWhenGiven[over.streamIndex] ?: it) } ?: readsFromUs.takeIf { it != NO_POSITION }
             val behindUs = if (newest != null && last != null) newest - last else Long.MAX_VALUE
             val held = session.allPacketQueues.sumOf { it.bytesBuffered }
-            if (behindUs < INTERLEAVE_REACH_US && held < 2 * config.buffer.totalBytes) return Relief.ReadOn
+            if (behindUs < INTERLEAVE_REACH_US && held < 2 * host.packetBytes) return Relief.ReadOn
             // A slide that is still to come can wait in the decoder for a packet stored a minute later (#1920).
             val slides = pictureGapUs == null || pictureGapUs >= SLIDE_GAP_US
             val toCome = slides && over === session.videoQueue &&
                 (session.videoOwed.firstUs != Long.MAX_VALUE || (over.newestEndUs ?: Long.MIN_VALUE) > maxOf(host.positionUs, session.discardBeforeUs.value))
-            if (toCome && behindUs < SLIDE_REACH_US && held < config.buffer.totalBytes) return Relief.ReadOn
+            if (toCome && behindUs < SLIDE_REACH_US && held < host.packetBytes) return Relief.ReadOn
             // Before the end, so the actor never sees an ended queue without the gap that explains it.
             if (session.audioLane?.queue === over) session.soundGap.value = SoundGap(over.streamIndex, returned = false)
             overForNow += over.streamIndex
@@ -906,7 +967,7 @@ internal class SessionWorkers(
             val at = lastRead[queue.streamIndex]
             !session.isReady(queue, readyUs, readyPackets, host.positionUs) && at != null && (readUpToWhenGiven[queue.streamIndex] ?: at) - at > readyUs
         }
-        if (starved != null && session.allPacketQueues.sumOf { it.bytesBuffered } < config.buffer.totalBytes) return Relief.ReadOn
+        if (starved != null && session.allPacketQueues.sumOf { it.bytesBuffered } < host.packetBytes) return Relief.ReadOn
         // An inactive switch cache is sacrificed first. It counts against the same byte cap, and a
         // lane whose packets carry no timestamps cannot be pruned by position, so it can hold the
         // whole cap on its own. Cutting it cannot gap what is on screen; the only

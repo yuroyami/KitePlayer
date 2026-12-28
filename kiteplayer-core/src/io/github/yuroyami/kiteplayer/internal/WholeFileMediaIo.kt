@@ -16,6 +16,12 @@ internal interface BufferedMediaIo : MediaIo {
 
     /** The bytes that came from the source. */
     val upstreamBytesRead: kotlinx.atomicfu.AtomicLong
+
+    /**
+     * Lets go of the bytes that the reads do not need now, and keeps few from then on while [stayLow] answers true (#1696).
+     * Only the lane that reads calls it. Answers how many bytes went.
+     */
+    fun giveBack(stayLow: () -> Boolean): Long = 0L
 }
 
 /**

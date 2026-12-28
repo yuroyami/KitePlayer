@@ -248,6 +248,8 @@ internal class PlaybackCore(
     private val decodeLimits: DecodeLimits = DecodeLimits.ofThisRun,
     /** What each kind of network carried, shared by the players of the app (#1694). A test gives its own. */
     private val networkSpeeds: NetworkSpeeds = NetworkSpeeds.ofThisRun,
+    /** What the system says about the memory of the device (#1696). A test gives its own. */
+    private val deviceMemory: DeviceMemory = platformDeviceMemory(),
 ) : AutoCloseable {
 
     private val clock = output.clock
@@ -289,6 +291,11 @@ internal class PlaybackCore(
     private val workerHost = object : WorkerHost {
         override val config: PlayerConfig get() = configCell.value
         override val readAheadUs: Long get() = readAhead().inWholeMicroseconds
+        override val packetBytes: Long get() = memoryBudget().packetBytes
+        override val memoryIsLow: Boolean get() = this@PlaybackCore.memoryIsLow
+        override fun gaveBack(bytes: Long) {
+            val _ = givenBack.addAndGet(bytes)
+        }
         override val positionUs: Long get() = publishedPositionMicros.value
         override val speed: Double get() = speedCell.value
         override val audioDelay: Duration get() = audioDelayCell.value
@@ -2964,6 +2971,7 @@ internal class PlaybackCore(
         Handler("handleSleepTimer") { handleSleepTimer() },
         Handler("handleViewerCheck") { handleViewerCheck() },
         Handler("handleNetworkCost") { handleNetworkCost() },
+        Handler("handleMemoryWarnings") { handleMemoryWarnings() },
         Handler("handleQueueAdvance") {
             val before = session
             handleQueueAdvance()
@@ -3998,9 +4006,59 @@ internal class PlaybackCore(
 
     /** How much media may be read ahead now (#1541). */
     private fun readAhead(): Duration {
+        if (memoryIsLow) return minOf(config.buffer.totalDuration, maxOf(LOW_MEMORY_READ_AHEAD, config.buffer.softTarget))
         val whole = if (startsLow.value) minOf(config.buffer.totalDuration, START_READ_AHEAD) else config.buffer.totalDuration
         val saving = heldBack()?.readAhead ?: return maxOf(whole, minOf(config.buffer.softTarget, config.buffer.totalDuration))
         return minOf(whole, maxOf(saving, config.buffer.softTarget))
+    }
+
+    private val smallDevice: Boolean by lazy { runCatching { deviceMemory.isSmall }.getOrDefault(false) }
+
+    /** The limits in force, lower than the defaults on a device with little memory (#1696). */
+    private fun memoryBudget(): MemoryBudget = MemoryBudget(config.savesMemory && smallDevice, config.buffer, config.network.ioCache)
+
+    /** Until when the read-ahead stays short after a warning about the memory, on the player's clock (#1696). */
+    private val memoryLowUntil = atomic(NO_POSITION)
+    private val memoryIsLow: Boolean get() = memoryLowUntil.value.let { it != NO_POSITION && clock.nanos() < it }
+
+    /** How many bytes went back to the system since the player was made, and at how many calls. */
+    private val givenBack = atomic(0L)
+    private val givenBackTimes = atomic(0)
+    private var memoryWatch: AutoCloseable? = null
+
+    /** Watches the system's warnings about the memory while an item is open (#1696). */
+    private fun handleMemoryWarnings() {
+        if (session != null && config.savesMemory) {
+            if (memoryWatch == null) memoryWatch = runCatching { deviceMemory.watch(::giveBackMemory) }.getOrNull() ?: AutoCloseable { }
+        } else {
+            endMemoryWatch()
+        }
+    }
+
+    private fun endMemoryWatch() {
+        val watch = memoryWatch ?: return
+        memoryWatch = null
+        val _ = runCatching { watch.close() }
+    }
+
+    /** See `KitePlayer.releaseMemory`. From any thread. */
+    fun giveBackMemory() {
+        if (closedNow.value) return
+        memoryLowUntil.value = clock.nanos() + LOW_MEMORY_FOR.inWholeNanoseconds
+        givenBackTimes.incrementAndGet()
+        workerHost.onActor {
+            val session = session ?: return@onActor
+            // The next item opens again a little before the end, unless its turn is near.
+            val next = pendingNext
+            if (next != null && !next.handedOff && next.detour == null && !next.nextRun) {
+                val leftUs = (session.itemEndUs ?: 0L) - publishedPositionMicros.value
+                if (leftUs > (LOW_MEMORY_PRELOAD * 2).inWholeMicroseconds + (crossfadeOutUs(session, repeat = false) ?: 0L)) dropPending(null)
+            }
+            // At the edge of a live stream the reads cannot go back to the same place for sure.
+            val goesBack = pendingSeek == null && liveWindowOf(session.source) == null && status != PlaybackStatus.Buffering
+            session.giveBackPast.value =
+                if (goesBack) publishedPositionMicros.value.coerceAtLeast(0L) + readAhead().inWholeMicroseconds else Long.MAX_VALUE
+        }
     }
 
     /** True while a stream that started low may still go straight up, so that little of the low quality is read ahead (#1694). */
@@ -7241,7 +7299,7 @@ internal class PlaybackCore(
         // still delivers is never taken for a stalled one.
         val stallWatch = StallWatch(clock)
         val watchedIo = suppliedIo?.let { ProgressReportingMediaIo(it, stallWatch) }
-        val cache = config.network.ioCache
+        val cache = memoryBudget().ioCache
         val wholeIo = watchedIo?.takeIf { cache.enabled && cache.wholeFileBytes > 0 && item.growth == null && it.isForwardOnlyFile && !it.seekable }
             ?.let { WholeFileMediaIo(it, cache.wholeFileBytes, item.uri) }
         if (wholeIo != null) namingAsked(asked, item) { prepareWhole(wholeIo, item, preemptible = pending == null) }
@@ -16882,7 +16940,7 @@ internal class PlaybackCore(
         if (repeat && !isLastRound && rounds?.let { it.pause > Duration.ZERO } == true) return
         // A crossfade starts that long before the end, so the next item opens earlier, with time to prime (#434).
         val leadUs = maxOf(
-            config.queue.preloadNext.inWholeMicroseconds,
+            config.queue.preloadNext.let { if (memoryIsLow) minOf(it, LOW_MEMORY_PRELOAD) else it }.inWholeMicroseconds,
             crossfadeOutUs(active, repeat)?.let { it + CROSSFADE_PRIME_US } ?: 0L,
         )
         if (wrapUs != null) {
@@ -20990,6 +21048,7 @@ internal class PlaybackCore(
         // that outlives it, as a Compose screen's does, otherwise kept reachable with everything
         // the closed player held, its parsed subtitles among them (#602).
         looseWork.cancel()
+        endMemoryWatch()
         rendererEventsJob?.cancel()
         rendererEventsJob = null
         val screen = pendingRenderer
@@ -22349,7 +22408,8 @@ internal class PlaybackCore(
         appendLine("  buffer            ready=${config.buffer.readyDuration}/${config.buffer.readyPackets}p " +
             "soft=${config.buffer.softTarget} frames=${config.buffer.videoFrameQueue}")
         config.meteredLimits?.let { appendLine("  metered network   ${metered.value} $it") }
-        appendLine("  readAhead         ${config.buffer.totalDuration}/${config.buffer.totalBytes}B " +
+        appendLine("  memory            givenBack=${givenBack.value}B in ${givenBackTimes.value} times low=$memoryIsLow smallDevice=$smallDevice")
+        appendLine("  readAhead         ${config.buffer.totalDuration}/${memoryBudget().packetBytes}B " +
             "stallTimeout=${config.buffer.stallTimeout} decoderTimeout=${config.buffer.decoderTimeout} liveDelay=${config.buffer.liveDelay ?: "none"}")
         appendLine("  audio             ${config.audio}")
         val subtitles = config.subtitles
@@ -23027,6 +23087,11 @@ private val VARIANT_STEP_DOWN_SAMPLE: Duration = 6.seconds
 
 /** How much of the first quality is read ahead while a better one may follow at once (#1694). */
 private val START_READ_AHEAD: Duration = 6.seconds
+
+/** After a warning about the memory (#1696): how much is read ahead, how early the next item opens, and for how long. */
+private val LOW_MEMORY_READ_AHEAD: Duration = 5.seconds
+private val LOW_MEMORY_PRELOAD: Duration = 5.seconds
+private val LOW_MEMORY_FOR: Duration = 60.seconds
 
 /** How much media a reader that measures nothing must give before its speed takes a stream up from its first variant (#1694). */
 private val VARIANT_START_SAMPLE: Duration = 4.seconds

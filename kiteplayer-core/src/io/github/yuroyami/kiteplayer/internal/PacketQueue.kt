@@ -264,6 +264,47 @@ internal class PacketQueue(
         return toClose.size
     }
 
+    /** The time of the first packet read after [cutoffUs], by its decode time where it has one, or null (#1696). */
+    fun firstAfter(cutoffUs: Long): Long? = synchronized(lock) {
+        items.firstNotNullOfOrNull { entry -> entry.packet.readUs?.takeIf { it > cutoffUs } }
+    }
+
+    /**
+     * Drops every packet from the first one at or after [fromUs] on, for a source that reads them again from there (#1696).
+     * The next packet offered is that one, so there is no gap. An end that was marked goes too.
+     *
+     * @return how many bytes were dropped and the time of the first packet that went, or null when none was there.
+     */
+    fun cutFrom(fromUs: Long): Cut? {
+        val toClose = mutableListOf<PlayerPacket>()
+        val dropped = synchronized(lock) {
+            val at = items.indexOfFirst { entry -> entry.packet.readUs?.let { it >= fromUs } == true }
+            if (at < 0) return null
+            val atUs = items[at].packet.readUs ?: fromUs
+            val before = bytes
+            while (items.size > at) {
+                val entry = items.removeLast()
+                bytes -= entry.bytes
+                durationUs -= entry.durationUs
+                toClose += entry.packet
+            }
+            endOfStream = false
+            newestEnd = items.mapNotNull { it.endUs ?: it.startUs }.maxOrNull() ?: atUs
+            Cut(before - bytes, atUs)
+        }
+        toClose.forEach { it.close() }
+        return dropped
+    }
+
+    /** What [cutFrom] did. */
+    class Cut(val bytes: Long, val atUs: Long)
+
+    /**
+     * When the packet is decoded, for a packet that the reads can come back to. Pictures without decode times stand in
+     * another order than their times, so only their keyframes count.
+     */
+    private val PlayerPacket.readUs: Long? get() = dts?.micros ?: pts?.micros?.takeIf { isKeyframe }
+
     /**
      * Drops timestamped packets that finish at or before [cutoffUs] from the oldest end.
      *

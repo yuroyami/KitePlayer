@@ -221,4 +221,28 @@ class CachingMediaIoTest {
         val far = readFully(cache, 5_000)
         for (i in far.indices) assertEquals(contentByte(500_003L + i), far[i], "post-seek byte $i wrong")
     }
+
+    @Test
+    fun aWarningAboutTheMemoryLeavesLittleAndEveryByteStillReadsRight() = runTest {
+        val source = MemorySource(12L shl 20)
+        val cache = CachingMediaIo(source, IoCachePolicy())
+        val into = ByteArray(1 shl 20)
+        suspend fun check(at: Long, count: Int) {
+            var got = 0
+            while (got < count) got += cache.read(into, got, count - got).also { check(it > 0) }
+            for (i in 0 until count step 997) assertEquals(contentByte(at + i), into[i])
+        }
+        repeat(10) { check(it.toLong() shl 20, 1 shl 20) }
+        cache.seek(5L shl 20)
+        var low = true
+        val given = cache.giveBack { low }
+        assertTrue(given > 9L shl 20, "$given")
+        check(5L shl 20, 1 shl 20)
+        for (at in 6 until 11) check(at.toLong() shl 20, 1 shl 20)
+        assertTrue(cache.window.value.let { it.end - it.start } <= (4L shl 20) + 300_000)
+        cache.seek(1L shl 20)
+        low = false
+        check(1L shl 20, 1 shl 20)
+        cache.close()
+    }
 }

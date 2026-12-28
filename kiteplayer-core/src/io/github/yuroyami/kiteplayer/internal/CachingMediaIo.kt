@@ -159,6 +159,22 @@ internal class CachingMediaIo(
         publish()
     }
 
+    /** Whether few bytes are kept now, because the memory of the device ran low (#1696). */
+    private var staysLow: () -> Boolean = { false }
+
+    override fun giveBack(stayLow: () -> Boolean): Long {
+        // A source that cannot be sought keeps what it can still read back.
+        if (!upstream.seekable) return 0L
+        staysLow = stayLow
+        val before = current.size + (kept?.size ?: 0L)
+        kept = null
+        while (current.chunkCount > 1 && cursor - (current.start + chunkSize) >= 0) current.dropFirst()
+        // A read past the new end moves the source back there.
+        while (current.chunkCount > 1 && current.end - cursor > chunkSize) current.dropLast()
+        publish()
+        return before - current.size
+    }
+
     override fun close() {
         kept = null
         current = Span(cursor)
@@ -168,16 +184,19 @@ internal class CachingMediaIo(
 
     private fun append(bytes: ByteArray, filled: Int) {
         current.append(bytes, filled)
+        val low = staysLow()
+        val most = if (low) minOf(policy.forwardWindowBytes, LOW_WINDOW_BYTES) else policy.forwardWindowBytes
+        val behind = if (low) minOf(policy.backWindowBytes, LOW_BACK_BYTES) else policy.backWindowBytes
         // What was left behind gives way first, its oldest bytes before the ones next to where the
         // reads left it.
         kept?.let { left ->
-            while (left.size > 0 && left.size + current.size > policy.forwardWindowBytes) left.dropFirst()
+            while (left.size > 0 && left.size + current.size > most) left.dropFirst()
             if (left.size == 0L) kept = null
         }
         // Evict from the front, keeping the back window behind the cursor and the total budget.
         while (current.chunkCount > 1) {
-            val keepsBackWindow = cursor - (current.start + chunkSize) >= policy.backWindowBytes
-            if (current.size <= policy.forwardWindowBytes || !keepsBackWindow) break
+            val keepsBackWindow = cursor - (current.start + chunkSize) >= behind
+            if (current.size <= most || !keepsBackWindow) break
             current.dropFirst()
         }
         publish()
@@ -229,6 +248,12 @@ internal class CachingMediaIo(
             start = (start + chunkSize).coerceAtMost(end)
         }
 
+        /** Lets the newest chunk go. */
+        fun dropLast() {
+            chunks.removeLast()
+            end = start + chunks.size.toLong() * chunkSize
+        }
+
         fun copyOut(from: Long, into: ByteArray, offset: Int, length: Int) {
             var remaining = length
             var at = from
@@ -246,6 +271,10 @@ internal class CachingMediaIo(
         }
     }
 }
+
+/** What the window keeps in all and behind the reads while the memory is low. */
+private const val LOW_WINDOW_BYTES = 4L * 1024 * 1024
+private const val LOW_BACK_BYTES = 1L * 1024 * 1024
 
 /** A byte range, from [start] inclusive to [end] exclusive. */
 internal data class ByteSpan(val start: Long, val end: Long)

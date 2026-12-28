@@ -88,6 +88,7 @@ class PlaybackCoreTest {
             "handleSleepTimer",
             "handleViewerCheck",
             "handleNetworkCost",
+            "handleMemoryWarnings",
             "handleQueueAdvance",
             "handleQueuedSeek",
             // Last before the publication, once the queue and the repeat had their turn, so an

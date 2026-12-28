@@ -458,6 +458,7 @@ class WorkerProtocolTest {
         meteredLimits = MeteredLimits(700_000, 480, 12.seconds, preloadNext = false),
         startQuality = StartQuality(700_001, 700_002, 700_003),
         videoCodecOrder = listOf("hevc", "avc"),
+        savesMemory = false,
         maxBitrate = 2_000_000,
         maxVideoHeight = 480,
         decoderTuning = DecoderTuning(lowDelayDecode = true, options = mapOf("skip_frame" to "nokey")),
@@ -504,7 +505,7 @@ class WorkerProtocolTest {
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "keepTrackChoice", "gaplessAcrossFormats", "shuffleRule", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
             "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "viewerCheck", "meteredLimits", "readAhead",
-            "startQuality", "videoCodecOrder", "cautiousBitsPerSecond", "freeBitsPerSecond", "meteredBitsPerSecond", "items", "wait", "atItemEnd", "maxBitrate", "maxVideoHeight",
+            "startQuality", "videoCodecOrder", "savesMemory", "cautiousBitsPerSecond", "freeBitsPerSecond", "meteredBitsPerSecond", "items", "wait", "atItemEnd", "maxBitrate", "maxVideoHeight",
             // The last is the option that the test's own config sets.
             "decoderTuning", "lowDelayDecode", "options", "skip_frame",
         )

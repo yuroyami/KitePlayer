@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- When Android or iOS warns that memory runs out, the player gives back what it read more than 5 seconds ahead, the bytes its
+  reader kept and a next item that is far away, plays on, and reads further ahead again after a minute.
+  `KitePlayer.releaseMemory()` does the same by hand, and the diagnostics say how many bytes went. On a device with about 2 GB
+  of memory or less the default limits are lower. `PlayerConfig.savesMemory = false` turns both off (#1696).
 - `PlayerConfig.meteredLimits` lowers the quality, the read-ahead and the preload of the next item on a network that costs by the
   amount (#1541), such as a mobile one or one in Low Data Mode, and follows a change while it plays. It is off by default.
   `NetworkStatus.isMetered` tells it for a status of the app's own.
@@ -537,7 +541,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 69, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 70, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

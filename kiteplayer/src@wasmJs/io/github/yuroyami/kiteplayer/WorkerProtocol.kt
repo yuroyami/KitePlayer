@@ -257,7 +257,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 69
+internal const val WORKER_PROTOCOL: Int = 70
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1298,6 +1298,7 @@ private fun encodeConfig(config: PlayerConfig): JsAny = record {
         })
     }
     config.videoCodecOrder?.let { put("videoCodecOrder", strings(it)) }
+    put("savesMemory", config.savesMemory)
     put("startsByNetwork", config.startQuality != null)
     config.startQuality?.let { start ->
         put("startQuality", record {
@@ -2818,6 +2819,7 @@ private fun decodeConfig(o: JsAny): PlayerConfig {
             MeteredLimits(it.long("maxBitrate"), it.int("maxVideoHeight"), it.micros("readAhead"), it.flag("preloadNext"))
         },
         videoCodecOrder = o.strings("videoCodecOrder"),
+        savesMemory = o.flag("savesMemory"),
         startQuality = when {
             o.bool("startsByNetwork") == false -> null
             else -> o.child("startQuality")?.let { StartQuality(it.long("cautious") ?: missing("cautious"), it.long("free"), it.long("metered")) } ?: default.startQuality

@@ -188,6 +188,13 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
      * An empty list leaves the codec out of the choice, so the highest bitrate wins, and so does [HwdecPolicy.Off].
      */
     public val videoCodecOrder: List<String>? = null,
+    /**
+     * Whether the player follows the memory of the device (#1696). When Android or iOS warns that memory runs out, it does what
+     * [KitePlayer.releaseMemory] does. On a device with about 2 GB of memory or less it also holds less than the defaults of
+     * [BufferPolicy.totalBytes] and [IoCachePolicy]: 12 MiB of packets, a window of 8 MiB, and files of up to 24 MiB as a whole.
+     * A value of your own that is not the default stays as it is. False turns both off.
+     */
+    public val savesMemory: Boolean = true,
 ) {
     init {
         videoCodecOrder?.forEach { name ->
@@ -237,7 +244,8 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             watchHistory == other.watchHistory &&
             meteredLimits == other.meteredLimits &&
             startQuality == other.startQuality &&
-            videoCodecOrder == other.videoCodecOrder
+            videoCodecOrder == other.videoCodecOrder &&
+            savesMemory == other.savesMemory
     }
 
     override fun hashCode(): Int {
@@ -274,6 +282,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + meteredLimits.hashCode()
         result = 31 * result + startQuality.hashCode()
         result = 31 * result + videoCodecOrder.hashCode()
+        result = 31 * result + savesMemory.hashCode()
         return result
     }
 
@@ -288,7 +297,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
             "maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "decoderTuning=$decoderTuning, interstitialWait=$interstitialWait, stillDuration=$stillDuration, itemResolver=$itemResolver, " +
             "variantPolicy=$variantPolicy, resumeRewind=$resumeRewind, viewerCheck=$viewerCheck, watchHistory=$watchHistory, " +
-            "meteredLimits=$meteredLimits, startQuality=$startQuality, videoCodecOrder=$videoCodecOrder)"
+            "meteredLimits=$meteredLimits, startQuality=$startQuality, videoCodecOrder=$videoCodecOrder, savesMemory=$savesMemory)"
 
     /** The constructor from before [interstitials], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -372,6 +381,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         meteredLimits: MeteredLimits? = this.meteredLimits,
         startQuality: StartQuality? = this.startQuality,
         videoCodecOrder: List<String>? = this.videoCodecOrder,
+        savesMemory: Boolean = this.savesMemory,
     ): PlayerConfig = PlayerConfig(
         renderQuality = renderQuality,
         syncMode = syncMode,
@@ -406,6 +416,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         meteredLimits = meteredLimits,
         startQuality = startQuality,
         videoCodecOrder = videoCodecOrder,
+        savesMemory = savesMemory,
     )
 
     /** The copy from before [interstitials], kept for compiled callers. */
@@ -465,6 +476,7 @@ public class PlayerConfig @Throws(IllegalArgumentException::class) constructor(
         meteredLimits = meteredLimits,
         startQuality = startQuality,
         videoCodecOrder = videoCodecOrder,
+        savesMemory = savesMemory,
     )
 }
 
@@ -864,7 +876,8 @@ public class BufferPolicy @Throws(IllegalArgumentException::class) constructor(
      * reads on up to twice [totalBytes], so a file whose streams are interleaved far apart keeps
      * playing (#570). The packets of one player can therefore reach
      * twice this. A reader-fed open also keeps its byte cache, [IoCachePolicy.forwardWindowBytes],
-     * on top: with the defaults one network open can hold about 96 MiB in all.
+     * on top: with the defaults one network open can hold about 96 MiB in all, and less on a
+     * device with little memory (see [PlayerConfig.savesMemory]).
      */
     public val totalBytes: Long = 32L * 1024 * 1024,
     public val totalDuration: Duration = 30.seconds,

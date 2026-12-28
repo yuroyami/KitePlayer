@@ -161,6 +161,9 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
     /** See [PlayerConfig.videoCodecOrder]. */
     public var videoCodecOrder: List<String>? = from.videoCodecOrder
 
+    /** See [PlayerConfig.savesMemory]. */
+    public var savesMemory: Boolean = from.savesMemory
+
     /** Changes [audio] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun audio(build: AudioConfigBuilder.() -> Unit) {
@@ -227,6 +230,7 @@ public class PlayerConfigBuilder(from: PlayerConfig = PlayerConfig()) {
         meteredLimits = meteredLimits,
         startQuality = startQuality,
         videoCodecOrder = videoCodecOrder,
+        savesMemory = savesMemory,
     )
 }
 

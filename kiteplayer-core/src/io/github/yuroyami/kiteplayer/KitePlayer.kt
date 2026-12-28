@@ -269,6 +269,16 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.viewerActed()
     }
 
+    /**
+     * Gives memory back to the system now: what is read ahead past a few seconds, and the bytes that the reader keeps (#1696).
+     * Playback goes on, and for the next minute the player reads only a few seconds ahead. After that it reads as far ahead as
+     * before. The player does this by itself when the system warns, see [PlayerConfig.savesMemory]. A stream that cannot go back,
+     * such as a live one, keeps what it has read. [diagnosticsDump] says how many bytes went.
+     */
+    public fun releaseMemory() {
+        core.giveBackMemory()
+    }
+
     /** A pause by a guard that will call [play] itself later, which [PlayerSnapshot.resumesByItself] shows. */
     @KitePlayerInternalApi
     @HiddenFromObjC

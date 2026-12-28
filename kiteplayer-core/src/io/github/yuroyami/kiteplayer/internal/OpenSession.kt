@@ -1124,6 +1124,12 @@ internal class OpenSession(
     /** True while a recording holds what the viewer watches, so the demux lane tells it how far that is (#1842). */
     val recordsWatched = atomic(false)
 
+    /**
+     * Asks the demux lane to give back the packets past this time, in the file's microseconds (#1696), or [NO_POSITION] for no
+     * wish. [Long.MAX_VALUE] keeps every packet and gives back only what the reader holds.
+     */
+    val giveBackPast = atomic(NO_POSITION)
+
     /** How far the reads for such a recording got, in the file's time. The demux lane writes it. */
     val recordingReadUs = atomic(Long.MIN_VALUE)
 

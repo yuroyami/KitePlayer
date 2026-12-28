@@ -293,13 +293,31 @@ internal object PlaylistText {
      * sheet's `PERFORMER` when it names none, and the sheet's `TITLE` as its album. Times are
      * minutes, seconds and frames of a compact disc, 75 to the second.
      */
-    private fun cueSheet(text: String, base: String): PlaylistContents {
-        class Track(var file: String, var title: String? = null, var performer: String? = null, var start: Long? = null)
+    private fun cueSheet(text: String, base: String): PlaylistContents =
+        cueSheet(readCueSheet(text)) { MediaItem(playlistAddress(base, it)) }
+
+    /** The parts of [item] that the sheet [text] inside it names, or null for no more than one, or for several files (#1882). */
+    fun cueSheetInside(text: String, item: MediaItem): PlaylistContents? {
+        val sheet = readCueSheet(text)
+        if (sheet.tracks.size < 2 || sheet.tracks.distinctBy { it.file }.size > 1) return null
+        return cueSheet(sheet) { item }
+    }
+
+    /** The number of the track of the sheet [text] that starts at [start], or null. */
+    fun cueNumberAt(text: String, start: Duration): Int? =
+        readCueSheet(text).tracks.firstOrNull { it.start == start.inWholeMicroseconds }?.number
+
+    private class CueTrack(var file: String, val number: Int?, var title: String? = null, var performer: String? = null, var start: Long? = null)
+
+    /** [tracks] are the ones with a start. */
+    private class CueSheet(val title: String?, val performer: String?, val tracks: List<CueTrack>)
+
+    private fun readCueSheet(text: String): CueSheet {
         var albumTitle: String? = null
         var albumPerformer: String? = null
         var file: String? = null
-        val tracks = mutableListOf<Track>()
-        var current: Track? = null
+        val tracks = mutableListOf<CueTrack>()
+        var current: CueTrack? = null
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             val keyword = line.substringBefore(' ').uppercase()
@@ -314,7 +332,11 @@ internal object PlaylistText {
                 "TRACK" -> {
                     val name = file ?: continue
                     // Only the tracks a player can play: a data track of a mixed disc is not one.
-                    current = if (rest.substringAfter(' ').trim().uppercase() == "AUDIO") Track(name).also { tracks += it } else null
+                    current = if (rest.substringAfter(' ').trim().uppercase() == "AUDIO") {
+                        CueTrack(name, rest.substringBefore(' ').toIntOrNull()).also { tracks += it }
+                    } else {
+                        null
+                    }
                 }
                 "TITLE" -> if (current == null) albumTitle = cueValue(rest) else current.title = cueValue(rest)
                 "PERFORMER" -> if (current == null) albumPerformer = cueValue(rest) else current.performer = cueValue(rest)
@@ -331,22 +353,25 @@ internal object PlaylistText {
                 }
             }
         }
-        val playable = tracks.filter { it.start != null }
+        return CueSheet(albumTitle, albumPerformer, tracks.filter { it.start != null })
+    }
+
+    private fun cueSheet(sheet: CueSheet, itemOf: (file: String) -> MediaItem): PlaylistContents {
+        val playable = sheet.tracks
         val entries = playable.mapIndexed { index, track ->
             val next = playable.getOrNull(index + 1)?.takeIf { it.file == track.file }
             val start = track.start!!
             // The next track's pregap is this track's end, so no second of the file is left out.
             val end = next?.start?.takeIf { it > start }
-            val item = MediaItem(
-                uri = playlistAddress(base, track.file),
+            val item = itemOf(track.file).copy(
                 clip = MediaClip(start = start.microseconds, end = end?.microseconds),
                 title = track.title,
-                artist = track.performer ?: albumPerformer,
-                album = albumTitle,
+                artist = track.performer ?: sheet.performer,
+                album = sheet.title,
             )
             PlaylistEntry(item, length = end?.let { (it - start).microseconds })
         }
-        return PlaylistContents(entries, title = albumTitle, author = albumPerformer)
+        return PlaylistContents(entries, title = sheet.title, author = sheet.performer)
     }
 
     /** A cue sheet's value: inside its quotes when it has them, as written otherwise. */

@@ -51,7 +51,11 @@ internal suspend fun inspectMedia(
         val first: MediaInspection
         val listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?
         try {
-            first = readInspection(session, media.clip).copy(coverArt = if (cover) readCover(session.source) else null)
+            first = readInspection(session, media.clip).copy(
+                coverArt = if (cover) readCover(session.source) else null,
+                // A part of the file is one song already.
+                songs = if (unresolved.clip != null) emptyList() else songsInside(session.source.metadata, unresolved)?.entries.orEmpty().map { it.item },
+            )
             listed = session.source.streamRuns?.takeIf { !it.live && media.demux.streamRun == null }
         } finally {
             session.close()

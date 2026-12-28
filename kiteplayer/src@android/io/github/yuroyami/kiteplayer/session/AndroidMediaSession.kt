@@ -359,6 +359,7 @@ public class KitePlayerMediaSession(
     private fun pushMetadata(metadata: MediaSessionMetadata, image: Bitmap?) = lease.write { session ->
         val builder = MediaMetadata.Builder()
         metadataTexts(metadata).forEach { (key, text) -> builder.putString(key, text) }
+        metadata.trackNumber?.let { builder.putLong(MediaMetadata.METADATA_KEY_TRACK_NUMBER, it.toLong()) }
         session.setMetadata(
             builder
                 // Live media has no length, and -1 is how the platform spells that.

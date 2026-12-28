@@ -45,6 +45,11 @@ public class MediaInspection(
      * a DASH stream has none.
      */
     public val sizeBytes: Long? = null,
+    /**
+     * The songs of an album in one file, by the cue sheet in its tag `CUESHEET` (#1882), each as the item to queue. Empty
+     * for every other file. [KitePlayer.openPlaylist] with the address of the file plays them.
+     */
+    public val songs: List<MediaItem> = emptyList(),
 ) {
     /** The constructor from before [runs], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -69,7 +74,8 @@ public class MediaInspection(
             runs == other.runs &&
             coverArt == other.coverArt &&
             container == other.container &&
-            sizeBytes == other.sizeBytes
+            sizeBytes == other.sizeBytes &&
+            songs == other.songs
     }
 
     override fun hashCode(): Int {
@@ -83,13 +89,14 @@ public class MediaInspection(
         result = 31 * result + coverArt.hashCode()
         result = 31 * result + container.hashCode()
         result = 31 * result + sizeBytes.hashCode()
+        result = 31 * result + songs.hashCode()
         return result
     }
 
     override fun toString(): String =
         "MediaInspection(duration=$duration, tracks=$tracks, metadata=$metadata, " +
             "chapters=$chapters, seekable=$seekable, containerBitrateBps=$containerBitrateBps, runs=$runs, " +
-            "coverArt=$coverArt, container=$container, sizeBytes=$sizeBytes)"
+            "coverArt=$coverArt, container=$container, sizeBytes=$sizeBytes, songs=$songs)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -103,6 +110,7 @@ public class MediaInspection(
         coverArt: CoverArt? = this.coverArt,
         container: MediaContainer? = this.container,
         sizeBytes: Long? = this.sizeBytes,
+        songs: List<MediaItem> = this.songs,
     ): MediaInspection = MediaInspection(
         duration = duration,
         tracks = tracks,
@@ -114,6 +122,7 @@ public class MediaInspection(
         coverArt = coverArt,
         container = container,
         sizeBytes = sizeBytes,
+        songs = songs,
     )
 
     /** The copy from before [runs], kept for compiled callers. */

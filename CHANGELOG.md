@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- An album in one FLAC, WavPack or other file with its cue sheet in the tag `CUESHEET` plays as its songs.
+  `openPlaylist` and `readPlaylist` take the address of the file, `MediaInspection.songs` lists the songs, and a file
+  opened as one item has a chapter for each song. The lock screen gets the number of a song too, from the cue sheet in
+  the file or from its tag. (#1882)
 - The player can ask whether somebody still watches. `PlayerConfig.viewerCheck` takes a number of hours or of items
   without a touch, a key or a press on the lock screen. The ready made controls then show a button, and the player
   pauses when nobody answers. `KitePlayer.reportViewerAct` counts a press on controls of your own. (#1790)

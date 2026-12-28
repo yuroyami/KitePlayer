@@ -34,6 +34,16 @@ public fun PlayerSnapshot.itemArtist(): String? = if (tag("StreamTitle") != null
 @JvmSynthetic
 public fun PlayerSnapshot.itemAlbum(): String? = media?.album ?: tag("album")
 
+/** The number of the present song on its album, from the cue sheet in the file (#1882) or else from its tag, such as `3/12`. */
+@OptIn(ExperimentalObjCRefinement::class)
+@HiddenFromObjC
+@KitePlayerInternalApi
+@JvmSynthetic
+public fun PlayerSnapshot.itemTrackNumber(): Int? {
+    media?.takeIf { it.clip != null }?.let { return songNumberInside(metadata, it) }
+    return tag("track")?.substringBefore('/')?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+}
+
 /** Container tags are written in whatever case the muxer felt like, so match without it. */
 private fun PlayerSnapshot.tag(name: String): String? =
     metadata.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.takeIf { it.isNotBlank() }

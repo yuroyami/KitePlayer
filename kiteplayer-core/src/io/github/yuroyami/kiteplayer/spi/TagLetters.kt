@@ -47,6 +47,28 @@ public fun tagLettersOf(
     return read.takeIf { texts.any { text -> read(text) != text } }
 }
 
+/**
+ * The cue sheet [text] of a tag in its right letters (#1882). A ripper put it there as the bytes of the file on disk, also
+ * where the tags are UTF-8 by rule, and FFmpeg's reader then made one character of each byte. So it is read as a sheet
+ * on disk is: in [encoding] when the app named one, else in the most likely one, certain or not.
+ *
+ * Not for Java callers. The JVM shows this function, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@OptIn(ExperimentalObjCRefinement::class)
+@HiddenFromObjC
+@JvmSynthetic
+@KitePlayerInternalApi
+public fun cueSheetLettersOf(
+    text: String,
+    encoding: String?,
+    language: String?,
+    eastAsian: (ByteArray, String) -> String?,
+): String {
+    val bytes = text.legacyBytes() ?: return text
+    return encoding?.let { decodeSubtitleBytesAs(bytes, it, eastAsian)?.text }
+        ?: decodeSubtitleBytes(bytes, language, eastAsian = eastAsian).text
+}
+
 /** The encoding that [texts] are certainly in, or null. */
 private fun charsetOf(texts: List<String>, language: String?, eastAsian: (ByteArray, String) -> String?): String? {
     // "Sinfonia nº 9" and "© 1996" say nothing of the alphabet, and their signs are letters in another one.

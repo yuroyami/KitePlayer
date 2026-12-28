@@ -4160,6 +4160,9 @@ internal class PlaybackCore(
      */
     private suspend fun contentsOf(uri: String, headers: Map<String, String>): PlaylistContents {
         val parent = MediaItem(uri, headers = headers)
+        // A song is not read whole to find that it is no text (#1882).
+        val named = withoutQuery(uri).substringAfterLast('/').substringAfterLast('.', "").lowercase() in ALBUM_ENDINGS
+        if (named) return albumInside(parent) ?: throw playlistRefused(uri, "the file has no cue sheet of several songs inside")
         val bytes = when (val read = readSubtitleBytes(SubtitleSource(uri = uri), parent, PLAYLIST_LIMIT)) {
             is SubtitleBytes.Read -> read.bytes
             is SubtitleBytes.Refused -> throw PlaybackException(
@@ -4167,11 +4170,16 @@ internal class PlaybackCore(
             )
         }
         return withContext(dispatchers.parse) {
-            val contents = backend.listContents(bytes, uri, headers, config.subtitles.fallbackEncoding)
+            // An address with no ending, as the picker of a phone gives it.
+            val sound = ALBUM_STARTS.any { start -> start.indices.all { bytes.getOrNull(it) == start[it].code.toByte() } }
+            val contents = (if (sound) albumInside(parent) else backend.listContents(bytes, uri, headers, config.subtitles.fallbackEncoding))
                 ?: throw playlistRefused(uri, "it is no playlist this player reads; an HLS playlist plays as one item, through open")
             contents.withEntries(ListedFiles(uri, names = ::namesInFolder).match(contents.entries))
         }
     }
+
+    /** The songs of the album that the file of [item] is, by the cue sheet inside it, or null (#1882). */
+    private suspend fun albumInside(item: MediaItem): PlaylistContents? = songsInside(inspect(item).metadata, item)
 
     /** Whether [uri] names a playlist file by its name, such as `.m3u`, `.pls` or `.xspf`, and never `.m3u8`, which is HLS. */
     private fun namesPlaylist(uri: String): Boolean {
@@ -22088,6 +22096,14 @@ internal class PlaybackCore(
 
         /** How long a capture waits for a picture whose packets have not come (#1192). */
         private val CAPTURE_GRACE = 500.milliseconds
+
+        /** The endings of the sound files that hold whole albums (#1882). */
+        private val ALBUM_ENDINGS = setOf(
+            "flac", "wv", "ape", "tak", "tta", "mp3", "m4a", "mka", "ogg", "oga", "opus", "wav", "w64", "aiff", "aif", "mpc", "ofr", "dsf",
+        )
+
+        /** How such files begin. */
+        private val ALBUM_STARTS = listOf("fLaC", "wvpk", "MAC ", "tBaK", "TTA1", "ID3", "OggS", "RIFF", "FORM", "MP+", "MPCK")
 
         /** A list with the whole catalogue of a television provider is longer than any subtitle (#1254). */
         private val PLAYLIST_LIMIT = FileLimit(32 * 1024 * 1024, "playlist")

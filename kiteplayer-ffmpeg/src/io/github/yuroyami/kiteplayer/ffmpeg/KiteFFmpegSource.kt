@@ -27,6 +27,7 @@ import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoProjection
 import io.github.yuroyami.kiteplayer.VideoSize
+import io.github.yuroyami.kiteplayer.internal.chaptersOfCueSheet
 import io.github.yuroyami.kiteplayer.spi.AudioBuffer
 import io.github.yuroyami.kiteplayer.spi.AudioDecoder
 import io.github.yuroyami.kiteplayer.spi.AudioDecoderFactory
@@ -47,6 +48,7 @@ import io.github.yuroyami.kiteplayer.spi.frameSize
 import io.github.yuroyami.kiteplayer.spi.SourceEdition
 import io.github.yuroyami.kiteplayer.spi.SourceEditionPart
 import io.github.yuroyami.kiteplayer.spi.RecordingCapable
+import io.github.yuroyami.kiteplayer.spi.cueSheetLettersOf
 import io.github.yuroyami.kiteplayer.spi.tagLettersOf
 import io.github.yuroyami.kiteplayer.subtitle.EastAsianText
 import io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame
@@ -361,7 +363,20 @@ public class KiteFFmpegSource internal constructor(
 
     /** The container's tags [tags], each value in its right letters. */
     private fun inTheirLetters(tags: Map<String, String>): Map<String, String> =
-        lettersOf(tags)?.let { read -> tags.mapValues { (_, value) -> read(value) } } ?: tags
+        withReadableCueSheet(tags).let { sheet ->
+            lettersOf(tags)?.let { read -> sheet.mapValues { (key, value) -> if (value == tags[key]) read(value) else value } } ?: sheet
+        }
+
+    /**
+     * [tags] with a cue sheet in its right letters (#1882). The tags of FLAC are UTF-8 by its rules, and a ripper still
+     * put the sheet there as the bytes of the file on disk, which an ID3 tag gives as one character for each byte. For the other
+     * formats KiteFFmpeg 0.9.0 gives U+FFFD, until its `tagDecoder` is here (#1822, yuroyami/KiteFFmpeg#582).
+     */
+    private fun withReadableCueSheet(tags: Map<String, String>): Map<String, String> {
+        val sheet = tags.entries.firstOrNull { it.key.equals("cuesheet", ignoreCase = true) } ?: return tags
+        val read = cueSheetLettersOf(sheet.value, tagEncoding, tags["language"], EastAsianText::decode)
+        return if (read == sheet.value) tags else tags + (sheet.key to read)
+    }
 
     /**
      * One canonical table for the public track list, every reader selection and every decoder, with
@@ -531,8 +546,11 @@ public class KiteFFmpegSource internal constructor(
      * Mapped from the container's own table. KiteFFmpeg reports ABSOLUTE microsecond
      * bounds; the engine's timeline starts at zero, so the same mapper every timestamp crosses
      * moves them, and a chapter whose start maps before zero is clamped rather than dropped.
+     *
+     * The songs of a cue sheet in the tags come first (#1882): the sheet has their names, and the block of a FLAC file that
+     * FFmpeg makes chapters of has the same times without them.
      */
-    override val chapters: List<Chapter> = source.chapters.mapIndexed { index, chapter ->
+    override val chapters: List<Chapter> = chaptersOfCueSheet(inTheirLetters(source.metadata)) ?: source.chapters.mapIndexed { index, chapter ->
         Chapter(
             index = index,
             start = (mapper.mapTimestamp(chapter.startMicros) ?: Pts(0)).coerceAtLeast(Pts(0)).asDuration,

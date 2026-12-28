@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.session
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.LiveWindow
 import io.github.yuroyami.kiteplayer.LoopMode
+import io.github.yuroyami.kiteplayer.MediaClip
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.PlaybackStatus
@@ -150,6 +151,18 @@ class MediaSessionStateTest {
     fun `the album artist stands in when there is no artist`() {
         val state = snapshot(metadata = mapOf("album_artist" to "A Band")).toMediaSessionState(Progress())
         assertEquals("A Band", state.artist)
+    }
+
+    @Test
+    fun theNumberOfTheSongComesFromItsTagOrTheCueSheetInTheFile() {
+        fun number(metadata: Map<String, String>, item: MediaItem) =
+            PlayerSnapshot(metadata = metadata, media = item).toMediaSessionState(Progress()).trackNumber
+        assertEquals(3, number(mapOf("track" to "3/12"), MediaItem("a.mp3")))
+        assertEquals(null, number(mapOf("track" to "A1"), MediaItem("a.mp3")))
+        val sheet = "FILE \"x\" WAVE\nTRACK 07 AUDIO\nINDEX 01 00:00:00\nTRACK 08 AUDIO\nINDEX 01 01:00:00\n"
+        val tags = mapOf("CUESHEET" to sheet, "track" to "1")
+        assertEquals(8, number(tags, MediaItem("a.flac", clip = MediaClip(60.seconds))))
+        assertEquals(null, number(tags, MediaItem("a.flac", clip = MediaClip(61.seconds))))
     }
 
     @Test

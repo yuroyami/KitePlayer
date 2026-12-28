@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.Progress
 import io.github.yuroyami.kiteplayer.internal.itemAlbum
 import io.github.yuroyami.kiteplayer.internal.itemArtist
 import io.github.yuroyami.kiteplayer.internal.itemTitle
+import io.github.yuroyami.kiteplayer.internal.itemTrackNumber
 import io.github.yuroyami.kiteplayer.internal.viewerMayGoBack
 import io.github.yuroyami.kiteplayer.internal.viewerMayLeave
 import io.github.yuroyami.kiteplayer.internal.viewerMaySeek
@@ -56,6 +57,8 @@ public class MediaSessionState(
      * past it ([io.github.yuroyami.kiteplayer.ViewerRules]) (#1810).
      */
     public val canSkipForward: Boolean = canSeek,
+    /** The number of the song on its album, by the tags of the file or the cue sheet inside it, or null (#1882). */
+    public val trackNumber: Int? = null,
 ) {
     /** The constructor from before [live], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -71,7 +74,7 @@ public class MediaSessionState(
         album: String?,
         hasNext: Boolean,
         hasPrevious: Boolean,
-    ) : this(phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = false, mediaId = null, chapters = emptyList(), chapter = null, canSkipForward = canSeek)
+    ) : this(phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = false, mediaId = null, chapters = emptyList(), chapter = null, canSkipForward = canSeek, trackNumber = null)
 
     /** True only while sound is moving. */
     public val playing: Boolean get() = phase == MediaSessionPhase.Playing
@@ -94,7 +97,8 @@ public class MediaSessionState(
             mediaId == other.mediaId &&
             chapters == other.chapters &&
             chapter == other.chapter &&
-            canSkipForward == other.canSkipForward
+            canSkipForward == other.canSkipForward &&
+            trackNumber == other.trackNumber
     }
 
     override fun hashCode(): Int {
@@ -114,6 +118,7 @@ public class MediaSessionState(
         result = 31 * result + chapters.hashCode()
         result = 31 * result + chapter.hashCode()
         result = 31 * result + canSkipForward.hashCode()
+        result = 31 * result + trackNumber.hashCode()
         return result
     }
 
@@ -121,7 +126,7 @@ public class MediaSessionState(
         "MediaSessionState(phase=$phase, position=$position, duration=$duration, speed=$speed, " +
             "canSeek=$canSeek, hasVideo=$hasVideo, title=$title, artist=$artist, album=$album, " +
             "hasNext=$hasNext, hasPrevious=$hasPrevious, live=$live, mediaId=$mediaId, " +
-            "chapters=$chapters, chapter=$chapter, canSkipForward=$canSkipForward)"
+            "chapters=$chapters, chapter=$chapter, canSkipForward=$canSkipForward, trackNumber=$trackNumber)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -141,6 +146,7 @@ public class MediaSessionState(
         chapters: List<Chapter> = this.chapters,
         chapter: Chapter? = this.chapter,
         canSkipForward: Boolean = this.canSkipForward,
+        trackNumber: Int? = this.trackNumber,
     ): MediaSessionState = MediaSessionState(
         phase = phase,
         position = position,
@@ -158,6 +164,7 @@ public class MediaSessionState(
         chapters = chapters,
         chapter = chapter,
         canSkipForward = canSkipForward,
+        trackNumber = trackNumber,
     )
 
     /** The copy from before [live], kept for compiled callers. */
@@ -177,7 +184,7 @@ public class MediaSessionState(
     ): MediaSessionState = copy(
         phase, position, duration, speed, canSeek, hasVideo, title, artist, album, hasNext, hasPrevious, live = this.live,
         mediaId = this.mediaId, chapters = this.chapters, chapter = this.chapter,
-        canSkipForward = this.canSkipForward && canSeek,
+        canSkipForward = this.canSkipForward && canSeek, trackNumber = this.trackNumber,
     )
 }
 
@@ -231,6 +238,7 @@ public fun PlayerSnapshot.toMediaSessionState(progress: Progress): MediaSessionS
         // The latest one that holds the position, as KitePlayer.chapterAt answers.
         chapter = chapters.lastOrNull { it.start <= progress.position && it.end.let { end -> end == null || progress.position < end } },
         canSkipForward = viewerMaySeek(this) && viewerReach(this, progress, progress.position).let { it == null || it > progress.position },
+        trackNumber = itemTrackNumber(),
     )
 }
 
@@ -274,10 +282,11 @@ internal data class MediaSessionMetadata(
     val live: Boolean = false,
     val mediaId: String? = null,
     val chapters: List<Chapter> = emptyList(),
+    val trackNumber: Int? = null,
 )
 
 internal fun MediaSessionState.metadata(): MediaSessionMetadata =
-    MediaSessionMetadata(title, artist, album, duration, hasVideo, live, mediaId, chapters)
+    MediaSessionMetadata(title, artist, album, duration, hasVideo, live, mediaId, chapters, trackNumber)
 
 /** The part of the state that sets the buttons and the rate. Any change here is pushed at once. */
 internal data class MediaSessionTransport(

@@ -25,7 +25,8 @@ import kotlin.time.Duration
  * - A cue sheet (#456): each audio track as an item of its file with a [MediaClip], from its
  *   `INDEX 01` to the next track's `INDEX 01`, so a pregap plays once, at the end of the track
  *   before it, and the tracks of one file meet with no gap, with its `TITLE` and `PERFORMER` and the sheet's `TITLE` as its album. So an
- *   album ripped to one file with its `.cue` plays as its tracks.
+ *   album ripped to one file with its `.cue` plays as its tracks. [KitePlayer.readPlaylist] also takes the sound file
+ *   itself when the sheet is inside it, in the tag `CUESHEET` (#1882).
  *
  * A relative address is resolved against the list's own: a path beside a list on disk, with the
  * backslashes of a list written on Windows read as separators, and an address beside a list on a

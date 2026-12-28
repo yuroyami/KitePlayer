@@ -21,6 +21,7 @@ import platform.Foundation.numberWithUnsignedLong
 import platform.MediaPlayer.MPChangePlaybackPositionCommandEvent
 import platform.MediaPlayer.MPMediaItemArtwork
 import platform.MediaPlayer.MPMediaItemPropertyAlbumTitle
+import platform.MediaPlayer.MPMediaItemPropertyAlbumTrackNumber
 import platform.MediaPlayer.MPMediaItemPropertyArtist
 import platform.MediaPlayer.MPMediaItemPropertyArtwork
 import platform.MediaPlayer.MPMediaItemPropertyPlaybackDuration
@@ -130,6 +131,7 @@ internal class AppleNowPlaying(
         info[MPMediaItemPropertyTitle] = metadata.title ?: ""
         info[MPMediaItemPropertyArtist] = metadata.artist
         info[MPMediaItemPropertyAlbumTitle] = metadata.album
+        info[MPMediaItemPropertyAlbumTrackNumber] = metadata.trackNumber?.let { NSNumber.numberWithInt(it) }
         info[MPNowPlayingInfoPropertyExternalContentIdentifier] = metadata.mediaId
         info[MPNowPlayingInfoPropertyChapterCount] =
             metadata.chapters.size.takeIf { it > 0 }?.let { NSNumber.numberWithInt(it) }

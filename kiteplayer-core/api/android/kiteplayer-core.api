@@ -1553,13 +1553,13 @@ public final class io/github/yuroyami/kiteplayer/MediaEdition {
 
 public final class io/github/yuroyami/kiteplayer/MediaInspection {
 	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;Lio/github/yuroyami/kiteplayer/MediaContainer;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;Lio/github/yuroyami/kiteplayer/MediaContainer;Ljava/lang/Long;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;Lio/github/yuroyami/kiteplayer/MediaContainer;Ljava/lang/Long;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;Lio/github/yuroyami/kiteplayer/MediaContainer;Ljava/lang/Long;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-TFLDUyY (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;Lio/github/yuroyami/kiteplayer/MediaContainer;Ljava/lang/Long;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/MediaInspection;
+	public static synthetic fun copy-TFLDUyY$default (Lio/github/yuroyami/kiteplayer/MediaInspection;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;Lio/github/yuroyami/kiteplayer/MediaContainer;Ljava/lang/Long;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaInspection;
 	public final synthetic fun copy-VXTRLKw (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;)Lio/github/yuroyami/kiteplayer/MediaInspection;
 	public static synthetic fun copy-VXTRLKw$default (Lio/github/yuroyami/kiteplayer/MediaInspection;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaInspection;
-	public final fun copy-yY4qdmg (Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;Lio/github/yuroyami/kiteplayer/MediaContainer;Ljava/lang/Long;)Lio/github/yuroyami/kiteplayer/MediaInspection;
-	public static synthetic fun copy-yY4qdmg$default (Lio/github/yuroyami/kiteplayer/MediaInspection;Lkotlin/time/Duration;Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/Map;Ljava/util/List;ZLjava/lang/Long;Ljava/util/List;Lio/github/yuroyami/kiteplayer/CoverArt;Lio/github/yuroyami/kiteplayer/MediaContainer;Ljava/lang/Long;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/MediaInspection;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChapters ()Ljava/util/List;
 	public final fun getContainer ()Lio/github/yuroyami/kiteplayer/MediaContainer;
@@ -1570,6 +1570,7 @@ public final class io/github/yuroyami/kiteplayer/MediaInspection {
 	public final fun getRuns ()Ljava/util/List;
 	public final fun getSeekable ()Z
 	public final fun getSizeBytes ()Ljava/lang/Long;
+	public final fun getSongs ()Ljava/util/List;
 	public final fun getTracks ()Lio/github/yuroyami/kiteplayer/Tracks;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -5154,6 +5155,10 @@ public final class io/github/yuroyami/kiteplayer/internal/AndroidApplicationCont
 	public final fun keep (Landroid/content/Context;)V
 }
 
+public final class io/github/yuroyami/kiteplayer/internal/CueSheetInsideKt {
+	public static final synthetic fun chaptersOfCueSheet (Ljava/util/Map;)Ljava/util/List;
+}
+
 public final class io/github/yuroyami/kiteplayer/internal/InterstitialAssetListKt {
 	public static final synthetic fun parseJsonText (Ljava/lang/String;)Ljava/lang/Object;
 }
@@ -5162,6 +5167,7 @@ public final class io/github/yuroyami/kiteplayer/internal/ItemNamesKt {
 	public static final synthetic fun itemAlbum (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Ljava/lang/String;
 	public static final synthetic fun itemArtist (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Ljava/lang/String;
 	public static final synthetic fun itemTitle (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Ljava/lang/String;
+	public static final synthetic fun itemTrackNumber (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;)Ljava/lang/Integer;
 }
 
 public final class io/github/yuroyami/kiteplayer/internal/LanguageTagsKt {
@@ -6673,6 +6679,7 @@ public final class io/github/yuroyami/kiteplayer/spi/SubtitleTypesetters {
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/TagLettersKt {
+	public static final synthetic fun cueSheetLettersOf (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;
 	public static final synthetic fun tagLettersOf (Ljava/util/Collection;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function1;
 }
 

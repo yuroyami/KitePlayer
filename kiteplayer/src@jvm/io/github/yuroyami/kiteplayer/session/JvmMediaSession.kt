@@ -175,6 +175,7 @@ public class KitePlayerMediaSession internal constructor(
                 state.title?.let { put("xesam:title", it) }
                 state.artist?.let { put("xesam:artist", DBusStrings(listOf(it))) }
                 state.album?.let { put("xesam:album", it) }
+                state.trackNumber?.let { put("xesam:trackNumber", it) }
             }
         }
 

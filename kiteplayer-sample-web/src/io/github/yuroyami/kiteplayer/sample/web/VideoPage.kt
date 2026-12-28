@@ -28,6 +28,7 @@ import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.compose.KitePlayerControls
+import io.github.yuroyami.kiteplayer.compose.rememberKitePlayerFullScreen
 import io.github.yuroyami.kiteplayer.compose.KiteVideo
 import io.github.yuroyami.kiteplayer.compose.KiteVideoFrameCost
 import io.github.yuroyami.kiteplayer.compose.rememberKiteVideoState
@@ -112,7 +113,14 @@ internal fun VideoPage() {
                 .background(Color(0x99000000))
                 .padding(8.dp),
         )
-        KitePlayerControls(player, Modifier.fillMaxSize(), buttons = listOfNotNull(player?.let { repeatButton(it) }))
+        val fullScreen = rememberKitePlayerFullScreen(player)
+        KitePlayerControls(
+            player,
+            Modifier.fillMaxSize(),
+            onFullScreen = fullScreen.toggle,
+            isFullScreen = fullScreen.isFullScreen,
+            buttons = listOfNotNull(player?.let { repeatButton(it) }),
+        )
     }
 }
 

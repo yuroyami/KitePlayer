@@ -44,6 +44,7 @@ import io.github.yuroyami.kiteplayer.isAvailable
 import io.github.yuroyami.kiteplayer.LoopMode
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.compose.KitePlayerControls
+import io.github.yuroyami.kiteplayer.compose.rememberKitePlayerFullScreen
 import io.github.yuroyami.kiteplayer.compose.KiteVideo
 import io.github.yuroyami.kiteplayer.compose.KiteVideoState
 import io.github.yuroyami.kiteplayer.compose.rememberKiteVideoState
@@ -85,19 +86,26 @@ internal fun DesktopSample(options: SampleOptions, onMeasurementDone: () -> Unit
         player.play()
     }
 
+    val fullScreen = rememberKitePlayerFullScreen(player)
     Column(Modifier.fillMaxSize().background(Ink)) {
-        Header(options)
+        if (!fullScreen.isFullScreen) Header(options)
         Box(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (fullScreen.isFullScreen) 0.dp else 20.dp),
             contentAlignment = Alignment.Center,
         ) {
             VideoStage(video, modifiersOn, drawCost)
             // A measurement counts what the video costs to draw, so nothing is drawn over it then.
             if (opened && !options.measure) {
-                KitePlayerControls(player, Modifier.matchParentSize(), buttons = listOf(repeatButton(player)))
+                KitePlayerControls(
+                    player,
+                    Modifier.matchParentSize(),
+                    onFullScreen = fullScreen.toggle,
+                    isFullScreen = fullScreen.isFullScreen,
+                    buttons = listOf(repeatButton(player)),
+                )
             }
         }
-        Panel(
+        if (!fullScreen.isFullScreen) Panel(
             player = player,
             video = video,
             modifiersOn = modifiersOn,

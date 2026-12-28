@@ -210,6 +210,19 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerAwtView : io/github/yu
 	public final fun updateAccessibilityState ()V
 }
 
+public abstract class io/github/yuroyami/kiteplayer/view/KitePlayerFullScreen : java/lang/AutoCloseable {
+	public fun close ()V
+	public final fun enter ()V
+	public final fun enter (Lio/github/yuroyami/kiteplayer/VideoSize;)V
+	public static synthetic fun enter$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Object;)V
+	public fun isAvailable ()Z
+	public final fun isFullScreen ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun leave ()V
+	public final fun toggle ()V
+	public final fun toggle (Lio/github/yuroyami/kiteplayer/VideoSize;)V
+	public static synthetic fun toggle$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Object;)V
+}
+
 public final class io/github/yuroyami/kiteplayer/view/KitePlayerPictureInPicture : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/view/KitePlayerPictureInPicture$Companion;
 	public fun close ()V
@@ -1177,5 +1190,10 @@ public final class io/github/yuroyami/kiteplayer/view/WheelMove {
 	public synthetic fun <init> (Ljava/lang/Float;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getLevel ()Ljava/lang/Float;
 	public final fun getStep-FghU774 ()Lkotlin/time/Duration;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/WindowFullScreen : io/github/yuroyami/kiteplayer/view/KitePlayerFullScreen {
+	public fun <init> (Ljava/awt/Window;)V
+	public fun <init> (Lkotlin/jvm/functions/Function0;)V
 }
 

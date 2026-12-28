@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- Full screen in one line on each platform: `ActivityFullScreen`, `SceneFullScreen`, `WindowFullScreen` and `PageFullScreen`,
+  and `rememberKitePlayerFullScreen` for Compose. A phone hides its bars and turns for the film, the back gesture and
+  Escape leave, and the film plays on (#1700).
 - The controls have words in fourteen languages and follow the language of the application, with its plural forms and
   its numbers. `PlayerControlsStrings.of` gives them in one language, with an application's own phrases in place of
   some (#1697).

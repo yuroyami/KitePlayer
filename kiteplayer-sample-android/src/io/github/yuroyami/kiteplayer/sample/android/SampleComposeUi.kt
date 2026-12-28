@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yuroyami.kiteplayer.compose.KitePlayerControls
+import io.github.yuroyami.kiteplayer.compose.rememberKitePlayerFullScreen
 import io.github.yuroyami.kiteplayer.sample.shared.repeatButton
 import java.util.Locale
 
@@ -45,12 +46,14 @@ internal fun SampleComposeScreen(
         stats.hardwareDecode,
     )
 
+    val fullScreen = rememberKitePlayerFullScreen(controller.player)
+
     Column(
         Modifier
             .fillMaxSize()
             .background(Color(0xFF101010)),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        if (!fullScreen.isFullScreen) Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             BasicText(
                 text = title,
                 style = TextStyle(color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold),
@@ -67,8 +70,15 @@ internal fun SampleComposeScreen(
                 .background(Color.Black),
         ) {
             video()
-            KitePlayerControls(controller.player, Modifier.matchParentSize(), buttons = listOf(repeatButton(controller.player)))
+            KitePlayerControls(
+                controller.player,
+                Modifier.matchParentSize(),
+                onFullScreen = fullScreen.toggle,
+                isFullScreen = fullScreen.isFullScreen,
+                buttons = listOf(repeatButton(controller.player)),
+            )
         }
+        if (fullScreen.isFullScreen) return@Column
         BasicText(
             text = engineStats,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

@@ -14,11 +14,15 @@ import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.io.ofAsset
 import io.github.yuroyami.kiteplayer.io.ofUri
 import io.github.yuroyami.kiteplayer.mobile.installMobileRenderer
+import io.github.yuroyami.kiteplayer.view.ActivityFullScreen
 import io.github.yuroyami.kiteplayer.view.KitePlayerView
 import io.github.yuroyami.kiteplayer.view.PlayerControlsButton
 import io.github.yuroyami.kiteplayer.view.PlayerControlsIcon
 import io.github.yuroyami.kiteplayer.view.enterPictureInPicture
 import io.github.yuroyami.kiteplayer.view.keepPictureInPictureParamsCurrent
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Direct native-view demo: one [KitePlayerView] inflated from XML, with the view's own controls.
@@ -36,6 +40,8 @@ internal class MainActivity : Activity() {
     /** Set by the `kite_background_play` extra: keep playing with the screen off, for device soaks (#825). */
     private var backgroundPlay = false
     private var pictureInPictureParams: AutoCloseable? = null
+    private val fullScreen by lazy { ActivityFullScreen(this) }
+    private val scope = MainScope()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +62,8 @@ internal class MainActivity : Activity() {
         // The view's own controls play, pause, seek and pick tracks. The scripted run shows none.
         playerView.showsControls = !smoke
         playerView.onPictureInPicture = { playerView.enterPictureInPicture(this) }
+        playerView.onFullScreen = { fullScreen.toggle(controller.player.state.value.videoSize) }
+        scope.launch { fullScreen.isFullScreen.collect { playerView.isFullScreen = it } }
         showRepeatButton(on = false)
 
         perfOverlay.visibility = if (!smoke && showPerfOverlay) View.VISIBLE else View.GONE
@@ -117,6 +125,8 @@ internal class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
+        fullScreen.close()
         pictureInPictureParams?.close()
         try {
             playerView.release()

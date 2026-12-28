@@ -3,6 +3,10 @@ public final class io/github/yuroyami/kiteplayer/view/AccessibilityKt {
 	public static final fun accessibilityStateText-OxNrBVY (Lio/github/yuroyami/kiteplayer/PlaybackStatus;JLkotlin/time/Duration;)Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/view/ActivityFullScreen : io/github/yuroyami/kiteplayer/view/KitePlayerFullScreen {
+	public fun <init> (Landroid/app/Activity;)V
+}
+
 public abstract interface class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer : io/github/yuroyami/kiteplayer/view/PlayerViewRenderer {
 	public fun setDisplayHdr ([IF)V
 	public fun setDisplayRateMatch (Lio/github/yuroyami/kiteplayer/DisplayRateMatch;)V
@@ -208,6 +212,19 @@ public final class io/github/yuroyami/kiteplayer/view/MenuChoice$Sleep : io/gith
 public final class io/github/yuroyami/kiteplayer/view/MenuChoice$Speed : io/github/yuroyami/kiteplayer/view/MenuChoice {
 	public fun <init> (D)V
 	public final fun getSpeed ()D
+}
+
+public abstract class io/github/yuroyami/kiteplayer/view/KitePlayerFullScreen : java/lang/AutoCloseable {
+	public fun close ()V
+	public final fun enter ()V
+	public final fun enter (Lio/github/yuroyami/kiteplayer/VideoSize;)V
+	public static synthetic fun enter$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Object;)V
+	public fun isAvailable ()Z
+	public final fun isFullScreen ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun leave ()V
+	public final fun toggle ()V
+	public final fun toggle (Lio/github/yuroyami/kiteplayer/VideoSize;)V
+	public static synthetic fun toggle$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Object;)V
 }
 
 public final class io/github/yuroyami/kiteplayer/view/MenuChoice$Track : io/github/yuroyami/kiteplayer/view/MenuChoice {

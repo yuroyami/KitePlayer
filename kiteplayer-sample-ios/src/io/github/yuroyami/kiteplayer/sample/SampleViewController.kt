@@ -21,6 +21,7 @@ import io.github.yuroyami.kiteplayer.sample.shared.visualizerViewController
 import io.github.yuroyami.kiteplayer.view.KitePlayerUIView
 import io.github.yuroyami.kiteplayer.view.PlayerControlsButton
 import io.github.yuroyami.kiteplayer.view.PlayerControlsIcon
+import io.github.yuroyami.kiteplayer.view.SceneFullScreen
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCAction
@@ -91,6 +92,7 @@ private class SampleController : UIViewController(nibName = null, bundle = null)
 
     private val playerView = KitePlayerUIView().apply { installMobileRenderer() }
     private val scope = MainScope()
+    private val fullScreen = SceneFullScreen()
     private val smokeMode = NSProcessInfo.processInfo.arguments.contains(SMOKE_ARGUMENT)
 
     /** `--scenario a.mkv b.mp4`: clip names under Documents, run in order by [runScenario]. */
@@ -128,6 +130,13 @@ private class SampleController : UIViewController(nibName = null, bundle = null)
             // The view's own controls play, pause, seek and pick tracks. A scripted run shows none.
             playerView.showsControls = true
             showRepeatButton(on = false)
+            playerView.onFullScreen = { fullScreen.toggle(samplePlayer?.state?.value?.videoSize) }
+            scope.launch {
+                fullScreen.isFullScreen.collect { on ->
+                    playerView.isFullScreen = on
+                    openFileButton?.hidden = on
+                }
+            }
             installOpenFile()
         }
         // A scripted run outlives the auto-lock timer, and a locked phone suspends the app.
@@ -267,6 +276,7 @@ private class SampleController : UIViewController(nibName = null, bundle = null)
     private fun closeSample() {
         if (sampleClosing) return
         sampleClosing = true
+        fullScreen.close()
         setOpenFileEnabled(false)
         terminalJob?.cancel()
         terminalJob = null

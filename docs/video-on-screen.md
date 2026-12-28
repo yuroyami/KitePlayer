@@ -102,6 +102,44 @@ The building blocks of `KitePlayerControls` are public too. You can build your o
 the same state holders, such as `rememberSeekBarState` and `rememberTrackMenuState`. The default
 controls take their words from your own `KitePlayerControlsLabels` when you pass one.
 
+## Full screen
+
+The full screen button calls your code, because the window is yours. These helpers do the usual work. They change
+the window only, so give the player the whole window while `isFullScreen` is true. The player keeps playing.
+
+In Compose:
+
+```kotlin
+val fullScreen = rememberKitePlayerFullScreen(player)
+Column {
+    if (!fullScreen.isFullScreen) Title()
+    Box(if (fullScreen.isFullScreen) Modifier.fillMaxSize() else Modifier.aspectRatio(16f / 9f)) {
+        KitePlayerVideo(player, Modifier.matchParentSize())
+        KitePlayerControls(player, Modifier.matchParentSize(), onFullScreen = fullScreen.toggle, isFullScreen = fullScreen.isFullScreen)
+    }
+}
+```
+
+With a native view, make the helper of your platform and connect it to the button:
+
+```kotlin
+val fullScreen = ActivityFullScreen(activity)
+view.onFullScreen = { fullScreen.toggle(player.state.value.videoSize) }
+scope.launch { fullScreen.isFullScreen.collect { view.isFullScreen = it } }
+```
+
+| Platform | Helper | What it does | What your app does |
+|---|---|---|---|
+| Android | `ActivityFullScreen(activity)` | Hides the system bars, shows the picture beside the camera hole, turns the phone for the film, leaves with the back gesture. | Puts `android:configChanges="orientation\|screenSize\|smallestScreenSize\|screenLayout"` on the activity. The phone does not turn without it. |
+| iPhone and iPad | `SceneFullScreen()` | Turns the screen from iOS 16 on, hides the status bar and the home indicator. | Lists the landscape orientations in `UISupportedInterfaceOrientations`. |
+| Desktop JVM | `WindowFullScreen(window)` | Covers the screen that the window is on, leaves with Escape. | Nothing. |
+| macOS native | `WindowFullScreen(window)` | Gives the window a space of its own, as the green button does. | Nothing. |
+| Web | `PageFullScreen(element)` | Asks the browser for the element, or for the whole page. Turns an Android phone. | Calls it from the click itself. |
+
+The browser of an iPhone gives full screen to a video element only, and KitePlayer draws into a canvas. There
+`isAvailable` is false, `toggle` is null and the button is left out. Let the player fill the page instead. An iPad has
+full screen in its browser. A page inside an `<iframe>` needs `allow="fullscreen"`, see [web-page-rules.md](web-page-rules.md).
+
 ## The language of the controls
 
 The controls of Compose and of the native views follow the language of your application. They have words

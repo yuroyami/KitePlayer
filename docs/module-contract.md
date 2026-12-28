@@ -520,7 +520,8 @@ members, and the controls are off until the application asks:
 - `controlsStrings: PlayerControlsStrings`, the words, in the language of the application by default.
 - `onFullScreen: (() -> Unit)?` and `onPictureInPicture: (() -> Unit)?`. Each button exists only
   while its callback is set, because the window belongs to the application.
-- `isFullScreen: Boolean`, which the application sets while it shows the player full screen, so the
+- `isFullScreen: Boolean`, which the application sets while it shows the player full screen (`KitePlayerFullScreen` helps
+  with the window, #1700), so the
   button offers the way back.
 - `controlsButtons: List<PlayerControlsButton>`, buttons of the application's own, and
   `hiddenControlsButtons: Set<PlayerControlsStandardButton>`, buttons of the player to leave out (#1772).

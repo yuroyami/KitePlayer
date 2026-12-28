@@ -175,6 +175,19 @@ public final class io/github/yuroyami/kiteplayer/compose/KitePlayerControlsStyle
 	public final fun getTrackColor-0d7_KjU ()J
 }
 
+public final class io/github/yuroyami/kiteplayer/compose/KitePlayerFullScreenState {
+	public static final field $stable I
+	public final fun enter ()V
+	public final fun getToggle ()Lkotlin/jvm/functions/Function0;
+	public final fun isFullScreen ()Z
+	public final fun leave ()V
+}
+
+public final class io/github/yuroyami/kiteplayer/compose/KitePlayerFullScreenStateKt {
+	public static final fun rememberKitePlayerFullScreen (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/runtime/Composer;I)Lio/github/yuroyami/kiteplayer/compose/KitePlayerFullScreenState;
+	public static final fun rememberKitePlayerFullScreen (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Landroidx/compose/runtime/Composer;I)Lio/github/yuroyami/kiteplayer/compose/KitePlayerFullScreenState;
+}
+
 public final class io/github/yuroyami/kiteplayer/compose/KitePlayerVideoKt {
 	public static final fun KitePlayerVideo (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/compose/KiteRenderPath;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 	public static final fun KitePlayerVideo (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/compose/KiteRenderPath;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V

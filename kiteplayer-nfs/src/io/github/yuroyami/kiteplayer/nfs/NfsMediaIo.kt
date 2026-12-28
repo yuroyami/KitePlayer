@@ -56,7 +56,7 @@ internal object NfsMediaIo {
     }
 
     /** The typed reason of an open that failed (#1802). */
-    private fun whyOf(failure: Exception): SourceFailureReason = when (failure) {
+    internal fun whyOf(failure: Exception): SourceFailureReason = when (failure) {
         is NfsStatusException -> when (failure.status) {
             NfsStatus.NOENT, NfsStatus.ISDIR, NfsStatus.NOTDIR -> SourceFailureReason.NotFound
             NfsStatus.ACCES, NfsStatus.PERM -> SourceFailureReason.NotAllowed
@@ -65,6 +65,15 @@ internal object NfsMediaIo {
         is NfsTimeoutException -> SourceFailureReason.NoAnswer
         is MediaIoException -> failure.reason
         else -> SourceFailureReason.Other
+    }
+
+    /** [reasonOf] for a folder that was to be listed (#1566). */
+    internal fun folderReasonOf(failure: Exception): String = when {
+        failure !is NfsStatusException || failure.step == "mount" -> reasonOf(failure)
+        failure.status == NfsStatus.NOENT -> "the export has no folder at that path"
+        failure.status == NfsStatus.NOTDIR && failure.step == FOLDER_STEP -> "the path names a file, not a folder"
+        failure.status == NfsStatus.ACCES -> "the server denied access to the folder for the user and group numbers the address claims"
+        else -> reasonOf(failure)
     }
 
     /** Why an open or a read failed, in words, never with the name of a class (#1323). */

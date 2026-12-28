@@ -9,10 +9,11 @@ import platform.windows.FILE_ATTRIBUTE_DIRECTORY
 import platform.windows.FindClose
 import platform.windows.FindFirstFileW
 import platform.windows.FindNextFileW
-import platform.windows.GetFileAttributesW
-import platform.windows.INVALID_FILE_ATTRIBUTES
+import platform.windows.GetFileAttributesExW
 import platform.windows.INVALID_HANDLE_VALUE
+import platform.windows.WIN32_FILE_ATTRIBUTE_DATA
 import platform.windows.WIN32_FIND_DATAW
+import platform.windows._GET_FILEEX_INFO_LEVELS
 
 @OptIn(ExperimentalForeignApi::class)
 internal actual fun namesInFolder(path: String): List<String> = memScoped {
@@ -28,7 +29,15 @@ internal actual fun namesInFolder(path: String): List<String> = memScoped {
     names.filterNot { it == "." || it == ".." }
 }
 
-internal actual fun isFolder(path: String): Boolean {
-    val attributes = GetFileAttributesW(path)
-    return attributes != INVALID_FILE_ATTRIBUTES && attributes and FILE_ATTRIBUTE_DIRECTORY.toUInt() != 0u
+@OptIn(ExperimentalForeignApi::class)
+internal actual fun factsOf(path: String): FileFacts? = memScoped {
+    val facts = alloc<WIN32_FILE_ATTRIBUTE_DATA>()
+    if (GetFileAttributesExW(path, _GET_FILEEX_INFO_LEVELS.GetFileExInfoStandard, facts.ptr) == 0) return null
+    fun joined(high: UInt, low: UInt): Long = (high.toLong() shl 32) or low.toLong()
+    FileFacts(
+        folder = facts.dwFileAttributes and FILE_ATTRIBUTE_DIRECTORY.toUInt() != 0u,
+        size = joined(facts.nFileSizeHigh, facts.nFileSizeLow),
+        // Windows counts tenths of a microsecond from 1601.
+        modified = joined(facts.ftLastWriteTime.dwHighDateTime, facts.ftLastWriteTime.dwLowDateTime) / 10_000 - 11_644_473_600_000,
+    )
 }

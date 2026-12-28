@@ -2,11 +2,15 @@ package io.github.yuroyami.kiteplayer.nfs
 
 import io.github.yuroyami.kiteplayer.io.Connection
 import io.github.yuroyami.kiteplayer.io.RemoteFile
+import io.github.yuroyami.kiteplayer.io.ShareName
 import io.github.yuroyami.kiteplayer.io.connectTcp
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+/** The request that reads a folder, as an [NfsStatusException] names it. */
+internal const val FOLDER_STEP: String = "folder"
 
 /**
  * One file on an NFS version 3 export, open for reading (#1011). [open] finds the ports, mounts the
@@ -54,6 +58,117 @@ internal class NfsClient private constructor(
             patience: Duration = 30.seconds,
             dial: suspend (host: String, port: Int, timeout: Duration) -> Connection = ::connectTcp,
         ): NfsClient {
+            val (nfs, mounted) = connected(address, connectTimeout, responseTimeout, dial) { mount -> mountExport(mount, address.path, folder = false) }
+            try {
+                val handle = patiently(patience) { walk(nfs, mounted) }
+                val found = patiently(patience) { attributes(nfs, handle) }
+                when (found.type) {
+                    TYPE_REGULAR -> Unit
+                    TYPE_DIRECTORY -> throw NfsStatusException(NfsStatus.ISDIR, "open")
+                    else -> throw NfsRefusedException("the path names something that is not a file")
+                }
+                return NfsClient(nfs, handle, found.size, largestRead(nfs, mounted.root), patience)
+            } catch (failure: Throwable) {
+                nfs.close()
+                throw failure
+            }
+        }
+
+        /**
+         * Gives [found] the names in the folder of [address], in the parts that the server sends, or the
+         * server's exports when the address names no path and none of them is `/` (#1566).
+         */
+        suspend fun list(
+            address: NfsAddress,
+            connectTimeout: Duration = 10.seconds,
+            responseTimeout: Duration = 10.seconds,
+            patience: Duration = 30.seconds,
+            dial: suspend (host: String, port: Int, timeout: Duration) -> Connection = ::connectTcp,
+            found: suspend (List<ShareName>) -> Unit,
+        ) {
+            var exports = emptyList<String>()
+            val (nfs, mounted) = connected(address, connectTimeout, responseTimeout, dial) { mount ->
+                if (address.path == "/") exports = exports(mount).distinctBy { it.trimEnd('/') }
+                if (exports.any { it != "/" } && "/" !in exports) null else mountExport(mount, address.path, folder = true)
+            }
+            if (mounted == null) {
+                nfs.close()
+                return found(exports.map { ShareName(it.trimEnd('/'), isFolder = true, size = null, changedAtMillis = null) })
+            }
+            nfs.use {
+                val folder = patiently(patience) { walk(nfs, mounted) }
+                var cookie = 0L
+                var verifier = 0L
+                var plus = true
+                while (true) {
+                    val part = try {
+                        patiently(patience) { names(nfs, folder, cookie, verifier, plus) }
+                    } catch (refused: NfsStatusException) {
+                        if (refused.status != NfsStatus.NOTSUPP || !plus) throw refused
+                        plus = false
+                        continue
+                    }
+                    found(part.names.mapNotNull { name -> shareName(nfs, mounted, name, patience) })
+                    if (part.isLast) return
+                    if (part.names.isEmpty() || part.names.last().cookie == cookie) throw NfsProtocolException("the server's list of names does not go on")
+                    cookie = part.names.last().cookie
+                    verifier = part.verifier
+                }
+            }
+        }
+
+        /** One name of a folder, and what the server says about it, or null when it does not say. */
+        private class Name(val name: String, val cookie: Long, val attributes: Attributes?)
+
+        private class Part(val names: List<Name>, val verifier: Long, val isLast: Boolean)
+
+        /** One answer's worth of the names in [folder], from [cookie] on. Only with [plus] it says what they are. */
+        private suspend fun names(nfs: RpcConnection, folder: ByteArray, cookie: Long, verifier: Long, plus: Boolean): Part {
+            val asked = XdrWriter().opaque(folder).u64(cookie).u64(verifier)
+            if (plus) asked.u32(NAMES_SIZE)
+            asked.u32(NAMES_ANSWER_SIZE)
+            val reader = nfs.call(NfsProtocol.NFS_PROGRAM, NfsProtocol.NFS_VERSION, if (plus) PROC_READDIRPLUS else PROC_READDIR, asked.toByteArray())
+            val status = reader.u32()
+            skipPostOpAttributes(reader)
+            if (status != NfsStatus.OK) throw NfsStatusException(status, FOLDER_STEP)
+            val answered = reader.u64()
+            val names = ArrayList<Name>()
+            while (reader.bool()) {
+                reader.skip(8) // the file's number
+                val name = reader.string()
+                val at = reader.u64()
+                val attributes = if (plus && reader.bool()) attributesIn(reader) else null
+                if (plus && reader.bool()) reader.opaque(MAX_HANDLE)
+                names += Name(name, at, attributes)
+            }
+            return Part(names, answered, isLast = reader.bool())
+        }
+
+        /** What [name] is, a link followed. Null for a link that leads nowhere, and for what is no file and no folder. */
+        private suspend fun shareName(nfs: RpcConnection, mounted: Mounted, name: Name, patience: Duration): ShareName? {
+            if (name.name == "." || name.name == "..") return null
+            var attributes = name.attributes
+            if (attributes == null || attributes.type == TYPE_LINK) {
+                attributes = try {
+                    patiently(patience) { attributes(nfs, walk(nfs, Mounted(mounted.export, mounted.root, mounted.rest + name.name))) }
+                } catch (_: NfsStatusException) {
+                    return null
+                } catch (_: NfsRefusedException) {
+                    return null
+                }
+            }
+            if (attributes.type != TYPE_REGULAR && attributes.type != TYPE_DIRECTORY) return null
+            return ShareName(name.name, attributes.type == TYPE_DIRECTORY, attributes.size, attributes.changedAtMillis)
+        }
+
+        /** Finds the server's ports, has [mount] ask the mount service, and answers its result beside the NFS connection. */
+        private suspend fun <T> connected(
+            address: NfsAddress,
+            connectTimeout: Duration,
+            responseTimeout: Duration,
+            dial: suspend (host: String, port: Int, timeout: Duration) -> Connection,
+            mount: suspend (RpcConnection) -> T,
+        ): Pair<RpcConnection, T> {
             suspend fun connect(port: Int) = RpcConnection.open(address.host, port, address.uid, address.gid, connectTimeout, responseTimeout, dial)
 
             var mountPort = address.mountPort
@@ -65,22 +180,8 @@ internal class NfsClient private constructor(
                 }
             }
 
-            val mounted = connect(mountPort).use { mount -> mountExport(mount, address.path) }
-
-            val nfs = connect(nfsPort)
-            try {
-                val handle = patiently(patience) { walk(nfs, mounted) }
-                val (type, size) = patiently(patience) { attributes(nfs, handle) }
-                when (type) {
-                    TYPE_REGULAR -> Unit
-                    TYPE_DIRECTORY -> throw NfsStatusException(NfsStatus.ISDIR, "open")
-                    else -> throw NfsRefusedException("the path names something that is not a file")
-                }
-                return NfsClient(nfs, handle, size, largestRead(nfs, mounted.root), patience)
-            } catch (failure: Throwable) {
-                nfs.close()
-                throw failure
-            }
+            val mounted = connect(mountPort).use { mount(it) }
+            return connect(nfsPort) to mounted
         }
 
         /**
@@ -118,7 +219,7 @@ internal class NfsClient private constructor(
                     continue
                 }
                 val found = lookup(nfs, place, part)
-                if (attributes(nfs, found).first != TYPE_LINK) {
+                if (attributes(nfs, found).type != TYPE_LINK) {
                     folders += place
                     place = found
                     continue
@@ -159,9 +260,10 @@ internal class NfsClient private constructor(
         /**
          * Mounts the export that holds [path], and answers its root handle with the parts of the
          * path that lie below it. The exports the server lists come first, longest first; a server
-         * that lists none is asked for each folder of the path in turn, longest first.
+         * that lists none is asked for each folder of the path in turn, longest first. A [folder] may be
+         * the export itself, and a file may not.
          */
-        private suspend fun mountExport(mount: RpcConnection, path: String): Mounted {
+        private suspend fun mountExport(mount: RpcConnection, path: String, folder: Boolean): Mounted {
             // Only an answer that says there is no list is taken for one. A silence, a broken record or a
             // stop ends the open with its own reason (#1323).
             val offered = try {
@@ -177,7 +279,7 @@ internal class NfsClient private constructor(
                 .sortedByDescending { it.length }
             val candidates = listed.ifEmpty {
                 val parts = path.split('/').filter { it.isNotEmpty() }
-                (parts.size - 1 downTo 1).map { "/" + parts.take(it).joinToString("/") } + "/"
+                ((if (folder) parts.size else parts.size - 1) downTo 1).map { "/" + parts.take(it).joinToString("/") } + "/"
             }
             if (candidates.isEmpty()) throw NfsRefusedException("the server has no export that holds that path")
             var first: Exception? = null
@@ -187,7 +289,7 @@ internal class NfsClient private constructor(
                 if (status == NfsStatus.OK) {
                     val handle = reader.opaque(MAX_HANDLE)
                     val rest = path.removePrefix(export.trimEnd('/')).split('/').filter { it.isNotEmpty() }
-                    if (rest.isEmpty()) throw NfsStatusException(NfsStatus.ISDIR, "open")
+                    if (rest.isEmpty() && !folder) throw NfsStatusException(NfsStatus.ISDIR, "open")
                     return Mounted(export, handle, rest)
                 }
                 if (first == null) first = NfsStatusException(status, "mount")
@@ -213,16 +315,26 @@ internal class NfsClient private constructor(
             return reader.opaque(MAX_HANDLE)
         }
 
-        /** The file's type and size, from GETATTR. */
-        private suspend fun attributes(nfs: RpcConnection, handle: ByteArray): Pair<Int, Long> {
+        private class Attributes(val type: Int, val size: Long, val changedAtMillis: Long)
+
+        /** What GETATTR says about [handle]. */
+        private suspend fun attributes(nfs: RpcConnection, handle: ByteArray): Attributes {
             val reader = nfs.call(NfsProtocol.NFS_PROGRAM, NfsProtocol.NFS_VERSION, PROC_GETATTR, XdrWriter().opaque(handle).toByteArray())
             val status = reader.u32()
             if (status != NfsStatus.OK) throw NfsStatusException(status, "attributes")
+            return attributesIn(reader)
+        }
+
+        private fun attributesIn(reader: XdrReader): Attributes {
             val type = reader.u32()
             reader.skip(16) // mode, nlink, uid, gid
             val size = reader.u64()
             if (size < 0) throw NfsProtocolException("the server gave the file a size of $size bytes")
-            return type to size
+            reader.skip(40) // used, rdev, fsid, fileid, atime
+            val seconds = reader.u32().toLong() and 0xFFFFFFFFL
+            val nanos = reader.u32().toLong() and 0xFFFFFFFFL
+            reader.skip(8) // ctime
+            return Attributes(type, size, seconds * 1000 + nanos / 1_000_000)
         }
 
         /** The largest read FSINFO allows, at most 1 MiB, or 64 KiB when the server does not say. */
@@ -247,7 +359,13 @@ internal class NfsClient private constructor(
         private const val PROC_LOOKUP = 3
         private const val PROC_READLINK = 5
         private const val PROC_READ = 6
+        private const val PROC_READDIR = 16
+        private const val PROC_READDIRPLUS = 17
         private const val PROC_FSINFO = 19
+
+        /** How much of an answer the names alone may take, and the whole of it. */
+        private const val NAMES_SIZE = 32_768
+        private const val NAMES_ANSWER_SIZE = 131_072
 
         private const val TYPE_REGULAR = 1
         private const val TYPE_DIRECTORY = 2

@@ -24,6 +24,12 @@ internal class ScriptedNfsServer : AutoCloseable {
     /** Lets a test cut an answer short or send nothing at all, by its procedure. */
     var answer: (procedure: Int, reply: ByteArray) -> ByteArray? = { _, reply -> reply }
 
+    /** What the server says it exports. */
+    var exports: List<String> = listOf("/media")
+
+    /** How many names one answer about a folder holds. */
+    var namesInAnswer = 300
+
     val calls = CopyOnWriteArrayList<Pair<Int, String>>()
 
     @Volatile
@@ -88,7 +94,7 @@ internal class ScriptedNfsServer : AutoCloseable {
 
     private fun mount(procedure: Int, reply: XdrWriter) {
         when (procedure) {
-            5 -> reply.bool(true).string("/media").bool(false).bool(false)
+            5 -> exports.fold(reply) { list, export -> list.bool(true).string(export).bool(false) }.bool(false)
             else -> reply.u32(NfsStatus.OK).opaque("/".encodeToByteArray()).u32(1).u32(1)
         }
     }
@@ -107,9 +113,10 @@ internal class ScriptedNfsServer : AutoCloseable {
             }
             procedure == LOOKUP -> if (entry == null && !isFolder) reply.u32(NfsStatus.NOENT).bool(false) else reply.u32(0).opaque(path.encodeToByteArray())
             procedure == GETATTR -> {
-                reply.u32(0).u32(if (entry is String) 5 else if (isFolder) 2 else 1).u32(0).u32(1).u32(0).u32(0)
-                reply.u64((entry as? ByteArray)?.size?.toLong() ?: 0L)
+                reply.u32(0)
+                attributes(reply, path)
             }
+            procedure == READDIR || procedure == READDIRPLUS -> names(procedure, path, reader, reply)
             procedure == READLINK -> reply.u32(0).bool(false).string(entry as String)
             procedure == READ -> {
                 val bytes = entry as ByteArray
@@ -121,7 +128,42 @@ internal class ScriptedNfsServer : AutoCloseable {
         }
     }
 
+    private fun isFolder(path: String) = path == "/" || entries.keys.any { it.startsWith(path.removePrefix("/") + "/") }
+
+    private fun attributes(reply: XdrWriter, path: String) {
+        val entry = entries[path.removePrefix("/")]
+        reply.u32(if (entry is String) 5 else if (isFolder(path)) 2 else 1).u32(0).u32(1).u32(0).u32(0)
+        reply.u64((entry as? ByteArray)?.size?.toLong() ?: 0L).u64(0).u64(0).u64(0).u64(0).u64(0)
+        reply.u32(CHANGED_SECONDS).u32(500_000_000).u64(0)
+    }
+
+    private fun names(procedure: Int, path: String, reader: XdrReader, reply: XdrWriter) {
+        if (!isFolder(path)) {
+            reply.u32(NfsStatus.NOTDIR).bool(false)
+            return
+        }
+        val from = reader.u64().toInt()
+        check(reader.u64() == if (from == 0) 0L else VERIFIER) { "the reader gave back another verifier" }
+        val inside = path.trimEnd('/') + "/"
+        val all = listOf(".", "..") + entries.keys.map { "/$it" }.filter { it.startsWith(inside) }.map { it.removePrefix(inside).substringBefore('/') }.distinct()
+        reply.u32(0).bool(false).u64(VERIFIER)
+        val here = all.drop(from).take(namesInAnswer)
+        here.forEachIndexed { index, name ->
+            reply.bool(true).u64(1).string(name).u64(from + index + 1L)
+            if (procedure == READDIRPLUS) {
+                reply.bool(true)
+                attributes(reply, inside + name)
+                reply.bool(true).opaque(ByteArray(7))
+            }
+        }
+        reply.bool(false).bool(from + here.size == all.size)
+    }
+
     companion object {
+        const val READDIR = 16
+        const val READDIRPLUS = 17
+        const val CHANGED_SECONDS = 1_700_000_000
+        private const val VERIFIER = 0x1234567890L
         const val GETATTR = 1
         const val LOOKUP = 3
         const val READLINK = 5

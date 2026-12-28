@@ -82,6 +82,9 @@ internal fun sameBytes(expected: ByteArray, actual: ByteArray, at: Int): Boolean
     return difference and 0xFF == 0
 }
 
+/** The text of [size] bytes from [from] on, in UTF-16LE. */
+internal fun ByteArray.utf16le(from: Int, size: Int): String = CharArray(size / 2) { u16(from + 2 * it).toChar() }.concatToString()
+
 /** UTF-16LE, the encoding of every name in SMB and NTLM. */
 internal fun String.utf16le(): ByteArray {
     val out = ByteArray(length * 2)

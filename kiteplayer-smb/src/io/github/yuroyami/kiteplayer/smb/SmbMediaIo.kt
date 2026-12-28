@@ -49,15 +49,24 @@ internal object SmbMediaIo {
     }
 
     /** The typed reason of an open that failed (#1802). */
-    private fun whyOf(failure: Exception): SourceFailureReason = when (failure) {
+    internal fun whyOf(failure: Exception): SourceFailureReason = when (failure) {
         is SmbStatusException -> when (failure.status) {
             SmbClient.STATUS_LOGON_FAILURE, SmbClient.STATUS_ACCOUNT_DISABLED, SmbClient.STATUS_PASSWORD_EXPIRED, SmbClient.STATUS_ACCESS_DENIED -> SourceFailureReason.NotAllowed
-            SmbClient.STATUS_BAD_NETWORK_NAME, SmbClient.STATUS_OBJECT_NAME_NOT_FOUND, SmbClient.STATUS_OBJECT_PATH_NOT_FOUND, SmbClient.STATUS_FILE_IS_A_DIRECTORY -> SourceFailureReason.NotFound
+            SmbClient.STATUS_BAD_NETWORK_NAME, SmbClient.STATUS_OBJECT_NAME_NOT_FOUND, SmbClient.STATUS_OBJECT_PATH_NOT_FOUND, SmbClient.STATUS_FILE_IS_A_DIRECTORY,
+            SmbClient.STATUS_NOT_A_DIRECTORY -> SourceFailureReason.NotFound
             else -> SourceFailureReason.Other
         }
         is SmbTimeoutException -> SourceFailureReason.NoAnswer
         is MediaIoException -> failure.reason
         else -> SourceFailureReason.Other
+    }
+
+    /** [reasonOf] for a folder that was to be listed (#1566). */
+    internal fun folderReasonOf(failure: Exception): String = when ((failure as? SmbStatusException)?.status) {
+        SmbClient.STATUS_OBJECT_NAME_NOT_FOUND, SmbClient.STATUS_OBJECT_PATH_NOT_FOUND -> "the share has no folder at that path"
+        SmbClient.STATUS_NOT_A_DIRECTORY -> "the path names a file, not a folder"
+        SmbClient.STATUS_PATH_NOT_COVERED -> "the folder lies on another server behind a DFS link, which this reader does not follow"
+        else -> reasonOf(failure)
     }
 
     /** Why an open or a read failed, in words, never with the password or the name of a class (#1323). */

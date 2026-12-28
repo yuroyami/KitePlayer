@@ -9,16 +9,25 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.uri.FileUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
 /**
  * A folder with films or songs in it (#1685). `MediaFolder(path)` is one on the disk, and `MediaFolder(resolver, treeUri)`
- * one that the viewer of an Android app picked. An application implements it for a folder somewhere else, such as a share.
+ * one that the viewer of an Android app picked. `SmbFolder` of `kiteplayer-smb` and `NfsFolder` of `kiteplayer-nfs` are
+ * folders of a share (#1566). An application implements it for a folder somewhere else.
  */
 public fun interface MediaFolder {
     /** What is in the folder itself, in any order. A folder that cannot be read has nothing in it or throws. */
     public suspend fun entries(): List<MediaFolderEntry>
+
+    /**
+     * What is in the folder, in parts as they arrive, for a list on the screen that grows while a long folder is read.
+     * Stop collecting, and the reading stops too. A folder that has no parts of its own gives everything at once.
+     */
+    public fun parts(): Flow<List<MediaFolderEntry>> = flow { emit(entries()) }
 }
 
 /**
@@ -28,27 +37,35 @@ public fun interface MediaFolder {
  * @param uri the address that plays it.
  * @param folder the folder behind the name, or null when it is a file.
  * @param io reads the file, for an address that the player cannot read by itself.
+ * @param size how many bytes the file has, or null for a folder and where it is not known.
+ * @param changedAtMillis when the file or the folder last changed, in milliseconds since 1970, or null where it is not known.
  */
 public class MediaFolderEntry @kotlin.jvm.JvmOverloads constructor(
     public val name: String,
     public val uri: String,
     public val folder: MediaFolder? = null,
     public val io: MediaIoFactory? = null,
+    public val size: Long? = null,
+    public val changedAtMillis: Long? = null,
 ) {
     public fun copy(
         name: String = this.name,
         uri: String = this.uri,
         folder: MediaFolder? = this.folder,
         io: MediaIoFactory? = this.io,
-    ): MediaFolderEntry = MediaFolderEntry(name, uri, folder, io)
+        size: Long? = this.size,
+        changedAtMillis: Long? = this.changedAtMillis,
+    ): MediaFolderEntry = MediaFolderEntry(name, uri, folder, io, size, changedAtMillis)
 
     override fun equals(other: Any?): Boolean =
-        this === other || other is MediaFolderEntry && name == other.name && uri == other.uri && folder == other.folder && io == other.io
+        this === other || other is MediaFolderEntry && name == other.name && uri == other.uri && folder == other.folder && io == other.io &&
+            size == other.size && changedAtMillis == other.changedAtMillis
 
-    override fun hashCode(): Int = 31 * (31 * (31 * (name.hashCode()) + uri.hashCode()) + folder.hashCode()) + io.hashCode()
+    override fun hashCode(): Int =
+        31 * (31 * (31 * (31 * (31 * name.hashCode() + uri.hashCode()) + folder.hashCode()) + io.hashCode()) + size.hashCode()) + changedAtMillis.hashCode()
 
     /** Without the address, which can hold a login. */
-    override fun toString(): String = "MediaFolderEntry(name=$name, folder=${folder != null}, io=${io != null})"
+    override fun toString(): String = "MediaFolderEntry(name=$name, folder=${folder != null}, io=${io != null}, size=$size, changedAtMillis=$changedAtMillis)"
 }
 
 /**
@@ -86,12 +103,19 @@ public fun MediaFolder(path: String): MediaFolder = DiskFolder(FileUri.localPath
 private class DiskFolder(private val path: String) : MediaFolder {
     override suspend fun entries(): List<MediaFolderEntry> = withContext(Dispatchers.Default) {
         val start = if (path.endsWith('/') || path.endsWith('\\')) path else "$path/"
-        namesInFolder(path).map { name -> MediaFolderEntry(name, start + name, if (isFolder(start + name)) DiskFolder(start + name) else null) }
+        namesInFolder(path).map { name ->
+            val facts = factsOf(start + name)
+            val inner = if (facts?.folder == true) DiskFolder(start + name) else null
+            MediaFolderEntry(name, start + name, inner, size = if (inner == null) facts?.size else null, changedAtMillis = facts?.modified)
+        }
     }
 }
 
-/** Whether [path] is a folder that can be read. */
-internal expect fun isFolder(path: String): Boolean
+/** What the disk says about one name. [modified] is in milliseconds since 1970. */
+internal class FileFacts(val folder: Boolean, val size: Long, val modified: Long)
+
+/** What is at [path], or null when nothing there can be asked. */
+internal expect fun factsOf(path: String): FileFacts?
 
 /**
  * The films and songs of this folder, in the order that a person expects: episode 2 before episode 10. Hidden files,
@@ -126,7 +150,7 @@ public suspend fun KitePlayer.addFolderToQueue(folder: MediaFolder? = null, opti
     val path = FileUri.localPath(open.uri)
     val where = folder ?: DiskFolder(path?.folderOf() ?: return 0)
     val (before, after) = withContext(Dispatchers.Default) {
-        val same = { entry: MediaFolderEntry -> entry.uri == open.uri || samePlace(entry.uri, open.uri) || path != null && FileUri.localPath(entry.uri) == path }
+        val same = { entry: MediaFolderEntry -> entry.uri == open.uri || samePlace(entry.uri, open.uri) }
         val isSong = where.entries().firstOrNull(same)?.let { it.name.ending() in SONGS } ?: return@withContext null
         val kind = MediaFolderOptions(options.subfolders, films = options.films && !isSong, songs = options.songs && isSong, options.samples)
         val all = where.chosen(kind, depth = 0, same)
@@ -137,8 +161,8 @@ public suspend fun KitePlayer.addFolderToQueue(folder: MediaFolder? = null, opti
     if (now.media?.uri != open.uri) return 0
     // One item that was opened alone is a queue of one for the first edit.
     val at = maxOf(now.queueIndex, 0)
-    val there = now.queue.ifEmpty { listOf(open) }.mapTo(HashSet()) { FileUri.localPath(it.uri) ?: it.uri }
-    fun fresh(entries: List<MediaFolderEntry>) = entries.map { it.item() }.filter { (FileUri.localPath(it.uri) ?: it.uri) !in there }
+    val there = now.queue.ifEmpty { listOf(open) }.mapTo(HashSet()) { placeOf(it.uri) }
+    fun fresh(entries: List<MediaFolderEntry>) = entries.map { it.item() }.filter { placeOf(it.uri) !in there }
     val behind = fresh(after)
     val inFront = fresh(before)
     if (behind.isNotEmpty()) addToQueue(behind, at + 1)
@@ -149,9 +173,16 @@ public suspend fun KitePlayer.addFolderToQueue(folder: MediaFolder? = null, opti
 /** An address that the player cannot read may not hold the name either. A song says its title itself. */
 private fun MediaFolderEntry.item(): MediaItem = MediaItem(uri, io = io, title = if (io != null && name.ending() in FILMS) name.stem() else null)
 
-/** Android names one document in several ways, with and without the folder that the viewer allowed. */
+/** The path of a file, and the address of anything else with its `%XX` read, which a share's address may have or not. */
+private fun placeOf(uri: String): String =
+    FileUri.localPath(uri) ?: if (SHARES.any { uri.startsWith(it) }) FileUri.percentDecoded(uri) else uri
+
+/**
+ * Android names one document in several ways, with and without the folder that the viewer allowed. An address on a share
+ * can write a letter as itself or as `%XX`.
+ */
 private fun samePlace(one: String, two: String): Boolean =
-    one.startsWith("content://") && two.startsWith("content://") && "/document/" in one && "/document/" in two &&
+    placeOf(one) == placeOf(two) || one.startsWith("content://") && two.startsWith("content://") && "/document/" in one && "/document/" in two &&
         one.substringAfterLast("/document/") == two.substringAfterLast("/document/") &&
         one.removePrefix("content://").substringBefore('/') == two.removePrefix("content://").substringBefore('/')
 
@@ -197,6 +228,7 @@ private fun String.isSample(): Boolean {
     return name == "sample" || SAMPLE_MARKS.any { name.endsWith("${it}sample") || name.startsWith("sample$it") }
 }
 
+private val SHARES = listOf("smb://", "nfs://")
 private const val SAMPLE_MARKS = "._-"
 private val SAMPLE_FOLDERS = setOf("sample", "samples")
 

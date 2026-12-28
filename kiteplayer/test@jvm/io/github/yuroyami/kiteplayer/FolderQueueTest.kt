@@ -54,6 +54,16 @@ class FolderQueueTest {
     }
 
     @Test
+    fun aFileHasItsSizeAndTheTimeOfItsLastChange() = runBlocking {
+        val file = File(folder, "a.mkv").apply { writeText("12345") }
+        File(folder, "Extras").mkdir()
+        val (extras, film) = MediaFolder(folder.path).entries().sortedBy { it.name }
+        assertEquals(listOf(5L, file.lastModified()), listOf(film.size, film.changedAtMillis))
+        assertEquals(null, extras.size)
+        assertTrue(extras.folder != null && film.folder == null)
+    }
+
+    @Test
     fun aSingleItemThatIsNoFileAddsNothing() = runBlocking {
         KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), sound))).use { player ->
             assertEquals(0, player.addFolderToQueue())

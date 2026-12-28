@@ -86,9 +86,9 @@ class MediaFolderTest {
         assertEquals(5, (changed + options + MediaFolderOptions()).toSet().size)
         assertEquals("MediaFolderOptions(subfolders=false, films=true, songs=true, samples=false)", options.toString())
         val entry = MediaFolderEntry("a.mkv", "smb://me:secret@nas/a.mkv")
-        val entries = listOf(entry.copy(name = "b"), entry.copy(uri = "b"), entry.copy(folder = folder()), entry.copy(io = { error("") }))
-        assertEquals(5, (entries + entry + entry.copy()).toSet().size)
-        assertEquals("MediaFolderEntry(name=a.mkv, folder=false, io=false)", entry.toString())
+        val entries = listOf(entry.copy(name = "b"), entry.copy(uri = "b"), entry.copy(folder = folder()), entry.copy(io = { error("") }), entry.copy(size = 1), entry.copy(changedAtMillis = 1))
+        assertEquals(7, (entries + entry + entry.copy()).toSet().size)
+        assertEquals("MediaFolderEntry(name=a.mkv, folder=false, io=false, size=null, changedAtMillis=null)", entry.toString())
     }
 
     @Test

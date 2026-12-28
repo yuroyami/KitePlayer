@@ -24,7 +24,7 @@ internal class NfsAddress(
     val gid: Int,
 ) {
     /** The address as errors show it: the file's name only, as every source error does. */
-    val redacted: String get() = "nfs://$host/${path.substringAfterLast('/')}"
+    val redacted: String get() = "nfs://$host/${path.substringAfterLast('/')}".trimEnd('/')
 
     override fun toString(): String = redacted
 
@@ -36,22 +36,22 @@ internal class NfsAddress(
          * Reads [uri] as an `nfs://` address, or answers null when it is not one.
          *
          * @throws IllegalArgumentException when it is an `nfs` address that cannot be read, with
-         *         a message that says why.
+         *         a message that says why. The address of a [folder] may name no more than the server.
          */
-        fun parse(uri: String): NfsAddress? {
+        fun parse(uri: String, folder: Boolean = false): NfsAddress? {
             if (!uri.startsWith("nfs://", ignoreCase = true)) return null
             val rest = uri.substring("nfs://".length).substringBefore('#')
             val query = rest.substringAfter('?', "")
             val beforeQuery = rest.substringBefore('?')
-            val slash = beforeQuery.indexOf('/')
+            val slash = beforeQuery.indexOf('/').let { if (it < 0 && folder) beforeQuery.length else it }
             require(slash > 0) { "An nfs address names a host and a file" }
             val authority = beforeQuery.substring(0, slash)
             require('@' !in authority) { "An nfs address takes no user name: the user is the uid in its query" }
             val (host, port) = splitHostPort(authority)
             require(host.isNotEmpty()) { "An nfs address needs a host" }
 
-            val segments = FileUri.shareParts(beforeQuery.substring(slash + 1))
-            require(segments.isNotEmpty()) { "An nfs address names a file" }
+            val segments = FileUri.shareParts(beforeQuery.substring(slash))
+            require(folder || segments.isNotEmpty()) { "An nfs address names a file" }
 
             var uid = NOBODY
             var gid = NOBODY

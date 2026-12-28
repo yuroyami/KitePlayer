@@ -1,0 +1,4 @@
+public final class io/github/yuroyami/kiteplayer/nfs/NfsFolderKt {
+	public static final fun NfsFolder (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/io/MediaFolder;
+}
+

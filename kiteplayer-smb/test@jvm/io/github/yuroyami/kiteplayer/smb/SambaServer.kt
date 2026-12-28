@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
  * [PASSWORD].
  *
  * [extra] adds lines to the global section, such as `server max protocol = SMB2_10` or
- * `server smb encrypt = required`.
+ * `server smb encrypt = required`, and may add shares behind it.
  */
 internal class SambaServer(val shareDir: File, extra: List<String> = emptyList()) : AutoCloseable {
     val port: Int = ServerSocket(0).use { it.localPort }

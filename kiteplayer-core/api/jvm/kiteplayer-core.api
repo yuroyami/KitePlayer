@@ -7479,6 +7479,7 @@ public final class io/github/yuroyami/kiteplayer/uri/FileUri {
 	public final fun localPath (Ljava/lang/String;)Ljava/lang/String;
 	public final fun percentDecoded (Ljava/lang/String;Z)Ljava/lang/String;
 	public static synthetic fun percentDecoded$default (Lio/github/yuroyami/kiteplayer/uri/FileUri;Ljava/lang/String;ZILjava/lang/Object;)Ljava/lang/String;
+	public final fun percentEncoded (Ljava/lang/String;)Ljava/lang/String;
 	public final fun shareParts (Ljava/lang/String;)Ljava/util/List;
 }
 

@@ -303,8 +303,32 @@ val folder = MediaFolder(context.contentResolver, treeUri)
 player.openQueue(folder.items())
 ```
 
-For a folder somewhere else, such as a share, implement `MediaFolder` and answer its names and addresses. A browser shows
-a page no folder.
+A folder of a network share is one too, with the optional modules that play from it (#1566):
+
+```kotlin
+val films = SmbFolder("smb://anna:secret@nas.local/media/films")   // kiteplayer-smb
+val shows = NfsFolder("nfs://nas.local/volume1/media/shows")       // kiteplayer-nfs
+player.openQueue(films.items())
+```
+
+To let the viewer look around a server, read `entries()`. Each entry has its name, its size, when it last changed, and
+either an address that plays or the `folder` behind it. An address with no share gives the shares of the server, and
+one with no path the exports of an NFS server:
+
+```kotlin
+val shares = SmbFolder("smb://anna:secret@nas.local").entries()
+val inside = shares.first().folder?.entries()
+```
+
+- `parts()` gives a long folder in parts as they arrive. Stop collecting and the reading stops.
+- The login and the rules of the connection are those of a file that plays. An entry's address holds the login, so show
+  its `name` on the screen and not its `uri`.
+- A folder that cannot be read fails with a `PlaybackException`, whose error says why in words.
+- Hidden shares, whose names end in `$`, are left out. So is a file whose name holds a `\`, which no address can name.
+- `NetworkConfig.proxy` belongs to a player, and these calls have none: they connect straight to the server.
+
+For a folder somewhere else, implement `MediaFolder` and answer its names and addresses. A browser shows a page no
+folder.
 
 ## Photos
 

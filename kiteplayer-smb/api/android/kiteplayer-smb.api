@@ -1,0 +1,4 @@
+public final class io/github/yuroyami/kiteplayer/smb/SmbFolderKt {
+	public static final fun SmbFolder (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/io/MediaFolder;
+}
+

@@ -64,6 +64,22 @@ class NfsServerTest {
         assertIs<PlaybackError.SourceUnavailable>(failure.error)
     }
 
+    @Test
+    fun aRealServerListsItsExportsAndAFolder() = withServer { server ->
+        val exports = NfsFolder("nfs://127.0.0.1").entries()
+        val media = exports.single { it.name == server.mediaDir.canonicalPath }
+        val found = checkNotNull(media.folder).entries().associateBy { it.name }
+        val onDisk = checkNotNull(server.mediaDir.listFiles()).filter { it.isFile || it.isDirectory }
+        assertEquals(onDisk.map { it.name }.toSet(), found.keys)
+        for (file in onDisk) {
+            val entry = found.getValue(file.name)
+            assertEquals(file.isDirectory, entry.folder != null, file.name)
+            if (file.isFile) assertEquals(file.length(), entry.size, file.name)
+            assertEquals(file.lastModified() / 1000, checkNotNull(entry.changedAtMillis) / 1000, file.name)
+        }
+        readAndCompare(found.getValue(clip.name).uri)
+    }
+
     private suspend fun readAndCompare(uri: String) {
         val expected = clip.readBytes()
         val io = assertIs<RemoteFileMediaIo>(NfsMediaIoResolverProvider().create().resolve(uri))

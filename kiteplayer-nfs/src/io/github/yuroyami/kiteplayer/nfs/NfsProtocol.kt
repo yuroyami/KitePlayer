@@ -1,7 +1,7 @@
 package io.github.yuroyami.kiteplayer.nfs
 
 /**
- * What the NFS reader speaks (#1011). It is a client for reading one file, and nothing more.
+ * What the NFS reader speaks (#1011). It is a client for reading one file or the names in one folder, and nothing more.
  *
  * - ONC RPC version 2 over TCP, with record marking (RFC 5531), and only `AUTH_SYS` credentials:
  *   a user and a group number, which the server trusts as they come. No Kerberos.
@@ -12,7 +12,8 @@ package io.github.yuroyami.kiteplayer.nfs
  *   that list only as advice.
  * - NFS version 3 (RFC 1813): `LOOKUP` one path part at a time, `READLINK` for each symbolic link
  *   on the way (#1263), `GETATTR` for the size and the kind of file, `FSINFO` for the largest read,
- *   and `READ` at an offset.
+ *   and `READ` at an offset. A folder is read with `READDIRPLUS`, or with `READDIR` and a `LOOKUP`
+ *   for each name where the server has no `READDIRPLUS` (#1566).
  * - The requests come from an ordinary port, above 1023, because a phone app cannot bind a lower
  *   one. A Linux server refuses them unless the export has the `insecure` option, and the reader
  *   says so in its error.

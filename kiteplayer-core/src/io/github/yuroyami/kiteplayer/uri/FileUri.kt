@@ -94,6 +94,17 @@ public object FileUri {
         return bytes.toByteArray().decodeToString()
     }
 
+    /** [text] as one part of an address, or as a user name or password in it: everything but letters, digits and `-._~` as `%XX`. */
+    public fun percentEncoded(text: String): String = buildString {
+        for (byte in text.encodeToByteArray()) {
+            val code = byte.toInt() and 0xFF
+            val char = code.toChar()
+            if (code < 128 && (char.isLetterOrDigit() || char in "-._~")) append(char) else append('%').append(HEX[code shr 4]).append(HEX[code and 15])
+        }
+    }
+
+    private const val HEX = "0123456789ABCDEF"
+
     /**
      * The parts of [path], the path of an address on a network share, each decoded with
      * [percentDecoded]. Empty parts are left out.

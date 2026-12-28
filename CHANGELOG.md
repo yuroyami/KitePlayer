@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `SmbFolder(address)` and `NfsFolder(address)` list a folder of a network share, the shares of a server and the exports of
+  an NFS server, with sizes, dates and addresses that play. `MediaFolder.parts()` gives a long folder in parts, and
+  `MediaFolderEntry` has `size` and `changedAtMillis` for a folder on the disk too (#1566).
 - Songs of any sample rate and channel count fade into each other with `QueueConfig.crossfade`, and so do
   songs whose length is a guess, such as an MP3 without a length header (#1878). Before, only two songs of
   one format with a stated length did, and the others ended with a hard cut. The output stays open, and

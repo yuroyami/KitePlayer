@@ -10,11 +10,13 @@ import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.SeekMode
 import io.github.yuroyami.kiteplayer.ffmpeg.KiteFFmpegMediaBackend
 import kotlinx.coroutines.delay
+import io.github.yuroyami.kiteplayer.io.addFolderToQueue
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -67,6 +69,17 @@ class SmbPlaybackTest {
         )
         for (text in reported) assertFalse(wrong in text, "the password is in: $text")
         assertTrue("user name or password" in error.message, error.message)
+    }
+
+    @Test
+    fun theFilesBesideItOnTheShareFollow() = withPlayer { server, player, _ ->
+        // A letter as an escape names the same file as the letter itself.
+        withTimeout(30.seconds) { player.open(MediaItem(server.address("mu%6Ctitrack.mkv"))) }
+        val added = player.addFolderToQueue(SmbFolder(server.address("")))
+        val queue = player.state.value.queue
+        assertTrue(added > 5, "$added were added")
+        assertEquals(added + 1, queue.size)
+        assertEquals(1, queue.count { it.uri.endsWith("titrack.mkv") }, "the open film came twice")
     }
 
     private fun withPlayer(block: suspend (SambaServer, KitePlayer, CountingRenderer) -> Unit) = runBlocking {

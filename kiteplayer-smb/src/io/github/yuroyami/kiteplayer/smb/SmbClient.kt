@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.smb
 
 import io.github.yuroyami.kiteplayer.io.Connection
 import io.github.yuroyami.kiteplayer.io.RemoteFile
+import io.github.yuroyami.kiteplayer.io.ShareName
 import io.github.yuroyami.kiteplayer.io.connectTcp
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -24,6 +25,7 @@ import kotlin.time.TimeSource
  */
 internal class SmbClient private constructor(
     private val connection: Connection,
+    private val host: String,
     private val responseTimeout: Duration,
     private val minimumDialect: Int,
     private val random: (Int) -> ByteArray,
@@ -242,15 +244,7 @@ internal class SmbClient private constructor(
             .u32(CLIENT_CAPABILITIES).bytes(clientGuid).u16(securityMode).u16(offered.size)
         offered.forEach { input.u16(it) }
         val inputBytes = input.toByteArray()
-        val body = LeWriter(56 + inputBytes.size)
-            .u16(57).u16(0).u32(FSCTL_VALIDATE_NEGOTIATE_INFO).bytes(ByteArray(16) { -1 })
-            .u32(HEADER_SIZE + 56).u32(inputBytes.size).u32(0)
-            .u32(0).u32(0).u32(VALIDATE_NEGOTIATE_ANSWER_SIZE)
-            .u32(IOCTL_IS_FSCTL).u32(0)
-            .bytes(inputBytes)
-        val request = message(COMMAND_IOCTL, body.toByteArray())
-        send(request)
-        val response = receive(request.messageId, "negotiation check")
+        val response = control(FSCTL_VALIDATE_NEGOTIATE_INFO, ByteArray(16) { -1 }, inputBytes, VALIDATE_NEGOTIATE_ANSWER_SIZE, "negotiation check")
         if (response.status != STATUS_SUCCESS) {
             throw SmbRefusedException("the server did not confirm the SMB ${dialectName(dialect)} negotiation (${statusName(response.status)})")
         }
@@ -269,22 +263,132 @@ internal class SmbClient private constructor(
         }
     }
 
+    /** One control request for [id], whose answer holds at most [answerSize] bytes. */
+    private suspend fun control(code: Int, id: ByteArray, input: ByteArray, answerSize: Int, step: String): Response {
+        val body = LeWriter(56 + input.size)
+            .u16(57).u16(0).u32(code).bytes(id)
+            .u32(HEADER_SIZE + 56).u32(input.size).u32(0)
+            .u32(0).u32(0).u32(answerSize)
+            .u32(IOCTL_IS_FSCTL).u32(0)
+            .bytes(input)
+        val request = message(COMMAND_IOCTL, body.toByteArray())
+        send(request)
+        return receive(request.messageId, step)
+    }
+
     private suspend fun openFile(path: String) {
+        val response = create(path, FILE_GENERIC_READ, FILE_NON_DIRECTORY_FILE, "file")
+        fileSize = response.u64(HEADER_SIZE + 48)
+        if (fileSize < 0) throw SmbProtocolException("the server gave the file a size of $fileSize bytes")
+    }
+
+    /** Opens what stands at [path] in the share, and keeps its id in [fileId]. */
+    private suspend fun create(path: String, access: Int, options: Int, step: String): Response {
         val name = path.utf16le()
         val body = LeWriter(56 + name.size)
             .u16(57).u8(0).u8(0).u32(2).u64(0).u64(0)
-            .u32(FILE_GENERIC_READ).u32(0).u32(FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE)
-            .u32(FILE_OPEN).u32(FILE_NON_DIRECTORY_FILE)
+            .u32(access).u32(0).u32(FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE)
+            .u32(FILE_OPEN).u32(options)
             .u16(HEADER_SIZE + 56).u16(name.size).u32(0).u32(0)
             .bytes(name)
+        // The body has at least one byte behind its fixed part, also for the share's own folder, which has no name.
+        if (name.isEmpty()) body.u8(0)
         val request = message(COMMAND_CREATE, body.toByteArray())
         send(request)
-        val response = receive(request.messageId, "file")
+        val response = receive(request.messageId, step)
         response.requireStatus(STATUS_SUCCESS)
-        fileSize = response.u64(HEADER_SIZE + 48)
-        if (fileSize < 0) throw SmbProtocolException("the server gave the file a size of $fileSize bytes")
         fileId = response.copy(HEADER_SIZE + 64, HEADER_SIZE + 80)
+        return response
     }
+
+    /** The next names of the open folder, as many as one answer holds, or null after the last (#1566). */
+    suspend fun nextNames(): List<ShareName>? {
+        val id = checkNotNull(fileId) { "no folder is open" }
+        val all = "*".utf16le()
+        val body = LeWriter(32 + all.size)
+            .u16(33).u8(FILE_DIRECTORY_INFORMATION).u8(0).u32(0).bytes(id)
+            .u16(HEADER_SIZE + 32).u16(all.size).u32(NAMES_ANSWER_SIZE)
+            .bytes(all)
+        val request = message(COMMAND_QUERY_DIRECTORY, body.toByteArray())
+        send(request)
+        val response = receive(request.messageId, "folder")
+        if (response.status == STATUS_NO_MORE_FILES || response.status == STATUS_NO_SUCH_FILE) return null
+        response.requireStatus(STATUS_SUCCESS)
+        val start = response.u16(HEADER_SIZE + 2)
+        val end = response.u32(HEADER_SIZE + 4).let { if (it in 0..NAMES_ANSWER_SIZE) start + it else throw SmbProtocolException("the server's list of names is malformed") }
+        response.need(end)
+        val names = ArrayList<ShareName>()
+        var at = start
+        while (at < end) {
+            val next = response.u32(at)
+            val nameSize = response.u32(at + 60)
+            if (nameSize !in 0..end - at || at + 64 + nameSize > end) throw SmbProtocolException("the server's list of names is malformed")
+            val name = response.copy(at + 64, at + 64 + nameSize).let { it.utf16le(0, it.size) }
+            val changed = response.u64(at + 24)
+            val folder = response.u32(at + 56) and FILE_ATTRIBUTE_DIRECTORY != 0
+            if (name != "." && name != "..") {
+                names += ShareName(name, folder, response.u64(at + 40).takeIf { it >= 0 }, if (changed <= 0) null else changed / 10_000 - MILLIS_FROM_1601_TO_1970)
+            }
+            if (next == 0) break
+            if (next < 64 || next > end - at) throw SmbProtocolException("the server's list of names is malformed")
+            at += next
+        }
+        return names
+    }
+
+    /** The shares of the server, asked on its pipe `srvsvc` (#1566). */
+    suspend fun shares(): List<ShareName> {
+        val pipe = Pipe()
+        pipe.send(SmbShareList.bind())
+        SmbShareList.checkBound(pipe.next())
+        pipe.send(SmbShareList.request(host))
+        var answer = ByteArray(0)
+        while (true) {
+            val piece = pipe.next()
+            answer += SmbShareList.payload(piece)
+            if (SmbShareList.isLast(piece)) return SmbShareList.shares(answer)
+            if (answer.size > MAX_SHARE_LIST) throw SmbProtocolException("the server's list of shares has no end")
+        }
+    }
+
+    /** The open pipe, which gives an answer in pieces of its own size, whatever one request brings back. */
+    private inner class Pipe {
+        private val id = checkNotNull(fileId) { "no pipe is open" }
+        private var waiting = ByteArray(0)
+
+        suspend fun send(message: ByteArray) {
+            val response = control(FSCTL_PIPE_TRANSCEIVE, id, message, NAMES_ANSWER_SIZE, SHARE_LIST)
+            take(response, response.u32(HEADER_SIZE + 32), HEADER_SIZE + 36)
+        }
+
+        suspend fun next(): ByteArray {
+            while (true) {
+                val size = SmbShareList.sizeOf(waiting)
+                if (size != null && waiting.size >= size) {
+                    val piece = waiting.copyOf(size)
+                    waiting = waiting.copyOfRange(size, waiting.size)
+                    return piece
+                }
+                val request = message(COMMAND_READ, readBody(id, 0, NAMES_ANSWER_SIZE))
+                send(request)
+                val response = receive(request.messageId, SHARE_LIST)
+                take(response, response.u8(HEADER_SIZE + 2), HEADER_SIZE + 4)
+            }
+        }
+
+        private fun take(response: Response, from: Int, sizeAt: Int) {
+            // The answer goes on in the next read.
+            if (response.status != STATUS_BUFFER_OVERFLOW) response.requireStatus(STATUS_SUCCESS)
+            val size = response.u32(sizeAt)
+            if (from < 0 || size !in 1..NAMES_ANSWER_SIZE) throw SmbProtocolException("the server's list of shares ends early")
+            waiting += response.copy(from, from + size)
+        }
+    }
+
+    private fun readBody(id: ByteArray, offset: Long, count: Int): ByteArray = LeWriter(49)
+        .u16(49).u8(0x50).u8(0).u32(count).u64(offset).bytes(id)
+        .u32(0).u32(0).u32(0).u16(0).u16(0).u8(0)
+        .toByteArray()
 
     /** The server decides where the file ends, so one that has grown since the open reads on (#1482). */
     override suspend fun read(offset: Long, length: Int): Int {
@@ -293,10 +397,7 @@ internal class SmbClient private constructor(
         // A read past 64 KiB costs one credit for each 64 KiB, and the server grants what it grants.
         val charge = (count + 65_535) / 65_536
         val ask = if (charge <= credits) count else minOf(count, 65_536)
-        val body = LeWriter(49)
-            .u16(49).u8(0x50).u8(0).u32(ask).u64(offset).bytes(id)
-            .u32(0).u32(0).u32(0).u16(0).u16(0).u8(0)
-        val request = message(COMMAND_READ, body.toByteArray(), creditCharge = (ask + 65_535) / 65_536)
+        val request = message(COMMAND_READ, readBody(id, offset, ask), creditCharge = (ask + 65_535) / 65_536)
         send(request)
         val response = receive(request.messageId, "read")
         if (response.status == STATUS_END_OF_FILE) return -1
@@ -517,13 +618,44 @@ internal class SmbClient private constructor(
             responseTimeout: Duration = 10.seconds,
             random: (Int) -> ByteArray = ::secureRandomBytes,
             connect: suspend (host: String, port: Int, timeout: Duration) -> Connection = ::connectTcp,
+        ): SmbClient = signedIn(address, connectTimeout, responseTimeout, random, connect) {
+            connectTree(address.host, address.share)
+            openFile(address.path)
+        }
+
+        /**
+         * As [open], for a folder: [nextNames] then gives what is in it. For an address with no share it
+         * opens the pipe that [shares] asks.
+         */
+        suspend fun openFolder(
+            address: SmbAddress,
+            connectTimeout: Duration = 10.seconds,
+            responseTimeout: Duration = 10.seconds,
+            random: (Int) -> ByteArray = ::secureRandomBytes,
+            connect: suspend (host: String, port: Int, timeout: Duration) -> Connection = ::connectTcp,
+        ): SmbClient = signedIn(address, connectTimeout, responseTimeout, random, connect) {
+            if (address.share.isEmpty()) {
+                connectTree(address.host, "IPC$")
+                val _ = create("srvsvc", PIPE_ACCESS, 0, SHARE_LIST)
+            } else {
+                connectTree(address.host, address.share)
+                val _ = create(address.path, FILE_GENERIC_READ, FILE_DIRECTORY_FILE, "folder")
+            }
+        }
+
+        private suspend fun signedIn(
+            address: SmbAddress,
+            connectTimeout: Duration,
+            responseTimeout: Duration,
+            random: (Int) -> ByteArray,
+            connect: suspend (host: String, port: Int, timeout: Duration) -> Connection,
+            open: suspend SmbClient.() -> Unit,
         ): SmbClient {
-            val client = SmbClient(connect(address.host, address.port, connectTimeout), responseTimeout, address.minimumDialect, random)
+            val client = SmbClient(connect(address.host, address.port, connectTimeout), address.host, responseTimeout, address.minimumDialect, random)
             try {
                 client.negotiate(requireSigning = address.user != null)
                 client.signIn(address.user, address.password, address.domain)
-                client.connectTree(address.host, address.share)
-                client.openFile(address.path)
+                client.open()
                 return client
             } catch (failure: Throwable) {
                 client.close()
@@ -554,6 +686,7 @@ internal class SmbClient private constructor(
         const val COMMAND_CREATE: Int = 5
         const val COMMAND_READ: Int = 8
         const val COMMAND_IOCTL: Int = 11
+        const val COMMAND_QUERY_DIRECTORY: Int = 14
         private const val UNSOLICITED_ID = -1L
 
         const val FLAG_ASYNC: Int = 0x2
@@ -580,6 +713,19 @@ internal class SmbClient private constructor(
         const val FILE_SHARE_DELETE: Int = 4
         const val FILE_OPEN: Int = 1
         const val FILE_NON_DIRECTORY_FILE: Int = 0x40
+        const val FILE_DIRECTORY_FILE: Int = 0x1
+
+        /** To read and to write, as a question on a pipe needs. */
+        private const val PIPE_ACCESS = 0x0012019F
+        private const val FSCTL_PIPE_TRANSCEIVE = 0x0011C017
+        private const val FILE_DIRECTORY_INFORMATION = 1
+        private const val FILE_ATTRIBUTE_DIRECTORY = 0x10
+
+        /** What one credit pays for. */
+        private const val NAMES_ANSWER_SIZE = 65_536
+        private const val MAX_SHARE_LIST = 16 * 1024 * 1024
+        private const val SHARE_LIST = "list of shares"
+        private const val MILLIS_FROM_1601_TO_1970 = 11_644_473_600_000L
 
         const val STATUS_SUCCESS: Int = 0
         const val STATUS_PENDING: Int = 0x00000103
@@ -593,6 +739,10 @@ internal class SmbClient private constructor(
         const val STATUS_FILE_IS_A_DIRECTORY: Int = 0xC00000BA.toInt()
         const val STATUS_ACCOUNT_DISABLED: Int = 0xC0000072.toInt()
         const val STATUS_PASSWORD_EXPIRED: Int = 0xC0000071.toInt()
+        const val STATUS_NOT_A_DIRECTORY: Int = 0xC0000103.toInt()
+        private const val STATUS_NO_MORE_FILES = 0x80000006.toInt()
+        private const val STATUS_NO_SUCH_FILE = 0xC000000F.toInt()
+        private const val STATUS_BUFFER_OVERFLOW = 0x80000005.toInt()
         const val STATUS_NOT_SUPPORTED: Int = 0xC00000BB.toInt()
         const val STATUS_PATH_NOT_COVERED: Int = 0xC0000257.toInt()
     }
@@ -620,6 +770,7 @@ internal fun statusName(status: Int): String = when (status) {
     SmbClient.STATUS_FILE_IS_A_DIRECTORY -> "STATUS_FILE_IS_A_DIRECTORY"
     SmbClient.STATUS_ACCOUNT_DISABLED -> "STATUS_ACCOUNT_DISABLED"
     SmbClient.STATUS_PASSWORD_EXPIRED -> "STATUS_PASSWORD_EXPIRED"
+    SmbClient.STATUS_NOT_A_DIRECTORY -> "STATUS_NOT_A_DIRECTORY"
     SmbClient.STATUS_NOT_SUPPORTED -> "STATUS_NOT_SUPPORTED"
     SmbClient.STATUS_PATH_NOT_COVERED -> "STATUS_PATH_NOT_COVERED"
     else -> "status 0x" + (status.toLong() and 0xFFFFFFFFL).toString(16).padStart(8, '0').uppercase()

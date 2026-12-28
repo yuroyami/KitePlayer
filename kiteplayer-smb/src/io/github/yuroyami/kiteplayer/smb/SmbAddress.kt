@@ -31,7 +31,7 @@ internal class SmbAddress(
     val minimumDialect: Int = SmbDialects.SMB_2_1,
 ) {
     /** The address with no user name and no password, for messages. */
-    val redacted: String get() = "smb://${hostForUri()}${if (port == DEFAULT_PORT) "" else ":$port"}/$share/${path.replace('\\', '/')}"
+    val redacted: String get() = "smb://${hostForUri()}${if (port == DEFAULT_PORT) "" else ":$port"}${listOf(share, path.replace('\\', '/')).filter { it.isNotEmpty() }.joinToString("") { "/$it" }}"
 
     private fun hostForUri(): String = if (':' in host) "[$host]" else host
 
@@ -40,8 +40,11 @@ internal class SmbAddress(
     companion object {
         const val DEFAULT_PORT: Int = 445
 
-        /** Reads [uri], or answers null when it is not an `smb://` address. Throws on a malformed one. */
-        fun parse(uri: String): SmbAddress? {
+        /**
+         * Reads [uri], or answers null when it is not an `smb://` address. Throws on a malformed one. The
+         * address of a [folder] may name a share only, or no more than the server.
+         */
+        fun parse(uri: String, folder: Boolean = false): SmbAddress? {
             if (!uri.startsWith("smb://", ignoreCase = true)) return null
             val afterScheme = uri.substring("smb://".length).substringBefore('#')
             val rest = afterScheme.substringBefore('?')
@@ -52,7 +55,7 @@ internal class SmbAddress(
                 require(name == "minversion") { "An smb address takes only minversion in its query, not $name" }
                 minimumDialect = requireNotNull(SmbDialects.named(value)) { "An smb address takes minversion 2.1, 3.0, 3.0.2 or 3.1.1, not $value" }
             }
-            val slash = rest.indexOf('/')
+            val slash = rest.indexOf('/').let { if (it < 0 && folder) rest.length else it }
             require(slash > 0) { "An smb address names a host, a share and a file" }
             val authority = rest.substring(0, slash)
             val at = authority.lastIndexOf('@')
@@ -79,9 +82,9 @@ internal class SmbAddress(
                 if (user.isEmpty()) user = null
             }
 
-            val segments = FileUri.shareParts(rest.substring(slash + 1))
-            require(segments.size >= 2) { "An smb address names a share and a file in it" }
-            return SmbAddress(host, port, domain, user, password, segments[0], segments.drop(1).joinToString("\\"), minimumDialect)
+            val segments = FileUri.shareParts(rest.substring(slash))
+            require(folder || segments.size >= 2) { "An smb address names a share and a file in it" }
+            return SmbAddress(host, port, domain, user, password, segments.firstOrNull().orEmpty(), segments.drop(1).joinToString("\\"), minimumDialect)
         }
 
         private fun splitHostPort(text: String): Pair<String, Int> {

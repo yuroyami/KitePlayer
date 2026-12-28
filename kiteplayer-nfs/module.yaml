@@ -21,7 +21,7 @@ apply:
 
 dependencies:
   - //kiteplayer-core: exported
-  - //kiteplayer-io
+  - //kiteplayer-io: exported
 
 test-dependencies:
   - $libs.kotlinx.coroutines.test

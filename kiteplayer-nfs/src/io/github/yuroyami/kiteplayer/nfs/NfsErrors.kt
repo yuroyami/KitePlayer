@@ -27,6 +27,8 @@ internal object NfsStatus {
     const val NAMETOOLONG: Int = 63
     const val STALE: Int = 70
     const val BADHANDLE: Int = 10001
+    const val BAD_COOKIE: Int = 10003
+    const val NOTSUPP: Int = 10004
     const val SERVERFAULT: Int = 10006
     const val JUKEBOX: Int = 10008
 }
@@ -42,6 +44,8 @@ internal fun statusName(status: Int): String = when (status) {
     NfsStatus.NAMETOOLONG -> "a name too long (63)"
     NfsStatus.STALE -> "a stale file handle (70)"
     NfsStatus.BADHANDLE -> "a bad file handle (10001)"
+    NfsStatus.BAD_COOKIE -> "a folder that changed while it was read (10003)"
+    NfsStatus.NOTSUPP -> "not supported (10004)"
     NfsStatus.SERVERFAULT -> "a server fault (10006)"
     NfsStatus.JUKEBOX -> "try again later (10008)"
     else -> "status $status"

@@ -21,6 +21,7 @@ private class DocumentFolder(private val resolver: ContentResolver, private val 
     override suspend fun entries(): List<MediaFolderEntry> = withContext(Dispatchers.IO) {
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         )
         val found = ArrayList<MediaFolderEntry>()
         resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), columns, null, null, null)?.use { rows ->
@@ -33,6 +34,8 @@ private class DocumentFolder(private val resolver: ContentResolver, private val 
                     uri = uri.toString(),
                     folder = if (isFolder) DocumentFolder(resolver, tree, child) else null,
                     io = if (isFolder) null else MediaIo.ofUri(resolver, uri),
+                    size = if (isFolder || rows.isNull(3)) null else rows.getLong(3),
+                    changedAtMillis = if (rows.isNull(4)) null else rows.getLong(4),
                 )
             }
         }

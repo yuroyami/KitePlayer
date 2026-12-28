@@ -55,6 +55,7 @@ public enum PlayerError: @unchecked Sendable {
 ///
 /// Each case carries the Kotlin value, whose properties hold the details.
 public enum PlayerWarning: @unchecked Sendable {
+    case addressFailed(KitePlayerKit.PlaybackWarning.AddressFailed)
     case addressRenewed(KitePlayerKit.PlaybackWarning.AddressRenewed)
     case audioDeviceChanged(KitePlayerKit.PlaybackWarning.AudioDeviceChanged)
     case audioDeviceUnderrun(KitePlayerKit.PlaybackWarning.AudioDeviceUnderrun)
@@ -123,6 +124,7 @@ public enum PlayerWarning: @unchecked Sendable {
     /// The Swift case of a Kotlin PlaybackWarning.
     public init(_ value: AnyObject) {
         switch value {
+        case let value as KitePlayerKit.PlaybackWarning.AddressFailed: self = .addressFailed(value)
         case let value as KitePlayerKit.PlaybackWarning.AddressRenewed: self = .addressRenewed(value)
         case let value as KitePlayerKit.PlaybackWarning.AudioDeviceChanged: self = .audioDeviceChanged(value)
         case let value as KitePlayerKit.PlaybackWarning.AudioDeviceUnderrun: self = .audioDeviceUnderrun(value)

@@ -116,7 +116,7 @@ if (error is PlaybackError.SourceUnavailable) {
 [Protected media](protected-media.md) says what plays with keys and what does not.
 
 With `NetworkConfig.recovery` set, the player tries again by itself when the network comes back, and
-sends `PlaybackWarning.Reconnecting` for each wait. [Network streams](streaming.md) explains it.
+sends `PlaybackWarning.Reconnecting` for each wait. `PlaybackWarning.AddressFailed` names an address of an item that failed before the next one of `MediaItem.mirrors` played. [Network streams](streaming.md) explains it.
 
 ## Warnings
 

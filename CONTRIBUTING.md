@@ -74,7 +74,7 @@ classes:
   `ThumbnailSource`, `CoverSource`, `FileGrowth`, `PlayerControlsButton`,
   `PlayerControlsIcon`, `PlayerControlsNote`, `PlayerControlsOptions`, `PlayerControlsRow`, `PlayerControlsShortcut`, `KitePlayerControlsButton`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
   `EqualizerSettings`, `AudioSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
-  `NetworkConfig`, `NetworkRecovery`, `ExternalClockPolicy`, `ResumeRewind`, `ViewerCheck`, `WatchEntry`, `WatchHistoryRules`, `DemuxPolicy`, `VariantFit`,
+  `NetworkConfig`, `NetworkRecovery`, `ExternalClockPolicy`, `ResumeRewind`, `ViewerCheck`, `WatchEntry`, `MediaMirror`, `WatchHistoryRules`, `DemuxPolicy`, `VariantFit`,
   `HttpReaderPolicy`, `DownloadSelection`, `DownloadRequest`,
   `DownloadRules`, `DownloadConditions`, `AdOptions`, `DashUrlPolicy`, `VideoAdjustments`, `VideoColorMatrix`, `VideoTransform`, `RenderQuality`,
   `SphericalView`, `SubtitleStyleOverride`, `InterruptionPolicy`, `MediaNotificationOptions`,

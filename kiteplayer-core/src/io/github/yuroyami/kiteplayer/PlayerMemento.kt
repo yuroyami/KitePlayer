@@ -190,6 +190,7 @@ public class PlayerMemento(
      * `queue.N.loudness.peak` when its loudness is known, `queue.N.header.<name>`,
      * `queue.N.drm.key.<key id>` for each key of [DrmConfig.keys],
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
+     * `queue.N.mirror.M.uri`, `.formatHint`, `.header.<name>` and `.option.<name>` for each of [MediaItem.mirrors],
      * `queue.N.externalAudio.M.uri`, `.title` and `.language`, for each external subtitle
      * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding`, `.delay`, `.stretch`,
      * `.selectImmediately` and `.added` for one that was added while the item played,
@@ -418,6 +419,18 @@ public class PlayerMemento(
                                 stretch = properties["${prefix}stretch"]?.toDouble() ?: 1.0,
                             ),
                         ).let { if (properties["${prefix}added"] == "true") it.asAdded(it.selectImmediately) else it }
+                    }
+                    .toList(),
+                mirrors = generateSequence(0) { it + 1 }
+                    .map { m -> "${at}mirror.$m." }
+                    .takeWhile { prefix -> "${prefix}uri" in properties }
+                    .map { prefix ->
+                        MediaMirror(
+                            uri = properties.getValue("${prefix}uri"),
+                            headers = headers[prefix].orEmpty(),
+                            formatHint = properties["${prefix}formatHint"],
+                            openOptions = options[prefix].orEmpty(),
+                        )
                     }
                     .toList(),
                 thumbnails = properties["${at}thumbnails.uri"]?.let { ThumbnailSource(it) },
@@ -1096,6 +1109,13 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
     item.loudness?.let {
         put("${at}loudness.lufs", it.lufs.toString())
         put("${at}loudness.peak", it.peak.toString())
+    }
+    item.mirrors.forEachIndexed { m, mirror ->
+        val into = "${at}mirror.$m."
+        put("${into}uri", address(mirror.uri))
+        mirror.formatHint?.let { put("${into}formatHint", it) }
+        if (includeSecrets) mirror.headers.forEach { (name, value) -> put("${into}header.$name", value) }
+        mirror.openOptions.forEach { (key, value) -> put("${into}option.$key", value) }
     }
     if (item.keepsFileChapters) put("${at}keepsFileChapters", "true")
     if (item.viewerRules.seeking != ViewerSeeking.Anywhere) put("${at}viewerRules.seeking", item.viewerRules.seeking.name)

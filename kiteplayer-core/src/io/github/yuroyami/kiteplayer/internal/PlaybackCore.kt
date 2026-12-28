@@ -3273,10 +3273,11 @@ internal class PlaybackCore(
      * thread is left behind there.
      */
     private suspend fun lookedUp(media: MediaItem): MediaItem {
-        val resolver = config.itemResolver ?: return media
+        val at = media.atMirror(mirrorOf(media))
+        val resolver = config.itemResolver ?: return at
         val limit = config.buffer.stallTimeout
         val asking = GlobalScope.async(dispatchers.opening() + CoroutineName("kiteplayer-lookup")) {
-            runCatching { resolver.lookUp(media) { clock.nanos() } }
+            runCatching { resolver.lookUp(at) { clock.nanos() } }
         }
         val answer = try {
             withTimeoutOrNull(limit) { asking.await() }
@@ -6527,7 +6528,7 @@ internal class PlaybackCore(
         stopped.value = null
         soughtToUs = 0L
         // An interstitial plays inside the round, and the item comes back after it (#1010).
-        if (rounds != null && openingInterstitial == null && !returnsFromAsset) {
+        if (rounds != null && openingInterstitial == null && !returnsFromAsset && !opensNextMirror) {
             if (roundsHaveItem) endLoop() else roundsHaveItem = true
         }
         lineBooks.end()
@@ -6699,8 +6700,8 @@ internal class PlaybackCore(
         demuxUnderrunSeen = false
         resetStillImage()
         openedAtNanos = clock.nanos()
-        // An ad, and the film that comes back after it, belong to the film's own showing.
-        if (openingInterstitial == null && !returnsFromAsset) beginShowing(item, openedAhead)
+        // An ad, the film that comes back after it and another address of it belong to the film's own showing.
+        if (openingInterstitial == null && !returnsFromAsset && !opensNextMirror) beginShowing(item, openedAhead)
         setStatus(PlaybackStatus.Opening)
     }
 
@@ -6722,7 +6723,11 @@ internal class PlaybackCore(
         // overwriting the field would strand its source, workers, decoders, sink and queues live
         // but unreachable.
         if (session != null) teardownSession()
+        val again = opensNextMirror
+        // A new open begins with the item's own address. The film that comes back after an ad stays where it was.
+        if (!again && returning == null && !isInterstitialAsset(command.media)) forgetMirror()
         resetForOpen(command.media, Generation.Initial)
+        opensNextMirror = false
         try {
             // The subtitle files are read FIRST, because whether one of them loads decides whether
             // the container's own subtitle stream should be selected at all. A file flagged
@@ -6885,6 +6890,10 @@ internal class PlaybackCore(
             throwIfOwnCancellation(failure)
             val error = classify(failure, command.media)
             teardownSession()
+            if (takeNextMirror(command.media, error)) {
+                opensNextMirror = true
+                return runOpen(command, returning, absorb)
+            }
             if (absorb?.invoke(error) == true) return
             fail(error)
             // A picture still on screen belongs to the item before, which is no longer open.
@@ -7110,6 +7119,10 @@ internal class PlaybackCore(
             if (videoDecoder != null) {
                 rollback += { withContext(dispatchers.videoDecode) { videoDecoder.close() } }
             }
+            // Another address may have a format that this device plays (#1743).
+            if (videoStream != null && !videoStream.isCoverArt && videoDecoder == null && !deferVideoDecoder && passesOver(askedItem, timeline, run)) {
+                throw PlaybackException(PlaybackError.DecoderFailed(videoStream.codec, deselected("no decoder accepted this video stream")))
+            }
             if (videoStream != null && videoDecoder == null && !deferVideoDecoder) {
                 report(
                     PlaybackWarning.TrackDeselected(
@@ -7122,6 +7135,9 @@ internal class PlaybackCore(
             var audioDecoder = audioStream?.let { createAudioDecoder(backendSession, it, pending) }
             if (audioDecoder != null) {
                 rollback += { withContext(dispatchers.audioDecode) { audioDecoder?.close() } }
+            }
+            if (audioStream != null && audioDecoder == null && passesOver(askedItem, timeline, run)) {
+                throw PlaybackException(PlaybackError.DecoderFailed(audioStream.codec, deselected("no decoder accepted this audio stream")))
             }
             if (audioStream != null && audioDecoder == null) {
                 report(
@@ -8179,7 +8195,7 @@ internal class PlaybackCore(
 
     /** What the viewer chose for [item]: in it the last time (#1683), or else in the items before it (#1727). */
     private fun tracksFor(item: MediaItem?): io.github.yuroyami.kiteplayer.KeptTracks? =
-        item?.let { known -> config.watchHistory?.takeIf { it.rules.resumes }?.entryOf(known)?.tracks } ?: keptTracks
+        mirrorTracks ?: item?.let { known -> config.watchHistory?.takeIf { it.rules.resumes }?.entryOf(known)?.tracks } ?: keptTracks
 
     /** Where [item] was stopped the last time, or null for one that was seen or that has a start of its own (#1683). */
     private fun placeInHistory(item: MediaItem): Duration? =
@@ -9362,7 +9378,8 @@ internal class PlaybackCore(
      * for an asset of an interstitial, whose address its list just gave.
      */
     private suspend fun lookUpItem(item: MediaItem, preemptible: Boolean): LookedUpItem {
-        val resolver = config.itemResolver ?: return LookedUpItem(item, null)
+        val at = item.atMirror(mirrorOf(item))
+        val resolver = config.itemResolver ?: return LookedUpItem(at, null)
         val began = clock.nanos()
         val limit = config.buffer.stallTimeout
         return openAside(
@@ -9376,8 +9393,70 @@ internal class PlaybackCore(
                 }
             },
             discard = {},
-        ) { resolver.lookUp(item) { clock.nanos() } }
+        ) { resolver.lookUp(at) { clock.nanos() } }
     }
+
+    /** The address in use of the item that plays (#1743). Read by the opens that play nothing, off the actor. */
+    private val mirror = atomic<MirrorInUse?>(null)
+
+    /** True while an open that failed goes on at the item's next address. */
+    private var opensNextMirror = false
+
+    private fun forgetMirror() {
+        mirror.value = null
+        mirrorTracks = null
+        playedSinceMirrorNanos = null
+    }
+
+    /** What plays since the address in use changed, or null when it did not change. */
+    private var playedSinceMirrorNanos: Long? = null
+
+    private fun mirrorOf(item: MediaItem): Int = mirror.value?.takeIf { it.key == mirrorKeyOf(item) }?.index ?: 0
+
+    /** Whether an address of [item] that this device plays only in part gives way to the next one. */
+    private fun passesOver(item: MediaItem, timeline: EditionTimeline?, run: Int): Boolean =
+        timeline?.isLinked(run) != true && !isInterstitialAsset(item) && hasMirrorLeft(item)
+
+    /** Whether [item] has an address left that did not fail since it last played. */
+    private fun hasMirrorLeft(item: MediaItem): Boolean =
+        item.mirrors.isNotEmpty() && (mirror.value?.takeIf { it.key == mirrorKeyOf(item) }?.failed ?: 0) < item.mirrors.size
+
+    /**
+     * Turns to the next address of [item] after [error], once around the list (#1743). An address that then played for a
+     * while starts the count again, so that a film can go back to a server that is there again.
+     */
+    private fun takeNextMirror(item: MediaItem, error: PlaybackError): Boolean {
+        if (item.mirrors.isEmpty() || !error.mirrorMayCure || isInterstitialAsset(item)) return false
+        val key = mirrorKeyOf(item)
+        val now = mirror.value?.takeIf { it.key == key } ?: MirrorInUse(key, 0, 0)
+        val failed = if ((playedSinceMirrorNanos ?: 0L) >= RENEWAL_PROGRESS_NANOS) 1 else now.failed + 1
+        if (failed > item.mirrors.size) return false
+        warn(PlaybackWarning.AddressFailed(redactUri(item.atMirror(now.index).uri), error))
+        mirror.value = MirrorInUse(key, (now.index + 1) % (item.mirrors.size + 1), failed)
+        playedSinceMirrorNanos = 0L
+        snapshotDirty = true
+        return true
+    }
+
+    /**
+     * Goes on with the next address of the item at the place where [error] ended [session] (#1743). The tracks are chosen by
+     * their language there, because a copy in another format can have them in another order.
+     */
+    private suspend fun goOnAtNextMirror(session: OpenSession, error: PlaybackError): Boolean {
+        val item = media ?: return false
+        if (detour != null || !takeNextMirror(item, error)) return false
+        mirrorTracks = io.github.yuroyami.kiteplayer.KeptTracks(
+            audio = session.audioStream?.let(::keptTrackOf),
+            subtitle = session.selectedSubtitleStream?.let(::keptTrackOf),
+        )
+        val wait = playingAgain(session)(error)
+        teardownSession(rebuilds = true)
+        openVariantBefore(wait, item)
+        return true
+    }
+
+    /** The tracks of the address that broke, for the one that goes on in its place. */
+    private var mirrorTracks: io.github.yuroyami.kiteplayer.KeptTracks? = null
 
     /** Whether [item] is one of the assets of the interstitial that plays or opens, and no item of the app. */
     private fun isInterstitialAsset(item: MediaItem): Boolean =
@@ -9443,6 +9522,7 @@ internal class PlaybackCore(
      * @return true when the wait began, and false when the caller fails as before.
      */
     private suspend fun startReconnect(session: OpenSession, error: PlaybackError): Boolean {
+        if (goOnAtNextMirror(session, error)) return true
         val recovery = config.network.recovery ?: return false
         if (error !is PlaybackError.SourceStalled && error !is PlaybackError.SourceUnavailable) return false
         if (!readsOverNetwork(session.openedItem.uri)) return false
@@ -9620,11 +9700,13 @@ internal class PlaybackCore(
         wait.attempts++
         try {
             requestedEpoch = requestedEpoch.next()
+            // A copy can have its streams in another order (#1743). A track in a file beside the item is the same.
+            fun choice(of: StreamChoice) = if (mirrorTracks != null && of is StreamChoice.At && of.index < EXTERNAL_AUDIO_STREAM_BASE && !isCaptionTrack(of.index)) StreamChoice.Auto else of
             val rebuilt = buildSession(
                 wait.timeline?.itemFor(wait.run, item) ?: item,
-                wait.video,
-                wait.audio,
-                wait.subtitle,
+                choice(wait.video),
+                choice(wait.audio),
+                choice(wait.subtitle),
                 // From where it played, as a rebuild reads, not from byte 0 (#812).
                 startUs = wait.atUs ?: 0L,
                 run = wait.run,
@@ -9656,6 +9738,7 @@ internal class PlaybackCore(
             }
             wait.choices?.let(::restoreItemChoices)
             endReconnect()
+            mirrorTracks = null
             restoreSubtitleState(wait.secondary)
             refreshTypesetting()
             if (rebuilt.videoStream == null) clearRendererPicture()
@@ -9668,6 +9751,15 @@ internal class PlaybackCore(
         } catch (failure: Throwable) {
             val error = classify(failure, item)
             teardownSession()
+            if (takeNextMirror(item, error)) {
+                wait.atOnce = true
+                wait.nextAttemptNanos = clock.nanos()
+                wakeIn(1.milliseconds)
+                snapshotDirty = true
+                return
+            }
+            // Every address failed, perhaps because the network is away, so each attempt asks the next one.
+            mirror.value?.takeIf { item.mirrors.isNotEmpty() }?.let { mirror.value = MirrorInUse(it.key, (it.index + 1) % (item.mirrors.size + 1), it.failed) }
             val waits = !wait.atOnce || config.network.recovery != null && readsOverNetwork(wait.address)
             if (waits && (error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable)) {
                 if (wait.atOnce) warn(PlaybackWarning.Reconnecting(error))
@@ -21362,6 +21454,7 @@ internal class PlaybackCore(
             audioDelay = audioDelay,
             audioDelays = audioDelays,
             asksViewer = asksViewer,
+            mirrorInUse = media?.let(::mirrorOf)?.takeIf { it > 0 }?.minus(1),
             audioRoute = audioRoute.takeIf { session?.sink != null },
             abLoopA = abLoopA,
             abLoopB = abLoopB,
@@ -21412,6 +21505,7 @@ internal class PlaybackCore(
         val playing = session != null && status == PlaybackStatus.Playing
         if (playing && playedLastPass) {
             playedSinceRenewalNanos = playedSinceRenewalNanos?.let { it + (now - lastPassNanos) }
+            playedSinceMirrorNanos = playedSinceMirrorNanos?.let { it + (now - lastPassNanos) }
             // With no picture to wait for, the sound is what says that the item plays (#1173).
             if (session?.video == null || session.videoParked.value) outputSeen = true
         }

@@ -222,6 +222,34 @@ itemResolver = object : MediaItemResolver {
 Without `validFor`, a server that answers 401 or 403 is what makes the player ask again. A resolver is code, so
 the player in a web worker cannot take one.
 
+## A second address for the same film
+
+`MediaItem.mirrors` lists other addresses of the same film: a second server, or another format.
+
+```kotlin
+player.open(
+    MediaItem(
+        uri = "https://one.example/film.av1.mp4",
+        headers = mapOf("Authorization" to loginOfOne),
+        mirrors = listOf(
+            MediaMirror("https://two.example/film.av1.mp4", headers = mapOf("Authorization" to loginOfTwo)),
+            MediaMirror("https://one.example/film.h264.mp4"),
+        ),
+    ),
+)
+```
+
+- When an address does not open, the next one does, and the viewer sees no error. The item fails only after the last one.
+- When the connection breaks in the middle and does not come back, the next address goes on at the same position, with the
+  tracks of the same language. The list goes round, so a film can go back to a server that works again.
+- An address whose picture or sound no decoder of the device takes is passed over. Put the best format first. The last
+  address plays with what it has, for example the sound alone.
+- Nothing of one address goes to another: each one has its own headers, `formatHint`, `openOptions` and reader.
+- With a `PlayerConfig.itemResolver`, the resolver is asked for each address as its turn comes.
+- `PlayerSnapshot.mirrorInUse` says which one plays, and `PlaybackWarning.AddressFailed` names each one that failed.
+- The next item of a queue opens ahead from its first address only. When that fails, it opens in its turn, without the gapless
+  start.
+
 ## The picture of an item
 
 A station, a podcast or a film can come with no cover picture. `MediaItem.cover` gives it one, and it

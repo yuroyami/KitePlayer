@@ -103,6 +103,7 @@ class WorkerProtocolTest {
         stillDuration = kotlin.time.Duration.INFINITE,
         viewerRules = ViewerRules(ViewerSeeking.UpToFurthest, fasterSpeed = false),
         loudness = MeasuredLoudness(-23.5f, 0.5f),
+        mirrors = listOf(MediaMirror("https://b.test/a.mp4", mapOf("X" to "1"), "mp4", mapOf("o" to "2")), MediaMirror("/c.mkv")),
         cover = CoverSource("https://example.com/cover.png", preferFile = true),
         extras = mapOf("page" to "7", "drm.key.1" to ""),
     )
@@ -200,7 +201,7 @@ class WorkerProtocolTest {
         subtitleTypesetter = "libass",
         audioDelay = 200.milliseconds,
         audioDelays = mapOf("bt" to 200.milliseconds),
-        asksViewer = true,
+        asksViewer = true, mirrorInUse = 1,
         audioRoute = AudioRoute("bt", "Speaker", AudioRouteKind.Bluetooth),
         abLoopA = 10.seconds,
         abLoopB = 20.seconds,
@@ -331,6 +332,7 @@ class WorkerProtocolTest {
         PlaybackWarning.ExternalClockSilent("none set"),
         PlaybackWarning.VariantLowered(2, 1, "waited 3s"),
         PlaybackWarning.VariantUnavailable(0, PlaybackError.SourceUnavailable("https://example.com/4k.m3u8", null, "HTTP 403")),
+        PlaybackWarning.AddressFailed("a.mp4", PlaybackError.NotMedia("https://example.com/a.mp4", "x")),
         PlaybackWarning.QueueItemSkipped(1, "https://example.com/gone.mp4", PlaybackError.SourceUnavailable("https://example.com/gone.mp4", null, "HTTP 404")),
         PlaybackWarning.StreamRunSkipped("https://example.com/live.mpd", 20.seconds, PlaybackError.NotMedia("https://example.com/live.mpd", "x")),
         PlaybackWarning.Reconnecting(PlaybackError.SourceStalled("https://example.com/live.m3u8", 30.seconds)),
@@ -796,7 +798,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(62, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(63, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

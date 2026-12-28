@@ -73,6 +73,7 @@ class WarningAuditTest {
         PlaybackWarning.VariantLowered(0, 1, "x"),
         PlaybackWarning.VariantUnavailable(0, PlaybackError.SourceUnavailable("https://cdn.example/4k.m3u8", null, "x")),
         PlaybackWarning.ProxyIgnored("x"),
+        PlaybackWarning.AddressFailed("x.flac", PlaybackError.NotMedia("file:///music/x.flac")),
         PlaybackWarning.QueueItemSkipped(1, "file:///music/x.flac", PlaybackError.NotMedia("file:///music/x.flac")),
         PlaybackWarning.StreamRunSkipped("https://cdn.example/a.mpd", kotlin.time.Duration.ZERO, PlaybackError.NotMedia("https://cdn.example/a.mpd")),
     )
@@ -86,6 +87,9 @@ class WarningAuditTest {
                 "that reaches past it, external audio, or a run of unknown length",
             "PlaybackCore.openRun, when a later stream run fails to open with a content error and the run " +
                 "after it plays in its place",
+        )
+        is PlaybackWarning.AddressFailed -> listOf(
+            "PlaybackCore.takeNextMirror, when an address of an item with MediaItem.mirrors fails and the next one opens",
         )
         is PlaybackWarning.QueueItemSkipped -> listOf(
             "PlaybackCore.openQueueItem, when a queue item fails to open under QueueItemFailure.Skip " +

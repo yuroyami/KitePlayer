@@ -301,6 +301,8 @@ public class PlayerSnapshot(
      * viewer answers. See [PlayerConfig.viewerCheck] and [KitePlayer.reportViewerAct].
      */
     public val asksViewer: Boolean = false,
+    /** Which of [MediaItem.mirrors] is open, counted from 0, or null for the item's own address (#1743). */
+    public val mirrorInUse: Int? = null,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -503,7 +505,8 @@ public class PlayerSnapshot(
             dialogueSource == other.dialogueSource &&
             audioRoute == other.audioRoute &&
             audioDelays == other.audioDelays &&
-            asksViewer == other.asksViewer
+            asksViewer == other.asksViewer &&
+            mirrorInUse == other.mirrorInUse
     }
 
     override fun hashCode(): Int {
@@ -584,6 +587,7 @@ public class PlayerSnapshot(
         result = 31 * result + audioRoute.hashCode()
         result = 31 * result + audioDelays.hashCode()
         result = 31 * result + asksViewer.hashCode()
+        result = 31 * result + mirrorInUse.hashCode()
         return result
     }
 
@@ -614,7 +618,7 @@ public class PlayerSnapshot(
             "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData, " +
             "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, " +
             "container=$container, sizeBytes=$sizeBytes, keptTracks=$keptTracks, dialogueSource=$dialogueSource, " +
-            "audioRoute=$audioRoute, audioDelays=$audioDelays, asksViewer=$asksViewer)"
+            "audioRoute=$audioRoute, audioDelays=$audioDelays, asksViewer=$asksViewer, mirrorInUse=$mirrorInUse)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -695,6 +699,7 @@ public class PlayerSnapshot(
         audioRoute: AudioRoute? = this.audioRoute,
         audioDelays: Map<String, Duration>? = this.audioDelays,
         asksViewer: Boolean = this.asksViewer,
+        mirrorInUse: Int? = this.mirrorInUse,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -773,6 +778,7 @@ public class PlayerSnapshot(
         audioRoute = audioRoute,
         audioDelays = audioDelays,
         asksViewer = asksViewer,
+        mirrorInUse = mirrorInUse,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

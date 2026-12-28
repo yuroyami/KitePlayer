@@ -256,7 +256,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 59
+internal const val WORKER_PROTOCOL: Int = 60
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -291,6 +291,7 @@ internal fun crossingRefusal(item: MediaItem): PlaybackException? = refusal(
     "an item",
     listOfNotNull(
         "a reader of its own".takeIf { item.io != null },
+        "another address with a reader of its own".takeIf { item.mirrors.any { it.io != null } },
         "an external subtitle with a reader of its own".takeIf { item.externalSubtitles.any { it.io != null } },
         "an external audio input with a reader of its own".takeIf { item.externalAudio.any { it.io != null } },
         "a linked file with a reader of its own".takeIf { item.linkedFiles.any { it.io != null } },
@@ -709,6 +710,14 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     if (item.runsIntoNext) put("runsIntoNext", true)
     item.replayGainDb?.let { put("replayGainDb", it) }
     put("loudness", item.loudness?.let(::encodeLoudness))
+    put("mirrors", item.mirrors.encodeEach { mirror ->
+        record {
+            put("uri", mirror.uri)
+            if (mirror.headers.isNotEmpty()) put("headers", mirror.headers.toJsObject())
+            put("formatHint", mirror.formatHint)
+            if (mirror.openOptions.isNotEmpty()) put("options", mirror.openOptions.toJsObject())
+        }
+    })
     item.drm?.let { drm -> put("drm", record { put("keys", drm.keys.toJsObject()) }) }
     put("audio", item.externalAudio.encodeEach(::encodeAudio))
     put("linked", item.linkedFiles.encodeEach { file -> record { put("uri", file.uri) } })
@@ -826,6 +835,7 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("audioDelay", snapshot.audioDelay)
     put("audioDelays", snapshot.audioDelays?.let(::encodeDelays))
     put("asksViewer", snapshot.asksViewer)
+    snapshot.mirrorInUse?.let { put("mirrorInUse", it) }
     snapshot.audioRoute?.let { route ->
         put("audioRoute", record {
             put("id", route.id)
@@ -1967,6 +1977,11 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             kind("Reconnecting")
             put("error", encodeError(warning.error))
         }
+        is PlaybackWarning.AddressFailed -> {
+            kind("AddressFailed")
+            put("uri", warning.uri)
+            put("error", encodeError(warning.error))
+        }
         is PlaybackWarning.QueueItemSkipped -> {
             kind("QueueItemSkipped")
             put("index", warning.index)
@@ -2251,6 +2266,7 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     runsIntoNext = o.flag("runsIntoNext"),
     replayGainDb = o.float("replayGainDb"),
     loudness = o.child("loudness")?.let(::decodeLoudness),
+    mirrors = o.list("mirrors") { MediaMirror(it.str("uri") ?: missing("uri"), it.map("headers"), it.str("formatHint"), it.map("options")) }.orEmpty(),
     drm = o.child("drm")?.let { DrmConfig(keys = it.map("keys")) },
     externalAudio = o.list("audio", ::decodeAudio).orEmpty(),
     linkedFiles = o.list("linked") { LinkedFile(it.str("uri") ?: missing("uri")) }.orEmpty(),
@@ -2350,6 +2366,7 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         audioDelay = o.micros("audioDelay") ?: default.audioDelay,
         audioDelays = decodeDelays(o, "audioDelays"),
         asksViewer = o.flag("asksViewer"),
+        mirrorInUse = o.int("mirrorInUse"),
         audioRoute = o.child("audioRoute")?.let { route ->
             AudioRoute(
                 route.str("id") ?: missing("id"),
@@ -3140,6 +3157,7 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
         "VariantUnavailable" -> PlaybackWarning.VariantUnavailable(o.int("index"), o.child("error")?.let(::decodeError) ?: missing("error"))
         "SourceDamaged" -> PlaybackWarning.SourceDamaged(o.micros("at") ?: Duration.ZERO)
         "Reconnecting" -> PlaybackWarning.Reconnecting(o.child("error")?.let(::decodeError) ?: missing("error"))
+        "AddressFailed" -> PlaybackWarning.AddressFailed(o.str("uri").orEmpty(), o.child("error")?.let(::decodeError) ?: missing("error"))
         "QueueItemSkipped" -> PlaybackWarning.QueueItemSkipped(
             o.int("index") ?: missing("index"),
             o.str("uri").orEmpty(),

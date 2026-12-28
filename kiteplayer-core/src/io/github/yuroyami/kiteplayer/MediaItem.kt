@@ -285,6 +285,16 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * gain. [KitePlayer.measureLoudness] and [PlayerEvent.LoudnessMeasured] give it, for the app to keep.
      */
     public val loudness: MeasuredLoudness? = null,
+    /**
+     * Other addresses of the same film, in the order to try them (#1743): a second server, or another format. When [uri]
+     * does not open, or its connection breaks and stays broken, the player goes on with the next one, at the same position.
+     * [PlaybackWarning.AddressFailed] tells each address that failed, [PlayerSnapshot.mirrorInUse] says which one plays, and
+     * the item fails only after the last one.
+     *
+     * An address with a picture or a sound that no decoder here takes is passed over too, so the list can go by format, with
+     * the best one first. The last address plays with what it has.
+     */
+    public val mirrors: List<MediaMirror> = emptyList(),
 ) {
     public companion object {}
 
@@ -346,6 +356,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         stillDuration = null,
         viewerRules = ViewerRules(),
         loudness = null,
+        mirrors = emptyList(),
     )
 
     /**
@@ -418,6 +429,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (stillDuration != null) append(", stillDuration=").append(stillDuration)
         if (viewerRules != ViewerRules()) append(", viewerRules=").append(viewerRules)
         if (loudness != null) append(", loudness=").append(loudness)
+        if (mirrors.isNotEmpty()) append(", mirrors=").append(mirrors.size)
         append(")")
     }
 
@@ -462,7 +474,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             keepsFileChapters == other.keepsFileChapters &&
             stillDuration == other.stillDuration &&
             viewerRules == other.viewerRules &&
-            loudness == other.loudness
+            loudness == other.loudness &&
+            mirrors == other.mirrors
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -499,6 +512,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + stillDuration.hashCode()
         result = 31 * result + viewerRules.hashCode()
         result = 31 * result + loudness.hashCode()
+        result = 31 * result + mirrors.hashCode()
         return result
     }
 
@@ -538,6 +552,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         stillDuration: Duration? = this.stillDuration,
         viewerRules: ViewerRules = this.viewerRules,
         loudness: MeasuredLoudness? = this.loudness,
+        mirrors: List<MediaMirror> = this.mirrors,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -571,6 +586,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         stillDuration = stillDuration,
         viewerRules = viewerRules,
         loudness = loudness,
+        mirrors = mirrors,
     ).also { it.found = found }
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -631,6 +647,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         stillDuration = stillDuration,
         viewerRules = viewerRules,
         loudness = loudness,
+        mirrors = mirrors,
     ).also { it.found = found }
 }
 

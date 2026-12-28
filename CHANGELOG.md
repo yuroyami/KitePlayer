@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A film can have more than one address. `MediaItem.mirrors` lists other servers or other formats of it. When one does not open,
+  or its connection breaks and stays broken, the next one goes on at the same place, and the viewer sees no error.
+  `PlayerSnapshot.mirrorInUse` says which one plays. (#1743)
 - The player can remember where each film was stopped, for a line such as "Continue at 42:10". `PlayerConfig.watchHistory`
   takes a `WatchHistory`, which notes the position, the length, the tracks and the speed of each item, and the item opens
   there the next time. `WatchHistoryStore` keeps the list in a file or in the settings of an app. It is off by default. (#1683)
@@ -481,7 +484,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 59, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 60, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

@@ -415,6 +415,17 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The address [uri] of the item failed with [error], and the player goes on with the next one of [MediaItem.mirrors]
+     * (#1743). [uri] is the file name alone, so no token of a signed address shows.
+     */
+    public data class AddressFailed(val uri: String, val error: PlaybackError) : PlaybackWarning() {
+        override val message: String get() = "$uri failed, so another address of the item plays: ${error.message}"
+
+        override val fields: Map<String, String>
+            get() = super.fields + mapOf("uri" to uri, "error" to (typeName(error) ?: "PlaybackError"))
+    }
+
+    /**
      * The item failed with [error] for the network, and the player waits to open it again, as
      * [NetworkConfig.recovery] asks (#461). Once for each wait; [PlayerSnapshot.reconnecting] is
      * true while it lasts.

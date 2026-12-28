@@ -57,6 +57,7 @@ io.github.yuroyami.kiteplayer.PlaybackError.SourceNotSeekable
 io.github.yuroyami.kiteplayer.PlaybackError.SourceStalled
 io.github.yuroyami.kiteplayer.PlaybackError.SourceUnavailable
 io.github.yuroyami.kiteplayer.PlaybackError.StoreFailed
+io.github.yuroyami.kiteplayer.PlaybackWarning.AddressFailed
 io.github.yuroyami.kiteplayer.PlaybackWarning.AddressRenewed
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioDeviceChanged
 io.github.yuroyami.kiteplayer.PlaybackWarning.AudioDeviceUnderrun

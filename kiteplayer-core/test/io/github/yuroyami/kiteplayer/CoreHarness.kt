@@ -70,6 +70,8 @@ internal class CoreHarness(
     closeDeadline: Duration = 10.seconds,
     /** Whether the core acts as in a browser, which owns every connection (#703). */
     browserOwnsSockets: Boolean = false,
+    /** What the device failed to decode, which players of one app share (#1791). */
+    decodeLimits: io.github.yuroyami.kiteplayer.internal.DecodeLimits = io.github.yuroyami.kiteplayer.internal.DecodeLimits(),
 ) {
     val scheduler: TestCoroutineScheduler = scope.testScheduler
     val clock: VirtualClock = VirtualClock(scheduler)
@@ -109,6 +111,7 @@ internal class CoreHarness(
         closeDeadline = closeDeadline,
         recordTransitions = true,
         browserOwnsSockets = browserOwnsSockets,
+        decodeLimits = decodeLimits,
         // Under the test's own background lifetime, so a test that fails an assertion before it closes
         // still leaves no worker running. Without it, one failed assertion leaves five loops on the
         // scheduler and the test framework drains them for ever.

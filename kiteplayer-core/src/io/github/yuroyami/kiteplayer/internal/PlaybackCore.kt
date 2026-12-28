@@ -244,6 +244,8 @@ internal class PlaybackCore(
     private val recordTransitions: Boolean = false,
     /** Whether a browser owns this player's connections, so the proxy is left out (#703). A test overrides it. */
     private val browserOwnsSockets: Boolean = io.github.yuroyami.kiteplayer.internal.browserOwnsSockets,
+    /** What the device could not decode in time, shared by the players of the app (#1791). A test gives its own. */
+    private val decodeLimits: DecodeLimits = DecodeLimits.ofThisRun,
 ) : AutoCloseable {
 
     private val clock = output.clock
@@ -12708,6 +12710,7 @@ internal class PlaybackCore(
         val before = VariantSteps()
         stepDownWhenStarved(session)
         stepDownWhenLinkTooSlow(session)
+        stepDownWhenDecoderTooSlow(session)
         stepUpWhenFast(session)
         val policy = config.variantPolicy
         if (policy != null && waiting == null) askVariantPolicy(session, policy, before)
@@ -12802,9 +12805,11 @@ internal class PlaybackCore(
 
     /** Asks the app's policy which variant of [item] an open starts on. Called on the lane of the open. */
     private fun firstVariantOf(item: MediaItem): io.github.yuroyami.kiteplayer.spi.FirstVariantChoice? {
-        val policy = config.variantPolicy ?: return null
-        if (item.demux.variant != null) return null
-        return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { variants, chosen ->
+        val policy = config.variantPolicy
+        if (item.demux.variant != null || policy == null && decodeLimits.isEmpty) return null
+        return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { variants, usual ->
+            val chosen = if (videoEnabled) decodableInTime(variants, usual, item.demux) else usual
+            if (policy == null) return@FirstVariantChoice chosen
             val within = variants.filter { withinLimits(it, item.demux) || it.index == chosen }
             val offered = if (videoEnabled) withPictureLike(variants.firstOrNull { it.index == chosen }, within) else within
             val state = io.github.yuroyami.kiteplayer.VariantState(
@@ -12822,6 +12827,18 @@ internal class PlaybackCore(
             }
             choice.variant
         }
+    }
+
+    /** [usual], or the best easier one of [variants] when the device already failed to decode the like in time (#1791). */
+    private fun decodableInTime(variants: List<StreamVariant>, usual: Int, demux: DemuxPolicy): Int {
+        val first = variants.firstOrNull { it.index == usual } ?: return usual
+        if (!decodeLimits.refuses(first, speed)) return usual
+        val easier = variants.filter {
+            decodeLimits.isEasier(it, first) && !decodeLimits.refuses(it, speed) && withinLimits(it, demux) &&
+                it.isStereo3d == first.isStereo3d && it.degrees == first.degrees
+        }
+        val worth: Comparator<StreamVariant> = if (variants.all { it.score != null }) compareBy({ it.score }, { it.bitrate }) else compareBy { it.bitrate }
+        return (easier.filter { it.hdr == first.hdr }.ifEmpty { easier }).maxWithOrNull(worth)?.index ?: usual
     }
 
     /** [variants] without those that are sound alone, when [plays] has a picture, which a cheaper choice must not lose. */
@@ -12908,6 +12925,62 @@ internal class PlaybackCore(
         )
     }
 
+    /** When the pictures began to be counted for [stepDownWhenDecoderTooSlow], what was dropped by then, how late the pictures were, and for what. */
+    private class PictureCount(val since: Long, val dropped: Long, val driftUs: Long, val session: OpenSession, val variant: Int, val renderer: Any?, val speed: Double)
+
+    private var pictureCount: PictureCount? = null
+
+    /**
+     * Steps down when the device loses many pictures while the data arrives in time (#1791): for [DECODER_COUNT_FOR], after
+     * [DECODER_SETTLES_FOR], one picture in [DECODER_LOSES_ONE_IN]. Pictures that a decoder gives far too late are not dropped
+     * but shown late, so a picture [DECODER_IS_LATE] behind the sound that does not catch up counts too. The start, a seek, a change of the quality,
+     * the speed or the view, and a wait for data begin the count again. The next variant is one that is easier to decode, and
+     * [decodeLimits] keeps the player from what failed.
+     */
+    private fun stepDownWhenDecoderTooSlow(session: OpenSession) {
+        val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant }
+        val counts = current != null && tracks.variants.size > 1 && playRequested && outputSeen && status == PlaybackStatus.Playing &&
+            pendingSeek == null && pendingVariant == null && !reopenPending && coldWait == null &&
+            pendingRenderer != null && !session.videoParked.value && bufferedAhead(session) >= DECODER_HAS_DATA
+        if (!counts || current == null) {
+            pictureCount = null
+            return
+        }
+        val now = clock.nanos()
+        val dropped = showing.droppedPictures()
+        val driftUs = session.driftUs.value
+        val begun = pictureCount?.takeIf {
+            it.session === session && it.variant == current.index && it.renderer === pendingRenderer && it.speed == speed
+        }
+        val counted = begun?.let { (now - it.since).nanoseconds } ?: Duration.ZERO
+        if (begun == null || counted < Duration.ZERO && dropped != begun.dropped || counted > DECODER_COUNT_FOR * 2) {
+            // What is lost in the first moments does not count.
+            pictureCount = PictureCount(
+                since = if (begun == null) now + DECODER_SETTLES_FOR.inWholeNanoseconds else maxOf(begun.since, now),
+                dropped = dropped, driftUs = driftUs, session = session, variant = current.index, renderer = pendingRenderer, speed = speed,
+            )
+            return
+        }
+        if (counted < DECODER_COUNT_FOR) return
+        pictureCount = null
+        val shown = counted.inWholeMicroseconds / 1_000_000.0 * (current.frameRate?.takeIf { it > 0 } ?: DECODER_USUAL_RATE) * speed
+        val lost = dropped - begun.dropped
+        val late = driftUs <= -DECODER_IS_LATE.inWholeMicroseconds && driftUs <= begun.driftUs
+        if (lost * DECODER_LOSES_ONE_IN < shown && !late) return
+        val item = sessionItem() ?: return
+        if (item.demux.variant != null && !variantChosenByPlayer) return
+        decodeLimits.note(current, speed)
+        if (!mayChangeVariant(session)) return
+        val easier = decodableVariants().filter {
+            it.index != current.index && decodeLimits.isEasier(it, current) && withinLimits(it, item.demux) &&
+                // An older codec can need more data for the same picture, and more than the link carries helps nobody.
+                (it.bitrate <= current.bitrate || (session.networkIo?.networkBitsPerSecond() ?: 0L) >= it.bitrate * speed * VARIANT_STEP_UP_HEADROOM)
+        }
+        val target = easier.filter { it.hdr == current.hdr }.ifEmpty { easier }.maxWithOrNull(byWorth()) ?: return
+        val why = if (late) "the pictures come ${-driftUs / 1_000} ms late" else "the device lost $lost pictures in ${counted.inWholeSeconds} s"
+        lowerVariant(current, target, "$why, so it does not decode this quality in time")
+    }
+
     /**
      * True while a step may be tried: the source can seek, so it can open again on another
      * variant, or it has not yet refused to move to one in place (#464).
@@ -12923,8 +12996,10 @@ internal class PlaybackCore(
     private fun decodableVariants(): List<StreamVariant> {
         val source = session?.source
         val decodable = if (source == null) tracks.variants else tracks.variants.filter { source.decodesVariant(it.index) }.ifEmpty { tracks.variants }
-        val left = decodable.filterNot { isLeftOut(it.index) }
-        val plays = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return left
+        val plays = tracks.variants.firstOrNull { it.index == tracks.selectedVariant }
+        // One like that which the device did not decode in time is no choice, but for the one that plays (#1791).
+        val left = decodable.filterNot { isLeftOut(it.index) || it.index != plays?.index && decodeLimits.refuses(it, speed) }
+        if (plays == null) return left
         // A step keeps the layout that plays: 3D or 360 degrees is another film for the viewer (#1709). Sound alone has none,
         // so the step from it takes a flat picture, as an open does, where there is one.
         val same = left.filter { it.isSoundAlone || it.isStereo3d == plays.isStereo3d && it.degrees == plays.degrees }
@@ -13021,7 +13096,7 @@ internal class PlaybackCore(
         // no video shows no frame that the climb below would wait for.
         variantBeforePark?.let { before ->
             variantBeforePark = null
-            if (before != current.index && !isLeftOut(before) && tracks.variants.any { it.index == before }) {
+            if (before != current.index && !isLeftOut(before) && tracks.variants.any { it.index == before && !decodeLimits.refuses(it, speed) }) {
                 variantChosenByPlayer = true
                 pendingVariant = ownVariantRequest(before, "the picture is back")
                 return
@@ -22748,6 +22823,20 @@ private val DISPATCHER_TICK: Duration = 1.milliseconds
 
 /** How long playback may wait for data before an HLS stream steps down a variant (#376). */
 private val VARIANT_STEP_DOWN_AFTER: Duration = 4.seconds
+
+/** How long the player counts lost pictures before it takes an easier variant (#1791). */
+private val DECODER_COUNT_FOR: Duration = 4.seconds
+
+/** How long after a start, a seek or a change the count begins. */
+private val DECODER_SETTLES_FOR: Duration = 2.seconds
+
+/** The media that must wait behind the decoders, so that a loss is not one of the network. */
+private val DECODER_HAS_DATA: Duration = 500.milliseconds
+
+/** One picture lost in this many is too much for a whole film. */
+private const val DECODER_LOSES_ONE_IN = 5
+private val DECODER_IS_LATE: Duration = 500.milliseconds
+private const val DECODER_USUAL_RATE = 25.0
 
 /** How long the player does not choose a variant that could not be opened (#1459). Media3 waits as long. */
 private val VARIANT_LEFT_OUT_FOR: Duration = 60.seconds

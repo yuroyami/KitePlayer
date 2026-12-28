@@ -12,7 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
-- A download gives way to the film that plays. While a player waits for bytes, the downloads of the app wait too, and they
+- A stream moves to a quality that is easier to decode when the device loses many pictures while the data arrives in time,
+  and the players of the app do not choose again what failed (#1791).- A download gives way to the film that plays. While a player waits for bytes, the downloads of the app wait too, and they
   go on when its buffer is full. `KiteDownloads.givesWay` turns that off, and `KiteDownloads.maxBitsPerSecond` limits the
   rate of all downloads together (#1807).
 - A stream whose addresses are signed anew at each start is found again in the segment store and among the downloads.

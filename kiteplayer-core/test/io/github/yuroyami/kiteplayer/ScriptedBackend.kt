@@ -701,6 +701,9 @@ internal class FaultPlan(
      */
     var videoDecodeSendDelay: Duration = Duration.ZERO
 
+    /** The same, asked at each packet, for a decoder that is slow for one quality only. */
+    var videoDecodeSendDelayNow: (() -> Duration)? = null
+
     /** How long the `send` of a keyframe takes on top of [videoDecodeSendDelay], as a keyframe is the largest picture. */
     var videoKeyframeSendDelay: Duration = Duration.ZERO
 
@@ -2022,6 +2025,7 @@ internal class ScriptedVideoDecoder(
         check(!ending) { "a packet was sent after the drain signal with no flush" }
         if (faults.refuseSend() || faults.videoSendsRefused) return false
         if (faults.videoDecodeSendDelay > Duration.ZERO) delay(faults.videoDecodeSendDelay)
+        faults.videoDecodeSendDelayNow?.invoke()?.let { delay(it) }
         if (packet.isKeyframe && faults.videoKeyframeSendDelay > Duration.ZERO) delay(faults.videoKeyframeSendDelay)
         if (faults.emptyDecode() || faults.videoDecodeProducesNothing) return true
         val pts = packet.pts ?: Pts.Zero

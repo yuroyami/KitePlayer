@@ -72,6 +72,9 @@ as [Interstitials](interstitials.md) describes (#1010).
   not know is left out.
 - The player steps down when the stream reads slower than it plays, or when playback has waited
   4 s for data. `PlaybackWarning.VariantLowered` says so.
+- The player also steps down when the device cannot decode the quality in time: when it loses one picture in five for
+  4 s while the data is there, or when the pictures fall half a second behind the sound. It takes a smaller picture, fewer pictures in a second or an older codec. What failed is
+  not chosen again by any player of the app until the app ends, and a quality that you selected stays.
 - The player steps up when the network carries one and a half times the bitrate of the next higher
   variant and the buffer holds its target. The network reader measures that rate on its downloads,
   and reports it through `MediaIo.networkBitsPerSecond`. With a reader of your own that answers

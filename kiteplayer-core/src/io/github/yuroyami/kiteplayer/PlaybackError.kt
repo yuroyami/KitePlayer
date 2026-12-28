@@ -1081,8 +1081,9 @@ public sealed class PlaybackWarning {
 
     /**
      * The player stepped an HLS stream down from the variant at [from] to the one at [to], with a
-     * lower bitrate. Either playback waited too long for data, or the link read less media per
-     * second than playback uses. [detail] says which, with the wait or the measured rate. The warning
+     * lower bitrate or one that is easier to decode. Playback waited too long for data, the link read less
+     * media per second than playback uses, or the device lost many pictures while the data was there
+     * (#1791). [detail] says which, with the wait, the measured rate or the count. The warning
      * comes once the step has applied: the stream moved to the lower variant in place, or it opened
      * again on it at the current position.
      */

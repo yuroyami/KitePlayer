@@ -1193,6 +1193,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The picture no longer stands still for up to ten seconds at the join of a queue when the next item still
+  loads over a slow line. A seek also works while the server of the next item, or of a sound file beside a
+  film, is slow or silent (#1934).
 - A saved player of one stream no longer keeps the quality that the player chose by itself, so a film that was restored
   on a fast network could stay in the low quality of a slow one. A quality that the app named is kept as before, and so is
   the camera that showed (#1694, #1592).

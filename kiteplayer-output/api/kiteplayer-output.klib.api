@@ -361,6 +361,7 @@ final class io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer : io.git
     final fun videoDecoderFactories(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/VideoDecoderFactory> // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.videoDecoderFactories|videoDecoderFactories(){}[0]
     final fun vsyncIntervalNanos(): kotlin/Long? // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.vsyncIntervalNanos|vsyncIntervalNanos(){}[0]
     final suspend fun present(io.github.yuroyami.kiteplayer.spi/VideoFrame, kotlin/Long): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.present|present(io.github.yuroyami.kiteplayer.spi.VideoFrame;kotlin.Long){}[0]
+    final suspend fun sampleShown(kotlin/Int, kotlin/Int): io.github.yuroyami.kiteplayer.spi/ShownSample? // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.sampleShown|sampleShown(kotlin.Int;kotlin.Int){}[0]
     final suspend fun setOverlay(io.github.yuroyami.kiteplayer.spi/SubtitleOverlay?) // io.github.yuroyami.kiteplayer.output/WebCanvasVideoRenderer.setOverlay|setOverlay(io.github.yuroyami.kiteplayer.spi.SubtitleOverlay?){}[0]
 }
 
@@ -423,6 +424,8 @@ final object io.github.yuroyami.kiteplayer.output/WebOutputBackend : io.github.y
         final fun <get-audioSink>(): io.github.yuroyami.kiteplayer.spi/AudioSinkFactory // io.github.yuroyami.kiteplayer.output/WebOutputBackend.audioSink.<get-audioSink>|<get-audioSink>(){}[0]
     final val clock // io.github.yuroyami.kiteplayer.output/WebOutputBackend.clock|{}clock[0]
         final fun <get-clock>(): io.github.yuroyami.kiteplayer/MonotonicClock // io.github.yuroyami.kiteplayer.output/WebOutputBackend.clock.<get-clock>|<get-clock>(){}[0]
+    final val reducesMotion // io.github.yuroyami.kiteplayer.output/WebOutputBackend.reducesMotion|{}reducesMotion[0]
+        final fun <get-reducesMotion>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/WebOutputBackend.reducesMotion.<get-reducesMotion>|<get-reducesMotion>(){}[0]
     final val subtitleRasterizer // io.github.yuroyami.kiteplayer.output/WebOutputBackend.subtitleRasterizer|{}subtitleRasterizer[0]
         final fun <get-subtitleRasterizer>(): io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer? // io.github.yuroyami.kiteplayer.output/WebOutputBackend.subtitleRasterizer.<get-subtitleRasterizer>|<get-subtitleRasterizer>(){}[0]
 }

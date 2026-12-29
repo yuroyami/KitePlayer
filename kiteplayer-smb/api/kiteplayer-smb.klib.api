@@ -6,3 +6,4 @@
 // - Show declarations: true
 
 // Library unique name: <io.github.yuroyami:kiteplayer-smb>
+final fun io.github.yuroyami.kiteplayer.smb/SmbFolder(kotlin/String): io.github.yuroyami.kiteplayer.io/MediaFolder // io.github.yuroyami.kiteplayer.smb/SmbFolder|SmbFolder(kotlin.String){}[0]

@@ -188,7 +188,7 @@ internal class SessionWorkers(
         session.workers.forEach { it.release(epoch) }
 
         session.demuxWorker?.let { worker ->
-            session.jobs += launchWorker(session, worker, dispatchers.demux) { runDemux(session, worker) }
+            session.jobs += launchWorker(session, worker, session.readingLane) { runDemux(session, worker) }
         }
         session.videoDecodeWorker?.let { worker ->
             session.jobs += launchWorker(session, worker, dispatchers.videoDecode) { runVideoDecode(session, worker) }

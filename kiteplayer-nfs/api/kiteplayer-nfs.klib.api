@@ -6,3 +6,4 @@
 // - Show declarations: true
 
 // Library unique name: <io.github.yuroyami:kiteplayer-nfs>
+final fun io.github.yuroyami.kiteplayer.nfs/NfsFolder(kotlin/String): io.github.yuroyami.kiteplayer.io/MediaFolder // io.github.yuroyami.kiteplayer.nfs/NfsFolder|NfsFolder(kotlin.String){}[0]

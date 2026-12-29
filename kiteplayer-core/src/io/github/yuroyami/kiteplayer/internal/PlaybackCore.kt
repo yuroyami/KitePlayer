@@ -7596,7 +7596,7 @@ internal class PlaybackCore(
                 // for a moment, and a source that cannot seek decodes forward to it (#456).
                 // An item with a start position does the same (#1133).
                 if (built.clipStartUs > 0L || built.source.seekable) built.discardBeforeUs.value = startTargetUs
-                if (built.source.seekable) boundedContainerSeek(built.source, Pts(seekAimUs(built, startTargetUs)), preemptible = true)
+                if (built.source.seekable) boundedContainerSeek(built.source, Pts(seekAimUs(built, startTargetUs)), preemptible = true, built.readingLane)
                 publishedPositionMicros.value = startTargetUs
                 built.startUs = startTargetUs
             }
@@ -7867,9 +7867,10 @@ internal class PlaybackCore(
         // NonCancellable, so nothing half built survives. Ownership transfers to OpenSession only
         // at the successful return.
         val rollback = mutableListOf<suspend () -> Unit>()
+        val readingLane = dispatchers.opening()
         rollback += {
             joinSourceCalls()
-            withContext(dispatchers.demux) { backendSession.close() }
+            withContext(readingLane) { backendSession.close() }
         }
         try {
             // Backend degradations (hardware fallback, colour approximation) flow into the same
@@ -8125,14 +8126,14 @@ internal class PlaybackCore(
             if (timeline == null && !plain && played == null) streamRunsLeftOut(item, source)?.let(report)
             val start = if (startAtItem) itemStart(item, source, played, askedItem.takeIf { !repeatsPlaying(it) }, report) else null
             val readFromUs = if (start != null) start.fileUs ?: 0L else startUs
-            withContext(dispatchers.demux) { source.selectStreams(readStreams) }
+            withContext(readingLane) { source.selectStreams(readStreams) }
             // Bounded as the seek of a user's is (#591), and preempted by a stop or a close when
             // this build runs on the actor; the preload's runs off it and has no mailbox to read.
             // A little early, so that the sound at the start has its full level (#1849).
             val soundOnly = audioStream != null && (videoStream == null || videoStream.isCoverArt)
             val runUp = maxOf(runUpUs, if (soundOnly) soundRunUpUs(audioStream) else 0L)
             if (readFromUs > 0L && source.seekable) {
-                boundedContainerSeek(source, Pts((readFromUs - runUp).coerceAtLeast(0L)), preemptible = pending == null)
+                boundedContainerSeek(source, Pts((readFromUs - runUp).coerceAtLeast(0L)), preemptible = pending == null, readingLane)
             }
 
             builtTracks = builtTracks
@@ -8246,6 +8247,7 @@ internal class PlaybackCore(
                 }
                 if (played != null) built.applyRun(firstRun.coerceIn(played.runs.indices))
                 built.wantedCaptions = wantedCaptions
+                built.readingLane = readingLane
                 built.startUs = readFromUs
                 // What the device was opened for, which a gapless handoff compares the next item against.
                 built.deviceRequest = if (audioPlayback != null) audioDecoder?.outputFormat else null
@@ -8733,7 +8735,7 @@ internal class PlaybackCore(
     private class SourceCall(val end: SourceCallEnd, val outcome: Result<*>)
 
     /**
-     * Runs one long native [call] of [source], a seek or a resume, on the demux lane, while the
+     * Runs one long native [call] of [source], a seek or a resume, on [lane], while the
      * actor goes on looking at its mailbox (#591, #1152). It ends early
      *
      * - for a stop or a close that waits, when [preemptible], by interrupting the source,
@@ -8743,7 +8745,7 @@ internal class PlaybackCore(
      *   after one, and with the interrupt otherwise.
      *
      * Either way the call has [SEEK_INTERRUPT_GRACE] to return, and a cut it ignores becomes the
-     * interrupt. A source that cannot interrupt is waited for, because the demux lane is the call's
+     * interrupt. A source that cannot interrupt is waited for, because its lane is the call's
      * until it returns. The three callers had a wait each, and only one of them saw a stop.
      */
     private suspend fun boundedSourceCall(
@@ -8751,9 +8753,10 @@ internal class PlaybackCore(
         preemptible: Boolean,
         supersedable: Boolean,
         keepsUntilNanos: Long = 0,
+        lane: CoroutineContext,
         call: suspend () -> Any?,
     ): SourceCall {
-        val running = scope.async(dispatchers.demux) { runCatching { call() } }
+        val running = scope.async(lane) { runCatching { call() } }
         val cuttable = supersedable && source.recoversFromCancel
         var waited = Duration.ZERO
         var stopped = false
@@ -8793,8 +8796,8 @@ internal class PlaybackCore(
      * @throws PlaybackException with [PlaybackError.SourceUnavailable] when the seek did not finish
      *         in time, or failed. A key that the item lacks stays [PlaybackError.DrmKeyMissing].
      */
-    private suspend fun boundedContainerSeek(source: PlayerMediaSource, target: Pts, preemptible: Boolean) {
-        val seek = boundedSourceCall(source, preemptible, supersedable = false) { source.seekToKeyframe(target) }
+    private suspend fun boundedContainerSeek(source: PlayerMediaSource, target: Pts, preemptible: Boolean, lane: CoroutineContext) {
+        val seek = boundedSourceCall(source, preemptible, supersedable = false, lane = lane) { source.seekToKeyframe(target) }
         if (seek.end == SourceCallEnd.Stopped) throw OpenPreempted()
         val failure = seek.outcome.exceptionOrNull() ?: when (seek.end) {
             SourceCallEnd.Returned -> return
@@ -12566,7 +12569,7 @@ internal class PlaybackCore(
             clearBuffers(rebuilt, epoch)
             // Bounded and preemptible as every container seek the actor makes (#591).
             try {
-                boundedContainerSeek(rebuilt.source, aim, preemptible = true)
+                boundedContainerSeek(rebuilt.source, aim, preemptible = true, rebuilt.readingLane)
             } catch (_: OpenPreempted) {
                 teardownSession()
                 return null
@@ -12900,7 +12903,7 @@ internal class PlaybackCore(
             return
         }
         // A blocking call on the source, so it runs on the demux lane and is bounded as a seek is.
-        val resume = boundedSourceCall(session.source, preemptible = true, supersedable = false) { session.source.resumeReading() }
+        val resume = boundedSourceCall(session.source, preemptible = true, supersedable = false, lane = session.readingLane) { session.source.resumeReading() }
         // The stop or the close that ended it runs on the next pass.
         if (resume.end == SourceCallEnd.Stopped) return
         val outcome = resume.outcome
@@ -16983,7 +16986,7 @@ internal class PlaybackCore(
                 opened
             },
             closeSession = { opened ->
-                withContext(NonCancellable + dispatchers.demux) { runCatching { opened.close() } }
+                withContext(NonCancellable + dispatchers.opening()) { runCatching { opened.close() } }
                 readers.remove(opened)?.let { val _ = runCatching { it.close() } }
             },
             ends = { it is OpenPreempted },
@@ -17946,7 +17949,7 @@ internal class PlaybackCore(
         incoming.demuxWorker = Worker(DEMUX_WORKER)
         incoming.workers.forEach { it.release(epoch) }
         incoming.demuxWorker?.let { worker ->
-            incoming.jobs += workers.launchWorker(incoming, worker, dispatchers.demux) { workers.runDemux(incoming, worker) }
+            incoming.jobs += workers.launchWorker(incoming, worker, incoming.readingLane) { workers.runDemux(incoming, worker) }
         }
         incoming.videoDecodeWorker?.let { worker ->
             incoming.jobs += workers.launchWorker(incoming, worker, dispatchers.videoDecode) { workers.runVideoDecode(incoming, worker) }
@@ -20965,7 +20968,7 @@ internal class PlaybackCore(
             // A blocking native call, so it is bounded, and it gives way to a stop, a close and a
             // newer seek. A source that was cut is not a broken one: it reads again after its next
             // seek (#1152).
-            val seek = boundedSourceCall(session.source, preemptible = true, supersedable = true, keepsUntilNanos) {
+            val seek = boundedSourceCall(session.source, preemptible = true, supersedable = true, keepsUntilNanos, session.readingLane) {
                 if (!staysPut) session.source.seekToKeyframe(aim, keyframe)
             }
             if (seek.end == SourceCallEnd.Stopped || seek.end == SourceCallEnd.Cut) {

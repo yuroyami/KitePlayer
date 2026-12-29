@@ -106,8 +106,18 @@ final object io.github.yuroyami.kiteplayer.subtitle/AssParser { // io.github.yur
     final fun trackParser(kotlin/String): io.github.yuroyami.kiteplayer.subtitle/AssTrackParser // io.github.yuroyami.kiteplayer.subtitle/AssParser.trackParser|trackParser(kotlin.String){}[0]
 }
 
+final object io.github.yuroyami.kiteplayer.subtitle/CarriedCue { // io.github.yuroyami.kiteplayer.subtitle/CarriedCue|null[0]
+    final fun read(kotlin/String, kotlin/Long, kotlin/Long): io.github.yuroyami.kiteplayer.subtitle/SubtitleCue.Text? // io.github.yuroyami.kiteplayer.subtitle/CarriedCue.read|read(kotlin.String;kotlin.Long;kotlin.Long){}[0]
+    final fun write(io.github.yuroyami.kiteplayer.subtitle/SubtitleCue.Text): kotlin/String // io.github.yuroyami.kiteplayer.subtitle/CarriedCue.write|write(io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text){}[0]
+}
+
 final object io.github.yuroyami.kiteplayer.subtitle/EastAsianText { // io.github.yuroyami.kiteplayer.subtitle/EastAsianText|null[0]
     final fun decode(kotlin/ByteArray, kotlin/String): kotlin/String? // io.github.yuroyami.kiteplayer.subtitle/EastAsianText.decode|decode(kotlin.ByteArray;kotlin.String){}[0]
+}
+
+final object io.github.yuroyami.kiteplayer.subtitle/EbuStlParser { // io.github.yuroyami.kiteplayer.subtitle/EbuStlParser|null[0]
+    final fun isEbuStl(kotlin/ByteArray): kotlin/Boolean // io.github.yuroyami.kiteplayer.subtitle/EbuStlParser.isEbuStl|isEbuStl(kotlin.ByteArray){}[0]
+    final fun parse(kotlin/ByteArray): kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue.Text> // io.github.yuroyami.kiteplayer.subtitle/EbuStlParser.parse|parse(kotlin.ByteArray){}[0]
 }
 
 final object io.github.yuroyami.kiteplayer.subtitle/LrcParser { // io.github.yuroyami.kiteplayer.subtitle/LrcParser|null[0]
@@ -129,6 +139,7 @@ final object io.github.yuroyami.kiteplayer.subtitle/SubRipParser { // io.github.
 
 final object io.github.yuroyami.kiteplayer.subtitle/SubtitleText { // io.github.yuroyami.kiteplayer.subtitle/SubtitleText|null[0]
     final fun parse(kotlin/String, kotlin/Boolean): kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue> // io.github.yuroyami.kiteplayer.subtitle/SubtitleText.parse|parse(kotlin.String;kotlin.Boolean){}[0]
+    final fun parseBytes(kotlin/ByteArray): io.github.yuroyami.kiteplayer.spi/SubtitleFileReading? // io.github.yuroyami.kiteplayer.subtitle/SubtitleText.parseBytes|parseBytes(kotlin.ByteArray){}[0]
 }
 
 final object io.github.yuroyami.kiteplayer.subtitle/TtmlParser { // io.github.yuroyami.kiteplayer.subtitle/TtmlParser|null[0]
@@ -138,7 +149,13 @@ final object io.github.yuroyami.kiteplayer.subtitle/TtmlParser { // io.github.yu
 }
 
 final object io.github.yuroyami.kiteplayer.subtitle/WebVttParser { // io.github.yuroyami.kiteplayer.subtitle/WebVttParser|null[0]
+    final fun carrying(kotlin/String): kotlin/String? // io.github.yuroyami.kiteplayer.subtitle/WebVttParser.carrying|carrying(kotlin.String){}[0]
     final fun parse(kotlin/String): kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue.Text> // io.github.yuroyami.kiteplayer.subtitle/WebVttParser.parse|parse(kotlin.String){}[0]
     final fun parseCueBody(kotlin/String): kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/StyledSpan> // io.github.yuroyami.kiteplayer.subtitle/WebVttParser.parseCueBody|parseCueBody(kotlin.String){}[0]
     final fun trackParser(kotlin/String): io.github.yuroyami.kiteplayer.subtitle/WebVttTrackParser // io.github.yuroyami.kiteplayer.subtitle/WebVttParser.trackParser|trackParser(kotlin.String){}[0]
+}
+
+final object io.github.yuroyami.kiteplayer.subtitle/YouTubeCaptionParser { // io.github.yuroyami.kiteplayer.subtitle/YouTubeCaptionParser|null[0]
+    final fun isYouTube(kotlin/String): kotlin/Boolean // io.github.yuroyami.kiteplayer.subtitle/YouTubeCaptionParser.isYouTube|isYouTube(kotlin.String){}[0]
+    final fun parse(kotlin/String): kotlin.collections/List<io.github.yuroyami.kiteplayer.subtitle/SubtitleCue.Text> // io.github.yuroyami.kiteplayer.subtitle/YouTubeCaptionParser.parse|parse(kotlin.String){}[0]
 }

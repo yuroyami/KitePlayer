@@ -20,6 +20,11 @@ final enum class io.github.yuroyami.kiteplayer.io/RemoteFailure : kotlin/Enum<io
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.io/RemoteFailure> // io.github.yuroyami.kiteplayer.io/RemoteFailure.values|values#static(){}[0]
 }
 
+abstract fun interface io.github.yuroyami.kiteplayer.io/MediaFolder { // io.github.yuroyami.kiteplayer.io/MediaFolder|null[0]
+    abstract suspend fun entries(): kotlin.collections/List<io.github.yuroyami.kiteplayer.io/MediaFolderEntry> // io.github.yuroyami.kiteplayer.io/MediaFolder.entries|entries(){}[0]
+    open fun parts(): kotlinx.coroutines.flow/Flow<kotlin.collections/List<io.github.yuroyami.kiteplayer.io/MediaFolderEntry>> // io.github.yuroyami.kiteplayer.io/MediaFolder.parts|parts(){}[0]
+}
+
 abstract interface io.github.yuroyami.kiteplayer.io/Connection : kotlin/AutoCloseable { // io.github.yuroyami.kiteplayer.io/Connection|null[0]
     abstract fun cancel() // io.github.yuroyami.kiteplayer.io/Connection.cancel|cancel(){}[0]
     abstract fun close() // io.github.yuroyami.kiteplayer.io/Connection.close|close(){}[0]
@@ -39,6 +44,46 @@ abstract interface io.github.yuroyami.kiteplayer.io/RemoteFile : kotlin/AutoClos
         abstract fun <get-readChunk>(): kotlin/Int // io.github.yuroyami.kiteplayer.io/RemoteFile.readChunk.<get-readChunk>|<get-readChunk>(){}[0]
 
     abstract suspend fun read(kotlin/Long, kotlin/Int): kotlin/Int // io.github.yuroyami.kiteplayer.io/RemoteFile.read|read(kotlin.Long;kotlin.Int){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.io/MediaFolderEntry { // io.github.yuroyami.kiteplayer.io/MediaFolderEntry|null[0]
+    constructor <init>(kotlin/String, kotlin/String, io.github.yuroyami.kiteplayer.io/MediaFolder? = ..., io.github.yuroyami.kiteplayer/MediaIoFactory? = ..., kotlin/Long? = ..., kotlin/Long? = ...) // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.<init>|<init>(kotlin.String;kotlin.String;io.github.yuroyami.kiteplayer.io.MediaFolder?;io.github.yuroyami.kiteplayer.MediaIoFactory?;kotlin.Long?;kotlin.Long?){}[0]
+
+    final val changedAtMillis // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.changedAtMillis|{}changedAtMillis[0]
+        final fun <get-changedAtMillis>(): kotlin/Long? // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.changedAtMillis.<get-changedAtMillis>|<get-changedAtMillis>(){}[0]
+    final val folder // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.folder|{}folder[0]
+        final fun <get-folder>(): io.github.yuroyami.kiteplayer.io/MediaFolder? // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.folder.<get-folder>|<get-folder>(){}[0]
+    final val io // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.io|{}io[0]
+        final fun <get-io>(): io.github.yuroyami.kiteplayer/MediaIoFactory? // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.io.<get-io>|<get-io>(){}[0]
+    final val name // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.name|{}name[0]
+        final fun <get-name>(): kotlin/String // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.name.<get-name>|<get-name>(){}[0]
+    final val size // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.size|{}size[0]
+        final fun <get-size>(): kotlin/Long? // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.size.<get-size>|<get-size>(){}[0]
+    final val uri // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.uri|{}uri[0]
+        final fun <get-uri>(): kotlin/String // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.uri.<get-uri>|<get-uri>(){}[0]
+
+    final fun copy(kotlin/String = ..., kotlin/String = ..., io.github.yuroyami.kiteplayer.io/MediaFolder? = ..., io.github.yuroyami.kiteplayer/MediaIoFactory? = ..., kotlin/Long? = ..., kotlin/Long? = ...): io.github.yuroyami.kiteplayer.io/MediaFolderEntry // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.copy|copy(kotlin.String;kotlin.String;io.github.yuroyami.kiteplayer.io.MediaFolder?;io.github.yuroyami.kiteplayer.MediaIoFactory?;kotlin.Long?;kotlin.Long?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.io/MediaFolderEntry.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.io/MediaFolderOptions { // io.github.yuroyami.kiteplayer.io/MediaFolderOptions|null[0]
+    constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
+
+    final val films // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.films|{}films[0]
+        final fun <get-films>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.films.<get-films>|<get-films>(){}[0]
+    final val samples // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.samples|{}samples[0]
+        final fun <get-samples>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.samples.<get-samples>|<get-samples>(){}[0]
+    final val songs // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.songs|{}songs[0]
+        final fun <get-songs>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.songs.<get-songs>|<get-songs>(){}[0]
+    final val subfolders // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.subfolders|{}subfolders[0]
+        final fun <get-subfolders>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.subfolders.<get-subfolders>|<get-subfolders>(){}[0]
+
+    final fun copy(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer.io/MediaFolderOptions // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.copy|copy(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.io/MediaFolderOptions.toString|toString(){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.io/MediaIoException : io.github.yuroyami.kiteplayer/SourceFailure, kotlin/Exception { // io.github.yuroyami.kiteplayer.io/MediaIoException|null[0]
@@ -71,12 +116,37 @@ final class io.github.yuroyami.kiteplayer.io/RemoteFileMediaIo : io.github.yuroy
     }
 }
 
+final fun io.github.yuroyami.kiteplayer.io/MediaFolder(kotlin/String): io.github.yuroyami.kiteplayer.io/MediaFolder // io.github.yuroyami.kiteplayer.io/MediaFolder|MediaFolder(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.io/hostAddresses(kotlin/String): kotlin.collections/List<kotlin/String> // io.github.yuroyami.kiteplayer.io/hostAddresses|hostAddresses(kotlin.String){}[0]
 final fun io.github.yuroyami.kiteplayer.io/listenUdp(kotlin/Int, kotlin/Int, kotlin/String? = ...): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/listenUdp|listenUdp(kotlin.Int;kotlin.Int;kotlin.String?){}[0]
 final fun io.github.yuroyami.kiteplayer.io/openTcp(kotlin/String, kotlin/Int, kotlin.time/Duration, kotlin/Function0<kotlin/Boolean> = ...): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/openTcp|openTcp(kotlin.String;kotlin.Int;kotlin.time.Duration;kotlin.Function0<kotlin.Boolean>){}[0]
 final fun io.github.yuroyami.kiteplayer.io/openUdp(kotlin/String, kotlin/Int, kotlin/Int): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/openUdp|openUdp(kotlin.String;kotlin.Int;kotlin.Int){}[0]
+final suspend fun (io.github.yuroyami.kiteplayer.io/MediaFolder).io.github.yuroyami.kiteplayer.io/items(io.github.yuroyami.kiteplayer.io/MediaFolderOptions = ...): kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> // io.github.yuroyami.kiteplayer.io/items|items@io.github.yuroyami.kiteplayer.io.MediaFolder(io.github.yuroyami.kiteplayer.io.MediaFolderOptions){}[0]
+final suspend fun (io.github.yuroyami.kiteplayer/KitePlayer).io.github.yuroyami.kiteplayer.io/addFolderToQueue(io.github.yuroyami.kiteplayer.io/MediaFolder? = ..., io.github.yuroyami.kiteplayer.io/MediaFolderOptions = ...): kotlin/Int // io.github.yuroyami.kiteplayer.io/addFolderToQueue|addFolderToQueue@io.github.yuroyami.kiteplayer.KitePlayer(io.github.yuroyami.kiteplayer.io.MediaFolder?;io.github.yuroyami.kiteplayer.io.MediaFolderOptions){}[0]
+final suspend fun (io.github.yuroyami.kiteplayer/MediaItem).io.github.yuroyami.kiteplayer.io/withFilesBeside(): io.github.yuroyami.kiteplayer/MediaItem // io.github.yuroyami.kiteplayer.io/withFilesBeside|withFilesBeside@io.github.yuroyami.kiteplayer.MediaItem(){}[0]
 final suspend fun <#A: kotlin/AutoCloseable> io.github.yuroyami.kiteplayer.io/openOn(kotlinx.coroutines/CoroutineDispatcher, kotlin.coroutines/SuspendFunction0<#A>): #A // io.github.yuroyami.kiteplayer.io/openOn|openOn(kotlinx.coroutines.CoroutineDispatcher;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.AutoCloseable>}[0]
 final suspend fun io.github.yuroyami.kiteplayer.io/connectTcp(kotlin/String, kotlin/Int, kotlin.time/Duration): io.github.yuroyami.kiteplayer.io/Connection // io.github.yuroyami.kiteplayer.io/connectTcp|connectTcp(kotlin.String;kotlin.Int;kotlin.time.Duration){}[0]
+
+final class io.github.yuroyami.kiteplayer.io/ShareFolder : io.github.yuroyami.kiteplayer.io/MediaFolder { // io.github.yuroyami.kiteplayer.io/ShareFolder|null[0]
+    constructor <init>(kotlin/String, kotlinx.coroutines/CoroutineDispatcher, kotlin.coroutines/SuspendFunction2<kotlin/String, kotlin.coroutines/SuspendFunction1<kotlin.collections/List<io.github.yuroyami.kiteplayer.io/ShareName>, kotlin/Unit>, kotlin/Unit>) // io.github.yuroyami.kiteplayer.io/ShareFolder.<init>|<init>(kotlin.String;kotlinx.coroutines.CoroutineDispatcher;kotlin.coroutines.SuspendFunction2<kotlin.String,kotlin.coroutines.SuspendFunction1<kotlin.collections.List<io.github.yuroyami.kiteplayer.io.ShareName>,kotlin.Unit>,kotlin.Unit>){}[0]
+
+    final fun parts(): kotlinx.coroutines.flow/Flow<kotlin.collections/List<io.github.yuroyami.kiteplayer.io/MediaFolderEntry>> // io.github.yuroyami.kiteplayer.io/ShareFolder.parts|parts(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.io/ShareFolder.toString|toString(){}[0]
+    final suspend fun entries(): kotlin.collections/List<io.github.yuroyami.kiteplayer.io/MediaFolderEntry> // io.github.yuroyami.kiteplayer.io/ShareFolder.entries|entries(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer.io/ShareName { // io.github.yuroyami.kiteplayer.io/ShareName|null[0]
+    constructor <init>(kotlin/String, kotlin/Boolean, kotlin/Long?, kotlin/Long?) // io.github.yuroyami.kiteplayer.io/ShareName.<init>|<init>(kotlin.String;kotlin.Boolean;kotlin.Long?;kotlin.Long?){}[0]
+
+    final val changedAtMillis // io.github.yuroyami.kiteplayer.io/ShareName.changedAtMillis|{}changedAtMillis[0]
+        final fun <get-changedAtMillis>(): kotlin/Long? // io.github.yuroyami.kiteplayer.io/ShareName.changedAtMillis.<get-changedAtMillis>|<get-changedAtMillis>(){}[0]
+    final val isFolder // io.github.yuroyami.kiteplayer.io/ShareName.isFolder|{}isFolder[0]
+        final fun <get-isFolder>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.io/ShareName.isFolder.<get-isFolder>|<get-isFolder>(){}[0]
+    final val name // io.github.yuroyami.kiteplayer.io/ShareName.name|{}name[0]
+        final fun <get-name>(): kotlin/String // io.github.yuroyami.kiteplayer.io/ShareName.name.<get-name>|<get-name>(){}[0]
+    final val size // io.github.yuroyami.kiteplayer.io/ShareName.size|{}size[0]
+        final fun <get-size>(): kotlin/Long? // io.github.yuroyami.kiteplayer.io/ShareName.size.<get-size>|<get-size>(){}[0]
+}
 
 // Targets: [apple, linux]
 final fun (io.github.yuroyami.kiteplayer/MediaIo.Companion).io.github.yuroyami.kiteplayer.io/ofPath(kotlin/String): io.github.yuroyami.kiteplayer/MediaIoFactory // io.github.yuroyami.kiteplayer.io/ofPath|ofPath@io.github.yuroyami.kiteplayer.MediaIo.Companion(kotlin.String){}[0]

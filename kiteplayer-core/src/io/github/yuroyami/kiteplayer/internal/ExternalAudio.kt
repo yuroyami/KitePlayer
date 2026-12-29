@@ -17,6 +17,7 @@ import io.github.yuroyami.kiteplayer.spi.OpenContext
 import io.github.yuroyami.kiteplayer.spi.PlayerMediaSource
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
+import io.github.yuroyami.kiteplayer.spi.ReadState
 import io.github.yuroyami.kiteplayer.spi.SubtitleDecoderFactory
 import io.github.yuroyami.kiteplayer.spi.VideoDecoderFactory
 import kotlinx.atomicfu.atomic
@@ -385,6 +386,9 @@ internal class ExternalAudioSource(
     private class Reader(val source: PlayerMediaSource, val input: ExternalAudioInput?) {
         /** The reader's own indexes of the streams it reads. */
         var selected: Set<Int> = emptySet()
+
+        /** [readState] is asked from other threads. */
+        @kotlin.concurrent.Volatile
         var reading = false
 
         /** The one packet read ahead, which the merge compares, and its time. */
@@ -451,6 +455,8 @@ internal class ExternalAudioSource(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            // It was cut for a seek, which moves it, and it is not broken.
+            if (reader.source.readState == ReadState.NeedsSeek) throw failure
             reader.lost = true
             reader.reading = false
             reader.dropAhead()
@@ -575,6 +581,20 @@ internal class ExternalAudioSource(
         readers.forEach { if (!it.source.interrupt()) all = false }
         return all
     }
+
+    /** A cut is for every reader, so each of them has to read on after it. */
+    override val recoversFromCancel: Boolean get() = readers.all { it.lost || it.source.recoversFromCancel }
+
+    /** Cuts every reader, since the lane may wait inside any one. */
+    override fun cancelRead() = readers.forEach { if (!it.lost) it.source.cancelRead() }
+
+    /** One that is not read stays cut until it is chosen again, and then it seeks before its first read. */
+    override val readState: ReadState
+        get() = when {
+            main.readState == ReadState.Stopped -> ReadState.Stopped
+            readers.any { it.reading && it.source.readState == ReadState.NeedsSeek } -> ReadState.NeedsSeek
+            else -> ReadState.Ready
+        }
 
     /**
      * The packet with the lowest decode time among the readers that are read, one packet read

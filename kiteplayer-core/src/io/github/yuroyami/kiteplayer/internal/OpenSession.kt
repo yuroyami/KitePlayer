@@ -248,6 +248,13 @@ internal class OpenSession(
     /** The player's one overlay counter, which every session shares (#891). */
     val overlayGeneration: AtomicLong,
 ) {
+    /**
+     * The lane this session's source is read on, its own and no other session's. The demux worker holds
+     * its lane from one packet to the next until the read-ahead is full. On one lane for all, the
+     * session that ended could not finish at a join until then, and the picture stood still.
+     */
+    lateinit var readingLane: kotlin.coroutines.CoroutineContext
+
     private val opened = atomic(backendSession)
 
     /** Replaced by the demux lane alone, between two reads, when an audio file is added (#1297). */

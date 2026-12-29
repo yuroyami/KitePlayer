@@ -33,6 +33,7 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend : io.git
 
     final fun describeForDiagnostics(): kotlin/String // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend.describeForDiagnostics|describeForDiagnostics(){}[0]
     final fun subtitleFileParser(): io.github.yuroyami.kiteplayer.spi/SubtitleFileParser // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend.subtitleFileParser|subtitleFileParser(){}[0]
+    final suspend fun decodesInHardware(kotlin/String, kotlin/Int?, kotlin/Int?): kotlin/Boolean? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend.decodesInHardware|decodesInHardware(kotlin.String;kotlin.Int?;kotlin.Int?){}[0]
     final suspend fun open(io.github.yuroyami.kiteplayer/MediaItem): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem){}[0]
     final suspend fun open(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/OpenContext): io.github.yuroyami.kiteplayer.spi/BackendSession // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegMediaBackend.open|open(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.OpenContext){}[0]
 }
@@ -44,10 +45,16 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegResampler : io.github
 }
 
 final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource : io.github.yuroyami.kiteplayer.spi/PlayerMediaSource, io.github.yuroyami.kiteplayer.spi/RecordingCapable { // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource|null[0]
+    final val angles // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.angles|{}angles[0]
+        final fun <get-angles>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/CameraAngle> // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.angles.<get-angles>|<get-angles>(){}[0]
     final val attachments // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.attachments|{}attachments[0]
         final fun <get-attachments>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/MediaAttachment> // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.attachments.<get-attachments>|<get-attachments>(){}[0]
+    final val captionServices // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.captionServices|{}captionServices[0]
+        final fun <get-captionServices>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/CaptionServiceInfo> // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.captionServices.<get-captionServices>|<get-captionServices>(){}[0]
     final val chapters // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.chapters|{}chapters[0]
         final fun <get-chapters>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.chapters.<get-chapters>|<get-chapters>(){}[0]
+    final val container // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.container|{}container[0]
+        final fun <get-container>(): io.github.yuroyami.kiteplayer/MediaContainer? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.container.<get-container>|<get-container>(){}[0]
     final val containerBitrateBps // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.containerBitrateBps|{}containerBitrateBps[0]
         final fun <get-containerBitrateBps>(): kotlin/Long? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.containerBitrateBps.<get-containerBitrateBps>|<get-containerBitrateBps>(){}[0]
     final val duration // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.duration|{}duration[0]
@@ -62,6 +69,8 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource : io.github.yu
         final fun <get-firstVideo>(): io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.firstVideo.<get-firstVideo>|<get-firstVideo>(){}[0]
     final val liveHoldBack // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.liveHoldBack|{}liveHoldBack[0]
         final fun <get-liveHoldBack>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.liveHoldBack.<get-liveHoldBack>|<get-liveHoldBack>(){}[0]
+    final val liveLimits // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.liveLimits|{}liveLimits[0]
+        final fun <get-liveLimits>(): io.github.yuroyami.kiteplayer.spi/LiveLimits? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.liveLimits.<get-liveLimits>|<get-liveLimits>(){}[0]
     final val liveReserve // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.liveReserve|{}liveReserve[0]
         final fun <get-liveReserve>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.liveReserve.<get-liveReserve>|<get-liveReserve>(){}[0]
     final val liveWindow // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.liveWindow|{}liveWindow[0]
@@ -88,8 +97,12 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource : io.github.yu
         final fun <get-selectedVariant>(): kotlin/Int? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.selectedVariant.<get-selectedVariant>|<get-selectedVariant>(){}[0]
     final val separateAudioRenditions // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.separateAudioRenditions|{}separateAudioRenditions[0]
         final fun <get-separateAudioRenditions>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.separateAudioRenditions.<get-separateAudioRenditions>|<get-separateAudioRenditions>(){}[0]
+    final val sessionData // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.sessionData|{}sessionData[0]
+        final fun <get-sessionData>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/HlsSessionData> // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.sessionData.<get-sessionData>|<get-sessionData>(){}[0]
     final val showsOnArrival // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.showsOnArrival|{}showsOnArrival[0]
         final fun <get-showsOnArrival>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.showsOnArrival.<get-showsOnArrival>|<get-showsOnArrival>(){}[0]
+    final val sizeBytes // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.sizeBytes|{}sizeBytes[0]
+        final fun <get-sizeBytes>(): kotlin/Long? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
     final val streamDivergences // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.streamDivergences|{}streamDivergences[0]
         final fun <get-streamDivergences>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/StreamDivergence> // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.streamDivergences.<get-streamDivergences>|<get-streamDivergences>(){}[0]
     final val streamRuns // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.streamRuns|{}streamRuns[0]
@@ -119,16 +132,21 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource : io.github.yu
     final fun decodesVariant(kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.decodesVariant|decodesVariant(kotlin.Int){}[0]
     final fun fromSegmentTime(io.github.yuroyami.kiteplayer/Pts): io.github.yuroyami.kiteplayer/Pts // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.fromSegmentTime|fromSegmentTime(io.github.yuroyami.kiteplayer.Pts){}[0]
     final fun interrupt(): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.interrupt|interrupt(){}[0]
+    final fun leavesOut(io.github.yuroyami.kiteplayer/Pts, io.github.yuroyami.kiteplayer/Pts): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.leavesOut|leavesOut(io.github.yuroyami.kiteplayer.Pts;io.github.yuroyami.kiteplayer.Pts){}[0]
     final fun pauseReading(): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.pauseReading|pauseReading(){}[0]
     final fun positionAtTimeOfDay(kotlin/Long): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.positionAtTimeOfDay|positionAtTimeOfDay(kotlin.Long){}[0]
     final fun recordUpTo(io.github.yuroyami.kiteplayer/Pts): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.recordUpTo|recordUpTo(io.github.yuroyami.kiteplayer.Pts){}[0]
     final fun resumeReading(): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.resumeReading|resumeReading(){}[0]
     final fun selectStreams(kotlin.collections/Set<kotlin/Int>) // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.selectStreams|selectStreams(kotlin.collections.Set<kotlin.Int>){}[0]
+    final fun splitRecording(kotlin/Function0<io.github.yuroyami.kiteplayer/RecordingSink>) // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.splitRecording|splitRecording(kotlin.Function0<io.github.yuroyami.kiteplayer.RecordingSink>){}[0]
+    final fun splitRecording(kotlin/String) // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.splitRecording|splitRecording(kotlin.String){}[0]
     final fun startRecording(io.github.yuroyami.kiteplayer/RecordingSink) // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.startRecording|startRecording(io.github.yuroyami.kiteplayer.RecordingSink){}[0]
     final fun startRecording(kotlin/String) // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.startRecording|startRecording(kotlin.String){}[0]
     final fun stopRecording() // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.stopRecording|stopRecording(){}[0]
     final fun timeOfDayAt(io.github.yuroyami.kiteplayer/Pts): kotlin/Long? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.timeOfDayAt|timeOfDayAt(io.github.yuroyami.kiteplayer.Pts){}[0]
     final fun videoDecoderFactories(): kotlin.collections/List<io.github.yuroyami.kiteplayer.spi/VideoDecoderFactory> // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.videoDecoderFactories|videoDecoderFactories(){}[0]
+    final suspend fun frameCounter(io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo): io.github.yuroyami.kiteplayer.spi/FrameCounter? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.frameCounter|frameCounter(io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo){}[0]
+    final suspend fun openRelated(kotlin/String): io.github.yuroyami.kiteplayer/MediaIo? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.openRelated|openRelated(kotlin.String){}[0]
     final suspend fun readPacket(): io.github.yuroyami.kiteplayer.spi/PlayerPacket? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.readPacket|readPacket(){}[0]
     final suspend fun seekToKeyframe(io.github.yuroyami.kiteplayer/Pts): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.seekToKeyframe|seekToKeyframe(io.github.yuroyami.kiteplayer.Pts){}[0]
     final suspend fun seekToKeyframe(io.github.yuroyami.kiteplayer/Pts, io.github.yuroyami.kiteplayer/KeyframeChoice): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegSource.seekToKeyframe|seekToKeyframe(io.github.yuroyami.kiteplayer.Pts;io.github.yuroyami.kiteplayer.KeyframeChoice){}[0]
@@ -149,8 +167,6 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame : io.githu
         final fun <get-closedCaptions>(): kotlin/ByteArray? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.closedCaptions.<get-closedCaptions>|<get-closedCaptions>(){}[0]
     final val colorSpace // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.colorSpace|{}colorSpace[0]
         final fun <get-colorSpace>(): io.github.yuroyami.kiteplayer.spi/ColorSpaceInfo // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.colorSpace.<get-colorSpace>|<get-colorSpace>(){}[0]
-    final val crop // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.crop|{}crop[0]
-        final fun <get-crop>(): io.github.yuroyami.kiteplayer/PictureCrop? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.crop.<get-crop>|<get-crop>(){}[0]
     final val dolbyVision // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.dolbyVision|{}dolbyVision[0]
         final fun <get-dolbyVision>(): io.github.yuroyami.kiteplayer.spi/DolbyVisionReshaping? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.dolbyVision.<get-dolbyVision>|<get-dolbyVision>(){}[0]
     final val duration // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.duration|{}duration[0]
@@ -180,10 +196,15 @@ final class io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame : io.githu
     final val size // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.size|{}size[0]
         final fun <get-size>(): io.github.yuroyami.kiteplayer/VideoSize // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.size.<get-size>|<get-size>(){}[0]
 
+    final var crop // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.crop|{}crop[0]
+        final fun <get-crop>(): io.github.yuroyami.kiteplayer/PictureCrop? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.crop.<get-crop>|<get-crop>(){}[0]
+
     final fun close() // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.close|close(){}[0]
     final fun copyPlane(kotlin/Int, kotlin/ByteArray, kotlin/Int) // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.copyPlane|copyPlane(kotlin.Int;kotlin.ByteArray;kotlin.Int){}[0]
+    final fun cropTo(io.github.yuroyami.kiteplayer/PictureCrop): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.cropTo|cropTo(io.github.yuroyami.kiteplayer.PictureCrop){}[0]
     final fun planeHeight(kotlin/Int): kotlin/Int // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.planeHeight|planeHeight(kotlin.Int){}[0]
     final fun planeStride(kotlin/Int): kotlin/Int // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.planeStride|planeStride(kotlin.Int){}[0]
+    final fun sampledRgba(kotlin/Int, kotlin/Int): kotlin/ByteArray? // io.github.yuroyami.kiteplayer.ffmpeg/KiteFFmpegVideoFrame.sampledRgba|sampledRgba(kotlin.Int;kotlin.Int){}[0]
 }
 
 final class io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail { // io.github.yuroyami.kiteplayer.ffmpeg/Thumbnail|null[0]
@@ -232,6 +253,7 @@ final object io.github.yuroyami.kiteplayer.ffmpeg/Thumbnails { // io.github.yuro
 }
 
 final object io.github.yuroyami.kiteplayer.ffmpeg/Waveforms { // io.github.yuroyami.kiteplayer.ffmpeg/Waveforms|null[0]
+    final fun filling(io.github.yuroyami.kiteplayer/MediaItem, kotlin/Int = ..., io.github.yuroyami.kiteplayer/TrackId? = ...): kotlinx.coroutines.flow/Flow<io.github.yuroyami.kiteplayer.ffmpeg/Waveform> // io.github.yuroyami.kiteplayer.ffmpeg/Waveforms.filling|filling(io.github.yuroyami.kiteplayer.MediaItem;kotlin.Int;io.github.yuroyami.kiteplayer.TrackId?){}[0]
     final suspend fun of(io.github.yuroyami.kiteplayer/MediaItem, kotlin/Int = ..., io.github.yuroyami.kiteplayer/TrackId? = ...): io.github.yuroyami.kiteplayer.ffmpeg/Waveform // io.github.yuroyami.kiteplayer.ffmpeg/Waveforms.of|of(io.github.yuroyami.kiteplayer.MediaItem;kotlin.Int;io.github.yuroyami.kiteplayer.TrackId?){}[0]
 }
 
@@ -243,6 +265,7 @@ final fun (io.github.yuroyami.kiteplayer/MediaItem).io.github.yuroyami.kiteplaye
 final fun (io.github.yuroyami.kiteplayer/MediaItem).io.github.yuroyami.kiteplayer.ffmpeg/withVideoFilter(io.github.yuroyami.kiteffmpeg.dsl/FilterChain<io.github.yuroyami.kiteffmpeg.dsl/VideoStep>): io.github.yuroyami.kiteplayer/MediaItem // io.github.yuroyami.kiteplayer.ffmpeg/withVideoFilter|withVideoFilter@io.github.yuroyami.kiteplayer.MediaItem(io.github.yuroyami.kiteffmpeg.dsl.FilterChain<io.github.yuroyami.kiteffmpeg.dsl.VideoStep>){}[0]
 final fun io.github.yuroyami.kiteplayer.ffmpeg/playsCodec(kotlin/String): kotlin/Boolean // io.github.yuroyami.kiteplayer.ffmpeg/playsCodec|playsCodec(kotlin.String){}[0]
 final suspend fun (io.github.yuroyami.kiteplayer.spi/SoftwareReadableFrame).io.github.yuroyami.kiteplayer.ffmpeg/encodeImage(io.github.yuroyami.kiteplayer.ffmpeg/SnapshotFormat = ..., kotlin/Boolean = ...): kotlin/ByteArray // io.github.yuroyami.kiteplayer.ffmpeg/encodeImage|encodeImage@io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame(io.github.yuroyami.kiteplayer.ffmpeg.SnapshotFormat;kotlin.Boolean){}[0]
+final suspend fun io.github.yuroyami.kiteplayer.ffmpeg/decodesInHardware(kotlin/String, kotlin/Int?, kotlin/Int?): kotlin/Boolean? // io.github.yuroyami.kiteplayer.ffmpeg/decodesInHardware|decodesInHardware(kotlin.String;kotlin.Int?;kotlin.Int?){}[0]
 
 // Targets: [native]
 final class io.github.yuroyami.kiteplayer.ffmpeg/UploadPlanePool { // io.github.yuroyami.kiteplayer.ffmpeg/UploadPlanePool|null[0]

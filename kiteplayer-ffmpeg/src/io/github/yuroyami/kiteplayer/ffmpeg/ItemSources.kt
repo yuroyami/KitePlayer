@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteffmpeg.FFmpegError
 import io.github.yuroyami.kiteffmpeg.FFmpegException
 import io.github.yuroyami.kiteffmpeg.MediaByteSource
 import io.github.yuroyami.kiteffmpeg.MediaSource
+import io.github.yuroyami.kiteffmpeg.open
 import io.github.yuroyami.kiteffmpeg.OpenInterrupt
 import io.github.yuroyami.kiteplayer.network.HlsTtml
 import io.github.yuroyami.kiteplayer.network.dash.DashDoor
@@ -87,6 +88,8 @@ internal data class OpenedItem(
     val arriving: (() -> Long?)? = null,
     /** The item's own reader, which opens the addresses that an HLS stream names, or null for any other item. */
     val related: MediaIo? = null,
+    /** The tags that are not UTF-8 (#1822). */
+    val rawTags: RawTags = RawTags(),
 ) {
     /** The blocking source, for the callers that read one: thumbnails, waveforms, loudness and the tests. */
     val source: MediaSource
@@ -103,7 +106,7 @@ internal fun interface ReaderOpener {
      * serves the addresses the playlist names. Every reader lives on [lifetime]. The opener owns [io]
      * from the call on and closes it when this throws, as the blocking open does.
      */
-    suspend fun open(io: MediaIo, options: Map<String, String>, hls: HlsOpen?, lifetime: Job): SourceInput
+    suspend fun open(io: MediaIo, options: DemuxOptions, hls: HlsOpen?, lifetime: Job): SourceInput
 }
 
 /**
@@ -199,6 +202,7 @@ internal suspend fun openItem(
     val descriptor = if (io == null && item.uri == "fd:") options["fd"]?.toIntOrNull()?.let(::descriptorByteSource) else null
     // It stays with the source the open returns, as MediaSource.interrupt() does.
     val cancel = OpenInterrupt()
+    val rawTags = RawTags()
     // A list of stream addresses is not media: the streams it names are (#450). The player opens
     // those, each as an item of its own, so the open only says that this is a PLS file, or an M3U
     // list with no HLS tags (#1312).
@@ -251,12 +255,12 @@ internal suspend fun openItem(
             val read = OpeningMediaIo(hls?.playlist ?: growing ?: io, item.uri, goesBack = readsPackets)
             val input = try {
                 if (readerOpener != null) {
-                    readerOpener.open(read, if (hls == null) options else options + hls.options(item), hls, lifetime)
+                    readerOpener.open(read, DemuxOptions(options = if (hls == null) options else options + hls.options(item), tagDecoder = rawTags), hls, lifetime)
                 } else {
                     val bridge = BlockingMediaIo(read, lifetime)
                     val opened = openCancellably({ cancel.interrupt(); bridge.interrupt() }) {
                         if (hls == null) {
-                            MediaSource.open(bridge, options, cancel)
+                            MediaSource.open(bridge, DemuxOptions(options = options, tagDecoder = rawTags), cancel)
                         } else {
                             MediaSource.open(
                                 bridge,
@@ -294,6 +298,7 @@ internal suspend fun openItem(
                 realTimeScheme = hls == null && fallbackScheme(item.uri) in realTimeReaderSchemes,
                 endless = input.formatName == CAMERA_FORMAT && io.size == null,
                 container = hls?.container ?: containerOf(input, read.head),
+                rawTags = rawTags,
                 sizeBytes = if (hls != null || item.growth != null || input.formatName in STREAM_FORMATS) null else io.size,
                 arriving = if (hls == null && item.growth == null && io.isForwardOnlyFile && io.seekable) io::size else null,
             )
@@ -301,18 +306,18 @@ internal suspend fun openItem(
         // No protocol reads the descriptor now, so no protocol is left to consume its key.
         descriptor != null -> {
             val head = headOf(descriptor)
-            val input = BlockingInput(openCancellably(cancel::interrupt) { MediaSource.open(descriptor, options - "fd", cancel) })
-            OpenedItem(input, null, cancel, container = containerOf(input, head), captionServices = captionsOf(input, head), sizeBytes = descriptor.size.takeIf { item.growth == null && input.formatName !in STREAM_FORMATS })
+            val input = BlockingInput(openCancellably(cancel::interrupt) { MediaSource.open(descriptor, DemuxOptions(options = options - "fd", tagDecoder = rawTags), cancel) })
+            OpenedItem(input, null, cancel, rawTags = rawTags, container = containerOf(input, head), captionServices = captionsOf(input, head), sizeBytes = descriptor.size.takeIf { item.growth == null && input.formatName !in STREAM_FORMATS })
         }
         else -> {
             // Refused before anything is opened, so a scheme with no protocol sends nothing anywhere.
             requireFallbackScheme(item.uri)
-            val source = openCancellably(cancel::interrupt) { openUrlFallback(item.uri, item.formatHint, options, readTimeout, cancel) }
+            val source = openCancellably(cancel::interrupt) { openUrlFallback(item.uri, item.formatHint, options, readTimeout, cancel, rawTags) }
             val input = BlockingInput(source)
             // FFmpeg read the file itself, so its size and its first bytes are looked up beside it.
             val file = if (source.formatName in STREAM_FORMATS) null else FileUri.localPath(item.uri)?.let(::localFileFacts)
             val facts = file.takeIf { item.growth == null }
-            OpenedItem(input, null, cancel, container = containerOf(input, file?.head), captionServices = captionsOf(input, file?.head), sizeBytes = facts?.size, realTimeScheme = fallbackScheme(item.uri) in realTimeSchemes || source.formatName == "sdp", endless = source.formatName == CAMERA_FORMAT && !source.isSeekable)
+            OpenedItem(input, null, cancel, rawTags = rawTags, container = containerOf(input, file?.head), captionServices = captionsOf(input, file?.head), sizeBytes = facts?.size, realTimeScheme = fallbackScheme(item.uri) in realTimeSchemes || source.formatName == "sdp", endless = source.formatName == CAMERA_FORMAT && !source.isSeekable)
         }
     }
 }
@@ -494,9 +499,14 @@ private fun openUrlFallback(
     options: Map<String, String>,
     readTimeout: Duration?,
     cancel: OpenInterrupt,
+    rawTags: RawTags,
 ): MediaSource =
     // Keys the demuxer did not consume come back from KiteFFmpeg instead of being dropped.
-    MediaSource.open(fallbackAddress(uri, readTimeout), urlFallbackOptions(uri, options, formatHint, readTimeout), cancel)
+    MediaSource.open(
+        fallbackAddress(uri, readTimeout),
+        DemuxOptions(options = urlFallbackOptions(uri, options, formatHint, readTimeout), tagDecoder = rawTags),
+        cancel,
+    )
 
 /**
  * The options the URL fallback opens [uri] with: [options], plus what bounds a read on its scheme

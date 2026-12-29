@@ -712,7 +712,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      * once the audio already buffered has played, as a [setBalance] change is. Published as
      * [PlayerSnapshot.nightMode].
      *
-     * A Dolby Digital sound (AC-3) can carry a gain of its own for late hours. The night mode then uses that
+     * A Dolby Digital sound (AC-3 or E-AC-3) can carry a gain of its own for late hours. The night mode then uses that
      * one and not the player's, and the two never add up (#1820).
      */
     @Throws(IllegalStateException::class)
@@ -2005,7 +2005,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      *
      * The file holds the selected video track and every audio and subtitle track, because the
      * player reads all of them, and the title and the other tags of the media. An MP4 text track is
-     * written as SubRip, without its language. A subtitle format that Matroska cannot hold, such as
+     * written as SubRip. The chapters of the recorded part are in it when it ends. A subtitle format that Matroska cannot hold, such as
      * teletext, is left out with [PlaybackWarning.RecordingTrackLeftOut].
      *
      * The file holds what the viewer watches: it starts at the last video keyframe at or before the
@@ -2041,7 +2041,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     /**
      * Starts the same recording into [sink], for a place that has no path (#1328): on Android a
      * document the user picked or a `MediaStore` entry, else an encrypted store or an upload. A sink
-     * that cannot seek gets a file with no index and no length.
+     * that cannot seek gets a file with no index, no length and no chapters.
      *
      * The player closes [sink] when the recording ends, however it ends. When this throws, the
      * recording never began and the caller still owns [sink]. Nothing checks that [sink] is another

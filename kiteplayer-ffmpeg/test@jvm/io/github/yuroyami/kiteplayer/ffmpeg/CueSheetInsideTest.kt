@@ -102,6 +102,14 @@ class CueSheetInsideTest {
     }
 
     @Test
+    fun aSheetInAnOldCodePageNamesItsSongs() {
+        val file = album(sheet("Первая песня", "Вторая песня").toByteArray(java.nio.charset.Charset.forName("windows-1251"))) ?: return
+        withPlayer { player ->
+            assertEquals(listOf("Первая песня", "Вторая песня"), player.readPlaylist(file.absolutePath).map { it.title })
+        }
+    }
+
+    @Test
     fun aSongIsNoList() {
         val dir = formatMatrixMediaDir() ?: return
         withPlayer { player ->

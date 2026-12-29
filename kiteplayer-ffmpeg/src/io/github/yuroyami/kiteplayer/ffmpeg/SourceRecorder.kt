@@ -2,6 +2,7 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.Chapter
 import io.github.yuroyami.kiteffmpeg.CodecId
 import io.github.yuroyami.kiteffmpeg.CopyStream
 import io.github.yuroyami.kiteffmpeg.FFmpegError
@@ -30,6 +31,9 @@ import kotlinx.atomicfu.locks.synchronized
  */
 internal class SourceRecorder(
     private val source: MediaSource,
+    /** The tags and the chapters of the source as the player shows them, on the clock of its packets. */
+    private val tags: () -> Map<String, String>,
+    private val chapters: () -> List<Chapter>,
     private val warn: (PlaybackWarning) -> Unit,
 ) {
     private val lock = SynchronizedObject()
@@ -122,7 +126,7 @@ internal class SourceRecorder(
             throw refusal.asRecordingRefusal(name)
         }
         bytes?.owned = true
-        return Recording(name, sink, streams.filter { matroskaHolds(it) || it.isTimedText }, known, picture, bytes, discard)
+        return Recording(name, sink, streams.filter { matroskaHolds(it) || it.isTimedText }, known, picture, bytes, tags, chapters, discard)
     }
 
     /**
@@ -230,6 +234,8 @@ internal class SourceRecorder(
         private val known: Set<Int>,
         private val picture: Int?,
         val bytes: RecordingBytes?,
+        private val tags: () -> Map<String, String>,
+        private val chapters: () -> List<Chapter>,
         /** Takes the file away again when nothing went into it. */
         private val discard: () -> Unit,
     ) {
@@ -276,11 +282,29 @@ internal class SourceRecorder(
                 waiting.forEach { it.close() }
                 waiting.clear()
                 try {
+                    if (!isEmpty) nameChapters()
                     sink.close()
                 } finally {
                     bytes?.close()
                     if (isEmpty) discard()
                 }
+            }
+        }
+
+        /**
+         * Gives the file the chapters of the part it holds, whose end is known only now (#1843). A sink that cannot go back takes
+         * none at its end. A file without its chapters is still a recording, so a refusal ends nothing.
+         */
+        private fun nameChapters() {
+            val start = startMicros ?: return
+            if (bytes?.seekable == false) return
+            val inside = chapters().filter { it.startMicros < endMicros && it.endMicros > start }.map {
+                Chapter(it.id, (it.startMicros - start).coerceAtLeast(0L), minOf(it.endMicros, endMicros) - start, it.metadata)
+            }
+            if (inside.isNotEmpty()) try {
+                sink.setChapters(inside)
+            } catch (refusal: FFmpegException) {
+                io.github.yuroyami.kiteplayer.KiteLog.log("KiteFFmpeg", "the recording has no chapters: ${refusal.message}")
             }
         }
 
@@ -372,6 +396,9 @@ internal class SourceRecorder(
 
         private var startMicros: Long? = null
 
+        /** Where the last packet written ends. */
+        private var endMicros = Long.MIN_VALUE
+
         /** True while no packet has gone into the file. */
         var isEmpty = true
             private set
@@ -442,6 +469,7 @@ internal class SourceRecorder(
             val copies = this.copies ?: declare(checkNotNull(source), packet).also { this.copies = it }
             val copy = copies[packet.streamIndex] ?: return
             isEmpty = false
+            packet.ptsMicros?.let { endMicros = maxOf(endMicros, it + (packet.durationMicros ?: 0L)) }
             if (packet.streamIndex in saidByPackets) {
                 val sound = packet.copyBytes()
                 val bare = Packet.of(
@@ -465,17 +493,21 @@ internal class SourceRecorder(
          * [first] packet counts in units of its own, which its copy stream takes for all of them.
          */
         private fun declare(source: MediaSource, first: Packet): Map<Int, CopyStream> = try {
-            val tags = source.metadata.filterKeys { it.lowercase() !in TAGS_OF_THE_CONTAINER }
+            val tags = this.tags().filterKeys { it.lowercase() !in TAGS_OF_THE_CONTAINER }
             if (tags.isNotEmpty()) sink.setMetadata(tags)
             streams.filter { it.index !in unsaid }.associate { stream ->
-                // A packet stream takes no language, and a sink no chapters at its end (yuroyami/KiteFFmpeg#600).
                 stream.index to when {
-                    stream.isTimedText -> sink.addPacketStream(CodecId("subrip"), timeBase = stream.timeBase, streamIndex = stream.index)
+                    stream.isTimedText -> sink.addPacketStream(
+                        CodecId("subrip"), timeBase = stream.timeBase, streamIndex = stream.index,
+                        language = stream.language, title = stream.title, disposition = stream.disposition,
+                    )
                     stream.index in saidByPackets -> sink.addPacketStream(
                         stream.codec, saidByPackets[stream.index], null, stream.audio, stream.timeBase, stream.index,
+                        stream.language, stream.title, stream.disposition,
                     )
                     first.streamIndex == stream.index && first.timeBase != stream.timeBase -> sink.addPacketStream(
                         stream.codec, stream.codecExtradata, stream.video, stream.audio, first.timeBase, stream.index,
+                        stream.language, stream.title, stream.disposition,
                     )
                     else -> sink.addCopyStream(source, stream)
                 }

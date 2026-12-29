@@ -8,10 +8,10 @@ KitePlayer puts FFmpeg and libass into your app as native code:
 
 - On Android, they add about 21 MB per ABI before compression (18.6 MB for FFmpeg and 2.6 MB for
   libass, measured on `arm64-v8a`).
-- On the desktop JVM, KiteFFmpeg 0.9.0 has one jar of 9 to 12 MB for each of five platforms, and
-  the default dependency brings all of them, 54 MB together. The libass jar adds about 6 MB. An
+- On the desktop JVM, KiteFFmpeg 0.10.0 has one jar of 10 to 12 MB for each of five platforms, and
+  the default dependency brings all of them, 55 MB together. The libass jar adds about 6 MB. An
   installer for one platform needs only one of the five jars (see below).
-- On the web, the page downloads about 2.18 MB for the codec module and 1.30 MB for the worker
+- On the web, the page downloads about 2.27 MB for the codec module and 1.30 MB for the worker
   player, with gzip.
 
 ### One desktop platform only
@@ -24,7 +24,7 @@ dependencies {
     implementation("io.github.yuroyami:kiteplayer:<version>") {
         exclude(group = "io.github.yuroyami", module = "kiteffmpeg-desktop-natives")
     }
-    implementation("io.github.yuroyami:kiteffmpeg-natives-macos-arm64:0.9.0")
+    implementation("io.github.yuroyami:kiteffmpeg-natives-macos-arm64:0.10.0")
 }
 ```
 

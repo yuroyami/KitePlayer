@@ -72,7 +72,7 @@ Central. KitePlayer's web zips are assets of the KitePlayer release on GitHub:
 
 1. Download `kiteffmpeg-web-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web`) from Maven Central
    and unpack it next to `index.html`. A jar is a zip file. Use the KiteFFmpeg version that
-   KitePlayer depends on: 0.6.0 for KitePlayer 0.4.0, and 0.9.0 for `main`.
+   KitePlayer depends on: 0.6.0 for KitePlayer 0.4.0, and 0.10.0 for `main`.
 2. Download `kiteffmpeg-web-async-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web-async`) of the
    same version and unpack `kite-jspi.*` and `kite-asyncify.*` next to it. These two async codec
    modules let a player read network media without blocking. KitePlayer 0.4.0 does not use them.

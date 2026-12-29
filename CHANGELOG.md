@@ -163,7 +163,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - A download goes through a proxy, with its login: `KiteDownloads.download` and `KiteDownloadManager` take a
   `NetworkProxy` (#1528).
 - `AudioConfig.dolbyCompression` sets how much of its own compression a Dolby Digital sound keeps, also while it plays. The
-  night mode uses the late-hours gain of an AC-3 sound when it has one. A decoder of your own can follow both through
+  night mode uses the late-hours gain of an AC-3 or E-AC-3 sound when it has one. A decoder of your own can follow both through
   `AudioDecoder.setDynamicRange` and `AudioBuffer.isNightCompressed` (#1820).
 - `KitePlayer.setCrossfeed` lets each ear hear a little of the other side, for old stereo records on headphones. It can
   wait for headphones by itself on Android, iOS and macOS. `AudioSink.playsOnHeadphones` says what a sink knows (#1674).
@@ -1093,10 +1093,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   no opt-in (#848). A renderer outside this repository can use the 360 degree view law that the
   built-in renderers use. Breaking: the shared array `SphericalLens.rotation` is gone. Call
   `copyRotationInto(destination, destinationOffset)` to copy the turn into an array of your own.
-- KitePlayer builds on KiteFFmpeg 0.9.0, with FFmpeg 9.1 (#1015, #1897). Its web module adds AV1
-  decoding through dav1d, VP8 and MPEG-4 Part 2 decoding, filters and more small demuxers, which made
-  `kite.wasm` and `kite.mjs` 2.18 MB after gzip against 1,616,146 bytes for 0.6.0, so the web size
-  check's budget for them rose from 1.55 MiB to 2.09 MiB.
+- KitePlayer builds on KiteFFmpeg 0.10.0, with FFmpeg 9.1 (#1015, #1897, #1932). Its web module adds AV1
+  decoding through dav1d, VP8, MPEG-1, MPEG-2, MPEG-4 Part 2, ALAC, MP2 and TrueHD decoding, filters and more small
+  demuxers, which made `kite.wasm` and `kite.mjs` 2.27 MB after gzip against 1,616,146 bytes for 0.6.0, so the web size
+  check's budget for them rose from 1.55 MiB to 2.17 MiB (#1931).
 - Breaking: KitePlayer is now built with Kotlin 2.5.0 (#1003). Its klibs have ABI version 2.5.0, so
   a project that uses KitePlayer on iOS, macOS, tvOS, watchOS, Linux, Windows, Android Native, JS or
   Wasm needs Kotlin 2.5.0 too. The JVM and Android artifacts still work with Kotlin 2.4.
@@ -1223,7 +1223,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   the same file took 400 ms of it and takes none now (#1859).
 - The title, artist and other ID3v2 tags of an old song show their letters, such as Russian, Greek or Japanese ones, when a
   tagger wrote them in the code page of its computer and marked them as Latin-1. `DemuxPolicy.tagEncoding` names the
-  encoding for an item, for a tag too short to tell (#1822).
+  encoding for an item, for a tag too short to tell. An ID3v1 tag, the INFO list of a WAV or AVI file and the tags of every
+  other format that should be UTF-8 and are not are read the same way (#1822).
 - `startRecording` records what the viewer watches, from the last keyframe before it to the picture on the
   screen at the stop. The file held a part up to 30 seconds later, and a film shorter than that gave an empty
   file. A recording that holds nothing leaves no file. A live stream records as before (#1842).
@@ -1247,8 +1248,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   ten seconds. `stepFrame` says then that the picture is off. A paused film gets the picture of its
   position when `setVideoEnabled` turns it on again (#1838).
 - A recording keeps the title and the other tags of the media, and the text track of an MP4 file, which it
-  writes as SubRip without its language. `PlaybackWarning.RecordingTrackLeftOut` names a subtitle track that
-  a Matroska file cannot hold (#1843).
+  writes as SubRip with its language, and the chapters of the part it holds. `PlaybackWarning.RecordingTrackLeftOut`
+  names a subtitle track that a Matroska file cannot hold (#1843).
 - An HLS or DASH stream in a folder plays as from a web server, from a path, a `file://` address or
   `MediaIo.ofPath`: with its qualities, its languages, `MediaItem.drm` and typed errors. DASH did not open
   at all. Such a stream reads only the files in its folder and below. `MediaIo.ofPath(path, folder)`
@@ -1315,7 +1316,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   next part. It ended with a timeout (#1918).
 - A drag on the seek bar shows pictures on a device that needs longer than 300 ms for one keyframe
   (#1902).
-- `TrackInfo.frameRate` is null for a film whose rate is not known, and no longer 0.0 (#1899).
+- `TrackInfo.frameRate` is null for a film whose rate is not known, and no longer 0.0. A film without an average
+  rate, such as VP8 in an IVF file, states its base rate (#1899).
 - An AES-128 HLS playlist opens by its path too, not only through a reader. A key file with a name
   such as `film.key` needs the open option `allowed_extensions` there (#1897).
 - The open of an HLS stream whose segments the server does not give fails with `SourceUnavailable` and

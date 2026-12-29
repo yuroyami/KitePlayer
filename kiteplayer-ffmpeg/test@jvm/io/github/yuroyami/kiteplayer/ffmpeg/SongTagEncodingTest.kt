@@ -60,6 +60,37 @@ class SongTagEncodingTest {
         assertEquals("Вступление", seen.chapters.single().title)
     }
 
+    /** The song of [song] with a tag of version 1 at its end, which names no encoding at all. */
+    private fun oldSong(title: String, artist: String, charset: String): File = song(ByteArray(0)).apply {
+        fun field(text: String) = text.toByteArray(Charset.forName(charset)).copyOf(30)
+        appendBytes("TAG".encodeToByteArray() + field(title) + field(artist) + ByteArray(65))
+    }
+
+    /** A tenth of a second of silence in a WAV file with an INFO list. */
+    private fun wave(title: String, artist: String, charset: String): File {
+        fun little(n: Int) = ByteArray(4) { (n shr (8 * it)).toByte() }
+        fun chunk(id: String, body: ByteArray) = id.encodeToByteArray() + little(body.size) + body + ByteArray(body.size % 2)
+        fun words(text: String) = text.toByteArray(Charset.forName(charset)) + byteArrayOf(0)
+        val format = byteArrayOf(1, 0, 1, 0) + little(8000) + little(16000) + byteArrayOf(2, 0, 16, 0)
+        val info = "INFO".encodeToByteArray() + chunk("INAM", words(title)) + chunk("IART", words(artist))
+        val all = "WAVE".encodeToByteArray() + chunk("fmt ", format) + chunk("LIST", info) + chunk("data", ByteArray(1600))
+        return File.createTempFile("kite-tags", ".wav").apply {
+            deleteOnExit()
+            writeBytes(chunk("RIFF", all))
+        }
+    }
+
+    @Test
+    fun aTagThatNamesNoEncodingShowsItsLetters() {
+        for (make in listOf(::oldSong, ::wave)) {
+            val seen = opened(make("Группа крови", "Кино", "windows-1251")).metadata
+            assertEquals(listOf("Группа крови", "Кино"), listOf(seen["title"], seen["artist"]))
+            assertEquals("Für Elise", opened(make("Für Elise", "Beethoven", "ISO-8859-1")).metadata["title"])
+            assertEquals("Für Elise", opened(make("Für Elise", "Beethoven", "UTF-8")).metadata["title"])
+            assertEquals("Don’t “Stop”", opened(make("Don’t “Stop”", "Someone", "windows-1252")).metadata["title"])
+        }
+    }
+
     @Test
     fun aNamedEncodingReadsAShortTitle() {
         val file = song(text("TIT2", "Кино", "windows-1251"))

@@ -152,12 +152,11 @@ class DolbyGainTest {
     }
 
     @Test
-    fun theLateGainOfTheNewerFormatIsFoundAndLeftToThePlayer() {
+    fun theLateGainOfTheNewerFormatIsTakenToo() {
         val late = withWord(toneE, EAC3_LATE_GAIN, LATE_MINUS_18_DB)
         val heard = decode(late, changes = arrayOf(0 to (1f to true)))
-        // FFmpeg 9.1 does not apply it (yuroyami/KiteFFmpeg#601), so the player's own night mode has to.
-        assertEquals(decode(toneE).db, heard.db, 0.1)
-        assertFalse(heard.narrowed.any { it })
+        assertEquals(decode(toneE).db - 18.06, heard.db, 0.1)
+        assertTrue(heard.narrowed.all { it }, "the player's own night mode stays out of it")
         assertEquals(LATE_MINUS_18_DB, lateGainWord(late.copyOfRange(frames(late)[0], late.size)))
         assertNull(lateGainWord(toneE.copyOfRange(frames(toneE)[0], toneE.size)))
         assertNull(lateGainWord(tone.copyOfRange(frames(tone)[0], tone.size)))

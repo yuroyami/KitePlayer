@@ -345,6 +345,7 @@ class SourceRecordingTest {
             assertEquals(listOf("The film", "Someone"), listOf(tags["title"], tags["artist"]))
             assertNull(tags["major_brand"])
             val subtitle = recorded.streams.single { it.kind == TrackKind.Subtitle }
+            assertEquals("eng", subtitle.language)
             recorded.selectStreams(setOf(subtitle.index))
             val lines = mutableListOf<Triple<Long?, Long?, String>>()
             while (true) {
@@ -359,6 +360,33 @@ class SourceRecordingTest {
                 ),
                 lines,
             )
+        } finally {
+            recorded.close()
+        }
+    }
+
+    @Test
+    fun aRecordingNamesTheChaptersOfItsPart() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val path = recordingScratchPath("kiteplayer-recording-chapters.mkv")
+        val source = openSource("$mediaDir/chapters.mkv")
+        try {
+            source.selectStreams(source.streams.map { it.index }.toSet())
+            source.seekToKeyframe(Pts(3_500_000))
+            source.startRecording(path)
+            source.readUntil(7_000_000)
+            source.stopRecording()
+        } finally {
+            source.close()
+        }
+        val recorded = openSource(path)
+        try {
+            assertEquals(listOf("Middle", "Ending"), recorded.chapters.map { it.title })
+            // The part begins at the keyframe of 3 s, so the chapter of 5 s starts two seconds into it.
+            val starts = recorded.chapters.map { it.start.inWholeMilliseconds }
+            assertEquals(0L, starts[0])
+            assertTrue(starts[1] in 1_950L..2_050L, "the second chapter starts at ${starts[1]} ms")
+            assertTrue(recorded.chapters[1].end!!.inWholeMilliseconds in 3_900L..4_200L, "it ends with the file")
         } finally {
             recorded.close()
         }

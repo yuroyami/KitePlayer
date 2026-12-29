@@ -160,6 +160,10 @@
 # from the engine: sounds over a film, loops with rounds, stops at markers, the reasons of a pause, and the
 # worker's copies of each. It leaves 99,614 bytes to the ceiling.
 #
+# The codec budget is now 2.17 MiB and its ceiling 2.25 MiB (#1931). KiteFFmpeg 0.10.0 decodes ALAC, MP2, MPEG-1,
+# MPEG-2 and TrueHD on the web, and grew the module from 2,184,904 bytes to 2,266,644, 81,740 more and 64,635
+# over the old ceiling. It leaves 92,652 bytes to the new one.
+#
 # The budgets record growth, and nothing in them says stop, so each module also has a ceiling
 # (#1236). A budget above its ceiling fails. Raising a ceiling is a decision of its own, with its
 # own issue and its own commit: it answers what a web page may cost, not what a feature happened to
@@ -177,12 +181,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# 2.09 MiB.
-BUDGET_BYTES=2191523
+# 2.17 MiB.
+BUDGET_BYTES=2275410
 # 1.28 MiB.
 WORKER_BUDGET_BYTES=1342178
-# 2.10 MiB and 1.38 MiB. The worker ceiling was 1.25 MiB until the features of 0.5.0 filled it (#1928).
-CEILING_BYTES=2202009
+# 2.25 MiB and 1.38 MiB. The codec ceiling was 2.10 MiB until KiteFFmpeg 0.10.0 (#1931). The worker ceiling was 1.25 MiB until the features of 0.5.0 filled it (#1928).
+CEILING_BYTES=2359296
 WORKER_CEILING_BYTES=1441792
 
 [ "$BUDGET_BYTES" -le "$CEILING_BYTES" ] ||

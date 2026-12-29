@@ -5,19 +5,17 @@ import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.ofBytes
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
-import kotlin.test.assertTrue
+import kotlin.test.assertEquals
 
 /**
- * A file whose tags are not valid UTF-8 opens on every target, with the bad byte read as U+FFFD
- * (#208). The JNI bridge used to refuse the whole open on the JVM and Android.
+ * A file whose tags are not valid UTF-8 opens on every target (#208), and shows its letters (#1822). The JNI bridge used to refuse the whole open on the JVM and Android.
  */
 class InvalidTagTextTest {
 
     @Test
-    fun aLatin1TitleOpensWithAReplacementCharacter() = runBlocking {
+    fun aLatin1TitleOpensAndShowsItsLetters() = runBlocking {
         openSource(MediaItem("memory://latin1-title.mp3", io = MediaIo.ofBytes(mp3WithLatin1Title()))).use { source ->
-            val title = source.metadata["title"]
-            assertTrue(title != null && title.startsWith("Bj") && title.contains('�'), "the title read as $title")
+            assertEquals("Björk", source.metadata["title"])
         }
         Unit
     }

@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import io.github.yuroyami.kiteffmpeg.dsl.DemuxOptions
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -48,7 +49,7 @@ import kotlinx.coroutines.launch
  * to the rest of the player, which in a web worker is the whole player.
  */
 internal class AsyncReaderOpener(private val runtime: AsyncMediaRuntime) : ReaderOpener {
-    override suspend fun open(io: MediaIo, options: Map<String, String>, hls: HlsOpen?, lifetime: Job): SourceInput {
+    override suspend fun open(io: MediaIo, options: DemuxOptions, hls: HlsOpen?, lifetime: Job): SourceInput {
         val related = hls?.related
         val source = runtime.open(
             MediaIoByteSource(io, lifetime),

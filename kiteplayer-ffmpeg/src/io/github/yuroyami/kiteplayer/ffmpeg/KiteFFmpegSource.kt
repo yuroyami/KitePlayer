@@ -102,7 +102,7 @@ import kotlin.time.TimeSource
  */
 internal suspend fun OpenedItem.toSource(tagEncoding: String? = null): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes, related, captionServices, arriving, angles)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes, related, captionServices, arriving, angles, rawTags)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -177,6 +177,7 @@ public class KiteFFmpegSource internal constructor(
     /** See [OpenedItem.arriving]. */
     private val arriving: (() -> Long?)? = null,
     override val angles: List<io.github.yuroyami.kiteplayer.CameraAngle> = emptyList(),
+    private val rawTags: RawTags = RawTags(),
 ) : PlayerMediaSource, RecordingCapable {
 
     /**
@@ -318,7 +319,7 @@ public class KiteFFmpegSource internal constructor(
     internal var refusedHardware: RefusedHardware.Opened? = null
 
     /** Reads [onWarning] when it warns, because the engine replaces that listener after construction. */
-    private val recorder: SourceRecorder? = source.blocking?.let { blocking -> SourceRecorder(blocking) { onWarning(it) } }
+    private val recorder: SourceRecorder? = source.blocking?.let { blocking -> SourceRecorder(blocking, { tags.value }, { chaptersInTheContainer() }) { onWarning(it) } }
 
     /** The streams the reader delivers, which are the streams a recording copies. */
     private var readStreams: List<StreamInfo> = emptyList()
@@ -359,9 +360,12 @@ public class KiteFFmpegSource internal constructor(
 
     /** Reads [tags] and the names in the file in the encoding they are in together, or null when nothing changes. */
     private fun lettersOf(tags: Map<String, String>): ((String) -> String)? {
-        if (source.formatName !in FORMATS_WITH_ID3) return null
+        val isId3 = source.formatName in FORMATS_WITH_ID3
+        if (!isId3 && rawTags.isEmpty) return null
         val texts = tags.values + source.chapters.mapNotNull { it.title } + source.streams.flatMap { it.metadata.values }
-        return tagLettersOf(texts, tagEncoding, tags["language"], EastAsianText::decode)
+        // Every other format has its tags in UTF-8 by rule, so only one that is not can be wrong there.
+        val read = tagLettersOf(if (isId3) texts else texts.filter { it in rawTags }, tagEncoding, tags["language"], EastAsianText::decode)
+        return if (isId3 || read == null) read else { text -> if (text in rawTags) read(text) else text }
     }
 
     /** The container's tags [tags], each value in its right letters. */
@@ -372,8 +376,7 @@ public class KiteFFmpegSource internal constructor(
 
     /**
      * [tags] with a cue sheet in its right letters (#1882). The tags of FLAC are UTF-8 by its rules, and a ripper still
-     * put the sheet there as the bytes of the file on disk, which an ID3 tag gives as one character for each byte. For the other
-     * formats KiteFFmpeg 0.9.0 gives U+FFFD, until its `tagDecoder` is here (#1822, yuroyami/KiteFFmpeg#582).
+     * put the sheet there as the bytes of the file on disk, which an ID3 tag and [RawTags] give as one character for each byte.
      */
     private fun withReadableCueSheet(tags: Map<String, String>): Map<String, String> {
         val sheet = tags.entries.firstOrNull { it.key.equals("cuesheet", ignoreCase = true) } ?: return tags
@@ -528,7 +531,7 @@ public class KiteFFmpegSource internal constructor(
     /** The container's own tags and the comment stream's, as they last stood. */
     private var containerTags: Map<String, String> = inTheirLetters(source.metadata)
     private var commentTags: Map<String, String> =
-        commentStream?.let { index -> source.streams.firstOrNull { it.index == index }?.metadata }.orEmpty()
+        inTheirLetters(commentStream?.let { index -> source.streams.firstOrNull { it.index == index }?.metadata }.orEmpty())
 
     private val tags = kotlinx.atomicfu.atomic(containerTags + commentTags)
 
@@ -566,6 +569,17 @@ public class KiteFFmpegSource internal constructor(
             end = mapper.mapTimestamp(chapter.endMicros)?.coerceAtLeast(Pts(0))?.asDuration,
             title = chapter.title?.let { nameLetters?.invoke(it) ?: it },
             skipType = skipTypeAt(chapter.startMicros),
+        )
+    }
+
+    /** [chapters] on the container's clock, as a recording takes them (#1843). One without an end lasts until the next. */
+    private fun chaptersInTheContainer(): List<io.github.yuroyami.kiteffmpeg.Chapter> = chapters.mapIndexed { index, chapter ->
+        val end = chapter.end ?: chapters.getOrNull(index + 1)?.start
+        io.github.yuroyami.kiteffmpeg.Chapter(
+            id = index + 1L,
+            startMicros = mapper.containerMicros(Pts(chapter.start.inWholeMicroseconds)),
+            endMicros = end?.let { mapper.containerMicros(Pts(it.inWholeMicroseconds)) } ?: Long.MAX_VALUE,
+            metadata = chapter.title?.let { mapOf("title" to it) }.orEmpty(),
         )
     }
 
@@ -922,7 +936,7 @@ public class KiteFFmpegSource internal constructor(
         // The whole new set, from this packet on (#423), with an Ogg's comments over its container's.
         packet.newContainerTags?.let { containerTags = inTheirLetters(it) }
         val comments = packet.newStreamTags?.takeIf { packet.streamIndex == commentStream }
-        if (comments != null) commentTags = comments
+        if (comments != null) commentTags = inTheirLetters(comments)
         val newTags = if (packet.newContainerTags != null || comments != null) containerTags + commentTags else null
         if (newTags != null) tags.value = newTags
         val tracks = fanOut[packet.streamIndex]
@@ -1692,8 +1706,9 @@ internal fun StreamInfo.toPlayerStream(
         rotationDegrees = rotationDegrees,
         // The rest of the same matrix: a mirror that the renderer applies before the turn.
         mirrored = mirrored,
-        // FFmpeg says 0/1 for a rate it does not know, and 0 is no rate (#1899).
-        frameRate = video?.frameRate?.takeIf { it.num > 0 && it.den > 0 }?.let { it.num.toDouble() / it.den },
+        // FFmpeg says 0/1 for a rate it does not know, and 0 is no rate. The base rate often knows it then (#1899).
+        frameRate = video?.let { listOf(it.frameRate, it.baseFrameRate) }
+            ?.firstOrNull { it != null && it.num > 0 && it.den > 0 }?.let { it.num.toDouble() / it.den },
         colorSpace = video?.let { it.color.withKnownNames(it.width, it.height).toPlayerColorSpace(it.pixelFormat) },
         // A stream with exactly one frame of cover art must never carry the timeline or drive
         // synchronisation. Treating it as normal video makes the player hang at the end of every
@@ -1800,8 +1815,7 @@ private fun SphericalMapping.toProjection(): VideoProjection? {
 
 /**
  * What FFmpeg calls the formats whose tags are ID3 ones, which an old tagger marked as Latin-1 whatever they were
- * (#1822). An ID3v1 tag and the INFO list of a WAV file lose their bytes in KiteFFmpeg 0.9.0, and need the
- * `tagDecoder` of its next release (yuroyami/KiteFFmpeg#582).
+ * (#1822). [RawTags] tells the texts of an ID3v1 tag, of the INFO list of a WAV or AVI file and of every other format.
  */
 private val FORMATS_WITH_ID3 = setOf("mp3", "aac", "ac3", "eac3", "dts", "tta", "dsf", "wav", "w64", "aiff")
 

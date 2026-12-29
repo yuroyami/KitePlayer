@@ -43,14 +43,8 @@ internal class DolbyGain(private val codec: String) {
         if (!hasLateGain) hasLateGain = lateGainWord(header).let { it != null && it != 0 }
     }
 
-    /**
-     * FFmpeg 9.1 applies the late gain to AC-3 only (yuroyami/KiteFFmpeg#601). E-AC-3 takes the player's own
-     * night mode until that is fixed, and then this is [applies].
-     */
-    private val hasLateOption: Boolean get() = codec == "ac3"
-
     /** Whether the frames have to be [read] still. */
-    val reads: Boolean get() = hasLateOption && !hasLateGain
+    val reads: Boolean get() = applies && !hasLateGain
 
     companion object {
         const val HEADER_BYTES = 9

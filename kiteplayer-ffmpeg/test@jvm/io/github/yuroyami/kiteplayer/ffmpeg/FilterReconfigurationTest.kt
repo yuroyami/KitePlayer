@@ -18,7 +18,8 @@ import kotlin.test.assertTrue
  * A filter chain survives a stream that changes its format mid-file (#484). A filter graph takes one
  * input format, so the decoders build a new one when the format moves, and the old graph first gives
  * back what it still holds, as the `ffmpeg` command line does. The fixtures are two recordings joined
- * end to end, written by the `ffmpeg` command line.
+ * end to end, written by the `ffmpeg` command line, and opened with a format hint so that the player reads them as
+ * one stream and not as two (#1824).
  */
 class FilterReconfigurationTest {
 
@@ -62,7 +63,7 @@ class FilterReconfigurationTest {
 
     /** How many sample frames the backend decodes from [file] through [chain], by their rate. */
     private fun sampleFramesByRate(file: File, chain: String): Map<Int, Int> = runBlocking {
-        val source = openSource(MediaItem(file.absolutePath).copy(audioFilter = chain))
+        val source = openSource(MediaItem(file.absolutePath, formatHint = "mpegts").copy(audioFilter = chain))
         try {
             val stream = assertNotNull(source.streams.firstOrNull { it.kind == TrackKind.Audio }, "${file.name} has no sound")
             source.selectStreams(setOf(stream.index))
@@ -101,7 +102,7 @@ class FilterReconfigurationTest {
 
     /** The width and height of every picture the backend decodes from [file] through [chain], in order. */
     private fun pictureSizes(file: File, chain: String): List<Pair<Int, Int>> = runBlocking {
-        val source = openSource(MediaItem(file.absolutePath, videoFilter = chain))
+        val source = openSource(MediaItem(file.absolutePath, formatHint = "mpegts", videoFilter = chain))
         try {
             val stream = assertNotNull(source.firstVideo, "${file.name} has no picture")
             source.selectStreams(setOf(stream.index))

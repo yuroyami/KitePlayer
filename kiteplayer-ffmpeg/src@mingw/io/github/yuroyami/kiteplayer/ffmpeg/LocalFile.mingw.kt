@@ -41,3 +41,29 @@ internal actual fun localFileFacts(path: String): LocalFileFacts? {
         fclose(file)
     }
 }
+
+internal actual fun openPlainFile(path: String): PlainFile? {
+    val file = _wfopen(path.wcstr, "rb".wcstr) ?: return null
+    val regular = memScoped {
+        val status = alloc<_stat64>()
+        _fstat64(_fileno(file), status.ptr) == 0 && (status.st_mode.toInt() and S_IFMT) == S_IFREG
+    }
+    val length = if (regular && _fseeki64(file, 0, SEEK_END) == 0) _ftelli64(file) else -1L
+    if (length < 0) {
+        fclose(file)
+        return null
+    }
+    return object : PlainFile {
+        private val closed = kotlinx.atomicfu.atomic(false)
+        override val size: Long = length
+
+        override fun readAt(position: Long, into: ByteArray, offset: Int, length: Int): Int {
+            if (_fseeki64(file, position, SEEK_SET) != 0) return 0
+            return into.usePinned { fread(it.addressOf(offset), 1.convert(), length.convert(), file) }.toInt()
+        }
+
+        override fun close() {
+            if (closed.compareAndSet(false, true)) fclose(file)
+        }
+    }
+}

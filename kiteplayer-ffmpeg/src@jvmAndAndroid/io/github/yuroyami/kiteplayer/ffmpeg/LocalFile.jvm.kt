@@ -17,3 +17,22 @@ internal actual fun localFileFacts(path: String): LocalFileFacts? {
         null
     }
 }
+
+internal actual fun openPlainFile(path: String): PlainFile? {
+    if (!File(path).isFile) return null
+    val file = try {
+        RandomAccessFile(path, "r")
+    } catch (_: IOException) {
+        return null
+    }
+    return object : PlainFile {
+        override val size: Long = file.length()
+
+        override fun readAt(position: Long, into: ByteArray, offset: Int, length: Int): Int {
+            file.seek(position)
+            return file.read(into, offset, length).coerceAtLeast(0)
+        }
+
+        override fun close() = file.close()
+    }
+}

@@ -422,6 +422,18 @@ ranges cannot be asked, so the item then ends where the file ended at the open, 
 so with `PlaybackWarning.GrowthUnavailable`. A reader of your own that keeps the size of the open
 overrides `MediaIo.followGrowth` to look again.
 
+## Files of several recordings
+
+TV recorders, cameras and stream savers can write one recording after the other into one file, and the clock starts again at each.
+The player finds the joins of such a file on the device and plays it as one: the length is the sum of the parts, the position
+goes on over a join, and a seek, a clip, a chapter or a marker reaches every part. This works for MPEG transport and program streams,
+FLAC and Ogg with Vorbis or Opus. MP3 and AAC files have no clock and always played so.
+
+A file of up to 8 MB is read through for this when it opens. Of a larger one the player reads about 2 MB at 32 places, and looks
+closer where the times do not fit. A part much shorter than a thirtieth of a large file can be missed. A gap of more than 10
+seconds in the clock is a join too. These play as before, with the length and the seeks of their first part: a file read through a
+reader of your own, a file on a server, and a transport stream with several programs.
+
 ## Editions and linked files
 
 A Matroska file can carry several editions of its chapters, such as a theatrical and an extended

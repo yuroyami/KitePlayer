@@ -264,7 +264,7 @@ public class KiteFFmpegSource internal constructor(
     private var reader: SourceReader? = null
 
     /** The seek bar pictures made from the film itself, for an item that has no other (#1274). */
-    internal var filmThumbnails: FilmThumbnails? = null
+    internal var filmThumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? = null
 
     override val thumbnails: io.github.yuroyami.kiteplayer.spi.PlayerThumbnails? get() = listedThumbnails ?: filmThumbnails
 
@@ -281,9 +281,15 @@ public class KiteFFmpegSource internal constructor(
     internal fun offerFilmThumbnails(media: MediaItem) {
         countedItem = media
         // The async runtime of the web worker has one lane, which a second reader would hold up.
-        if (source.blocking == null || listedThumbnails != null || streamRuns != null) return
+        // A run of a stream from a server is not opened a second time for pictures, and a part of a file is.
+        if (source.blocking == null || listedThumbnails != null || streamRuns != null && runs !is JoinedMediaIo) return
         val stream = source.streams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
-        filmThumbnails = FilmThumbnails.of(media, stream, seekable && source.durationMicros != null)
+        val pictures = FilmThumbnails.of(media, stream, seekable && source.durationMicros != null)
+        val joined = (runs as? JoinedMediaIo)?.runs()
+        filmThumbnails = if (joined == null || pictures == null || stream == null) pictures else {
+            fun item(key: String) = media.copy(demux = media.demux.copy(streamRun = key))
+            RunThumbnails(joined.runs, joined.playing, FilmThumbnails(item(joined.runs[joined.playing].key), stream)) { key -> FilmThumbnails(item(key), stream) }
+        }
     }
 
     /** The item, for a second open that counts its pictures. */
@@ -1229,7 +1235,7 @@ public class KiteFFmpegSource internal constructor(
         isClosed = true
         closeInOrder(
             { recorder?.close() },
-            { filmThumbnails?.close() },
+            { (filmThumbnails as? AutoCloseable)?.close() },
             { dropCopies() },
             { dropReadAhead() },
             { reader?.close() },

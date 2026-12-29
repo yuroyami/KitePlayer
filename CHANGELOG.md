@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A file on the device that holds several recordings one after the other plays as one. The length is that of all parts, the
+  position goes on over a join, and a seek reaches every part. It works for transport and program streams, FLAC and Ogg (#1824).
 - `KitePlayer.framePosition` says which picture is on the screen, by its time, its number and its timecode, and
   `seekToFrame` and `seekToTimecode` go to exactly that picture (#1788).
 - `KitePlayer.captureView` takes a still of what the screen shows, at a size of your choice: the view into a 360 degree video,

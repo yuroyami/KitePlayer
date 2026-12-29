@@ -151,6 +151,63 @@ internal class FilmThumbnails(private val item: MediaItem, stream: StreamInfo) :
     }
 }
 
+/**
+ * The pictures of an item in several stream runs, each run's made from an open of that run (#1824). [ofRun] makes them, for a run
+ * that is [playing] too, and their times count from the start of the first run.
+ */
+internal class RunThumbnails(
+    private val runs: List<io.github.yuroyami.kiteplayer.spi.SourceRun>,
+    playing: Int,
+    private val first: FilmThumbnails,
+    private val ofRun: (key: String) -> FilmThumbnails?,
+) : PlayerThumbnails, AutoCloseable {
+    override val set: ThumbnailSet get() = first.set
+    override val newestOnly: Boolean get() = true
+
+    private val closed = atomic(false)
+    private val lock = Mutex()
+    private val made = arrayOfNulls<FilmThumbnails>(runs.size).also { it[playing] = first }
+
+    override suspend fun at(position: Pts): StreamThumbnail? {
+        var atUs = 0L
+        var index = 0
+        while (index < runs.lastIndex) {
+            val next = atUs + (runs[index].duration?.micros ?: return null)
+            if (position.micros < next) break
+            atUs = next
+            index++
+        }
+        lock.lock()
+        val pictures = try {
+            if (closed.value) return null
+            made[index] ?: ofRun(runs[index].key)?.also { made[index] = it }
+        } finally {
+            lock.unlock()
+            releaseIfClosed()
+        }
+        val picture = pictures?.at(Pts(position.micros - atUs)) ?: return null
+        return StreamThumbnail(
+            image = picture.image, mimeType = picture.mimeType, x = picture.x, y = picture.y, width = picture.width, height = picture.height,
+            start = picture.start + atUs.microseconds, end = picture.end + atUs.microseconds,
+        )
+    }
+
+    override fun close() {
+        closed.value = true
+        first.close()
+        releaseIfClosed()
+    }
+
+    private fun releaseIfClosed() {
+        if (!closed.value || !lock.tryLock()) return
+        try {
+            for (pictures in made) pictures?.close()
+        } finally {
+            lock.unlock()
+        }
+    }
+}
+
 /** The widest a picture made from the film is, as [Thumbnails.at] has it by default. */
 private const val FILM_PICTURE_WIDTH = 320
 

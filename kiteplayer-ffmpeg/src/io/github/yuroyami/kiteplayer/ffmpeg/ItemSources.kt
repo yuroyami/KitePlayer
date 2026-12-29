@@ -168,7 +168,7 @@ internal suspend fun openItem(
     val asked = preOpenOptions(item)
     FFmpegLogForwarding.install()
     // Called once per open: the reader it makes belongs to this source and is closed with it.
-    val opened = item.io?.open()?.let { streamInFolder(it, item.formatHint, itemKeys) }
+    val opened = item.io?.open()?.let { streamInFolder(it, item.formatHint, itemKeys) } ?: joinedReader(item)
     val options = asked + cameraOptions(item, opened).filterKeys { it !in asked }
     // A reader that cuts its stream into runs is told the run to serve before its first read
     // (#706). Asked here, before any wrapper of the backend's own stands between.
@@ -299,7 +299,7 @@ internal suspend fun openItem(
                 endless = input.formatName == CAMERA_FORMAT && io.size == null,
                 container = hls?.container ?: containerOf(input, read.head),
                 rawTags = rawTags,
-                sizeBytes = if (hls != null || item.growth != null || input.formatName in STREAM_FORMATS) null else io.size,
+                sizeBytes = if (hls != null || item.growth != null || input.formatName in STREAM_FORMATS) null else (runs as? JoinedMediaIo)?.fileSize ?: io.size,
                 arriving = if (hls == null && item.growth == null && io.isForwardOnlyFile && io.seekable) io::size else null,
             )
         }

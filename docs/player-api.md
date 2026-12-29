@@ -259,8 +259,11 @@ When the sound moves to another output, its delay comes with it. A memento keeps
 
 While a video plays on screen, the display stays awake. Every view, `KitePlayerVideo`, the Mac's
 `AppKitVideoRenderer` and the web's canvas renderers hold it, and let it sleep at a pause, at the
-end, or with sound only. Pass `keepDisplayAwake = false` to turn that off. The desktop JVM has no
-way to hold its display, so there it does nothing.
+end, or with sound only. Pass `keepDisplayAwake = false` to turn that off.
+
+A desktop app asks its system without a library of its own. macOS runs `caffeinate`, Windows runs a hidden PowerShell
+that calls `SetThreadExecutionState`, and both end with the app. Linux asks the session's screen saver over D-Bus, or
+else the desktop portal, which takes Java 16 or later. A system that allows none of these lets the display sleep.
 
 ## A second screen on iPhone and iPad
 

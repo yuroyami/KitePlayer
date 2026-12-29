@@ -120,6 +120,68 @@ public final class io/github/yuroyami/kiteplayer/view/ControlsRulesKt {
 	public static final fun volumeOf (F)F
 }
 
+public final class io/github/yuroyami/kiteplayer/view/DBusMessage {
+	public static final field CALL I
+	public static final field Companion Lio/github/yuroyami/kiteplayer/view/DBusMessage$Companion;
+	public static final field ERROR I
+	public static final field RETURN I
+	public static final field SIGNAL I
+	public fun <init> (IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ZLjava/util/List;)V
+	public synthetic fun <init> (IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBody ()Ljava/util/List;
+	public final fun getDestination ()Ljava/lang/String;
+	public final fun getError ()Ljava/lang/String;
+	public final fun getFace ()Ljava/lang/String;
+	public final fun getMember ()Ljava/lang/String;
+	public final fun getNoReply ()Z
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getReplySerial ()Ljava/lang/Integer;
+	public final fun getSender ()Ljava/lang/String;
+	public final fun getSerial ()I
+	public final fun getType ()I
+}
+
+public final class io/github/yuroyami/kiteplayer/view/DBusMessage$Companion {
+}
+
+public final class io/github/yuroyami/kiteplayer/view/DBusPath {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/DBusSessionBus {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/view/DBusSessionBus;
+	public final fun authenticate (Ljava/nio/channels/ByteChannel;I)V
+	public final fun connect ()Ljava/nio/channels/ByteChannel;
+	public final fun socketPath (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun userNumber ()I
+}
+
+public final class io/github/yuroyami/kiteplayer/view/DBusStrings {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getValues ()Ljava/util/List;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/DBusVariant {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/DBusWire {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/view/DBusWire;
+	public final fun encode (Lio/github/yuroyami/kiteplayer/view/DBusMessage;)[B
+	public final fun read (Ljava/nio/channels/ByteChannel;)Lio/github/yuroyami/kiteplayer/view/DBusMessage;
+	public final fun write (Ljava/nio/channels/ByteChannel;[B)V
+}
+
+public final class io/github/yuroyami/kiteplayer/view/DesktopDisplayAwake {
+	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/view/DesktopDisplayAwake;
+	public final fun setHeld (Z)V
+}
+
 public final class io/github/yuroyami/kiteplayer/view/FailureWordsKt {
 	public static final fun retryHelps (Lio/github/yuroyami/kiteplayer/PlaybackError;)Z
 }

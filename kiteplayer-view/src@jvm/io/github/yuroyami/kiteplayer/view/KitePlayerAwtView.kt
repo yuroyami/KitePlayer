@@ -1,3 +1,5 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.KitePlayer
@@ -13,11 +15,16 @@ import io.github.yuroyami.kitecanvas.surface.SurfaceCanvas
 import io.github.yuroyami.kitecanvas.surface.SurfaceSize
 import java.awt.Canvas
 import java.awt.EventQueue
+import java.awt.Frame
 import java.awt.Graphics
 import java.awt.Graphics2D
+import java.awt.Window
+import java.awt.event.HierarchyEvent
+import java.awt.event.WindowStateListener
 import java.util.EnumMap
 import javax.accessibility.Accessible
 import javax.accessibility.AccessibleContext
+import javax.swing.SwingUtilities
 import kotlin.time.Duration
 
 /**
@@ -378,16 +385,18 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
         System.getProperty("javax.accessibility.assistive_technologies").orEmpty().contains("AccessBridge") ||
             accessibilityAskedAt?.let { System.nanoTime() - it < 30_000_000_000L } == true
 
-    /** Follows the player's state for what a screen reader hears, only while this view has its peer and a player. */
+    /** Follows the player's state for the display hold and for what a screen reader hears, only while this view has its peer and a player. */
     private var stateWatch: Job? = null
 
     private fun watchPlayer() {
         stateWatch?.cancel()
         stateWatch = null
-        val watched = player ?: return
-        if (!hasPeer) return
+        val watched = player.takeIf { hasPeer }
+        displayAwake.playing = playsVideo(watched?.state?.value)
+        if (watched == null) return
         stateWatch = CoroutineScope(Dispatchers.Default).launch {
             var announced: Pair<PlaybackStatus, Duration?>? = null
+            var playing: Boolean? = null
             watched.state.collect { snapshot ->
                 // The status and the duration, never the position; see updateAccessibilityState.
                 val heard = snapshot.status to snapshot.duration
@@ -396,16 +405,55 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
                     // Every member of this view belongs to the event dispatch thread.
                     EventQueue.invokeLater { if (player === watched) updateAccessibilityState() }
                 }
+                val plays = playsVideo(snapshot)
+                if (plays != playing) {
+                    playing = plays
+                    EventQueue.invokeLater { if (player === watched && hasPeer) displayAwake.playing = plays }
+                }
             }
         }
     }
 
     /**
-     * Accepted for symmetry with the Android and iOS views, and does nothing: the desktop JVM has
-     * no call that keeps the display awake. A desktop application that needs it asks its own
-     * platform, for example with a power assertion on macOS.
+     * Whether the display and the screen saver stay away while the player plays video and this view, or
+     * its floating window, is on screen. A pause, the end, a minimised window and sound alone let it sleep.
+     *
+     * macOS and Windows are asked through a small program of the system, and Linux through its session bus, which
+     * takes Java 16 or later. Where the system refuses, the display sleeps as it would without a player.
      */
     public var keepDisplayAwake: Boolean = true
+        set(value) {
+            field = value
+            displayAwake.enabled = value
+        }
+
+    /** Passes each change of the hold on, which a test listens to instead. */
+    internal var onDisplayHold: (Boolean) -> Unit = DesktopDisplayAwake::setHeld
+
+    internal val displayAwake = DisplayAwakeHolder(hold = { onDisplayHold(true) }, release = { onDisplayHold(false) })
+
+    /** The window that this view stands in, while the view listens for its minimising. */
+    private var watchedWindow: Window? = null
+
+    private val windowWatch = WindowStateListener { updateOnScreen() }
+
+    init {
+        addHierarchyListener { change ->
+            val shown = (HierarchyEvent.SHOWING_CHANGED or HierarchyEvent.PARENT_CHANGED).toLong()
+            if (change.changeFlags and shown != 0L) updateOnScreen()
+        }
+    }
+
+    private fun updateOnScreen() {
+        val window = SwingUtilities.getWindowAncestor(this)
+        if (window !== watchedWindow) {
+            watchedWindow?.removeWindowStateListener(windowWatch)
+            watchedWindow = window
+            window?.addWindowStateListener(windowWatch)
+        }
+        val minimised = window is Frame && window.extendedState and Frame.ICONIFIED != 0
+        displayAwake.onScreen = floatingCanvas != null || (isShowing && !minimised)
+    }
 
     /**
      * Permanently releases this view's player pairing and active renderer, and closes an open
@@ -440,6 +488,7 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             // The floating window takes its own clicks, so the controls are not drawn into it.
             awtControls?.paintsHere = value == null
             binding.activeSession?.setCanvas(rendererCanvas())
+            updateOnScreen()
         }
 
     /**

@@ -1,5 +1,8 @@
+@file:OptIn(io.github.yuroyami.kiteplayer.KitePlayerInternalApi::class)
+
 package io.github.yuroyami.kiteplayer.session
 
+import io.github.yuroyami.kiteplayer.view.DBusSessionBus
 import io.github.yuroyami.kiteplayer.Backends
 import io.github.yuroyami.kiteplayer.CapturingOutput
 import io.github.yuroyami.kiteplayer.CoverSource

@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The display stays awake while a film plays in a desktop window, on macOS, Windows and Linux. `keepDisplayAwake` did
+  nothing there before (#1598).
 - `NetworkConfig.cmcd` sends Common Media Client Data, CTA-5004 version 1, with each request of a stream, so a delivery
   network sees how playback goes. The app chooses the ids, the values and whether they go in headers or in the address. Off
   by default (#1578).

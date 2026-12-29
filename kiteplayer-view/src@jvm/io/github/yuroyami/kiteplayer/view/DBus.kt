@@ -1,5 +1,8 @@
-package io.github.yuroyami.kiteplayer.session
+@file:OptIn(KitePlayerInternalApi::class)
 
+package io.github.yuroyami.kiteplayer.view
+
+import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
 import java.io.EOFException
 import java.io.IOException
 import java.net.SocketAddress
@@ -10,42 +13,71 @@ import java.nio.channels.SocketChannel
 import java.nio.file.Files
 import java.nio.file.Paths
 
-/** An object path of D-Bus, which its wire format keeps apart from a string. */
-internal data class DBusPath(val path: String)
+/**
+ * An object path of D-Bus, which its wire format keeps apart from a string.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@KitePlayerInternalApi
+public class DBusPath(public val path: String) {
+    override fun equals(other: Any?): Boolean = other is DBusPath && other.path == path
 
-/** A value with its D-Bus type, where the Kotlin type alone does not say it: an empty list has none. */
-internal class DBusStrings(val values: List<String>)
+    override fun hashCode(): Int = path.hashCode()
 
-/** One message of D-Bus, with only the header fields that a small server reads and writes. */
-internal class DBusMessage(
-    val type: Int,
-    val serial: Int = 0,
-    val path: String? = null,
-    val face: String? = null,
-    val member: String? = null,
-    val sender: String? = null,
-    val destination: String? = null,
-    val replySerial: Int? = null,
-    val error: String? = null,
-    val noReply: Boolean = false,
-    val body: List<Any?> = emptyList(),
+    override fun toString(): String = "DBusPath(path=$path)"
+}
+
+/**
+ * A value with its D-Bus type, where the Kotlin type alone does not say it: an empty list has none.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@KitePlayerInternalApi
+public class DBusStrings(public val values: List<String>)
+
+/**
+ * One message of D-Bus, with only the header fields that a small server reads and writes.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@KitePlayerInternalApi
+public class DBusMessage(
+    public val type: Int,
+    public val serial: Int = 0,
+    public val path: String? = null,
+    public val face: String? = null,
+    public val member: String? = null,
+    public val sender: String? = null,
+    public val destination: String? = null,
+    public val replySerial: Int? = null,
+    public val error: String? = null,
+    public val noReply: Boolean = false,
+    public val body: List<Any?> = emptyList(),
 ) {
-    companion object {
-        const val CALL = 1
-        const val RETURN = 2
-        const val ERROR = 3
-        const val SIGNAL = 4
+    public companion object {
+        /** The type of a message that asks for something. */
+        public const val CALL: Int = 1
+        /** The type of a message that answers a call. */
+        public const val RETURN: Int = 2
+        /** The type of a message that refuses a call. */
+        public const val ERROR: Int = 3
+        /** The type of a message that tells of a change. */
+        public const val SIGNAL: Int = 4
     }
 }
 
 /**
- * The wire format of D-Bus, as much of it as a media session needs. It writes strings, object paths,
+ * The wire format of D-Bus, as much of it as a media session and a hold of the display need. It writes strings, object paths,
  * 64 bit integers, doubles, booleans, lists of strings and maps of variants, and it reads every type
  * but a file descriptor. Written from the public specification, for a JVM that has no D-Bus library.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
  */
-internal object DBusWire {
+@KitePlayerInternalApi
+public object DBusWire {
 
-    fun encode(message: DBusMessage): ByteArray {
+    /** The bytes of [message], which the bus reads as they are. */
+    public fun encode(message: DBusMessage): ByteArray {
         val body = Writer()
         val signature = StringBuilder()
         for (value in message.body) signature.append(body.value(value ?: error("D-Bus has no null")))
@@ -76,7 +108,7 @@ internal object DBusWire {
     }
 
     /** Reads the next message of [channel], or throws [IOException] when the other side went away or sent no message. */
-    fun read(channel: ByteChannel): DBusMessage = try {
+    public fun read(channel: ByteChannel): DBusMessage = try {
         readMessage(channel)
     } catch (broken: RuntimeException) {
         // A number past the end of the message, or a field of another type than the format gives it.
@@ -133,7 +165,8 @@ internal object DBusWire {
         )
     }
 
-    fun write(channel: ByteChannel, bytes: ByteArray) {
+    /** Writes all of [bytes] to [channel]. */
+    public fun write(channel: ByteChannel, bytes: ByteArray) {
         val buffer = ByteBuffer.wrap(bytes)
         while (buffer.hasRemaining()) channel.write(buffer)
     }
@@ -342,18 +375,28 @@ internal object DBusWire {
     private const val MAX_DEPTH = 64
 }
 
-/** A value sent as a variant where it stands alone in a body, as the answer of `Properties.Get` is. */
-internal class DBusVariant(val value: Any)
+/**
+ * A value sent as a variant where it stands alone in a body, as the answer of `Properties.Get` is.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@KitePlayerInternalApi
+public class DBusVariant(public val value: Any)
 
-/** Finds the session bus of this user and connects to it. */
-internal object DBusSessionBus {
+/**
+ * Finds the session bus of this user and connects to it.
+ *
+ * Not for Java callers. The JVM shows this type, and only Kotlin checks `KitePlayerInternalApi`.
+ */
+@KitePlayerInternalApi
+public object DBusSessionBus {
 
     /**
      * The path of the bus's socket from [address], the value of `DBUS_SESSION_BUS_ADDRESS`, or the
      * usual place under [runtimeFolder] when that names none. Null when there is neither. An abstract
      * socket, which the JDK cannot open, is passed over.
      */
-    fun socketPath(address: String?, runtimeFolder: String?): String? {
+    public fun socketPath(address: String?, runtimeFolder: String?): String? {
         val named = address.orEmpty().split(';').firstNotNullOfOrNull { entry ->
             if (!entry.startsWith("unix:")) return@firstNotNullOfOrNull null
             entry.removePrefix("unix:").split(',').firstOrNull { it.startsWith("path=") }?.removePrefix("path=")
@@ -368,7 +411,7 @@ internal object DBusSessionBus {
         java.net.URLDecoder.decode(text.replace("+", "%2B"), "UTF-8")
 
     /** An open connection that has not said a word yet, or null where there is none to have. */
-    fun connect(): ByteChannel? {
+    public fun connect(): ByteChannel? {
         if (!System.getProperty("os.name").orEmpty().startsWith("Linux")) return null
         val path = socketPath(System.getenv("DBUS_SESSION_BUS_ADDRESS"), System.getenv("XDG_RUNTIME_DIR")) ?: return null
         return try {
@@ -386,7 +429,7 @@ internal object DBusSessionBus {
     }
 
     /** Says who this is, by the number of the user, and starts the conversation. */
-    fun authenticate(channel: ByteChannel, user: Int) {
+    public fun authenticate(channel: ByteChannel, user: Int) {
         val hex = user.toString().toByteArray().joinToString("") { "%02x".format(it) }
         DBusWire.write(channel, "\u0000AUTH EXTERNAL $hex\r\n".toByteArray())
         val answer = StringBuilder()
@@ -401,5 +444,6 @@ internal object DBusSessionBus {
         DBusWire.write(channel, "BEGIN\r\n".toByteArray())
     }
 
-    fun userNumber(): Int = Files.getAttribute(Paths.get("/proc/self"), "unix:uid") as Int
+    /** The number of the user that runs this process. */
+    public fun userNumber(): Int = Files.getAttribute(Paths.get("/proc/self"), "unix:uid") as Int
 }

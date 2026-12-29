@@ -201,8 +201,29 @@ class OpenCancellationTest {
         reader.answer.complete(Unit)
     }
 
+    /** The same while the player looks at the start of a file that cannot be sought (#1800). */
+    @Test
+    fun aStopWhileTheStartOfAFileIsReadLeavesTheReaderOpen() = runTest(timeout = 20.seconds) {
+        val harness = CoreHarness(this)
+        val reader = DeafMediaIo(forwardOnly = true)
+        harness.attachRenderer()
+        val opening = async { runCatching { harness.core.open(MediaItem("scripted://deaf", io = { reader })) } }
+        harness.run(1.seconds)
+        assertTrue(reader.asked, "the player did not look at the file")
+        withTimeout(3.seconds) { harness.core.stop() }
+        assertTrue(opening.await().isFailure)
+        assertTrue(!reader.closed, "the reader was closed under its own read")
+        reader.answer.complete(Unit)
+        harness.run(100.milliseconds)
+        assertTrue(reader.closed, "the reader came back and was not closed")
+        harness.close()
+    }
+
     /** A reader whose read does not notice a cancellation, as one that blocks its thread. */
-    private class DeafMediaIo : MediaIo {
+    private class DeafMediaIo(private val forwardOnly: Boolean = false) : MediaIo {
+        var asked = false
+            private set
+        override val isForwardOnlyFile: Boolean get() = forwardOnly
         val answer = kotlinx.coroutines.CompletableDeferred<Unit>()
         var closed = false
             private set
@@ -212,6 +233,7 @@ class OpenCancellationTest {
 
         override suspend fun read(into: ByteArray, offset: Int, length: Int): Int =
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                asked = true
                 answer.await()
                 length
             }

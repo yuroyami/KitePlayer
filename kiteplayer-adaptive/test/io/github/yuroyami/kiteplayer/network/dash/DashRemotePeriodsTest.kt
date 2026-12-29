@@ -97,12 +97,59 @@ class DashRemotePeriodsTest {
 
     @Test
     fun aLiveSlotLoadsShortlyBeforeItBeginsAndMovesNothing() = runTest {
-        val live = film(slot("onRequest", attributes = """start="PT20S" duration="PT5S"""").replace("PT15S", "PT25S"), """type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"""")
+        val live = film(slot("onRequest", attributes = """start="PT20S" duration="PT5S"""").replace("PT15S", "PT25S"), """type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z" timeShiftBufferDepth="PT30S"""")
         val loader = loader("live") { twoAds }
-        for (now in listOf(null, 9_000_000L, 26_000_000L)) assertEquals(2, loader.load(live, now).withoutEmptyPeriods().periods.size, "at $now")
+        for (now in listOf(null, 9_000_000L, 56_000_000L)) assertEquals(2, loader.load(live, now).withoutEmptyPeriods().periods.size, "at $now")
         assertEquals(emptyList(), asked)
         val loaded = loader.load(live, 11_000_000L)
         assertEquals(listOf(0L, 20L, 23L, 15L), loaded.periods.map { it.startMicros!! / 1_000_000 })
         assertEquals(live, loaded.unloaded)
+        // Everybody watches the ad after its time of day, and a slot in the past stays with its content too.
+        for (now in listOf(26_000_000L, 56_000_000L)) assertEquals(loaded, loader.load(live, now), "at $now")
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun aLiveSlotThatCanStillBeSoughtToLoadsLate() = runTest {
+        val live = film(slot("onRequest", attributes = """start="PT20S" duration="PT5S"""").replace("PT15S", "PT25S"), """type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z" timeShiftBufferDepth="PT30S"""")
+        assertEquals(4, loader("past") { twoAds }.load(live, 40_000_000L).periods.size)
+    }
+
+    @Test
+    fun aLiveSlotWhoseAddressIsSignedAnewIsLoadedOnce() = runTest {
+        val loader = loader("signed") { twoAds }
+        fun live(token: Int) = film(slot(null, """id="ad" start="PT10S" duration="PT5S"""", href = "https://ads.test/slot.xml?t=$token"), """type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"""")
+        val first = loader.load(live(1), 0L).periods
+        assertEquals(first, loader.load(live(2), 0L).periods)
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun aLiveSlotWithNoStartOfItsOwnMovesNothingAndWaits() = runTest {
+        fun live(slot: String) = DashManifestParser.parse(
+            """<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:xlink="http://www.w3.org/1999/xlink" type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z">
+                <Period start="PT0S" duration="PT60S">${set("a")}</Period>$slot<Period duration="PT20S">${set("b")}</Period></MPD>""", url, DashUrlPolicy.Default,
+        )
+        val manifest = live(slot("onRequest", """duration="PT5S""""))
+        val loader = loader("startless") { throw IllegalStateException("no ad") }
+        assertEquals(listOf(0L to 60L, 65L to 20L), loader.load(manifest, 0L).places())
+        assertEquals(emptyList(), asked)
+        assertEquals(listOf(0L to 60L, 65L to 20L), loader.load(manifest, 55_000_000L).places())
+    }
+
+    @Test
+    fun aManifestCannotAskForThousands() = runTest {
+        val slots = (0 until 500).joinToString("") { slot("onLoad", """start="PT${10 + it}S" duration="PT1S"""", href = "https://ads.test/$it.xml") }
+        var running = 0
+        var most = 0
+        val loader = loader("many") {
+            most = maxOf(most, ++running)
+            kotlinx.coroutines.delay(10)
+            running--
+            twoAds
+        }
+        val _ = loader.load(film(slots))
+        assertEquals(MAX_REMOTE_PERIODS, asked.size)
+        assertTrue(most <= 8, "$most at a time")
     }
 }

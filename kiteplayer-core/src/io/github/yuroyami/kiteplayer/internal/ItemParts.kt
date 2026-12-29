@@ -345,3 +345,18 @@ private class PartThumbnails(
         }
     }
 }
+
+/** Whether [check] holds for an address that this item reads: its own, or that of one of its files. */
+internal inline fun MediaItem.readsAny(check: (uri: String) -> Boolean): Boolean =
+    if (parts.isEmpty()) check(uri) else parts.any { check(it.uri) }
+
+/** Whether everything that this item reads is a plain file on this device. */
+internal fun MediaItem.isOnTheDevice(): Boolean =
+    if (parts.isEmpty()) io == null && isOnTheDevice(uri) else parts.all { it.io == null && isOnTheDevice(it.uri) }
+
+/** This item with the quality left open. */
+internal fun MediaItem.withoutVariant(): MediaItem =
+    if (demux.variant == null) this else copy(demux = demux.copy(variant = null))
+
+/** The address whose server a wait for the network is for. */
+internal fun MediaItem.awaitedAddress(): String = parts.firstOrNull { readsOverNetwork(it.uri) }?.uri ?: uri

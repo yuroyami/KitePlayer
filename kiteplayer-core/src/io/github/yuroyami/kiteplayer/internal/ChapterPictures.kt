@@ -19,14 +19,17 @@ internal class ChapterFiles(val item: MediaItem, val uri: String) {
 
     /**
      * The chapters of the tag, in the file's time. The address of a picture is [EMBEDDED] and the chapter's place in [tag] for one
-     * inside the file. These never leave the engine.
+     * inside the file. These never leave the engine. The tag of a file from elsewhere names no file of this device.
      */
-    fun tagged(): List<Chapter> = tag.mapIndexed { index, chapter ->
-        Chapter(
-            start = chapter.startMs.milliseconds,
-            link = chapter.link,
-            imageUri = if (chapter.picture != null) "$EMBEDDED$index" else chapter.pictureUri,
-        )
+    fun tagged(): List<Chapter> {
+        val local = item.isOnTheDevice()
+        return tag.mapIndexed { index, chapter ->
+            Chapter(
+                start = chapter.startMs.milliseconds,
+                link = chapter.link,
+                imageUri = if (chapter.picture != null) "$EMBEDDED$index" else chapter.pictureUri?.takeIf { (local || isOnTheWeb(it)) && !it.startsWith(EMBEDDED) },
+            )
+        }
     }
 
     companion object {
@@ -36,6 +39,10 @@ internal class ChapterFiles(val item: MediaItem, val uri: String) {
         const val KEPT_BYTES: Int = 8 * 1024 * 1024
     }
 }
+
+/** Whether [address] is one of http or https. */
+internal fun isOnTheWeb(address: String): Boolean =
+    address.startsWith("http://", ignoreCase = true) || address.startsWith("https://", ignoreCase = true)
 
 /** Stands for the bytes of a picture that is in the tag and is not kept. */
 internal val NOT_KEPT: ByteArray = ByteArray(0)

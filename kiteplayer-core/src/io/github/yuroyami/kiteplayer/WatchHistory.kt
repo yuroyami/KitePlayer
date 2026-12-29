@@ -8,6 +8,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -96,18 +98,21 @@ public class WatchHistory @JvmOverloads constructor(
         if (!writing.compareAndSet(expect = false, update = true)) return
         // Not a scope of a player: the last change comes from a player that closes.
         val _ = GlobalScope.launch(Dispatchers.Default) {
-            while (written.value < changes.value) {
-                val now = changes.value
-                try {
-                    store.write(WatchHistoryText.write(list.value))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Throwable) {
-                    KiteLog.log("history", "the watch history could not be written${causeDetail(failure)}")
+            try {
+                while (written.value < changes.value) {
+                    val now = changes.value
+                    try {
+                        store.write(WatchHistoryText.write(list.value))
+                    } catch (failure: Throwable) {
+                        // A cancellation too: nobody cancels this writer, so it is a time limit of the app's.
+                        currentCoroutineContext().ensureActive()
+                        KiteLog.log("history", "the watch history could not be written${causeDetail(failure)}")
+                    }
+                    written.value = now
                 }
-                written.value = now
+            } finally {
+                writing.value = false
             }
-            writing.value = false
             // A change between the last look and the line above found this writer still there.
             if (written.value < changes.value) write()
         }

@@ -511,7 +511,10 @@ class FlashCaptureTest {
         val height = tall
         val player = SongPlayer(samples)
         var current = player.latest
-        val scene = ImageComposeScene(width, height, Density(1f), content = { content { current } })
+        // Compose keeps one table of node kinds for the process and does not lock it, and the catalogue renders on several threads.
+        val scene = synchronized(SCENES) {
+            ImageComposeScene(width, height, Density(1f), content = { content { current } }).also { it.render(0L).close() }
+        }
         val counter = CellFlashes(width, height)
         val redCounter = redCellFlashes(width, height)
         var most = 0
@@ -545,6 +548,8 @@ class FlashCaptureTest {
 
 
     internal companion object {
+        private val SCENES = Any()
+
         /** The project's policy: at most three in any rolling second, with no area exception. */
         const val MOST = 3
 

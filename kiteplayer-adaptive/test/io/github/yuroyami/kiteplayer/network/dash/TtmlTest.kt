@@ -230,6 +230,9 @@ class TtmlTest {
             CarriedCue.read(line.substring(29), start.toLong(), end.toLong())
         }
         // The parser gives the region's background a cue of its own from time zero, with no end, which a segment leaves out.
-        assertEquals(file.filter { cue -> cue.spans.any { it.text.isNotEmpty() } }, stream.filter { cue -> cue.spans.any { it.text.isNotEmpty() } })
+        val (shown, carried) = listOf(file, stream).map { cues -> cues.filter { cue -> cue.spans.any { it.text.isNotEmpty() } } }
+        assertEquals(shown.map { it.spans }, carried.map { it.spans })
+        // The place holds floats, which have more digits in JavaScript than in the written form.
+        assertEquals(shown.map { Triple(it.startMicros, it.endMicros, CarriedCue.write(it)) }, carried.map { Triple(it.startMicros, it.endMicros, CarriedCue.write(it)) })
     }
 }

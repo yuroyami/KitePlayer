@@ -327,6 +327,8 @@ internal class StoredSpans(
     val isFile: Boolean = false,
 ) {
     private var entry: SegmentStoreEntry? = entry
+    /** Whether the store still takes and gives bytes for this reader. */
+    val holds: Boolean get() = entry != null
     private var writer: SegmentStoreWriter? = null
     private var writerEnd = 0L
     private var writerStart = 0L

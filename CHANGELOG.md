@@ -67,8 +67,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `NetworkStatus.isMetered` tells it for a status of the app's own.
 - An app with its own network code plays its downloads: a player with a `NetworkConfig.ioResolver` and a `downloadStore`
   reads the store first and asks the app's reader only for the rest. `KiteDownloads.download` and `KiteDownloadManager`
-  take a `reader` too, and then every byte comes through it (#1529).- A stream moves to a quality that is easier to decode when the device loses many pictures while the data arrives in time,
-  and the players of the app do not choose again what failed (#1791).- A download gives way to the film that plays. While a player waits for bytes, the downloads of the app wait too, and they
+  take a `reader` too, and then every byte comes through it (#1529).
+- A stream moves to a quality that is easier to decode when the device loses many pictures while the data arrives in time,
+  and the players of the app do not choose again what failed (#1791).
+- A download gives way to the film that plays. While a player waits for bytes, the downloads of the app wait too, and they
   go on when its buffer is full. `KiteDownloads.givesWay` turns that off, and `KiteDownloads.maxBitsPerSecond` limits the
   rate of all downloads together (#1807).
 - A stream whose addresses are signed anew at each start is found again in the segment store and among the downloads.
@@ -1191,6 +1193,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A saved player of one stream no longer keeps the quality that the player chose by itself, so a film that was restored
+  on a fast network could stay in the low quality of a slow one. A quality that the app named is kept as before, and so is
+  the camera that showed (#1694, #1592).
 - `KitePlayer.inspect` of an address that a server refuses fails with a `PlaybackException`, as it says, and no longer with
   the exception of the reader (#1633).
 - A film opens on a computer without a sound device, and plays its picture with a warning. The open failed before (#1929).

@@ -2499,6 +2499,9 @@ internal class PlaybackCore(
     private var systemCaptionLook: io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook? = null
     private val subtitleScale: Float get() = systemCaptionLook?.scale ?: appSubtitleScale
 
+    /** Whether the variant in the published item is the player's own choice, which a memento leaves out (#1694). */
+    val variantIsAutomatic = atomic(false)
+
     /** The size and the style the app chose, which a followed system look covers and a memento keeps. */
     val appCaptionLook = atomic(io.github.yuroyami.kiteplayer.subtitle.SystemCaptionLook(config.subtitles.style, config.subtitles.fontScale))
 
@@ -3755,7 +3758,8 @@ internal class PlaybackCore(
         return CountedFilm(
             source = active.source,
             stream = stream,
-            startUs = active.clipStartUs,
+            // As every other position of the item: an item of several files goes on over a join.
+            startUs = active.originUs,
             endUs = active.clipEndUs.takeIf { it != NO_CLIP_END },
             ceilingUs = active.seekCeilingUs,
             shownUs = active.video?.shownPts()?.micros ?: publishedPositionMicros.value,
@@ -3986,8 +3990,7 @@ internal class PlaybackCore(
         return readBeside(open.item.io, address, open.item, SessionDataLimit)
     }
 
-    private fun isHttp(address: String): Boolean =
-        address.startsWith("http://", ignoreCase = true) || address.startsWith("https://", ignoreCase = true)
+    private fun isHttp(address: String): Boolean = isOnTheWeb(address)
 
     /**
      * The picture that the app gave the item (#1681): [picture] is what shows of it, which is the one
@@ -4214,7 +4217,7 @@ internal class PlaybackCore(
         val read = if (files == null) {
             readCoverBytes(io.github.yuroyami.kiteplayer.CoverSource(place.uri), place.item, CoverFileLimit)
         } else {
-            val index = place.uri.removePrefix(ChapterFiles.EMBEDDED).toInt()
+            val index = place.uri.removePrefix(ChapterFiles.EMBEDDED).toIntOrNull() ?: return null
             val kept = files.tag.getOrNull(index)?.picture?.takeIf { it !== NOT_KEPT }
             val bytes = kept ?: readTagChapters(files.item).getOrNull(index)?.picture ?: return null
             SubtitleBytes.Read(bytes)
@@ -4489,7 +4492,7 @@ internal class PlaybackCore(
     private val meteredTold = atomic(false)
 
     /** Whether [item] starts by what the network carries (#1694). */
-    private fun startsByNetwork(item: MediaItem): Boolean = config.startQuality != null && isBehindNetwork(item.uri)
+    private fun startsByNetwork(item: MediaItem): Boolean = config.startQuality != null && item.readsAny(::isBehindNetwork)
 
     /** The speed that a stream starts by on the network of the last look (#1694). */
     private fun startSpeed(rule: io.github.yuroyami.kiteplayer.StartQuality): Long {
@@ -8760,22 +8763,25 @@ internal class PlaybackCore(
     /** Lets [io] read the start of its file and decide whether to keep all of it (#1800). It closes the reader when it fails. */
     private suspend fun prepareWhole(io: WholeFileMediaIo, item: MediaItem, preemptible: Boolean) {
         val began = clock.nanos()
-        try {
-            openAside(
-                what = "the start of the media",
-                giveUp = {
-                    val waited = (clock.nanos() - began).nanoseconds
-                    when {
-                        preemptible && preempted() -> OpenPreempted()
-                        waited >= config.buffer.stallTimeout -> PlaybackException(PlaybackError.SourceStalled(item.uri, waited))
-                        else -> null
-                    }
-                },
-                discard = { runCatching { io.close() } },
-            ) { io.prepare() }
-        } catch (failure: Throwable) {
-            val _ = runCatching { io.close() }
-            throw failure
+        openAside(
+            what = "the start of the media",
+            giveUp = {
+                val waited = (clock.nanos() - began).nanoseconds
+                when {
+                    preemptible && preempted() -> OpenPreempted()
+                    waited >= config.buffer.stallTimeout -> PlaybackException(PlaybackError.SourceStalled(item.uri, waited))
+                    else -> null
+                }
+            },
+            discard = { runCatching { io.close() } },
+        ) {
+            try {
+                io.prepare()
+            } catch (failure: Throwable) {
+                // Here, and not around the whole: an abandoned read still runs, and [openAside] closes the reader after it.
+                val _ = runCatching { io.close() }
+                throw failure
+            }
         }
     }
 
@@ -10301,7 +10307,7 @@ internal class PlaybackCore(
         if (goOnAtNextMirror(session, error)) return true
         val recovery = config.network.recovery ?: return false
         if (error !is PlaybackError.SourceStalled && error !is PlaybackError.SourceUnavailable) return false
-        if (!readsOverNetwork(session.openedItem.uri)) return false
+        if (!session.openedItem.readsAny(::readsOverNetwork)) return false
         // An asset of an interstitial is not waited for: it ends as failed, and the wait is for the
         // main content, at the place where it resumes (#1116).
         val asset = detour
@@ -10342,7 +10348,7 @@ internal class PlaybackCore(
             run = run,
             choices = playing.choices,
             maxWait = maxWait,
-            address = playing.mainOpened.uri,
+            address = playing.mainOpened.awaitedAddress(),
         )
     }
 
@@ -10378,7 +10384,7 @@ internal class PlaybackCore(
         // A live stream in runs opens again at its live edge, with no run asked for (#706).
         val timeline = session.timeline?.takeUnless { it.growing }
         val run = if (session.timeline?.growing == true) 0 else session.run
-        val address = session.openedItem.uri
+        val address = session.openedItem.awaitedAddress()
         return { error -> Reconnect(error, clock.nanos(), atUs, duration, video, audio, subtitle, secondary, timeline, run, address = address) }
     }
 
@@ -10928,7 +10934,7 @@ internal class PlaybackCore(
         val next = queueItems.getOrNull(neighbourInOrder(1) ?: return) ?: return
         if (measuring?.first == next || next in measuredAhead) return
         stopMeasuring()
-        if (next.loudness != null || next.replayGainDb != null || next.io != null || !isOnTheDevice(next.uri)) return
+        if (next.loudness != null || next.replayGainDb != null || !next.isOnTheDevice()) return
         measuring = next to scope.launch(dispatchers.session + looseWork) {
             val found = try {
                 withContext(dispatchers.opening()) { loudnessOf(next, track = null, songsWithoutGainOnly = true) }
@@ -17496,7 +17502,7 @@ internal class PlaybackCore(
         if (!repeat && postRollAhead()) return
         val index = if (repeat) queueIndex else neighbourInOrder(1) ?: return
         // Its data is paid for, and the viewer may leave before it plays (#1541).
-        if (!repeat && heldBack()?.preloadNext == false && isHttp(queueItems[index].uri)) return
+        if (!repeat && heldBack()?.preloadNext == false && queueItems[index].readsAny(::isHttp)) return
         if (!passMayFollow(active, index)) return
         val durationUs = active.itemEndUs ?: return
         val wrapUs = loopWrapUs(active)
@@ -19427,7 +19433,7 @@ internal class PlaybackCore(
                 val item = if (playing.mainSeekable) playing.mainItem.copy(startPosition = targetUs.microseconds) else playing.mainItem
                 runOpen(CoreCommand.Open(item, CompletableDeferred()), returning = playing) { error ->
                     // The main content's own reads would still wait for a network that left during the asset (#1116).
-                    val waits = (error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable) && readsOverNetwork(playing.mainOpened.uri)
+                    val waits = (error is PlaybackError.SourceStalled || error is PlaybackError.SourceUnavailable) && playing.mainOpened.readsAny(::readsOverNetwork)
                     if (waits) unreachable = error
                     waits
                 }
@@ -20347,7 +20353,8 @@ internal class PlaybackCore(
         nextLapOrder = null
         // The unwritten queue of one becomes a written one on its first edit.
         if (queueItems.isEmpty()) {
-            queueItems = listOfNotNull(media)
+            // A quality that the player chose by itself holds for this opening alone.
+            queueItems = listOfNotNull(media?.let { if (variantChosenByPlayer) it.withoutVariant() else it })
             queueIndex = 0
             rebuildQueueOrder()
         }
@@ -22454,6 +22461,7 @@ internal class PlaybackCore(
         // Published from the actor for the renderer's event lane to read; see renderedStreamIndex.
         renderedStreamIndex.value = session?.videoStream?.index ?: -1
         if (session != null) itemHadLength = publishedDuration(session) != null
+        variantIsAutomatic.value = variantChosenByPlayer
         snapshotState.value = projectSnapshot()
         followShowing()
         publishProgressAndStats()

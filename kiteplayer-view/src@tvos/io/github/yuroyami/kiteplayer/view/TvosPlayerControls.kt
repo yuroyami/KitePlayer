@@ -44,7 +44,6 @@ import platform.UIKit.UIProgressView
 import platform.UIKit.UIProgressViewStyle
 import platform.UIKit.UITapGestureRecognizer
 import platform.UIKit.UIView
-import platform.UIKit.allowedPressTypes
 import platform.UIKit.setAccessibilityLabel
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds

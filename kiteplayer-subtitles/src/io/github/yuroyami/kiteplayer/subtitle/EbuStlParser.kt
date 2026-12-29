@@ -256,7 +256,7 @@ public object EbuStlParser {
 
     // ISO 6937 for Latin, and parts 5 to 8 of ISO 8859.
     private const val LATIN = "\u00A0¡¢£\u0024¥#§¤‘“«←↑→↓°±²³×µ¶·÷’”»¼½¾¿" +
-        "\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD—¹®©™♪¬¦\uFFFD\uFFFD\uFFFD\uFFFD⅛⅜⅝⅞" +
+        "\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\u2014¹®©™♪¬¦\uFFFD\uFFFD\uFFFD\uFFFD⅛⅜⅝⅞" +
         "ΩÆÐªĦ\uFFFDĲĿŁØŒºÞŦŊŉĸæđðħıĳŀłøœßþŧŋ\u00AD"
     private const val CYRILLIC = "\u00A0ЁЂЃЄЅІЇЈЉЊЋЌ\u00ADЎЏАБВГДЕЖЗИЙКЛМНОП" +
         "РСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмноп" +

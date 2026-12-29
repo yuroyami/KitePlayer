@@ -47,7 +47,8 @@ internal fun id3Chapters(tag: ByteArray): List<Id3Chapter> {
             when (part) {
                 "WXXX" -> if (link == null) link = afterText(bytes, 1)?.let { latin1(bytes, it) }?.takeIf { it.isNotEmpty() }
                 "APIC" -> if (picture == null && address == null) {
-                    val type = bytes.drop(1).takeWhile { it != 0.toByte() }.size + 1
+                    var type = 1
+                    while (type < bytes.size && bytes[type] != 0.toByte()) type++
                     val from = afterText(bytes, type + 2) ?: return@eachFrameIn
                     if (from >= bytes.size) return@eachFrameIn
                     if (bytes.decodeToString(1, type) == "-->") address = latin1(bytes, from) else picture = bytes.copyOfRange(from, bytes.size)

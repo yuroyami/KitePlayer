@@ -149,6 +149,19 @@ class CameraAngleTest {
     }
 
     @Test
+    fun aRestoreShowsTheCameraThatPlayed() {
+        hls()
+        plays("main.m3u8", network = true) { playing ->
+            val player = playing.player
+            player.selectAngle(1)
+            val saved = PlayerMemento.fromProperties(player.memento().asProperties())
+            player.selectAngle(0)
+            player.restore(saved)
+            assertEquals(1, player.state.value.tracks.selectedAngle)
+        }
+    }
+
+    @Test
     fun theQualityChangesInsideTheCameraThatPlays() {
         hls()
         plays("main.m3u8", network = true) { playing ->
@@ -156,6 +169,7 @@ class CameraAngleTest {
             val _ = playing.awaitPicture(180)
             assertEquals(listOf(180, 360), player.state.value.tracks.variants.map { it.height })
             player.selectAngle(2)
+            assertEquals(TrackMemento(2, "Bench"), player.memento().cameraAngle)
             val tracks = player.state.value.tracks
             assertEquals(listOf(2, 2), tracks.variants.map { it.angle })
             val _ = playing.awaitPicture(240)

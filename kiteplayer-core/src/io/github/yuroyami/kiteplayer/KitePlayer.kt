@@ -11,6 +11,7 @@ import io.github.yuroyami.kiteplayer.internal.SeekResult
 import io.github.yuroyami.kiteplayer.internal.SubtitleEncodings
 import io.github.yuroyami.kiteplayer.internal.platformPlaybackDispatchers
 import io.github.yuroyami.kiteplayer.internal.ownWords
+import io.github.yuroyami.kiteplayer.internal.withoutVariant
 import io.github.yuroyami.kiteplayer.spi.VideoRenderer
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
@@ -2362,7 +2363,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         val tracks = snapshot.tracks
         // What a lookup found has addresses that end, and the restored item is looked up again (#1573).
         val items = snapshot.queue.ifEmpty { listOfNotNull(snapshot.media) }
-        val queue = items.map { it.ownWords() }
+        // A quality that the player chose by itself holds for this network and this device alone.
+        val automatic = snapshot.queue.isEmpty() && core.variantIsAutomatic.value
+        val queue = items.map { it.ownWords() }.map { if (automatic) it.withoutVariant() else it }
         val furthest = items.map { core.furthestOf(it) }
         val index = if (snapshot.queue.isEmpty()) queue.lastIndex else snapshot.queueIndex
         fun saved(id: TrackId?, among: List<TrackInfo>) = id?.let { tracks.find(it) }?.let { TrackMemento.of(it, among) }
@@ -2425,12 +2428,15 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
                 val place = pictures.indexOfFirst { it.id == chosen }
                 if (pictures.size > 1 && place >= 0) TrackMemento(place, pictures[place].title) else null
             },
+            cameraAngle = tracks.selectedAngle?.takeIf { tracks.streamAngles.isNotEmpty() }?.let { chosen ->
+                TrackMemento(chosen, tracks.streamAngles.firstOrNull { it.index == chosen }?.name)
+            },
         )
     }
 
     /**
      * Takes the player back to a [memento]: applies every setting, opens its queue at its index,
-     * goes to its position, then picks the picture track the viewer chose, and the audio and subtitle
+     * goes to its position, then picks the picture track or the camera the viewer chose, and the audio and subtitle
      * tracks by language, where the new container has them. Ends paused, like every open. A track the
      * memento names and the container lacks leaves the container's own choice in place.
      *
@@ -2571,6 +2577,13 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             if (wanted == null || wanted.id == state.value.tracks.selectedVideo || !state.value.seekable) return@let
             core.checkRestore(turn)
             selectTrack(TrackKind.Video, wanted.id)
+        }
+        memento.cameraAngle?.let { saved ->
+            val angles = state.value.tracks.streamAngles
+            val wanted = (saved.title?.let { name -> angles.firstOrNull { it.name == name } } ?: angles.firstOrNull { it.index == saved.place && it.name == saved.title }) ?: return@let
+            if (wanted.index == state.value.tracks.selectedAngle) return@let
+            core.checkRestore(turn)
+            selectAngle(wanted.index)
         }
         memento.audioLanguage?.let { language ->
             val opened = state.value.tracks

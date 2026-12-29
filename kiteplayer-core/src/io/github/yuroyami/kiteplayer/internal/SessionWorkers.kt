@@ -2354,7 +2354,10 @@ internal class SessionWorkers(
             next.close()
             incoming.audioInFlight.decrementAndGet()
             // A sound that changed its format part way cannot be mixed sample for sample.
-            if (!sameFormat) fade.incoming = null
+            if (!sameFormat) {
+                fade.dropBuffers()
+                fade.incoming = null
+            }
             return sameFormat
         }
         val discardBefore = incoming.discardBeforeUs.value

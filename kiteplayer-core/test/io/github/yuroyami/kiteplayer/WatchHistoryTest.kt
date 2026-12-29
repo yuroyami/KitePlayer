@@ -12,6 +12,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,6 +53,28 @@ class WatchHistoryTest {
         near(20.seconds, second.core.position())
         assertEquals(1, history.entries.value.size)
         second.close()
+    }
+
+    /** A time limit of the app's own is a cancellation to the coroutine that writes. */
+    @Test
+    fun aStoreThatRunsOutOfTimeIsAskedAgain() = runTest {
+        var late = true
+        var text = ""
+        val store = object : WatchHistoryStore {
+            override suspend fun read(): String? = null
+            override suspend fun write(text: String) {
+                if (late) kotlinx.coroutines.withTimeout(1.milliseconds) { kotlinx.coroutines.awaitCancellation() }
+                saved(text)
+            }
+            private fun saved(value: String) { text = value }
+        }
+        val history = WatchHistory.load(store)
+        history.put(WatchEntry("a", 1.seconds, 60.seconds, 1L))
+        withContext(Dispatchers.Default) { kotlinx.coroutines.withTimeout(5.seconds) { history.flush() } }
+        late = false
+        history.put(WatchEntry("b", 1.seconds, 60.seconds, 2L))
+        withContext(Dispatchers.Default) { kotlinx.coroutines.withTimeout(5.seconds) { history.flush() } }
+        assertTrue("b" in text, text)
     }
 
     @Test

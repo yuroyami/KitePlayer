@@ -131,6 +131,8 @@ public class PlayerMemento(
     public val audioDelays: Map<String, Duration>? = null,
     /** Whether black bars are cut (#1649). [KitePlayer.setPictureCrop] stays behind, because it fits one film only. */
     public val cutsBlackBars: Boolean = false,
+    /** Which camera of a stream showed, by its number and its name, or null for a film with one (#1592). */
+    public val cameraAngle: TrackMemento? = null,
 ) {
     /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -208,7 +210,8 @@ public class PlayerMemento(
      * positions when there is one, one key per setting, durations in microseconds, and
      * `audioLanguage`, `subtitleLanguage` and `audioOutputDevice` only when known, and for each of
      * the three tracks
-     * that was selected its `.place`, `.title` and `.channels`, as `audioTrack.place` or `videoTrack.place`.
+     * that was selected its `.place`, `.title` and `.channels`, as `audioTrack.place` or `videoTrack.place`,
+     * and the same for `cameraAngle`.
      *
      * The text carries credentials by default (#915): each address whole, its query string and any
      * login in it included, each request header's value, an `Authorization` header among them, and
@@ -250,6 +253,7 @@ public class PlayerMemento(
         audioLanguage?.let { put("audioLanguage", it) }
         subtitleLanguage?.let { put("subtitleLanguage", it) }
         putTrack("videoTrack.", videoTrack)
+        putTrack("cameraAngle.", cameraAngle)
         put("pauseAtItemEnd", pauseAtItemEnd.toString())
         stoppedAtMillis?.let { put("stoppedAtMillis", it.toString()) }
         putTrack("audioTrack.", audioTrack)
@@ -554,6 +558,7 @@ public class PlayerMemento(
                 subtitlesOff = need("subtitlesOff").toBooleanStrict(),
                 secondarySubtitleLanguage = properties["secondarySubtitleLanguage"],
                 videoTrack = properties.track("videoTrack."),
+                cameraAngle = properties.track("cameraAngle."),
                 pauseAtItemEnd = properties["pauseAtItemEnd"]?.toBooleanStrict() ?: false,
                 stoppedAtMillis = properties["stoppedAtMillis"]?.toLong(),
                 audioTrack = properties.track("audioTrack."),
@@ -671,6 +676,7 @@ public class PlayerMemento(
             furthestPositions == other.furthestPositions &&
             audioDelays == other.audioDelays &&
             cutsBlackBars == other.cutsBlackBars &&
+            cameraAngle == other.cameraAngle &&
             audioDelay == other.audioDelay &&
             audioLanguage == other.audioLanguage &&
             audioTrack == other.audioTrack &&
@@ -726,6 +732,7 @@ public class PlayerMemento(
         result = 31 * result + furthestPositions.hashCode()
         result = 31 * result + audioDelays.hashCode()
         result = 31 * result + cutsBlackBars.hashCode()
+        result = 31 * result + cameraAngle.hashCode()
         result = 31 * result + audioDelay.hashCode()
         result = 31 * result + audioLanguage.hashCode()
         result = 31 * result + audioTrack.hashCode()
@@ -784,7 +791,7 @@ public class PlayerMemento(
             "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd, stoppedAtMillis=$stoppedAtMillis, " +
             "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, furthestPositions=$furthestPositions, " +
-            "audioDelays=$audioDelays, cutsBlackBars=$cutsBlackBars)"
+            "audioDelays=$audioDelays, cutsBlackBars=$cutsBlackBars, cameraAngle=$cameraAngle)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -840,6 +847,7 @@ public class PlayerMemento(
         furthestPositions: List<Duration> = this.furthestPositions,
         audioDelays: Map<String, Duration>? = this.audioDelays,
         cutsBlackBars: Boolean = this.cutsBlackBars,
+        cameraAngle: TrackMemento? = this.cameraAngle,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -893,6 +901,7 @@ public class PlayerMemento(
         furthestPositions = furthestPositions,
         audioDelays = audioDelays,
         cutsBlackBars = cutsBlackBars,
+        cameraAngle = cameraAngle,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -957,6 +966,7 @@ public class PlayerMemento(
         furthestPositions = this.furthestPositions,
         audioDelays = this.audioDelays,
         cutsBlackBars = this.cutsBlackBars,
+        cameraAngle = this.cameraAngle,
     )
 }
 
@@ -1149,7 +1159,7 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         mirror.openOptions.forEach { (key, value) -> put("${into}option.$key", value) }
     }
     item.isLive?.let { put("${at}isLive", it.toString()) }
-    item.chaptersUri?.let { put("${at}chaptersUri", it) }
+    item.chaptersUri?.let { put("${at}chaptersUri", address(it)) }
     item.parts.forEachIndexed { m, part ->
         val into = "${at}part.$m."
         put("${into}uri", address(part.uri))

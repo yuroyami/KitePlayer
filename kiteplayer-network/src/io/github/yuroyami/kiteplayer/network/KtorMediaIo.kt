@@ -438,7 +438,7 @@ public class KtorMediaIo private constructor(
     ): KtorMediaIo = storedReader(client, ownsClient = false, uri, headers, related, policy, rule, meter, reuse, record, spans)
 
     /** Whether the bytes that pass go into the segment store as those of a plain file (#1580). */
-    internal val keepsFile: Boolean get() = stored?.isFile == true
+    internal val keepsFile: Boolean get() = stored?.let { it.isFile && it.holds } == true
 
     /** How many bytes from the start of the file the store holds. */
     internal fun storedFromStart(): Long {

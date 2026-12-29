@@ -63,6 +63,27 @@ class StartQualityTest {
         harness.close()
     }
 
+    /** The quality that the player chose fits this network, and the restored item may play on another (review of #1694). */
+    @Test
+    fun aMementoLeavesOutTheQualityThatThePlayerChose() = runTest {
+        val harness = film(link = 1_000_000)
+        val player = KitePlayer(harness.core)
+        assertEquals(2, harness.plays)
+        assertEquals(null, player.memento().queue.single().demux.variant)
+        // The first queue edit writes the item into the queue, where it must not be held either.
+        harness.core.addToQueue(listOf(MediaItem("next.mp4")))
+        assertEquals(null, player.memento().queue.first().demux.variant)
+        harness.close()
+    }
+
+    @Test
+    fun aMementoKeepsTheQualityThatTheAppNamed() = runTest {
+        val harness = film(link = 60_000_000)
+        harness.core.selectVariant(1)
+        assertEquals(1, KitePlayer(harness.core).memento().queue.single().demux.variant)
+        harness.close()
+    }
+
     @Test
     fun aReaderThatMeasuresNothingGoesUpToo() = runTest {
         val script = MediaScript(durationUs = 240_000_000, variants = ladder, variantsMovedInPlace = setOf(0, 1, 2), readDelayUsByVariant = mapOf(2 to 200L))

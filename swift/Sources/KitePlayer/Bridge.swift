@@ -30,9 +30,10 @@ func swiftError(_ throwable: KotlinThrowable) -> Error {
 
 /// Runs a Kotlin call that returns at once, and gives its exception as the error that every other call
 /// throws. Kotlin's own form is an `NSError` with the exception inside.
-func kotlinThrows(_ call: () throws -> Void) throws {
+@discardableResult
+func kotlinThrows<T>(_ call: () throws -> T) throws -> T {
     do {
-        try call()
+        return try call()
     } catch let error as NSError {
         guard let throwable = error.userInfo["KotlinException"] as? KotlinThrowable else { throw error }
         throw swiftError(throwable)

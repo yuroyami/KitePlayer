@@ -63,7 +63,7 @@ internal class ReaderEngine(override val config: HttpClientEngineConfig, private
         }
         val size = io.size
         val first = asked?.first ?: 0L
-        val ranged = asked != null && size != null && size > 0 && io.seekable
+        val ranged = asked != null && size != null && io.answersRanges()
         if (ranged && first >= size) {
             release(io)
             val none = Headers.build { append(HttpHeaders.ContentRange, "bytes */$size") }
@@ -107,8 +107,15 @@ internal class ReaderEngine(override val config: HttpClientEngineConfig, private
         }
         val length = asked?.takeIf { it.last != Long.MAX_VALUE }?.let { it.last - it.first + 1 }
         val related = if (asked == null) parent.openRelated(uri) else parent.openRelated(uri, asked.first, length)
+        // Such a reader stands at the range and cannot say so, so its bytes would pass for the start of the file.
+        if (related != null && asked != null && (asked.first > 0L || length != null) && !related.answersRanges()) {
+            related.close()
+            return parent.openRelated(uri) ?: reader.resolve(uri, headers) ?: throw refused(uri)
+        }
         return related ?: reader.resolve(uri, headers) ?: throw refused(uri)
     }
+
+    private fun MediaIo.answersRanges(): Boolean = (size ?: 0L) > 0L && seekable
 
     private fun refused(uri: String) = KtorMediaIoException("the app's own reader does not open ${shownUri(uri)}")
 

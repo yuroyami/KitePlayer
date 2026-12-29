@@ -117,6 +117,9 @@ class ItemPartsTest {
         for (second in listOf(1, 5, 10, 3, 8, 11, 6, 0)) player.checkAt(second, heard)
         assertEquals("The film", player.state.value.metadata["title"])
         player.pause()
+        player.seek(10.seconds)
+        val shown = player.framePosition().time.inWholeMilliseconds
+        assertTrue(abs(shown - 10_000) < 100, "a picture of the third file is at $shown ms")
         player.seek(4.seconds)
         assertTrue(abs(player.drawn() - 100) <= 1)
         player.stepFrame(StepDirection.Backward)

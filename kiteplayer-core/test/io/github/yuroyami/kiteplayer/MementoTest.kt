@@ -270,6 +270,7 @@ class MementoTest {
             uri = "https://user:secret@host.test/a.mkv?token=abc#t=10",
             headers = mapOf("Authorization" to "Bearer x"),
             externalAudio = listOf(AudioSource("https://host.test/dub.m4a?sig=1")),
+            chaptersUri = "https://user:secret@host.test/ch.json?token=abc",
             drm = DrmConfig(mapOf("9eb4050de44b4802932e27d75083e266" to "166634c675823c235a4a9446fad52e4d")),
         )
         val text = memento().copy(queue = listOf(item)).asProperties(includeSecrets = false)
@@ -534,6 +535,7 @@ class MementoTest {
             stereoMode = StereoMode.RightOnly,
             nightMode = true,
             cutsBlackBars = true,
+            cameraAngle = TrackMemento(1, "Bench"),
             dialogueLevelDb = 6f,
             pitchSemitones = -3.0,
             skipSilence = true,

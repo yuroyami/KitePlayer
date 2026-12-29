@@ -4,6 +4,8 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.SegmentStore
+import io.github.yuroyami.kiteplayer.SegmentStoreEntry
+import io.github.yuroyami.kiteplayer.SegmentStoreWriter
 import io.github.yuroyami.kiteplayer.StoredAddressRule
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -270,6 +272,15 @@ class PlainFileStoreTest {
         newStore().use { store ->
             val item = MediaItem(url("/song.flac"))
             assertEquals(1_000_000, KiteDownloads.loadAhead(item, store, maxBytes = 1_000_000))
+            // A disk that is full ends the load, and not only the storing.
+            val full = object : SegmentStore by store {
+                override fun open(name: String): SegmentStoreEntry = object : SegmentStoreEntry by store.open(name) {
+                    override fun write(position: Long): SegmentStoreWriter = throw IllegalStateException("the disk is full")
+                }
+            }
+            val sent = requests("/song.flac").size
+            assertEquals(0, KiteDownloads.loadAhead(MediaItem(url("/song.flac") + "?b"), full))
+            assertEquals(1, requests("/song.flac").size - sent)
             assertEquals(3_000_000, KiteDownloads.loadAhead(item, store))
             now = wallClockSeconds()
             val before = requests("/song.flac").size

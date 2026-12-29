@@ -6,6 +6,11 @@ import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaIoResolver
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.spi.OpenContext
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -19,7 +24,7 @@ import kotlin.test.assertTrue
 class OwnReaderDownloadTest {
 
     /** The app's reader over files in memory, at addresses that no server has. */
-    private class Memory(val files: MutableMap<String, ByteArray>, val related: Boolean = true) : MediaIoResolver {
+    private class Memory(val files: MutableMap<String, ByteArray>, val related: Boolean = true, val saysSize: Boolean = true) : MediaIoResolver {
         val asked = mutableListOf<String>()
         var open = 0
 
@@ -30,8 +35,8 @@ class OwnReaderDownloadTest {
             return object : MediaIo {
                 private var at = 0
                 private var closed = false
-                override val size = bytes.size.toLong()
-                override val seekable = true
+                override val size = bytes.size.toLong().takeIf { saysSize }
+                override val seekable = saysSize
                 override val contentType get() = if (uri.endsWith("m3u8")) "application/vnd.apple.mpegurl" else null
                 override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
                     check(!closed) { "read after the close" }
@@ -47,6 +52,9 @@ class OwnReaderDownloadTest {
                 }
 
                 override suspend fun openRelated(uri: String): MediaIo? = if (related) this@Memory.resolve(uri) else null
+
+                /** As a stream that was asked for with a range: it stands there, and says nothing of it. */
+                override suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? = openRelated(uri)?.also { it.seek(offset) }
 
                 override fun close() {
                     if (!closed) open--
@@ -127,5 +135,17 @@ class OwnReaderDownloadTest {
         assertContentEquals(first.copyOfRange(299_000, 300_000), io.all())
         io.close()
         assertEquals(0, app.open)
+    }
+
+    @Test
+    fun aRangeOfAReaderThatTellsNoSizeIsNotTakenForTheStart() = runBlocking {
+        val app = Memory(film(), saysSize = false)
+        val client = readerClient(app)
+        val _ = client.get("$base/film.m3u8").bodyAsBytes()
+        val answer = client.get("$base/1.ts") { header(HttpHeaders.Range, "bytes=1000-") }
+        assertEquals(HttpStatusCode.OK, answer.status)
+        assertContentEquals(first, answer.bodyAsBytes())
+        client.close()
+        assertEquals(0, app.open, "a reader was left open")
     }
 }

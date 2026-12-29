@@ -11,6 +11,8 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -28,6 +30,12 @@ internal const val REMOTE_LEAD_MICROS: Long = 10_000_000L
 /** What one address may answer. An ad break is some kilobytes. */
 private const val MAX_REMOTE_BYTES: Long = 1L shl 20
 
+/** How many slots one reading of a manifest loads, so that a broken manifest cannot make the player ask for thousands. */
+internal const val MAX_REMOTE_PERIODS: Int = 64
+
+/** How many of them load at a time. */
+private const val REMOTES_AT_A_TIME = 8
+
 /**
  * The Periods that the addresses of one manifest answered, or null for one that gave nothing. The parts of a stream open one
  * after the other and each reads the manifest again, so without this an ad would be asked for again at each, and another
@@ -43,6 +51,9 @@ internal class RemoteAnswers private constructor(private val mpdUrl: String) {
     operator fun get(address: String): List<DashPeriod>? = answers.load()[address]
 
     fun put(address: String, periods: List<DashPeriod>?) = answers.update { it + (address to periods) }
+
+    /** Forgets every answer that is for none of [slots], as a live stream leaves its old ones behind. */
+    fun keepOnly(slots: Set<String>) = answers.update { all -> if (all.keys.all { it in slots }) all else all.filterKeys { it in slots } }
 
     /** Says that the stream still plays. */
     fun touch() {
@@ -79,11 +90,12 @@ internal class DashRemotePeriods(
      * loaded on request stays, with [DashPeriod.loadsLater] set, and plays as a part of its own; the first Period is loaded now.
      *
      * In a live one nothing moves, because the time of day places it, and a slot loaded on request stays empty until
-     * [nowMicros] in the presentation's time is within [REMOTE_LEAD_MICROS] of its start.
+     * [nowMicros] in the presentation's time is within [REMOTE_LEAD_MICROS] of its start. It then keeps its content until the
+     * manifest drops it, because a viewer plays it after its time of day, and one that can still be sought to is loaded late.
      */
     suspend fun load(manifest: DashManifest, nowMicros: Long? = null): DashManifest {
         if (manifest.periods.none { it.remote != null }) return manifest
-        val periods = manifest.periods
+        val periods = if (manifest.isDynamic) manifest.periodsWithStarts() else manifest.periods
         val stated = periods.mapIndexed { index, period ->
             val next = if (index < periods.lastIndex) periods[index + 1].startMicros else manifest.durationMicros
             period.durationMicros ?: if (next != null && period.startMicros != null) next - period.startMicros else null
@@ -92,12 +104,25 @@ internal class DashRemotePeriods(
             val period = periods[index]
             if (fetch == null || period.remote?.onRequest != true || period.remote?.address == null) return false
             if (!manifest.isDynamic) return index > 0 && (stated[index] ?: 0L) > 0L
+            if (answers.has(manifest.keyOf(period))) return false
             val start = period.startMicros ?: return false
-            return nowMicros == null || nowMicros < start - REMOTE_LEAD_MICROS || stated[index]?.let { nowMicros > start + it } == true
+            val window = manifest.timeShiftBufferDepthMicros
+            return nowMicros == null || nowMicros < start - REMOTE_LEAD_MICROS ||
+                window != null && stated[index]?.let { nowMicros - window > start + it } == true
         }
+        if (manifest.isDynamic) answers.keepOnly(periods.filter { it.remote != null }.mapTo(HashSet()) { manifest.keyOf(it) })
+        val waiting = periods.indices.filterTo(HashSet(), ::waits)
+        if (fetch != null) {
+            val wanted = periods.filterIndexed { index, it -> it.remote?.address != null && index !in waiting && !answers.has(manifest.keyOf(it)) }
+            // A live stream plays at its end.
+            val tooMany = if (manifest.isDynamic) wanted.dropLast(MAX_REMOTE_PERIODS) else wanted.drop(MAX_REMOTE_PERIODS)
+            if (tooMany.isNotEmpty()) KiteLog.log("KiteDash", "the manifest names ${wanted.size} Periods to load, and ${tooMany.size} of them are left out")
+            for (slot in tooMany) answers.put(manifest.keyOf(slot), null)
+        }
+        val turns = Semaphore(REMOTES_AT_A_TIME)
         val loaded = coroutineScope {
             periods.mapIndexed { index, period ->
-                async { if (period.remote == null || waits(index)) null else content(manifest, period).orEmpty() }
+                async { if (period.remote == null || index in waiting) null else turns.withPermit { content(manifest, period).orEmpty() } }
             }.awaitAll()
         }
         val out = ArrayList<DashPeriod>()
@@ -124,6 +149,24 @@ internal class DashRemotePeriods(
         return result
     }
 
+    /** The Periods with the start of each stated, or as they are when one cannot be worked out. */
+    private fun DashManifest.periodsWithStarts(): List<DashPeriod> {
+        if (periods.none { it.startMicros == null }) return periods
+        val timings = try {
+            periodTimings()
+        } catch (_: DashUnsupportedException) {
+            return periods
+        }
+        return timings.map { if (it.period.startMicros == null) it.period.copy(startMicros = it.startMicros) else it.period }
+    }
+
+    /**
+     * What an answer is kept under: the address, and in a live stream the Period's id when it has one, because a server can sign
+     * the address anew at each reading of the manifest and what plays must not change.
+     */
+    private fun DashManifest.keyOf(slot: DashPeriod): String =
+        slot.id?.takeIf { isDynamic }?.let { "#$it" } ?: slot.remote?.address.orEmpty()
+
     /** The content of [slot], a Period of the finished [manifest] that [load] left for later, inside its own time. Empty when there is none. */
     suspend fun contentOf(manifest: DashManifest, slot: DashPeriodTiming): List<DashPeriod> =
         fitted(content(manifest, slot.period).orEmpty(), slot.startMicros, slot.durationMicros)
@@ -147,7 +190,8 @@ internal class DashRemotePeriods(
     private suspend fun content(manifest: DashManifest, slot: DashPeriod): List<DashPeriod>? {
         val address = slot.remote?.address ?: return null
         val request = fetch ?: return null
-        if (answers.has(address)) return answers[address]
+        val key = manifest.keyOf(slot)
+        if (answers.has(key)) return answers[key]
         val shown = shownUri(address)
         val periods = try {
             withTimeoutOrNull(ANSWER_TIME) {
@@ -162,7 +206,7 @@ internal class DashRemotePeriods(
             KiteLog.log("KiteDash", "the Period at $shown is left out: ${failure.message}")
             null
         }?.takeIf { it.isNotEmpty() }
-        answers.put(address, periods)
+        answers.put(key, periods)
         return periods
     }
 }

@@ -95,4 +95,17 @@ class Id3ChaptersTest {
         assertEquals(10.seconds to 20.seconds, hidden.start to hidden.end)
         assertEquals("https://example.com/show/b.jpg", hidden.imageUri)
     }
+
+    /** A file of a server names no file of this device (review of #1730). */
+    @Test
+    fun aPictureOnThisDeviceCountsOnlyInAFileOfThisDevice() {
+        fun picture(uri: String, picture: String) = io.github.yuroyami.kiteplayer.internal.ChapterFiles(MediaItem(uri), uri).also {
+            it.tag = listOf(io.github.yuroyami.kiteplayer.internal.Id3Chapter(0, 1, null, null, picture))
+        }.tagged().single().imageUri
+        assertEquals(null, picture("https://a.test/e.mp3", "file:///sdcard/x.jpg"))
+        assertEquals(null, picture("smb://nas/e.mp3", "/etc/x.jpg"))
+        assertEquals("https://a.test/x.jpg", picture("https://a.test/e.mp3", "https://a.test/x.jpg"))
+        assertEquals("file:///sdcard/x.jpg", picture("/music/e.mp3", "file:///sdcard/x.jpg"))
+        assertEquals(null, picture("/music/e.mp3", "id3-chapter:x"))
+    }
 }

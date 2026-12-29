@@ -3041,6 +3041,16 @@ final class io.github.yuroyami.kiteplayer.spi/LiveLimits { // io.github.yuroyami
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer.spi/LiveLimits.toString|toString(){}[0]
 }
 
+final class io.github.yuroyami.kiteplayer.spi/LiveMemory : kotlin.coroutines/AbstractCoroutineContextElement { // io.github.yuroyami.kiteplayer.spi/LiveMemory|null[0]
+    constructor <init>() // io.github.yuroyami.kiteplayer.spi/LiveMemory.<init>|<init>(){}[0]
+
+    final var kept // io.github.yuroyami.kiteplayer.spi/LiveMemory.kept|{}kept[0]
+        final fun <get-kept>(): kotlin/Any? // io.github.yuroyami.kiteplayer.spi/LiveMemory.kept.<get-kept>|<get-kept>(){}[0]
+        final fun <set-kept>(kotlin/Any?) // io.github.yuroyami.kiteplayer.spi/LiveMemory.kept.<set-kept>|<set-kept>(kotlin.Any?){}[0]
+
+    final object Key : kotlin.coroutines/CoroutineContext.Key<io.github.yuroyami.kiteplayer.spi/LiveMemory> // io.github.yuroyami.kiteplayer.spi/LiveMemory.Key|null[0]
+}
+
 final class io.github.yuroyami.kiteplayer.spi/MediaAttachment { // io.github.yuroyami.kiteplayer.spi/MediaAttachment|null[0]
     constructor <init>(kotlin/String, kotlin/String?, kotlin/ByteArray) // io.github.yuroyami.kiteplayer.spi/MediaAttachment.<init>|<init>(kotlin.String;kotlin.String?;kotlin.ByteArray){}[0]
 
@@ -9588,6 +9598,7 @@ final suspend fun <#A: kotlin/Any?> io.github.yuroyami.kiteplayer.spi/withWanted
 final suspend fun io.github.yuroyami.kiteplayer.spi/currentCmcdSession(): io.github.yuroyami.kiteplayer.spi/CmcdSession? // io.github.yuroyami.kiteplayer.spi/currentCmcdSession|currentCmcdSession(){}[0]
 final suspend fun io.github.yuroyami.kiteplayer.spi/currentItemKeys(): io.github.yuroyami.kiteplayer.spi/ItemKeys? // io.github.yuroyami.kiteplayer.spi/currentItemKeys|currentItemKeys(){}[0]
 final suspend fun io.github.yuroyami.kiteplayer.spi/currentLiveItem(): io.github.yuroyami.kiteplayer.spi/LiveItem? // io.github.yuroyami.kiteplayer.spi/currentLiveItem|currentLiveItem(){}[0]
+final suspend fun io.github.yuroyami.kiteplayer.spi/currentLiveMemory(): io.github.yuroyami.kiteplayer.spi/LiveMemory? // io.github.yuroyami.kiteplayer.spi/currentLiveMemory|currentLiveMemory(){}[0]
 final suspend fun io.github.yuroyami.kiteplayer.spi/currentWantedBytes(kotlin/String): kotlin.ranges/LongRange? // io.github.yuroyami.kiteplayer.spi/currentWantedBytes|currentWantedBytes(kotlin.String){}[0]
 final suspend fun io.github.yuroyami.kiteplayer/inspect(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/MediaBackend): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/inspect|inspect(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.MediaBackend){}[0]
 final suspend fun io.github.yuroyami.kiteplayer/inspect(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/MediaBackend, kotlin/Boolean): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/inspect|inspect(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.MediaBackend;kotlin.Boolean){}[0]

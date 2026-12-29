@@ -1193,6 +1193,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A recorded TV channel in HLS keeps its position after a seek when the clock of the stream starts again inside the
+  film. Before, the position fell to minus 26 hours, and a seek near that place ended the film (#1936).
+- A seek back in a live HLS channel works after an advertisement or a restart of the encoder, where the stream
+  counts its time anew. Before, the picture could stop for good, or the position could jump by minutes (#1935).
 - The picture no longer stands still for up to ten seconds at the join of a queue when the next item still
   loads over a slow line. A seek also works while the server of the next item, or of a sound file beside a
   film, is slow or silent (#1934).

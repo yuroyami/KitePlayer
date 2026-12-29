@@ -6525,6 +6525,20 @@ public final class io/github/yuroyami/kiteplayer/spi/LiveLimits {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/spi/LiveMemory : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Lio/github/yuroyami/kiteplayer/spi/LiveMemory$Key;
+	public fun <init> ()V
+	public final fun getKept ()Ljava/lang/Object;
+	public final fun setKept (Ljava/lang/Object;)V
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/LiveMemory$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/LiveMemoryKt {
+	public static final synthetic fun currentLiveMemory (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/github/yuroyami/kiteplayer/spi/MediaAttachment {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;[B)V
 	public final fun getData ()[B

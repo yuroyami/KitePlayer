@@ -136,6 +136,88 @@ class LiveWindowPlaybackTest {
      * Plays the live stream at [path] from the edge, checks its window of about [windowLength], seeks
      * back twenty seconds inside it, plays on, and goes back to the live edge.
      */
+    @Test
+    fun aSeekPastAnAdvertisementWithAnEarlierClockPlaysOn() = seekPastAChangeOfClock(first = 1_000, second = 10)
+
+    @Test
+    fun aSeekPastAnAdvertisementWithALaterClockPlaysOn() = seekPastAChangeOfClock(first = 10, second = 1_000)
+
+    /** Each part of a channel with advertisements counts on a clock of its own, here from [first] and from [second] seconds. */
+    private fun seekPastAChangeOfClock(first: Int, second: Int) = runBlocking<Unit> {
+        val folder = java.nio.file.Files.createTempDirectory("kite-clocks").toFile()
+        for ((name, clock) in listOf("one" to first, "two" to second)) {
+            val made = try {
+                ProcessBuilder(
+                    "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=160x90:r=25:d=60", "-f", "lavfi", "-i", "sine=d=60:r=48000",
+                    "-c:v", "libx264", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "0", "-c:a", "aac", "-output_ts_offset", "$clock",
+                    "-f", "hls", "-hls_time", "2", "-hls_list_size", "0", "-hls_segment_filename", "${folder.path}/$name-%d.ts", "${folder.path}/$name.m3u8",
+                ).redirectErrorStream(true).start().waitFor() == 0
+            } catch (_: java.io.IOException) {
+                false
+            }
+            requireTestMedia(made, "ffmpeg made no segments")
+        }
+        // The second part starts at segment 20, and the edge is two segments before it when the test starts.
+        val onAir = System.nanoTime() - 36_000_000_000L
+        FixtureServer(folder) { path ->
+            if (path != "live.m3u8") return@FixtureServer null
+            val edge = ((System.nanoTime() - onAir) / 2_000_000_000L).toInt().coerceAtMost(49)
+            buildString {
+                append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:").append(edge - 12).append('\n')
+                for (segment in edge - 12 until edge) {
+                    if (segment == 20) append("#EXT-X-DISCONTINUITY\n")
+                    append("#EXTINF:2.000000,\n").append(if (segment < 20) "one-$segment.ts" else "two-${segment - 20}.ts").append('\n')
+                }
+            }.encodeToByteArray()
+        }.use { server ->
+            val client = HttpClient()
+            val resolver = KtorMediaIoResolver(client, policy = HttpReaderPolicy(connectTimeout = 5.seconds, readTimeout = 5.seconds, maxReconnects = 0))
+            val screen = CapturingScreen()
+            val player = KitePlayer.create(
+                PlayerConfig(
+                    backends = Backends(ObservedBackend(), CapturingOutput()), network = NetworkConfig(ioResolver = resolver),
+                    hardwareDecode = HwdecPolicy.Off, progressInterval = 20.milliseconds,
+                ),
+            )
+            try {
+                withTimeout(60.seconds) {
+                    player.attachRendererAndAwait(screen)
+                    player.open(MediaItem("${server.root}/live.m3u8"))
+                    // Three segments before the edge of a list of 24 seconds.
+                    val opened = 18.seconds
+                    val began = System.nanoTime()
+                    player.play()
+                    // The list starts 24 seconds before the edge, so the second part starts 28 seconds into it.
+                    while (player.position() < 34.seconds) delay(50)
+                    val before = player.position()
+                    val passed = (System.nanoTime() - began) / 1_000_000_000.0
+                    assertTrue((before - opened).inWholeMilliseconds / 1000.0 - passed in -4.0..1.0, "from $opened to $before in $passed s")
+                    withTimeout(8.seconds) { player.seek(before - 3.seconds) }
+                    val shown = screen.pictures.size
+                    val landed = player.position()
+                    assertTrue(landed - (before - 3.seconds) in (-1).seconds..2.seconds, "sought from $before and landed at $landed")
+                    delay(3_000)
+                    assertTrue(screen.pictures.size - shown > 40, "${screen.pictures.size - shown} pictures in 3 s")
+                    assertTrue(player.position() - landed in 1.seconds..5.seconds, "from $landed to ${player.position()}")
+                    val window = assertNotNull(player.progress.value.liveWindow)
+                    assertTrue(player.position() in window.start..window.edge && window.edge - window.start > 15.seconds, "${player.position()} in $window")
+                    // Back into the part before, which counts on the first clock.
+                    player.seek(27.seconds)
+                    assertTrue(player.position() in 26.seconds..29.seconds, "sought to 27 s and landed at ${player.position()}")
+                    player.seekToLiveEdge()
+                    delay(1_000)
+                    val live = assertNotNull(player.progress.value.liveWindow)
+                    assertTrue(live.edge - player.position() in 0.seconds..12.seconds, "${player.position()} at the edge of $live")
+                }
+            } finally {
+                withContext(NonCancellable) { withTimeout(10.seconds) { player.closeAndAwait() } }
+                resolver.close()
+                client.close()
+                folder.deleteRecursively()
+            }
+        }
+    }
+
     private suspend fun seekBackAndReturnToTheEdge(server: FixtureServer, path: String, windowLength: Duration) {
         val client = HttpClient()
         val resolver = KtorMediaIoResolver(

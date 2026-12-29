@@ -175,6 +175,13 @@ internal class DamageCount {
     }
 }
 
+/** Where the time of a live item with a window starts, and what its opens keep for each other (#677). */
+internal class LiveTime {
+    /** The window's start at the item's first open, on the stream's own clock. Every later open keeps it, so the position runs on. */
+    var originUs: Long? = null
+    val memory = io.github.yuroyami.kiteplayer.spi.LiveMemory()
+}
+
 /**
  * Everything one opened media item owns.
  *

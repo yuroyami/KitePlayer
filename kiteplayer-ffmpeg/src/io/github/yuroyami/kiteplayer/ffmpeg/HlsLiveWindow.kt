@@ -69,6 +69,49 @@ internal class HlsLiveWindow(
     /** True once a playlist said that its segments may still be written as FFmpeg reads them (#1406). */
     val arriving: Boolean get() = synchronized(lock) { latencies.values.any { it.latency.arriving } }
 
+    /** Where the newest reading of the anchored playlist stands, for [HlsLiveClock]. */
+    class Placed(
+        val address: String,
+        /** The number of the first segment FFmpeg opened. */
+        val firstSequence: Long,
+        /** Where each listed segment ends, by its number, with the place before the first one. */
+        val ends: Map<Long, Long>,
+        val edgeMicros: Long,
+        /** The numbers of the segments that start a part with a clock of its own. */
+        val parts: Set<Long>,
+        /** How long ago that reading was. */
+        val sinceMicros: Long,
+        /** False when the numbers are the player's own, as those of a low-latency stream. */
+        val numbered: Boolean,
+    )
+
+    /** Each discontinuity read, by the number of the segment after it, for each playlist. */
+    private val parts = HashMap<String, MutableSet<Long>>()
+    private var firstSequence = 0L
+    private var ends: Map<Long, Long> = emptyMap()
+    private var readAtMicros = 0L
+
+    fun placed(): Placed? = synchronized(lock) {
+        val address = anchorPlaylist ?: return@synchronized null
+        if (ends.isEmpty()) return@synchronized null
+        Placed(
+            address.substringBefore('?'), firstSequence, ends, lastEndMicros, parts[address].orEmpty().toSet(),
+            elapsedMicros() - readAtMicros, holdBackMicros == null,
+        )
+    }
+
+    private fun place(segments: List<io.github.yuroyami.kiteplayer.network.DatedSegment>) {
+        readAtMicros = elapsedMicros()
+        val placed = HashMap<Long, Long>()
+        var end = lastEndMicros
+        for (segment in segments.asReversed()) {
+            placed[segment.sequence] = end
+            end -= segment.durationMicros
+        }
+        placed[segments.first().sequence - 1] = end
+        ends = placed
+    }
+
     /** Takes the media playlist at [address], whose segments resolve against [base]. */
     fun read(address: String, text: String, base: String = address) {
         val playlist = readDatedPlaylist(text, base) ?: return
@@ -80,6 +123,13 @@ internal class HlsLiveWindow(
             if (asks != null) reserveMicros = asks
             if (latency != null) latencies[address] = Said(latency, elapsedMicros()) else latencies.remove(address)
             val anchored = anchorPlaylist
+            if (slides && (anchored == null || anchored == address)) {
+                val known = parts.getOrPut(address) { HashSet() }
+                known += partsOf(text)
+                // A list of days keeps only what an open can still start in.
+                val oldest = minOf(playlist.segments.firstOrNull()?.sequence ?: 0L, if (anchored == null) Long.MAX_VALUE else firstSequence)
+                if (known.size > MOST_PARTS) known.removeAll { it < oldest }
+            }
             when {
                 anchored == null -> {
                     // An event that ended before FFmpeg opened a segment of it is a whole film.
@@ -106,6 +156,7 @@ internal class HlsLiveWindow(
                 if (index < 0) continue
                 anchorPlaylist = key
                 unanchored.clear()
+                parts.keys.retainAll { it == key }
                 val segments = playlist.segments
                 var before = 0L
                 for (i in 0 until index) before += segments[i].durationMicros
@@ -116,6 +167,8 @@ internal class HlsLiveWindow(
                 firstStartMicros = -before
                 lengthMicros = before + after
                 joinMicros = before
+                firstSequence = segments[index].sequence
+                place(segments)
                 event = key in events
                 sliding = !event
                 events.clear()
@@ -177,6 +230,7 @@ internal class HlsLiveWindow(
         }
         lastSequence = sequence
         lastEndMicros = end
+        if (segments.last().sequence == sequence) place(segments)
         var listed = 0L
         for (segment in segments) listed += segment.durationMicros
         firstStartMicros = end - listed
@@ -185,6 +239,29 @@ internal class HlsLiveWindow(
 
     companion object {
         private const val MAX_PLAYLISTS = 16
+        private const val MOST_PARTS = 256
+
+        /** The numbers of the segments in the media playlist [text] that follow an `EXT-X-DISCONTINUITY`. */
+        private fun partsOf(text: String): List<Long> {
+            if ("#EXT-X-DISCONTINUITY" !in text) return emptyList()
+            val found = ArrayList<Long>()
+            var sequence = 0L
+            var marked = false
+            for (raw in text.lineSequence()) {
+                val line = raw.trim()
+                when {
+                    line.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> sequence = line.substringAfter(':').trim().toLongOrNull() ?: 0L
+                    line == "#EXT-X-DISCONTINUITY" -> marked = true
+                    line.isEmpty() || line.startsWith("#") -> Unit
+                    else -> {
+                        if (marked) found += sequence
+                        marked = false
+                        sequence++
+                    }
+                }
+            }
+            return found
+        }
 
         /** The `HOLD-BACK` of the media playlist [text], or the three target durations that stand for it. */
         private fun reserveOf(text: String): Long? {

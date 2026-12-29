@@ -473,7 +473,7 @@ internal class PlaybackCore(
         set(value) {
             // Another item has its own window, and the item's time starts at the window it opens with (#677).
             // Only an interstitial comes back to the item it left, which goes on counting (#1111).
-            if (value?.uri != field?.uri) liveOriginUs = keptLiveOrigin?.takeIf { it.first == value?.uri }?.second
+            if (value?.uri != field?.uri) liveTime = keptLiveTime?.takeIf { it.first == value?.uri }?.second ?: LiveTime()
             // The same item with one field changed, such as a title or a variant, keeps where its
             // time starts, which is the session's to say (#1102).
             val same = value != null && value.uri == field?.uri && value.clip == field?.clip
@@ -485,15 +485,11 @@ internal class PlaybackCore(
     /** Where the time of this item starts in its file before a session says better: its clip's start. */
     private fun MediaItem?.clipOriginUs(): Long = this?.clip?.start?.inWholeMicroseconds ?: 0L
 
-    /**
-     * Where the open item's time starts on its stream's own clock, for a live stream with a window
-     * (#677): the window's start at the item's first open. Every later open of the item, a seek's
-     * included, keeps it, so the position runs on across them. Actor only.
-     */
-    private var liveOriginUs: Long? = null
+    /** The time of the open item when it is a live stream with a window (#677). Every open of the item shares it. Actor only. */
+    private var liveTime = LiveTime()
 
-    /** The address and [liveOriginUs] of the live stream an interstitial interrupted, while its assets play (#1111). */
-    private var keptLiveOrigin: Pair<String, Long>? = null
+    /** The address and [liveTime] of the live stream an interstitial interrupted, while its assets play (#1111). */
+    private var keptLiveTime: Pair<String, LiveTime>? = null
 
     /** Told once per open: the same disagreement does not become a warning per seek. */
     private var divergencesReported: Boolean = false
@@ -7855,7 +7851,7 @@ internal class PlaybackCore(
         val stallLimit = if (sessionIo != null) config.buffer.stallTimeout else Duration.INFINITE
         val backendSession = namingAsked(asked, item) {
             openBackendSession(
-                effectiveItem, stallWatch, stallLimit, report, ownReader = item.io, preemptible = pending == null, cmcd = cmcd,
+                effectiveItem, stallWatch, stallLimit, report, ownReader = item.io, preemptible = pending == null, cmcd = cmcd, live = (pending?.liveTime ?: liveTime).memory,
                 // Every reader on this path is the engine's, whoever supplied the factory. The backend's own
                 // unwind may have got there first, which is why MediaIo.close tolerates a second call.
                 closeReader = { val _ = sessionIo?.let { runCatching { it.close() } } },
@@ -8224,9 +8220,8 @@ internal class PlaybackCore(
                 built.stillFor = item.stillDuration ?: config.stillDuration
                 // A live stream's time counts from its window's start at the item's first open (#677).
                 source.liveWindow?.takeIf { timeline == null }?.let { window ->
-                    val origin = (if (pending == null) liveOriginUs else pending.liveOriginUs) ?: window.start.inWholeMicroseconds
-                    if (pending == null) liveOriginUs = origin
-                    built.liveOriginUs = origin
+                    val time = pending?.liveTime ?: liveTime
+                    built.liveOriginUs = time.originUs ?: window.start.inWholeMicroseconds.also { time.originUs = it }
                 }
                 // A live run opened by its key may list no other run yet (#706).
                 built.openedKey = source.streamRuns?.let { it.runs[it.playing].key } ?: item.demux.streamRun?.takeIf { timeline?.growing == true }
@@ -8964,6 +8959,8 @@ internal class PlaybackCore(
         preemptible: Boolean = true,
         /** What the readers of the item send of playback, or null for nothing (#1578). */
         cmcd: io.github.yuroyami.kiteplayer.spi.CmcdSession? = null,
+        /** What the opens of a live item keep for each other, or null for an open that plays nothing. */
+        live: io.github.yuroyami.kiteplayer.spi.LiveMemory? = null,
         /** Closes the engine's reader of [item]. Called when this open gives no session, once nothing reads any more. */
         closeReader: () -> Unit,
     ): BackendSession {
@@ -8985,7 +8982,7 @@ internal class PlaybackCore(
                 },
             ) {
                 try {
-                    openWithExternalAudio(
+                    withContext(live ?: EmptyCoroutineContext) { openWithExternalAudio(
                         backend, item, openContext(item).copy(firstVariant = firstVariantOf(item, backend)),
                         StreamListRules(ownReader, config.subtitles.fallbackEncoding),
                     ) { input ->
@@ -8993,7 +8990,7 @@ internal class PlaybackCore(
                             reader.setWarningSink { warning -> report(warning) }
                             ProgressReportingMediaIo(reader, watch)
                         }
-                    }
+                    } }
                 } catch (failure: Throwable) {
                     closeReader()
                     throw failure
@@ -16321,8 +16318,8 @@ internal class PlaybackCore(
         val events = mutableListOf<PlayerEvent>()
         var tracks: Tracks = Tracks.Empty
 
-        /** Where the live stream's time started, when this build goes back to it after an interstitial (#1111). */
-        var liveOriginUs: Long? = null
+        /** The live stream's own, when this build goes back to it after an interstitial (#1111), and a new one for another item. */
+        var liveTime = LiveTime()
     }
 
     /** Warnings of a preloaded item, held until it becomes the current one. Safe from any thread. */
@@ -18494,6 +18491,8 @@ internal class PlaybackCore(
         // What an open resets for a new item, except the play intent, the status and the epoch,
         // which carry on with the device.
         media = next.item
+        // The item's time began when it was made ready.
+        liveTime = next.build.liveTime
         forgetItemChoices()
         // A choice that still waits names a track or variant of the item that ended (#1467).
         discardPendingSelections("the queue moved to the next item before the selection could be applied")
@@ -19033,7 +19032,7 @@ internal class PlaybackCore(
             if (openableResumeUs(playing, resumeItemUs) != resumeItemUs) return true
             val resumeFileUs = resumeFileUs(playing, playedUs)
             val build = PendingBuild(nextSessionToken++)
-            build.liveOriginUs = liveOriginUs
+            build.liveTime = liveTime
             val job = scope.async(dispatchers.session) {
                 try {
                     val built = buildSession(
@@ -19307,7 +19306,7 @@ internal class PlaybackCore(
     /** Forgets the asset that played: the position and the snapshot read the main content again. */
     private fun endDetourState() {
         detour = null
-        keptLiveOrigin = null
+        keptLiveTime = null
         heldPositionMicros.value = NO_POSITION
         interstitialState.value = null
         snapshotDirty = true
@@ -19456,7 +19455,7 @@ internal class PlaybackCore(
         val asset = playing.assets[index]
         // The open would end the asset before as stopped; this one ends it as the list goes on.
         detour = null
-        liveOriginUs?.takeIf { media?.uri == playing.mainItem.uri }?.let { keptLiveOrigin = playing.mainItem.uri to it }
+        if (media?.uri == playing.mainItem.uri) keptLiveTime = playing.mainItem.uri to liveTime
         // A player paused in the break stays paused through the assets that follow (#1232).
         val wasPlaying = playRequested
         var refused: PlaybackError? = null
@@ -19538,9 +19537,9 @@ internal class PlaybackCore(
      */
     private suspend fun reopenMain(playing: Detour, atItemUs: Long) {
         // The live stream goes on counting from where it did before the break (#1111).
-        val origin = keptLiveOrigin
+        val origin = keptLiveTime
         endDetourState()
-        keptLiveOrigin = origin
+        keptLiveTime = origin
         // A post-roll leaves the main content at its end, which it reaches again at once.
         val targetUs = if (playing.post) (playing.heldItemUs - POST_ROLL_RETURN_US).coerceAtLeast(0L) else openableResumeUs(playing, atItemUs)
         timedResumeUs = targetUs
@@ -19564,7 +19563,7 @@ internal class PlaybackCore(
                 heldPositionMicros.value = NO_POSITION
                 openCarriesPlay = false
                 returnsFromAsset = false
-                keptLiveOrigin = null
+                keptLiveTime = null
             }
         }
         playRequested = wasPlaying

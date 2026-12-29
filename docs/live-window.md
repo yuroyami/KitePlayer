@@ -69,6 +69,10 @@ on the stream's own clock. The backend reads its window from the playlists FFmpe
 two together give the time of the first segment FFmpeg opened, and the source keeps its packets'
 own times rather than counting from the first one.
 
+After `EXT-X-DISCONTINUITY` a stream may count on another clock. An open that starts there is moved onto
+the clock of the item's first open: by the number of a segment that both opens list, or, when the encoder
+started again and its numbers too, by the time that passed (#1935).
+
 ## Not covered
 
 - A seek that stays inside one open of the stream. Every seek in the window opens the stream again.

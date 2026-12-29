@@ -41,6 +41,11 @@ import kotlin.time.Duration.Companion.microseconds
 internal class HlsTimeOfDay {
     private val lock = SynchronizedObject()
 
+    /** The length of the longest segment that any playlist listed. */
+    var longestMicros = 0L
+        get() = synchronized(lock) { field }
+        private set
+
     /** Each media playlist read before the anchor was found, by the address it was read from, oldest first. */
     private val unanchored = LinkedHashMap<String, DatedPlaylist>()
 
@@ -86,7 +91,11 @@ internal class HlsTimeOfDay {
     /** Takes the media playlist at [address], whose segments' addresses resolve against [base]. */
     fun read(address: String, text: String, base: String = address) {
         val playlist = readDatedPlaylist(text, base) ?: return
-        synchronized(lock) { tags.read(address, playlist) }
+        val longest = playlist.segments.maxOfOrNull { it.durationMicros } ?: 0L
+        synchronized(lock) {
+            tags.read(address, playlist)
+            longestMicros = maxOf(longestMicros, longest)
+        }
         if (playlist.segments.none { it.dateMicros != null || it.events.isNotEmpty() || it.planMicros != null }) return
         synchronized(lock) {
             for (attributes in playlist.dateRangeAttributes) {

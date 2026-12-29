@@ -157,7 +157,9 @@ public class KiteFFmpegMediaBackend(
         // say the bytes could not be reached. See FFmpegRuntimeCheck.kt. Media FFmpeg cannot read
         // becomes NotMedia there too, with FFmpeg's reason.
         val source = typingOpenFailures(media) {
-            stallingOpen(media, readTimeout) { openItem(reached, readTimeout, readerOpener, itemKeys, typesLostSegments = true, readsPackets, firstVariant, playsRuns).toSource(media.demux.tagEncoding) }
+            stallingOpen(media, readTimeout) { openItem(reached, readTimeout, readerOpener, itemKeys, typesLostSegments = true, readsPackets, firstVariant, playsRuns)
+                    // A file beside the item is another stream.
+                    .toSource(media.demux.tagEncoding, if (playsRuns) io.github.yuroyami.kiteplayer.spi.currentLiveMemory() else null) }
         }
         source.relay = relay
         // What the open itself warned of reaches both listeners, the engine's too, which comes later (#1828).

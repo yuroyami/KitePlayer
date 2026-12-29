@@ -104,9 +104,9 @@ import kotlin.time.TimeSource
  * The source of this opened item, with everything the open learned. A part left out here is a part
  * the player never hears of: without the variants it lists no quality to choose or step to (#543).
  */
-internal suspend fun OpenedItem.toSource(tagEncoding: String? = null): KiteFFmpegSource {
+internal suspend fun OpenedItem.toSource(tagEncoding: String? = null, memory: io.github.yuroyami.kiteplayer.spi.LiveMemory? = null): KiteFFmpegSource {
     val source =
-        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes, related, captionServices, arriving, angles, rawTags)
+        KiteFFmpegSource(input, readers, hls, variants, selectedVariant, realTimeScheme, growing, thumbnails, times, switch, suggestedStartUs, cancel, runs, window, protectedPart, tagEncoding, endless, sessionData, container, sizeBytes, related, captionServices, arriving, angles, rawTags, memory)
     try {
         source.lookForAFilm()
     } catch (failure: Throwable) {
@@ -182,6 +182,8 @@ public class KiteFFmpegSource internal constructor(
     private val arriving: (() -> Long?)? = null,
     override val angles: List<io.github.yuroyami.kiteplayer.CameraAngle> = emptyList(),
     private val rawTags: RawTags = RawTags(),
+    /** What the opens of this item keep for each other. */
+    memory: io.github.yuroyami.kiteplayer.spi.LiveMemory? = null,
 ) : PlayerMediaSource, RecordingCapable {
 
     /**
@@ -205,11 +207,22 @@ public class KiteFFmpegSource internal constructor(
      * same length, so the two give the shift, both read at the open. An event playlist, and a live
      * stream in runs, count from that start and not from the stream's clock (#1454).
      */
-    private val streamClockShiftUs: Long =
-        if (onStreamClock) source.startTimeMicros + joinedUs else joinedUs
+    private val streamClockShiftUs: Long
+
+    /** What puts this open's times on the clock of the item's first open, see [HlsLiveClock]. The DASH stand-in dates every open alike. */
+    private val clockMoveUs: Long
+
+    init {
+        val shift = if (onStreamClock) source.startTimeMicros + joinedUs else joinedUs
+        val clock = if (!onStreamClock || runs is io.github.yuroyami.kiteplayer.network.InbandEventSource) null else memory?.let {
+            it.kept as? HlsLiveClock ?: HlsLiveClock().also { made -> it.kept = made }
+        }
+        clockMoveUs = window?.let { clock?.moveFor(it, shift) } ?: 0L
+        streamClockShiftUs = shift + clockMoveUs
+    }
 
     /** What this open's times are ahead of the start of the segments the playlist listed at the open (#1454). */
-    private val listShiftUs: Long = if (onStreamClock) source.startTimeMicros else 0L
+    private val listShiftUs: Long = if (onStreamClock) source.startTimeMicros + clockMoveUs else 0L
 
     /** The reader's snapshot of the stream runs, read with no I/O and no lock (#706). */
     override val streamRuns: io.github.yuroyami.kiteplayer.spi.SourceRuns?
@@ -368,7 +381,7 @@ public class KiteFFmpegSource internal constructor(
      * The single place the container's timeline becomes the engine's. Declared before [streams]
      * because that list is normalised through it.
      */
-    internal val mapper = TimestampMapper(if (onStreamClock) 0L else source.startTimeMicros)
+    internal val mapper = TimestampMapper(if (onStreamClock) -clockMoveUs else source.startTimeMicros, wraps = source.formatName == "hls" && source.durationMicros != null)
 
     /** [events], placed from the first packet, in this open's time (#677). */
     private fun onThisClock(events: List<io.github.yuroyami.kiteplayer.TimedEvent>): List<io.github.yuroyami.kiteplayer.TimedEvent> {
@@ -1042,7 +1055,8 @@ public class KiteFFmpegSource internal constructor(
      * A backward seek, which reads packets on the way and so can lack a key too (#1514). The MP4
      * reader refuses other seeks with the same code, so only FFmpeg's own line says that it is a key.
      */
-    private suspend fun seekUnlocked(reader: SourceReader, targetMicros: Long) {
+    private suspend fun seekUnlocked(reader: SourceReader, askedMicros: Long) {
+        val targetMicros = beforeTheClockStartsAgain(askedMicros)
         dropReadAhead()
         val mark = MissingKeys.mark()
         try {
@@ -1060,6 +1074,19 @@ public class KiteFFmpegSource internal constructor(
             seekRefused = true
             throw UnsupportedOperationException("the file refused the seek: ${failure.message}", failure)
         }
+    }
+
+    /**
+     * A seek into the segment where the MPEG-TS clock starts again reads to the end of an HLS film, which is
+     * yuroyami/KiteFFmpeg#603. Such a seek goes to the segment before it, and the lanes drop what comes too early.
+     */
+    private fun beforeTheClockStartsAgain(target: Long): Long {
+        val length = source.durationMicros
+        if (source.formatName != "hls" || length == null) return target
+        val place = -source.startTimeMicros.mod(TS_CLOCK_ROUND_US) + TS_CLOCK_ROUND_US
+        if (place > length) return target
+        val segment = times?.longestMicros?.takeIf { it > 0 } ?: 10_000_000L
+        return if (target in place - segment..place + segment) (place - segment - 1_000).coerceAtLeast(0L) else target
     }
 
     /** The time of the file's first picture that decodes on its own, as far as the reads have told (#1830). */
@@ -1428,7 +1455,17 @@ public class KiteFFmpegSource internal constructor(
  * through `av_rescale_q` and its 128 bit intermediate, because the obvious
  * `ticks * 1_000_000 * num / den` overflows a signed 64 bit multiply on a fine time base.
  */
-internal class TimestampMapper(private val containerStartMicros: Long) {
+internal class TimestampMapper(
+    private val containerStartMicros: Long,
+    /**
+     * True for a film whose times can come out one round of the MPEG-TS clock too low after a seek, which is
+     * yuroyami/KiteFFmpeg#603. Nothing of a film is half a round before its start.
+     */
+    private val wraps: Boolean = false,
+) {
+
+    private fun unwrapped(micros: Long): Long =
+        if (wraps && micros < containerStartMicros - TS_CLOCK_ROUND_US / 2) micros + TS_CLOCK_ROUND_US else micros
 
     /**
      * Microseconds added to each stream's timestamps, by KiteFFmpeg stream index, so that a stream
@@ -1450,7 +1487,7 @@ internal class TimestampMapper(private val containerStartMicros: Long) {
     }
 
     /** A point on the timeline. Null in, null out: an absent timestamp is not a timestamp of zero. */
-    fun mapTimestamp(micros: Long?): Pts? = micros?.let { Pts(it - containerStartMicros) }
+    fun mapTimestamp(micros: Long?): Pts? = micros?.let { Pts(unwrapped(it) - containerStartMicros) }
 
     /** The container's own time of [position], a point this mapper gave. */
     fun containerMicros(position: Pts): Long = position.micros + containerStartMicros
@@ -1460,12 +1497,15 @@ internal class TimestampMapper(private val containerStartMicros: Long) {
         micros?.let(::arrivalOf)?.let { return Pts(it) }
         val shifts = resumeShifts
         val shift = if (shifts.isEmpty()) 0L else shifts[stream] ?: 0L
-        return micros?.let { Pts(it - containerStartMicros + shift) }
+        return micros?.let { Pts(unwrapped(it) - containerStartMicros + shift) }
     }
 
     /** An interval. Rescaled by KiteFFmpeg and shifted by nothing. */
     fun mapDuration(micros: Long?): Pts? = micros?.let { Pts(it) }
 }
+
+/** How long the 33 bit clock of an MPEG transport stream runs before it starts again. */
+private const val TS_CLOCK_ROUND_US = 95_443_717_688L
 
 /** The point [positionUs] of the timeline, which a camera captured at [epochUs] by its own clock (#1305). */
 private class CapturedAt(private val positionUs: Long, private val epochUs: Long) {

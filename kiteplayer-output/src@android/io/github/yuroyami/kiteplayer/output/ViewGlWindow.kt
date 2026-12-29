@@ -178,6 +178,21 @@ internal class ViewGlWindow(
         }
     }
 
+    /** The last picture drawn, small, without the view's turn and crop (#1668). */
+    suspend fun sample(columns: Int, rows: Int): ByteArray? = handler.answer {
+        val size = lastDrawn?.size
+        val state = startup.get()?.getOrNull()
+        if (closed.get() || size == null || state == null) return@answer null
+        val small = GlSmallPicture(columns, rows)
+        try {
+            val rgba = small.read { state.drawPlain(size) }
+            glCheck("read the picture small")
+            topRowFirst(rgba, columns, rows)
+        } finally {
+            small.close()
+        }
+    }
+
     /** Main thread, under [viewTarget]'s fence. Never waits on this pass's thread. */
     override fun switchTo(snapshot: MediaCodecSurfaceTarget.Snapshot) {
         val next = snapshot.surface?.takeIf { snapshot.isDisplayable }
@@ -292,14 +307,7 @@ internal class ViewGlWindow(
         if (on != state.guarding || forget) state.guard.reset()
         state.guarding = on
         if (!on) return 1f
-        val cells = state.meter.measure {
-            state.blit.draw(
-                GLES11Ext.GL_TEXTURE_EXTERNAL_OES, state.texture, state.transform, GlState.TEX_COORDS,
-                size.width, size.height,
-                adjust = null, ditherStep = 0f, debandThreshold = 0f, debandRange = 0f, debandGrain = 0f,
-                debandSeed = 0f, bicubic = false, linearLight = false,
-            )
-        }
+        val cells = state.meter.measure { state.drawPlain(size) }
         glCheck("measure the picture for the flash guard")
         return state.guard.factorFor(cells, System.nanoTime())
     }
@@ -361,6 +369,16 @@ internal class ViewGlWindow(
     ) {
         val transform = FloatArray(16)
         val guard = VideoFlashGuard()
+        /** Draws the latched picture over the bound framebuffer as it is stored, with no controls. */
+        fun drawPlain(size: VideoSize) {
+            blit.draw(
+                GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture, transform, GlState.TEX_COORDS,
+                size.width, size.height,
+                adjust = null, ditherStep = 0f, debandThreshold = 0f, debandRange = 0f, debandGrain = 0f,
+                debandSeed = 0f, bicubic = false, linearLight = false,
+            )
+        }
+
         val meter = GlFlashMeter()
         private val sphereProgram = lazy { SphereViewProgram.create() }
         val sphere: SphereViewProgram by sphereProgram

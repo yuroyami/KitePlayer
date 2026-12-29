@@ -125,6 +125,17 @@ public interface VideoFrame : AutoCloseable {
      */
     public val closedCaptions: ByteArray? get() = null
 
+    /**
+     * A small copy of the picture for [io.github.yuroyami.kiteplayer.KitePlayer.pictureColors] (#1668): [columns] by [rows]
+     * points spread evenly over the stored picture, before its crop, its mirror and its turn, as four bytes each, red, green,
+     * blue and 255, row after row from the top. HDR comes down to standard range, as a renderer shows it.
+     *
+     * It must cost far less than a copy of the picture, because the engine asks some times a second, on the lane that hands
+     * the pictures over. Null, the default, when this frame cannot do that; the engine then asks
+     * [VideoRenderer.sampleShown].
+     */
+    public fun sampledRgba(columns: Int, rows: Int): ByteArray? = null
+
     /** Set when the frame lives in GPU or hardware memory and needs a matching renderer. */
     public val hardwareSurface: HwSurfaceKind?
 

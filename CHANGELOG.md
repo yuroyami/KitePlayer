@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayer.pictureColors` gives the colours of the picture as a small grid some times a second, for a page or lamps that
+  glow with the film. It reads a small copy and nothing at all while nobody listens. A frame of your own backend answers
+  `VideoFrame.sampledRgba`, and a renderer whose frames cannot be read answers `VideoRenderer.sampleShown` (#1668).
 - A DASH ad slot whose content is at another address (`xlink:href`) loads and plays. One marked `onLoad` loads with the
   manifest, and any other a few seconds before it plays. A slot that gives nothing is left out, and the film goes on (#1584).
 - Podcast chapters keep their pictures and links. An MP3 file's chapters give the link in `Chapter.link`, and

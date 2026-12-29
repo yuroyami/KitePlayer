@@ -2088,6 +2088,9 @@ private class KiteFFmpegVideoDecoder(
     private val filteredPending = ArrayDeque<DecodedPicture>()
     private var filterFlushed = false
 
+    /** Takes the small copies an app follows the colours with (#1668), for frames that can outlive this decoder. */
+    private val sampler = PictureSampler()
+
     override suspend fun send(packet: PlayerPacket?): Boolean {
         val own = packet as KiteFFmpegPacket?
         val taken = decoder.send(own?.native)
@@ -2142,6 +2145,7 @@ private class KiteFFmpegVideoDecoder(
             crop = cropFitting(info.width, info.height, info.sampleAspectRatio),
             shownSize = stream.frameSize(storedSize(info.width, info.height, info.sampleAspectRatio)),
             onDownload = markDownloaded,
+            sampler = sampler,
         )
         try {
             warnIfColorIsApproximated(wrapped.colorSpace)
@@ -2436,6 +2440,7 @@ private class KiteFFmpegVideoDecoder(
 
     override fun close() {
         dropFilterState()
+        sampler.close()
         decoder.close()
     }
 }
@@ -2781,6 +2786,8 @@ public class KiteFFmpegVideoFrame internal constructor(
     private val shownSize: VideoSize? = null,
     /** Runs when this hardware frame's download twin is made, so its decoder can say it downloads (#846). */
     private val onDownload: (() -> Unit)? = null,
+    /** Its decoder's own, for [sampledRgba] (#1668). */
+    private val sampler: PictureSampler? = null,
 ) : SoftwareReadableFrame {
 
     private val info = frame.info
@@ -2893,6 +2900,12 @@ public class KiteFFmpegVideoFrame internal constructor(
             startIndex = plane.offset,
             endIndex = plane.offset + plane.strideBytes * plane.height,
         )
+    }
+
+    override fun sampledRgba(columns: Int, rows: Int): ByteArray? {
+        val sampler = sampler ?: return null
+        if (info.isHardware && hardwareSurface?.downloadsToMemory() != true) return null
+        return sampler.sample(readableFrame(), columns, rows)
     }
 
     override fun close() {

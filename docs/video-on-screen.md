@@ -133,6 +133,30 @@ view.posterOptions = PosterOptions(showsAtEnd = true)
 `KitePlayerNSView` for macOS has no poster yet. A view of your own can follow `player.pictureShown`, which is true once the
 open item has shown a picture.
 
+## Colours of the picture
+
+`player.pictureColors()` is a flow of the colours of the picture, for a page that glows around the film or for lamps that
+follow it:
+
+```kotlin
+player.pictureColors(columns = 8, rows = 6, timesPerSecond = 10.0).collect { colours ->
+    leftLamp.set(colours.colorAt(column = 0, row = 3))      // 0xFFRRGGBB
+    page.background = colours.average
+}
+```
+
+- The grid lies over the picture as the viewer sees it, turned and mirrored. The zoom, the subtitles, the picture controls and
+  the black around the picture are not in it.
+- A colour is the mean light of its field. The colours of an HDR film are those of a normal screen.
+- A value comes only when a colour changed. A paused player gives the colours of its picture once.
+- Nothing is read while nobody collects the flow. A reading takes a small copy of 128 by 72 points: about 0.1 ms for a 1080p or
+  a 4K film on a desktop processor.
+- A picture from Android's own decoder is read back from the graphics chip, up to 50 ms after it is shown.
+- The player in a Web Worker has no such flow. ICtCp films give no colours where FFmpeg decodes them.
+
+A renderer of your own gets this for free when its frames can answer `VideoFrame.sampledRgba`, as FFmpeg's do. For frames that
+only the renderer can read, answer `VideoRenderer.sampleShown`.
+
 ## Full screen
 
 The full screen button calls your code, because the window is yours. These helpers do the usual work. They change

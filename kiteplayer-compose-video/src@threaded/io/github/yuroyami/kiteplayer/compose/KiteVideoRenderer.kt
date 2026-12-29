@@ -453,6 +453,9 @@ internal class KiteVideoRenderer(
 
     fun costSnapshot(): KiteVideoFrameCost = cost.snapshot()
 
+    override suspend fun sampleShown(columns: Int, rows: Int): io.github.yuroyami.kiteplayer.spi.ShownSample? =
+        if (closed.value || !lastFromHardware.value) null else hardwareRenderer?.sampleShown(columns, rows)
+
     override fun videoDecoderFactories() = hardwareRenderer?.videoDecoderFactories().orEmpty()
 
     override fun supportedHardwareSurfaces(): Set<HwSurfaceKind> =

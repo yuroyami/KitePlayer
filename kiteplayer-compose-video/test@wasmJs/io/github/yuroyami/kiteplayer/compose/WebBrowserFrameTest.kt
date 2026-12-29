@@ -73,6 +73,12 @@ class WebBrowserFrameTest {
         assertTrue(abs(red - 0xc0) < 24 && abs(green - 0x40) < 24 && abs(blue - 0x20) < 24, "the texture shows ${centre.toUInt().toString(16)}")
         assertTrue(!bfIsClosed(firstBrowser), "the staged picture's frame was closed while it is shown")
 
+        val sample = assertNotNull(renderer.sampleShown(4, 2)).rgba
+        assertEquals(4 * 2 * 4, sample.size)
+        for ((channel, value) in listOf(0xc0, 0x40, 0x20).withIndex()) {
+            assertTrue(abs((sample[channel].toInt() and 0xFF) - value) < 24, "channel $channel of the small copy is ${sample[channel]}")
+        }
+
         val second = frames[1]
         val secondBrowser = assertNotNull(second.browserVideoFrame())
         assertTrue(renderer.present(second, 0))

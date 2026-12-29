@@ -34,6 +34,7 @@ public final class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer$
 	public static fun projects (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
 	public static fun setAdjustments (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public static fun setAnaglyph (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
+	public static fun sampleShown (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun setContentFrameRate (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Ljava/lang/Double;)V
 	public static fun setDisplayHdr (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;[IF)V
 	public static fun setDisplayRateMatch (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/DisplayRateMatch;)V
@@ -1045,6 +1046,7 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun getShowsHdr (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Z
 	public static fun playbackEnded (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)V
 	public static fun projects (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
+	public static fun sampleShown (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun setAdjustments (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public static fun setAnaglyph (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
 	public static fun setContentFrameRate (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Ljava/lang/Double;)V

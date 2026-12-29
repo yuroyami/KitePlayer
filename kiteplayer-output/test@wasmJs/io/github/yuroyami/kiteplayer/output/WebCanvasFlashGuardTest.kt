@@ -114,6 +114,18 @@ class WebCanvasFlashGuardTest {
         }
     }
 
+    @Test
+    fun aRealCanvasGivesTheColoursOfItsPicture() = runTest {
+        if (!hasRealCanvas()) return@runTest
+        val renderer = WebCanvasVideoRenderer(realCanvas(size.width, size.height)) { _, destination -> paintLevel(destination, 200); true }
+        assertEquals(null, renderer.sampleShown(8, 4), "there is no picture yet")
+        assertTrue(renderer.present(Frame(size), 0))
+        val sample = checkNotNull(renderer.sampleShown(8, 4)).rgba
+        assertEquals(8 * 4 * 4, sample.size)
+        for (i in sample.indices) if (i % 4 != 3) assertEquals(200, sample[i].toInt() and 0xFF, "byte $i")
+        renderer.close()
+    }
+
     /**
      * The pixels themselves, on a real canvas, so only where the environment has one: Node skips.
      * A white picture of a run comes out at k of 255, which is 81.

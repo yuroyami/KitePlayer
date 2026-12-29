@@ -358,7 +358,25 @@ public interface VideoRenderer : AutoCloseable {
      * Defaulted to null, for a renderer that cannot tell.
      */
     public val lostFrames: Long? get() = null
+
+    /**
+     * A small copy of the picture this renderer took last, [columns] by [rows] points spread evenly over it, for a frame
+     * whose own [VideoFrame.sampledRgba] is null (#1668). Asked some times a second, right after [present], while an app
+     * listens to [io.github.yuroyami.kiteplayer.KitePlayer.pictureColors]. Null, the default, when it cannot read the
+     * picture. The copy holds the picture alone, without bars, subtitles and picture controls.
+     */
+    public suspend fun sampleShown(columns: Int, rows: Int): ShownSample? = null
 }
+
+/** What [VideoRenderer.sampleShown] gives (#1668). */
+public class ShownSample(
+    /** Four bytes for each point, red, green, blue and 255, row after row from the top. */
+    public val rgba: ByteArray,
+    /** True when the copy has the file's own mirror and turn already. */
+    public val isTurned: Boolean = false,
+    /** True when the edges that the file cuts away are not in the copy. */
+    public val isCropped: Boolean = false,
+)
 
 /** What a renderer reports about itself on [VideoRenderer.events]. */
 public sealed interface RendererEvent {

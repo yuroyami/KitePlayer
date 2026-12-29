@@ -104,6 +104,10 @@ private class AndroidKiteVideoHardwareRenderer(
         )
     }
     private val displayRate = displayRateWatch(delegate::setDisplayRefreshRate)
+
+    override suspend fun sampleShown(columns: Int, rows: Int): io.github.yuroyami.kiteplayer.spi.ShownSample? =
+        delegate.sampleShown(columns, rows)
+
     private val guardedFactories = delegate.videoDecoderFactories().map { factory ->
         ConsumerGuardedDecoderFactory(factory, consumer)
     }

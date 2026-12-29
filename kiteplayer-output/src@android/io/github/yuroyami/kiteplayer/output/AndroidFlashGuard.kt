@@ -16,10 +16,7 @@ import java.nio.ByteBuffer
  */
 @OptIn(KitePlayerLowLevelApi::class)
 internal class GlFlashMeter : AutoCloseable {
-    private var framebuffer = 0
-    private var texture = 0
-    private val pixels: ByteBuffer = ByteBuffer.allocateDirect(WIDTH * HEIGHT * 4)
-    private val bytes = ByteArray(WIDTH * HEIGHT * 4)
+    private val small = GlSmallPicture(WIDTH, HEIGHT)
     private val cells = FloatArray(VideoFlashGuard.MEASURES)
 
     /**
@@ -27,21 +24,46 @@ internal class GlFlashMeter : AutoCloseable {
      * picture's cells. Leaves the default framebuffer bound; the caller sets its own viewport again.
      */
     fun measure(draw: () -> Unit): FloatArray {
+        // Rows come back bottom first. The detector counts cells, so which way up they are is no matter.
+        VideoFlashGuard.cellsFromRgba(small.read(draw), WIDTH, HEIGHT, into = cells)
+        return cells
+    }
+
+    /** Gives back the framebuffer and its texture. The context must still be current. */
+    override fun close() = small.close()
+
+    companion object {
+        /** Four points across and down in each of the detector's cells. */
+        const val WIDTH: Int = VideoFlashGuard.COLUMNS * 4
+        const val HEIGHT: Int = VideoFlashGuard.ROWS * 4
+    }
+}
+
+/** A framebuffer of [width] by [height] texels to draw a picture small and read it back. One GL thread's, with its context current. */
+internal class GlSmallPicture(private val width: Int, private val height: Int) : AutoCloseable {
+    private var framebuffer = 0
+    private var texture = 0
+    private val pixels: ByteBuffer = ByteBuffer.allocateDirect(width * height * 4)
+    private val bytes = ByteArray(width * height * 4)
+
+    /**
+     * Binds the framebuffer, has [draw] draw the whole picture over it, and answers its RGBA, the bottom row first, in an
+     * array that the next call writes again. Leaves the default framebuffer bound; the caller sets its own viewport again.
+     */
+    fun read(draw: () -> Unit): ByteArray {
         if (framebuffer == 0) create()
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
         try {
-            GLES20.glViewport(0, 0, WIDTH, HEIGHT)
+            GLES20.glViewport(0, 0, width, height)
             draw()
             pixels.position(0)
-            GLES20.glReadPixels(0, 0, WIDTH, HEIGHT, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+            GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
         } finally {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         }
         pixels.position(0)
         pixels.get(bytes)
-        // Rows come back bottom first. The detector counts cells, so which way up they are is no matter.
-        VideoFlashGuard.cellsFromRgba(bytes, WIDTH, HEIGHT, into = cells)
-        return cells
+        return bytes
     }
 
     private fun create() {
@@ -52,7 +74,7 @@ internal class GlFlashMeter : AutoCloseable {
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexImage2D(
-            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, WIDTH, HEIGHT, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
         )
         framebuffer = IntArray(1).also { GLES20.glGenFramebuffers(1, it, 0) }[0]
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
@@ -61,7 +83,7 @@ internal class GlFlashMeter : AutoCloseable {
         )
         val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        check(status == GLES20.GL_FRAMEBUFFER_COMPLETE) { "the flash guard's framebuffer is incomplete: $status" }
+        check(status == GLES20.GL_FRAMEBUFFER_COMPLETE) { "the small picture's framebuffer is incomplete: $status" }
     }
 
     /** Gives back the framebuffer and its texture. The context must still be current. */
@@ -70,12 +92,6 @@ internal class GlFlashMeter : AutoCloseable {
         if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
         framebuffer = 0
         texture = 0
-    }
-
-    companion object {
-        /** Four points across and down in each of the detector's cells. */
-        const val WIDTH: Int = VideoFlashGuard.COLUMNS * 4
-        const val HEIGHT: Int = VideoFlashGuard.ROWS * 4
     }
 }
 

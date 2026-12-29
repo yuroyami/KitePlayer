@@ -358,6 +358,13 @@ public class AndroidGpuImageVideoRenderer(
 
     override suspend fun setOverlay(overlay: SubtitleOverlay?): Unit = Unit
 
+    override suspend fun sampleShown(columns: Int, rows: Int): io.github.yuroyami.kiteplayer.spi.ShownSample? {
+        // MediaCodec hands the picture over on its own thread, after present returned.
+        kotlinx.coroutines.delay(READBACK_DELAY_MILLIS)
+        if (closed.value) return null
+        return bridge.sample(columns, rows)?.let { io.github.yuroyami.kiteplayer.spi.ShownSample(it, isCropped = true) }
+    }
+
     /**
      * Lets no frame accepted so far reach [onImage] (#530): the bridge drops the frames still on
      * their way through it, and returns once none of them can be published any more. The image
@@ -690,6 +697,9 @@ private class OesRgbaBridge(
 
     fun supports(size: VideoSize): Boolean = size.width > 0 && size.height > 0
 
+    /** The latched picture small, for the colours an app follows (#1668). */
+    suspend fun sample(columns: Int, rows: Int): ByteArray? = if (closed) null else handler.answer { state.sample(columns, rows) }
+
     /** Runs [GlState.clearPictures] and waits for it, so nothing older is published afterwards. */
     fun clearPictures() {
         if (closed) return
@@ -884,6 +894,32 @@ internal class GlState private constructor(
         glCheck("measure the picture for the flash guard")
         return flashGuard.factorFor(cells, System.nanoTime())
     }
+
+    private var samplePicture: GlSmallPicture? = null
+    private var sampleSize = 0L
+
+    /** The latched picture drawn into [columns] by [rows] texels, without its crop, its turn and the picture controls (#1668). */
+    fun sample(columns: Int, rows: Int): ByteArray? {
+        val source = configuredSourceSize ?: return null
+        if (closed || !hasLatchedFrame) return null
+        val size = columns.toLong() shl 32 or rows.toLong()
+        val small = samplePicture?.takeIf { sampleSize == size } ?: GlSmallPicture(columns, rows).also {
+            samplePicture?.close()
+            samplePicture = it
+            sampleSize = size
+        }
+        val rgba = small.read {
+            blit.draw(
+                GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture, transform, TEX_COORDS,
+                source.width, source.height,
+                adjust = null, ditherStep = 0f, debandThreshold = 0f, debandRange = 0f, debandGrain = 0f,
+                debandSeed = 0f, bicubic = false, linearLight = false,
+            )
+        }
+        glCheck("read the picture small")
+        return topRowFirst(rgba, columns, rows)
+    }
+
     private val transform = FloatArray(16)
     private var outputQueue: OutputQueue? = null
     private var outputSurface: EGLSurface = EGL14.EGL_NO_SURFACE
@@ -1658,6 +1694,7 @@ internal class GlState private constructor(
             halfSizes = null
         }
         failure = cleanupFailure(failure) { flashMeter.close() }
+        failure = cleanupFailure(failure) { samplePicture?.close() }
         failure = cleanupFailure(failure) {
             GLES20.glDeleteProgram(blit.program)
             plainBlit?.let { GLES20.glDeleteProgram(it.program) }

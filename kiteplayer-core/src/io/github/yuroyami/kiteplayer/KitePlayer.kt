@@ -135,6 +135,29 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public val pictureShown: StateFlow<Boolean> = core.pictureShown
 
     /**
+     * The colours of the picture on the screen as a grid of [columns] by [rows] fields, about [timesPerSecond] times a
+     * second (#1668), for a page around the player that glows with the film or for lamps that follow it. See
+     * [PictureColors] for what a colour is.
+     *
+     * Nothing is read while nobody collects it. A reading takes a small copy of the picture and not the whole of it, and it
+     * comes only with a new picture and only when a colour changed. A paused player gives the colours of the picture it
+     * holds once; one whose source cannot seek waits for the next picture.
+     *
+     * Every frame that FFmpeg decodes can be read. A picture from Android's own decoder is read back from the screen's
+     * Surface or from the graphics chip. The player in a Web Worker has no such stream.
+     *
+     * @throws IllegalArgumentException when a side of the grid is not 1 to 32, or the rate is not above 0 and at most 60.
+     */
+    @Throws(IllegalArgumentException::class)
+    public fun pictureColors(columns: Int = 8, rows: Int = 6, timesPerSecond: Double = 10.0): Flow<PictureColors> {
+        require(columns in 1..PictureColors.MOST_FIELDS && rows in 1..PictureColors.MOST_FIELDS) {
+            "a grid has 1 to ${PictureColors.MOST_FIELDS} fields each way, was $columns by $rows"
+        }
+        require(timesPerSecond > 0.0 && timesPerSecond <= 60.0) { "the rate must be above 0 and at most 60, was $timesPerSecond" }
+        return core.pictureColors(columns, rows, (1_000_000_000.0 / timesPerSecond).toLong())
+    }
+
+    /**
      * The timed events of the open item that the player knows of, by position (#702): the ad
      * breaks, programme boundaries and other moments the stream announces, for an application that
      * draws them on its seek bar. [PlayerEvent.TimedEventReached] announces each one as playback

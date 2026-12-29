@@ -107,7 +107,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegVideoDecoderFa
 }
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegVideoFrame : io/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame {
-	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/Frame;JLio/github/yuroyami/kiteplayer/Pts;JIZLio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping;Lio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoSize;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteffmpeg/Frame;JLio/github/yuroyami/kiteplayer/Pts;JIZLio/github/yuroyami/kiteplayer/spi/HdrStaticMetadata;Ljava/lang/Float;Lio/github/yuroyami/kiteplayer/spi/DolbyVisionReshaping;Lio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/VideoSize;Lkotlin/jvm/functions/Function0;Lio/github/yuroyami/kiteplayer/ffmpeg/PictureSampler;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
 	public fun copyPlane (I[BI)V
 	public fun getClosedCaptions ()[B
@@ -130,6 +130,7 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/KiteFFmpegVideoFrame : i
 	public fun getSourceIsHdr ()Z
 	public fun planeHeight (I)I
 	public fun planeStride (I)I
+	public fun sampledRgba (II)[B
 }
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/PlatformDecoderSelectionKt {

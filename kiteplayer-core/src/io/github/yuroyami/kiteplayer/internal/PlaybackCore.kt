@@ -157,6 +157,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.NonCancellable
@@ -406,6 +407,15 @@ internal class PlaybackCore(
 
     private val pictureShownState = MutableStateFlow(false)
     val pictureShown: StateFlow<Boolean> get() = pictureShownState
+
+    /** Small copies of the shown pictures, for the colours that an app follows (#1668). */
+    private val pictureSamples = PictureSamples(clock::nanos, scope)
+
+    /** See `KitePlayer.pictureColors`. */
+    fun pictureColors(columns: Int, rows: Int, intervalNanos: Long): Flow<io.github.yuroyami.kiteplayer.PictureColors> =
+        pictureSamples.follow(intervalNanos) { if (!closedNow.value) post(CoreCommand.RedrawPicture(CompletableDeferred())) }
+            .map { it.colors(columns, rows) }
+            .distinctUntilChanged()
 
     /** The timed events of the open item, by position (#702). Published by the actor only. */
     private val timedEventsState = MutableStateFlow<List<io.github.yuroyami.kiteplayer.TimedEvent>>(emptyList())
@@ -6236,6 +6246,7 @@ internal class PlaybackCore(
             is CoreCommand.SetVideoTransform -> {
                 val before = videoTransform
                 videoTransform = command.value
+                pictureSamples.turn(command.value)
                 session?.renderer?.setTransform(command.value)
                 if (session == null) pendingRenderer?.setTransform(command.value)
                 session?.let { active ->
@@ -7677,6 +7688,7 @@ internal class PlaybackCore(
             // Seed the schedule with the display the renderer already knows, before first frame.
             videoPlayback?.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             videoPlayback?.sampleCaptureMoment = ::captureMomentNow
+            videoPlayback?.samples = pictureSamples
             videoPlayback?.keepsShownStill = videoStream.isCoverArt || videoStream.isSparse
             if (videoPlayback != null) {
                 rollback += { videoPlayback.close() }
@@ -9773,6 +9785,7 @@ internal class PlaybackCore(
         ).also { created ->
             created.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             created.sampleCaptureMoment = ::captureMomentNow
+            created.samples = pictureSamples
             created.keepsShownStill = stream.isCoverArt || stream.isSparse
             created.showsOnArrival = session.source.showsOnArrival
             if (!session.source.realTime) created.noPictureWaits = { session.videoQueue?.count == 0 }
@@ -21626,6 +21639,7 @@ internal class PlaybackCore(
         coverArtState.value = null
         chapterPicturesState.value = emptyList()
         pictureShownState.value = false
+        pictureSamples.clear()
         forgetTimedEvents()
     }
 

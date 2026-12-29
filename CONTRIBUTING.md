@@ -69,7 +69,7 @@ classes:
   `Scte35Splice`, `InterstitialPlayback`, `PeriodStart`, `MediaEdition`, `MediaProgram`,
   `MediaInspection`, `InspectedRun`, `VideoProjection`, `Stereo3dLayout`, `AudioOutputDevice`, `AudioRoute`, `SourceRefusal`, `ThumbnailSet`,
   `LoudnessResult`, `MeasuredLoudness`, `SubtitleFile`, `SubtitleLines`, `MediaSessionState`, `PlayerControlsSnapshot`, `PlayerControlsOption`,
-  `DownloadProgress`, `DownloadedItem`, `DownloadEntry`, `PlaylistEntry`, `PlaylistContents` and `LibraryRequest`.
+  `PictureColors`, `DownloadProgress`, `DownloadedItem`, `DownloadEntry`, `PlaylistEntry`, `PlaylistContents` and `LibraryRequest`.
 - What a caller passes in: `MediaItem`, `LiveLimits`, `CaptionServiceInfo`, `ViewerRules`, `RecordingOptions`, `DrmConfig`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
   `ThumbnailSource`, `CoverSource`, `FileGrowth`, `PlayerControlsButton`,
   `PlayerControlsIcon`, `PlayerControlsNote`, `PlayerControlsOptions`, `PlayerControlsRow`, `PlayerControlsShortcut`, `PosterOptions`, `KitePlayerControlsButton`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
@@ -82,7 +82,7 @@ classes:
   `FloatingWindowLabels`, `AudioFades`, `LoopRounds`, `MediaFolderEntry`, `MediaFolderOptions`, `NetworkProxy`, `PostSpec`, `PostSwitches`, `LibraryNode`, `LibraryLoad.Loaded`,
   `LibraryLoad.Failed`, `LibraryPick.Queue`, `LibraryPick.Refused` and `CarPlayLabels`.
 - The service interface: `PlayerStreamInfo`, `StreamReplayGain`, `AudioFormat`, `AudioSinkEvent.FormatChangeRequested`, `ColorSpaceInfo`, `OpenContext`, `SourceEdition`,
-  `SourceEditionPart`, `SourceRun`, `SourceRuns`, `StreamDivergence`, `SubtitleOverlay` and
+  `SourceEditionPart`, `SourceRun`, `SourceRuns`, `StreamDivergence`, `SubtitleOverlay`, `ShownSample` and
   `TypesetFrame`.
 - Subtitle cues: `SubtitleCue.Text`, `SubtitleCue.Bitmap`, `CueStyle`, `CueLayout`, `CueRegion` and
   `BitmapRegion`.

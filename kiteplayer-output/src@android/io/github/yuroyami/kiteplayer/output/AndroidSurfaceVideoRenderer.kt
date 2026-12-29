@@ -811,6 +811,19 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         return accepted
     }
 
+    /** The picture of MediaCodec read back from where it went (#1668): the GL route's texture, or the view's own Surface. */
+    override suspend fun sampleShown(columns: Int, rows: Int): io.github.yuroyami.kiteplayer.spi.ShownSample? {
+        // MediaCodec hands the picture over on its own thread, after present returned.
+        kotlinx.coroutines.delay(READBACK_DELAY_MILLIS)
+        if (closed.value || softwareShowing.value) return null
+        activeWindow.value?.let { window ->
+            return window.sample(columns, rows)?.let { io.github.yuroyami.kiteplayer.spi.ShownSample(it) }
+        }
+        val surface = codecTarget?.snapshot()?.takeIf { it.isDisplayable }?.surface ?: return null
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        return readBack(surface, columns, rows, handler)?.let { io.github.yuroyami.kiteplayer.spi.ShownSample(it, isTurned = true) }
+    }
+
     /** Draws whatever is waiting, if anything. Worker thread only. */
     private fun drawPending() {
         var epoch = 0L

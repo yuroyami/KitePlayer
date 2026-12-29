@@ -401,6 +401,9 @@ internal class AttachableRenderer : VideoRenderer {
     override val outputSize: io.github.yuroyami.kiteplayer.VideoSize?
         get() = delegate?.outputSize
 
+    override suspend fun sampleShown(columns: Int, rows: Int): io.github.yuroyami.kiteplayer.spi.ShownSample? =
+        delegate?.sampleShown(columns, rows)
+
     override fun setViewport(width: Int, height: Int, scale: Float) {
         delegate?.setViewport(width, height, scale)
     }

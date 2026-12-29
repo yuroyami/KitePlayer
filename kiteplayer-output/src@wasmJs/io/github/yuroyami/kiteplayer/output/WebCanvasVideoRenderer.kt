@@ -489,6 +489,15 @@ public class WebCanvasVideoRenderer(
         drawBackground(s)
     }
 
+    /** Scaled down from the stage, which holds the stored picture alone (#1668). */
+    override suspend fun sampleShown(columns: Int, rows: Int): io.github.yuroyami.kiteplayer.spi.ShownSample? {
+        val s = state ?: return null
+        if (closed || retainedSize == null) return null
+        val packed = webReadStage(s, columns, rows)
+        if (packed.length != columns * rows * 4) return null
+        return io.github.yuroyami.kiteplayer.spi.ShownSample(ByteArray(packed.length) { packed[it].code.toByte() })
+    }
+
     override fun close() {
         if (closed) return
         closed = true
@@ -571,6 +580,25 @@ private external fun webStageBytes(state: JsAny): JsAny
     }""",
 )
 private external fun webStageVideoFrame(state: JsAny, frame: JsAny, width: Int, height: Int): Boolean
+
+/** The stage scaled to [columns] by [rows], its RGBA as one string of bytes, or an empty one when it cannot be read. */
+@JsFun(
+    """(s, w, h) => {
+      try {
+        if (!s.colours || s.colours.canvas.width !== w || s.colours.canvas.height !== h) {
+          const c = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(w, h)
+                  : Object.assign(document.createElement('canvas'), { width: w, height: h });
+          s.colours = c.getContext('2d', { willReadFrequently: true });
+        }
+        s.colours.drawImage(s.stage, 0, 0, w, h);
+        const d = s.colours.getImageData(0, 0, w, h).data;
+        let out = "";
+        for (let i = 0; i < d.length; i += 8192) out += String.fromCharCode.apply(null, d.subarray(i, i + 8192));
+        return out;
+      } catch (e) { return ""; }
+    }""",
+)
+private external fun webReadStage(state: JsAny, columns: Int, rows: Int): String
 
 /** Draws the stage into a small canvas and keeps that one's pixels for [webMeasureStage]. */
 @JsFun(
@@ -783,7 +811,7 @@ private external fun webPaintOverlay(state: JsAny, scaleX: Float, scaleY: Float)
 @JsFun("(s) => { s.overlay = []; }")
 private external fun webClearOverlay(state: JsAny)
 
-@JsFun("(s) => { s.overlay = []; s.stage = null; s.sctx = null; s.image = null; s.small = null; s.sample = null; s.w = 0; s.h = 0; s.cells = null; s.cellBytes = null; }")
+@JsFun("(s) => { s.overlay = []; s.stage = null; s.sctx = null; s.image = null; s.small = null; s.sample = null; s.colours = null; s.w = 0; s.h = 0; s.cells = null; s.cellBytes = null; }")
 private external fun webReleaseState(state: JsAny)
 
 /** How long with no frame before a new cue is drawn over the held picture instead of with the next one. */

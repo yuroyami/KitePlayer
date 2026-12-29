@@ -32,6 +32,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidGpuImageVideoRend
 	public fun playbackEnded ()V
 	public fun present (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
+	public fun sampleShown (IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public fun setAnaglyph (Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
 	public fun setContentFrameRate (Ljava/lang/Double;)V
@@ -94,6 +95,7 @@ public final class io/github/yuroyami/kiteplayer/output/AndroidSurfaceVideoRende
 	public fun playbackEnded ()V
 	public fun present (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
+	public fun sampleShown (IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public fun setAnaglyph (Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
 	public fun setContentFrameRate (Ljava/lang/Double;)V

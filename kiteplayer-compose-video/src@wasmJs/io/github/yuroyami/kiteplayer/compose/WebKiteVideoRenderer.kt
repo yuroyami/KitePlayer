@@ -349,6 +349,15 @@ internal class WebKiteVideoRenderer(
         return staged
     }
 
+    /** Points of the newest picture, staged now if no node drew it yet (#1668). */
+    override suspend fun sampleShown(columns: Int, rows: Int): io.github.yuroyami.kiteplayer.spi.ShownSample? {
+        if (closed) return null
+        val shown = stage() ?: return null
+        val packed = webReadPicture(shown.pixels, shown.size.width, shown.size.height, columns, rows)
+        if (packed.length != columns * rows * 4) return null
+        return io.github.yuroyami.kiteplayer.spi.ShownSample(ByteArray(packed.length) { packed[it].code.toByte() })
+    }
+
     private var drawnGeneration = -1L
 
     /** A node drew [picture] into its target. Several nodes and redraws of a held picture count once. */
@@ -567,6 +576,36 @@ private external fun webByteArray(length: Int): JsAny
     }""",
 )
 private external fun webToneMappedFrame(frame: JsAny, canvas: JsAny?, width: Int, height: Int): JsAny?
+
+/**
+ * [columns] by [rows] points of a staged picture, an RGBA array or something a canvas draws, as one string of RGBA bytes,
+ * or an empty one when it cannot be read.
+ */
+@JsFun(
+    """(pixels, w, h, columns, rows) => {
+      try {
+        let d;
+        if (pixels instanceof Uint8Array || pixels instanceof Uint8ClampedArray) {
+          d = new Uint8Array(columns * rows * 4);
+          for (let y = 0, to = 0; y < rows; y++) {
+            const row = Math.min(h - 1, Math.trunc((y + 0.5) * h / rows)) * w;
+            for (let x = 0; x < columns; x++, to += 4) {
+              const at = (row + Math.min(w - 1, Math.trunc((x + 0.5) * w / columns))) * 4;
+              d[to] = pixels[at]; d[to + 1] = pixels[at + 1]; d[to + 2] = pixels[at + 2]; d[to + 3] = 255;
+            }
+          }
+        } else {
+          const g = new OffscreenCanvas(columns, rows).getContext('2d', { willReadFrequently: true });
+          g.drawImage(pixels, 0, 0, columns, rows);
+          d = g.getImageData(0, 0, columns, rows).data;
+        }
+        let out = "";
+        for (let i = 0; i < d.length; i += 8192) out += String.fromCharCode.apply(null, d.subarray(i, i + 8192));
+        return out;
+      } catch (e) { return ""; }
+    }""",
+)
+private external fun webReadPicture(pixels: JsAny, width: Int, height: Int, columns: Int, rows: Int): String
 
 /** The flash guard's sample of a browser frame: its RGBA scaled to [w] by [h], or null when refused. */
 @JsFun(

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.PictureSamples
 import io.github.yuroyami.kiteplayer.internal.Percentiles
 import io.github.yuroyami.kiteplayer.internal.FrameDurationEstimator
 import io.github.yuroyami.kiteplayer.internal.FrameOffer
@@ -584,6 +585,9 @@ public class VideoPlayback(
      */
     internal var sampleCaptureMoment: (() -> Any?)? = null
 
+    /** Takes the small copies an app follows the colours of the picture with (#1668), or null for none. */
+    internal var samples: PictureSamples? = null
+
     /**
      * Hands the next frame over, aimed at [targetNanos].
      *
@@ -622,6 +626,7 @@ public class VideoPlayback(
         // frame may be recycled into a decoder pool, and a headless present closes it outright.
         // A picture no processor can read is not kept, and a capture of it then says so in time.
         still.value = if (keepsShownStill || staysLong(frame)) runCatching { CapturedFrame.of(frame) }.getOrNull() else null
+        val leftToRenderer = samples?.offer(frame, stays = still.value != null, always = videoClock.paused)
         captureRequest.getAndSet(null)?.let { request ->
             runCatching { CapturedFrame.of(frame).also { it.moment = sampleCaptureMoment?.invoke() } }
                 .onSuccess(request::complete)
@@ -651,6 +656,7 @@ public class VideoPlayback(
             submitted++
             // Read after present returns: a renderer that blocks while it draws is late by that much.
             lateness.add(clock.nanos() - targetNanos)
+            if (leftToRenderer != null) samples?.shown(leftToRenderer, renderer)
         } else {
             refused++
         }

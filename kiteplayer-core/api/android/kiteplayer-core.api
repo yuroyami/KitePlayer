@@ -485,6 +485,7 @@ public final class io/github/yuroyami/kiteplayer/CapturedFrame : io/github/yuroy
 	public fun getSourceIsHdr ()Z
 	public fun planeHeight (I)I
 	public fun planeStride (I)I
+	public fun sampledRgba (II)[B
 }
 
 public final class io/github/yuroyami/kiteplayer/Chapter {
@@ -1326,6 +1327,8 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun pause ()V
 	public final fun pause (Lio/github/yuroyami/kiteplayer/PauseReason;)V
 	public final fun pauseForNow (Lio/github/yuroyami/kiteplayer/PauseReason;)V
+	public final fun pictureColors (IID)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun pictureColors$default (Lio/github/yuroyami/kiteplayer/KitePlayer;IIDILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun play ()V
 	public final fun playbackSummary ()Lio/github/yuroyami/kiteplayer/PlaybackSummary;
 	public final fun position-UwyO8pc ()J
@@ -2134,6 +2137,17 @@ public final class io/github/yuroyami/kiteplayer/PeriodStart : io/github/yuroyam
 	public fun getPositionMillis ()J
 	public final fun getStart-UwyO8pc ()J
 	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/PictureColors {
+	public final fun colorAt (II)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAverage ()I
+	public final fun getColumns ()I
+	public final fun getRows ()I
+	public fun hashCode ()I
+	public final fun toArgb ()[I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -6877,6 +6891,14 @@ public final class io/github/yuroyami/kiteplayer/spi/SampleFormat : java/lang/En
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/spi/SampleFormat;
 }
 
+public final class io/github/yuroyami/kiteplayer/spi/ShownSample {
+	public fun <init> ([BZZ)V
+	public synthetic fun <init> ([BZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getRgba ()[B
+	public final fun isCropped ()Z
+	public final fun isTurned ()Z
+}
+
 public final class io/github/yuroyami/kiteplayer/spi/SmoothMotion {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/spi/SmoothMotion;
 	public final fun mixes (JJ)Z
@@ -6904,6 +6926,7 @@ public final class io/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame$Defau
 	public static fun getRotationDegrees (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)I
 	public static fun getSceneMaxNits (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Ljava/lang/Float;
 	public static fun getSourceIsHdr (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;)Z
+	public static fun sampledRgba (Lio/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame;II)[B
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/SourceEdition {
@@ -7235,6 +7258,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoFrame : j
 	public fun getSceneMaxNits ()Ljava/lang/Float;
 	public abstract fun getSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getSourceIsHdr ()Z
+	public fun sampledRgba (II)[B
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/VideoFrame$DefaultImpls {
@@ -7246,6 +7270,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoFrame$DefaultImpls {
 	public static fun getRotationDegrees (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)I
 	public static fun getSceneMaxNits (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)Ljava/lang/Float;
 	public static fun getSourceIsHdr (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;)Z
+	public static fun sampledRgba (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;II)[B
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/VideoFrameKt {
@@ -7275,6 +7300,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/VideoRenderer 
 	public fun playbackEnded ()V
 	public abstract fun present (Lio/github/yuroyami/kiteplayer/spi/VideoFrame;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun projects (Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
+	public fun sampleShown (IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setAdjustments (Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public fun setAnaglyph (Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
 	public fun setContentFrameRate (Ljava/lang/Double;)V
@@ -7311,6 +7337,7 @@ public final class io/github/yuroyami/kiteplayer/spi/VideoRenderer$DefaultImpls 
 	public static fun getShowsHdr (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)Z
 	public static fun playbackEnded (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;)V
 	public static fun projects (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
+	public static fun sampleShown (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun setAdjustments (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public static fun setAnaglyph (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
 	public static fun setContentFrameRate (Lio/github/yuroyami/kiteplayer/spi/VideoRenderer;Ljava/lang/Double;)V

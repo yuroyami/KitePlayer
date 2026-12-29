@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.network.dash
 import io.github.yuroyami.kiteplayer.network.WIDE_CAPTIONS
 import io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo
 import io.github.yuroyami.kiteplayer.spi.LiveLimits
+import io.github.yuroyami.kiteplayer.network.RequestNotes
 import io.github.yuroyami.kiteplayer.network.STAND_IN_DASH
 import io.github.yuroyami.kiteplayer.network.STAND_IN_TAG
 import io.github.yuroyami.kiteplayer.network.StandInLatency
@@ -91,6 +92,19 @@ internal class DashHlsTrack(
     val representation: DashRepresentation,
     /** For a subtitle rendition, the form its segments arrive in. */
     val subtitleFormat: DashSubtitleFormat? = null,
+)
+
+/** Tells these notes that [text] is the media playlist of [track] (#1578). */
+internal fun RequestNotes.playlist(track: DashHlsTrack, text: String) = playlist(
+    track.address, text,
+    kind = when (track.role) {
+        DashHlsRole.Video -> "v"
+        DashHlsRole.Audio -> "a"
+        DashHlsRole.Subtitles -> "tt"
+        DashHlsRole.Images -> "i"
+    },
+    bits = track.representation.bandwidth,
+    topBits = track.set.representations.maxOfOrNull { it.bandwidth } ?: track.representation.bandwidth,
 )
 
 /**

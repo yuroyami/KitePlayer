@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
 import io.github.yuroyami.kiteplayer.mp4.Fmp4UnsupportedException
 import io.github.yuroyami.kiteplayer.network.dash.DashAdaptationSet
+import io.github.yuroyami.kiteplayer.network.RequestNotes
 import io.github.yuroyami.kiteplayer.network.STAND_IN_SMOOTH
 import io.github.yuroyami.kiteplayer.network.dash.DashHls
 import io.github.yuroyami.kiteplayer.network.dash.DashHlsMediaIo
@@ -26,6 +27,7 @@ import io.github.yuroyami.kiteplayer.network.dash.DashUrlPolicy
 import io.github.yuroyami.kiteplayer.network.dash.LASTING_REFRESH_FAILURES
 import io.github.yuroyami.kiteplayer.network.dash.MAX_SEGMENT_BYTES
 import io.github.yuroyami.kiteplayer.network.dash.manifestAway
+import io.github.yuroyami.kiteplayer.network.dash.playlist
 import io.github.yuroyami.kiteplayer.network.dash.readAllBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -143,6 +145,8 @@ internal class SmoothHlsMediaIo(
     private val refusal: () -> SourceRefusal? = { null },
     /** A reader of a fragment that the transport may keep in a segment store (#547), or null. Only a presentation that has ended uses it. */
     private val openSegment: (suspend (String) -> MediaIo)? = null,
+    /** Told what each address is, or null (#1578). */
+    private val notes: RequestNotes? = null,
 ) : MediaIo {
 
     private val master = presentation.hls.master.encodeToByteArray()
@@ -189,13 +193,15 @@ internal class SmoothHlsMediaIo(
     override suspend fun openRelated(uri: String): MediaIo? {
         if (closed) throw IllegalStateException("openRelated after close")
         if (uri == presentation.hls.masterAddress) return Memory(master, uri, DashHlsMediaIo.HLS_MEDIA_TYPE)
-        presentation.hls.track(uri)?.let { track -> return Memory(playlist(track).encodeToByteArray(), uri, DashHlsMediaIo.HLS_MEDIA_TYPE) }
+        presentation.hls.track(uri)?.let { track ->
+            return Memory(playlist(track).also { notes?.playlist(track, it) }.encodeToByteArray(), uri, DashHlsMediaIo.HLS_MEDIA_TYPE)
+        }
         val trackAddress = uri.substringBeforeLast('/') + ".m3u8"
         val binding = presentation.bindings[trackAddress] ?: return null
         val name = uri.substringAfterLast('/')
         if (name == INIT) return Memory(binding.codec.init, uri, null)
         val start = name.removeSuffix(FRAGMENT).toLongOrNull()?.takeIf { name.endsWith(FRAGMENT) } ?: return null
-        return Memory(fragment(binding, start), uri, null)
+        return Memory(fragment(binding, start, uri), uri, null)
     }
 
     override fun close() {
@@ -248,12 +254,13 @@ internal class SmoothHlsMediaIo(
      * The fragment of [binding] that starts at [start], written for its initialization with
      * [start] as its decode time. A time the fragment states itself is replaced.
      */
-    private suspend fun fragment(binding: SmoothBinding, start: Long): ByteArray {
+    private suspend fun fragment(binding: SmoothBinding, start: Long, listed: String): ByteArray {
         val (stream, level) = lock.withLock {
             val stream = manifest.streams.getOrNull(binding.stream) ?: throw DashTrackGoneException("the stream ${binding.stream} is gone")
             stream to (stream.levels.getOrNull(binding.level) ?: throw DashTrackGoneException("the level ${binding.level} is gone"))
         }
         val url = DashManifestParser.requireAllowed(manifestUrl, SmoothHls.fragmentUrl(manifestUrl, stream, level, start, policy), policy)
+        notes?.same(url, listed)
         val io = (openSegment?.takeIf { !live } ?: open)(url)
         val bytes = try {
             readAllBounded(io, MAX_SEGMENT_BYTES, "the fragment at ${SmoothHls.shown(url)}")

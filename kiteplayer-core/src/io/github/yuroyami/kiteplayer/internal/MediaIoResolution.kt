@@ -14,6 +14,9 @@ import io.github.yuroyami.kiteplayer.spi.LiveItem
 import io.github.yuroyami.kiteplayer.spi.withItemKeys
 import io.github.yuroyami.kiteplayer.spi.withLiveItem
 import io.github.yuroyami.kiteplayer.uri.FileUri
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.withContext
 
 /**
  * One precedence rule for every session open and rebuild, including direct core construction.
@@ -24,6 +27,8 @@ import io.github.yuroyami.kiteplayer.uri.FileUri
  * Kotlin, over a reader that opens the files it names. An
  * explicit resolver's answer stands, as it does for every item, and so does turning automatic
  * resolution off. The automatic providers get [context], which carries the proxy rule (#1005).
+ * A resolver runs with [around] in its context, such as what its requests tell the delivery network (#1578). An item's own
+ * reader does not, because one that comes after a cancel would be lost there and never closed.
  */
 internal suspend fun resolveMediaIo(
     item: MediaItem,
@@ -35,6 +40,7 @@ internal suspend fun resolveMediaIo(
         offline = config.offline,
         retryOpenFor = config.retryOpenFor,
     ),
+    around: CoroutineContext = EmptyCoroutineContext,
     localFile: suspend (String) -> MediaIo? = MediaIoProviders::resolveLocalFile,
     downloaded: suspend (String, Map<String, String>, MediaIoResolver) -> MediaIo? = { uri, headers, reader ->
         MediaIoProviders.resolveDownload(uri, headers, context, reader)
@@ -48,8 +54,8 @@ internal suspend fun resolveMediaIo(
         item.io != null -> item.io.open()
         // What was downloaded answers first, and the app's reader brings only what is not stored (#1529).
         config.ioResolver != null -> (if (context.downloadStore == null) null else downloaded(item.uri, item.headers, config.ioResolver))
-            ?: withItemKeys(context.itemKeys) { withLiveItem(live) { config.ioResolver.resolve(item.uri, item.headers) } }
-        config.autoResolve -> withLiveItem(live) { automatic(item.uri, item.headers) }
+            ?: withItemKeys(context.itemKeys) { withContext(around) { withLiveItem(live) { config.ioResolver.resolve(item.uri, item.headers) } } }
+        config.autoResolve -> withContext(around) { withLiveItem(live) { automatic(item.uri, item.headers) } }
             ?: localPathOf(item.uri)?.takeIf { item.growth != null || namesAStream(item, it) }?.let { localFile(it) }
         else -> null
     }

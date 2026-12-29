@@ -428,6 +428,9 @@ public class NetworkConfigBuilder(from: NetworkConfig = NetworkConfig()) {
         get() = retryOpenFor.inWholeMilliseconds
         set(value) { retryOpenFor = value.milliseconds }
 
+    /** See [NetworkConfig.cmcd]. */
+    public var cmcd: CmcdConfig? = from.cmcd
+
     /** Changes [ioCache] field by field. */
     @Throws(IllegalArgumentException::class)
     public fun ioCache(build: IoCachePolicyBuilder.() -> Unit) {
@@ -446,6 +449,7 @@ public class NetworkConfigBuilder(from: NetworkConfig = NetworkConfig()) {
         downloadStore = downloadStore,
         offline = offline,
         retryOpenFor = retryOpenFor,
+        cmcd = cmcd,
     )
 }
 

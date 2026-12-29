@@ -18,6 +18,7 @@ import io.github.yuroyami.kiteplayer.AudioPurpose
 import io.github.yuroyami.kiteplayer.PauseReason
 import io.github.yuroyami.kiteplayer.spi.PassthroughAudioSink
 import io.github.yuroyami.kiteplayer.AudioOutputState
+import io.github.yuroyami.kiteplayer.CmcdConfig
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.chapterHolding
 import io.github.yuroyami.kiteplayer.Generation
@@ -160,6 +161,7 @@ import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.sync.Mutex
@@ -2379,6 +2381,25 @@ internal class PlaybackCore(
             warn(PlaybackWarning.ProxyIgnored("the browser makes every connection and applies its own proxy settings"))
         }
         return config.openContext(browserOwnsSockets, itemKeysOf(item?.drm))
+    }
+
+    /** What the requests of [asked] tell the delivery network (#1578), or null when they tell nothing. */
+    private fun cmcdSessionOf(asked: MediaItem): io.github.yuroyami.kiteplayer.spi.CmcdSession? {
+        val cmcd = config.network.cmcd ?: return null
+        val contentId = asked.id?.takeIf { cmcd.itemIdIsContentId }?.take(CmcdConfig.MAX_ID)?.ifEmpty { null } ?: cmcd.contentId
+        return io.github.yuroyami.kiteplayer.spi.CmcdSession(cmcd, contentId, cmcd.sessionId ?: newInterstitialSession()) {
+            val now = snapshots.value
+            if (now.media?.uri != asked.uri) {
+                null
+            } else {
+                io.github.yuroyami.kiteplayer.spi.CmcdPlayback(
+                    bufferedMicros = progress.value.bufferedAhead.inWholeMicroseconds,
+                    isWaiting = now.status == PlaybackStatus.Opening || now.status == PlaybackStatus.Buffering,
+                    speed = now.speed,
+                    stalls = stats.value.rebuffers.toLong(),
+                )
+            }
+        }
     }
 
     /** The renderers already warned that they apply no render quality pass (#769). */
@@ -7289,7 +7310,8 @@ internal class PlaybackCore(
             ?: if (timeline?.isLinked(run) == true || isInterstitialAsset(item)) LookedUpItem(item, null) else lookUpItem(item, preemptible = pending == null)
         val asked = item
         val item = found.item
-        val suppliedIo = namingAsked(asked, item) { resolveReader(item, preemptible = pending == null) }
+        val cmcd = cmcdSessionOf(asked)
+        val suppliedIo = namingAsked(asked, item) { resolveReader(item, preemptible = pending == null, cmcd) }
         // A file still being written that nothing installed reads as it grows plays as it stands (#430).
         if (item.growth != null && suppliedIo == null) warn(io.github.yuroyami.kiteplayer.PlaybackWarning.GrowthUnavailable(item.label))
         // A reader that recovers from a dropped connection says so through the player's warnings.
@@ -7322,7 +7344,7 @@ internal class PlaybackCore(
         val stallLimit = if (sessionIo != null) config.buffer.stallTimeout else Duration.INFINITE
         val backendSession = namingAsked(asked, item) {
             openBackendSession(
-                effectiveItem, stallWatch, stallLimit, report, ownReader = item.io, preemptible = pending == null,
+                effectiveItem, stallWatch, stallLimit, report, ownReader = item.io, preemptible = pending == null, cmcd = cmcd,
                 // Every reader on this path is the engine's, whoever supplied the factory. The backend's own
                 // unwind may have got there first, which is why MediaIo.close tolerates a second call.
                 closeReader = { val _ = sessionIo?.let { runCatching { it.close() } } },
@@ -8288,7 +8310,11 @@ internal class PlaybackCore(
      * @throws PlaybackException with [PlaybackError.SourceStalled] when the application's factory or
      *   resolver gave no answer for the stall timeout.
      */
-    private suspend fun resolveReader(item: MediaItem, preemptible: Boolean): MediaIo? {
+    private suspend fun resolveReader(
+        item: MediaItem,
+        preemptible: Boolean,
+        cmcd: io.github.yuroyami.kiteplayer.spi.CmcdSession? = null,
+    ): MediaIo? {
         val began = clock.nanos()
         // The application's own code can wait for ever. The player's network reader has limits of its own.
         val limit = if (item.io != null || config.network.ioResolver != null) config.buffer.stallTimeout else Duration.INFINITE
@@ -8303,7 +8329,7 @@ internal class PlaybackCore(
                 }
             },
             discard = { made -> val _ = made?.let { runCatching { it.close() } } },
-        ) { resolveMediaIo(item, config.network, openContext(item)) }
+        ) { resolveMediaIo(item, config.network, openContext(item), cmcd ?: EmptyCoroutineContext) }
     }
 
     /** Lets [io] read the start of its file and decide whether to keep all of it (#1800). It closes the reader when it fails. */
@@ -8415,6 +8441,8 @@ internal class PlaybackCore(
         /** The application's own reader of [item], which serves the entries of a list of streams too (#1312). */
         ownReader: io.github.yuroyami.kiteplayer.MediaIoFactory?,
         preemptible: Boolean = true,
+        /** What the readers of the item send of playback, or null for nothing (#1578). */
+        cmcd: io.github.yuroyami.kiteplayer.spi.CmcdSession? = null,
         /** Closes the engine's reader of [item]. Called when this open gives no session, once nothing reads any more. */
         closeReader: () -> Unit,
     ): BackendSession {
@@ -8440,7 +8468,7 @@ internal class PlaybackCore(
                         backend, item, openContext(item).copy(firstVariant = firstVariantOf(item, backend)),
                         StreamListRules(ownReader, config.subtitles.fallbackEncoding),
                     ) { input ->
-                        resolveMediaIo(input, config.network, openContext(input))?.let { reader ->
+                        resolveMediaIo(input, config.network, openContext(input), cmcd ?: EmptyCoroutineContext)?.let { reader ->
                             reader.setWarningSink { warning -> report(warning) }
                             ProgressReportingMediaIo(reader, watch)
                         }
@@ -22423,7 +22451,7 @@ internal class PlaybackCore(
         fun set(value: Any?) = if (value == null) "none" else "set"
         appendLine("  network           resolver=${set(network.ioResolver)} itemResolver=${set(config.itemResolver)} variantPolicy=${set(config.variantPolicy)} autoResolve=${network.autoResolve} " +
             "recovery=${network.recovery?.maxWait ?: "none"} retryOpenFor=${network.retryOpenFor} proxy=${set(network.proxy)} segmentStore=${set(network.segmentStore)} " +
-            "downloadStore=${set(network.downloadStore)} offline=${network.offline} cache=${network.ioCache}")
+            "downloadStore=${set(network.downloadStore)} offline=${network.offline} cmcd=${network.cmcd?.placement ?: "none"} cache=${network.ioCache}")
         appendLine("  queue             ${config.queue}")
         appendLine("  intervals         progress=${config.progressInterval} stats=${config.statsInterval}")
         appendLine("  speed=${snapshot.speed} volume=${snapshot.volume} muted=${snapshot.muted} loop=${snapshot.loop}")

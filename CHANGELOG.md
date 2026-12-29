@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `NetworkConfig.cmcd` sends Common Media Client Data, CTA-5004 version 1, with each request of a stream, so a delivery
+  network sees how playback goes. The app chooses the ids, the values and whether they go in headers or in the address. Off
+  by default (#1578).
 - `NetworkConfig.segmentStore` also keeps plain films and songs, such as one MP4 or FLAC file, up to the new
   `SegmentStore.maxFileBytes`. A second play loads only what is missing, and asks whether the file changed.
   `KiteDownloads.loadAhead` fills the store before the viewer asks (#1580).
@@ -544,7 +547,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 70, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 71, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

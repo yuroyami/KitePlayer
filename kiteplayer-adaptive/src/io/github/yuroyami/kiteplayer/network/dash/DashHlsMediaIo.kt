@@ -8,6 +8,7 @@ import io.github.yuroyami.kiteplayer.PlaybackWarning
 import io.github.yuroyami.kiteplayer.Pts
 import io.github.yuroyami.kiteplayer.mp4.Fmp4
 import io.github.yuroyami.kiteplayer.mp4.Fmp4Rewrite
+import io.github.yuroyami.kiteplayer.network.RequestNotes
 import io.github.yuroyami.kiteplayer.network.webVttWithBlocks
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
 import io.github.yuroyami.kiteplayer.spi.SourceRun
@@ -97,6 +98,8 @@ internal class DashHlsMediaIo(
     private val openSegment: (suspend (String) -> MediaIo)? = null,
     /** A reader at a byte offset whose first request carries the range (#619), or null to open and seek. */
     private val openRange: (suspend (String, Long, Long?) -> MediaIo)? = null,
+    /** Told what each address is, or null (#1578). */
+    private val notes: RequestNotes? = null,
     /** The Period [presentation] was made from, or null for the manifest's first (#1018). */
     standIn: DashPeriodTiming? = null,
     /** A clock that never goes back, in microseconds, which says when a refresh is due (#1179). */
@@ -497,7 +500,7 @@ internal class DashHlsMediaIo(
         if (uri == presentation.masterAddress) return MemoryMediaIo(master, uri).at(offset)
         presentation.track(uri)?.let { track ->
             readIndexAhead(track)
-            return MemoryMediaIo(playlist(track).encodeToByteArray(), uri).at(offset)
+            return MemoryMediaIo(playlist(track).also { notes?.playlist(track, it) }.encodeToByteArray(), uri).at(offset)
         }
         if (length != null) lock.withLock { indexed.values.firstNotNullOfOrNull { it.headerAt(uri, offset, length) } }?.let { return MemoryMediaIo(it, uri, null) }
         val range = if (length == null) null else offset until offset + length
@@ -525,9 +528,11 @@ internal class DashHlsMediaIo(
     /** [openServed] for what is read from the packager's server now: a segment or a file the playlist names. */
     private suspend fun openAsked(uri: String, offset: Long, length: Long?, early: EarlySegment?, conversion: Conversion?): MediaIo? {
         if (conversion != null) {
+            notes?.same(conversion.segment.url, uri)
             return MemoryMediaIo(convert(conversion).encodeToByteArray(), uri, WEBVTT_MEDIA_TYPE).at(offset)
         }
         lock.withLock { pieces[uri] }?.let { piece ->
+            notes?.same(if (piece is Piece.Media) piece.url else (piece as Piece.Init).url, uri)
             val bytes = try {
                 serve(piece, if (piece is Piece.Media) inbandScanner(uri, 0L) else null)
             } catch (refused: DashUnsupportedException) {

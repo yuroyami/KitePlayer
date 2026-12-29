@@ -13,6 +13,7 @@ import io.github.yuroyami.kiteplayer.SourceFailure
 import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.SourceRefusal
 import io.github.yuroyami.kiteplayer.spi.ResourceGone
+import io.github.yuroyami.kiteplayer.spi.currentCmcdSession
 import io.github.yuroyami.kiteplayer.spi.currentItemKeys
 import io.github.yuroyami.kiteplayer.spi.currentLiveItem
 import io.github.yuroyami.kiteplayer.spi.currentWantedBytes
@@ -197,6 +198,13 @@ public class KtorMediaIo private constructor(
     /** Finds the segments an HLS playlist names as its bytes pass. A stored segment is never a playlist. */
     private val names: PlaylistNames? =
         if (reuse != null && stored?.isFile != false && startsAt == 0L) PlaylistNames(reuse, listOf(uri, location).distinct()) else null
+
+    /** Learns what the addresses of an HLS playlist are as its bytes pass (#1578). */
+    private val listed: PlaylistText? =
+        related.cmcd?.takeIf { startsAt == 0L }?.let { cmcd -> PlaylistText { text -> cmcd.playlist(uri, location, text) } }
+
+    /** What a DASH or Smooth reader made from this one tells of its addresses, or null when nobody asks (#1578). */
+    internal val notes: RequestNotes? get() = related.cmcd
 
     /** True when this reader's open keeps segments in a store, so an address may be opened as one. */
     internal val keepsSegments: Boolean get() = reuse?.usable == true
@@ -551,12 +559,14 @@ public class KtorMediaIo private constructor(
         titles?.consumed(pulled)
         stored?.wrote(position, into, offset, pulled)
         names?.feed(position, into, offset, pulled)
+        listed?.feed(position, into, offset, pulled)
         if (position == 0L) isText = Char(into[offset].toInt() and 0xFF) in TEXT_STARTS
         bodyPosition += pulled
         position += pulled
         if (position == knownSize) {
             stored?.publish()
             names?.end()
+            listed?.end()
         }
         return pulled
     }
@@ -618,6 +628,7 @@ public class KtorMediaIo private constructor(
             throw KtorMediaIoException("the server of the live stream $shown closed it at byte $position", retryable = true)
         }
         names?.end()
+        listed?.end()
         return -1
     }
 
@@ -756,9 +767,11 @@ public class KtorMediaIo private constructor(
         val answered = CompletableDeferred<Unit>()
         bodyJob = scope.launch {
             val sent = TimeSource.Monotonic.markNow()
+            val told = related.told(uri, target, meter)
             try {
                 guarded(client, redirects) { mark ->
-                    client.prepareGet(uri) {
+                    client.prepareGet(told?.uri ?: uri) {
+                        told?.send(this)
                         mark()
                         askWhereItLands()
                         sendHeaders(requestHeaders, related)
@@ -1011,7 +1024,7 @@ public class KtorMediaIo private constructor(
             val login = basicLogin(uri)
             val requested = login?.uri ?: uri
             val itemHeaders = login?.let { withLogin(headers, it) } ?: headers
-            val related = RelatedRequests(requested, defaultHeaders, itemHeaders, downloads, isLive)
+            val related = RelatedRequests(requested, defaultHeaders, itemHeaders, downloads, isLive, currentCmcdSession()?.let(::CmcdRequests))
             val http = client ?: itemClient(proxy)
             keepHeadersOnServer(http)
             // The item itself, when it is one plain file, meets the store too (#1580).
@@ -1173,9 +1186,11 @@ public class KtorMediaIo private constructor(
             val job = scope.launch {
                 val sent = TimeSource.Monotonic.markNow()
                 val requestSeconds = reuse?.nowSeconds?.invoke() ?: 0L
+                val told = related.told(uri, from, meter)
                 try {
                     guarded(http, redirects) { mark ->
-                        http.prepareGet(uri) {
+                        http.prepareGet(told?.uri ?: uri) {
+                            told?.send(this)
                             mark()
                             askWhereItLands()
                             sendHeaders(headers, related)
@@ -1201,7 +1216,7 @@ public class KtorMediaIo private constructor(
                             // A weak tag cannot make a range request conditional, so only a strong one is kept.
                             val tag = response.headers[HttpHeaders.ETag]?.takeUnless { it.startsWith("W/") }
                             // The request that answered, after every redirect Ktor or the browser followed.
-                            val location = if (http.engine is ReaderEngine) response.headers[LANDED_HEADER] ?: uri else landedAt(response)
+                            val location = (if (http.engine is ReaderEngine) response.headers[LANDED_HEADER] ?: uri else landedAt(response)).let { related.cmcd?.plain(it) ?: it }
                             val type = response.headers[HttpHeaders.ContentType]
                             val date = response.headers[HttpHeaders.Date]
                             // Shoutcast and Icecast name the station in headers of their own (#508).
@@ -1230,7 +1245,8 @@ public class KtorMediaIo private constructor(
                                     return@execute
                                 }
                                 // This client ends the decoded range early, so the file is asked for whole.
-                                http.prepareGet(uri) {
+                                http.prepareGet(told?.uri ?: uri) {
+                                    told?.send(this)
                                     mark()
                                     askWhereItLands()
                                     sendHeaders(headers, related)
@@ -1605,9 +1621,14 @@ internal class RelatedRequests(
     val downloads: Downloads? = null,
     /** See [io.github.yuroyami.kiteplayer.MediaItem.isLive]. */
     private val isLive: Boolean? = null,
+    /** What the requests tell the delivery network of playback, or null for nothing (#1578). */
+    val cmcd: CmcdRequests? = null,
 ) {
     private val item = itemUri
     private val itemOrigin = originOrNull(itemUri)
+
+    /** What a request of [uri] from byte [from] tells the delivery network, or null when it tells nothing (#1578). */
+    fun told(uri: String, from: Long, meter: DownloadMeter?): CmcdData? = cmcd?.data(uri, from, isItem(uri), meter?.bitsPerSecond())
 
     /** Whether [uri] is the item's own address, and not one that its playlist or manifest names. */
     fun isItem(uri: String): Boolean = uri == item
@@ -1872,7 +1893,9 @@ private suspend fun lengthOf(
 ): Long? =
     try {
         withTimeoutOrNull(RANGE_PROOF_WAIT) {
-            http.prepareGet(uri) {
+            val told = related.told(uri, 0L, null)
+            http.prepareGet(told?.uri ?: uri) {
+                told?.send(this)
                 mark()
                 askWhereItLands()
                 sendHeaders(headers, related)

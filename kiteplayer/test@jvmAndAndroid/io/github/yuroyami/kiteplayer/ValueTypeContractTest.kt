@@ -103,6 +103,7 @@ class ValueTypeContractTest {
         MediaProgram(1, listOf(TrackId(0))),
         NetworkConfig(),
         NetworkRecovery(),
+        CmcdConfig(),
         PlaybackStats(),
         TransportStats(),
         PlayerConfig(),
@@ -203,6 +204,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(108, samples.size)
+        assertEquals(109, samples.size)
     }
 }

@@ -21,6 +21,7 @@ import io.github.yuroyami.kiteplayer.network.xml.XmlLimits
 import io.github.yuroyami.kiteplayer.network.xml.XmlMini
 import io.github.yuroyami.kiteplayer.spi.ItemKeys
 import io.github.yuroyami.kiteplayer.uri.FileUri
+import io.github.yuroyami.kiteplayer.network.RequestNotes
 import kotlin.jvm.JvmSynthetic
 import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.delay
@@ -69,6 +70,8 @@ public class DashTransport(
      * network. Null, the default, for a transport that has nothing before a response is whole.
      */
     public val openArriving: (suspend (url: String) -> MediaIo)? = null,
+    /** Told what each address is, or null for a transport that does not ask (#1578). */
+    public val notes: RequestNotes? = null,
 )
 
 /**
@@ -78,8 +81,11 @@ public class DashTransport(
  */
 internal fun DashTransport.failingOver(failover: DashFailover, mpdUrl: String, policy: DashUrlPolicy): DashTransport {
     val inner = this
-    fun checked(url: String, target: String): String =
-        if (target == url) url else DashManifestParser.requireAllowed(mpdUrl, target, policy)
+    fun checked(url: String, target: String): String {
+        if (target == url) return url
+        inner.notes?.same(target, url)
+        return DashManifestParser.requireAllowed(mpdUrl, target, policy)
+    }
     return DashTransport(
         open = { url -> failover.open(url) { target -> inner.open(checked(url, target)) } },
         fetch = { url, limit, what -> failover.open(url) { target -> inner.fetch(checked(url, target), limit, what) } },
@@ -98,6 +104,7 @@ internal fun DashTransport.failingOver(failover: DashFailover, mpdUrl: String, p
         openArriving = inner.openArriving?.let { arriving ->
             { url -> failover.open(url) { target -> arriving(checked(url, target)) } }
         },
+        notes = inner.notes,
     )
 }
 
@@ -140,6 +147,7 @@ internal suspend fun DashTransport.steeredBy(
         openSegment = routed.openSegment,
         openRange = routed.openRange,
         openArriving = routed.openArriving,
+        notes = routed.notes,
     )
 }
 
@@ -241,6 +249,7 @@ public object DashDoor {
      *
      * [itemKeys] are the keys of the item, or null for an item with none. Protected MP4 plays with
      * them, and a set that they do not open is left out (#1514). They change nothing for Smooth Streaming.
+     * [notes] learns what each address of the presentation is (#1578).
      */
     public suspend fun readerIfManifest(
         io: MediaIo,
@@ -254,6 +263,7 @@ public object DashDoor {
         openRange: (suspend (url: String, offset: Long, length: Long?) -> MediaIo?)? = null,
         openArriving: (suspend (url: String) -> MediaIo?)? = null,
         itemKeys: ItemKeys? = null,
+        notes: RequestNotes? = null,
     ): MediaIo? {
         val location = io.location
         var smooth = SmoothDetection.declared(io.contentType, location)
@@ -271,12 +281,14 @@ public object DashDoor {
         DashManifestParser.requireAllowedScheme(mpdUrl, policy)
         suspend fun openChecked(url: String): MediaIo =
             open(url) ?: throw DashUrlRefusedException("${shownUri(url)} is not an http or https address")
+        notes?.format(if (smooth) "s" else "d")
         if (smooth) {
             return smoothReader(
                 io, mpdUrl, policy, maxManifestBytes, ::openChecked,
                 openSegment?.let { segment ->
                     { url -> segment(url) ?: throw DashUrlRefusedException("${shownUri(url)} is not an http or https address") }
                 },
+                notes,
             )
         }
         val keys = itemKeys?.let { StreamKeys(it, mpdUrl) }
@@ -311,6 +323,7 @@ public object DashDoor {
                 openArriving = openArriving?.let { arriving ->
                     { url -> arriving(url) ?: throw DashUrlRefusedException("${shownUri(url)} is not an http or https address") }
                 },
+                notes = notes,
             ),
         )
     }
@@ -363,6 +376,7 @@ public object DashDoor {
         maxManifestBytes: Long,
         open: suspend (String) -> MediaIo,
         openSegment: (suspend (String) -> MediaIo)?,
+        notes: RequestNotes?,
     ): MediaIo {
         val limits = XmlLimits(maxLength = maxManifestBytes.coerceIn(XmlMini.MAX_LENGTH.toLong(), Int.MAX_VALUE.toLong()).toInt())
         val manifest = SmoothManifestParser.parse(readAllBounded(io, maxManifestBytes, "the manifest at ${shownUri(url)}").decodeToString(), limits)
@@ -387,6 +401,7 @@ public object DashDoor {
             release = io::close,
             refusal = io::takeRefusal,
             openSegment = openSegment,
+            notes = notes,
         )
     }
 
@@ -578,6 +593,7 @@ public object DashDoor {
             openSegment = transport.openSegment,
             openRange = transport.openRange,
             openArriving = transport.openArriving,
+            notes = transport.notes,
             keys = keys,
         )
     }

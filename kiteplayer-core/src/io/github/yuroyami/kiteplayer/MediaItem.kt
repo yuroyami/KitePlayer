@@ -236,7 +236,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
     public val drm: DrmConfig? = null,
     /**
      * The app's own name for this item, such as its key in a database, or null for none (#1559). The
-     * player never reads it and never changes it. It comes back in [PlayerSnapshot.media], in
+     * player never changes it, and uses it only when [CmcdConfig.itemIdIsContentId] says so. It comes back in [PlayerSnapshot.media], in
      * [PlayerSnapshot.queue] and in [PlayerEvent.Opened], and a [PlayerMemento] keeps it. The media
      * session gives it to Android Auto and to a controller. Two items of a queue may have the same one.
      */

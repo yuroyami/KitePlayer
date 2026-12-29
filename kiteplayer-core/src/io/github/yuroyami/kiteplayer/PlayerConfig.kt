@@ -580,6 +580,12 @@ public class NetworkConfig(
      * `KtorMediaIoResolver` takes the time from its `HttpReaderPolicy`.
      */
     public val retryOpenFor: Duration = 15.seconds,
+    /**
+     * Sends Common Media Client Data, CTA-5004, with each request of the network module, so that a delivery network sees how
+     * playback goes (#1578). Null, the default, sends nothing. An item with an [MediaItem.io] of its own, and an explicit
+     * [ioResolver] other than `KtorMediaIoResolver`, make their own requests, which carry none. See [CmcdConfig].
+     */
+    public val cmcd: CmcdConfig? = null,
 ) {
     init {
         require(retryOpenFor >= Duration.ZERO) { "retryOpenFor must not be negative, was $retryOpenFor" }
@@ -609,7 +615,8 @@ public class NetworkConfig(
             proxy == other.proxy &&
             downloadStore == other.downloadStore &&
             offline == other.offline &&
-            retryOpenFor == other.retryOpenFor
+            retryOpenFor == other.retryOpenFor &&
+            cmcd == other.cmcd
     }
 
     override fun hashCode(): Int {
@@ -622,13 +629,14 @@ public class NetworkConfig(
         result = 31 * result + downloadStore.hashCode()
         result = 31 * result + offline.hashCode()
         result = 31 * result + retryOpenFor.hashCode()
+        result = 31 * result + cmcd.hashCode()
         return result
     }
 
     override fun toString(): String =
         "NetworkConfig(ioResolver=$ioResolver, ioCache=$ioCache, autoResolve=$autoResolve, " +
             "recovery=$recovery, segmentStore=$segmentStore, proxy=$proxy, downloadStore=$downloadStore, " +
-            "offline=$offline, retryOpenFor=$retryOpenFor)"
+            "offline=$offline, retryOpenFor=$retryOpenFor, cmcd=$cmcd)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -641,6 +649,7 @@ public class NetworkConfig(
         downloadStore: SegmentStore? = this.downloadStore,
         offline: Boolean = this.offline,
         retryOpenFor: Duration = this.retryOpenFor,
+        cmcd: CmcdConfig? = this.cmcd,
     ): NetworkConfig = NetworkConfig(
         ioResolver = ioResolver,
         ioCache = ioCache,
@@ -651,6 +660,7 @@ public class NetworkConfig(
         downloadStore = downloadStore,
         offline = offline,
         retryOpenFor = retryOpenFor,
+        cmcd = cmcd,
     )
 
     /** The copy from before [proxy], kept for compiled callers. */

@@ -373,6 +373,7 @@ public object Dash {
             openRange = { url, offset, length -> io.openRelatedAt(url, redirects, offset, length) },
             openArriving = { url -> io.openRelated(url, redirects, arriving = true) },
             itemKeys = itemKeys,
+            notes = io.notes,
         )
     }
 }

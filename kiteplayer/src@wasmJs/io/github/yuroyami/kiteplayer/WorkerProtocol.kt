@@ -257,7 +257,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 70
+internal const val WORKER_PROTOCOL: Int = 71
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -1424,6 +1424,18 @@ private fun encodeNetwork(value: NetworkConfig): JsAny = record {
     )
     put("offline", value.offline)
     put("retryOpenFor", value.retryOpenFor)
+    put(
+        "cmcd",
+        value.cmcd?.let { cmcd ->
+            record {
+                put("contentId", cmcd.contentId)
+                put("itemIdIsContentId", cmcd.itemIdIsContentId)
+                put("sessionId", cmcd.sessionId)
+                put("placement", cmcd.placement)
+                put("keys", strings(cmcd.keys.map { it.name }))
+            }
+        },
+    )
 }
 
 private fun encodeQueueConfig(value: QueueConfig): JsAny = record {
@@ -2944,6 +2956,15 @@ private fun decodeNetwork(o: JsAny): NetworkConfig {
         },
         offline = o.bool("offline") ?: default.offline,
         retryOpenFor = o.micros("retryOpenFor") ?: default.retryOpenFor,
+        cmcd = o.child("cmcd")?.let { cmcd ->
+            CmcdConfig(
+                contentId = cmcd.str("contentId"),
+                itemIdIsContentId = cmcd.flag("itemIdIsContentId"),
+                sessionId = cmcd.str("sessionId"),
+                placement = cmcd.enum<CmcdPlacement>("placement") ?: missing("cmcd placement"),
+                keys = cmcd.strings("keys").orEmpty().mapNotNull { name -> CmcdKey.entries.firstOrNull { it.name == name } }.toSet(),
+            )
+        },
     )
 }
 

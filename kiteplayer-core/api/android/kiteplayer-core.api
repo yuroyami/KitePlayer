@@ -551,6 +551,54 @@ public final class io/github/yuroyami/kiteplayer/ChromeTraceFormat {
 	public final fun span (IILjava/lang/String;Ljava/lang/String;JJLjava/util/Map;)Ljava/lang/String;
 }
 
+public final class io/github/yuroyami/kiteplayer/CmcdConfig {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;ZLjava/lang/String;Lio/github/yuroyami/kiteplayer/CmcdPlacement;Ljava/util/Set;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/lang/String;Lio/github/yuroyami/kiteplayer/CmcdPlacement;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (Ljava/lang/String;ZLjava/lang/String;Lio/github/yuroyami/kiteplayer/CmcdPlacement;Ljava/util/Set;)Lio/github/yuroyami/kiteplayer/CmcdConfig;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/CmcdConfig;Ljava/lang/String;ZLjava/lang/String;Lio/github/yuroyami/kiteplayer/CmcdPlacement;Ljava/util/Set;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/CmcdConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContentId ()Ljava/lang/String;
+	public final fun getItemIdIsContentId ()Z
+	public final fun getKeys ()Ljava/util/Set;
+	public final fun getPlacement ()Lio/github/yuroyami/kiteplayer/CmcdPlacement;
+	public final fun getSessionId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/CmcdKey : java/lang/Enum {
+	public static final field BitRate Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field BufferLength Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field BufferStarvation Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field ContentId Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field Deadline Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field MeasuredThroughput Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field NextObject Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field NextRange Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field ObjectDuration Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field ObjectType Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field PlaybackRate Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field SessionId Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field Startup Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field StreamType Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field StreamingFormat Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static final field TopBitRate Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireName ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/CmcdKey;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/CmcdKey;
+}
+
+public final class io/github/yuroyami/kiteplayer/CmcdPlacement : java/lang/Enum {
+	public static final field Automatic Lio/github/yuroyami/kiteplayer/CmcdPlacement;
+	public static final field Headers Lio/github/yuroyami/kiteplayer/CmcdPlacement;
+	public static final field Query Lio/github/yuroyami/kiteplayer/CmcdPlacement;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/CmcdPlacement;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/CmcdPlacement;
+}
+
 public final class io/github/yuroyami/kiteplayer/ColorBlindness : java/lang/Enum {
 	public static final field Deutan Lio/github/yuroyami/kiteplayer/ColorBlindness;
 	public static final field Protan Lio/github/yuroyami/kiteplayer/ColorBlindness;
@@ -1933,14 +1981,15 @@ public final class io/github/yuroyami/kiteplayer/NetworkConfig {
 	public fun <init> ()V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;)V
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZJLio/github/yuroyami/kiteplayer/CmcdConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZJLio/github/yuroyami/kiteplayer/CmcdConfig;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/NetworkConfig;Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
-	public final fun copy-oluzAQE (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZJ)Lio/github/yuroyami/kiteplayer/NetworkConfig;
-	public static synthetic fun copy-oluzAQE$default (Lio/github/yuroyami/kiteplayer/NetworkConfig;Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZJILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
+	public final fun copy-HOM7YUo (Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZJLio/github/yuroyami/kiteplayer/CmcdConfig;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
+	public static synthetic fun copy-HOM7YUo$default (Lio/github/yuroyami/kiteplayer/NetworkConfig;Lio/github/yuroyami/kiteplayer/MediaIoResolver;Lio/github/yuroyami/kiteplayer/IoCachePolicy;ZLio/github/yuroyami/kiteplayer/NetworkRecovery;Lio/github/yuroyami/kiteplayer/SegmentStore;Lio/github/yuroyami/kiteplayer/NetworkProxy;Lio/github/yuroyami/kiteplayer/SegmentStore;ZJLio/github/yuroyami/kiteplayer/CmcdConfig;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAutoResolve ()Z
+	public final fun getCmcd ()Lio/github/yuroyami/kiteplayer/CmcdConfig;
 	public final fun getDownloadStore ()Lio/github/yuroyami/kiteplayer/SegmentStore;
 	public final fun getIoCache ()Lio/github/yuroyami/kiteplayer/IoCachePolicy;
 	public final fun getIoResolver ()Lio/github/yuroyami/kiteplayer/MediaIoResolver;
@@ -1960,6 +2009,7 @@ public final class io/github/yuroyami/kiteplayer/NetworkConfigBuilder {
 	public synthetic fun <init> (Lio/github/yuroyami/kiteplayer/NetworkConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun build ()Lio/github/yuroyami/kiteplayer/NetworkConfig;
 	public final fun getAutoResolve ()Z
+	public final fun getCmcd ()Lio/github/yuroyami/kiteplayer/CmcdConfig;
 	public final fun getDownloadStore ()Lio/github/yuroyami/kiteplayer/SegmentStore;
 	public final fun getIoCache ()Lio/github/yuroyami/kiteplayer/IoCachePolicy;
 	public final fun getIoResolver ()Lio/github/yuroyami/kiteplayer/MediaIoResolver;
@@ -1971,6 +2021,7 @@ public final class io/github/yuroyami/kiteplayer/NetworkConfigBuilder {
 	public final fun getSegmentStore ()Lio/github/yuroyami/kiteplayer/SegmentStore;
 	public final fun ioCache (Lkotlin/jvm/functions/Function1;)V
 	public final fun setAutoResolve (Z)V
+	public final fun setCmcd (Lio/github/yuroyami/kiteplayer/CmcdConfig;)V
 	public final fun setDownloadStore (Lio/github/yuroyami/kiteplayer/SegmentStore;)V
 	public final fun setIoCache (Lio/github/yuroyami/kiteplayer/IoCachePolicy;)V
 	public final fun setIoResolver (Lio/github/yuroyami/kiteplayer/MediaIoResolver;)V
@@ -5941,6 +5992,30 @@ public final class io/github/yuroyami/kiteplayer/spi/ChromaLocation : java/lang/
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/spi/ChromaLocation;
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/spi/ChromaLocation;
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/CmcdPlayback {
+	public fun <init> (JZDJ)V
+	public final fun getBufferedMicros ()J
+	public final fun getSpeed ()D
+	public final fun getStalls ()J
+	public final fun isWaiting ()Z
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/CmcdSession : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Lio/github/yuroyami/kiteplayer/spi/CmcdSession$Key;
+	public fun <init> (Lio/github/yuroyami/kiteplayer/CmcdConfig;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V
+	public final fun getConfig ()Lio/github/yuroyami/kiteplayer/CmcdConfig;
+	public final fun getContentId ()Ljava/lang/String;
+	public final fun getPlayback ()Lkotlin/jvm/functions/Function0;
+	public final fun getSessionId ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/CmcdSession$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
+public final class io/github/yuroyami/kiteplayer/spi/CmcdSessionKt {
+	public static final fun currentCmcdSession (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/yuroyami/kiteplayer/spi/ColorMatrix : java/lang/Enum {

@@ -708,3 +708,37 @@ On a device with about 2 GB of memory or less the defaults are lower: 12 MiB of 
 own in `BufferPolicy.totalBytes` or `IoCachePolicy` stays as it is. `PlayerConfig.savesMemory = false` turns all of this off.
 On Android the player needs the application context for this, which it has with `kiteplayer-io`, with `kiteplayer-network` or
 after `KitePlayer.install(context)`.
+
+## Tell the delivery network how playback goes
+
+Common Media Client Data, CTA-5004, is a standard for what a player tells a delivery network with each request. The network
+joins it with its own logs, and some networks ask every player for it. It is off by default:
+
+```kotlin
+val player = KitePlayer {
+    network { cmcd = CmcdConfig(contentId = "film-42") }
+}
+```
+
+- With `itemIdIsContentId = true`, an item that has a `MediaItem.id` sends that as its content id.
+- The session id is random and new for each item that opens, unless you give a `sessionId`.
+- `placement` puts the values into four headers or into the parameter `CMCD` of the address. `Automatic` uses the address in a
+  browser and headers elsewhere. An address whose signature covers its whole query needs `CmcdPlacement.Headers`.
+- `keys` holds the values that may be sent. Take out what the network must not learn.
+
+| Name | What it says | `CmcdKey` |
+|---|---|---|
+| `br`, `tb` | The bit rate of the segment, and the highest one that the stream offers | `BitRate`, `TopBitRate` |
+| `d` | The length of the segment | `ObjectDuration` |
+| `ot` | Playlist or manifest, picture, sound, text, key or initialization | `ObjectType` |
+| `bl`, `dl` | How much is buffered, and how long that lasts at the present speed | `BufferLength`, `Deadline` |
+| `mtp` | The throughput that the player measured | `MeasuredThroughput` |
+| `nor`, `nrr` | The segment and the bytes that come next | `NextObject`, `NextRange` |
+| `su`, `bs` | The player waits for the data, or stopped for data since the last request | `Startup`, `BufferStarvation` |
+| `cid`, `sid` | The content id and the session id | `ContentId`, `SessionId` |
+| `pr` | The speed, when it is not 1 | `PlaybackRate` |
+| `sf`, `st` | HLS, DASH or Smooth Streaming, and live or on demand | `StreamingFormat`, `StreamType` |
+
+A value that the player does not know is left out, such as the bit rate of an HLS sound track, which its playlist does not
+state. `rtp`, a limit that the player asks the network to keep, is never sent, because the player has none. The requests of
+downloads, of thumbnails and of ads carry no data, and neither do those of a `MediaItem.io` of your own.

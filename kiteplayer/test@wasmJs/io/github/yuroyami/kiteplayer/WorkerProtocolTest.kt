@@ -433,6 +433,7 @@ class WorkerProtocolTest {
             proxy = NetworkProxy("http://proxy.example.com:3128", "user", "secret"),
             offline = true,
             retryOpenFor = 21.seconds,
+            cmcd = CmcdConfig("film", true, "session", CmcdPlacement.Query, setOf(CmcdKey.BitRate, CmcdKey.SessionId)),
         ),
         videoEnabled = false,
         deinterlace = DeinterlacePolicy.Always,
@@ -501,7 +502,7 @@ class WorkerProtocolTest {
             "network", "ioCache", "enabled", "readChunkBytes", "backWindowBytes", "forwardWindowBytes", "wholeFileBytes", "autoResolve",
             // A proxy's host and port are read from its address, which crosses.
             "recovery", "maxWait", "proxy", "address", "host", "port", "username", "password",
-            "offline", "retryOpenFor",
+            "offline", "retryOpenFor", "cmcd", "contentId", "itemIdIsContentId", "sessionId", "placement", "keys",
             "videoEnabled", "deinterlace", "queue", "preloadNext", "gapless", "reshuffleEachLap", "onItemFailure",
             "crossfade", "keepTrackChoice", "gaplessAcrossFormats", "shuffleRule", "hdrPolicy", "externalClock", "maxTrim", "keyframeChoice", "flashGuard",
             "interstitials", "interstitialWait", "stillDuration", "resumeRewind", "after", "back", "viewerCheck", "meteredLimits", "readAhead",

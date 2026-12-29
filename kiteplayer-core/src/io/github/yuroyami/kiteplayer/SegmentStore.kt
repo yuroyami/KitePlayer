@@ -1,8 +1,8 @@
 package io.github.yuroyami.kiteplayer
 
 /**
- * Keeps the bytes of media segments between player lifetimes (#547), so a presentation that is
- * played again reads them from here instead of from the network.
+ * Keeps the bytes of media segments (#547) and of plain media files (#1580) between player lifetimes, so
+ * what is played again is read from here instead of from the network.
  *
  * A store is opt-in. Give one to [NetworkConfig.segmentStore], or to the resolver of the network
  * module, and close it when the application is done with it. One store can serve several players
@@ -34,6 +34,12 @@ public interface SegmentStore : AutoCloseable {
      * when each address is a file of its own (#1761). The transport asks it before it makes a name for [open].
      */
     public val addressRule: StoredAddressRule? get() = null
+
+    /**
+     * The size in bytes of the largest plain file that is kept, such as one MP4 film or one song (#1580). Zero keeps only the
+     * segments of streams. A film can be larger than all the rest of a store, so a store with a limit should name one here.
+     */
+    public val maxFileBytes: Long get() = Long.MAX_VALUE
 
     /** The bytes of every span this store keeps now. */
     public val sizeBytes: Long

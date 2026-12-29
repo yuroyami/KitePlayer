@@ -4347,6 +4347,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/SegmentStore : jav
 	public abstract fun clear ()V
 	public abstract fun close ()V
 	public fun getAddressRule ()Lio/github/yuroyami/kiteplayer/StoredAddressRule;
+	public fun getMaxFileBytes ()J
 	public abstract fun getNamespace ()Ljava/lang/String;
 	public abstract fun getPrivateToOneAccount ()Z
 	public abstract fun getSizeBytes ()J
@@ -4356,6 +4357,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/SegmentStore : jav
 
 public final class io/github/yuroyami/kiteplayer/SegmentStore$DefaultImpls {
 	public static fun getAddressRule (Lio/github/yuroyami/kiteplayer/SegmentStore;)Lio/github/yuroyami/kiteplayer/StoredAddressRule;
+	public static fun getMaxFileBytes (Lio/github/yuroyami/kiteplayer/SegmentStore;)J
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/SegmentStoreEntry : java/lang/AutoCloseable {

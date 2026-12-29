@@ -1,8 +1,7 @@
 # Segment store
 
-A player downloads the segments of an HLS or DASH presentation again each time it opens the
-presentation. A segment store keeps the segments on disk, so a later player reads them from
-there. This page describes what the store keeps, when a stored segment is used, and what the
+A player downloads the segments of an HLS or DASH presentation, or the one file of a plain film or song, again each
+time it opens the item. A segment store keeps those bytes on disk, so a later player reads them from there. This page describes what the store keeps, when a stored segment is used, and what the
 store never holds.
 
 The store is off by default. With no store, a player sends the same requests as before.
@@ -43,9 +42,33 @@ val player = KitePlayer {
 Give the store a directory of its own. The store removes what it does not know in the part of
 the directory that it writes.
 
-## What is stored
+## Plain files
 
-Only a segment is stored. The player learns which addresses are segments in two ways:
+A film, a song or a video that is one file, such as an MP4 or a FLAC file, is kept too. The rules of this page for a
+segment hold for it, with these additions:
+
+- `maxFileBytes` is the size of the largest file that is kept. `fileSegmentStore` uses half of `maxBytes` unless you say
+  otherwise, so that one film does not push everything else out. Zero keeps no plain file.
+- The player keeps the parts that it read, in pieces of about 4 MiB. A later play takes them from the store and asks the
+  server for the rest, also in the middle of a file.
+- A file that is stored whole and is still fresh plays with no request. One that is stored in part asks the server first
+  whether it changed. Old and new bytes never mix.
+- A file that is still being written, an item with `isLive = true` and a radio stream are not kept.
+
+`KiteDownloads.loadAhead` fills the store before the viewer asks, such as with the next videos of a list:
+
+```kotlin
+// The first 2 MB of each are enough for a start with no wait.
+for (item in nextVideos) KiteDownloads.loadAhead(item, store, maxBytes = 2_000_000)
+```
+
+It gives way to a film that plays, like a download. The store can drop the file again for newer ones, so use a download
+for what has to stay. The next item of a queue needs no call: it opens `QueueConfig.preloadNext` before the end of the
+one that plays, and what it reads goes into the store.
+
+## What is stored of a stream
+
+Of a stream, only segments are stored. The player learns which addresses are segments in two ways:
 
 - **HLS.** The reader looks at each playlist as its bytes pass. The segment lines and the
   `EXT-X-MAP` addresses of a playlist count as segments after its `EXT-X-ENDLIST` line.
@@ -190,6 +213,7 @@ public interface SegmentStore : AutoCloseable {
     public val namespace: String
     public val privateToOneAccount: Boolean
     public val addressRule: StoredAddressRule? get() = null
+    public val maxFileBytes: Long get() = Long.MAX_VALUE
     public val sizeBytes: Long
     public fun open(name: String): SegmentStoreEntry
     public fun remove(name: String)
@@ -204,6 +228,5 @@ spans, and `remove` and `clear` never cut a read.
 
 - A browser has no store.
 - The player in a Web Worker uses no store.
-- Media that is not HLS or DASH, such as one MP4 file, is not stored.
 - A response with no stated size is not stored.
 - A segment whose address holds a playlist variable (`{$name}`) is not stored.

@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `NetworkConfig.segmentStore` also keeps plain films and songs, such as one MP4 or FLAC file, up to the new
+  `SegmentStore.maxFileBytes`. A second play loads only what is missing, and asks whether the file changed.
+  `KiteDownloads.loadAhead` fills the store before the viewer asks (#1580).
 - When Android or iOS warns that memory runs out, the player gives back what it read more than 5 seconds ahead, the bytes its
   reader kept and a next item that is far away, plays on, and reads further ahead again after a minute.
   `KitePlayer.releaseMemory()` does the same by hand, and the diagnostics say how many bytes went. On a device with about 2 GB
@@ -787,6 +790,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A `segmentStore` that you use already now fills with plain files too, up to half of its size for each. Pass
+  `maxFileBytes = 0` to `fileSegmentStore` for segments only, as in 0.4.0 (#1580).
 - Where a stream has the same picture in several codecs, the player takes the newest one that the device decodes in hardware,
   and a size that only the processor decodes just when nothing else fits (#1695). Before, the highest bitrate won, so a phone
   with a chip for HEVC got H.264, and one without could get AV1 in 4K. `PlayerConfig.videoCodecOrder` sets another order, and an

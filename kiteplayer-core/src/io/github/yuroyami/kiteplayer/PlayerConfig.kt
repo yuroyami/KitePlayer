@@ -541,7 +541,7 @@ public class NetworkConfig(
     public val recovery: NetworkRecovery? = null,
     /**
      * Where the automatic transport keeps the media and initialization segments of finished HLS
-     * and DASH presentations between player lifetimes (#547). Null, the default, keeps nothing. An
+     * and DASH presentations, and plain files such as one MP4 film (#1580), between player lifetimes (#547). Null, the default, keeps nothing. An
      * explicit [ioResolver] does not read this field and takes its store itself.
      * `docs/segment-cache.md` has the whole rule.
      */

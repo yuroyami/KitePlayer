@@ -57,7 +57,7 @@ internal class SegmentReuse(val store: SegmentStore, val nowSeconds: () -> Long 
      * the store: it carries a login or a cookie and the store is not private to one account, or
      * the store failed.
      */
-    fun plan(uri: String, headers: Map<String, String>, sink: (PlaybackWarning) -> Unit): StorePlan? {
+    fun plan(uri: String, headers: Map<String, String>, isFile: Boolean = false, sink: (PlaybackWarning) -> Unit): StorePlan? {
         if (!usable) return null
         if (carriesCredentials(headers, uri) && !store.privateToOneAccount) return null
         return try {
@@ -70,7 +70,7 @@ internal class SegmentReuse(val store: SegmentStore, val nowSeconds: () -> Long 
                 entry.close()
                 throw failure
             }
-            StorePlan(this, uri, headers, name, entry, record, sink)
+            StorePlan(this, uri, headers, name, entry, record, isFile, sink)
         } catch (failure: Exception) {
             failed(failure, sink)
             null
@@ -137,6 +137,8 @@ internal class StorePlan(
     private var name: String,
     private var entry: SegmentStoreEntry?,
     record: StoredResponse?,
+    /** True for a plain file, such as a film, and false for a segment of a stream (#1580). */
+    val isFile: Boolean,
     private val sink: (PlaybackWarning) -> Unit,
 ) {
     /**
@@ -162,8 +164,11 @@ internal class StorePlan(
     /** The time of day the store's freshness counts by. */
     fun nowSeconds(): Long = reuse.nowSeconds()
 
-    /** The record, when it is fresh now and so needs no request. */
-    fun fresh(): StoredResponse? = record?.takeIf { it.isFresh(reuse.nowSeconds()) }
+    /**
+     * The record, when it is fresh now and so needs no request. A file that is stored in part asks all the same, because it
+     * needs the server anyway: a change is then found before it plays and not in its middle.
+     */
+    fun fresh(): StoredResponse? = record?.takeIf { it.isFresh(reuse.nowSeconds()) && (!isFile || holdsAll(it.size)) }
 
     /** The request header that asks the server whether the stored resource changed, or null. */
     fun condition(): Pair<String, String>? = record?.condition()
@@ -213,7 +218,7 @@ internal class StorePlan(
             val same = old != null && fresh != null && old.entityTag != null &&
                 old.entityTag == fresh.entityTag && old.size == fresh.size && old.ranged == fresh.ranged
             val storable = fresh != null && vary != null && !sentVaried && reuse.usable && !abandoned.load() &&
-                (!sentCredentials || reuse.store.privateToOneAccount)
+                (!sentCredentials || reuse.store.privateToOneAccount) && (!isFile || fresh.size <= reuse.store.maxFileBytes)
             if (entry?.record != null && (!same || !storable)) drop()
             if (!storable) {
                 release()
@@ -266,7 +271,7 @@ internal class StorePlan(
             return null
         }
         entry = null
-        return StoredSpans(reuse, name, held, sink)
+        return StoredSpans(reuse, name, held, sink, isFile = isFile)
     }
 
     /** Lets go of the entry. Idempotent. */
@@ -284,6 +289,16 @@ internal class StorePlan(
         otherwise
     }
 }
+
+/** A piece of a plain file that is stored at once, so that an app that ends keeps what came before. */
+private const val FILE_SPAN = 4L * 1024 * 1024
+
+/** A shorter stored run is loaded again with what is around it, because a new request costs more. */
+private const val WORTH_LEAVING = 1L * 1024 * 1024
+
+/** Whether the first bytes of a resource are those of a playlist, a manifest or another text of addresses. */
+private fun startsAsList(from: ByteArray, offset: Int, length: Int): Boolean =
+    length > 0 && Char(from[offset].toInt() and 0xFF) in KtorMediaIo.TEXT_STARTS
 
 /** Where the run of touching [spans] that starts at byte 0 ends, exclusive. The spans are in order of their start. */
 internal fun endOfRun(spans: List<LongRange>): Long {
@@ -308,10 +323,13 @@ internal class StoredSpans(
     private var sink: (PlaybackWarning) -> Unit,
     /** True for a download, which only the app removes: a failure of the store then leaves the files (#1458). */
     private val keeps: Boolean = false,
+    /** True for a plain file, whose long run of bytes is stored piece by piece (#1580). */
+    val isFile: Boolean = false,
 ) {
     private var entry: SegmentStoreEntry? = entry
     private var writer: SegmentStoreWriter? = null
     private var writerEnd = 0L
+    private var writerStart = 0L
 
     /** Sends the warnings of this entry to [sink] from here on. */
     fun reportTo(sink: (PlaybackWarning) -> Unit) {
@@ -329,15 +347,41 @@ internal class StoredSpans(
             val held = entry ?: return@guarded
             // A login page with status 200 would come back at every later play (#1872).
             if (position == 0L && !keeps && isWebPage(from.copyOfRange(offset, offset + minOf(length, WEB_PAGE_HEAD)))) return@guarded changed()
-            if (writer != null && writerEnd != position) publish()
+            // A list of other addresses is no file, and it can say something else tomorrow.
+            if (position == 0L && isFile && startsAsList(from, offset, length)) return@guarded changed()
+            if (writer != null && (writerEnd != position || (isFile && writerEnd - writerStart >= FILE_SPAN))) publish()
             val open = writer ?: held.write(position).also {
                 writer = it
+                writerStart = position
                 writerEnd = position
             }
             open.write(from, offset, length)
             writerEnd += length
         }
     }
+
+    /**
+     * Where the next stored run after [position] starts that is worth leaving a response for: one of [WORTH_LEAVING] bytes, or
+     * one to the end of the file of [size] bytes. [Long.MAX_VALUE] when there is none.
+     */
+    fun nextRun(position: Long, size: Long): Long = guarded(Long.MAX_VALUE) {
+        var start = Long.MAX_VALUE
+        var end = Long.MAX_VALUE
+        for (span in entry?.spans().orEmpty()) {
+            if (span.first > end || start == Long.MAX_VALUE) {
+                if (start != Long.MAX_VALUE && end - start >= WORTH_LEAVING) break
+                start = maxOf(span.first, position)
+                end = span.last + 1
+                if (end <= position) start = Long.MAX_VALUE
+            } else {
+                end = maxOf(end, span.last + 1)
+            }
+        }
+        if (start != Long.MAX_VALUE && (end - start >= WORTH_LEAVING || end >= size)) start else Long.MAX_VALUE
+    }
+
+    /** How many bytes from the start of the file are stored, for [KiteDownloads.loadAhead]. */
+    fun heldFromStart(): Long = guarded(0L) { endOfRun(entry?.spans().orEmpty()) }
 
     /** Publishes the bytes taken so far as one span. */
     fun publish() {

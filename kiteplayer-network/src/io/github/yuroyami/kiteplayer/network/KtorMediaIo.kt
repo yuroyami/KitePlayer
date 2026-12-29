@@ -152,7 +152,7 @@ public class KtorMediaIo private constructor(
     /** The segment store of this item's open and what its playlists named (#547), or null for no store. */
     private val reuse: SegmentReuse? = null,
     /** This reader's entry in the store, when its address is a segment the store keeps. */
-    private val stored: StoredSpans? = null,
+    stored: StoredSpans? = null,
     /** The `Last-Modified` of the first response. For a stored resource with no entity tag it guards the ranged requests. */
     internal val lastModified: String? = null,
     /** The byte the first response starts at, past zero for a reader opened at an offset (#619). */
@@ -167,6 +167,16 @@ public class KtorMediaIo private constructor(
     override val isForwardOnlyFile: Boolean = false,
 ) : MediaIo, DownloadedMedia {
 
+    /** This reader's entry in the segment store, or null. A file that turns out to grow has none. */
+    private var stored: StoredSpans? = stored
+
+    /** Where the current response reaches bytes that the store holds already (#1580). */
+    private var storedAgainAt = Long.MAX_VALUE
+    private var storedAgainFor: ByteReadChannel? = null
+
+    /** What the store reported before anybody listened. */
+    private var earlyWarnings: List<PlaybackWarning> = emptyList()
+
     /** The file's size, which only a file that is still being written moves, see [followGrowth]. */
     @Volatile
     override var size: Long? = size
@@ -179,14 +189,14 @@ public class KtorMediaIo private constructor(
     private var lastLook: TimeMark? = null
 
     /** Whether this reader answers from what was downloaded (#680), which a manifest never does out of the segment store. */
-    override val isDownloaded: Boolean get() = stored != null && related.downloads != null
+    override val isDownloaded: Boolean get() = stored?.isFile == false && related.downloads != null
 
     /** The byte the first response began at. A server that ignored the range it was asked for began at zero. */
     internal val firstByte: Long = startsAt
 
     /** Finds the segments an HLS playlist names as its bytes pass. A stored segment is never a playlist. */
     private val names: PlaylistNames? =
-        if (reuse != null && stored == null && startsAt == 0L) PlaylistNames(reuse, listOf(uri, location).distinct()) else null
+        if (reuse != null && stored?.isFile != false && startsAt == 0L) PlaylistNames(reuse, listOf(uri, location).distinct()) else null
 
     /** True when this reader's open keeps segments in a store, so an address may be opened as one. */
     internal val keepsSegments: Boolean get() = reuse?.usable == true
@@ -283,6 +293,7 @@ public class KtorMediaIo private constructor(
     override fun setWarningSink(sink: (PlaybackWarning) -> Unit) {
         warningSink = sink
         stored?.reportTo(sink)
+        earlyWarnings.also { earlyWarnings = emptyList() }.forEach(sink)
     }
 
     /**
@@ -390,7 +401,7 @@ public class KtorMediaIo private constructor(
         val login = basicLogin(uri)
         val requested = login?.uri ?: uri
         val headers = related.headersFor(uri).let { own -> login?.let { withLogin(own, it) } ?: own }
-        val plan = keeps.plan(requested, headers, warningSink)
+        val plan = keeps.plan(requested, headers, sink = warningSink)
             ?: return open(requested, client, ownsClient = false, headers, related, policy, rule, meter, reuse)
         try {
             val fresh = plan.fresh()?.takeIf { record -> mayLeadTo(requested, record.location, rule) }
@@ -416,31 +427,16 @@ public class KtorMediaIo private constructor(
         rule: RedirectRule?,
         record: StoredResponse,
         spans: StoredSpans,
-    ): KtorMediaIo = KtorMediaIo(
-        client = client,
-        ownsClient = false,
-        uri = uri,
-        requestHeaders = headers,
-        related = related,
-        size = record.size,
-        seekable = record.ranged,
-        location = record.location,
-        contentType = record.contentType,
-        entityTag = record.entityTag,
-        date = record.date,
-        live = false,
-        firstBody = null,
-        firstJob = null,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        policy = policy,
-        redirects = rule,
-        meter = meter,
-        icyInterval = null,
-        stationTags = emptyMap(),
-        reuse = reuse,
-        stored = spans,
-        lastModified = record.lastModified,
-    )
+    ): KtorMediaIo = storedReader(client, ownsClient = false, uri, headers, related, policy, rule, meter, reuse, record, spans)
+
+    /** Whether the bytes that pass go into the segment store as those of a plain file (#1580). */
+    internal val keepsFile: Boolean get() = stored?.isFile == true
+
+    /** How many bytes from the start of the file the store holds. */
+    internal fun storedFromStart(): Long {
+        stored?.publish()
+        return stored?.heldFromStart() ?: 0L
+    }
 
     /**
      * Reads up to [count] bytes from the start of the file, before any other read, and returns
@@ -502,8 +498,9 @@ public class KtorMediaIo private constructor(
         }
         // The store answers, unless a response already streams from this very byte. Its bytes never
         // reach the meter, so a stored segment cannot raise the measured network rate.
-        if (stored != null && (body == null || bodyPosition != position)) {
-            val served = stored.read(position, into, offset, length)
+        val kept = stored
+        if (kept != null && (body == null || bodyPosition != position || position == storedAgainAt)) {
+            val served = kept.read(position, into, offset, length)
             if (served > 0) {
                 dropBody()
                 position += served
@@ -511,11 +508,15 @@ public class KtorMediaIo private constructor(
             }
         }
         val channel = body?.takeIf { bodyPosition == position } ?: resumeHeld(position) ?: openAt(position)
+        if (kept?.isFile == true && storedAgainFor !== channel) {
+            storedAgainFor = channel
+            storedAgainAt = kept.nextRun(position + 1, knownSize ?: Long.MAX_VALUE)
+        }
         // A station's title block is taken out where it falls, before the audio after it, so the
         // song it names belongs at this read's first byte (#423).
         val titles = icy
         val room = if (titles == null) {
-            length
+            if (position < storedAgainAt) minOf(length.toLong(), storedAgainAt - position).toInt() else length
         } else {
             if (titles.untilBlock == 0 && !readTitleBlock(channel, titles)) return endOfBody(knownSize)
             minOf(length, titles.untilBlock)
@@ -594,7 +595,13 @@ public class KtorMediaIo private constructor(
 
     override fun followGrowth() {
         // A response of unknown length already ends where the server ends it, and a stored file is whole.
-        if (size == null || live || stored != null) return
+        if (size == null || live) return
+        stored?.let { kept ->
+            if (!kept.isFile) return
+            // It is another file in a moment, so nothing of it is stored.
+            kept.changed()
+            stored = null
+        }
         if (seekable) growing = true else warningSink(PlaybackWarning.GrowthUnavailable(shown))
     }
 
@@ -712,7 +719,7 @@ public class KtorMediaIo private constructor(
         val known = size ?: return null
         // A stored segment, a radio stream, a file that still grows and a closed range each read on
         // by rules of their own.
-        if (!seekable || live || growing || stored != null || icy != null || rangeEnd != null) return null
+        if (!seekable || live || growing || stored?.isFile == false || icy != null || rangeEnd != null) return null
         if (target <= bodyPosition || known - target > INDEX_REACH_BYTES) return null
         val aside = HeldResponse(channel, bodyJob, bodyPosition)
         held = aside
@@ -892,7 +899,7 @@ public class KtorMediaIo private constructor(
         // A stored resource with no entity tag is the same file only while its date of change is.
         val modified = response.headers[HttpHeaders.LastModified]
         if (stored != null && entityTag == null && lastModified != null && modified != null && modified != lastModified) {
-            stored.changed()
+            stored?.changed()
             throw KtorMediaIoException("the file at $shown changed since it was stored: it was last modified $modified")
         }
     }
@@ -940,7 +947,7 @@ public class KtorMediaIo private constructor(
     /** Opens readers. */
     public companion object {
         /** What a playlist, a manifest and a list start with, the mark of UTF-8 among them. */
-        private const val TEXT_STARTS = "#<{[\u00EF"
+        internal const val TEXT_STARTS = "#<{[\u00EF"
 
         /** How near the end of a file a jump must land to be taken for a look at its index. */
         private const val INDEX_REACH_BYTES = 16L * 1024 * 1024
@@ -1007,11 +1014,69 @@ public class KtorMediaIo private constructor(
             val related = RelatedRequests(requested, defaultHeaders, itemHeaders, downloads, isLive)
             val http = client ?: itemClient(proxy)
             keepHeadersOnServer(http)
-            return open(
-                requested, http, ownsClient, itemHeaders, related, policy, redirects, meter, reuse,
-                from = wanted?.first ?: 0L, until = wanted?.last, arriving = arriving,
-            )
+            // The item itself, when it is one plain file, meets the store too (#1580).
+            val early = ArrayList<PlaybackWarning>()
+            val keeps = reuse?.takeIf { it.store.maxFileBytes > 0 && wanted == null && isLive != true && !arriving && downloads?.mayAnswer(requested) != true }
+            val plan = keeps?.plan(requested, itemHeaders, isFile = true) { early += it }
+            val reader = try {
+                val fresh = plan?.fresh()?.takeIf { record ->
+                    redirects == null || requested == record.location || runCatching { redirects.check(Url(requested), Url(record.location)) }.isSuccess
+                }
+                val spans = if (fresh != null) plan.spans() else null
+                if (fresh != null && spans != null) {
+                    storedReader(http, ownsClient, requested, itemHeaders, related, policy, redirects, meter, reuse, fresh, spans)
+                } else {
+                    open(
+                        requested, http, ownsClient, itemHeaders, related, policy, redirects, meter, reuse, plan,
+                        from = wanted?.first ?: 0L, until = wanted?.last, arriving = arriving,
+                    )
+                }
+            } catch (failure: Throwable) {
+                plan?.abandon()
+                throw failure
+            }
+            reader.earlyWarnings = early.toList()
+            return reader
         }
+
+        /** A reader made from the stored [record] alone. It sends a request only for bytes the store lacks. */
+        private fun storedReader(
+            client: HttpClient,
+            ownsClient: Boolean,
+            uri: String,
+            headers: Map<String, String>,
+            related: RelatedRequests,
+            policy: HttpReaderPolicy,
+            rule: RedirectRule?,
+            meter: DownloadMeter,
+            reuse: SegmentReuse?,
+            record: StoredResponse,
+            spans: StoredSpans,
+        ): KtorMediaIo = KtorMediaIo(
+            client = client,
+            ownsClient = ownsClient,
+            uri = uri,
+            requestHeaders = headers,
+            related = related,
+            size = record.size,
+            seekable = record.ranged || spans.isFile,
+            location = record.location,
+            contentType = record.contentType,
+            entityTag = record.entityTag,
+            date = record.date,
+            live = false,
+            firstBody = null,
+            firstJob = null,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            policy = policy,
+            redirects = rule,
+            meter = meter,
+            icyInterval = null,
+            stationTags = emptyMap(),
+            reuse = reuse,
+            stored = spans,
+            lastModified = record.lastModified,
+        )
 
         /**
          * A reader of [uri] at [offset] whose first request asks for that range, [length] bytes
@@ -1125,7 +1190,7 @@ public class KtorMediaIo private constructor(
                                 plan.revalidated(factsOf(response), requestSeconds)?.let { record ->
                                     handOver(
                                         Probe(
-                                            record.size, record.ranged, record.entityTag, record.location, record.contentType,
+                                            record.size, record.ranged || plan.isFile, record.entityTag, record.location, record.contentType,
                                             record.date, lastModified = record.lastModified, stored = plan.spans(), hasBody = false,
                                         ),
                                     )
@@ -1681,7 +1746,7 @@ public class KtorMediaIoResolver(
     private val policy: HttpReaderPolicy = HttpReaderPolicy(),
     /**
      * Where the readers keep the media and initialization segments of finished HLS and DASH
-     * presentations between player lifetimes (#547), or null, the default, to keep none. The
+     * presentations, and plain files, between player lifetimes (#547), or null, the default, to keep none. The
      * store stays the caller's to close. `docs/segment-cache.md` has the whole rule.
      */
     private val segmentStore: SegmentStore? = null,

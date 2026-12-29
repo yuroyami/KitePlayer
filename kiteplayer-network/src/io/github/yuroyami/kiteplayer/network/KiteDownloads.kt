@@ -18,6 +18,7 @@ import kotlin.time.Duration.Companion.microseconds
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 
 /**
  * Downloads one rendition of a finished HLS or DASH presentation for playback with no network
@@ -170,6 +171,53 @@ public object KiteDownloads {
     }
 
     /**
+     * Loads the first [maxBytes] of [item] into [store], the [NetworkConfig.segmentStore] of the player, so that it starts at once
+     * later (#1580). It is for one plain file, such as the next song or the next video of a list, and what is there already is
+     * not loaded again. A film that plays has the network first, as with a download ([givesWay]). Cancel the call to stop; what came stays.
+     *
+     * Answers how many bytes from the start of the file the store then holds. Zero says that the file is not one that the store
+     * keeps: a playlist or a manifest, a file larger than [SegmentStore.maxFileBytes], or an answer that the server
+     * forbids to store. Throws [PlaybackException] when the server does not give the file.
+     *
+     * The store can drop the file again for newer ones. [download] is for what has to stay.
+     */
+    @Throws(PlaybackException::class, CancellationException::class)
+    public suspend fun loadAhead(item: MediaItem, store: SegmentStore, maxBytes: Long = Long.MAX_VALUE, proxy: NetworkProxy? = null): Long {
+        if (proxy?.username != null && !clientSendsProxyLogin) {
+            throw PlaybackException(
+                PlaybackError.ConfigurationInvalid("this platform cannot send the login of the proxy $proxy, and a load ahead does not go past it"),
+            )
+        }
+        return withContext(Dispatchers.Default) {
+            try {
+                NetworkTurns.awaitTurn()
+                val reader = KtorMediaIo.open(
+                    item.uri, null, item.headers, HttpReaderPolicy(), redirects = null, meter = DownloadMeter(forPlayer = false),
+                    reuse = SegmentReuse(store), proxy = proxy, isLive = item.isLive,
+                )
+                try {
+                    val buffer = ByteArray(LOAD_AHEAD_CHUNK)
+                    var left = maxBytes
+                    while (left > 0 && reader.keepsFile) {
+                        NetworkTurns.awaitTurn(reader::letGo)
+                        val read = reader.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+                        if (read < 0) break
+                        if (read > 0) DownloadPace.after(read)
+                        left -= read
+                    }
+                    reader.storedFromStart()
+                } finally {
+                    reader.close()
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, failure, failure.message))
+            }
+        }
+    }
+
+    /**
      * Removes from [store] everything that was downloaded for [item]. Does nothing when there is
      * none. A resource that another download needs too, such as the opening segments that the
      * episodes of a show share, stays until the last download that needs it is removed (#1277).
@@ -180,6 +228,8 @@ public object KiteDownloads {
         Downloads(store, offline = false, item.uri).remove()
     }
 }
+
+private const val LOAD_AHEAD_CHUNK = 65_536
 
 /** Whether a download takes the picture, in [DownloadSelection.picture] (#1886). */
 public enum class DownloadPicture {

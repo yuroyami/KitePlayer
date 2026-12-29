@@ -1004,7 +1004,9 @@ class KiteDownloadsTest {
         server.put("/k.bin", ByteArray(16))
         server.put("/seg.ts", ByteArray(100))
         var ends = 2
+        val asked = kotlinx.atomicfu.atomic(0)
         server.refusal = { request ->
+            if (request.path == "/seg.ts" && "sig=two" in request.query) asked.incrementAndGet()
             when {
                 "sig=$valid" !in request.query -> HttpStatusCode.Forbidden
                 request.path == "/seg.ts" && ends-- <= 0 -> HttpStatusCode.Forbidden
@@ -1017,9 +1019,13 @@ class KiteDownloadsTest {
         sign("two")
         ends = 100
         assertFalse(assertNotNull(KiteDownloads.status(film(), signed), "the download is not known with the new address").finished)
+        // Segments load a few at a time, and the refused one can stop another before it is stored.
+        val kept = Downloads(signed, offline = false, film().uri).let { stored -> (1..4).count { stored.holds("${server.root}/seg.ts?n=$it&sig=$valid&end=9") } }
         server.take()
         assertTrue(KiteDownloads.download(film(), store = signed).last().finished)
-        assertEquals(2, server.take().count { it == "/seg.ts" }, "stored segments were asked for again")
+        server.take()
+        // Counted by the signature, because a request of the first run can still arrive.
+        assertEquals(4 - kept, asked.value, "stored segments were asked for again")
         assertEquals(1, KiteDownloads.items(signed).size)
         sign("three")
         assertTrue(KiteDownloads.download(film(), store = signed).last().finished)

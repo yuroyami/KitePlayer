@@ -481,7 +481,7 @@ internal class HlsVariantSwitch(
         if (!mayStepDownAtOpen || traits.isEmpty()) return
         val chosen = target.value
         val order = listOf(chosen) + traits.indices
-            .filter { it != chosen && it !in refused && traits[it].bandwidth < traits[chosen].bandwidth && sameKind(traits[chosen], traits[it]) }
+            .filter { it != chosen && it !in refused && traits[it].bandwidth < traits[chosen].bandwidth && traits[it].angle == traits[chosen].angle && sameKind(traits[chosen], traits[it]) }
             .filter { index -> renditions.none { it.addresses[index] == null } }
             .sortedByDescending { traits[it].bandwidth }
         for (index in order) {
@@ -1182,7 +1182,7 @@ internal class HlsVariantSwitch(
     private suspend fun standIn(read: Loaded, missing: HlsSegment): Pair<Loaded, HlsSegment>? {
         val own = traits.getOrNull(read.variant) ?: return null
         val others = traits.indices
-            .filter { it != read.variant && it !in head.refused && addresses[it] != addresses[read.variant] && sameKind(own, traits[it]) }
+            .filter { it != read.variant && it !in head.refused && addresses[it] != addresses[read.variant] && traits[it].angle == own.angle && sameKind(own, traits[it]) }
             .sortedWith(compareBy({ traits[it].bandwidth > own.bandwidth }, { abs(traits[it].bandwidth - own.bandwidth) }))
         for (other in others) {
             val found = try {

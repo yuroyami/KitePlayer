@@ -137,7 +137,33 @@ internal fun Tracks.withLayout(listed: List<PlayerStreamInfo>?, programs: List<M
 
 /** The track table of this source, with its variants and programmes. */
 internal fun io.github.yuroyami.kiteplayer.spi.PlayerMediaSource.toTracks(): Tracks =
-    streams.toTracks().copy(variants = variants, selectedVariant = selectedVariant, programs = programs, thumbnails = thumbnails?.set)
+    streams.toTracks().copy(programs = programs, thumbnails = thumbnails?.set).withVariantsOf(this)
+
+/** These tracks with the qualities of the camera that [source] reads now, and its cameras (#1592). */
+internal fun Tracks.withVariantsOf(source: io.github.yuroyami.kiteplayer.spi.PlayerMediaSource): Tracks {
+    val all = source.variants
+    val selected = source.selectedVariant
+    val angle = (all.firstOrNull { it.index == selected } ?: all.firstOrNull())?.angle
+    return copy(variants = all.filter { it.angle == angle }, selectedVariant = selected, streamAngles = source.angles)
+}
+
+/**
+ * The variant of [angle] among [all] that is most like [plays] (#1592): in the same codec and range where there is one, then
+ * of the nearest size, then of the nearest bitrate.
+ */
+internal fun variantLike(plays: io.github.yuroyami.kiteplayer.StreamVariant?, all: List<io.github.yuroyami.kiteplayer.StreamVariant>, angle: Int): io.github.yuroyami.kiteplayer.StreamVariant? {
+    val there = all.filter { it.angle == angle }
+    if (plays == null) return there.minByOrNull { it.bitrate }
+    fun pixels(of: io.github.yuroyami.kiteplayer.StreamVariant) = (of.width ?: 0).toLong() * (of.height ?: 0)
+    return there.minWithOrNull(
+        compareBy(
+            { CodecChoice.familyOf(it) != CodecChoice.familyOf(plays) },
+            { it.hdr != plays.hdr },
+            { kotlin.math.abs(pixels(it) - pixels(plays)) },
+            { kotlin.math.abs(it.bitrate - plays.bitrate) },
+        ),
+    )
+}
 
 /**
  * The programme an open picks its tracks from (#505): the one [asked] names when the media has it,

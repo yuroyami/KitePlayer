@@ -2655,6 +2655,8 @@ internal class PlaybackCore(
         val chosenBefore: Boolean = false,
         /** Why, for the trace. */
         val why: String = "",
+        /** Whether it shows another camera, which is to come at once and not after what was read ahead (#1592). */
+        val isAngle: Boolean = false,
     )
 
     /** A variant the player chose, for the reason [why]. Nobody waits on its reply. */
@@ -4487,6 +4489,22 @@ internal class PlaybackCore(
         awaitReply(reply)
     }
 
+    suspend fun selectAngle(index: Int) {
+        val now = snapshots.value.tracks
+        // A camera of a file is a track of its own, which the track change plays with the sound going on.
+        val track = if (now.streamAngles.isEmpty()) now.angleTracks().getOrNull(index)?.id else null
+        if (track != null) {
+            if (track == now.selectedVideo) return
+            when (val change = selectTrack(TrackKind.Video, track)) {
+                is TrackChange.Applied -> return
+                else -> throw IllegalStateException("selectAngle did not apply: $change")
+            }
+        }
+        val reply = CompletableDeferred<Unit>()
+        send(CoreCommand.SelectAngle(index, reply))
+        awaitReply(reply)
+    }
+
     suspend fun selectProgram(number: Int?) {
         val reply = CompletableDeferred<Unit>()
         send(CoreCommand.SelectProgram(number, reply))
@@ -5328,6 +5346,12 @@ internal class PlaybackCore(
                     IllegalArgumentException("the media has no variant ${command.index}")
                 else -> null
             }
+            is CoreCommand.SelectAngle -> when {
+                session == null -> IllegalStateException("selectAngle needs an open media item")
+                tracks.angles.none { it.index == command.index } || variantLike(null, session!!.source.variants, command.index) == null ->
+                    IllegalArgumentException("the media has no camera ${command.index}")
+                else -> null
+            }
             is CoreCommand.SelectProgram -> when {
                 session == null -> IllegalStateException("selectProgram needs an open media item")
                 command.number != null && tracks.programs.none { it.number == command.number } ->
@@ -5822,6 +5846,20 @@ internal class PlaybackCore(
                 variantChosenByPlayer = false
                 runVariantCap = null
                 val asked = media?.demux?.variant
+                // An open with no variant named would show the first camera, so the player's own choice begins with one of
+                // the camera that shows (#1592).
+                val own = if (command.index == null) ownChoiceOfAngle() else null
+                if (own != null) {
+                    pendingVariant?.reply?.completeExceptionally(IllegalStateException("a later selectVariant replaced this one before it applied"))
+                    pendingVariant = null
+                    variantChosenByPlayer = true
+                    if (own == tracks.selectedVariant) {
+                        command.reply.complete(Unit)
+                    } else {
+                        pendingVariant = VariantRequest(own, command.reply, chosenBefore = chosenBefore)
+                    }
+                    return
+                }
                 // A no-op only with nothing waiting: a later call for the current variant, or for
                 // automatic, replaces a different choice still on its way, as selectEdition does (#792).
                 if (command.index == asked && (command.index == null || command.index == tracks.selectedVariant) &&
@@ -5836,6 +5874,7 @@ internal class PlaybackCore(
                     pendingVariant = VariantRequest(command.index, command.reply, chosenBefore = chosenBefore)
                 }
             }
+            is CoreCommand.SelectAngle -> selectAngleNow(command)
             is CoreCommand.Reconfigure -> reconfigureNow(command)
             is CoreCommand.SelectEdition -> {
                 if (command.index == session?.edition && pendingEdition == null) {
@@ -11874,13 +11913,13 @@ internal class PlaybackCore(
      * [request]. A source that did not leaves [request] to the rebuild, which opens the item again.
      * A variant that the source could not read, for [unread], is not opened: what plays goes on (#1459).
      */
-    private fun finishVariantInPlace(from: OpenSession, request: VariantRequest, moved: Boolean, unread: Throwable?) {
+    private suspend fun finishVariantInPlace(from: OpenSession, request: VariantRequest, moved: Boolean, unread: Throwable?) {
         if (variantInPlace === request) variantInPlace = null
         if (session !== from) return
         if (moved) {
             // The rate so far is that of the old variant (#1168).
             from.readRate.measureAgain()
-            tracks = tracks.copy(selectedVariant = from.source.selectedVariant)
+            tracks = tracks.withVariantsOf(from.source)
             // An asset's variant says nothing of the item it interrupts (#1116).
             if (detour == null) media = media?.let { it.copy(demux = it.demux.copy(variant = request.index)) }
             publishSnapshot()
@@ -11900,7 +11939,89 @@ internal class PlaybackCore(
         }
         pendingVariant = null
         request.lowered?.let(::warn)
+        if (request.isAngle) showAngleNow(from)
         request.reply.complete(Unit)
+    }
+
+    /** Takes [command]: the quality of the camera it names that is nearest to the one that plays (#1592). */
+    private fun selectAngleNow(command: CoreCommand.SelectAngle) {
+        val open = session
+        val waiting = pendingVariant
+        if (open == null || command.index == tracks.selectedAngle && waiting == null) {
+            command.reply.complete(Unit)
+            return
+        }
+        waiting?.reply?.completeExceptionally(IllegalStateException("a later selectAngle replaced this change before it applied"))
+        pendingVariant = null
+        val plays = tracks.variants.firstOrNull { it.index == tracks.selectedVariant }
+        val there = open.source.variants.filter { it.angle == command.index }
+        val target = if (command.index == plays?.angle) plays else variantLike(plays, there.filter { open.source.decodesVariant(it.index) }.ifEmpty { there }, command.index)
+        if (target == null) {
+            command.reply.completeExceptionally(IllegalArgumentException("the media has no camera ${command.index}"))
+            return
+        }
+        // A quality that the app named stays that of the app, and else the player goes on choosing.
+        val chosenBefore = waiting?.chosenBefore ?: variantChosenByPlayer
+        variantChosenByPlayer = media?.demux?.variant == null || chosenBefore
+        // It named a variant of the camera before.
+        variantBeforePark = null
+        pendingVariant = VariantRequest(target.index, command.reply, chosenBefore = chosenBefore, why = "another camera", isAngle = true)
+    }
+
+    /** The variant that the player starts its own choice with on another camera than the first, or null on the first one. */
+    private fun ownChoiceOfAngle(): Int? {
+        val open = session ?: return null
+        val angle = tracks.selectedAngle ?: return null
+        if (tracks.streamAngles.isEmpty() || angle == open.source.variants.firstOrNull()?.angle) return null
+        val current = tracks.variants.firstOrNull { it.index == tracks.selectedVariant } ?: return null
+        val demux = sessionItem()?.demux ?: DemuxPolicy()
+        return if (withinCaps(current, demux)) current.index else (best(tracks.variants.filter { withinCaps(it, demux) }) ?: tracks.variants.minByOrNull { it.bitrate })?.index
+    }
+
+    /**
+     * Shows the camera that the source moved to at once (#1592). The pictures read ahead are of the camera before. So the
+     * picture is read again from the position while the sound goes on with what it has. A paused player, and one with no
+     * sound to go on, seeks to where it is.
+     */
+    private suspend fun showAngleNow(session: OpenSession) {
+        val picture = session.videoStream ?: return
+        if (session.videoParked.value || !session.source.seekable || pendingSeek != null || seekPhase.isRunning) return
+        val soundGoesOn = session.audioLane != null && playRequested && status == PlaybackStatus.Playing && !isRecording(session)
+        if (soundGoesOn && readPictureAgain(session, picture.index)) return
+        pendingSeek = if (status == PlaybackStatus.Playing) {
+            SeekRequest(SeekTarget.Absolute(currentPosition()), SeekMode.Precise)
+        } else {
+            redrawRequest(session)
+        }
+        wakeIn(Duration.ZERO)
+    }
+
+    /** Drops the pictures of the stream [index] and reads them again from the position. False when a lane did not stop. */
+    private suspend fun readPictureAgain(session: OpenSession, index: Int): Boolean {
+        val queue = session.pictureQueues[index] ?: return false
+        val decoder = session.videoDecoder ?: return false
+        val lanes = listOfNotNull(session.demuxWorker, session.videoDecodeWorker, session.videoScheduler)
+        val parked = quiesceAll(lanes, QUIESCE_DEADLINE).isEmpty()
+        try {
+            if (!parked) return false
+            closeVideoStash(session)
+            queue.flushTo(session.demuxWorker?.epoch ?: requestedEpoch)
+            withContext(dispatchers.videoDecode) { decoder.flush(requestedEpoch) }
+            session.video?.flush(requestedEpoch)
+            session.videoWaitingForKeyframe.value = true
+            val fromUs = currentPosition().micros
+            session.pictureSwitchDiscardBeforeUs.value = fromUs
+            askToRead(session, ReadChange(add = setOf(index), remove = emptySet(), readFromUs = fromUs))
+            return true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            // The seek makes a decoder of its own when this one no longer works.
+            io.github.yuroyami.kiteplayer.KiteLog.log("kiteplayer", "the picture of another camera is read by a seek: ${failure.message}")
+            return false
+        } finally {
+            lanes.forEach { it.release(it.epoch) }
+        }
     }
 
     /**
@@ -13242,7 +13363,9 @@ internal class PlaybackCore(
         val codecs = codecsOf(backend)
         val byNetwork = config.startQuality?.takeIf { startsByNetwork(item) }
         if (item.demux.variant != null || policy == null && decodeLimits.isEmpty && byNetwork == null && !codecs.chooses) return null
-        return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { variants, usual ->
+        return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { offeredByStream, usual ->
+            // A quality is chosen among those of one camera (#1592).
+            val variants = offeredByStream.firstOrNull { it.index == usual }?.let { own -> offeredByStream.filter { it.angle == own.angle } } ?: offeredByStream
             val inHardware = if (videoEnabled) codecs.choose(variants, usual) { withinOpenLimits(it, variants, item.demux) } else usual
             val decoded = if (videoEnabled) decodableInTime(variants, inHardware, item.demux) else usual
             val chosen = if (byNetwork == null) decoded else carriedFromTheStart(variants, decoded, item.demux, startSpeed(byNetwork))
@@ -23235,7 +23358,7 @@ internal class PlaybackCore(
 
         /** The commands an interstitial's asset refuses, because they would take it for the item (#1010). */
         val REFUSED_DURING_INTERSTITIAL: Set<String> = setOf(
-            "selectTrack", "selectSecondarySubtitle", "selectVariant", "selectProgram", "selectEdition",
+            "selectTrack", "selectSecondarySubtitle", "selectVariant", "selectAngle", "selectProgram", "selectEdition",
             "stepFrame", "setAbLoop", "startRecording",
         )
 

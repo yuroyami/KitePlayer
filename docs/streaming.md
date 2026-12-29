@@ -341,6 +341,29 @@ with a small file that the stream names (#1426). The player reads it for HLS
   and `timeOfDayClock` makes two players on one live stream follow the same broadcast moment. A
   DASH manifest's `availabilityStartTime` gives the same.
 
+## Cameras
+
+A match or a concert can offer several cameras in one stream. `Tracks.angles` lists them, each with its name, its language and
+what the stream says it is for, and `Tracks.selectedAngle` is the one that shows. `KitePlayer.selectAngle` shows another one
+(#1592):
+
+```kotlin
+val angles = player.state.value.tracks.angles
+angles.firstOrNull { it.name == "Behind the goal" }?.let { player.selectAngle(it.index) }
+```
+
+- In HLS the cameras are the `EXT-X-MEDIA` tags of the type `VIDEO`. In DASH they are the video sets with another `Viewpoint` or
+  another role than the film, named by their `Label` or their `Viewpoint`. In a file each video track is one.
+- The film goes on at the same position. Where the cameras cut their segments at the same places and have the same codec, the
+  sound plays on without a gap, and the picture changes as soon as the segment of the other camera is there. Else the stream
+  opens again. A paused player shows the same moment from the other camera.
+- `Tracks.variants` holds the qualities of the camera that shows. The player takes the one nearest to what played, and goes on
+  changing the quality within that camera.
+- An HLS camera whose playlist has only a picture, in a stream that keeps its sound inside the first camera, has no sound. A
+  stream with its sound in a playlist of its own has it with every camera.
+- A DASH Period that does not have the camera plays the film. A stream whose codec changes along the way goes back to the first
+  camera there. A download holds the first camera only.
+
 ## Radio
 
 ### Song titles
@@ -448,8 +471,8 @@ the server sends it as text, XML or bytes, by its root element.
 - One picture plays: the first video set with the role `main`, or else the first with no role. Its
   qualities are its own representations and those of the sets that belong to it: a set that the
   `adaptation-set-switching` property joins to it, or one of the same `Viewpoint` with the role
-  `main` or no role, such as the same film in another codec. Another picture, such as sign language
-  or a second camera, is left out (#1164).
+  `main` or no role, such as the same film in another codec. Each other picture, such as sign language
+  or a second camera, is a [camera](#cameras) of its own (#1164, #1592).
 - Segment templates, numbered or with a timeline, segment lists, and single files all play: an
   MP4 file through its segment index (`sidx`), and a WebM file through its `Cues`.
 - Subtitle sets of WebVTT play as they are. The player serves sets of TTML, and of TTML or WebVTT

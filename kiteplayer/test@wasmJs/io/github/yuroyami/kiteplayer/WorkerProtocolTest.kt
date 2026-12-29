@@ -143,7 +143,8 @@ class WorkerProtocolTest {
         selectedAudio = TrackId(1),
         selectedSubtitle = TrackId(2),
         selectedSecondarySubtitle = TrackId(-1),
-        variants = listOf(StreamVariant(0, 800_000L, 640, 360, 30.0, "avc1.4d401e"), StreamVariant(1, 3_000_000L, hdr = true, supplementalCodecs = "dvh1.08.07/db4h", score = 1.5, videoLayout = "CH-STEREO")),
+        variants = listOf(StreamVariant(0, 800_000L, 640, 360, 30.0, "avc1.4d401e"), StreamVariant(1, 3_000_000L, hdr = true, supplementalCodecs = "dvh1.08.07/db4h", score = 1.5, videoLayout = "CH-STEREO", angle = 1)),
+        streamAngles = listOf(CameraAngle(0), CameraAngle(1, "Behind the goal", "en", listOf("alternate"))),
         selectedVariant = 1,
         programs = listOf(
             MediaProgram(101, listOf(TrackId(0), TrackId(1)), "ChannelA", "Kite", mapOf("service_name" to "ChannelA")),
@@ -593,6 +594,7 @@ class WorkerProtocolTest {
             Command.SelectSecondarySubtitle(TrackId(3)),
             Command.SelectSecondarySubtitle(null),
             Command.SelectVariant(2),
+            Command.SelectAngle(1),
             Command.SelectVariant(null),
             Command.SelectProgram(202),
             Command.SelectProgram(null),
@@ -621,7 +623,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Call(id, command)
             assertEquals(message, message.roundTrip(), "the call ${command.member} changed on the way")
         }
-        assertEquals(36, commands.map { it.member }.distinct().size, "every command is here")
+        assertEquals(37, commands.map { it.member }.distinct().size, "every command is here")
     }
 
     @Test

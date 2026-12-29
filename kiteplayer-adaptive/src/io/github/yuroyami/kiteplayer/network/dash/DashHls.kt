@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
 import io.github.yuroyami.kiteplayer.network.WIDE_CAPTIONS
+import io.github.yuroyami.kiteplayer.network.angleAttributes
 import io.github.yuroyami.kiteplayer.spi.CaptionServiceInfo
 import io.github.yuroyami.kiteplayer.spi.LiveLimits
 import io.github.yuroyami.kiteplayer.network.RequestNotes
@@ -155,17 +156,45 @@ internal object DashHls {
      * the first. A set belongs to it when one of the two names the other with the
      * `adaptation-set-switching` property. Without that property a set belongs to it when it has the
      * same `Viewpoint` and its role is `main`, none, or the film's own, because packagers put each
-     * codec of a ladder in a set of its own and often leave the property out.
+     * codec of a ladder in a set of its own and often leave the property out. [cameras] has the others.
      */
     fun offered(period: DashPeriod): List<IndexedValue<DashAdaptationSet>> {
         val clear = period.adaptationSets.withIndex().filter { !it.value.isProtected }
-        val pictures = clear.map { it.value }.filter { roleOf(it) == DashHlsRole.Video }
+        val pictures = clear.filter { roleOf(it.value) == DashHlsRole.Video }
         if (pictures.size < 2) return clear
-        val film = pictures.firstOrNull { "main" in it.roles } ?: pictures.firstOrNull { it.roles.isEmpty() } ?: pictures.first()
-        fun belongs(set: DashAdaptationSet): Boolean = set === film ||
-            (set.id != null && set.id in film.switchableSetIds) || (film.id != null && film.id in set.switchableSetIds) ||
-            (set.viewpoints == film.viewpoints && (set.roles.isEmpty() || "main" in set.roles || set.roles == film.roles))
-        return clear.filter { (_, set) -> roleOf(set) != DashHlsRole.Video || belongs(set) }
+        val film = filmOf(pictures)
+        return clear.filter { (_, set) -> roleOf(set) != DashHlsRole.Video || isQualityOf(film, set) }
+    }
+
+    private fun filmOf(pictures: List<IndexedValue<DashAdaptationSet>>): DashAdaptationSet =
+        (pictures.firstOrNull { "main" in it.value.roles } ?: pictures.firstOrNull { it.value.roles.isEmpty() } ?: pictures.first()).value
+
+    /** Whether [set] holds qualities of the picture of [film], and not another picture. */
+    private fun isQualityOf(film: DashAdaptationSet, set: DashAdaptationSet): Boolean = set === film ||
+        (set.id != null && set.id in film.switchableSetIds) || (film.id != null && film.id in set.switchableSetIds) ||
+        (set.viewpoints == film.viewpoints && (set.roles.isEmpty() || "main" in set.roles || set.roles == film.roles))
+
+    /**
+     * The other cameras of [period], each with the sets of its qualities (#1592): the pictures that [offered] leaves out
+     * and HLS can carry. A picture of sign language is one too. Two sets are one camera by the rule of [offered], and
+     * two that a label or an `id` alone tells apart are two.
+     */
+    fun cameras(period: DashPeriod): List<List<IndexedValue<DashAdaptationSet>>> {
+        val pictures = period.adaptationSets.withIndex().filter { !it.value.isProtected && roleOf(it.value) == DashHlsRole.Video }
+        if (pictures.size < 2) return emptyList()
+        val film = filmOf(pictures)
+        val cameras = ArrayList<ArrayList<IndexedValue<DashAdaptationSet>>>()
+        for (one in pictures) {
+            val set = one.value
+            if (isQualityOf(film, set) || set.representations.isEmpty() || set.representations.any { !carriable(set, it) }) continue
+            val same = cameras.firstOrNull { camera ->
+                val first = camera.first().value
+                val named = set.id != null && set.id in first.switchableSetIds || first.id != null && first.id in set.switchableSetIds
+                named || set.viewpoints.isNotEmpty() && set.viewpoints == first.viewpoints && set.roles == first.roles && set.label == first.label
+            }
+            if (same != null) same += one else cameras += arrayListOf(one)
+        }
+        return cameras
     }
 
     /** Whether HLS can carry every Period of [manifest], which then play joined (#403). */
@@ -173,7 +202,8 @@ internal object DashHls {
         manifest.periods.firstOrNull()?.let(::carries) == true && manifest.periods.all { it.loadsLater || carries(it) }
 
     /**
-     * The stand-in for [period]. Video sets give variants, in ascending bandwidth. With no video, the
+     * The stand-in for [period]. Video sets give variants, in ascending bandwidth. Those of the other [cameras]
+     * follow, each marked with its camera (#1592). With no video, the
      * representations of the default audio set are the variants, and every other audio set is an
      * audio rendition beside them, so an audio only stream in several languages or mixes offers each
      * one (#630). A [live] presentation offers no subtitle file that has no segments, because such a
@@ -236,8 +266,13 @@ internal object DashHls {
         val tiers = renditionSets.map { (setIndex, set) ->
             set.representations.indices.sortedBy { set.representations[it].bandwidth }.map { track(DashHlsRole.Audio, setIndex, set, it) }
         }
+        val cameraSets = if (videoSets.isEmpty()) emptyList() else cameras(period)
+        val ladders = listOf(variants) + cameraSets.map { camera ->
+            camera.flatMap { (setIndex, set) -> set.representations.indices.map { track(DashHlsRole.Video, setIndex, set, it) } }
+                .sortedBy { it.representation.bandwidth }
+        }
         // The variant of rank i of n takes the tier of rank ⌈i·m/n⌉ of each set of m tiers, ranks counted from 1.
-        val picks = variants.indices.map { rank -> tiers.map { tier -> tier[((rank + 1) * tier.size + variants.size - 1) / variants.size - 1] } }
+        val picks = ladders.flatMap { ladder -> ladder.indices.map { rank -> tiers.map { tier -> tier[((rank + 1) * tier.size + ladder.size - 1) / ladder.size - 1] } } }
         val groups = picks.distinctBy { pick -> pick.map { it.address } }
         fun groupOf(rank: Int): Int = groups.indexOfFirst { group -> group.map { it.address } == picks[rank].map { it.address } }
         fun groupId(index: Int): String = if (groups.size == 1) AUDIO_GROUP else "$AUDIO_GROUP-${index + 1}"
@@ -263,6 +298,14 @@ internal object DashHls {
         tracks += audio
         tracks += subtitles
         images?.let { tracks += it }
+        ladders.drop(1).forEach { tracks += it }
+        val angles = if (cameraSets.isEmpty()) {
+            emptyList()
+        } else {
+            val firsts = listOf(filmOf(videoSets)) + cameraSets.map { it.first().value }
+            val names = cameraNames(firsts)
+            firsts.mapIndexed { index, set -> angleAttributes(index, names[index], set.lang, set.roles) }
+        }
 
         val master = buildString {
             append("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n$STAND_IN_TAG$source\n")
@@ -292,7 +335,9 @@ internal object DashHls {
             }
             val captions = videoSets.flatMap { it.value.captionServices }.distinctBy { it.digital to it.number }
             captions.forEach { append(closedCaptions(it)) }
-            for ((rank, variant) in variants.withIndex()) {
+            val shown = ladders.flatMapIndexed { angle, ladder -> ladder.map { angle to it } }
+            for ((rank, one) in shown.withIndex()) {
+                val (angle, variant) = one
                 val group = groups.getOrNull(groupOf(rank)).orEmpty()
                 // A variant that carries its own sound is not also paying for an alternative it replaces.
                 val audioBandwidth = if (variantSound != null) 0L else group.maxOfOrNull { it.representation.bandwidth } ?: 0L
@@ -308,7 +353,7 @@ internal object DashHls {
                 if (audio.isNotEmpty()) attributes += "AUDIO=\"${groupId(groupOf(rank))}\""
                 if (subtitles.isNotEmpty()) attributes += "SUBTITLES=\"$SUBTITLE_GROUP\""
                 if (captions.isNotEmpty()) attributes += "CLOSED-CAPTIONS=\"$CAPTION_GROUP\""
-                append("#EXT-X-STREAM-INF:").append(attributes.joinToString(",")).append('\n')
+                append("#EXT-X-STREAM-INF:").append(attributes.joinToString(",")).append(angles.getOrElse(angle) { "" }).append('\n')
                 append(variant.address).append('\n')
             }
             images?.let { image ->
@@ -512,6 +557,12 @@ internal object DashHls {
             seen[base] = count
             "$base $count"
         }
+    }
+
+    /** The name of each camera, whose first set is one of [sets]: its label, or its viewpoint, or null (#1592). */
+    private fun cameraNames(sets: List<DashAdaptationSet>): List<String?> = sets.map { set ->
+        // A viewpoint is often only a number or an address of a list, which still tells two cameras apart.
+        set.label ?: set.viewpoints.firstOrNull { it.isNotBlank() }
     }
 
     private fun rendition(type: String, group: String, track: DashHlsTrack, name: String, isDefault: Boolean, withUri: Boolean = true): String {

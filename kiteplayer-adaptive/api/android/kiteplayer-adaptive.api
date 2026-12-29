@@ -54,6 +54,11 @@ public abstract interface class io/github/yuroyami/kiteplayer/network/Downloaded
 	public abstract fun isDownloaded ()Z
 }
 
+public final class io/github/yuroyami/kiteplayer/network/HlsAnglesKt {
+	public static final synthetic fun hlsCameraAngles (Ljava/util/List;)Ljava/util/List;
+	public static final synthetic fun withHlsAngles (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/network/HlsBackup {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Z)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -229,6 +234,7 @@ public final class io/github/yuroyami/kiteplayer/network/HlsVariables$Companion 
 
 public final class io/github/yuroyami/kiteplayer/network/HlsVariant {
 	public fun <init> (IILjava/util/Map;)V
+	public final fun getAngle ()Ljava/lang/Integer;
 	public final fun getAttributes ()Ljava/util/Map;
 	public final fun getAudioOnly ()Z
 	public final fun getBandwidth ()J

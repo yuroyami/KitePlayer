@@ -181,7 +181,7 @@ While an asset plays:
 
 - `media`, `queueIndex` and the status stay those of the main content. The asset is not a queue
   item: `Opened` and `Ended` do not fire for it. The tracks are the asset's. A track selection,
-  `selectVariant`, `selectProgram`, `selectEdition`, `stepFrame`, `setAbLoop` and `startRecording`
+  `selectVariant`, `selectAngle`, `selectProgram`, `selectEdition`, `stepFrame`, `setAbLoop` and `startRecording`
   are refused with an `IllegalStateException` until the main content resumes, because they would
   take the asset for the item. The main content resumes with the tracks it played.
 - `position`, `duration` and `seekable` stay those of the main content, the position held at the

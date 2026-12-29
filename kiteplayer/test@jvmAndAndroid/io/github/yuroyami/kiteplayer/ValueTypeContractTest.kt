@@ -101,6 +101,7 @@ class ValueTypeContractTest {
         InspectedRun(20.seconds, 20.seconds, Tracks(), listOf(chapter)),
         MediaItem("file:///a.mkv"),
         MediaProgram(1, listOf(TrackId(0))),
+        CameraAngle(1, "Behind the goal", "en", listOf("alternate")),
         NetworkConfig(),
         NetworkRecovery(),
         CmcdConfig(),
@@ -204,6 +205,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(109, samples.size)
+        assertEquals(110, samples.size)
     }
 }

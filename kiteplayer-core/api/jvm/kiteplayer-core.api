@@ -452,6 +452,20 @@ public final class io/github/yuroyami/kiteplayer/BufferPolicyBuilder {
 	public final fun setVideoFrameQueue (I)V
 }
 
+public final class io/github/yuroyami/kiteplayer/CameraAngle {
+	public fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (ILjava/lang/String;Ljava/lang/String;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/CameraAngle;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/CameraAngle;ILjava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/CameraAngle;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIndex ()I
+	public final fun getLanguage ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRoles ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/CaptionsWanted : java/lang/Enum {
 	public static final field Always Lio/github/yuroyami/kiteplayer/CaptionsWanted;
 	public static final field No Lio/github/yuroyami/kiteplayer/CaptionsWanted;
@@ -1363,6 +1377,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public static synthetic fun seekToSubtitleLine-3nIYWDw$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun seekToTimeOfDay (JLio/github/yuroyami/kiteplayer/SeekMode;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun seekToTimeOfDay$default (Lio/github/yuroyami/kiteplayer/KitePlayer;JLio/github/yuroyami/kiteplayer/SeekMode;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun selectAngle (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun selectEdition (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun selectProgram (Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun selectSecondarySubtitle-Cr4VdJg (Lio/github/yuroyami/kiteplayer/TrackId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -4682,13 +4697,14 @@ public final class io/github/yuroyami/kiteplayer/StreamThumbnail {
 public final class io/github/yuroyami/kiteplayer/StreamVariant {
 	public synthetic fun <init> (IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;Z)V
 	public synthetic fun <init> (IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Double;Ljava/lang/String;)V
-	public synthetic fun <init> (IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Double;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final synthetic fun copy (IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;Z)Lio/github/yuroyami/kiteplayer/StreamVariant;
-	public final fun copy (IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Double;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/StreamVariant;
+	public final fun copy (IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/Integer;)Lio/github/yuroyami/kiteplayer/StreamVariant;
 	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/StreamVariant;IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/StreamVariant;
-	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/StreamVariant;IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Double;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/StreamVariant;
+	public static synthetic fun copy$default (Lio/github/yuroyami/kiteplayer/StreamVariant;IJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/StreamVariant;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAngle ()Ljava/lang/Integer;
 	public final fun getBitrate ()J
 	public final fun getCodecs ()Ljava/lang/String;
 	public final fun getDegrees ()Ljava/lang/Integer;
@@ -5131,20 +5147,27 @@ public final class io/github/yuroyami/kiteplayer/Tracks {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/Tracks$Companion;
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/util/List;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Ljava/util/List;Ljava/lang/Integer;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/ThumbnailSet;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Ljava/util/List;Ljava/lang/Integer;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/ThumbnailSet;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Ljava/util/List;Ljava/lang/Integer;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/ThumbnailSet;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/util/List;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Ljava/util/List;Ljava/lang/Integer;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/ThumbnailSet;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun copy-0mdDelE (Ljava/util/List;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Ljava/util/List;Ljava/lang/Integer;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/ThumbnailSet;)Lio/github/yuroyami/kiteplayer/Tracks;
+	public final synthetic fun copy-0mdDelE (Ljava/util/List;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Ljava/util/List;Ljava/lang/Integer;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/ThumbnailSet;)Lio/github/yuroyami/kiteplayer/Tracks;
 	public static synthetic fun copy-0mdDelE$default (Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Ljava/util/List;Ljava/lang/Integer;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/ThumbnailSet;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Tracks;
+	public final fun copy-HdBA0GI (Ljava/util/List;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Ljava/util/List;Ljava/lang/Integer;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/ThumbnailSet;Ljava/util/List;)Lio/github/yuroyami/kiteplayer/Tracks;
+	public static synthetic fun copy-HdBA0GI$default (Lio/github/yuroyami/kiteplayer/Tracks;Ljava/util/List;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Lio/github/yuroyami/kiteplayer/TrackId;Ljava/util/List;Ljava/lang/Integer;Ljava/util/List;Ljava/lang/Integer;Lio/github/yuroyami/kiteplayer/ThumbnailSet;Ljava/util/List;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/Tracks;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun find-f-2aJC8 (I)Lio/github/yuroyami/kiteplayer/TrackInfo;
 	public final fun getAll ()Ljava/util/List;
+	public final fun getAngles ()Ljava/util/List;
 	public final fun getAudio ()Ljava/util/List;
 	public final fun getPrograms ()Ljava/util/List;
+	public final fun getSelectedAngle ()Ljava/lang/Integer;
 	public final fun getSelectedAudio-Rudedvk ()Lio/github/yuroyami/kiteplayer/TrackId;
 	public final fun getSelectedProgram ()Ljava/lang/Integer;
 	public final fun getSelectedSecondarySubtitle-Rudedvk ()Lio/github/yuroyami/kiteplayer/TrackId;
 	public final fun getSelectedSubtitle-Rudedvk ()Lio/github/yuroyami/kiteplayer/TrackId;
 	public final fun getSelectedVariant ()Ljava/lang/Integer;
 	public final fun getSelectedVideo-Rudedvk ()Lio/github/yuroyami/kiteplayer/TrackId;
+	public final fun getStreamAngles ()Ljava/util/List;
 	public final fun getSubtitles ()Ljava/util/List;
 	public final fun getThumbnails ()Lio/github/yuroyami/kiteplayer/ThumbnailSet;
 	public final fun getVariants ()Ljava/util/List;
@@ -6509,6 +6532,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerMediaSou
 	public fun cancelRead ()V
 	public fun decodesVariant (I)Z
 	public fun fromSegmentTime-tjdgUQw (J)J
+	public fun getAngles ()Ljava/util/List;
 	public fun getAttachments ()Ljava/util/List;
 	public fun getCaptionServices ()Ljava/util/List;
 	public abstract fun getChapters ()Ljava/util/List;
@@ -6562,6 +6586,7 @@ public final class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource$DefaultIm
 	public static fun cancelRead (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)V
 	public static fun decodesVariant (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;I)Z
 	public static fun fromSegmentTime-tjdgUQw (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;J)J
+	public static fun getAngles (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
 	public static fun getAttachments (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
 	public static fun getCaptionServices (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
 	public static fun getContainer (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Lio/github/yuroyami/kiteplayer/MediaContainer;

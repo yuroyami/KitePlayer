@@ -109,6 +109,9 @@ public class HlsVariant(public val tagLine: Int, public val uriLine: Int, public
     /** False when [videoLayout] has a word that no renderer here knows, and the HLS specification forbids such a variant. */
     public val hasKnownLayout: Boolean = videoLayout == null || videoLayout.split(',', '/').all { it.trim() in KNOWN_LAYOUTS }
 
+    /** The camera this variant shows, by its place in [hlsCameraAngles], or null when the stream has one (#1592). */
+    public val angle: Int? = attributes[ANGLE]?.toIntOrNull()
+
     /** The network this variant is on, which content steering chooses by (#1426). */
     internal val pathway: String get() = attributes["PATHWAY-ID"] ?: "."
 }
@@ -128,6 +131,7 @@ public fun HlsVariant.asStreamVariant(index: Int): StreamVariant = StreamVariant
     supplementalCodecs = supplementalCodecs,
     score = score,
     videoLayout = videoLayout,
+    angle = angle,
 )
 
 
@@ -333,7 +337,8 @@ public fun playableHlsVariants(variants: List<HlsVariant>): Set<Int> =
  * variants, every `EXT-X-I-FRAME-STREAM-INF` tag, and the renditions of other groups. Relative
  * addresses stay as they are, so the playlist must be read against its own address. The chosen
  * variant's backups are kept apart, in [HlsMaster.backups], for the opener to fail over to (#440).
- * A variant whose index is in [refused] is never kept, because no key opens it (#1514).
+ * A variant whose index is in [refused] is never kept, because no key opens it (#1514), and one of another camera than
+ * the first variant's only when [wanted] names it (#1592).
  */
 @HiddenFromObjC
 @JvmSynthetic
@@ -352,7 +357,8 @@ public fun keepOneHlsVariant(
     if (variants.isEmpty()) return null
     val plays = playableHlsVariants(variants)
     val offered = variants.filterIndexed { at, _ -> at !in refused && at in plays }.ifEmpty { variants }
-    val chosen = wanted?.let(variants::getOrNull)?.takeIf { it in offered } ?: chooseHlsVariant(offered, maxBitrate, maxVideoHeight, fit, decodable)
+    val film = offered.filter { it.angle == variants.first().angle }.ifEmpty { offered }
+    val chosen = wanted?.let(variants::getOrNull)?.takeIf { it in offered } ?: chooseHlsVariant(film, maxBitrate, maxVideoHeight, fit, decodable)
     // The rendition group of each type that the chosen variant names, if any.
     val groups = listOf("AUDIO", "VIDEO", "SUBTITLES", "CLOSED-CAPTIONS").associateWith { chosen.attributes[it] }
     val dropped = HashSet<Int>()

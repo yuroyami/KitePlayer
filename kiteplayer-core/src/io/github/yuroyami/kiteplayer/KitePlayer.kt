@@ -2639,6 +2639,28 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.selectSecondarySubtitle(track)
 
     /**
+     * Shows the camera [index] of [Tracks.angles], and goes on at the same position with the same sound (#1592).
+     *
+     * In a stream the player takes the quality of that camera that is nearest to the one that plays, and goes on
+     * changing the quality within that camera by itself. Where the cameras share their segment boundaries and their codec,
+     * the picture changes in place and the sound plays on. Else the stream opens again at the position, as for a
+     * variant change. In a file it selects the video track of that camera, as [selectTrack] does. Naming the camera
+     * that shows does nothing.
+     *
+     * An HLS stream whose sound is inside the picture of its first camera can have no sound with another one.
+     *
+     * @throws IllegalStateException when nothing is open, or when a stop, a close, a new open or a later call ended the
+     *         change first.
+     * @throws IllegalArgumentException when the media has no camera [index].
+     * @throws UnsupportedOperationException when the source cannot change to it while it plays, and cannot seek either.
+     * @throws PlaybackException when the picture of that camera cannot be read. The camera before then goes on.
+     */
+    @Throws(Exception::class)
+    public suspend fun selectAngle(index: Int) {
+        core.selectAngle(index)
+    }
+
+    /**
      * Plays the variant at [index] of [Tracks.variants], or chooses one again by the item's
      * [DemuxPolicy] when [index] is null. The choice is kept on the item, so a later rebuild keeps
      * it too.

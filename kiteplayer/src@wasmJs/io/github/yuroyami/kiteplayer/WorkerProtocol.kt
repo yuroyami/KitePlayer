@@ -96,6 +96,7 @@ internal sealed class Command(val member: String) {
     data class SelectTrack(val kind: TrackKind, val track: TrackId?) : Command("selectTrack")
     data class SelectSecondarySubtitle(val track: TrackId?) : Command("selectSecondarySubtitle")
     data class SelectVariant(val index: Int?) : Command("selectVariant")
+    data class SelectAngle(val index: Int) : Command("selectAngle")
     data class SelectProgram(val number: Int?) : Command("selectProgram")
     data class SelectEdition(val index: Int) : Command("selectEdition")
     data class AddExternalSubtitle(val source: SubtitleSource) : Command("addExternalSubtitle")
@@ -259,7 +260,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 73
+internal const val WORKER_PROTOCOL: Int = 74
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -490,6 +491,7 @@ private fun encodeCommand(command: Command): JsAny = record {
         }
         is Command.SelectSecondarySubtitle -> put("track", command.track?.value)
         is Command.SelectVariant -> put("index", command.index)
+        is Command.SelectAngle -> put("index", command.index)
         is Command.SelectProgram -> put("number", command.number)
         is Command.SelectEdition -> put("index", command.index)
         is Command.AddExternalSubtitle -> put("source", encodeSubtitle(command.source))
@@ -922,6 +924,7 @@ private fun encodeTracks(tracks: Tracks): JsAny = record {
     put("secondarySubtitle", tracks.selectedSecondarySubtitle?.value)
     put("variants", tracks.variants.encodeEach(::encodeVariant))
     put("variant", tracks.selectedVariant)
+    put("angles", tracks.streamAngles.encodeEach(::encodeAngle))
     put("programs", tracks.programs.encodeEach(::encodeProgram))
     put("program", tracks.selectedProgram)
     tracks.thumbnails?.let { set ->
@@ -1012,6 +1015,14 @@ private fun encodeVariant(variant: StreamVariant): JsAny = record {
     put("supplementalCodecs", variant.supplementalCodecs)
     put("score", variant.score)
     put("videoLayout", variant.videoLayout)
+    put("angle", variant.angle)
+}
+
+private fun encodeAngle(angle: CameraAngle): JsAny = record {
+    put("index", angle.index)
+    put("name", angle.name)
+    put("language", angle.language)
+    put("roles", strings(angle.roles))
 }
 
 private fun encodeProgram(program: MediaProgram): JsAny = record {
@@ -2202,6 +2213,7 @@ private fun decodeCommand(o: JsAny): Command? = when (o.str("t")) {
     "selectTrack" -> Command.SelectTrack(o.enum<TrackKind>("kind") ?: missing("kind"), o.int("track")?.let(::TrackId))
     "selectSecondarySubtitle" -> Command.SelectSecondarySubtitle(o.int("track")?.let(::TrackId))
     "selectVariant" -> Command.SelectVariant(o.int("index"))
+    "selectAngle" -> Command.SelectAngle(o.int("index") ?: missing("index"))
     "selectProgram" -> Command.SelectProgram(o.int("number"))
     "selectEdition" -> Command.SelectEdition(o.int("index") ?: missing("index"))
     "addExternalSubtitle" -> Command.AddExternalSubtitle(decodeSubtitle(o.child("source") ?: missing("source")))
@@ -2526,6 +2538,7 @@ private fun decodeTracks(o: JsAny): Tracks = Tracks(
     selectedSecondarySubtitle = o.int("secondarySubtitle")?.let(::TrackId),
     variants = o.list("variants", ::decodeVariant).orEmpty(),
     selectedVariant = o.int("variant"),
+    streamAngles = o.list("angles", ::decodeAngle).orEmpty(),
     programs = o.list("programs", ::decodeProgram).orEmpty(),
     selectedProgram = o.int("program"),
     thumbnails = o.child("thumbnails")?.let { set -> ThumbnailSet(set.int("width"), set.int("height"), set.micros("interval")) },
@@ -2603,6 +2616,14 @@ private fun decodeVariant(o: JsAny): StreamVariant = StreamVariant(
     supplementalCodecs = o.str("supplementalCodecs"),
     score = o.num("score"),
     videoLayout = o.str("videoLayout"),
+    angle = o.int("angle"),
+)
+
+private fun decodeAngle(o: JsAny): CameraAngle = CameraAngle(
+    index = o.int("index") ?: missing("index"),
+    name = o.str("name"),
+    language = o.str("language"),
+    roles = o.strings("roles").orEmpty(),
 )
 
 private fun decodeProgram(o: JsAny): MediaProgram = MediaProgram(

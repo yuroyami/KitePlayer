@@ -684,6 +684,8 @@ internal class Downloader(
         val forced = texts.filter { it.forced }.let { list -> tracksInLanguages(list.map { it.language to it.name }, heard).map(list::get) }
         val read = chosen(texts, selection.subtitleLanguages) + forced
         for (one in sounds + texts) if (one.address && one !in spoken && one !in read) dropped += one.line
+        // Another camera is a film of its own, and only the first one comes (#1592).
+        renditions(lines, "VIDEO").forEach { dropped += it.line }
         languages = DownloadLanguages(
             audio = heard.distinct(),
             subtitles = read.mapNotNull { it.language }.distinct(),

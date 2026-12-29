@@ -50,6 +50,8 @@ internal data class OpenedItem(
     val hls: HlsLedger? = null,
     /** The variants of an HLS master playlist and the index of the one kept, for the track table. */
     val variants: List<io.github.yuroyami.kiteplayer.StreamVariant> = emptyList(),
+    /** The cameras that [variants] show (#1592). */
+    val angles: List<io.github.yuroyami.kiteplayer.CameraAngle> = emptyList(),
     val selectedVariant: Int? = null,
     /**
      * True when the URL fallback opened a scheme whose sender pushes media at the pace it plays, or
@@ -285,7 +287,7 @@ internal suspend fun openItem(
                 throw refusal
             }
             OpenedItem(
-                input, lifetime, if (readerOpener != null) null else cancel, hls?.ledger, hls?.variants.orEmpty(), hls?.selectedVariant,
+                input, lifetime, if (readerOpener != null) null else cancel, hls?.ledger, hls?.variants.orEmpty(), hls?.angles.orEmpty(), hls?.selectedVariant,
                 growing = growing, thumbnails = hls?.thumbnails, times = hls?.times, switch = hls?.switch,
                 suggestedStartUs = hls?.suggestedStartUs, protectedPart = hls?.protectedPart ?: { null }, runs = runs, window = hls?.window,
                 sessionData = hls?.sessionData.orEmpty(), captionServices = hls?.captionServices ?: captionsOf(input, read.tsHead), related = if (hls == null) null else io,

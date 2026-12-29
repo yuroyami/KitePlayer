@@ -179,6 +179,9 @@ public object KiteSwift {
     public fun reloadExternalSubtitle(player: KitePlayer, track: Int, encoding: String?, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.reloadExternalSubtitle(TrackId(track), encoding) }
 
+    public fun selectAngle(player: KitePlayer, index: Int, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.selectAngle(index) }
+
     public fun selectVariant(player: KitePlayer, index: Int, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.selectVariant(index) }
 

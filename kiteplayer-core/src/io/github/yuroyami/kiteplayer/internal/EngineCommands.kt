@@ -426,6 +426,12 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         val reply: CompletableDeferred<Unit>,
     ) : CoreCommand("selectVariant", reply)
 
+    /** Shows another camera of a stream (#1592). A camera of a file is a [SelectTrack]. */
+    class SelectAngle(
+        val index: Int,
+        val reply: CompletableDeferred<Unit>,
+    ) : CoreCommand("selectAngle", reply)
+
     class SelectProgram(
         val number: Int?,
         val reply: CompletableDeferred<Unit>,

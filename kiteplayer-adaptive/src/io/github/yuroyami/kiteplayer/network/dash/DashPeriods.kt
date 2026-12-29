@@ -101,11 +101,13 @@ internal object DashPeriods {
      * when the Period has none. [reference] is the Period the presentation's tracks were taken
      * from. A set with the same `id` wins, then the set at the same place among the sets of its
      * kind when the two Periods have as many, then one in the same language, then the first of
-     * its kind. A set that is not offered, an encrypted one or another camera, is never chosen.
+     * its kind. A set that is not offered, an encrypted one, is never chosen. Another camera takes the same camera,
+     * by its `id`, its label or its viewpoint, or its place among as many, and the film where the Period has none (#1592).
      * Within it, a picture or sound track takes the representation whose bandwidth is nearest its
      * own, and a subtitle track the first.
      */
     fun match(track: DashHlsTrack, reference: DashPeriod, period: DashPeriod): Pair<Int, Int>? {
+        matchCamera(track, reference, period)?.let { return it }
         fun ofKind(of: DashPeriod) = DashHls.offered(of).filter { (_, set) ->
             DashHls.roleOf(set) == track.role && (track.subtitleFormat == null || DashHls.subtitleFormat(set) != null)
         }
@@ -122,6 +124,25 @@ internal object DashPeriods {
         if (track.role == DashHlsRole.Subtitles) return chosen.index to 0
         val wanted = ln(track.representation.bandwidth + 1.0)
         return chosen.index to representations.indices.minBy { abs(ln(representations[it].bandwidth + 1.0) - wanted) }
+    }
+
+    /** The part of [track] in [period] when it shows another camera that the Period has too, or null. */
+    private fun matchCamera(track: DashHlsTrack, reference: DashPeriod, period: DashPeriod): Pair<Int, Int>? {
+        if (track.role != DashHlsRole.Video) return null
+        val references = DashHls.cameras(reference)
+        val place = references.indexOfFirst { camera -> camera.any { it.index == track.setIndex } }
+        if (place < 0) return null
+        val cameras = DashHls.cameras(period)
+        fun find(same: (DashAdaptationSet) -> Boolean) = cameras.firstOrNull { camera -> camera.any { same(it.value) } }
+        val set = track.set
+        val camera = set.id?.let { id -> find { it.id == id } }
+            ?: set.label?.let { label -> find { it.label == label } }
+            ?: set.viewpoints.takeIf { it.isNotEmpty() }?.let { views -> find { it.viewpoints == views } }
+            ?: cameras.getOrNull(place)?.takeIf { cameras.size == references.size }
+            ?: return null
+        val wanted = ln(track.representation.bandwidth + 1.0)
+        return camera.flatMap { (index, one) -> one.representations.indices.map { Triple(index, it, one.representations[it].bandwidth) } }
+            .minBy { abs(ln(it.third + 1.0) - wanted) }.let { it.first to it.second }
     }
 
     /**

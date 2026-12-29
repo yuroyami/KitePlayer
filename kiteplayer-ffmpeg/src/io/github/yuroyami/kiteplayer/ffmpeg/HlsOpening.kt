@@ -38,7 +38,9 @@ import io.github.yuroyami.kiteplayer.network.asStreamVariant
 import io.github.yuroyami.kiteplayer.network.chooseHlsVariant
 import io.github.yuroyami.kiteplayer.network.hlsDrmRefusal
 import io.github.yuroyami.kiteplayer.network.hlsSuggestedStartUs
+import io.github.yuroyami.kiteplayer.network.hlsCameraAngles
 import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
+import io.github.yuroyami.kiteplayer.network.withHlsAngles
 import io.github.yuroyami.kiteplayer.network.parseHlsAttributes
 import io.github.yuroyami.kiteplayer.network.playableHlsVariants
 import io.github.yuroyami.kiteplayer.spi.FirstVariantChoice
@@ -85,6 +87,8 @@ internal class HlsOpen(
     val variants: List<StreamVariant> = emptyList(),
     /** The index of the variant that plays, or null for a media playlist. */
     val selectedVariant: Int? = null,
+    /** The cameras that [variants] show, or empty for one (#1592). */
+    val angles: List<io.github.yuroyami.kiteplayer.CameraAngle> = emptyList(),
     /** The seek bar pictures of a master playlist that names an image stream, or null (#433). */
     val thumbnails: HlsThumbnails? = null,
     /** The time of day of the stream's positions, from its playlists' dates (#444). */
@@ -209,7 +213,8 @@ private class FirstVariant(private val item: MediaItem, private val asks: FirstV
         answers.firstOrNull { it !in refused }?.let { return kept(master, refused, it) }
         val own = kept(master, refused, null) ?: return null
         val known = playableHlsVariants(own.variants)
-        val there = own.variants.withIndex().filter { (index, _) -> index !in refused && index in known }
+        val angle = own.variants[own.chosen].angle
+        val there = own.variants.withIndex().filter { (index, variant) -> index !in refused && index in known && variant.angle == angle }
         if (own.variants.size < 2 || there.isEmpty()) return own
         val plays = there.filter { (_, variant) -> variant.codecs.all(::hlsCodecDecodable) }.ifEmpty { there }
         val answer = asks.choose(plays.map { (index, variant) -> variant.asStreamVariant(index) }, own.chosen)
@@ -236,7 +241,7 @@ private suspend fun openHls(
     first: FirstVariant,
 ): HlsOpen {
     val base = io.location ?: item.uri
-    val whole = read ?: readPlaylist(io, item.uri).decodeToString()
+    val whole = withHlsAngles(read ?: readPlaylist(io, item.uri).decodeToString())
     // FFmpeg asks for a media playlist with no master again at the same address.
     val _ = continuity?.read(base, whole)
     // Without an opener FFmpeg reads the stream's playlists itself, so a protected one stops here (#624).
@@ -334,7 +339,7 @@ private suspend fun openHls(
             traits = master.variants,
             initial = master.chosen,
             choose = {
-                val offered = master.variants.filterIndexed { at, _ -> at !in sounds.refused }
+                val offered = master.variants.filterIndexed { at, variant -> at !in sounds.refused && variant.angle == master.variants[master.chosen].angle }
                 val best = chooseHlsVariant(offered, item.demux.maxBitrate, item.demux.maxVideoHeight, item.demux.fit, ::hlsCodecDecodable)
                 master.variants.indexOf(first.inItsCodec(best, offered))
             },
@@ -435,7 +440,9 @@ private suspend fun openHls(
     // The pictures are read through the item's own reader, as its segments are (#433).
     val thumbnails = HlsThumbnails.choose(hlsImageStreams(text))?.let { HlsThumbnails(io, base, it) }
     return HlsOpen(
-        PlaylistMediaIo(playlist.encodeToByteArray(), owner = io, beside = ahead), base, related, ledger, variants, master?.chosen, thumbnails, times, switch,
+        PlaylistMediaIo(playlist.encodeToByteArray(), owner = io, beside = ahead), base, related, ledger, variants, master?.chosen,
+        hlsCameraAngles(master?.variants.orEmpty()).filter { angle -> variants.any { it.angle == angle.index } }.takeIf { it.size > 1 }.orEmpty(),
+        thumbnails, times, switch,
         start = start,
         window = window,
         liveStartIndex = liveStartIndex,

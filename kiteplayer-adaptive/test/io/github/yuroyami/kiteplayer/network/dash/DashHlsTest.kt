@@ -1,5 +1,8 @@
 package io.github.yuroyami.kiteplayer.network.dash
 
+import io.github.yuroyami.kiteplayer.network.keepOneHlsVariant
+import io.github.yuroyami.kiteplayer.network.hlsCameraAngles
+import io.github.yuroyami.kiteplayer.CameraAngle
 import io.github.yuroyami.kiteplayer.MediaIo
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -164,10 +167,39 @@ class DashHlsTest {
 
     private fun role(value: String) = """<Role schemeIdUri="urn:mpeg:dash:role:2011" value="$value"/>"""
 
-    /** The bandwidths of the variants that a Period of [sets] offers. */
+    /** The bandwidths of the variants of the film that a Period of [sets] offers. */
     private fun ladder(vararg sets: String): List<Int> =
         DashHls.presentation(parse("""<MPD type="static" mediaPresentationDuration="PT4S"><Period>${sets.joinToString("")}</Period></MPD>""").periods.single())
-            .master.lines().filter { it.startsWith("#EXT-X-STREAM-INF:") }.map { it.substringAfter("BANDWIDTH=").substringBefore(',').toInt() }
+            .master.lines().filter { it.startsWith("#EXT-X-STREAM-INF:") && ("X-KITE-ANGLE" !in it || "X-KITE-ANGLE=0" in it) }
+            .map { it.substringAfter("BANDWIDTH=").substringBefore(',').toInt() }
+
+    private fun period(vararg sets: String) =
+        parse("<MPD type=\"static\" mediaPresentationDuration=\"PT4S\"><Period>${sets.joinToString("")}</Period></MPD>").periods.single()
+
+    /** Each other picture is a camera with its own ladder, and finds itself again in the next Period (#1592). */
+    @Test
+    fun eachOtherPictureIsACameraWithItsOwnQualities() {
+        fun view(value: Int) = "<Viewpoint schemeIdUri=\"urn:mpeg:dash:viewpoint:2011\" value=\"$value\"/>"
+        val film = pictureSet("film", listOf(3_000), role("main"))
+        val first = period(
+            film, pictureSet("goal", listOf(900, 2_000), view(2) + "<Label>Behind the \"goal\"</Label>"),
+            pictureSet("bench", listOf(800), role("alternate")), pictureSet("goal2", listOf(1_500), view(2) + "<Label>Behind the \"goal\"</Label>"),
+        )
+        val presentation = DashHls.presentation(first)
+        val master = hlsMasterOf(presentation.master)
+        assertEquals(listOf<Int?>(0, 1, 1, 1, 2), master.variants.map { it.angle })
+        assertEquals(listOf(3_000L, 900L, 1_500L, 2_000L, 800L), master.variants.map { it.bandwidth })
+        assertEquals(
+            listOf(CameraAngle(0, null, null, listOf("main")), CameraAngle(1, "Behind the 'goal'"), CameraAngle(2, null, null, listOf("alternate"))),
+            hlsCameraAngles(master.variants),
+        )
+        val goal = presentation.tracks.single { it.representation.bandwidth == 2_000L }
+        val second = period(pictureSet("other", listOf(700), view(9)), pictureSet("again", listOf(1_000, 1_900), view(2)), film)
+        assertEquals(1 to 1, DashPeriods.match(goal, first, second), "the same camera at the nearest bitrate")
+        assertEquals(0 to 0, DashPeriods.match(goal, first, period(film)), "a Period without the camera plays the film")
+    }
+
+    private fun hlsMasterOf(text: String) = assertNotNull(keepOneHlsVariant(text, null, null))
 
     /** Another picture beside the film, such as sign language or a second camera, is no quality of the film (#1164). */
     @Test

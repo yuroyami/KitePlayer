@@ -31,6 +31,8 @@ public class StreamVariant(
     public val score: Double? = null,
     /** The layout a 3D or a 360 degree picture needs, as HLS writes it, such as `CH-STEREO/PROJ-HEQU`, or null (#1709). */
     public val videoLayout: String? = null,
+    /** The [CameraAngle.index] of the camera it shows, or null when the stream has only one (#1592). */
+    public val angle: Int? = null,
 ) {
     /** True when [videoLayout] states a picture for each eye. */
     public val isStereo3d: Boolean get() = "CH-STEREO" in layoutWords
@@ -63,7 +65,8 @@ public class StreamVariant(
             hdr == other.hdr &&
             supplementalCodecs == other.supplementalCodecs &&
             score == other.score &&
-            videoLayout == other.videoLayout
+            videoLayout == other.videoLayout &&
+            angle == other.angle
     }
 
     override fun hashCode(): Int {
@@ -77,13 +80,14 @@ public class StreamVariant(
         result = 31 * result + supplementalCodecs.hashCode()
         result = 31 * result + score.hashCode()
         result = 31 * result + videoLayout.hashCode()
+        result = 31 * result + angle.hashCode()
         return result
     }
 
     override fun toString(): String =
         "StreamVariant(index=$index, bitrate=$bitrate, width=$width, height=$height, " +
             "frameRate=$frameRate, codecs=$codecs, hdr=$hdr, supplementalCodecs=$supplementalCodecs, " +
-            "score=$score, videoLayout=$videoLayout)"
+            "score=$score, videoLayout=$videoLayout, angle=$angle)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -97,6 +101,7 @@ public class StreamVariant(
         supplementalCodecs: String? = this.supplementalCodecs,
         score: Double? = this.score,
         videoLayout: String? = this.videoLayout,
+        angle: Int? = this.angle,
     ): StreamVariant = StreamVariant(
         index = index,
         bitrate = bitrate,
@@ -108,6 +113,7 @@ public class StreamVariant(
         supplementalCodecs = supplementalCodecs,
         score = score,
         videoLayout = videoLayout,
+        angle = angle,
     )
 
     @Deprecated("Use the copy with supplementalCodecs", level = DeprecationLevel.HIDDEN)

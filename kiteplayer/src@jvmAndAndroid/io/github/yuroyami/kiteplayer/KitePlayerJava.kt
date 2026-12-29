@@ -176,6 +176,9 @@ public class KitePlayerJava(
     public fun selectSecondarySubtitleAsync(track: TrackInfo?): CompletableFuture<TrackChange> =
         calls.future { player.selectSecondarySubtitle(track?.id) }
 
+    /** `KitePlayer.selectAngle`: the camera [index] of `Tracks.angles`. */
+    public fun selectAngleAsync(index: Int): CompletableFuture<Void?> = launchCall { player.selectAngle(index) }
+
     /** `KitePlayer.selectVariant`: the variant with [index], or the automatic choice for null. */
     public fun selectVariantAsync(index: Int?): CompletableFuture<Void?> = launchCall { player.selectVariant(index) }
 

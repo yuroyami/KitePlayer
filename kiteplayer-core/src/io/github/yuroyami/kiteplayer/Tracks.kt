@@ -332,7 +332,8 @@ public class Tracks(
     public val selectedSecondarySubtitle: TrackId? = null,
     /**
      * The versions of the media at other qualities, such as the variants of an HLS master
-     * playlist, or empty for media with one version. Select one with [KitePlayer.selectVariant].
+     * playlist, or empty for media with one version. Select one with [KitePlayer.selectVariant]. With
+     * several cameras they are those of the one that plays, as [selectedAngle] says.
      */
     public val variants: List<StreamVariant> = emptyList(),
     /** The [StreamVariant.index] of the variant that plays, or null for media with one version. */
@@ -353,7 +354,55 @@ public class Tracks(
      * [KitePlayer.thumbnailAt] gives the one for a position. See [ThumbnailSet].
      */
     public val thumbnails: ThumbnailSet? = null,
+    /**
+     * The cameras that an HLS or DASH stream offers, or empty for a stream with one and for a file. [angles] has these
+     * and those of a file (#1592).
+     */
+    public val streamAngles: List<CameraAngle> = emptyList(),
 ) {
+    /** The constructor from before [streamAngles], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        all: List<TrackInfo> = emptyList(),
+        selectedVideo: TrackId? = null,
+        selectedAudio: TrackId? = null,
+        selectedSubtitle: TrackId? = null,
+        selectedSecondarySubtitle: TrackId? = null,
+        variants: List<StreamVariant> = emptyList(),
+        selectedVariant: Int? = null,
+        programs: List<MediaProgram> = emptyList(),
+        selectedProgram: Int? = null,
+        thumbnails: ThumbnailSet? = null,
+    ) : this(all, selectedVideo, selectedAudio, selectedSubtitle, selectedSecondarySubtitle, variants, selectedVariant,
+        programs, selectedProgram, thumbnails, streamAngles = emptyList())
+
+    /**
+     * The cameras to choose from, or empty when there is only one (#1592). In a stream they are what its playlist or
+     * manifest lists, and [variants] then holds the qualities of the one that plays. In a file each video track is one, and
+     * so it is among the tracks of the [selectedProgram] of a multiplex. Show another one with [KitePlayer.selectAngle].
+     */
+    public val angles: List<CameraAngle>
+        get() = streamAngles.ifEmpty {
+            angleTracks().mapIndexed { index, track -> CameraAngle(index, track.title, track.language) }
+        }
+
+    /** The [CameraAngle.index] of the camera that shows, or null when there is one only, or no picture plays (#1592). */
+    public val selectedAngle: Int?
+        get() = if (streamAngles.isEmpty()) {
+            angleTracks().indexOfFirst { it.id == selectedVideo }.takeIf { it >= 0 }
+        } else {
+            variants.firstOrNull { it.index == selectedVariant }?.angle
+        }
+
+    /** The video tracks of a file that show the same moment from different sides, or empty when there is only one. */
+    internal fun angleTracks(): List<TrackInfo> {
+        val program = programs.firstOrNull { it.number == selectedProgram }?.tracks
+        val pictures = video.filter { !it.isCoverArt && (program == null || it.id in program) }
+        // The second track of a disc with Dolby Vision holds what the first one lacks, and is no picture of its own.
+        if (pictures.size < 2 || pictures.any { it.dolbyVision?.hasEnhancementLayer == true }) return emptyList()
+        return pictures
+    }
+
     public val video: List<TrackInfo> get() = all.filter { it.kind == TrackKind.Video }
     public val audio: List<TrackInfo> get() = all.filter { it.kind == TrackKind.Audio }
     public val subtitles: List<TrackInfo> get() = all.filter { it.kind == TrackKind.Subtitle }
@@ -397,7 +446,8 @@ public class Tracks(
             selectedVariant == other.selectedVariant &&
             programs == other.programs &&
             selectedProgram == other.selectedProgram &&
-            thumbnails == other.thumbnails
+            thumbnails == other.thumbnails &&
+            streamAngles == other.streamAngles
     }
 
     override fun hashCode(): Int {
@@ -411,6 +461,7 @@ public class Tracks(
         result = 31 * result + programs.hashCode()
         result = 31 * result + selectedProgram.hashCode()
         result = 31 * result + thumbnails.hashCode()
+        result = 31 * result + streamAngles.hashCode()
         return result
     }
 
@@ -419,7 +470,7 @@ public class Tracks(
             "selectedSubtitle=$selectedSubtitle, " +
             "selectedSecondarySubtitle=$selectedSecondarySubtitle, variants=$variants, " +
             "selectedVariant=$selectedVariant, programs=$programs, selectedProgram=$selectedProgram, " +
-            "thumbnails=$thumbnails)"
+            "thumbnails=$thumbnails, streamAngles=$streamAngles)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -433,6 +484,7 @@ public class Tracks(
         programs: List<MediaProgram> = this.programs,
         selectedProgram: Int? = this.selectedProgram,
         thumbnails: ThumbnailSet? = this.thumbnails,
+        streamAngles: List<CameraAngle> = this.streamAngles,
     ): Tracks = Tracks(
         all = all,
         selectedVideo = selectedVideo,
@@ -444,7 +496,24 @@ public class Tracks(
         programs = programs,
         selectedProgram = selectedProgram,
         thumbnails = thumbnails,
+        streamAngles = streamAngles,
     )
+
+    /** The copy from before [streamAngles], kept for compiled callers. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        all: List<TrackInfo> = this.all,
+        selectedVideo: TrackId? = this.selectedVideo,
+        selectedAudio: TrackId? = this.selectedAudio,
+        selectedSubtitle: TrackId? = this.selectedSubtitle,
+        selectedSecondarySubtitle: TrackId? = this.selectedSecondarySubtitle,
+        variants: List<StreamVariant> = this.variants,
+        selectedVariant: Int? = this.selectedVariant,
+        programs: List<MediaProgram> = this.programs,
+        selectedProgram: Int? = this.selectedProgram,
+        thumbnails: ThumbnailSet? = this.thumbnails,
+    ): Tracks = copy(all, selectedVideo, selectedAudio, selectedSubtitle, selectedSecondarySubtitle, variants, selectedVariant,
+        programs, selectedProgram, thumbnails, streamAngles = this.streamAngles)
 }
 
 /**

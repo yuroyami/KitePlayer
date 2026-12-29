@@ -32,6 +32,13 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.deselectSecondarySubtitle(player: self.kotlin, done: done) }
     }
 
+    /// Shows one camera of `snapshot.tracks.angles`, by its index.
+    public func selectAngle(_ index: Int) async throws {
+        try await kotlinCall { done in
+            KiteSwift.shared.selectAngle(player: self.kotlin, index: Int32(index), done: done)
+        }
+    }
+
     /// Picks one entry of `snapshot.tracks.variants`, or nil to let the player choose.
     public func selectVariant(_ index: Int?) async throws {
         try await kotlinCall { done in

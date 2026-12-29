@@ -335,6 +335,11 @@ public class KitePlayerWorker private constructor(
     public suspend fun selectSecondarySubtitle(track: TrackId?): TrackChange =
         ask<Answer.Change>(Command.SelectSecondarySubtitle(track)).change
 
+    /** Shows the camera [index] of the tracks' angles. */
+    public suspend fun selectAngle(index: Int) {
+        call(Command.SelectAngle(index))
+    }
+
     /** Plays the variant at [index] of the tracks' variants, or lets the player choose with null. */
     public suspend fun selectVariant(index: Int?) {
         call(Command.SelectVariant(index))

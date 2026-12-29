@@ -412,8 +412,15 @@ public interface PlayerMediaSource : AutoCloseable {
     /**
      * The versions of this media at other qualities, such as the variants of an HLS master
      * playlist, or empty for media with one version. The engine lists them in [io.github.yuroyami.kiteplayer.Tracks.variants].
+     * With several [angles], those of every camera, each with its [io.github.yuroyami.kiteplayer.StreamVariant.angle].
      */
     public val variants: List<io.github.yuroyami.kiteplayer.StreamVariant> get() = emptyList()
+
+    /**
+     * The cameras that [variants] show, or empty, the default, when they all show one (#1592). The engine moves to another
+     * camera with [switchVariant]. A file with a video track for each camera needs none here.
+     */
+    public val angles: List<io.github.yuroyami.kiteplayer.CameraAngle> get() = emptyList()
 
     /**
      * The [io.github.yuroyami.kiteplayer.StreamVariant.index] of the variant this source reads, or

@@ -223,6 +223,7 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Command.SelectTrack -> return Answer.Change(selectTrack(command.kind, command.track))
             is Command.SelectSecondarySubtitle -> return Answer.Change(selectSecondarySubtitle(command.track))
             is Command.SelectVariant -> selectVariant(command.index)
+            is Command.SelectAngle -> selectAngle(command.index)
             is Command.SelectProgram -> selectProgram(command.number)
             is Command.SelectEdition -> selectEdition(command.index)
             is Command.AddExternalSubtitle -> return Answer.Track(addExternalSubtitle(command.source))

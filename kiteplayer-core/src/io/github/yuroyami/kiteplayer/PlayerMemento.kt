@@ -195,7 +195,7 @@ public class PlayerMemento(
      * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding`, `.delay`, `.stretch`,
      * `.selectImmediately` and `.added` for one that was added while the item played,
      * for each linked file `queue.N.linkedFile.M.uri`, `queue.N.thumbnails.uri` and
-     * `queue.N.thumbnailsFromVideo`, `queue.N.cover.uri`, `queue.N.cover.preferFile`, `queue.N.keepsFileChapters`,
+     * `queue.N.thumbnailsFromVideo`, `queue.N.cover.uri`, `queue.N.cover.preferFile`, `queue.N.keepsFileChapters`, `queue.N.chaptersUri`,
      * `queue.N.stillDuration`, `queue.N.viewerRules.seeking`, `queue.N.viewerRules.fasterSpeed`,
      * for each chapter `queue.N.chapter.M.start`, `end`, `title`, `skipType`, `imageUri` and `link`, and for each interstitial `queue.N.interstitial.M.at`,
      * `.skippable`, `.once`, `.resumeOffset`, `.playoutLimit`, `.skipAfter`,
@@ -437,6 +437,7 @@ public class PlayerMemento(
                     }
                     .toList(),
                 isLive = properties["${at}isLive"]?.toBooleanStrict(),
+                chaptersUri = properties["${at}chaptersUri"],
                 thumbnails = properties["${at}thumbnails.uri"]?.let { ThumbnailSource(it) },
                 linkedFiles = generateSequence(0) { it + 1 }
                     .map { m -> "${at}linkedFile.$m.uri" }
@@ -1126,6 +1127,7 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         mirror.openOptions.forEach { (key, value) -> put("${into}option.$key", value) }
     }
     item.isLive?.let { put("${at}isLive", it.toString()) }
+    item.chaptersUri?.let { put("${at}chaptersUri", it) }
     if (item.keepsFileChapters) put("${at}keepsFileChapters", "true")
     if (item.viewerRules.seeking != ViewerSeeking.Anywhere) put("${at}viewerRules.seeking", item.viewerRules.seeking.name)
     if (!item.viewerRules.fasterSpeed) put("${at}viewerRules.fasterSpeed", "false")

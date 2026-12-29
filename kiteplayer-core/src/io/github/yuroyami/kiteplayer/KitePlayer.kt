@@ -118,6 +118,16 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public val coverArt: StateFlow<CoverArt?> = core.coverArt
 
     /**
+     * The picture of the chapter that plays (#1730), or null while it has none, for a screen that shows [coverArt] then. It
+     * comes from [Chapter.imageUri], from the chapter list at [MediaItem.chaptersUri] or from inside an MP3 file. A chapter that
+     * the list hides changes it too.
+     *
+     * The player reads a picture only while something collects this, and once for each time a chapter begins. The one before
+     * stays until the next is read. One that cannot be read is null and costs a [PlaybackWarning.ChaptersUnreadable].
+     */
+    public val chapterPicture: Flow<CoverArt?> = core.chapterPicture
+
+    /**
      * True once the open item has shown a picture, by the measure of [PlayerEvent.FirstFrameRendered], and false again for
      * the next item and with nothing open (#1728). A view that comes late reads it, where the event is gone. It stays
      * false for sound alone, and for an item that fails before its first picture.
@@ -1883,6 +1893,18 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
      */
     @Throws(Exception::class)
     public suspend fun thumbnailAt(position: Duration): StreamThumbnail? = core.thumbnailAt(position)
+
+    /**
+     * The picture of the chapter that plays at [position], or null when it has none or cannot be read (#1730). For a list of
+     * chapters, ask with each [Chapter.start]. [chapterPicture] follows the playback by itself.
+     *
+     * Each call reads an address again, so keep what it gives. Right after an open it waits until the player has read the item's
+     * [MediaItem.chaptersUri] and the tag of an MP3 file.
+     *
+     * @throws IllegalStateException when the player is closed.
+     */
+    @Throws(Exception::class)
+    public suspend fun chapterPictureAt(position: Duration): CoverArt? = core.chapterPictureAt(position)
 
     /**
      * Reads the content behind an entry of [PlayerSnapshot.sessionData] that has an address (#1590). It comes as the

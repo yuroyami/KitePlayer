@@ -273,6 +273,27 @@ player.setItemCover(CoverSource(songPictureUrl))
 - A picture that cannot be read changes nothing on screen, and the player sends the warning
   `CoverUnreadable`.
 
+## The chapters of a podcast
+
+Name the chapter file of the feed, and the player shows its chapters with their titles, links and pictures:
+
+```kotlin
+player.open(MediaItem(episodeUrl, chaptersUri = chaptersUrl))
+
+// The picture for the screen, and the cover while the chapter has none.
+combine(player.chapterPicture, player.coverArt) { chapter, cover -> chapter ?: cover }
+
+// The pictures of a list of chapters.
+for (chapter in player.state.value.chapters) show(chapter.title, chapter.link, player.chapterPictureAt(chapter.start))
+```
+
+- An MP3 file can hold the pictures and the links itself. The player finds them with no `chaptersUri`, and opens the file a second
+  time to read the tag at its start.
+- The order is `MediaItem.chapters`, then the list at `chaptersUri`, then the chapters of the file. `keepsFileChapters = true` shows
+  those of the file beside the others.
+- A chapter that the list hides (`"toc": false`) stays out of `chapters` and still changes the picture.
+- A list or a picture that cannot be read costs a `ChaptersUnreadable` warning, and the episode plays.
+
 ## A folder as a queue
 
 `MediaFolder` of `kiteplayer-io` lists the films and songs of a folder in the order that a person expects, so episode 2

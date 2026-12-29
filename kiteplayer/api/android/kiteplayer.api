@@ -46,6 +46,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun captureFrameAsync (Z)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun captureFrameAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;ZILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public final fun chapterAt (J)Lio/github/yuroyami/kiteplayer/Chapter;
+	public final fun chapterPictureAtAsync (J)Ljava/util/concurrent/CompletableFuture;
 	public final fun clearQueueAsync ()Ljava/util/concurrent/CompletableFuture;
 	public fun close ()V
 	public final fun closeAsync ()Ljava/util/concurrent/CompletableFuture;

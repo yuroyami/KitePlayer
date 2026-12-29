@@ -1819,9 +1819,12 @@ public class Chapter(
      * skips it, or null when it says nothing (#1294).
      */
     public val skipType: ChapterSkipType? = null,
-    /** The address of a picture for this chapter, from the app's list, or null (#1682). The player does not load it. */
+    /**
+     * The address of a picture for this chapter, from the app's list, or null (#1682). [KitePlayer.chapterPictureAt] reads
+     * it, and the picture that a file holds inside a chapter, which has no address.
+     */
     public val imageUri: String? = null,
-    /** The address of a page about this chapter, from the app's list, or null (#1682). */
+    /** The address of a page about this chapter, from the app's list or the tag of an MP3 file, or null (#1682). */
     public val link: String? = null,
 ) {
     /** The constructor from before [skipType], kept for compiled callers. */

@@ -375,6 +375,10 @@ public class KitePlayerJava(
     public fun thumbnailAtAsync(positionMillis: Long): CompletableFuture<StreamThumbnail?> =
         calls.future { player.thumbnailAt(positionMillis.milliseconds) }
 
+    /** `KitePlayer.chapterPictureAt` the position [positionMillis]: the picture of the chapter there, or null (#1730). */
+    public fun chapterPictureAtAsync(positionMillis: Long): CompletableFuture<CoverArt?> =
+        calls.future { player.chapterPictureAt(positionMillis.milliseconds) }
+
     /** `KitePlayer.loadSessionData`: the content behind [data], an entry of an HLS stream with an address (#1590). */
     public fun loadSessionDataAsync(data: HlsSessionData): CompletableFuture<ByteArray> =
         calls.future { player.loadSessionData(data) }

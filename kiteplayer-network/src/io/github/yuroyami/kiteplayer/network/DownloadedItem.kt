@@ -70,6 +70,7 @@ internal fun MediaItem.asKept(): MediaItem = MediaItem(
     cover = cover?.takeIf { it.io == null }?.let { CoverSource(withoutLogin(it.uri), preferFile = it.preferFile) },
     chapters = chapters,
     keepsFileChapters = keepsFileChapters,
+    chaptersUri = chaptersUri?.let(::withoutLogin),
     viewerRules = viewerRules,
     loudness = loudness,
 )

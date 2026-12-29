@@ -52,6 +52,7 @@ public class MediaItemBuilder(private val uri: String) {
     private var loudness: MeasuredLoudness? = null
     private var mirrors: List<MediaMirror> = emptyList()
     private var isLive: Boolean? = null
+    private var chaptersUri: String? = null
 
     /** Adds one request header. See [MediaItem.headers]. */
     public fun header(name: String, value: String): MediaItemBuilder = apply {
@@ -356,6 +357,11 @@ public class MediaItemBuilder(private val uri: String) {
         isLive = live
     }
 
+    /** See [MediaItem.chaptersUri]. */
+    public fun chaptersUri(address: String?): MediaItemBuilder = apply {
+        chaptersUri = address
+    }
+
     /** The item these settings describe, checked as its constructor checks it. */
     @OptIn(KitePlayerLowLevelApi::class)
     @Throws(IllegalArgumentException::class)
@@ -394,6 +400,7 @@ public class MediaItemBuilder(private val uri: String) {
         loudness = loudness,
         mirrors = mirrors,
         isLive = isLive,
+        chaptersUri = chaptersUri,
     )
 }
 

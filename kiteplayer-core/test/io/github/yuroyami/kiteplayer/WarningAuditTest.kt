@@ -44,6 +44,7 @@ class WarningAuditTest {
         PlaybackWarning.SubtitleSourceUnreadable("subs.srt", "x"),
         PlaybackWarning.ThumbnailsUnreadable("thumbs.vtt", "x"),
         PlaybackWarning.CoverUnreadable("cover.png", "x"),
+        PlaybackWarning.ChaptersUnreadable("chapters.json", "x"),
         PlaybackWarning.AudioSourceUnreadable("dub.m4a", "x"),
         PlaybackWarning.EditionPartLeftOut("0e0e0e00000000000000000000000002", "Opening", "x"),
         PlaybackWarning.ProjectionUnavailable(ProjectionKind.Equirectangular, "x"),
@@ -224,6 +225,10 @@ class WarningAuditTest {
         is PlaybackWarning.CoverUnreadable -> listOf(
             "PlaybackCore.startCoverRead, after an open or a setItemCover, when the picture the app gave the " +
                 "item could not be reached or read, or was no picture, so the one before it stays",
+        )
+        is PlaybackWarning.ChaptersUnreadable -> listOf(
+            "PlaybackCore.warnOfChapters, once for each address, when the item's chapter list, the tag of its MP3 file or " +
+                "the picture of a chapter could not be reached or read",
         )
         is PlaybackWarning.ThumbnailsUnreadable -> listOf(
             "PlaybackCore.readItemThumbnails, after an open, when the item's thumbnail file could not " +

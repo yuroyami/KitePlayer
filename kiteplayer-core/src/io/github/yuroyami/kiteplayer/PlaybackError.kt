@@ -786,6 +786,18 @@ public sealed class PlaybackWarning {
     }
 
     /**
+     * The chapter list at [uri], or the picture there that a chapter names, could not be read (#1730). For a picture inside an
+     * MP3 file it is the address of the file. The item plays on: without the list the file's own chapters show, and without the
+     * picture the chapter has none. See [MediaItem.chaptersUri] and [KitePlayer.chapterPictureAt].
+     */
+    public data class ChaptersUnreadable(
+        val uri: String,
+        val reason: String,
+    ) : PlaybackWarning() {
+        override val message: String get() = "the chapters or the chapter picture at ${redactUri(uri)} were skipped: ${redactUrisIn(reason)}"
+    }
+
+    /**
      * The picture that the app gave the item, at [uri], could not be read or is no picture (#1681). The
      * item plays on, and the picture that showed before stays, such as the file's own. See
      * [MediaItem.cover].

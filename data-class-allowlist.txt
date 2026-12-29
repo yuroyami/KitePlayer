@@ -115,6 +115,7 @@ io.github.yuroyami.kiteplayer.PlaybackWarning.SubtitleSourceUnreadable
 io.github.yuroyami.kiteplayer.PlaybackWarning.SubtitlesNotDrawn
 io.github.yuroyami.kiteplayer.PlaybackWarning.ThumbnailsUnreadable
 io.github.yuroyami.kiteplayer.PlaybackWarning.CoverUnreadable
+io.github.yuroyami.kiteplayer.PlaybackWarning.ChaptersUnreadable
 io.github.yuroyami.kiteplayer.PlaybackWarning.TonemappingUnavailable
 io.github.yuroyami.kiteplayer.PlaybackWarning.TrackDeselected
 io.github.yuroyami.kiteplayer.PlaybackWarning.TrackUnavailable

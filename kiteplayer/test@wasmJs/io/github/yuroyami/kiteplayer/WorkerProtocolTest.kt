@@ -100,6 +100,7 @@ class WorkerProtocolTest {
         id = "film-7",
         chapters = listOf(Chapter(0, 5.seconds, null, "Theme", ChapterSkipType.OpeningCredits, "https://example.com/1.png", "https://example.com/1")),
         keepsFileChapters = true,
+        chaptersUri = "https://example.com/chapters.json",
         stillDuration = kotlin.time.Duration.INFINITE,
         viewerRules = ViewerRules(ViewerSeeking.UpToFurthest, fasterSpeed = false),
         loudness = MeasuredLoudness(-23.5f, 0.5f),
@@ -302,6 +303,7 @@ class WorkerProtocolTest {
         PlaybackWarning.ContainerDeclarationDiverged(0, "width", "1920", "1440"),
         PlaybackWarning.SubtitleSourceUnreadable("https://example.com/a.srt", "404"),
         PlaybackWarning.CoverUnreadable("https://example.com/cover.png", "404"),
+        PlaybackWarning.ChaptersUnreadable("https://example.com/chapters.json", "404"),
         PlaybackWarning.ThumbnailsUnreadable("https://example.com/thumbs.vtt", "404"),
         PlaybackWarning.AudioSourceUnreadable("https://example.com/dub.m4a", "404"),
         PlaybackWarning.EditionPartLeftOut("0e0e0e00000000000000000000000002", "Opening", "no file holds this segment"),
@@ -813,7 +815,7 @@ class WorkerProtocolTest {
             val message = WorkerMessage.Event(PlayerEvent.Warning(warning))
             assertEquals(message, message.roundTrip(), "the warning $warning changed on the way")
         }
-        assertEquals(64, warnings.map { it::class }.distinct().size, "every kind of warning is here")
+        assertEquals(65, warnings.map { it::class }.distinct().size, "every kind of warning is here")
     }
 
     @Test

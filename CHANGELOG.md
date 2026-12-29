@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- Podcast chapters keep their pictures and links. An MP3 file's chapters give the link in `Chapter.link`, and
+  `KitePlayer.chapterPictureAt` gives the picture of a chapter, while `KitePlayer.chapterPicture` follows the playback.
+  `MediaItem.chaptersUri` names a chapter list beside the item, such as the JSON file of a podcast feed, and a chapter that it
+  hides still changes the picture. `PlaybackWarning.ChaptersUnreadable` tells of a list or a picture that cannot be read (#1730).
 - `KitePlayerWaveformBar` is a seek bar that shows the shape of the sound, for songs, podcasts and voice messages. It takes
   taps, drags, the arrow keys and screen readers, marks chapters and markers, and can draw a few round bars. `Waveforms.filling`
   gives the waveform while the file is still read, so the bar shows at once and fills in (#1723).
@@ -555,7 +559,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 71, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 72, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

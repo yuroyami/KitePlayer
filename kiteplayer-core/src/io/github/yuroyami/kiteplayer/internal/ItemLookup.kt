@@ -90,6 +90,7 @@ internal fun MediaItem.openedFor(asked: MediaItem): MediaItem {
         cover = asked.cover ?: sent.cover,
         chapters = asked.chapters.ifEmpty { sent.chapters },
         keepsFileChapters = if (asked.chapters.isEmpty()) sent.keepsFileChapters else asked.keepsFileChapters,
+        chaptersUri = asked.chaptersUri ?: sent.chaptersUri,
         thumbnails = asked.thumbnails ?: sent.thumbnails,
     )
 }
@@ -128,6 +129,7 @@ internal fun MediaItem.describedBy(opened: MediaItem): MediaItem {
         cover = opened.cover,
         chapters = opened.chapters,
         keepsFileChapters = opened.keepsFileChapters,
+        chaptersUri = opened.chaptersUri,
         thumbnails = opened.thumbnails,
     ).also {
         it.found = FoundWords(
@@ -136,6 +138,7 @@ internal fun MediaItem.describedBy(opened: MediaItem): MediaItem {
             album = opened.album.takeIf { own.album == null },
             cover = opened.cover.takeIf { own.cover == null },
             chapters = opened.chapters.takeIf { own.chapters.isEmpty() }.orEmpty(),
+            chaptersUri = opened.chaptersUri.takeIf { own.chaptersUri == null },
             thumbnails = opened.thumbnails.takeIf { own.thumbnails == null },
         ).takeIf { found -> found != FoundWords() }
     }
@@ -148,6 +151,7 @@ internal data class FoundWords(
     val album: String? = null,
     val cover: CoverSource? = null,
     val chapters: List<Chapter> = emptyList(),
+    val chaptersUri: String? = null,
     val thumbnails: ThumbnailSource? = null,
 )
 
@@ -162,6 +166,7 @@ internal fun MediaItem.ownWords(): MediaItem {
         cover = cover.takeIf { it != found.cover },
         chapters = if (foundChapters) emptyList() else chapters,
         keepsFileChapters = keepsFileChapters && !foundChapters,
+        chaptersUri = chaptersUri.takeIf { it != found.chaptersUri },
         thumbnails = thumbnails.takeIf { it != found.thumbnails },
     ).also { it.found = null }
 }

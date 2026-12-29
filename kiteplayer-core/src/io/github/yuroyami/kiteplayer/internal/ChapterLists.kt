@@ -8,14 +8,20 @@ import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** See [io.github.yuroyami.kiteplayer.Chapters.parse] (#1682). */
-internal fun parseChapterText(text: String, base: String): List<Chapter>? {
+internal fun parseChapterText(text: String, base: String): List<Chapter>? = readChapterList(text, base)?.shown
+
+/** A chapter list: the chapters for the viewer, and those that the list hides, which only change the picture (#1730). */
+internal class ChapterList(val shown: List<Chapter>, val hidden: List<Chapter> = emptyList())
+
+internal fun readChapterList(text: String, base: String): ChapterList? {
     val whole = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
-    val chapters = when {
-        whole.trimStart().startsWith("{") -> podcastChapters(whole, base)
-        whole.startsWith("WEBVTT") -> vttChapters(whole.split('\n'))
-        else -> whole.split('\n').mapNotNull(::lineChapter).takeIf { it.isNotEmpty() }
+    if (whole.trimStart().startsWith("{")) return podcastChapters(whole, base)
+    val chapters = if (whole.startsWith("WEBVTT")) {
+        vttChapters(whole.split('\n'))
+    } else {
+        whole.split('\n').mapNotNull(::lineChapter).takeIf { it.isNotEmpty() }
     }
-    return chapters?.inOrder()
+    return chapters?.let { ChapterList(it.inOrder()) }
 }
 
 /**
@@ -38,16 +44,16 @@ internal fun List<Chapter>.over(file: List<Chapter>, keepsFile: Boolean): List<C
 }
 
 @OptIn(KitePlayerInternalApi::class)
-private fun podcastChapters(text: String, base: String): List<Chapter>? {
+private fun podcastChapters(text: String, base: String): ChapterList? {
     val root = try {
         parseJsonText(text)
     } catch (_: IllegalArgumentException) {
         return null
     }
     val entries = (root as? Map<*, *>)?.get("chapters") as? List<*> ?: return null
-    return entries.mapNotNull { entry ->
+    val hidden = ArrayList<Chapter>()
+    val shown = entries.mapNotNull { entry ->
         val fields = entry as? Map<*, *> ?: return@mapNotNull null
-        if (fields["toc"] == false) return@mapNotNull null
         fun seconds(name: String): Duration? = when (val value = fields[name]) {
             is Double -> value.takeIf { it.isFinite() }?.seconds
             // The specification says a number, and some writers put it in quotes.
@@ -62,8 +68,11 @@ private fun podcastChapters(text: String, base: String): List<Chapter>? {
             title = words("title"),
             imageUri = address("img"),
             link = address("url"),
-        )
+        ).also { if (fields["toc"] == false) hidden += it }.takeIf { fields["toc"] != false }
     }
+    // A hidden chapter with no end lasts until the next one of either kind.
+    val starts = (shown + hidden).map { it.start }.sorted()
+    return ChapterList(shown.inOrder(), hidden.map { one -> one.copy(end = one.end ?: starts.firstOrNull { it > one.start }) })
 }
 
 private fun vttChapters(lines: List<String>): List<Chapter> {

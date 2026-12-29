@@ -122,6 +122,10 @@ import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.atomicfu.update
+import kotlinx.atomicfu.getAndUpdate
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
@@ -388,6 +392,17 @@ internal class PlaybackCore(
     /** The open item's cover picture (#425). Written by the actor. */
     private val coverArtState = MutableStateFlow<io.github.yuroyami.kiteplayer.CoverArt?>(null)
     val coverArt: StateFlow<io.github.yuroyami.kiteplayer.CoverArt?> get() = coverArtState
+
+    /** Where the pictures of the open item's chapters are and when each one shows (#1730). */
+    private val chapterPicturesState = MutableStateFlow<List<ChapterPicturePlace>>(emptyList())
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.chapterPicture]. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val chapterPicture: Flow<io.github.yuroyami.kiteplayer.CoverArt?>
+        get() = chapterPicturesState.combine(progressState) { places, now -> places.at(now.position) }
+            .distinctUntilChanged()
+            .mapLatest { place -> if (place == null) null else pictureOf(place) }
+            .distinctUntilChanged()
 
     private val pictureShownState = MutableStateFlow(false)
     val pictureShown: StateFlow<Boolean> get() = pictureShownState
@@ -3844,41 +3859,180 @@ internal class PlaybackCore(
      * The bytes of [cover]: from its own reader, or from the one of [item] when that opens the address,
      * or else as an external subtitle's address is read, with the headers of [item] on its own server.
      */
-    private suspend fun readCoverBytes(cover: io.github.yuroyami.kiteplayer.CoverSource, item: MediaItem?): SubtitleBytes {
+    private suspend fun readCoverBytes(cover: io.github.yuroyami.kiteplayer.CoverSource, item: MediaItem?, limit: FileLimit = CoverFileLimit): SubtitleBytes {
         val factory = item?.io
         if (cover.io == null && factory != null && localPathOf(cover.uri) == null) {
-            val limit = config.buffer.stallTimeout
-            val root = (openSubtitleReader(limit) { factory.open() } as? SubtitleReader.Opened)?.reader
+            val patience = config.buffer.stallTimeout
+            val root = (openSubtitleReader(patience) { factory.open() } as? SubtitleReader.Opened)?.reader
             try {
-                val related = (openSubtitleReader(limit) { root?.openRelated(cover.uri) } as? SubtitleReader.Opened)?.reader
-                if (related != null) return readOrRefuse(related, cover.uri, CoverFileLimit) { "its reader failed${causeDetail(it)}" }
+                val related = (openSubtitleReader(patience) { root?.openRelated(cover.uri) } as? SubtitleReader.Opened)?.reader
+                if (related != null) return readOrRefuse(related, cover.uri, limit) { "its reader failed${causeDetail(it)}" }
             } finally {
                 val _ = runCatching { root?.close() }
             }
         }
-        return readSubtitleBytes(SubtitleSource(cover.uri, io = cover.io), item, CoverFileLimit)
+        return readSubtitleBytes(SubtitleSource(cover.uri, io = cover.io), item, limit)
     }
 
     /** What [shownChapters] last answered, and what it answered for. Actor only. */
     private class ShownChapters(
-        val given: List<io.github.yuroyami.kiteplayer.Chapter>,
+        val own: List<io.github.yuroyami.kiteplayer.Chapter>,
         val file: List<io.github.yuroyami.kiteplayer.Chapter>,
         val keepsFile: Boolean,
+        val clip: io.github.yuroyami.kiteplayer.MediaClip?,
+        val list: ChapterList?,
+        val tag: List<Id3Chapter>,
         val shown: List<io.github.yuroyami.kiteplayer.Chapter>,
+        val pictures: List<ChapterPicturePlace>,
     )
 
     private var shownChapters: ShownChapters? = null
 
-    /** The chapters of the item that plays: the app's, the file's or both, as the item says (#1682). */
-    private fun shownChapters(session: OpenSession): List<io.github.yuroyami.kiteplayer.Chapter> {
+    /** What was read of the chapters of the item that plays. Actor only. */
+    private var chapterFiles: ChapterFiles? = null
+
+    /** The chapters of the item that plays: the app's, those of its chapter list, the file's or more than one, as the item says (#1682). */
+    private fun shownChapters(session: OpenSession): List<io.github.yuroyami.kiteplayer.Chapter> = chaptersNow(session).shown
+
+    private fun chapterPictures(session: OpenSession): List<ChapterPicturePlace> = chaptersNow(session).pictures
+
+    private fun chaptersNow(session: OpenSession): ShownChapters {
         val file = session.chapters
-        val given = media?.chapters.orEmpty()
-        if (given.isEmpty()) return file
+        val own = media?.chapters.orEmpty()
         val keepsFile = media?.keepsFileChapters == true
+        val clip = media?.clip
+        val files = chapterFiles?.takeIf { files -> media?.let(files::isOf) == true }
+        val list = files?.list
+        val tag = files?.tag.orEmpty()
         // The callers ask on every pass, so the answer is made once for each list.
-        shownChapters?.takeIf { it.given == given && it.keepsFile == keepsFile && (!keepsFile || it.file == file) }
-            ?.let { return it.shown }
-        return given.over(file, keepsFile).also { shownChapters = ShownChapters(given, file, keepsFile, it) }
+        shownChapters?.takeIf {
+            it.own == own && it.keepsFile == keepsFile && it.clip == clip && it.list === list && it.tag === tag && it.file == file
+        }?.let { return it }
+        fun List<io.github.yuroyami.kiteplayer.Chapter>.clipped() = if (clip == null) this else inClip(clip.startUs, clip.endUs.takeIf { it != NO_CLIP_END })
+        val tagged = files?.tagged().orEmpty().clipped()
+        val given = own.ifEmpty { list?.shown.orEmpty().clipped() }
+        val shown = if (given.isEmpty()) file.withLinksOf(tagged) else given.over(file.withLinksOf(tagged), keepsFile)
+        val item = openedMedia()
+        val hidden = if (own.isEmpty()) list?.hidden.orEmpty().clipped() else emptyList()
+        val pictures = (shown + hidden).mapNotNull { chapter ->
+            val uri = chapter.imageUri ?: chapter.sameStartIn(tagged)?.imageUri ?: return@mapNotNull null
+            ChapterPicturePlace(chapter.start, chapter.end, uri, item, files.takeIf { uri.startsWith(ChapterFiles.EMBEDDED) })
+        }
+        return ShownChapters(own, file, keepsFile, clip, list, tag, shown, pictures).also { shownChapters = it }
+    }
+
+    /**
+     * Reads the chapter list of the item that now plays, and the chapter frames of the ID3 tag of an MP3 file that has chapters,
+     * because FFmpeg reads only their titles (#1730). Both run off the actor after the open, as the cover does.
+     */
+    private fun readChapterFiles() {
+        val item = media
+        val opened = openedMedia()
+        val source = session?.source
+        if (item == null || opened == null || source == null) return forgetChapterFiles()
+        if (chapterFiles?.isOf(item) == true) return
+        forgetChapterFiles()
+        val hasTag = source.container == io.github.yuroyami.kiteplayer.MediaContainer.Mp3 && source.chapters.isNotEmpty()
+        val readsTag = hasTag && (item.chapters.isEmpty() || item.keepsFileChapters)
+        if (item.chaptersUri == null && !readsTag) return
+        val files = ChapterFiles(opened, item.uri)
+        chapterFiles = files
+        files.read = scope.launch(looseWork) {
+            val list = opened.chaptersUri?.let { readChapterListAt(it, opened) }
+            // A list of the app's takes the place of the tag, which can be large.
+            val tag = if (!readsTag || list?.shown?.isNotEmpty() == true && !item.keepsFileChapters) emptyList() else readTagChapters(files.item)
+            val kept = if (tag.sumOf { it.picture?.size?.toLong() ?: 0L } <= ChapterFiles.KEPT_BYTES) tag else tag.map {
+                Id3Chapter(it.startMs, it.endMs, it.link, it.picture?.let { NOT_KEPT }, it.pictureUri)
+            }
+            commands.trySend(
+                CoreCommand.ChaptersRead {
+                    val open = session
+                    if (chapterFiles === files && open != null) {
+                        val before = shownChapters(open)
+                        files.list = list
+                        files.tag = kept
+                        chaptersChanged(before, open)
+                        snapshotDirty = true
+                    }
+                },
+            )
+        }
+    }
+
+    private fun forgetChapterFiles() {
+        chapterFiles?.read?.cancel()
+        chapterFiles = null
+    }
+
+    private suspend fun readChapterListAt(uri: String, item: MediaItem): ChapterList? {
+        val read = when (val read = readCoverBytes(io.github.yuroyami.kiteplayer.CoverSource(uri), item, ChapterFileLimit)) {
+            is SubtitleBytes.Read -> read.bytes
+            is SubtitleBytes.Refused -> {
+                warnOfChapters(uri, read.reason)
+                return null
+            }
+        }
+        val list = readChapterList(read.decodeToString(), uri)
+        if (list == null) warnOfChapters(uri, "it is no list of chapters")
+        if (list == null || !isHttp(uri)) return list
+        // A list from a server names no file of this device.
+        fun List<io.github.yuroyami.kiteplayer.Chapter>.fromTheWeb() = map { one -> if (one.imageUri?.let(::isHttp) == false) one.copy(imageUri = null) else one }
+        return ChapterList(list.shown.fromTheWeb(), list.hidden.fromTheWeb())
+    }
+
+    /** The chapters in the tag at the start of the item's file. It opens the file a second time, and reads only the tag. */
+    private suspend fun readTagChapters(item: MediaItem): List<Id3Chapter> {
+        return when (val read = readSubtitleBytes(SubtitleSource(item.uri, io = item.io), item, Id3TagLimit, Id3TagStart)) {
+            is SubtitleBytes.Read -> id3Chapters(read.bytes)
+            is SubtitleBytes.Refused -> emptyList<Id3Chapter>().also { warnOfChapters(item.uri, "the tag of the file could not be read: ${read.reason}") }
+        }
+    }
+
+    /** The addresses that [warnOfChapters] named, so that a broken picture warns once however often a screen asks. */
+    private val brokenChapterFiles = atomic(emptySet<String>())
+
+    private fun warnOfChapters(uri: String, reason: String) {
+        if (uri !in brokenChapterFiles.getAndUpdate { told -> told + uri }) warn(PlaybackWarning.ChaptersUnreadable(uri, reason))
+    }
+
+    /** The picture of the chapter that plays at [position] of the open item. See [io.github.yuroyami.kiteplayer.KitePlayer.chapterPictureAt] (#1730). */
+    suspend fun chapterPictureAt(position: Duration): io.github.yuroyami.kiteplayer.CoverArt? {
+        // The list and the tag are read after the open, so an ask right after it waits for them.
+        ask("chapterPictureAt") { chapterFiles?.read }?.join()
+        val place = ask("chapterPictureAt") { session?.let(::chapterPictures).orEmpty() }.at(position) ?: return null
+        return pictureOf(place)
+    }
+
+    /** The picture of [place], or null when it cannot be read or the player closed. */
+    private suspend fun pictureOf(place: ChapterPicturePlace): io.github.yuroyami.kiteplayer.CoverArt? {
+        // On a lane of its own, because a reader of the app may block its thread. A close ends it.
+        val reading = scope.async(dispatchers.opening() + looseWork) { readChapterPicture(place) }
+        return try {
+            reading.await()
+        } catch (cancellation: CancellationException) {
+            reading.cancel()
+            // The caller's own cancellation goes on, and what is left is a close.
+            currentCoroutineContext().ensureActive()
+            null
+        }
+    }
+
+    private suspend fun readChapterPicture(place: ChapterPicturePlace): io.github.yuroyami.kiteplayer.CoverArt? {
+        val files = place.files
+        val uri = if (files == null) place.uri else files.item.uri
+        val read = if (files == null) {
+            readCoverBytes(io.github.yuroyami.kiteplayer.CoverSource(place.uri), place.item, CoverFileLimit)
+        } else {
+            val index = place.uri.removePrefix(ChapterFiles.EMBEDDED).toInt()
+            val kept = files.tag.getOrNull(index)?.picture?.takeIf { it !== NOT_KEPT }
+            val bytes = kept ?: readTagChapters(files.item).getOrNull(index)?.picture ?: return null
+            SubtitleBytes.Read(bytes)
+        }
+        val bytes = (read as? SubtitleBytes.Read)?.bytes
+        val type = bytes?.let(::pictureTypeOf)
+        if (type != null) return io.github.yuroyami.kiteplayer.CoverArt(bytes, type)
+        warnOfChapters(uri, (read as? SubtitleBytes.Refused)?.reason ?: "it is not a picture")
+        return null
     }
 
     /** Puts the chapters of [command] in place of the playing item's, without opening the item again. */
@@ -3891,14 +4045,18 @@ internal class PlaybackCore(
         }
         val before = shownChapters(open)
         changeItem(queueIndex, item) { it.copy(chapters = command.chapters, keepsFileChapters = command.keepsFile) }
-        val after = shownChapters(open)
-        if (after != before) {
-            // The next pass says which chapter plays in the new list, and an empty one says it here.
-            if (after.isEmpty() && lastChapterIndex >= 0) emitEvent(PlayerEvent.ChapterChanged(null))
-            lastChapterIndex = Int.MIN_VALUE
-        }
+        chaptersChanged(before, open)
         publishSnapshot()
         command.reply.complete(Unit)
+    }
+
+    /** Tells of the chapter that plays when the list is another than [before]. */
+    private fun chaptersChanged(before: List<io.github.yuroyami.kiteplayer.Chapter>, open: OpenSession) {
+        val after = shownChapters(open)
+        if (after == before) return
+        // The next pass says which chapter plays in the new list, and an empty one says it here.
+        if (after.isEmpty() && lastChapterIndex >= 0) emitEvent(PlayerEvent.ChapterChanged(null))
+        lastChapterIndex = Int.MIN_VALUE
     }
 
     /** Puts the picture of [command] in place of the playing item's, without opening the item again. */
@@ -6200,6 +6358,7 @@ internal class PlaybackCore(
             is CoreCommand.ExternalAudioOpened -> command.adopt()
             is CoreCommand.ThumbnailsRead -> command.adopt()
             is CoreCommand.CoverRead -> command.adopt()
+            is CoreCommand.ChaptersRead -> command.adopt()
             is CoreCommand.VariantMoved -> command.adopt()
             is CoreCommand.ThumbnailQuery -> command.reply.complete(thumbnailTarget())
             is CoreCommand.OpenItemQuery -> command.reply.complete(openedMedia()?.let { OpenItem(it, session?.takeIf { detour == null }?.source) })
@@ -7187,6 +7346,7 @@ internal class PlaybackCore(
                 emitEvent(PlayerEvent.Opened(media ?: command.media, tracks))
                 readItemThumbnails()
                 readItemCover()
+                readChapterFiles()
             }
             command.reply.complete(Unit)
         } catch (preempted: OpenPreempted) {
@@ -12685,6 +12845,7 @@ internal class PlaybackCore(
         // The cover the demux lane copied, published by the actor, so a lane of a session already
         // gone can never show its picture over the next item's (#425).
         chosenCover(session).let { cover -> if (coverArtState.value != cover) coverArtState.value = cover }
+        chapterPictures(session).let { places -> if (chapterPicturesState.value !== places) chapterPicturesState.value = places }
         // Chapter crossings: compared on the published reading, so a seek and ordinary
         // playback announce a boundary the same way. Media with no table emits nothing.
         // In the item's time, as the chapters and the markers are (#456), which on an ordered
@@ -15872,6 +16033,7 @@ internal class PlaybackCore(
         emitEvent(PlayerEvent.Opened(item, tracks))
         readItemThumbnails()
         readItemCover()
+        readChapterFiles()
         snapshotDirty = true
     }
 
@@ -17694,6 +17856,7 @@ internal class PlaybackCore(
             emitEvent(PlayerEvent.Opened(media ?: next.item, tracks))
             readItemThumbnails()
             readItemCover()
+            readChapterFiles()
             reply.complete(Unit)
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -17894,6 +18057,7 @@ internal class PlaybackCore(
         emitEvent(PlayerEvent.Opened(media ?: next.item, tracks))
         readItemThumbnails()
         readItemCover()
+        readChapterFiles()
         snapshotDirty = true
     }
 
@@ -21460,6 +21624,7 @@ internal class PlaybackCore(
     /** Lets go of the item's cover picture and its timed events, which nothing open owns any more. */
     private fun forgetItemMedia() {
         coverArtState.value = null
+        chapterPicturesState.value = emptyList()
         pictureShownState.value = false
         forgetTimedEvents()
     }

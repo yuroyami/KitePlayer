@@ -381,6 +381,10 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class ThumbnailsRead(val adopt: suspend () -> Unit) :
         CoreCommand("thumbnailsRead", CompletableDeferred(Unit))
 
+    /** The item's chapter list or the chapters of its tag were read off the actor (#1730); [adopt] runs on the actor. */
+    class ChaptersRead(val adopt: suspend () -> Unit) :
+        CoreCommand("chaptersRead", CompletableDeferred(Unit))
+
     /** The app's picture of the item was read off the actor (#1681); [adopt] runs on the actor. */
     class CoverRead(val adopt: suspend () -> Unit) :
         CoreCommand("coverRead", CompletableDeferred(Unit))

@@ -309,6 +309,16 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * A `MediaIoResolver` of your own does too, unless it is a `KtorMediaIoResolver`.
      */
     public val isLive: Boolean? = null,
+    /**
+     * The address of a chapter list beside the item (#1730), such as the JSON chapters file that a podcast feed names, or
+     * null for none. [Chapters] says which forms of a list the player reads.
+     *
+     * The player reads it after the open. Its chapters then take the place of the file's in [PlayerSnapshot.chapters], with
+     * [keepsFileChapters] beside them, and [chapters] goes before both. The times count from the start of the episode, so a
+     * [clip] cuts the list too. A chapter that the list hides stays out of [PlayerSnapshot.chapters] and still changes
+     * [KitePlayer.chapterPicture]. A list that cannot be read costs a [PlaybackWarning.ChaptersUnreadable].
+     */
+    public val chaptersUri: String? = null,
 ) {
     public companion object {}
 
@@ -372,6 +382,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         loudness = null,
         mirrors = emptyList(),
         isLive = null,
+        chaptersUri = null,
     )
 
     /**
@@ -446,6 +457,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (loudness != null) append(", loudness=").append(loudness)
         if (mirrors.isNotEmpty()) append(", mirrors=").append(mirrors.size)
         if (isLive != null) append(", isLive=").append(isLive)
+        if (chaptersUri != null) append(", chaptersUri=").append(redactUri(chaptersUri))
         append(")")
     }
 
@@ -492,7 +504,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             viewerRules == other.viewerRules &&
             loudness == other.loudness &&
             mirrors == other.mirrors &&
-            isLive == other.isLive
+            isLive == other.isLive &&
+            chaptersUri == other.chaptersUri
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -531,6 +544,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + loudness.hashCode()
         result = 31 * result + mirrors.hashCode()
         result = 31 * result + isLive.hashCode()
+        result = 31 * result + chaptersUri.hashCode()
         return result
     }
 
@@ -572,6 +586,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         loudness: MeasuredLoudness? = this.loudness,
         mirrors: List<MediaMirror> = this.mirrors,
         isLive: Boolean? = this.isLive,
+        chaptersUri: String? = this.chaptersUri,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -607,6 +622,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         loudness = loudness,
         mirrors = mirrors,
         isLive = isLive,
+        chaptersUri = chaptersUri,
     ).also { it.found = found }
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -669,6 +685,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         loudness = loudness,
         mirrors = mirrors,
         isLive = isLive,
+        chaptersUri = chaptersUri,
     ).also { it.found = found }
 }
 

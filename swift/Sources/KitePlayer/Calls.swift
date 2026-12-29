@@ -283,6 +283,11 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.captureFrame(player: self.kotlin, withSubtitles: withSubtitles, done: done) }
     }
 
+    /// The picture of the chapter that plays at a moment, or nil when it has none.
+    public func chapterPicture(at seconds: TimeInterval) async throws -> CoverArt? {
+        try await kotlinCallOrNil { done in KiteSwift.shared.chapterPictureAt(player: self.kotlin, seconds: seconds, done: done) }
+    }
+
     /// The seek bar picture for a moment, or nil when the item has none.
     public func thumbnail(at seconds: TimeInterval) async throws -> StreamThumbnail? {
         try await kotlinCallOrNil { done in KiteSwift.shared.thumbnailAt(player: self.kotlin, seconds: seconds, done: done) }

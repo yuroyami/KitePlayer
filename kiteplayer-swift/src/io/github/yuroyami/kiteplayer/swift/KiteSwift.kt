@@ -357,6 +357,10 @@ public object KiteSwift {
     public fun thumbnailAt(player: KitePlayer, seconds: Double, done: (StreamThumbnail?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.thumbnailAt(duration(seconds)) }
 
+    /** A chapter with no picture completes with nothing and no error. */
+    public fun chapterPictureAt(player: KitePlayer, seconds: Double, done: (CoverArt?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.chapterPictureAt(duration(seconds)) }
+
     public fun closeAndAwait(player: KitePlayer, done: (Throwable?) -> Unit): KiteTask =
         call(done) { player.closeAndAwait() }
 

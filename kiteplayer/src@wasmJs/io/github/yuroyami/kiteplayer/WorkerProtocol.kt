@@ -257,7 +257,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 71
+internal const val WORKER_PROTOCOL: Int = 72
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -705,6 +705,7 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     item.thumbnails?.let { put("thumbnails", it.uri) }
     put("chapters", item.chapters.encodeEach(::encodeChapter))
     put("keepsFileChapters", item.keepsFileChapters)
+    put("chaptersUri", item.chaptersUri)
     put("stillDuration", item.stillDuration)
     put("viewerSeeking", item.viewerRules.seeking.name)
     put("viewerFasterSpeed", item.viewerRules.fasterSpeed)
@@ -1864,6 +1865,11 @@ private fun encodeWarning(warning: PlaybackWarning): JsAny = record {
             put("uri", warning.uri)
             put("reason", warning.reason)
         }
+        is PlaybackWarning.ChaptersUnreadable -> {
+            kind("ChaptersUnreadable")
+            put("uri", warning.uri)
+            put("reason", warning.reason)
+        }
         is PlaybackWarning.CoverUnreadable -> {
             kind("CoverUnreadable")
             put("uri", warning.uri)
@@ -2310,6 +2316,7 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     thumbnails = o.str("thumbnails")?.let { ThumbnailSource(it) },
     chapters = o.list("chapters", ::decodeChapter).orEmpty(),
     keepsFileChapters = o.flag("keepsFileChapters"),
+    chaptersUri = o.str("chaptersUri"),
     stillDuration = o.micros("stillDuration"),
     viewerRules = ViewerRules(o.enum<ViewerSeeking>("viewerSeeking") ?: ViewerSeeking.Anywhere, o.bool("viewerFasterSpeed") ?: true),
     cover = o.child("cover")?.let(::decodeCoverSource),
@@ -3189,6 +3196,7 @@ private fun decodeWarning(o: JsAny): PlaybackWarning? {
             o.str("decoded").orEmpty(),
         )
         "SubtitleSourceUnreadable" -> PlaybackWarning.SubtitleSourceUnreadable(o.str("uri").orEmpty(), o.str("reason").orEmpty())
+        "ChaptersUnreadable" -> PlaybackWarning.ChaptersUnreadable(o.str("uri").orEmpty(), o.str("reason").orEmpty())
         "CoverUnreadable" -> PlaybackWarning.CoverUnreadable(o.str("uri").orEmpty(), o.str("reason").orEmpty())
         "ThumbnailsUnreadable" -> PlaybackWarning.ThumbnailsUnreadable(o.str("uri").orEmpty(), o.str("reason").orEmpty())
         "AudioSourceUnreadable" -> PlaybackWarning.AudioSourceUnreadable(o.str("uri").orEmpty(), o.str("reason").orEmpty())

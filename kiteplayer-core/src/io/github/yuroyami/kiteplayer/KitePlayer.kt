@@ -1306,6 +1306,43 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Cuts the black bars that are part of a film's picture, so that the film fills the screen as well as it can (#1649).
+     * Off by default. Published as [PlayerSnapshot.cutsBlackBars], and what it cuts as [PlayerSnapshot.cutEdges].
+     *
+     * The player looks at a small copy of the picture five times a second. It cuts after about a second in which every picture
+     * had the same bars, and takes longer for bars that look like something else: at all four sides, or of different width at
+     * two opposite sides. A dark scene is not cut, because most of the picture between the bars must be lit. Light in a part
+     * that was cut brings the part back with the next picture, for example when the shape of the film changes. When it was only
+     * a few words, such as a subtitle that is part of the picture, the bars stay for at least half a minute.
+     *
+     * Subtitles stay readable: a picture subtitle that its disc put into a bar moves into the picture. Screenshots and
+     * [pictureColors] leave the bars out too. Nothing is cut from a 360 degree or a stereo 3D film, and a paused film
+     * keeps its bars until it plays.
+     */
+    @Throws(IllegalStateException::class)
+    public fun setCutsBlackBars(on: Boolean) {
+        core.post(CoreCommand.SetCutsBlackBars(on, CompletableDeferred()))
+    }
+
+    /**
+     * Cuts edges that the app names from every picture, or none with null (#1649). The counts are in stored pixels, on top of
+     * what the file itself asks to cut, and before the picture is turned or mirrored. It stands before
+     * [setCutsBlackBars], and a paused player shows it at once.
+     *
+     * It stays for the items after this one. A picture that is too small for it, a 360 degree and a stereo 3D one show
+     * whole: [PlayerSnapshot.pictureCrop] has what was asked for, and [PlayerSnapshot.cutEdges] what is cut now.
+     *
+     * @throws IllegalArgumentException when a count is negative.
+     */
+    @Throws(IllegalStateException::class, IllegalArgumentException::class)
+    public fun setPictureCrop(crop: PictureCrop?) {
+        require(crop == null || (crop.top >= 0 && crop.bottom >= 0 && crop.left >= 0 && crop.right >= 0)) {
+            "the counts of a crop must not be negative, was $crop"
+        }
+        core.post(CoreCommand.SetPictureCrop(crop, CompletableDeferred()))
+    }
+
+    /**
      * Turns the view into a 360 degree video, or switches it to the flat picture (#460), for
      * example from a drag gesture or the device's rotation sensor. It applies to every item from
      * now on and changes nothing for a flat video. Published as [PlayerSnapshot.sphericalView].
@@ -2251,6 +2288,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             secondarySubtitleStretch = snapshot.secondarySubtitleStretch,
             audioDelay = snapshot.audioDelay,
             audioDelays = snapshot.audioDelays,
+            cutsBlackBars = snapshot.cutsBlackBars,
             audioLanguage = tracks.selectedAudio?.let { tracks.find(it) }?.language,
             subtitleLanguage = tracks.selectedSubtitle?.let { tracks.find(it) }?.language,
             subtitlesOff = tracks.selectedSubtitle == null && tracks.subtitles.isNotEmpty(),
@@ -2392,6 +2430,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             { setSubtitleStyle(memento.subtitleStyle) },
             { setVideoScale(memento.videoScale) },
             { setVideoTransform(memento.videoTransform) },
+            { setCutsBlackBars(memento.cutsBlackBars) },
             { setSphericalView(memento.sphericalView) },
             { setVideoAdjustments(memento.videoAdjustments) },
             { setRenderQuality(memento.renderQuality) },

@@ -10,6 +10,8 @@ class MementoCoverageTest {
 
     /** The setters that the page of [PlayerMemento] names as staying behind. Keep the two in step. */
     private val staysBehind = setOf(
+        // It fits one film.
+        "PictureCrop",
         "Markers", "ExternalClock", "KeyframeChoice", "DuckLevel", "SubtitleSafeArea", "ControlsInset", "SleepTimer",
         "ReplayGain", "LoudnessTarget", "BinauralDownmix", "Crossfeed", "VocalRemoval", "OutputMode", "AudioPurpose", "SubtitleLineFilter",
         // Write into the queue's own item, which the memento holds.

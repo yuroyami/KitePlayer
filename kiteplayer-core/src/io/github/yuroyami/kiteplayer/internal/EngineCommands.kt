@@ -286,6 +286,9 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         CoreCommand("setVideoAdjustments", reply)
     class SetVideoTransform(val value: VideoTransform, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setVideoTransform", reply)
+    class SetCutsBlackBars(val on: Boolean, val reply: CompletableDeferred<Unit>) : CoreCommand("setCutsBlackBars", reply)
+    class SetPictureCrop(val value: io.github.yuroyami.kiteplayer.PictureCrop?, val reply: CompletableDeferred<Unit>) :
+        CoreCommand("setPictureCrop", reply)
     class SetSphericalView(val value: SphericalView, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setSphericalView", reply), LatestValueSetting
     class SetStereo3dMode(val value: io.github.yuroyami.kiteplayer.Stereo3dMode, val reply: CompletableDeferred<Unit>) :

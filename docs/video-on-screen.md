@@ -133,6 +133,25 @@ view.posterOptions = PosterOptions(showsAtEnd = true)
 `KitePlayerNSView` for macOS has no poster yet. A view of your own can follow `player.pictureShown`, which is true once the
 open item has shown a picture.
 
+## Black bars in the picture
+
+Many wide films are stored with black bars above and below, as a part of the picture. On a wide phone such a film then has
+bars at all four sides. `player.setCutsBlackBars(true)` finds the bars and cuts them, and the scale mode fits what is left.
+
+- The player looks at a small copy of the picture five times a second, and cuts after about a second in which every picture
+  had the same bars. Bars at all four sides take three seconds, and bars of different width at two opposite sides five.
+- A dark scene is not cut, because most of the picture between the bars must be lit and the bars must end in a straight line.
+- Light in a part that was cut brings the part back with the next picture, for example in a film that changes its shape for
+  some scenes. When it was only a few words, the bars stay for at least half a minute.
+- A picture subtitle that its disc put into a bar moves into the picture. See [where subtitles go](subtitle-placement.md).
+
+An app that knows the edges names them: `player.setPictureCrop(PictureCrop(top = 140, bottom = 140))`, in pixels of the
+picture as it is stored. This stands before the search. It stays for the items after this one, and `null` ends it.
+
+`PlayerSnapshot.cutEdges` says what is cut now. Screenshots and the colours of the picture leave the same edges out. Nothing is
+cut from a 360 degree or a stereo 3D film. A renderer of an app's own needs no change when it honours `VideoFrame.crop`, and a
+frame of an app's own takes part once it implements `VideoFrame.cropTo`.
+
 ## Colours of the picture
 
 `player.pictureColors()` is a flow of the colours of the picture, for a page that glows around the film or for lamps that

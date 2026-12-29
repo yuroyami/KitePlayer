@@ -245,7 +245,13 @@ internal class WebCodecsVideoFrame(
     override val colorSpace: ColorSpaceInfo = stream.colorSpace ?: ColorSpaceInfo()
     override val rotationDegrees: Int = stream.rotationDegrees
     override val mirrored: Boolean = stream.mirrored
-    override val crop = stream.crop?.takeUnless { it.isEmpty || !it.fits(size.width, size.height) }
+    override var crop: io.github.yuroyami.kiteplayer.PictureCrop? = stream.crop?.takeUnless { it.isEmpty || !it.fits(size.width, size.height) }
+        private set
+
+    override fun cropTo(crop: io.github.yuroyami.kiteplayer.PictureCrop): Boolean {
+        this.crop = crop
+        return true
+    }
     override val hardwareSurface: HwSurfaceKind get() = HwSurfaceKind.WebVideoFrame
 
     override fun close() {

@@ -594,6 +594,17 @@ public class KitePlayerWorker private constructor(
     /** Sets the framing controls. */
     public fun setVideoTransform(value: VideoTransform): Unit = send(Control.SetVideoTransform(value))
 
+    /** Cuts the black bars that are part of a film's picture. See `KitePlayer.setCutsBlackBars`. */
+    public fun setCutsBlackBars(on: Boolean): Unit = send(Control.SetCutsBlackBars(on))
+
+    /** Cuts edges that the page names from every picture. See `KitePlayer.setPictureCrop`. */
+    public fun setPictureCrop(crop: PictureCrop?) {
+        require(crop == null || (crop.top >= 0 && crop.bottom >= 0 && crop.left >= 0 && crop.right >= 0)) {
+            "the counts of a crop must not be negative, was $crop"
+        }
+        send(Control.SetPictureCrop(crop))
+    }
+
     /**
      * Turns the view into a 360 degree video. See `KitePlayer.setSphericalView`. The worker's
      * canvas draws only flat pictures, so it changes nothing drawn, and a 360 degree video warns

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.PictureCut
 import io.github.yuroyami.kiteplayer.internal.PictureSamples
 import io.github.yuroyami.kiteplayer.internal.Percentiles
 import io.github.yuroyami.kiteplayer.internal.FrameDurationEstimator
@@ -588,6 +589,15 @@ public class VideoPlayback(
     /** Takes the small copies an app follows the colours of the picture with (#1668), or null for none. */
     internal var samples: PictureSamples? = null
 
+    /** Cuts black bars or the edges an app names from each picture (#1649), or null for none. */
+    internal var cut: PictureCut? = null
+
+    /** The item this picture belongs to, for [cut]. */
+    internal var film: Any? = null
+
+    /** False for a 360 degree or a stereo 3D picture, which [cut] leaves whole. */
+    internal var isFlat: Boolean = true
+
     /**
      * Hands the next frame over, aimed at [targetNanos].
      *
@@ -622,6 +632,8 @@ public class VideoPlayback(
         val at = Pts(maxOf(frame.pts.micros, landsInsideUs.getAndSet(NO_START)))
         if (at != frame.pts) frameTimerNanos -= ((at.micros - frame.pts.micros) * 1_000L / appliedSpeed).toLong()
         videoClock.setAt(at, generation, maxOf(now, slotNanos))
+        // First of all, so that a capture and the colours leave the cut edges out too.
+        val barsLeftToRenderer = cut?.prepare(frame, film, isFlat)
         // The capture copies BEFORE ownership moves: from the renderer's first instruction the
         // frame may be recycled into a decoder pool, and a headless present closes it outright.
         // A picture no processor can read is not kept, and a capture of it then says so in time.
@@ -657,6 +669,7 @@ public class VideoPlayback(
             // Read after present returns: a renderer that blocks while it draws is late by that much.
             lateness.add(clock.nanos() - targetNanos)
             if (leftToRenderer != null) samples?.shown(leftToRenderer, renderer)
+            if (barsLeftToRenderer != null) cut?.shown(barsLeftToRenderer, renderer)
         } else {
             refused++
         }

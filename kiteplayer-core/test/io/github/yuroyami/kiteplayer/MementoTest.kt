@@ -533,6 +533,7 @@ class MementoTest {
             videoEnabled = false,
             stereoMode = StereoMode.RightOnly,
             nightMode = true,
+            cutsBlackBars = true,
             dialogueLevelDb = 6f,
             pitchSemitones = -3.0,
             skipSilence = true,

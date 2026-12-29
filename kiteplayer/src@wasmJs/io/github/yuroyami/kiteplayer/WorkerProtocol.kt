@@ -172,6 +172,8 @@ internal sealed class Control(val member: String) {
     data class SetVideoAdjustments(val value: VideoAdjustments) : Control("setVideoAdjustments")
     data class SetRenderQuality(val value: RenderQuality) : Control("setRenderQuality")
     data class SetVideoTransform(val value: VideoTransform) : Control("setVideoTransform")
+    data class SetCutsBlackBars(val on: Boolean) : Control("setCutsBlackBars")
+    data class SetPictureCrop(val value: PictureCrop?) : Control("setPictureCrop")
     data class SetSphericalView(val value: SphericalView) : Control("setSphericalView")
     data class SetStereo3dMode(val mode: Stereo3dMode) : Control("setStereo3dMode")
     data class SetHdrPolicy(val value: HdrPolicy) : Control("setHdrPolicy")
@@ -257,7 +259,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 72
+internal const val WORKER_PROTOCOL: Int = 73
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -569,6 +571,8 @@ private fun encodeControl(control: Control): JsAny = record {
         is Control.SetVideoAdjustments -> put("value", encodeAdjustments(control.value))
         is Control.SetRenderQuality -> put("value", encodeRenderQuality(control.value))
         is Control.SetVideoTransform -> put("value", encodeTransform(control.value))
+        is Control.SetCutsBlackBars -> put("value", control.on)
+        is Control.SetPictureCrop -> control.value?.let { put("value", encodeCrop(it)) }
         is Control.SetSphericalView -> put("value", encodeView(control.value))
         is Control.SetStereo3dMode -> put("value", control.mode)
         is Control.SetHdrPolicy -> put("value", control.value)
@@ -839,6 +843,9 @@ private fun encodeSnapshot(snapshot: PlayerSnapshot): JsAny = record {
     put("audioDelay", snapshot.audioDelay)
     put("audioDelays", snapshot.audioDelays?.let(::encodeDelays))
     put("asksViewer", snapshot.asksViewer)
+    put("cutsBlackBars", snapshot.cutsBlackBars)
+    snapshot.pictureCrop?.let { put("pictureCrop", encodeCrop(it)) }
+    snapshot.cutEdges?.let { put("cutEdges", encodeCrop(it)) }
     snapshot.mirrorInUse?.let { put("mirrorInUse", it) }
     snapshot.audioRoute?.let { route ->
         put("audioRoute", record {
@@ -1177,6 +1184,17 @@ private fun encodeRenderQuality(value: RenderQuality): JsAny = record {
     put("animationUpscaler", value.animationUpscaler)
     put("smoothMotion", value.smoothMotion)
 }
+
+private fun encodeCrop(value: PictureCrop): JsAny = record {
+    put("top", value.top)
+    put("bottom", value.bottom)
+    put("left", value.left)
+    put("right", value.right)
+}
+
+private fun decodeCrop(o: JsAny) = PictureCrop(
+    top = o.int("top") ?: 0, bottom = o.int("bottom") ?: 0, left = o.int("left") ?: 0, right = o.int("right") ?: 0,
+)
 
 private fun encodeTransform(value: VideoTransform): JsAny = record {
     put("aspect", value.aspectOverride)
@@ -2243,6 +2261,8 @@ private fun decodeControl(o: JsAny): Control? = when (o.str("t")) {
     "setVideoAdjustments" -> Control.SetVideoAdjustments(decodeAdjustments(o.child("value") ?: missing("value")))
     "setRenderQuality" -> Control.SetRenderQuality(decodeRenderQuality(o.child("value") ?: missing("value")))
     "setVideoTransform" -> Control.SetVideoTransform(decodeTransform(o.child("value") ?: missing("value")))
+    "setCutsBlackBars" -> Control.SetCutsBlackBars(o.bool("value") ?: missing("value"))
+    "setPictureCrop" -> Control.SetPictureCrop(o.child("value")?.let(::decodeCrop))
     "setSphericalView" -> Control.SetSphericalView(decodeView(o.child("value") ?: missing("value")))
     "setStereo3dMode" -> Control.SetStereo3dMode(o.enum<Stereo3dMode>("value") ?: missing("value"))
     "setHdrPolicy" -> Control.SetHdrPolicy(o.enum<HdrPolicy>("value") ?: missing("value"))
@@ -2425,6 +2445,9 @@ private fun decodeSnapshot(o: JsAny): PlayerSnapshot {
         audioDelays = decodeDelays(o, "audioDelays"),
         asksViewer = o.flag("asksViewer"),
         mirrorInUse = o.int("mirrorInUse"),
+        cutsBlackBars = o.flag("cutsBlackBars"),
+        pictureCrop = o.child("pictureCrop")?.let(::decodeCrop),
+        cutEdges = o.child("cutEdges")?.let(::decodeCrop),
         audioRoute = o.child("audioRoute")?.let { route ->
             AudioRoute(
                 route.str("id") ?: missing("id"),

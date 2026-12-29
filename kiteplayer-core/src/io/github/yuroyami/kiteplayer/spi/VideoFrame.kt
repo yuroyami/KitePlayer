@@ -136,6 +136,13 @@ public interface VideoFrame : AutoCloseable {
      */
     public fun sampledRgba(columns: Int, rows: Int): ByteArray? = null
 
+    /**
+     * Makes [crop] what it is given here, before the frame goes to a renderer (#1649), so that the renderer leaves out the
+     * edges the player cuts. The engine passes the frame's own crop with its cut on top. False, the default, when this
+     * frame cannot: the picture then keeps its edges.
+     */
+    public fun cropTo(crop: PictureCrop): Boolean = false
+
     /** Set when the frame lives in GPU or hardware memory and needs a matching renderer. */
     public val hardwareSurface: HwSurfaceKind?
 

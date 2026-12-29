@@ -288,6 +288,8 @@ private class WorkerRuntime(private val scope: CoroutineScope) {
             is Control.SetVideoAdjustments -> setVideoAdjustments(control.value)
             is Control.SetRenderQuality -> setRenderQuality(control.value)
             is Control.SetVideoTransform -> setVideoTransform(control.value)
+            is Control.SetCutsBlackBars -> setCutsBlackBars(control.on)
+            is Control.SetPictureCrop -> setPictureCrop(control.value)
             is Control.SetSphericalView -> setSphericalView(control.value)
             is Control.SetStereo3dMode -> setStereo3dMode(control.mode)
             is Control.SetHdrPolicy -> setHdrPolicy(control.value)

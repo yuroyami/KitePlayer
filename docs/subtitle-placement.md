@@ -95,6 +95,10 @@ changes shape, for example after a rotation.
   Kotlin tier lays out in, and stands in no bottom stack. [TTML regions](subtitle-regions.md) has
   the rule.
 
+- When the player cuts edges from the picture (`setCutsBlackBars`, `setPictureCrop`), the picture rectangle above is
+  still the whole picture, and it reaches past the part that shows. The typesetter keeps ordinary dialogue in the part that
+  shows, as under `Fill`. A bitmap cue that would lie in a cut edge moves into the part that shows (#1649).
+
 ## Rule 5: when the output changes size
 
 - The engine compares the output size each time it lays out subtitles. When the size changed, it

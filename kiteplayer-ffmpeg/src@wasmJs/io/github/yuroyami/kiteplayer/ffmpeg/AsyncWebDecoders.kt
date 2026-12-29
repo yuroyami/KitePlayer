@@ -248,9 +248,17 @@ internal class AsyncWebVideoFrame(
     override val hdr: HdrStaticMetadata?,
     override val rotationDegrees: Int,
     override val mirrored: Boolean,
-    override val crop: PictureCrop?,
+    crop: PictureCrop?,
     override val closedCaptions: ByteArray?,
 ) : VideoFrame {
+    override var crop: PictureCrop? = crop
+        private set
+
+    override fun cropTo(crop: PictureCrop): Boolean {
+        this.crop = crop
+        return true
+    }
+
     override val hardwareSurface: HwSurfaceKind? get() = null
 
     /** False for a picture before the target of a seek, which nothing shows (#1315). */

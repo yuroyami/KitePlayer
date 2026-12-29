@@ -50,13 +50,21 @@ internal class MediaCodecBufferFrame(
     override val colorSpace: ColorSpaceInfo,
     override val rotationDegrees: Int = 0,
     override val mirrored: Boolean = false,
-    override val crop: PictureCrop? = null,
+    crop: PictureCrop? = null,
     /**
      * The source transfer, PQ or HLG, when the codec was asked for SDR output and the frame is
      * that tone mapped output. Null when the frame shows its source's own range.
      */
     val toneMappedFrom: String? = null,
 ) : DirectSurfaceVideoFrame {
+    override var crop: PictureCrop? = crop
+        private set
+
+    override fun cropTo(crop: PictureCrop): Boolean {
+        this.crop = crop
+        return true
+    }
+
     override val sourceIsHdr: Boolean get() = toneMappedFrom != null || super.sourceIsHdr
 
     private val released = AtomicBoolean(false)

@@ -303,6 +303,15 @@ public class PlayerSnapshot(
     public val asksViewer: Boolean = false,
     /** Which of [MediaItem.mirrors] is open, counted from 0, or null for the item's own address (#1743). */
     public val mirrorInUse: Int? = null,
+    /** Whether the player looks for black bars in the picture and cuts them. See [KitePlayer.setCutsBlackBars]. */
+    public val cutsBlackBars: Boolean = false,
+    /** The edges the app asked to cut, or null. See [KitePlayer.setPictureCrop]. */
+    public val pictureCrop: PictureCrop? = null,
+    /**
+     * What the player cuts from the picture that shows, for either of the two before, in stored pixels, or null for nothing
+     * (#1649). [videoSize] and [shownAspect] are without it.
+     */
+    public val cutEdges: PictureCrop? = null,
 ) {
     /** The constructor from before [shownAspect] and [audioOutput], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -506,7 +515,10 @@ public class PlayerSnapshot(
             audioRoute == other.audioRoute &&
             audioDelays == other.audioDelays &&
             asksViewer == other.asksViewer &&
-            mirrorInUse == other.mirrorInUse
+            mirrorInUse == other.mirrorInUse &&
+            cutsBlackBars == other.cutsBlackBars &&
+            pictureCrop == other.pictureCrop &&
+            cutEdges == other.cutEdges
     }
 
     override fun hashCode(): Int {
@@ -588,6 +600,9 @@ public class PlayerSnapshot(
         result = 31 * result + audioDelays.hashCode()
         result = 31 * result + asksViewer.hashCode()
         result = 31 * result + mirrorInUse.hashCode()
+        result = 31 * result + cutsBlackBars.hashCode()
+        result = 31 * result + pictureCrop.hashCode()
+        result = 31 * result + cutEdges.hashCode()
         return result
     }
 
@@ -618,7 +633,8 @@ public class PlayerSnapshot(
             "pauseReason=$pauseReason, resumesByItself=$resumesByItself, sessionData=$sessionData, " +
             "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, " +
             "container=$container, sizeBytes=$sizeBytes, keptTracks=$keptTracks, dialogueSource=$dialogueSource, " +
-            "audioRoute=$audioRoute, audioDelays=$audioDelays, asksViewer=$asksViewer, mirrorInUse=$mirrorInUse)"
+            "audioRoute=$audioRoute, audioDelays=$audioDelays, asksViewer=$asksViewer, mirrorInUse=$mirrorInUse, " +
+            "cutsBlackBars=$cutsBlackBars, pictureCrop=$pictureCrop, cutEdges=$cutEdges)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -700,6 +716,9 @@ public class PlayerSnapshot(
         audioDelays: Map<String, Duration>? = this.audioDelays,
         asksViewer: Boolean = this.asksViewer,
         mirrorInUse: Int? = this.mirrorInUse,
+        cutsBlackBars: Boolean = this.cutsBlackBars,
+        pictureCrop: PictureCrop? = this.pictureCrop,
+        cutEdges: PictureCrop? = this.cutEdges,
     ): PlayerSnapshot = PlayerSnapshot(
         status = status,
         media = media,
@@ -779,6 +798,9 @@ public class PlayerSnapshot(
         audioDelays = audioDelays,
         asksViewer = asksViewer,
         mirrorInUse = mirrorInUse,
+        cutsBlackBars = cutsBlackBars,
+        pictureCrop = pictureCrop,
+        cutEdges = cutEdges,
     )
 
     /** The copy from before [shownAspect] and [audioOutput], kept for compiled callers. */

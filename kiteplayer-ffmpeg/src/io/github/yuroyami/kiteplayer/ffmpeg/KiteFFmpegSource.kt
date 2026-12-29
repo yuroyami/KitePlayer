@@ -2778,7 +2778,7 @@ public class KiteFFmpegVideoFrame internal constructor(
     /** The reshaping of a Dolby Vision frame left uncomposed for the renderer's shader (#459). */
     override val dolbyVision: io.github.yuroyami.kiteplayer.spi.DolbyVisionReshaping? = null,
     /** The container's crop, already checked to fit this frame, and the stereo eye's half (#697). */
-    override val crop: PictureCrop? = null,
+    crop: PictureCrop? = null,
     /**
      * The frame's size as [frameSize] gives it, with the pixel aspect a half-packed stereo eye is
      * stretched by (#697), or null for the size the decoder reports.
@@ -2789,6 +2789,14 @@ public class KiteFFmpegVideoFrame internal constructor(
     /** Its decoder's own, for [sampledRgba] (#1668). */
     private val sampler: PictureSampler? = null,
 ) : SoftwareReadableFrame {
+
+    override var crop: PictureCrop? = crop
+        private set
+
+    override fun cropTo(crop: PictureCrop): Boolean {
+        this.crop = crop
+        return true
+    }
 
     private val info = frame.info
 

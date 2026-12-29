@@ -16,8 +16,9 @@ import kotlinx.atomicfu.locks.synchronized
  */
 internal class PictureSampler : AutoCloseable {
     private val lock = SynchronizedObject()
-    private var graph: FilterGraph? = null
-    private var graphFor: Any? = null
+
+    /** The newest last. The colours read one size of copy and the search for black bars two others (#1649). */
+    private val graphs = LinkedHashMap<Any, FilterGraph>()
     private var closed = false
 
     /** [columns] by [rows] points of [picture] in RGBA, or null where there is no scaler or it cannot take the picture. */
@@ -42,8 +43,8 @@ internal class PictureSampler : AutoCloseable {
         if (color.matrix == ColorMatrix.ICtCp || color.matrix == ColorMatrix.Bt2020Cl) return null
         val layout = convertedLayoutFor(info.pixelFormat.name) ?: info.pixelFormat.name.replace("yuvj", "yuv")
         val key = listOf(columns, rows, info.width, info.height, info.pixelFormat, color.matrix, color.fullRange)
-        val current = graph?.takeIf { graphFor == key } ?: run {
-            drop()
+        val current = graphs.remove(key) ?: run {
+            if (graphs.size >= MOST_GRAPHS) graphs.remove(graphs.keys.first())?.close()
             FilterGraph.buildVideo(
                 description = "scale=$columns:$rows:flags=neighbor,format=$layout",
                 width = info.width,
@@ -53,11 +54,9 @@ internal class PictureSampler : AutoCloseable {
                 frameRate = Rational(25, 1),
                 sampleAspectRatio = info.sampleAspectRatio,
                 inputColor = color,
-            ).also {
-                graph = it
-                graphFor = key
-            }
+            )
         }
+        graphs[key] = current
         var rgba: ByteArray? = null
         current.feedInput(0, picture.copy()) { small -> if (rgba == null) rgba = converted(small) ?: rgbaOf(small, color) }
         return rgba
@@ -75,13 +74,16 @@ internal class PictureSampler : AutoCloseable {
     }
 
     private fun drop() {
-        graph?.close()
-        graph = null
-        graphFor = null
+        graphs.values.forEach { it.close() }
+        graphs.clear()
     }
 
     override fun close() = synchronized(lock) {
         closed = true
         drop()
+    }
+
+    private companion object {
+        const val MOST_GRAPHS: Int = 3
     }
 }

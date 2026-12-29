@@ -786,6 +786,8 @@ class KitePlayerTest {
         player.setBalance(-0.5f)
         player.setStereoMode(StereoMode.Mono)
         player.setNightMode(true)
+        player.setCutsBlackBars(true)
+        player.setPictureCrop(PictureCrop(top = 10))
         player.setDialogueLevel(3f)
         player.setPitch(2.0)
         player.setSkipSilence(true)

@@ -709,6 +709,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
                 return false
             }
             val framePtsUs = frame.pts.micros
+            tellEdges(frame)
             // Where MediaCodec reports every shown frame, a frame counts as presented when the
             // display showed it, and one the display dropped counts as failed (#139).
             val exact = reportsEveryRender
@@ -786,6 +787,7 @@ public class AndroidSurfaceVideoRenderer internal constructor(
         val rotation = frame.rotationDegrees
         val mirrored = frame.mirrored
         val generation = frame.generation
+        tellEdges(frame)
         val accepted = frame.renderAt(
             targetNanos = targetNanos,
             beforeRender = { timestamp -> window.prepareFrame(timestamp, size, rotation, mirrored, generation) },
@@ -809,6 +811,15 @@ public class AndroidSurfaceVideoRenderer internal constructor(
             failed.incrementAndGet()
         }
         return accepted
+    }
+
+    /**
+     * Tells the view which edges of a MediaCodec picture it hides. The decoder reports what the file asks for, and the player
+     * can cut more, from one picture to the next (#1649).
+     */
+    private fun tellEdges(frame: VideoFrame) {
+        val turn = videoTransform.value.orient(quarterTurn(frame.rotationDegrees), frame.mirrored).rotationDegrees
+        geometry?.picture(frame.size, turn, frame.crop)
     }
 
     /** The picture of MediaCodec read back from where it went (#1668): the GL route's texture, or the view's own Surface. */

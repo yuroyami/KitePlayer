@@ -12,6 +12,10 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `setCutsBlackBars` finds the black bars that are part of a film's picture and cuts them, so that the film fills the
+  screen as well as it can. `setPictureCrop` cuts the edges that an app names. A picture subtitle inside a bar moves into
+  the picture, and `PlayerSnapshot.cutEdges` says what is cut now. A frame class of an app's own takes part once it
+  implements `VideoFrame.cropTo` (#1649).
 - `KitePlayer.pictureColors` gives the colours of the picture as a small grid some times a second, for a page or lamps that
   glow with the film. It reads a small copy and nothing at all while nobody listens. A frame of your own backend answers
   `VideoFrame.sampledRgba`, and a renderer whose frames cannot be read answers `VideoRenderer.sampleShown` (#1668).
@@ -564,7 +568,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 72, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 73, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

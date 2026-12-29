@@ -203,7 +203,8 @@ class WorkerProtocolTest {
         subtitleTypesetter = "libass",
         audioDelay = 200.milliseconds,
         audioDelays = mapOf("bt" to 200.milliseconds),
-        asksViewer = true, mirrorInUse = 1,
+        asksViewer = true, mirrorInUse = 1, cutsBlackBars = true,
+        pictureCrop = PictureCrop(1, 2, 3, 4), cutEdges = PictureCrop(5, 6, 7, 8),
         audioRoute = AudioRoute("bt", "Speaker", AudioRouteKind.Bluetooth),
         abLoopA = 10.seconds,
         abLoopB = 20.seconds,
@@ -671,6 +672,9 @@ class WorkerProtocolTest {
             Control.SetRenderQuality(snapshot.renderQuality),
             Control.SetVideoTransform(snapshot.videoTransform),
             Control.SetVideoTransform(VideoTransform.Identity),
+            Control.SetCutsBlackBars(true),
+            Control.SetPictureCrop(PictureCrop(1, 2, 3, 4)),
+            Control.SetPictureCrop(null),
             Control.SetSphericalView(snapshot.sphericalView),
             Control.SetStereo3dMode(Stereo3dMode.RightEye),
             Control.SetSphericalView(SphericalView()),
@@ -707,7 +711,7 @@ class WorkerProtocolTest {
             val message = PageMessage.Send(control)
             assertEquals(message, message.roundTrip(), "the control ${control.member} changed on the way")
         }
-        assertEquals(52, controls.map { it.member }.distinct().size, "every control is here")
+        assertEquals(54, controls.map { it.member }.distinct().size, "every control is here")
     }
 
     @Test

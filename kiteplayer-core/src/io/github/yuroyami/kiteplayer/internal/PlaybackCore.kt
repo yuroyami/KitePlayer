@@ -411,6 +411,11 @@ internal class PlaybackCore(
     /** Small copies of the shown pictures, for the colours that an app follows (#1668). */
     private val pictureSamples = PictureSamples(clock::nanos, scope)
 
+    /** Cuts black bars or the app's own edges from each picture (#1649). */
+    private val pictureCut = PictureCut(clock::nanos, scope)
+    private var cutsBlackBars: Boolean = false
+    private var pictureCrop: io.github.yuroyami.kiteplayer.PictureCrop? = null
+
     /** See `KitePlayer.pictureColors`. */
     fun pictureColors(columns: Int, rows: Int, intervalNanos: Long): Flow<io.github.yuroyami.kiteplayer.PictureColors> =
         pictureSamples.follow(intervalNanos) { if (!closedNow.value) post(CoreCommand.RedrawPicture(CompletableDeferred())) }
@@ -3087,27 +3092,46 @@ internal class PlaybackCore(
         val width = if (quarterTurned) shown.height else shown.displayWidth
         val height = if (quarterTurned) shown.displayWidth else shown.height
         if (width <= 0 || height <= 0) return null
+        // Where the whole picture lies around what the cut left of it, as on the screen (#1649).
+        val margins = IntArray(4)
+        var wholeWidth = shown.width
+        var wholeHeight = shown.height
+        moment.cut?.let { cut ->
+            val sides = shownSidesOf(cut, io.github.yuroyami.kiteplayer.PictureOrientation(captured.rotationDegrees, captured.mirrored))
+            addCutTo(margins, sides, width, height, if (quarterTurned) shown.height else shown.width, if (quarterTurned) shown.width else shown.height)
+            wholeWidth += cut.left + cut.right
+            wholeHeight += cut.top + cut.bottom
+        }
+        val area = io.github.yuroyami.kiteplayer.spi.PictureArea(
+            margins[2], margins[0], width - margins[2] - margins[3], height - margins[0] - margins[1],
+        )
         val images = withContext(dispatchers.raster) {
             val typesetImages = typeset?.captureNow(
                 timeMillis = moment.lineClock.lineAt(captured.pts.micros).coerceAtLeast(0L) / 1000,
                 frame = io.github.yuroyami.kiteplayer.spi.TypesetFrame(
                     width = width,
                     height = height,
-                    videoWidth = width,
-                    videoHeight = height,
+                    videoWidth = area.width,
+                    videoHeight = area.height,
+                    marginTop = margins[0],
+                    marginBottom = margins[1],
+                    marginLeft = margins[2],
+                    marginRight = margins[3],
                     fontScale = moment.scale,
                     linePosition = moment.position,
                     videoColor = moment.colorTarget,
-                    storageWidth = if (quarterTurned) shown.height else shown.width,
-                    storageHeight = if (quarterTurned) shown.width else shown.height,
+                    storageWidth = if (quarterTurned) wholeHeight else wholeWidth,
+                    storageHeight = if (quarterTurned) wholeWidth else wholeHeight,
                 ),
                 style = moment.style,
             ).orEmpty()
             val drawn = if (cues.isEmpty()) null else fontedRasterizer?.rasterizeWithinLimits(
                 io.github.yuroyami.kiteplayer.subtitle.SubtitleSafeArea.None,
-                applyOverride(matchAssColors(cues, moment.colorTarget), moment.style),
+                applyOverride(
+                    matchAssColors(if (moment.cut == null) cues else intoView(cues, area, width, height), moment.colorTarget), moment.style,
+                ),
                 width, height, moment.scale, moment.position,
-                io.github.yuroyami.kiteplayer.spi.PictureArea(0, 0, width, height),
+                area,
                 ::warnUndrawnSubtitles,
             )
             typesetImages + drawn.orEmpty()
@@ -3136,6 +3160,8 @@ internal class PlaybackCore(
         /** The lane that typeset the subtitles on the screen, or null, and the cues drawn beside it (#1349). */
         val typeset: TypesetLane?,
         val typesetOthers: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
+        /** The edges that the player cut from the picture, over what its file asks for (#1649). */
+        val cut: io.github.yuroyami.kiteplayer.PictureCrop?,
     )
 
     /** [cues] over the values of the system's caption look that give way to the author (#1216). */
@@ -3154,6 +3180,7 @@ internal class PlaybackCore(
         lineClock = lineClock(session, selectedExternalSubtitle, subtitleStretch),
         typeset = session?.typeset,
         typesetOthers = session?.typeset?.lastRequestOthers.orEmpty(),
+        cut = pictureCut.current,
     )
 
     /** Decodes one audio track without playing it, with playback's reader rules. See [io.github.yuroyami.kiteplayer.KitePlayer.scanAudio]. */
@@ -6260,6 +6287,24 @@ internal class PlaybackCore(
                 if (!sameTurn || pendingRenderer?.framesHeldPicture != true) requestRedraw(forced = false)
                 command.reply.complete(Unit)
             }
+            is CoreCommand.SetCutsBlackBars -> {
+                val changed = cutsBlackBars != command.on
+                cutsBlackBars = command.on
+                pictureCut.findBars(command.on)
+                // A held picture keeps its bars until the film plays, because several pictures must agree. Off shows them now.
+                if (changed && !command.on) requestRedraw(forced = true)
+                snapshotDirty = true
+                command.reply.complete(Unit)
+            }
+            is CoreCommand.SetPictureCrop -> {
+                val changed = pictureCrop != command.value
+                pictureCrop = command.value
+                pictureCut.crop(command.value)
+                // The cut is part of each picture, so a held one is decoded once more.
+                if (changed) requestRedraw(forced = true)
+                snapshotDirty = true
+                command.reply.complete(Unit)
+            }
             is CoreCommand.SetSphericalView -> {
                 sphericalView = command.value
                 tellProjection()
@@ -7689,6 +7734,9 @@ internal class PlaybackCore(
             videoPlayback?.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             videoPlayback?.sampleCaptureMoment = ::captureMomentNow
             videoPlayback?.samples = pictureSamples
+            videoPlayback?.cut = pictureCut
+            videoPlayback?.film = item
+            videoPlayback?.isFlat = videoStream?.projection == null && videoStream?.stereo3d == null
             videoPlayback?.keepsShownStill = videoStream.isCoverArt || videoStream.isSparse
             if (videoPlayback != null) {
                 rollback += { videoPlayback.close() }
@@ -9786,6 +9834,9 @@ internal class PlaybackCore(
             created.vsyncIntervalNanos = pendingRenderer?.vsyncIntervalNanos()
             created.sampleCaptureMoment = ::captureMomentNow
             created.samples = pictureSamples
+            created.cut = pictureCut
+            created.film = media
+            created.isFlat = stream.projection == null && stream.stereo3d == null
             created.keepsShownStill = stream.isCoverArt || stream.isSparse
             created.showsOnArrival = session.source.showsOnArrival
             if (!session.source.realTime) created.noPictureWaits = { session.videoQueue?.count == 0 }
@@ -11891,6 +11942,12 @@ internal class PlaybackCore(
      */
     private fun notePictureSize(session: OpenSession) {
         val stored = session.renderer.presentedSize ?: return
+        val cut = pictureCut.current
+        if (cut != session.cutEdges) {
+            session.cutEdges = cut
+            shownVideoSize(session)?.let { emitEvent(PlayerEvent.VideoSizeChanged(it)) }
+            publishSnapshot()
+        }
         val before = session.presentedSize
         if (stored == before) return
         session.presentedSize = stored
@@ -11899,12 +11956,15 @@ internal class PlaybackCore(
         val shown = session.videoStream?.shownOfFrame(stored, stereo3dMode, session.renderer.drawsAnaglyph)
             ?: stored
         session.changedVideoSize = shown
-        emitEvent(PlayerEvent.VideoSizeChanged(shown))
+        emitEvent(PlayerEvent.VideoSizeChanged(shown.withoutEdges(session.cutEdges)))
         publishSnapshot()
     }
 
     /** The size of the picture as it is shown now: the stream's, or the one its frames changed to. */
-    private fun shownVideoSize(session: OpenSession): VideoSize? =
+    private fun shownVideoSize(session: OpenSession): VideoSize? = uncutVideoSize(session)?.withoutEdges(session.cutEdges)
+
+    /** [shownVideoSize] with the edges that the player cuts, which subtitles were made for (#1649). */
+    private fun uncutVideoSize(session: OpenSession): VideoSize? =
         session.changedVideoSize ?: session.videoStream?.shownOfStream(stereo3dMode, session.renderer.drawsAnaglyph)
 
     private data class VideoRecovery(
@@ -14323,7 +14383,8 @@ internal class PlaybackCore(
         // job list: one Job per cue edge appended for a whole film grew that list
         // by thousands of completed coroutines teardown then had to walk. The superseded raster
         // is cancelled outright, and teardown joins the one live slot.
-        val cues = matchAssColors(overSystemLook(active.toList()), assColorTargetOf(session))
+        val placed = if (session.cutEdges == null || picture == null) active.toList() else intoView(active, picture, width, height)
+        val cues = matchAssColors(overSystemLook(placed), assColorTargetOf(session))
         session.rasterJob?.job?.cancel()
         val published = atomic(false)
         session.rasterJob = RasterJob(published, scope.launch(dispatchers.raster) {
@@ -14621,6 +14682,18 @@ internal class PlaybackCore(
             storageHeight = storageWidth.also { storageWidth = storageHeight }
         }
         val margins = fittedMargins(width, height, videoWidth, videoHeight, videoScale)
+        // The author placed against the whole picture, so what is cut from it lies past the shown part, as under Fill.
+        val whole = uncutVideoSize(session)
+        val cut = session.cutEdges
+        if (size != null && whole != null && cut != null && cut.fits(whole.width, whole.height)) {
+            val stream = session.videoStream
+            val sides = shownSidesOf(cut, videoTransform.orient(stream?.rotationDegrees ?: 0, stream?.mirrored ?: false))
+            addCutTo(margins, sides, width, height, storageWidth, storageHeight)
+            videoWidth = (videoWidth.toLong() * (storageWidth + sides.left + sides.right) / storageWidth).toInt()
+            videoHeight = (videoHeight.toLong() * (storageHeight + sides.top + sides.bottom) / storageHeight).toInt()
+            storageWidth += sides.left + sides.right
+            storageHeight += sides.top + sides.bottom
+        }
         return io.github.yuroyami.kiteplayer.spi.TypesetFrame(
             width = width,
             height = height,
@@ -22157,6 +22230,9 @@ internal class PlaybackCore(
             flashGuard = flashGuard,
             videoDynamicRange = videoDynamicRange,
             videoTransform = videoTransform,
+            cutsBlackBars = cutsBlackBars,
+            pictureCrop = pictureCrop,
+            cutEdges = session?.cutEdges,
             sphericalView = sphericalView,
             stereo3dMode = stereo3dMode,
             // Read from the live sink, as audioSessionId is: null until an output is open (#1008).

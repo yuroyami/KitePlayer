@@ -309,6 +309,9 @@ internal class OpenSession(
     /** The shown size the frames changed to while the stream played, or null while it is the stream's (#464). Actor only. */
     var changedVideoSize: VideoSize? = null
 
+    /** What the player cut from the picture shown last, over what the file asks for (#1649). Actor only. */
+    var cutEdges: io.github.yuroyami.kiteplayer.PictureCrop? = null
+
     /**
      * True once the source answered that it cannot interrupt a stalled read. The session then
      * keeps waiting, because a teardown around a read that never returns would hang. Actor only.

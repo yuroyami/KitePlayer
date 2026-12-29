@@ -362,7 +362,7 @@ public class AndroidGpuImageVideoRenderer(
         // MediaCodec hands the picture over on its own thread, after present returned.
         kotlinx.coroutines.delay(READBACK_DELAY_MILLIS)
         if (closed.value) return null
-        return bridge.sample(columns, rows)?.let { io.github.yuroyami.kiteplayer.spi.ShownSample(it, isCropped = true) }
+        return bridge.sample(columns, rows)?.let { io.github.yuroyami.kiteplayer.spi.ShownSample(it) }
     }
 
     /**
@@ -898,9 +898,9 @@ internal class GlState private constructor(
     private var samplePicture: GlSmallPicture? = null
     private var sampleSize = 0L
 
-    /** The latched picture drawn into [columns] by [rows] texels, without its crop, its turn and the picture controls (#1668). */
+    /** The latched picture drawn into [columns] by [rows] texels, whole and as it is stored, without the picture controls (#1668). */
     fun sample(columns: Int, rows: Int): ByteArray? {
-        val source = configuredSourceSize ?: return null
+        val source = configuredBufferSize ?: return null
         if (closed || !hasLatchedFrame) return null
         val size = columns.toLong() shl 32 or rows.toLong()
         val small = samplePicture?.takeIf { sampleSize == size } ?: GlSmallPicture(columns, rows).also {
@@ -910,7 +910,7 @@ internal class GlState private constructor(
         }
         val rgba = small.read {
             blit.draw(
-                GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture, transform, TEX_COORDS,
+                GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture, wholeTransform, TEX_COORDS,
                 source.width, source.height,
                 adjust = null, ditherStep = 0f, debandThreshold = 0f, debandRange = 0f, debandGrain = 0f,
                 debandSeed = 0f, bicubic = false, linearLight = false,
@@ -921,6 +921,9 @@ internal class GlState private constructor(
     }
 
     private val transform = FloatArray(16)
+
+    /** [transform] before the crop, for [sample]. */
+    private val wholeTransform = FloatArray(16)
     private var outputQueue: OutputQueue? = null
     private var outputSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     /**
@@ -1133,6 +1136,7 @@ internal class GlState private constructor(
         var reservedOutputs = 1
         try {
             surfaceTexture.getTransformMatrix(transform)
+            transform.copyInto(wholeTransform)
             val crop = configuredCrop
             val bufferSize = configuredBufferSize
             if (crop != null && bufferSize != null) cropTextureTransform(transform, crop, bufferSize)

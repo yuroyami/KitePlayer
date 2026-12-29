@@ -23,7 +23,7 @@ import kotlin.time.Duration.Companion.microseconds
  *
  * These settings of the player stay behind, and the application sets them again:
  * [KitePlayer.setMarkers], [KitePlayer.setExternalClock], [KitePlayer.setKeyframeChoice],
- * [KitePlayer.setDuckLevel], [KitePlayer.setSubtitleSafeArea], [KitePlayer.setControlsInset] and
+ * [KitePlayer.setDuckLevel], [KitePlayer.setSubtitleSafeArea], [KitePlayer.setPictureCrop], [KitePlayer.setControlsInset] and
  * [KitePlayer.setSleepTimer], [KitePlayer.setReplayGain], [KitePlayer.setLoudnessTarget], [KitePlayer.setBinauralDownmix], [KitePlayer.setCrossfeed], [KitePlayer.setVocalRemoval] and
  * [KitePlayer.setOutputMode], [KitePlayer.setAudioPurpose] and [KitePlayer.setSubtitleLineFilter], as well as the [PlayerConfig] the player was built with. They belong
  * to the application or to the moment, not to what the viewer chose. Every other setting travels.
@@ -128,6 +128,8 @@ public class PlayerMemento(
     public val furthestPositions: List<Duration> = emptyList(),
     /** The sound delay of each output, as [PlayerSnapshot.audioDelays] says it, or null for one that counts for all (#1753). */
     public val audioDelays: Map<String, Duration>? = null,
+    /** Whether black bars are cut (#1649). [KitePlayer.setPictureCrop] stays behind, because it fits one film only. */
+    public val cutsBlackBars: Boolean = false,
 ) {
     /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -234,6 +236,7 @@ public class PlayerMemento(
         put("subtitleStretch", subtitleStretch.toString())
         put("secondarySubtitleStretch", secondarySubtitleStretch.toString())
         if (furthestPositions.isNotEmpty()) put("furthestPositions", furthestPositions.joinToString(" ") { it.inWholeMicroseconds.toString() })
+        put("cutsBlackBars", cutsBlackBars.toString())
         audioDelays?.let { delays ->
             put("audioDelays.size", delays.size.toString())
             delays.entries.forEachIndexed { at, (output, delay) ->
@@ -528,6 +531,7 @@ public class PlayerMemento(
                 secondarySubtitleStretch = properties["secondarySubtitleStretch"]?.toDouble() ?: 1.0,
                 furthestPositions = properties["furthestPositions"]
                     ?.split(" ")?.filter { it.isNotBlank() }?.map { it.toLong().microseconds }.orEmpty(),
+                cutsBlackBars = properties["cutsBlackBars"]?.toBooleanStrict() ?: false,
                 audioDelays = properties["audioDelays.size"]?.toInt()?.let { size ->
                     (0 until size).associate { need("audioDelays.$it.output") to need("audioDelays.$it.delay").toLong().microseconds }
                 },
@@ -653,6 +657,7 @@ public class PlayerMemento(
             secondarySubtitleStretch == other.secondarySubtitleStretch &&
             furthestPositions == other.furthestPositions &&
             audioDelays == other.audioDelays &&
+            cutsBlackBars == other.cutsBlackBars &&
             audioDelay == other.audioDelay &&
             audioLanguage == other.audioLanguage &&
             audioTrack == other.audioTrack &&
@@ -707,6 +712,7 @@ public class PlayerMemento(
         result = 31 * result + secondarySubtitleStretch.hashCode()
         result = 31 * result + furthestPositions.hashCode()
         result = 31 * result + audioDelays.hashCode()
+        result = 31 * result + cutsBlackBars.hashCode()
         result = 31 * result + audioDelay.hashCode()
         result = 31 * result + audioLanguage.hashCode()
         result = 31 * result + audioTrack.hashCode()
@@ -765,7 +771,7 @@ public class PlayerMemento(
             "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd, stoppedAtMillis=$stoppedAtMillis, " +
             "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, furthestPositions=$furthestPositions, " +
-            "audioDelays=$audioDelays)"
+            "audioDelays=$audioDelays, cutsBlackBars=$cutsBlackBars)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -820,6 +826,7 @@ public class PlayerMemento(
         secondarySubtitleStretch: Double = this.secondarySubtitleStretch,
         furthestPositions: List<Duration> = this.furthestPositions,
         audioDelays: Map<String, Duration>? = this.audioDelays,
+        cutsBlackBars: Boolean = this.cutsBlackBars,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -872,6 +879,7 @@ public class PlayerMemento(
         secondarySubtitleStretch = secondarySubtitleStretch,
         furthestPositions = furthestPositions,
         audioDelays = audioDelays,
+        cutsBlackBars = cutsBlackBars,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -935,6 +943,7 @@ public class PlayerMemento(
         secondarySubtitleStretch = this.secondarySubtitleStretch,
         furthestPositions = this.furthestPositions,
         audioDelays = this.audioDelays,
+        cutsBlackBars = this.cutsBlackBars,
     )
 }
 

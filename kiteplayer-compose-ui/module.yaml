@@ -4,10 +4,6 @@ product:
   type: kmp/lib
   platforms: [ jvm, android, js, wasmJs, macosArm64, iosArm64, iosSimulatorArm64 ]
 
-aliases:
-  # Platforms where Compose draws with Skiko: every Compose platform but Android.
-  - skiko: [ jvm, js, wasmJs, macosArm64, iosArm64, iosSimulatorArm64 ]
-
 apply:
   - //kiteplayer.module-template.yaml
   - //android.module-template.yaml

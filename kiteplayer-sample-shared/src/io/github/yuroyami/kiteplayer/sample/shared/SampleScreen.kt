@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -36,9 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,8 +55,11 @@ import io.github.yuroyami.kiteplayer.audioviz.isAudioOnly
 import io.github.yuroyami.kiteplayer.audioviz.rememberAudioVizState
 import io.github.yuroyami.kiteplayer.audioviz.viz.VizCatalog
 import io.github.yuroyami.kiteplayer.compose.KitePlayerVideo
+import io.github.yuroyami.kiteplayer.compose.KitePlayerWaveformBar
 import io.github.yuroyami.kiteplayer.compose.KiteRenderPath
+import io.github.yuroyami.kiteplayer.ffmpeg.Waveforms
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
@@ -295,17 +295,13 @@ private fun Titles(title: String, detail: String, modifier: Modifier = Modifier)
     }
 }
 
-/** Play or pause, the time, and a bar to seek with: tap or drag anywhere along it. */
+/** Play or pause, the time, and the shape of the song to seek in: tap or drag anywhere along it. */
 @Composable
 private fun BoxScope.Transport(player: KitePlayer, duration: Duration?) {
     val snapshot by player.state.collectAsState()
     val progress by player.progress.collectAsState()
     val playing = snapshot.status == PlaybackStatus.Playing
     val length = duration?.takeIf { it > Duration.ZERO }
-    val seek by rememberUpdatedState<(Float) -> Unit> { fraction ->
-        // A drag that leaves the bar reports a position outside it, and a negative one is refused.
-        length?.let { player.requestSeek(it * fraction.coerceIn(0f, 1f).toDouble()) }
-    }
     Row(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BAR_HEIGHT)
             .background(Color(0x99000000)).padding(horizontal = 12.dp),
@@ -314,16 +310,14 @@ private fun BoxScope.Transport(player: KitePlayer, duration: Duration?) {
     ) {
         SampleButton(if (playing) "Pause" else "Play", on = false) { if (playing) player.pause() else player.play() }
         Label(clock(progress.position) + " / " + (length?.let(::clock) ?: "--:--"))
-        val fraction = if (length == null) 0f else (progress.position / length).toFloat().coerceIn(0f, 1f)
-        Canvas(
-            Modifier.weight(1f).height(24.dp)
-                .pointerInput(length) { detectTapGestures { seek(it.x / size.width) } }
-                .pointerInput(length) { detectHorizontalDragGestures { change, _ -> seek(change.position.x / size.width) } },
-        ) {
-            val y = size.height / 2
-            drawLine(Color(0x55FFFFFF), Offset(0f, y), Offset(size.width, y), 4.dp.toPx(), StrokeCap.Round)
-            drawLine(Color.White, Offset(0f, y), Offset(size.width * fraction, y), 4.dp.toPx(), StrokeCap.Round)
+        val item = snapshot.media
+        // The shape of the song, which fills in while the file is read.
+        val levels by produceState(FloatArray(0), item) {
+            value = FloatArray(0)
+            // A song that cannot be read a second time keeps low bars.
+            if (item != null) Waveforms.filling(item, buckets = 200).catch { }.collect { value = it.peaks }
         }
+        KitePlayerWaveformBar(player, levels, Modifier.weight(1f))
     }
 }
 

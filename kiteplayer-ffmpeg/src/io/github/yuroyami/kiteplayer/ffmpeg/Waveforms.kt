@@ -7,6 +7,12 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 /**
@@ -67,12 +73,23 @@ public object Waveforms {
     public suspend fun of(item: MediaItem, buckets: Int = 1000, stream: TrackId? = null): Waveform =
         withContext(blockingWork) { waveformOf(item, buckets, stream) }
 
-    private suspend fun waveformOf(item: MediaItem, buckets: Int, stream: TrackId?): Waveform {
+    /**
+     * [of] while it reads, for a bar that shows at once and fills in (#1723): the waveform so far a few times a second, and
+     * the whole one last. The part that is not read yet is zero. Until the end the buckets cover the length that the file
+     * states, so in a file that states none the shape moves together as it grows. It throws what [of] throws, and
+     * reading stops when its collector does.
+     */
+    public fun filling(item: MediaItem, buckets: Int = 1000, stream: TrackId? = null): Flow<Waveform> = flow {
+        emit(waveformOf(item, buckets, stream) { emit(it) })
+    }.flowOn(blockingWork).conflate()
+
+    private suspend fun waveformOf(item: MediaItem, buckets: Int, stream: TrackId?, part: (suspend (Waveform) -> Unit)? = null): Waveform {
         require(buckets > 0) { "buckets must be positive, was $buckets" }
         val slices = SoundSlices(buckets)
         var totalMicros = 0L
         var statedMicros: Long? = null
         var language: String? = null
+        var told = TimeSource.Monotonic.markNow()
         // The buckets span every stream run, and each run's samples count from where it starts (#706).
         eachRun(item) { place, source ->
             val chosen = if (place.first) {
@@ -103,6 +120,10 @@ public object Waveforms {
                     samplesSoFar += info.sampleCount
                     totalMicros = maxOf(totalMicros, place.atUs + samplesSoFar * 1_000_000L / info.sampleRate)
                 }
+                if (part != null && told.elapsedNow() >= PART_EVERY && totalMicros > 0L) {
+                    part(slices.waveform(maxOf(totalMicros, statedMicros ?: 0L)))
+                    told = TimeSource.Monotonic.markNow()
+                }
             }
         }
         // A stream that held no sound at all is drawn silent, for as long as it says it is.
@@ -111,6 +132,9 @@ public object Waveforms {
         }
         return slices.waveform(totalMicros)
     }
+
+    /** How often [filling] gives what it has. */
+    private val PART_EVERY = 200.milliseconds
 }
 
 /**

@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayerWaveformBar` is a seek bar that shows the shape of the sound, for songs, podcasts and voice messages. It takes
+  taps, drags, the arrow keys and screen readers, marks chapters and markers, and can draw a few round bars. `Waveforms.filling`
+  gives the waveform while the file is still read, so the bar shows at once and fills in (#1723).
 - A poster stands over the video until the first picture is there: `KitePlayerPoster` in Compose, and `poster` on the views
   for Android, iOS and the desktop. The item's own cover can be the poster. `KitePlayer.pictureShown` says when the open
   item has shown a picture (#1728).

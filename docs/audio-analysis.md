@@ -64,3 +64,19 @@ val analysis = player.audioAnalysis(songScan = SongScanPolicy.Off)
 ```bash
 ./kotlin run -m kiteplayer-sample-level -- <media file> [seconds]
 ```
+
+## A seek bar with the shape of the sound
+
+`KitePlayerWaveformBar` in `kiteplayer-compose-ui` draws a song, a podcast or a voice message as bars, coloured as far as it has
+played, and seeks as the ordinary seek bar does. `Waveforms.filling` in `kiteplayer-ffmpeg` reads the file and gives the shape while it
+reads, so the bar is there at once and fills in.
+
+```kotlin
+val levels by produceState(FloatArray(0), item) {
+    Waveforms.filling(item, buckets = 200).collect { value = it.peaks }
+}
+KitePlayerWaveformBar(player, levels, Modifier.height(56.dp))
+```
+
+For a voice message, ask for a few round bars with `bars = 40`. Pass null for the player to draw a message that does not play. Reading
+the shape decodes the whole file, so keep the levels when you show the same recording often.

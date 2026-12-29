@@ -97,10 +97,7 @@ private fun coverOf(player: KitePlayer?): ImageBitmap? {
     val cover = player?.coverArt?.collectAsState()?.value
     val picture by produceState<ImageBitmap?>(null, cover) {
         value = null
-        value = cover?.let { withContext(Dispatchers.Default) { runCatching { decodePicture(it.bytes) }.getOrNull() } }
+        value = cover?.let { withContext(Dispatchers.Default) { decodePreview(it.bytes) } }
     }
     return picture
 }
-
-/** The picture in [bytes], a JPEG or a PNG as a rule, or null or an exception for one that cannot be read. */
-internal expect fun decodePicture(bytes: ByteArray): ImageBitmap?

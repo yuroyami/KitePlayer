@@ -44,6 +44,6 @@ class KitePlayerPosterTest {
     @Test
     fun theBytesOfACoverBecomeAPicture() {
         val bytes = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(7, 5, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
-        assertEquals(7 to 5, assertNotNull(decodePicture(bytes)).let { it.width to it.height })
+        assertEquals(7 to 5, assertNotNull(decodePreview(bytes)).let { it.width to it.height })
     }
 }

@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.decodeToImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -334,13 +335,13 @@ private const val VolumeStep = 0.1f
 private val WideControls: Dp = 480.dp
 
 /** As high as a button, so a finger finds it (#1377). */
-private val SeekBarHeight: Dp = 48.dp
+internal val SeekBarHeight: Dp = 48.dp
 private val VolumeWidth: Dp = 96.dp
 internal val ThumbRadius: Dp = 7.dp
 private val PreviewWidth: Dp = 160.dp
 internal val MenuShape = RoundedCornerShape(8.dp)
-private val BarGap = Color(0xC0000000)
-private val BarDot = Color(0xFFFFD54F)
+internal val BarGap = Color(0xC0000000)
+internal val BarDot = Color(0xFFFFD54F)
 
 @Composable
 internal fun Controls(
@@ -1427,9 +1428,60 @@ private fun SeekBar(
     labels: KitePlayerControlsLabels,
     modifier: Modifier,
 ) {
+    if (state.span == null) return
+    val fraction = state.fraction
+    val buffered = state.buffered
+    val chapterMarks = state.chapterMarks
+    val dots = state.markerDots
+    SeekableBar(state, visibility::show, labels, modifier.height(SeekBarHeight), ThumbRadius) { focused ->
+        val radius = ThumbRadius.toPx()
+        val y = size.height / 2
+        val thickness = style.seekBarThickness.toPx()
+        val span = size.width - 2 * radius
+        fun at(part: Float) = Offset(radius + part * span, y)
+        if (focused) drawFocusRing(style, y - radius, 2 * radius)
+        drawLine(style.trackColor, at(0f), at(1f), thickness, StrokeCap.Round)
+        buffered.forEach { drawLine(style.bufferedColor, at(it.start), at(it.endInclusive), thickness, StrokeCap.Round) }
+        drawLine(style.accentColor, at(0f), at(fraction), thickness, StrokeCap.Round)
+        // A gap where a chapter begins, and a dot for a marker (#1619).
+        if (span > 0f) for (mark in readableMarks(chapterMarks, 12.dp.toPx() / span)) {
+            drawRect(BarGap, at(mark) - Offset(1.dp.toPx(), thickness), Size(2.dp.toPx(), 2 * thickness))
+        }
+        dots.forEach { drawCircle(BarDot, 3.dp.toPx(), at(it)) }
+        drawCircle(style.accentColor, if (state.scrubbing || focused) radius else radius * 0.75f, at(fraction))
+    }
+}
+
+/** The ring round a bar that has the focus, 3 dp outside the part that starts at [top] and is [height] high. */
+internal fun DrawScope.drawFocusRing(style: KitePlayerControlsStyle, top: Float, height: Float) {
+    val out = 3.dp.toPx()
+    drawRoundRect(
+        style.focusColor,
+        topLeft = Offset(0f, top - out),
+        size = Size(size.width, height + 2 * out),
+        cornerRadius = CornerRadius(height / 2 + out),
+        style = Stroke(2.dp.toPx()),
+    )
+}
+
+/**
+ * What every seek bar does whatever it looks like: a tap, a drag, the arrow keys and a screen reader, each of which tells
+ * [used]. The bar goes from [inset] to [inset] before the end, and [draw] is told whether it has the focus. Nothing shows
+ * while [state] has nothing to seek in.
+ */
+@Composable
+internal fun SeekableBar(
+    state: SeekBarState,
+    used: () -> Unit,
+    labels: KitePlayerControlsLabels,
+    modifier: Modifier,
+    inset: Dp,
+    draw: DrawScope.(focused: Boolean) -> Unit,
+) {
     val bar = state.span ?: return
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val currentUsed by rememberUpdatedState(used)
     val shown = state.scrubTarget ?: state.position
     // Whole seconds, so a screen reader is not handed a new value on every tick.
     val total = bar.length.inWholeSeconds.coerceAtLeast(1).toFloat()
@@ -1441,13 +1493,8 @@ private fun SeekBar(
     }
     // A screen reader moves the bar by one of these, which an arrow key does too (#1499).
     val steps = ((bar.length / SeekStep).toInt() - 1).coerceAtLeast(0)
-    val fraction = state.fraction
-    val buffered = state.buffered
-    val chapterMarks = state.chapterMarks
-    val dots = state.markerDots
     Canvas(
         modifier
-            .height(SeekBarHeight)
             .semantics {
                 contentDescription = labels.seekBar
                 stateDescription = description
@@ -1456,7 +1503,7 @@ private fun SeekBar(
                     if (!state.seekable || !seconds.isFinite()) return@setProgress false
                     state.startScrub(seconds / total)
                     state.endScrub()
-                    visibility.show()
+                    currentUsed()
                     true
                 }
             }
@@ -1471,32 +1518,8 @@ private fun SeekBar(
                 state.step(step)
             }
             .focusable(interactionSource = interaction)
-            .pointerInput(state, visibility) { barScrub(state, visibility, ThumbRadius.toPx()) },
-    ) {
-        val radius = ThumbRadius.toPx()
-        val y = size.height / 2
-        val thickness = style.seekBarThickness.toPx()
-        val span = size.width - 2 * radius
-        fun at(part: Float) = Offset(radius + part * span, y)
-        if (focused) {
-            drawRoundRect(
-                style.focusColor,
-                topLeft = Offset(0f, y - radius - 3.dp.toPx()),
-                size = Size(size.width, 2 * (radius + 3.dp.toPx())),
-                cornerRadius = CornerRadius(radius + 3.dp.toPx()),
-                style = Stroke(2.dp.toPx()),
-            )
-        }
-        drawLine(style.trackColor, at(0f), at(1f), thickness, StrokeCap.Round)
-        buffered.forEach { drawLine(style.bufferedColor, at(it.start), at(it.endInclusive), thickness, StrokeCap.Round) }
-        drawLine(style.accentColor, at(0f), at(fraction), thickness, StrokeCap.Round)
-        // A gap where a chapter begins, and a dot for a marker (#1619).
-        if (span > 0f) for (mark in readableMarks(chapterMarks, 12.dp.toPx() / span)) {
-            drawRect(BarGap, at(mark) - Offset(1.dp.toPx(), thickness), Size(2.dp.toPx(), 2 * thickness))
-        }
-        dots.forEach { drawCircle(BarDot, 3.dp.toPx(), at(it)) }
-        drawCircle(style.accentColor, if (state.scrubbing || focused) radius else radius * 0.75f, at(fraction))
-    }
+            .pointerInput(state) { barScrub(state, { currentUsed() }, inset.toPx()) },
+    ) { draw(focused) }
 }
 
 @Composable
@@ -1728,7 +1751,7 @@ private fun PreviewPicture(image: ImageBitmap, picture: StreamThumbnail) {
     }
 }
 
-private fun decodePreview(bytes: ByteArray): ImageBitmap? = try {
+internal fun decodePreview(bytes: ByteArray): ImageBitmap? = try {
     bytes.decodeToImageBitmap()
 } catch (_: Exception) {
     null
@@ -1747,14 +1770,14 @@ private fun AtFraction(fraction: Float, inset: Float, modifier: Modifier, conten
 }
 
 /** A press, a drag and a release on the seek bar. A press is a seek; a drag is a scrub. */
-private suspend fun PointerInputScope.barScrub(state: SeekBarState, visibility: ControlsVisibility, inset: Float) {
+private suspend fun PointerInputScope.barScrub(state: SeekBarState, used: () -> Unit, inset: Float) {
     fun fractionAt(x: Float) = ((x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
     awaitEachGesture {
         val down = awaitFirstDown()
         if (!state.seekable) return@awaitEachGesture
         down.consume()
         state.startScrub(fractionAt(down.position.x))
-        visibility.show()
+        used()
         var lifted = false
         try {
             while (true) {
@@ -1771,7 +1794,7 @@ private suspend fun PointerInputScope.barScrub(state: SeekBarState, visibility: 
             }
         } finally {
             if (lifted) state.endScrub() else state.cancelScrub()
-            visibility.show()
+            used()
         }
     }
 }

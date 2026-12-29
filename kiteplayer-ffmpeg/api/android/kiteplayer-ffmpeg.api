@@ -211,6 +211,8 @@ public final class io/github/yuroyami/kiteplayer/ffmpeg/Waveform {
 
 public final class io/github/yuroyami/kiteplayer/ffmpeg/Waveforms {
 	public static final field INSTANCE Lio/github/yuroyami/kiteplayer/ffmpeg/Waveforms;
+	public final fun filling-tKoaZp0 (Lio/github/yuroyami/kiteplayer/MediaItem;ILio/github/yuroyami/kiteplayer/TrackId;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun filling-tKoaZp0$default (Lio/github/yuroyami/kiteplayer/ffmpeg/Waveforms;Lio/github/yuroyami/kiteplayer/MediaItem;ILio/github/yuroyami/kiteplayer/TrackId;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun of-rvjwDTY (Lio/github/yuroyami/kiteplayer/MediaItem;ILio/github/yuroyami/kiteplayer/TrackId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun of-rvjwDTY$default (Lio/github/yuroyami/kiteplayer/ffmpeg/Waveforms;Lio/github/yuroyami/kiteplayer/MediaItem;ILio/github/yuroyami/kiteplayer/TrackId;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }

@@ -12,6 +12,11 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- The player finds the real length of a file that does not state it, such as a WebM that a browser recorded, a file from
+  a pipe or an AAC song without a container. It reads beside playback, all packets of a file on the device and only the
+  last ones of a Matroska file on a server, and `PlayerSnapshot.duration` then changes once. `inspect(media, cover,
+  exactDuration = true)` answers it for a library, and `MediaInspection.durationIsEstimate` says when a length is a
+  guess. An AVI from a pipe no longer claims hours, and a file that played to its end has the length it played (#1826).
 - An app can look up subtitles by the film itself: `KitePlayer.fingerprint` gives the hash and the size that subtitle sites
   match by, and `findSubtitles` asks a `SubtitleProvider` of the app with them, the title, the season, the episode and the
   languages. `docs/subtitles.md` shows a provider for OpenSubtitles (#1633).
@@ -1193,6 +1198,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- An HLS film with an advertisement inside, in fragmented MP4 with its sound or its subtitles in playlists of their own, keeps picture, sound and lines together after the advertisement. The sound jumped back by the length of the advertisement, and the lines came too early. `readSubtitleLines` and `exportSubtitles` give the right times for such a film too, in MPEG-TS as well, and a live channel that is joined inside an advertisement shows its picture (#1937).
 - A recorded TV channel in HLS keeps its position after a seek when the clock of the stream starts again inside the
   film. Before, the position fell to minus 26 hours, and a seek near that place ended the film (#1936).
 - A seek back in a live HLS channel works after an advertisement or a restart of the encoder, where the stream

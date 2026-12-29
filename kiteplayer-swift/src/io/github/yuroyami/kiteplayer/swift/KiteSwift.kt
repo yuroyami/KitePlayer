@@ -364,8 +364,8 @@ public object KiteSwift {
     public fun captureView(player: KitePlayer, width: Int, height: Int, withSubtitles: Boolean, done: (CapturedFrame?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.captureView(width, height, withSubtitles) }
 
-    public fun inspect(player: KitePlayer, media: MediaItem, cover: Boolean, done: (MediaInspection?, Throwable?) -> Unit): KiteTask =
-        callFor(done) { player.inspect(media, cover) }
+    public fun inspect(player: KitePlayer, media: MediaItem, cover: Boolean, exactDuration: Boolean, done: (MediaInspection?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.inspect(media, cover, exactDuration) }
 
     /** Null for [media] is the open item. Null in both places means that it has no fingerprint. */
     public fun fingerprint(player: KitePlayer, media: MediaItem?, done: (MediaFingerprint?, Throwable?) -> Unit): KiteTask =

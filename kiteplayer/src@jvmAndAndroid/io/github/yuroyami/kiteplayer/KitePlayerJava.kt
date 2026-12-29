@@ -357,6 +357,10 @@ public class KitePlayerJava(
     public fun inspectAsync(media: MediaItem): CompletableFuture<MediaInspection> =
         calls.future { player.inspect(media) }
 
+    /** `KitePlayer.inspect` with the cover, and with the length of a file that does not state it. */
+    public fun inspectAsync(media: MediaItem, cover: Boolean, exactDuration: Boolean): CompletableFuture<MediaInspection> =
+        calls.future { player.inspect(media, cover, exactDuration) }
+
     /** `KitePlayer.measureLoudness`, with null for a silent item (#1679). Cancelling the future stops the reading. */
     public fun measureLoudnessAsync(media: MediaItem): CompletableFuture<MeasuredLoudness?> =
         calls.future { player.measureLoudness(media) }

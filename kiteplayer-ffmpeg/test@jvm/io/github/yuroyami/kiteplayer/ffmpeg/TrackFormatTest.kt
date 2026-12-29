@@ -48,7 +48,9 @@ class TrackFormatTest {
     private fun track(file: File): TrackInfo = player { it.inspect(MediaItem(file.path)).tracks.all.single() }
 
     private fun film(name: String, transfer: String?, format: String, vararg codec: String) = made(
-        name, "-f", "lavfi", "-i", "testsrc2=s=128x72:r=10:d=2", "-pix_fmt", format, *codec,
+        name, "-f", "lavfi", "-i", "testsrc2=s=128x72:r=10:d=2", "-pix_fmt", format,
+        // A newer ffmpeg takes the colours from the pictures, not from the options.
+        *(if (transfer == null) emptyArray() else arrayOf("-vf", "setparams=color_trc=$transfer:color_primaries=bt2020:colorspace=bt2020nc")), *codec,
         *(if (transfer == null) emptyArray() else arrayOf("-color_trc", transfer, "-color_primaries", "bt2020", "-colorspace", "bt2020nc")),
     )
 

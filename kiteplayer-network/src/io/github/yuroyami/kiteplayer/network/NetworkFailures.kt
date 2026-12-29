@@ -60,8 +60,8 @@ private fun words(reason: SourceFailureReason): String = when (reason) {
  * a system without one says only that it does not know the host. [uri] is what was asked for: a server on
  * this very device needs no network.
  */
-internal suspend fun Throwable.orNoNetwork(uri: String): Throwable {
-    val failure = orRefusedByBrowser(uri) as? KtorMediaIoException ?: return this
+internal suspend fun Throwable.orNoNetwork(uri: String, failedBefore: Int = 0): Throwable {
+    val failure = orRefusedByBrowser(uri, failedBefore) as? KtorMediaIoException ?: return this
     if (failure.status != null || failure.reason !in MAY_BE_THE_NETWORK || isThisDevice(uri) || !deviceIsOffline()) return failure
     return KtorMediaIoException(
         "cannot reach the server of ${shownUri(uri)}: ${words(SourceFailureReason.NoNetwork)}",
@@ -75,12 +75,14 @@ internal suspend fun Throwable.orNoNetwork(uri: String): Throwable {
  * This failure, with the rule of the browser as its reason when one kept the page from [uri] (#1783). A browser says the
  * same for a server that refuses the page and for one that is switched off, so the server is asked once more in the
  * form that any page may send. The new failure is not worth another try. Outside of a browser this is the failure itself.
+ * [failedBefore] counts the opens of [uri] that failed so before this one.
  */
-internal suspend fun Throwable.orRefusedByBrowser(uri: String): Throwable {
+internal suspend fun Throwable.orRefusedByBrowser(uri: String, failedBefore: Int = 0): Throwable {
     val failure = this as? KtorMediaIoException ?: return this
     if (failure.status != null || failure.reason != SourceFailureReason.Other || !failure.retryable) return this
-    // A server that answered this page before allows it, and only the connection broke.
-    if (originOrNull(uri)?.let { it in answeredOrigins.value } == true) return this
+    // A server that answered this page before most likely allows it, and only the connection broke. It can allow one
+    // address and refuse another, so an address that never opens is asked about too.
+    if (failedBefore < 2 && originOrNull(uri)?.let { it in answeredOrigins.value } == true) return this
     val refusal = browserRefusal(uri) ?: return this
     val host = runCatching { Url(uri).host }.getOrNull().orEmpty()
     val message = if (refusal.reason == SourceFailureReason.InsecureAddress) {

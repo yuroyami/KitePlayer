@@ -69,6 +69,8 @@ class DroppedControlsTest {
                 )
             },
             "with a label that follows the text size" to plain { addSubview(UILabel(frame = bounds).apply { adjustsFontForContentSizeCategory = true }) },
+            "that uses itself while it is made" to autoreleasepool { WeakReference<UIView>(SelfUsingView()) },
+            "with a field that is filled later" to autoreleasepool { WeakReference<UIView>(LaterFieldView().apply { fill() }) },
             "with a part in a field" to autoreleasepool { WeakReference<UIView>(FieldView()) },
             "with a coroutine that is over" to autoreleasepool { WeakReference<UIView>(WatchingView().apply { watch.cancel() }) },
             "with a spinner" to plain { addSubview(UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)) },
@@ -85,6 +87,20 @@ class DroppedControlsTest {
 
     /** A Kotlin view with one part of the system in it. */
     private class PlainView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0))
+
+    private class SelfUsingView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
+        init {
+            setHidden(true)
+        }
+    }
+
+    private class LaterFieldView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
+        private var part: UIView? = null
+
+        fun fill() {
+            part = UIView(frame = bounds).also { addSubview(it) }
+        }
+    }
 
     private class FieldView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
         val part = UIView(frame = bounds).also { addSubview(it) }

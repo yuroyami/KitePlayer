@@ -526,12 +526,29 @@ class CrossfadeTest {
     )
 
     @Test
-    fun songsOfAnyRateAndChannelCountFadeIntoEachOther() = runTest {
-        val formats = listOf(48_000 to 2, 44_100 to 2, 48_000 to 1, 44_100 to 1, 96_000 to 2)
-        for ((firstRate, firstChannels) in formats) for ((nextRate, nextChannels) in formats) {
+    fun aStereoSongFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(48_000, 2) }
+
+    @Test
+    fun aSongOfACompactDiscFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(44_100, 2) }
+
+    @Test
+    fun aMonoSongFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(48_000, 1) }
+
+    @Test
+    fun aMonoSongOfACompactDiscFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(44_100, 1) }
+
+    @Test
+    fun aSongOfADoubleRateFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(96_000, 2) }
+
+    /** One test for each first song, because all of them in one ran past the limit of a test on a slow machine. */
+    private suspend fun TestScope.fadesIntoEach(firstRate: Int, firstChannels: Int) {
+        for ((nextRate, nextChannels) in listOf(48_000 to 2, 44_100 to 2, 48_000 to 1, 44_100 to 1, 96_000 to 2)) {
             fadeOf(song(440.0, firstRate, firstChannels), song(660.0, nextRate, nextChannels))
         }
-        // An output that runs at the first song's own rate.
+    }
+
+    @Test
+    fun songsFadeInAnOutputAtTheRateOfTheFirst() = runTest {
         fadeOf(song(440.0, 44_100, 2), song(660.0, 48_000, 2), AudioFormat(44_100, 2, SampleFormat.F32))
     }
 

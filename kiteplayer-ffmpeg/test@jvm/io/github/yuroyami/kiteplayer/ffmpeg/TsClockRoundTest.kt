@@ -7,6 +7,7 @@ import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
 
 /** The MPEG-TS clock of a recorded channel starts again after 26.5 hours, which can be inside a film (#1936). */
@@ -49,5 +50,8 @@ class TsClockRoundTest {
                 }
             }
         }
+        val pictures = listOf(5, 9, 12, 13, 14, 17, 30, 38)
+        val got = Thumbnails.at(MediaItem("${folder.path}/film.m3u8"), pictures.map { it.seconds }, exact = false).map { it.position.inWholeMilliseconds }
+        for ((wanted, at) in pictures.zip(got)) assertTrue(at in wanted * 1_000L - 2_100..wanted * 1_000L + 50, "$wanted s shows $at ms")
     }
 }

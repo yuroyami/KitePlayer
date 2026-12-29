@@ -55,6 +55,16 @@ public interface PlayerMediaSource : AutoCloseable {
     public val durationIsEstimate: Boolean get() = false
 
     /**
+     * Reads every packet to find where the media really ends, for a source without a stated [duration] (#1826). It
+     * decodes nothing. The engine calls it on a source that it opened for this alone. Null, the default, when the
+     * packets do not tell.
+     */
+    public suspend fun measureDuration(): Pts? = null
+
+    /** From now on [duration] is [measured], which [measureDuration] of another open answered, and no estimate (#1826). */
+    public fun learnDuration(measured: Pts) {}
+
+    /**
      * False when the source can only read forward, such as a live stream. The engine then refuses
      * seeks, except inside a live stream's [liveWindow]. It turns false when [seekToKeyframe] was refused.
      */

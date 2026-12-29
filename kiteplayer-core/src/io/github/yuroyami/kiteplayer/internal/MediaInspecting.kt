@@ -43,6 +43,10 @@ internal suspend fun inspectMedia(
     cover: Boolean = false,
     /** How an item that is a list of streams is read (#1312). */
     lists: StreamListRules = StreamListRules(unresolved.io),
+    /** Whether a file that does not state its length is read to find it (#1826). */
+    exactDuration: Boolean = false,
+    /** The length that the end of a Matroska file tells, which saves reading all of it. */
+    atTheEnd: suspend () -> io.github.yuroyami.kiteplayer.Pts? = { null },
 ): MediaInspection =
     // A backend open may block its thread, so it never runs on the caller's (#202).
     withContext(blockingWorkDispatcher) {
@@ -52,6 +56,9 @@ internal suspend fun inspectMedia(
         val listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?
         val wholeChapters: List<Chapter>?
         try {
+            if (exactDuration && session.source.lacksLength && unresolved.growth == null) {
+                ((if (session.source.lengthIsAtTheEnd) atTheEnd() else null) ?: session.source.measureDuration())?.let(session.source::learnDuration)
+            }
             first = readInspection(session, media.clip).copy(
                 coverArt = if (cover) readCover(session.source) else null,
                 // A part of the file is one song already.
@@ -248,5 +255,6 @@ internal fun readInspection(session: BackendSession, clip: MediaClip?): MediaIns
         containerBitrateBps = source.containerBitrateBps,
         container = source.container,
         sizeBytes = source.sizeBytes,
+        durationIsEstimate = runsLength == null && itemEndIsEstimate(clip.endUs, source),
     )
 }

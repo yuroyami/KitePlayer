@@ -46,7 +46,8 @@ class WorkerMediaSessionTest {
     @Test
     fun theSessionShowsTheItemAndItsButtonsReachTheWorker() = runTest {
         val sent = mutableListOf<String>()
-        val worker = listeningWorker { sent += it }
+        // Each button also says that somebody is there (#1790).
+        val worker = listeningWorker { if (it != "reportViewerAct") sent += it }
         val player = KitePlayerWorker.onWorkerForTest(worker)
         val session = fakeBrowserSession()
         val media = KitePlayerMediaSession(player, session, 15.seconds)

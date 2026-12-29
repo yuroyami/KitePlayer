@@ -322,8 +322,10 @@ private suspend fun openHls(
     // stream into stream runs where its codec changes, and serves the run the item asks for (#621).
     var lowLatency: HlsLowLatencyReads? = null
     val switch = if (master != null && nested && (master.variants.size > 1 || alone)) {
-        // FFmpeg reads a protected sound with the key of its first map, so a later map is written for that one.
-        val renditions = hlsAudioRenditions(text, master.variants, master.chosen, base, shared = io.keys != null)
+        // A sound that every variant shares goes through the switch too: where the switch moves the times of a part, as it does
+        // for an advertisement in fragmented MP4, the sound has to move with the picture. A protected one is read with the key
+        // of its first map, so a later map is written for that one.
+        val renditions = hlsAudioRenditions(text, master.variants, master.chosen, base, shared = true)
         val passed = passedRenditions(master.playlist, base, renditions)
         // A low-latency playlist is given to FFmpeg one segment per part (#458).
         val reads = HlsLowLatencyReads(

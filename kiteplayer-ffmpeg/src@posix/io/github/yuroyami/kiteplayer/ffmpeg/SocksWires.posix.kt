@@ -28,7 +28,6 @@ import platform.posix.addrinfo
 import platform.posix.errno
 import platform.posix.freeaddrinfo
 import platform.posix.getaddrinfo
-import platform.posix.getsockname
 import platform.posix.memset
 import platform.posix.recv
 import platform.posix.send
@@ -36,7 +35,6 @@ import platform.posix.setsockopt
 import platform.posix.shutdown
 import platform.posix.sockaddr
 import platform.posix.socket
-import platform.posix.socklen_tVar
 import platform.posix.strerror
 import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
@@ -55,7 +53,7 @@ private fun resolve(host: String, port: Int): List<RawAddress> = memScoped {
     while (entry != null) {
         val info = entry.pointed
         val raw = info.ai_addr
-        if (raw != null) found += RawAddress(info.ai_family, info.ai_protocol, raw.reinterpret<ByteVar>().readBytes(info.ai_addrlen.convert<Int>()))
+        if (raw != null) found += RawAddress(info.ai_family, info.ai_protocol, raw.reinterpret<ByteVar>().readBytes(if (info.ai_family == AF_INET) 16 else 28))
         entry = info.ai_next
     }
     freeaddrinfo(result.value)
@@ -89,13 +87,8 @@ internal actual fun listenOnThisDevice(): WireListener {
     if (fd < 0) throw WireFailure("cannot open a socket: ${lastError()}")
     val ready = address.bytes.usePinned { platform.posix.bind(fd, it.addressOf(0).reinterpret<sockaddr>(), address.bytes.size.convert()) } == 0 &&
         platform.posix.listen(fd, 4) == 0
-    val bound = ByteArray(ADDRESS_ROOM)
-    val named = memScoped {
-        val length = alloc<socklen_tVar>()
-        length.value = ADDRESS_ROOM.convert()
-        bound.usePinned { getsockname(fd, it.addressOf(0).reinterpret<sockaddr>(), length.ptr) }
-    }
-    if (!ready || named != 0) {
+    val bound = if (ready) boundAddress(fd) else null
+    if (bound == null) {
         val why = lastError()
         val _ = platform.posix.close(fd)
         throw WireFailure("cannot listen on this device: $why")
@@ -109,7 +102,7 @@ private class PosixListener(private val fd: Int, override val port: Int) : WireL
 
     override fun accept(): Wire? {
         while (true) {
-            val taken = platform.posix.accept(fd, null, null)
+            val taken = acceptFrom(fd)
             if (over) {
                 if (taken >= 0) { val _ = platform.posix.close(taken) }
                 return null
@@ -169,9 +162,14 @@ private class PosixWire(private val fd: Int) : Wire {
     }
 }
 
+/** The socket address that [fd] is bound to, or null when the system does not say. */
+internal expect fun boundAddress(fd: Int): ByteArray?
+
+/** The next connection to the listening socket [fd], or a number below zero. */
+internal expect fun acceptFrom(fd: Int): Int
+
 private fun lastError(): String = strerror(errno)?.toKString() ?: "error $errno"
 
-private const val ADDRESS_ROOM = 128
 private val isApple = when (Platform.osFamily) {
     OsFamily.LINUX, OsFamily.ANDROID -> false
     else -> true

@@ -74,6 +74,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun framePositionAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun getPlayer ()Lio/github/yuroyami/kiteplayer/KitePlayer;
 	public final fun inspectAsync (Lio/github/yuroyami/kiteplayer/MediaItem;)Ljava/util/concurrent/CompletableFuture;
+	public final fun inspectAsync (Lio/github/yuroyami/kiteplayer/MediaItem;ZZ)Ljava/util/concurrent/CompletableFuture;
 	public static final fun isAvailable ()Z
 	public static final fun itemResolver (Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;
 	public static final fun itemResolver (Ljava/util/function/Function;Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/MediaItemResolver;

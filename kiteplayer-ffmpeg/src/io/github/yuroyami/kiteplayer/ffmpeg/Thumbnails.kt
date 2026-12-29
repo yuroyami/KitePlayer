@@ -220,6 +220,15 @@ internal class ShownPictures(
     /** How many pictures were decoded one after the other from the start, or a negative number after a move. */
     private var decoded = 0L
 
+    /** The length of an HLS film, whose times need care where its clock starts again, or null for all else. */
+    private val hlsLength: Long? = source.durationMicros.takeIf { source.formatName == "hls" }
+
+    /** Where to seek for [micros]: earlier where the clock of the film starts again. */
+    private fun aimFor(micros: Long): Long = hlsLength?.let { beforeClockRound(micros, source.startTimeMicros, it, segment = null) } ?: micros
+
+    private fun onTimeline(micros: Long): Long =
+        (if (hlsLength != null) onOneClock(micros, source.startTimeMicros) else micros) - source.startTimeMicros
+
     /**
      * The picture on screen at [micros] (#1158): the last one that starts at or before it, so the
      * last picture of the stream for a place at or past its end, and the first one for a place
@@ -257,6 +266,8 @@ internal class ShownPictures(
      * asks for the same one at each step (#1871).
      */
     suspend fun keyframeAt(micros: Long, had: (Long) -> Long? = { null }): Keyframe? {
+        // Near that place the seek lands on an earlier keyframe, so the film is decoded on from it.
+        if (aimFor(micros) != micros) return Keyframe(at(micros), givenUs)
         // A container with no index can land past the place it was asked for.
         for (back in longArrayOf(0L, 2_000_000L, 20_000_000L, Long.MAX_VALUE)) {
             val from = if (back >= micros) 0L else micros - back
@@ -295,7 +306,7 @@ internal class ShownPictures(
             val packet = reader.read() ?: return null
             packet.use {
                 if (!it.isKeyframe) return@use
-                if (it.ptsMicros?.let { at -> skip(at - source.startTimeMicros) } == true) return null
+                if (it.ptsMicros?.let { at -> skip(onTimeline(at)) } == true) return null
                 if (decoder.send(it)) return drained()
             }
         }
@@ -315,7 +326,7 @@ internal class ShownPictures(
         if (fresh && from == 0L && !always) return true
         if (stuck) return false
         try {
-            reader.seek(from)
+            reader.seek(aimFor(from))
         } catch (failure: FFmpegException) {
             if (failure.error !is FFmpegError.SeekRefused) throw failure
             stuck = true
@@ -397,7 +408,7 @@ internal class ShownPictures(
 
     private fun startOf(frame: Frame): Long? {
         val info = frame.info
-        return if (info.hasPts) (info.ptsSeconds * 1_000_000).roundToLong() - source.startTimeMicros else null
+        return if (info.hasPts) onTimeline((info.ptsSeconds * 1_000_000).roundToLong()) else null
     }
 
     override fun close() {

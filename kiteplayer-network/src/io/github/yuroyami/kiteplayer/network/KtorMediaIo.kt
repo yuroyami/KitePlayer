@@ -390,9 +390,9 @@ public class KtorMediaIo private constructor(
             } catch (failure: Throwable) {
                 // The caller's own cancellation ends the open. Anything else is the connection's.
                 currentCoroutineContext().ensureActive()
-                failure.orRefusedByBrowser(uri)
+                failure.orRefusedByBrowser(uri, attempts)
             }
-            if (closed || !client.isActive || !policy.mayReconnect(attempts, started.elapsedNow()) || !mayOpenAgainAfter(failure, rule)) throw failure.orNoNetwork(uri)
+            if (closed || !client.isActive || !policy.mayReconnect(attempts, started.elapsedNow()) || !mayOpenAgainAfter(failure, rule)) throw failure.orNoNetwork(uri, attempts)
             val wait = policy.waitBefore(attempts + 1, started.elapsedNow(), failure)
             attempts++
             warningSink(PlaybackWarning.SourceReconnecting(0, attempts, failure.message ?: failure.toString()))

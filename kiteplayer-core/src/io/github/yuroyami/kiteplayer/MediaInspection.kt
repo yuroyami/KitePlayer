@@ -50,6 +50,11 @@ public class MediaInspection(
      * for every other file. [KitePlayer.openPlaylist] with the address of the file plays them.
      */
     public val songs: List<MediaItem> = emptyList(),
+    /**
+     * True when [duration] is only a guess from the bit rate, as [PlayerSnapshot.durationIsEstimate] is. An inspection
+     * that asks for the exact length finds the real one.
+     */
+    public val durationIsEstimate: Boolean = false,
 ) {
     /** The constructor from before [runs], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -75,7 +80,8 @@ public class MediaInspection(
             coverArt == other.coverArt &&
             container == other.container &&
             sizeBytes == other.sizeBytes &&
-            songs == other.songs
+            songs == other.songs &&
+            durationIsEstimate == other.durationIsEstimate
     }
 
     override fun hashCode(): Int {
@@ -90,13 +96,14 @@ public class MediaInspection(
         result = 31 * result + container.hashCode()
         result = 31 * result + sizeBytes.hashCode()
         result = 31 * result + songs.hashCode()
+        result = 31 * result + durationIsEstimate.hashCode()
         return result
     }
 
     override fun toString(): String =
         "MediaInspection(duration=$duration, tracks=$tracks, metadata=$metadata, " +
             "chapters=$chapters, seekable=$seekable, containerBitrateBps=$containerBitrateBps, runs=$runs, " +
-            "coverArt=$coverArt, container=$container, sizeBytes=$sizeBytes, songs=$songs)"
+            "coverArt=$coverArt, container=$container, sizeBytes=$sizeBytes, songs=$songs, durationIsEstimate=$durationIsEstimate)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -111,6 +118,7 @@ public class MediaInspection(
         container: MediaContainer? = this.container,
         sizeBytes: Long? = this.sizeBytes,
         songs: List<MediaItem> = this.songs,
+        durationIsEstimate: Boolean = this.durationIsEstimate,
     ): MediaInspection = MediaInspection(
         duration = duration,
         tracks = tracks,
@@ -123,6 +131,7 @@ public class MediaInspection(
         container = container,
         sizeBytes = sizeBytes,
         songs = songs,
+        durationIsEstimate = durationIsEstimate,
     )
 
     /** The copy from before [runs], kept for compiled callers. */
@@ -202,3 +211,12 @@ public suspend fun inspect(media: MediaItem, backend: MediaBackend): MediaInspec
 @Throws(Exception::class)
 public suspend fun inspect(media: MediaItem, backend: MediaBackend, cover: Boolean): MediaInspection =
     inspectMedia(backend, media, cover = cover)
+
+/**
+ * [inspect] that also finds the length of a file that does not state it when [exactDuration] is true (#1826),
+ * such as a recording of a web page or an AAC song without a container. It decodes nothing. It can read the
+ * whole file, a file on a server too, so a library asks once and keeps the answer.
+ */
+@Throws(Exception::class)
+public suspend fun inspect(media: MediaItem, backend: MediaBackend, cover: Boolean, exactDuration: Boolean): MediaInspection =
+    inspectMedia(backend, media, cover = cover, exactDuration = exactDuration)

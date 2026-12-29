@@ -2667,6 +2667,14 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public suspend fun inspect(media: MediaItem, cover: Boolean): MediaInspection = core.inspect(media, cover)
 
     /**
+     * [inspect] that also finds the length of a file that does not state it when [exactDuration] is true (#1826),
+     * such as a recording of a web page or an AAC song without a container. It decodes nothing. It can read the
+     * whole file, a file on a server too, so a library asks once and keeps the answer.
+     */
+    @Throws(Exception::class)
+    public suspend fun inspect(media: MediaItem, cover: Boolean, exactDuration: Boolean): MediaInspection = core.inspect(media, cover, exactDuration)
+
+    /**
      * [scanAudio] through this player's backend, with the reader rules of playback: the item's own
      * reader factory, then a configured resolver, then automatic network providers. The playback byte
      * cache is not shared. Null [track] picks what an open would, including preferred languages.

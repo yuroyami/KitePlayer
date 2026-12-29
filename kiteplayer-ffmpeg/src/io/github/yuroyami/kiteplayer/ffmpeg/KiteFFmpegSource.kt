@@ -6,6 +6,8 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteffmpeg.startTimecode
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 
 import io.github.yuroyami.kiteplayer.Chapter
@@ -491,7 +493,7 @@ public class KiteFFmpegSource internal constructor(
         .mapNotNull { stream ->
             val bytes = stream.codecExtradata?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             MediaAttachment(
-                fileName = stream.metadata["filename"] ?: "attachment-${stream.index}",
+                fileName = stream.metadata["filename"]?.substringAfterLast('/')?.substringAfterLast('\\') ?: "attachment-${stream.index}",
                 mimeType = stream.metadata["mimetype"],
                 data = bytes,
             )
@@ -515,7 +517,56 @@ public class KiteFFmpegSource internal constructor(
     private val arrivingScale: Double
         get() = sizeAtOpen?.takeIf { it > 0 }?.let { seen -> arriving?.invoke()?.toDouble()?.div(seen) }?.coerceAtLeast(1.0) ?: 1.0
 
+    // An AVI from a pipe states 2^30 pictures, the count that its writer never put right (#1826).
     private val openDuration: Pts? = mapper.mapDuration(source.durationMicros)
+        .takeUnless { source.formatName == "avi" && source.streams.any { it.declaredFrameCount == 1L shl 30 } }
+
+    /** The length that another open measured, or null. */
+    @kotlin.concurrent.Volatile
+    private var learnedDuration: Pts? = null
+
+    override fun learnDuration(measured: Pts) {
+        learnedDuration = measured
+    }
+
+    override suspend fun measureDuration(): Pts? {
+        val wanted = source.streams.filter { (it.type == MediaType.Audio || it.type == MediaType.Video) && !it.disposition.attachedPicture }
+        if (wanted.isEmpty() || growing != null) return null
+        val reader = source.openReader(wanted)
+        return try {
+            endOf(reader)
+        } finally {
+            reader.close()
+        }
+    }
+
+    /** Where the last packet of [reader] ends, or null when none has a time. A packet without one follows the last. */
+    private suspend fun endOf(reader: SourceReader): Pts? {
+        val ends = HashMap<Int, Long>()
+        var latest: Long? = null
+        var count = 0
+        while (true) {
+            if (count++ % 256 == 0) currentCoroutineContext().ensureActive()
+            // A file that breaks off is as long as what can be read.
+            val packet = try {
+                reader.read()
+            } catch (failure: FFmpegException) {
+                if (failure.error is FFmpegError.Interrupted) throw failure
+                null
+            } ?: break
+            val held = packet.toPlayer(mapper)
+            val stream = held.streamIndex
+            val before = ends[stream] ?: 0L
+            val at = held.pts?.micros ?: before
+            val length = held.duration?.micros ?: 0L
+            held.close()
+            // Without a stated length the last picture stays as long as the one before it.
+            val end = at + if (length > 0) length else (at - before).takeIf { it in 0..1_000_000 } ?: 0L
+            ends[stream] = maxOf(before, if (length > 0) end else at)
+            latest = maxOf(latest ?: end, end)
+        }
+        return latest?.takeIf { it > 0 }?.let(::Pts)
+    }
 
     /**
      * The length of the content. A file still being written grows (#430), so its length is the
@@ -527,6 +578,7 @@ public class KiteFFmpegSource internal constructor(
         if (isPicture) return null
         // A live stream run has no length, even when its playlist ended (#706).
         if (streamRuns?.live == true) return null
+        learnedDuration?.let { return it }
         val atOpen = openDuration ?: return null
         window?.eventLength()?.let { return Pts(maxOf(it, atOpen.micros)) }
         val growing = growing ?: return Pts((atOpen.micros * arrivingScale).toLong())
@@ -540,8 +592,8 @@ public class KiteFFmpegSource internal constructor(
     // (#422). The length of a file still being written is one until it ends (#430), and so is that
     // of a live event (#1453).
     override val durationIsEstimate: Boolean
-        get() = growing != null || arrivingScale > 1.0 || source.durationOrigin == io.github.yuroyami.kiteffmpeg.DurationOrigin.Bitrate ||
-            openDuration != null && window?.eventGrows() == true
+        get() = learnedDuration == null && (growing != null || arrivingScale > 1.0 || source.durationOrigin == io.github.yuroyami.kiteffmpeg.DurationOrigin.Bitrate ||
+            openDuration != null && window?.eventGrows() == true)
 
     /**
      * Read from the input, never assumed. False for a pipe or a capture device, and a player that
@@ -761,6 +813,8 @@ public class KiteFFmpegSource internal constructor(
         // A SCTE-35 stream is read too, never shown, for its splices (#702).
         signalStreams = spliceStreamsFor(selected, knownStreams, knownPrograms)
         val reading = (selected + signalStreams).distinctBy { it.index }
+        // Nothing else places the lines of a stream in parts then.
+        switch?.textAlone = selected.all { it.type == MediaType.Subtitle }
         if (open == null) reader = source.openReader(reading) else open.reselect(reading)
         if (selected.none { it.index == picturePlayed()?.index }) firstPictureUs = null
         readStreams = selected
@@ -1081,12 +1135,8 @@ public class KiteFFmpegSource internal constructor(
      * yuroyami/KiteFFmpeg#603. Such a seek goes to the segment before it, and the lanes drop what comes too early.
      */
     private fun beforeTheClockStartsAgain(target: Long): Long {
-        val length = source.durationMicros
-        if (source.formatName != "hls" || length == null) return target
-        val place = -source.startTimeMicros.mod(TS_CLOCK_ROUND_US) + TS_CLOCK_ROUND_US
-        if (place > length) return target
-        val segment = times?.longestMicros?.takeIf { it > 0 } ?: 10_000_000L
-        return if (target in place - segment..place + segment) (place - segment - 1_000).coerceAtLeast(0L) else target
+        if (source.formatName != "hls") return target
+        return beforeClockRound(target, source.startTimeMicros, source.durationMicros ?: return target, times?.longestMicros?.takeIf { it > 0 })
     }
 
     /** The time of the file's first picture that decodes on its own, as far as the reads have told (#1830). */
@@ -1465,7 +1515,7 @@ internal class TimestampMapper(
 ) {
 
     private fun unwrapped(micros: Long): Long =
-        if (wraps && micros < containerStartMicros - TS_CLOCK_ROUND_US / 2) micros + TS_CLOCK_ROUND_US else micros
+        if (wraps) onOneClock(micros, containerStartMicros) else micros
 
     /**
      * Microseconds added to each stream's timestamps, by KiteFFmpeg stream index, so that a stream
@@ -1506,6 +1556,17 @@ internal class TimestampMapper(
 
 /** How long the 33 bit clock of an MPEG transport stream runs before it starts again. */
 private const val TS_CLOCK_ROUND_US = 95_443_717_688L
+
+/** [micros] of an HLS film that starts at [start], one round later when it came out half a round before the start (yuroyami/KiteFFmpeg#603). */
+internal fun onOneClock(micros: Long, start: Long): Long = if (micros < start - TS_CLOCK_ROUND_US / 2) micros + TS_CLOCK_ROUND_US else micros
+
+/** Where to seek for [target] of an HLS film of [length] that starts at [start]: before the segment where its clock starts again, when it is near. */
+internal fun beforeClockRound(target: Long, start: Long, length: Long, segment: Long?): Long {
+    val place = -start.mod(TS_CLOCK_ROUND_US) + TS_CLOCK_ROUND_US
+    if (place > length) return target
+    val around = segment ?: 10_000_000L
+    return if (target in place - around..place + around) (place - around - 1_000).coerceAtLeast(0L) else target
+}
 
 /** The point [positionUs] of the timeline, which a camera captured at [epochUs] by its own clock (#1305). */
 private class CapturedAt(private val positionUs: Long, private val epochUs: Long) {

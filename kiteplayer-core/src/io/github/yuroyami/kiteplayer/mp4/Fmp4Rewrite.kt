@@ -171,8 +171,10 @@ public object Fmp4Rewrite {
         // The decode time each track's next sample must pass: for a joined plan, the time just
         // before the segment's first picture shows.
         val decoded = carried ?: LongArray(plans.size) { track ->
-            if (!plans[track].joined) return@LongArray -1L
             val placing = Placing(plans[track])
+            if (!plans[track].joined) {
+                return@LongArray minOf(fragments[track].firstOrNull()?.samples?.firstOrNull()?.let { placing.placed(it.decodeTime) } ?: 0L, 0L) - 1
+            }
             val first = fragments[track].minOfOrNull { fragment ->
                 fragment.samples.filter(placing::keeps).minOfOrNull { placing.placed(it.decodeTime + it.compositionOffset) } ?: Long.MAX_VALUE
             } ?: 0L
@@ -193,17 +195,19 @@ public object Fmp4Rewrite {
         private val source = plan.source.timescale
         private val target = plan.target.timescale
 
-        // The reader takes the target's edit offset from a time the source's was meant for. A time
-        // the difference would put before zero, which no box can state, stays at zero.
+        // The reader takes the target's edit offset from a time the source's was meant for. An empty edit of the target is
+        // time that the reader adds, so a part that shows before that edit's end is stated before zero. ISO/IEC 14496-12 has
+        // no such time, and FFmpeg reads the 64 bits of a `tfdt` as a signed number. Any other time before zero stays at zero.
         private val edit = plan.target.timeOffset - scaled(plan.source.timeOffset, source, target)
 
         fun moved(ticks: Long): Long {
             val at = micros(ticks, source) + plan.shiftMicros
-            if (at < 0) throw Fmp4UnsupportedException("the media lies before the start of the stream")
+            // The source's own empty edit is time that its samples do not count.
+            if (at < 0 && at + micros(maxOf(-plan.source.timeOffset, 0L), source) < 0) throw Fmp4UnsupportedException("the media lies before the start of the stream")
             return at
         }
 
-        fun placed(ticks: Long): Long = (ticks(moved(ticks), target) + edit).coerceAtLeast(0)
+        fun placed(ticks: Long): Long = (ticks(moved(ticks), target) + edit).coerceAtLeast(minOf(plan.target.timeOffset, 0L))
 
         fun keeps(sample: Fmp4.Sample): Boolean = plan.endMicros == null || moved(sample.decodeTime) < plan.endMicros
     }

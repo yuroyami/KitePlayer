@@ -142,6 +142,9 @@ internal class MediaScript(
      */
     val declaredDurationUs: Long? = null,
     val durationIsEstimate: Boolean = false,
+    /** What an open that measures the length answers, after [measureTakes], or null (#1826). */
+    val measuredUs: Long? = null,
+    val measureTakes: kotlin.time.Duration = kotlin.time.Duration.ZERO,
     /** The declared length as it stands at each read, for a file still being written (#430). Overrides [declaredDurationUs]. */
     val declaredDurationNowUs: (() -> Long)? = null,
     /** True models an HLS master whose sounds are renditions downloaded on their own (#455). */
@@ -1534,8 +1537,16 @@ internal class ScriptedSource(
         }
     }
 
-    override val duration: Pts? get() = if (script.live) null else Pts(script.declaredDurationNowUs?.invoke() ?: script.declaredDurationUs ?: script.durationUs)
-    override val durationIsEstimate: Boolean get() = script.durationIsEstimate
+    override val duration: Pts? get() = learned ?: if (script.live) null else Pts(script.declaredDurationNowUs?.invoke() ?: script.declaredDurationUs ?: script.durationUs)
+    private var learned: Pts? = null
+    override val durationIsEstimate: Boolean get() = learned == null && script.durationIsEstimate
+    override fun learnDuration(measured: Pts) {
+        learned = measured
+    }
+    override suspend fun measureDuration(): Pts? {
+        kotlinx.coroutines.delay(script.measureTakes)
+        return script.measuredUs?.let(::Pts)
+    }
     override val separateAudioRenditions: Boolean get() = script.separateAudioRenditions
     override fun leavesOut(from: Pts, until: Pts): Boolean =
         script.leftOutUs?.let { from.micros < it.last && until.micros > it.first } == true

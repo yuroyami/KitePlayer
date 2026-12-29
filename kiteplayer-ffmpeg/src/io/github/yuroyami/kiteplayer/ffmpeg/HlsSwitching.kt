@@ -207,6 +207,22 @@ internal class HlsVariantSwitch(
     private val initAddress = "${root}init"
     private val segmentAddress = "${root}segment/"
 
+    /** Where the subtitle playlists of [passThrough] have their segments, when the switch places those in time. */
+    private val textAddress = "${root}text/"
+
+    /** The newest read of each subtitle playlist served with addresses under [textAddress], by its place in [passThrough]. Under [lock]. */
+    private val texts = HashMap<Int, HlsMediaPlaylist>()
+
+    /** How far the lines of each part move when they are read alone, by its discontinuity sequence number. Under [lock]. */
+    private val textShifts = HashMap<Long, Long>()
+
+    /**
+     * True when a subtitle track is read with no sound and no picture beside it. FFmpeg places the lines of a part by the
+     * packets of the sound and the picture, so nothing places them then, and the switch does.
+     */
+    @kotlin.concurrent.Volatile
+    var textAlone: Boolean = false
+
     /** The variant whose segments FFmpeg is given, the leader's for an audio rendition. */
     private val current: Int get() = leader?.selected ?: target.value
 
@@ -316,6 +332,7 @@ internal class HlsVariantSwitch(
     private var layered = false
 
     /** The discontinuity sequence number of the first segment served, whose part keeps its times. */
+    @kotlin.concurrent.Volatile
     private var anchor: Long? = null
 
     /** How far each later part's times move, in microseconds, by its discontinuity sequence number. */
@@ -366,6 +383,7 @@ internal class HlsVariantSwitch(
             address == playlistAddress -> playlist()
             address.startsWith(initAddress) -> initialization()
             address.startsWith(segmentAddress) -> segment(address)
+            address.startsWith(textAddress) -> text(address)
             else -> null
         }
     }
@@ -401,7 +419,100 @@ internal class HlsVariantSwitch(
         val (bytes, location) = prefetch(address) ?: fetched(address, read) ?: return null
         relist(1 + lanes.size + passThrough.indexOf(address), bytes, location)
         val text = playing?.let { windowed(bytes.decodeToString()) }
+        val index = passThrough.indexOf(address)
+        placed(index, text ?: bytes.decodeToString(), location)?.let { return BytesMediaIo(it.encodeToByteArray(), playlistAddress) }
         return BytesMediaIo(text?.encodeToByteArray() ?: bytes, location)
+    }
+
+    /**
+     * The subtitle playlist [text] with its segments at addresses of this switch, so that their lines move with the part
+     * they belong to, or null for one that needs no such step: a playlist with no discontinuity, one of sound, or one that
+     * the switch does not understand.
+     */
+    private suspend fun placed(index: Int, text: String, location: String): String? {
+        if ("#EXT-X-DISCONTINUITY" !in text) return null
+        val playlist = readSwitchablePlaylist(text, location, "${textAddress}$index/init", "${textAddress}$index/") ?: return null
+        if (playlist.init != null || playlist.segments.firstOrNull()?.isWebVtt() != true) return null
+        lock.withLock { texts[index] = playlist }
+        return playlist.served
+    }
+
+    /** The segment of a subtitle playlist that [address], one under [textAddress], stands for. Called with [lock] held. */
+    private fun textSegment(address: String): HlsSegment? {
+        val (index, sequence) = address.substring(textAddress.length).split('/').takeIf { it.size == 2 } ?: return null
+        return texts[index.toIntOrNull()]?.at(sequence.substringBefore('.').toLongOrNull() ?: return null)
+    }
+
+    /** The WebVTT segment at [address], one under [textAddress], with its lines moved as its part is. */
+    private suspend fun text(address: String): MediaIo? {
+        val segment = lock.withLock { textSegment(address) } ?: return null
+        if (segment.gap) return MissingSegment(segment.durationMicros)
+        val shift = try {
+            if (textAlone) aloneShiftOf(segment.discontinuitySequence) else shiftOfPart(segment.discontinuitySequence)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            // The lines are then where the server wrote them.
+            null
+        }
+        if (shift == null || shift == 0L) return sliceOf(segment.address, segment.offset, segment.length)
+        val moved = movedWebVtt(plainOf(segment) ?: return null, shift)
+        return BytesMediaIo(encryptedFor(cipherOf(segment), moved, segment.address) ?: return null, segment.address)
+    }
+
+    /**
+     * How far the switch moves the times of the variant's part numbered [part], in microseconds, or null when it moves none.
+     * The sound and the lines of a part are on the clock of its pictures, so they move by the same.
+     */
+    private suspend fun shiftOfPart(part: Long): Long? {
+        var found: Pair<Loaded, HlsSegment>? = null
+        var timeline: Timeline? = null
+        val helds = HashMap<MapKey, Held>()
+        lock.withLock {
+            val first = init ?: return null
+            val anchored = anchor ?: return null
+            if (!layered) return null
+            if (part == anchored) return 0L
+            shifts[part]?.let { return it }
+            found = firstOf(part) ?: return null
+            timeline = Timeline(first, anchored, HashMap(shifts), lastEnd)
+            helds.putAll(this.helds)
+        }
+        val (owner, segment) = found ?: return null
+        val shift = shiftOf(owner.playlist.segments, segment, plainOf(segment) ?: return null, timeline ?: return null, helds)
+        return lock.withLock { shifts.getOrPut(part) { shift } }
+    }
+
+    /**
+     * How far the lines of the part numbered [part] move when nothing but them is read: from the clock of the part to where
+     * the playlist has it, on the clock of the first part. Null when a part says no time that the switch can read.
+     */
+    private suspend fun aloneShiftOf(part: Long): Long? {
+        val (first, segment) = lock.withLock {
+            textShifts[part]?.let { return it }
+            val playlist = (loaded[current] ?: loaded.firstNotNullOfOrNull { it } ?: return null).playlist
+            (playlist.segments.firstOrNull { !it.gap } ?: return null) to (firstOf(part)?.second ?: return null)
+        }
+        val shift = if (first.discontinuitySequence == part) {
+            0L
+        } else {
+            val clock = clockOf(first) ?: return null
+            clock + segment.startMicros - first.startMicros - (clockOf(segment) ?: return null)
+        }
+        return lock.withLock { textShifts.getOrPut(part) { shift } }
+    }
+
+    /** The first segment of the part numbered [part] that the server has, with the playlist that lists it. Called with [lock] held. */
+    private fun firstOf(part: Long): Pair<Loaded, HlsSegment>? =
+        (sequenceOf(loaded[current]) + sequenceOf(listed) + loaded.asSequence()).firstNotNullOfOrNull { read ->
+            read?.playlist?.segments?.firstOrNull { it.discontinuitySequence == part && !it.gap }?.let { read to it }
+        }
+
+    /** The first time in [segment], in microseconds on its own clock, or null when it says none that is read here. */
+    private suspend fun clockOf(segment: HlsSegment): Long? {
+        val map = segment.init ?: return startOf(segment)?.let(::tsClockOf)
+        val tracks = (heldOf(map, HashMap()) as? Held.Tracks)?.tracks ?: return null
+        return startMicros(plainOf(segment) ?: return null, tracks.firstOrNull { it.handler == "vide" } ?: tracks.firstOrNull() ?: return null)
     }
 
     /** The whole text at [address] from [read], with the address it came from, or null when it opens nothing. */
@@ -591,7 +702,10 @@ internal class HlsVariantSwitch(
      * What the MPEG-TS [segment] carries by its program map, read from its first bytes and
      * decrypted where it is under an AES-128 key (#1020), or null when they hold none.
      */
-    private suspend fun programOf(segment: HlsSegment): String? {
+    private suspend fun programOf(segment: HlsSegment): String? = startOf(segment)?.let { tsProgramOf(it) }
+
+    /** The first bytes of the MPEG-TS [segment], decrypted where it is under an AES-128 key. */
+    private suspend fun startOf(segment: HlsSegment): ByteArray? {
         val probe = segment.length?.let { minOf(it, TS_PROGRAM_PROBE_BYTES) } ?: TS_PROGRAM_PROBE_BYTES
         val reader = sliceOf(segment.address, segment.offset, probe) ?: return null
         val bytes = try {
@@ -599,11 +713,11 @@ internal class HlsVariantSwitch(
         } finally {
             reader.close()
         }
-        if (segment.key.isEmpty()) return tsProgramOf(bytes)
+        if (segment.key.isEmpty()) return bytes
         // CBC decrypts any whole blocks from the start, so the prefix needs no padding.
         val key = keyAt(segment.keyAddress ?: return null) ?: return null
         val blocks = bytes.copyOf(bytes.size - bytes.size % 16)
-        return tsProgramOf(Aes128Cbc.decrypt(blocks, key, segment.keyIv ?: numberedIv(segment.sequence), padded = false))
+        return Aes128Cbc.decrypt(blocks, key, segment.keyIv ?: numberedIv(segment.sequence), padded = false)
     }
 
     /**
@@ -669,6 +783,7 @@ internal class HlsVariantSwitch(
                 address == playlistAddress -> addresses[current]
                 address.startsWith(initAddress) -> init?.address
                 address.startsWith(segmentAddress) -> sequenceOf(address)?.let(::find)?.second?.address
+                address.startsWith(textAddress) -> textSegment(address)?.address
                 else -> null
             } ?: address
         }
@@ -1089,7 +1204,8 @@ internal class HlsVariantSwitch(
             val segment = standIn?.second ?: found.second
             val map = segment.init ?: owner.playlist.init
             val first = init
-            val anchored = anchor ?: segment.discontinuitySequence.also { anchor = it }
+            // A sound that is read later than the picture is on the picture's timeline all the same.
+            val anchored = anchor ?: (leader?.anchor ?: segment.discontinuitySequence).also { anchor = it }
             // Each part but the first served moves its times once the stream has had a second map (#621).
             val moves = layered && first != null && segment.discontinuitySequence != anchored
             Asked(
@@ -1150,7 +1266,12 @@ internal class HlsVariantSwitch(
         val plain = asked.source?.let { decrypted(bytes, it.address, it.iv, segment.sequence, segment.address) ?: return null } ?: bytes
         val timeline = asked.timeline
         val own = if (timeline != null && asked.whole) trackOf(segment, timeline.first, read) else null
-        val shift = if (fit is Fit.Plans && asked.moves && timeline != null) shiftOf(asked.owner.playlist.segments, segment, plain, timeline, read) else 0L
+        val shift = if (fit is Fit.Plans && asked.moves && timeline != null) {
+            // The sound of a part keeps its place beside the pictures of it.
+            leader?.shiftOfPart(segment.discontinuitySequence) ?: shiftOf(asked.owner.playlist.segments, segment, plain, timeline, read)
+        } else {
+            0L
+        }
         val end = own?.let { endMicros(plain, it) }
         val joined = lock.withLock {
             if (asked.moves && segment.discontinuitySequence !in shifts) shifts[segment.discontinuitySequence] = shift
@@ -1305,6 +1426,28 @@ internal class HlsVariantSwitch(
         if (a == null || b == null) a == null && b == null else a.address == b.address && a.iv.contentEquals(b.iv)
 
     companion object {
+        private val MPEGTS_OF_MAP = Regex("(X-TIMESTAMP-MAP=[^\\r\\n]*MPEGTS:)([0-9]+)")
+
+        /**
+         * The WebVTT segment [bytes] with its lines [shift] microseconds later, by the MPEG-TS time its header names, which
+         * counts in 33 bits. A header with none says that its times are those of the stream.
+         */
+        internal fun movedWebVtt(bytes: ByteArray, shift: Long): ByteArray {
+            val text = bytes.decodeToString()
+            val ticks = shift * 9 / 100
+            fun around(time: Long) = time.mod(1L shl 33)
+            val named = MPEGTS_OF_MAP.find(text)
+            val moved = if (named != null) {
+                val time = named.groupValues[2].toLongOrNull() ?: return bytes
+                text.replaceRange(named.range, named.groupValues[1] + around(time + ticks))
+            } else {
+                val end = text.indexOf('\n')
+                if (end < 0 || !text.removePrefix("\uFEFF").startsWith("WEBVTT")) return bytes
+                text.substring(0, end + 1) + "X-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:${around(ticks)}\n" + text.substring(end + 1)
+            }
+            return moved.encodeToByteArray()
+        }
+
         /** A host no server has: RFC 2606 keeps `.invalid` out of the DNS. */
         const val ROOT: String = "https://kite-hls.invalid/"
         const val PLAYLIST: String = "${ROOT}variant.m3u8"

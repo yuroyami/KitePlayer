@@ -176,7 +176,7 @@ class HlsRunsTest {
         assertNotNull(switch.open(HlsVariantSwitch.PLAYLIST)).close()
         val cut = assertNotNull(switch.passThrough(subs) { error("the plan's copy was not used") }).text()
         assertEquals(
-            "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:6\n#EXT-X-DISCONTINUITY-SEQUENCE:2\n#EXTINF:4.0,\nsubs-b.vtt\n#EXT-X-ENDLIST\n",
+            "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:6\n#EXT-X-DISCONTINUITY-SEQUENCE:2\n#EXTINF:4.0,\n${HlsVariantSwitch.ROOT}text/0/6.vtt\n#EXT-X-ENDLIST\n",
             cut,
         )
         assertEquals(1, stream.asked.count { it == subs })

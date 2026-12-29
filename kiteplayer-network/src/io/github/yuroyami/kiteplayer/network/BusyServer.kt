@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer.network
 
+import io.github.yuroyami.kiteplayer.SourceFailureReason
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -20,6 +21,7 @@ internal suspend fun whileServerIsBusy(policy: HttpReaderPolicy, uri: String, op
     val rule = policy.retryOpenFor?.let { limit -> policy.copy(maxReconnects = 0, reconnectFor = limit) } ?: policy
     val started = TimeSource.Monotonic.markNow()
     var tries = 0
+    var failed = 0
     var answer: Throwable? = null
     while (true) {
         val failure = try {
@@ -32,7 +34,10 @@ internal suspend fun whileServerIsBusy(policy: HttpReaderPolicy, uri: String, op
         if ((failure as? KtorMediaIoException)?.busy == true || brokeOff(failure)) {
             answer = failure
         } else if (answer == null || (failure is KtorMediaIoException && !failure.retryable)) {
-            throw failure.orNoNetwork(uri)
+            val told = failure.orNoNetwork(uri, failed)
+            // A browser says too little of one failure at a server that answered before, so it is asked again at once.
+            if (told !== failure || !headersMayBeHidden || (failure as? KtorMediaIoException)?.reason != SourceFailureReason.Other || ++failed > 2) throw told
+            continue
         }
         val spent = started.elapsedNow()
         if (!rule.mayReconnect(tries, spent)) throw answer

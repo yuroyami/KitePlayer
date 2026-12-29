@@ -478,7 +478,10 @@ internal class PlaybackCore(
             // time starts, which is the session's to say (#1102).
             val same = value != null && value.uri == field?.uri && value.clip == field?.clip
             field = value
-            if (value == null) forgetItemCover()
+            if (value == null) {
+                forgetItemCover()
+                lengthSearch?.cancel()
+            }
             if (!same) itemOriginMicros.value = value.clipOriginUs()
         }
 
@@ -3600,7 +3603,7 @@ internal class PlaybackCore(
     }
 
     /** Reads a file's own facts without opening playback. See [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. */
-    suspend fun inspect(media: MediaItem, cover: Boolean = false): MediaInspection {
+    suspend fun inspect(media: MediaItem, cover: Boolean = false, exactDuration: Boolean = false): MediaInspection {
         // The backend and the reader open would use, so an item that plays can be inspected (#202).
         val opened = lookedUp(media)
         val context = openContext(opened)
@@ -3608,7 +3611,7 @@ internal class PlaybackCore(
         val item = if (io == null) opened else opened.copy(io = { io })
         return try {
             namingAsked(media, opened) { inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, openContext(input)) }, ::reportWarning, context, unresolved = opened, cover = cover,
-                lists = StreamListRules(opened.io, config.subtitles.fallbackEncoding)) }
+                lists = StreamListRules(opened.io, config.subtitles.fallbackEncoding), exactDuration = exactDuration, atTheEnd = { lengthAtTheEnd(opened) }) }
         } catch (failure: Throwable) {
             // A reader the backend never took over is closed here; close tolerates a second call.
             if (io != null) { val _ = runCatching { io.close() } }
@@ -7681,6 +7684,7 @@ internal class PlaybackCore(
                 emitEvent(PlayerEvent.Opened(media ?: command.media, tracks))
                 readItemThumbnails()
                 readItemCover()
+                findLength()
                 readChapterFiles()
             }
             command.reply.complete(Unit)
@@ -8990,7 +8994,11 @@ internal class PlaybackCore(
                             reader.setWarningSink { warning -> report(warning) }
                             ProgressReportingMediaIo(reader, watch)
                         }
-                    } }
+                    } }.also { built ->
+                        // A reconnect or another quality of the file has the length found before.
+                        foundLength?.takeIf { it.uri == item.uri && item.growth == null && it.sizeBytes == built.source.sizeBytes && built.source.lacksLength }
+                            ?.let { built.source.learnDuration(it.measured) }
+                    }
                 } catch (failure: Throwable) {
                     closeReader()
                     throw failure
@@ -11028,6 +11036,65 @@ internal class PlaybackCore(
         fun tag(name: String) = tags.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.trim()?.ifEmpty { null }
         val name = item?.album?.trim()?.ifEmpty { null } ?: tag("album") ?: return null
         return name + "\n" + (tag("album_artist") ?: "")
+    }
+
+    /** The search for the length of the open item, or null. Actor only. */
+    private var lengthSearch: Job? = null
+
+    /** What the last search found, for another open of the same file. */
+    @kotlin.concurrent.Volatile
+    private var foundLength: FoundLength? = null
+
+    /**
+     * Finds the length of an item whose file does not state it, beside playback and with a reader of its own (#1826).
+     * All of a file is read only when it is on the device: a server would send it twice.
+     */
+    private fun findLength() {
+        lengthSearch?.cancel()
+        lengthSearch = null
+        val active = session ?: return
+        val item = active.openedItem
+        if (!active.source.lacksLength || active.isPictureFile || active.timeline != null || item.growth != null) return
+        val onDevice = item.isOnTheDevice()
+        val atTheEnd = active.source.lengthIsAtTheEnd
+        if (!onDevice && !atTheEnd) return
+        val size = active.source.sizeBytes
+        lengthSearch = scope.launch(looseWork) {
+            try {
+                val measured = withContext(dispatchers.opening()) {
+                    (if (atTheEnd) lengthAtTheEnd(item) else null) ?: if (onDevice) lengthOfAll(item) else null
+                } ?: return@launch
+                val found = FoundLength(item.uri, size, measured)
+                ask("length") {
+                    val now = session
+                    if (now === active || now?.openedItem == item) {
+                        foundLength = found
+                        now?.source?.learnDuration(found.measured)
+                        snapshotDirty = true
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                // The item plays on without a length.
+            }
+        }
+    }
+
+    /** The length that the last clusters of the Matroska file of [item] tell, or null. */
+    private suspend fun lengthAtTheEnd(item: MediaItem): Pts? = reaching(item) {
+        val io = resolveMediaIo(item, config.network, openContext(item))
+            ?: localPathOf(item.uri)?.let { io.github.yuroyami.kiteplayer.spi.MediaIoProviders.resolveLocalFile(it) }
+        io?.use { it.matroskaLength() }
+    }
+
+    /** The length of [item] from all of its packets, or null. */
+    private suspend fun lengthOfAll(item: MediaItem): Pts? {
+        val again = item.copy(externalAudio = emptyList(), clip = null)
+        return openForInspection(
+            backend, again, openContext(again).copy(readsPackets = false),
+            StreamListRules(again.io, config.subtitles.fallbackEncoding), { input -> resolveMediaIo(input, config.network, openContext(input)) }, {},
+        ).use { it.source.measureDuration() }
     }
 
     /**
@@ -16524,6 +16591,7 @@ internal class PlaybackCore(
         emitEvent(PlayerEvent.Opened(item, tracks))
         readItemThumbnails()
         readItemCover()
+        findLength()
         readChapterFiles()
         snapshotDirty = true
     }
@@ -18057,7 +18125,10 @@ internal class PlaybackCore(
             val endUs = active.itemEndUs ?: return null
             return (timeline.runs[active.run].atUs + endUs - active.clipStartUs).coerceAtLeast(0L).microseconds
         }
-        val endUs = active.itemEndUs ?: return null
+        val endUs = active.itemEndUs
+            // A file that played to its end is as long as what it played (#1826).
+            ?: active.furthestPositionUs.takeIf { status == PlaybackStatus.Ended && active.source.liveWindow == null && active.source.streamRuns?.live != true && it > active.clipStartUs }
+            ?: return null
         val lengthEndUs = when {
             !active.itemEndIsEstimate -> endUs
             status == PlaybackStatus.Ended -> active.furthestPositionUs
@@ -18354,6 +18425,7 @@ internal class PlaybackCore(
             emitEvent(PlayerEvent.Opened(media ?: next.item, tracks))
             readItemThumbnails()
             readItemCover()
+            findLength()
             readChapterFiles()
             reply.complete(Unit)
         } catch (cancellation: CancellationException) {
@@ -18557,6 +18629,7 @@ internal class PlaybackCore(
         emitEvent(PlayerEvent.Opened(media ?: next.item, tracks))
         readItemThumbnails()
         readItemCover()
+        findLength()
         readChapterFiles()
         snapshotDirty = true
     }

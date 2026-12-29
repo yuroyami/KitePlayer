@@ -43,6 +43,36 @@ internal fun tsProgramOf(bytes: ByteArray, length: Int = bytes.size): String? {
 }
 
 /**
+ * The lowest time that the first packets of each stream in [bytes], the start of an MPEG-TS segment, say, in microseconds.
+ * Null when the bytes are not MPEG-TS or say none.
+ */
+internal fun tsClockOf(bytes: ByteArray): Long? {
+    var start = (0 until minOf(bytes.size, TS_PACKET)).firstOrNull { at ->
+        bytes[at] == SYNC && (at + TS_PACKET >= bytes.size || bytes[at + TS_PACKET] == SYNC)
+    } ?: return null
+    val first = HashMap<Int, Long>()
+    fun u8(at: Int) = bytes[at].toInt() and 0xFF
+    while (start + TS_PACKET <= bytes.size && bytes[start] == SYNC) {
+        val end = start + TS_PACKET
+        val pid = ((u8(start + 1) and 0x1F) shl 8) or u8(start + 2)
+        val control = (u8(start + 3) ushr 4) and 0x3
+        var at = start + 4
+        if (control and 0x2 != 0) at += 1 + u8(at)
+        // A PES packet of sound or picture that starts here and has a presentation time (ISO/IEC 13818-1, 2.4.3.6).
+        if (u8(start + 1) and 0x40 != 0 && control and 0x1 != 0 && at + 14 <= end && pid !in first &&
+            u8(at) == 0 && u8(at + 1) == 0 && u8(at + 2) == 1 && u8(at + 3) in 0xC0..0xEF && u8(at + 7) and 0x80 != 0
+        ) {
+            val ticks = ((u8(at + 9).toLong() ushr 1) and 0x7) shl 30 or
+                (u8(at + 10).toLong() shl 22) or ((u8(at + 11).toLong() ushr 1) shl 15) or
+                (u8(at + 12).toLong() shl 7) or (u8(at + 13).toLong() ushr 1)
+            first[pid] = ticks * 100 / 9
+        }
+        start = end
+    }
+    return first.values.minOrNull()
+}
+
+/**
  * Gives [take] each whole section of the PIDs that [wants] names in the MPEG-TS packets of [bytes], until it answers false.
  * Answers false itself when the bytes are not MPEG-TS.
  */

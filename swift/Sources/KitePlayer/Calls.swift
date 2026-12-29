@@ -131,7 +131,9 @@ extension KitePlayer {
         return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let box = TaskBox()
             box.set(KiteSwift.shared.subtitleLines(player: player, track: track.id, onEach: { lines in
-                continuation.yield(lines)
+                // The list never changes once it is made, so another task may read it.
+                nonisolated(unsafe) let ready = lines
+                continuation.yield(ready)
             }, onEnd: { failure in
                 if let failure { continuation.finish(throwing: swiftError(failure)) } else { continuation.finish() }
             }))
@@ -354,9 +356,10 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.stopRecording(player: self.kotlin, done: done) }
     }
 
-    /// Reads what a file or a stream holds, with no playback. `cover` also reads its picture.
-    public func inspect(_ item: MediaItem, cover: Bool = false) async throws -> MediaInspection {
-        try await kotlinCall { done in KiteSwift.shared.inspect(player: self.kotlin, media: item, cover: cover, done: done) }
+    /// Reads what a file or a stream holds, with no playback. `cover` also reads its picture. `exactDuration` finds the
+    /// length of a file that does not state it, which can read the whole file.
+    public func inspect(_ item: MediaItem, cover: Bool = false, exactDuration: Bool = false) async throws -> MediaInspection {
+        try await kotlinCall { done in KiteSwift.shared.inspect(player: self.kotlin, media: item, cover: cover, exactDuration: exactDuration, done: done) }
     }
 
     /// The hash and the size by which subtitle sites know a film, of the open item or of `item`. Nil for a stream.

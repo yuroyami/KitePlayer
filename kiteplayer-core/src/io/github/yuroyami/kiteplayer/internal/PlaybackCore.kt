@@ -3664,6 +3664,85 @@ internal class PlaybackCore(
         )
     }
 
+    /** The film whose pictures are counted: where it starts and ends in its file, and the picture on the screen. */
+    private class CountedFilm(
+        val source: PlayerMediaSource,
+        val stream: PlayerStreamInfo,
+        val startUs: Long,
+        /** Where the item's clip ends. A length that the file states is no end: it can leave out the last pictures. */
+        val endUs: Long?,
+        /** As far as a seek goes: the length that the file states. */
+        val ceilingUs: Long?,
+        val shownUs: Long,
+        /** Whether the item is one stretch of one file. */
+        val isWhole: Boolean,
+    )
+
+    private suspend fun countedFilm(call: String): Pair<CountedFilm, io.github.yuroyami.kiteplayer.spi.FrameCounter?> {
+        val film = checkNotNull(ask(call) { filmOnScreen() }) { "$call needs an open item with a picture" }
+        if (!film.isWhole) return film to null
+        // It can read a whole file, so it has a lane of its own. A close ends it.
+        val counting = scope.async(dispatchers.opening() + looseWork) { film.source.frameCounter(film.stream) }
+        return film to try {
+            counting.await()
+        } catch (cancellation: CancellationException) {
+            counting.cancel()
+            // The caller's own cancellation goes on, and what is left is a close.
+            currentCoroutineContext().ensureActive()
+            throw closedCommand(call)
+        }
+    }
+
+    /** The film on the screen, or null without one. Actor only. */
+    private fun filmOnScreen(): CountedFilm? {
+        val active = session ?: return null
+        val stream = active.videoStream?.takeUnless { it.isCoverArt } ?: return null
+        return CountedFilm(
+            source = active.source,
+            stream = stream,
+            startUs = active.clipStartUs,
+            endUs = active.clipEndUs.takeIf { it != NO_CLIP_END },
+            ceilingUs = active.seekCeilingUs,
+            shownUs = active.video?.shownPts()?.micros ?: publishedPositionMicros.value,
+            isWhole = active.timeline == null,
+        )
+    }
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.framePosition] (#1788). */
+    suspend fun framePosition(): io.github.yuroyami.kiteplayer.FramePosition {
+        val (film, counter) = countedFilm("framePosition")
+        val number = counter?.numberAt(film.shownUs)
+        return io.github.yuroyami.kiteplayer.FramePosition(
+            time = (film.shownUs - film.startUs).coerceAtLeast(0L).microseconds,
+            number = number,
+            timecode = number?.let(counter::timecodeOf),
+        )
+    }
+
+    /** Where in the item a seek finds picture [number] next. */
+    suspend fun timeOfFrame(number: Long): Duration {
+        require(number >= 0) { "pictures are counted from 0, and $number is before that" }
+        val (film, counter) = countedFilm("seekToFrame")
+        return timeOf(film, counter ?: throw UnsupportedOperationException("the pictures of this item cannot be counted"), number, "number $number")
+    }
+
+    suspend fun timeOfTimecode(timecode: String): Duration {
+        val (film, counter) = countedFilm("seekToTimecode")
+        if (counter?.timecodeOf(0) == null) throw UnsupportedOperationException("this item states no timecode")
+        val number = requireNotNull(counter.numberOf(timecode)) { "no picture of this item has the timecode $timecode" }
+        return timeOf(film, counter, number, "the timecode $timecode")
+    }
+
+    private fun timeOf(film: CountedFilm, counter: io.github.yuroyami.kiteplayer.spi.FrameCounter, number: Long, name: String): Duration {
+        val us = counter.microsOf(number)
+        require(us != null && us > film.startUs - FRAME_ROUNDING_US && (film.endUs == null || us < film.endUs)) { "no picture of this item has $name" }
+        if (film.ceilingUs != null && us - FRAME_ROUNDING_US > film.ceilingUs) {
+            throw UnsupportedOperationException("the picture with $name comes after the end that the file states, and a seek goes no further")
+        }
+        // Some files round their times, and the seek takes the first picture at or after the time it gets.
+        return (us - film.startUs - FRAME_ROUNDING_US).coerceAtLeast(0L).microseconds
+    }
+
     /** Held while a picture is read, so one read runs at a time and the next finds its image kept. */
     private val pictureLock = Mutex()
 
@@ -23669,3 +23748,6 @@ private class ReadOnlyList<T>(private val items: List<T>) : AbstractList<T>() {
 
 /** [value] doubled, held at [Long.MAX_VALUE] where it would wrap. */
 internal fun saturatingDouble(value: Long): Long = if (value > Long.MAX_VALUE / 2) Long.MAX_VALUE else value * 2
+
+/** How far a file can round the time of a picture: Matroska keeps milliseconds. */
+private const val FRAME_ROUNDING_US = 1_000L

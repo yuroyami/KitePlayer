@@ -467,6 +467,12 @@ public interface PlayerMediaSource : AutoCloseable {
     public suspend fun switchVariant(index: Int?): Boolean = false
 
     /**
+     * What counts the pictures of [stream] (#1788), or null, the default, when they cannot be counted. It may read
+     * the whole file with a reader of its own, so the engine calls it off its own loop, and only when the app asks.
+     */
+    public suspend fun frameCounter(stream: PlayerStreamInfo): FrameCounter? = null
+
+    /**
      * The seek bar pictures the media carries, such as a DASH thumbnail set or an HLS image
      * playlist, or null when it carries none (#433). The engine lists them in
      * [io.github.yuroyami.kiteplayer.Tracks.thumbnails].

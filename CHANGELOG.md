@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayer.framePosition` says which picture is on the screen, by its time, its number and its timecode, and
+  `seekToFrame` and `seekToTimecode` go to exactly that picture (#1788).
 - `KitePlayer.captureView` takes a still of what the screen shows, at a size of your choice: the view into a 360 degree video,
   or a flat picture with its zoom, its turn and its bars, with the picture controls and HDR brought down to standard range
   (#1658).

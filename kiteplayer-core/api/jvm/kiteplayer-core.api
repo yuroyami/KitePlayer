@@ -920,6 +920,14 @@ public final class io/github/yuroyami/kiteplayer/FrameDropPolicy : java/lang/Enu
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/FrameDropPolicy;
 }
 
+public final class io/github/yuroyami/kiteplayer/FramePosition {
+	public final fun getNumber ()Ljava/lang/Long;
+	public final fun getTime-UwyO8pc ()J
+	public final fun getTimeMicros ()J
+	public final fun getTimecode ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/yuroyami/kiteplayer/Generation : java/lang/Comparable {
 	public static final field Companion Lio/github/yuroyami/kiteplayer/Generation$Companion;
 	public static final synthetic fun box-impl (J)Lio/github/yuroyami/kiteplayer/Generation;
@@ -1311,6 +1319,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public static synthetic fun exportSubtitles-sKCQJqs$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ILio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun exportSubtitles-z8zbMRc (Lio/github/yuroyami/kiteplayer/MediaItem;ILio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun exportSubtitles-z8zbMRc$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/MediaItem;ILio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun framePosition (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getAudioOutputDevices ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getChapterPicture ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getCoverArt ()Lkotlinx/coroutines/flow/StateFlow;
@@ -1386,11 +1395,13 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun seekLater-VtjQ1oo (JLio/github/yuroyami/kiteplayer/SeekMode;)V
 	public static synthetic fun seekLater-VtjQ1oo$default (Lio/github/yuroyami/kiteplayer/KitePlayer;JLio/github/yuroyami/kiteplayer/SeekMode;ILjava/lang/Object;)V
 	public final fun seekToChapter (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun seekToFrame (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun seekToLiveEdge (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun seekToSubtitleLine-3nIYWDw (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun seekToSubtitleLine-3nIYWDw$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun seekToTimeOfDay (JLio/github/yuroyami/kiteplayer/SeekMode;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun seekToTimeOfDay$default (Lio/github/yuroyami/kiteplayer/KitePlayer;JLio/github/yuroyami/kiteplayer/SeekMode;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun seekToTimecode (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun selectAngle (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun selectEdition (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun selectProgram (Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -6286,6 +6297,13 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/FirstVariantCh
 	public abstract fun choose (Ljava/util/List;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class io/github/yuroyami/kiteplayer/spi/FrameCounter {
+	public abstract fun microsOf (J)Ljava/lang/Long;
+	public abstract fun numberAt (J)J
+	public abstract fun numberOf (Ljava/lang/String;)Ljava/lang/Long;
+	public abstract fun timecodeOf (J)Ljava/lang/String;
+}
+
 public abstract interface class io/github/yuroyami/kiteplayer/spi/FrameShape {
 	public abstract fun getPixelFormat ()Lio/github/yuroyami/kiteplayer/spi/PlayerPixelFormat;
 }
@@ -6545,6 +6563,7 @@ public final class io/github/yuroyami/kiteplayer/spi/PicturePoint {
 public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource : java/lang/AutoCloseable {
 	public fun cancelRead ()V
 	public fun decodesVariant (I)Z
+	public fun frameCounter (Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun fromSegmentTime-tjdgUQw (J)J
 	public fun getAngles ()Ljava/util/List;
 	public fun getAttachments ()Ljava/util/List;
@@ -6599,6 +6618,7 @@ public abstract interface class io/github/yuroyami/kiteplayer/spi/PlayerMediaSou
 public final class io/github/yuroyami/kiteplayer/spi/PlayerMediaSource$DefaultImpls {
 	public static fun cancelRead (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)V
 	public static fun decodesVariant (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;I)Z
+	public static fun frameCounter (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;Lio/github/yuroyami/kiteplayer/spi/PlayerStreamInfo;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun fromSegmentTime-tjdgUQw (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;J)J
 	public static fun getAngles (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;
 	public static fun getAttachments (Lio/github/yuroyami/kiteplayer/spi/PlayerMediaSource;)Ljava/util/List;

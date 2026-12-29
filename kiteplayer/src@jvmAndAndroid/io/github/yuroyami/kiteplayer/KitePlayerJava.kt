@@ -262,6 +262,15 @@ public class KitePlayerJava(
     public fun stepFrameAsync(direction: StepDirection = StepDirection.Forward): CompletableFuture<Void?> =
         launchCall { player.stepFrame(direction) }
 
+    /** `KitePlayer.framePosition`. */
+    public fun framePositionAsync(): CompletableFuture<FramePosition> = calls.future { player.framePosition() }
+
+    /** `KitePlayer.seekToFrame`. */
+    public fun seekToFrameAsync(number: Long): CompletableFuture<Void?> = launchCall { player.seekToFrame(number) }
+
+    /** `KitePlayer.seekToTimecode`. */
+    public fun seekToTimecodeAsync(timecode: String): CompletableFuture<Void?> = launchCall { player.seekToTimecode(timecode) }
+
     /** `KitePlayer.captureFrame`. */
     @JvmOverloads
     public fun captureFrameAsync(withSubtitles: Boolean = false): CompletableFuture<CapturedFrame> =

@@ -285,6 +285,21 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.stepFrame(player: self.kotlin, direction: direction, done: done) }
     }
 
+    /// Which picture is on the screen: its time, its number and its timecode.
+    public func framePosition() async throws -> FramePosition {
+        try await kotlinCall { done in KiteSwift.shared.framePosition(player: self.kotlin, done: done) }
+    }
+
+    /// Goes to the picture with this number, counted from 0.
+    public func seekToFrame(_ number: Int64) async throws {
+        try await kotlinCall { done in KiteSwift.shared.seekToFrame(player: self.kotlin, number: number, done: done) }
+    }
+
+    /// Goes to the picture with this timecode, such as `01:00:12:08`.
+    public func seekToTimecode(_ timecode: String) async throws {
+        try await kotlinCall { done in KiteSwift.shared.seekToTimecode(player: self.kotlin, timecode: timecode, done: done) }
+    }
+
     /// The picture on screen, at its own size.
     public func captureFrame(withSubtitles: Bool = false) async throws -> CapturedFrame {
         try await kotlinCall { done in KiteSwift.shared.captureFrame(player: self.kotlin, withSubtitles: withSubtitles, done: done) }

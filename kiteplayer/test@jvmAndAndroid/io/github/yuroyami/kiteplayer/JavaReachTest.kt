@@ -81,7 +81,7 @@ class JavaReachTest {
          * sleep timer is the exception, and `KitePlayerJava.sleepAfter` and `sleepAt` make one.
          */
         val NOT_MADE_BY_AN_APP = sortedSetOf(
-            "AudioClockSnapshot", "AudioPlayback", "AudioScanResult", "DashEvent", "HlsDateRange", "InspectedRun",
+            "AudioClockSnapshot", "AudioPlayback", "AudioScanResult", "DashEvent", "FramePosition", "HlsDateRange", "InspectedRun",
             "InterstitialPlayback", "LibraryBrowser", "MediaEdition", "MediaInspection", "MediaNotificationDecision",
             "MediaNotificationMachine", "PeriodStart", "PlaybackError.SourceStalled",
             "PlaybackWarning.PathologicalInterleaving", "PlaybackWarning.SourceDamaged",

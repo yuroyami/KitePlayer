@@ -4,6 +4,7 @@ import io.github.yuroyami.kiteplayer.AudioSource
 import io.github.yuroyami.kiteplayer.CapturedFrame
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.CoverSource
+import io.github.yuroyami.kiteplayer.FramePosition
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.LoopRounds
 import io.github.yuroyami.kiteplayer.MediaInspection
@@ -342,6 +343,15 @@ public object KiteSwift {
 
     public fun readPlaylist(player: KitePlayer, uri: String, headers: Map<String, String>, done: (List<MediaItem>?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.readPlaylist(uri, headers) }
+
+    public fun framePosition(player: KitePlayer, done: (FramePosition?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.framePosition() }
+
+    public fun seekToFrame(player: KitePlayer, number: Long, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.seekToFrame(number) }
+
+    public fun seekToTimecode(player: KitePlayer, timecode: String, done: (Throwable?) -> Unit): KiteTask =
+        call(done) { player.seekToTimecode(timecode) }
 
     public fun captureFrame(player: KitePlayer, withSubtitles: Boolean, done: (CapturedFrame?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.captureFrame(withSubtitles) }

@@ -64,6 +64,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun exportSubtitlesAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun exportSubtitlesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun exportSubtitlesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+	public final fun framePositionAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun getPlayer ()Lio/github/yuroyami/kiteplayer/KitePlayer;
 	public final fun inspectAsync (Lio/github/yuroyami/kiteplayer/MediaItem;)Ljava/util/concurrent/CompletableFuture;
 	public static final fun isAvailable ()Z
@@ -133,6 +134,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun seekAsync (JLio/github/yuroyami/kiteplayer/SeekMode;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun seekAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;JLio/github/yuroyami/kiteplayer/SeekMode;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public final fun seekToChapterAsync (I)Ljava/util/concurrent/CompletableFuture;
+	public final fun seekToFrameAsync (J)Ljava/util/concurrent/CompletableFuture;
 	public final fun seekToLiveEdgeAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun seekToSubtitleLineAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun seekToSubtitleLineAsync (I)Ljava/util/concurrent/CompletableFuture;
@@ -140,6 +142,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun seekToTimeOfDayAsync (J)Ljava/util/concurrent/CompletableFuture;
 	public final fun seekToTimeOfDayAsync (JLio/github/yuroyami/kiteplayer/SeekMode;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun seekToTimeOfDayAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;JLio/github/yuroyami/kiteplayer/SeekMode;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+	public final fun seekToTimecodeAsync (Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public final fun selectAngleAsync (I)Ljava/util/concurrent/CompletableFuture;
 	public final fun selectEditionAsync (I)Ljava/util/concurrent/CompletableFuture;
 	public final fun selectProgramAsync (Ljava/lang/Integer;)Ljava/util/concurrent/CompletableFuture;

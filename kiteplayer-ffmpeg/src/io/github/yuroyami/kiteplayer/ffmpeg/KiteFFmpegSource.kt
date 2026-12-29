@@ -5,6 +5,9 @@
 
 package io.github.yuroyami.kiteplayer.ffmpeg
 
+import io.github.yuroyami.kiteffmpeg.startTimecode
+import kotlinx.coroutines.sync.withLock
+
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.Generation
@@ -276,10 +279,32 @@ public class KiteFFmpegSource internal constructor(
 
     /** Lets the seek bar pictures come from [media]'s own video, when it has no others and allows it (#1274). */
     internal fun offerFilmThumbnails(media: MediaItem) {
+        countedItem = media
         // The async runtime of the web worker has one lane, which a second reader would hold up.
         if (source.blocking == null || listedThumbnails != null || streamRuns != null) return
         val stream = source.streams.firstOrNull { it.type == MediaType.Video && !it.disposition.attachedPicture }
         filmThumbnails = FilmThumbnails.of(media, stream, seekable && source.durationMicros != null)
+    }
+
+    /** The item, for a second open that counts its pictures. */
+    private var countedItem: MediaItem? = null
+    private val counting = kotlinx.coroutines.sync.Mutex()
+    private var counted: Pair<Int, io.github.yuroyami.kiteplayer.spi.FrameCounter?>? = null
+
+    /** By the rate when the file proves it fixed. Else the pictures are listed once, for a file on this device that is complete (#1788). */
+    override suspend fun frameCounter(stream: PlayerStreamInfo): io.github.yuroyami.kiteplayer.spi.FrameCounter? {
+        if (source.durationMicros == null || streamRuns != null) return null
+        val native = source.streams.firstOrNull { it.index == stream.index } ?: return null
+        val start = source.blocking?.takeIf { it.primaryVideo?.index == native.index }?.startTimecode ?: native.startTimecode
+        native.fixedRate()?.let { rate ->
+            return SteadyFrames(stream.startTime?.micros ?: 0L, rate, native.declaredFrameCount ?: 0L, start)
+        }
+        val item = countedItem ?: return null
+        if (item.growth != null || source.blocking == null || io.github.yuroyami.kiteplayer.uri.FileUri.localPath(item.uri) == null) return null
+        return counting.withLock {
+            counted?.takeIf { it.first == stream.index }?.let { return it.second }
+            listFrames(item, stream.index, start).also { counted = stream.index to it }
+        }
     }
 
     /** The item's address, which a stalled read names (#863). */

@@ -1900,6 +1900,47 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     }
 
     /**
+     * Which picture is on the screen: its time, its number and its timecode (#1788). The three name the same picture
+     * each time the file is opened, so an app can keep a note by any of them.
+     *
+     * An MP4, MOV or AVI file with a fixed rate says enough for the number to come from the time at once. Any other file on
+     * this device is read through once, the first time that this is asked, which takes a while for a long film. From a
+     * server such a film has no numbers, only times.
+     *
+     * ```
+     * val here = player.framePosition()
+     * note(here.number, here.timecode)
+     * player.seekToFrame(1520)
+     * ```
+     *
+     * @throws IllegalStateException when nothing is open or the item has no picture.
+     */
+    @Throws(Exception::class)
+    public suspend fun framePosition(): FramePosition = core.framePosition()
+
+    /**
+     * Goes to the picture with [number], as [framePosition] counts them, from 0, and returns when it is on the screen.
+     *
+     * @throws IllegalArgumentException when the item has no picture with that number.
+     * @throws UnsupportedOperationException when its pictures cannot be counted, the source cannot seek, or the file
+     *   states an end before that picture.
+     * @throws IllegalStateException when nothing is open, and as [seek] does.
+     */
+    @Throws(Exception::class)
+    public suspend fun seekToFrame(number: Long): Unit = seek(core.timeOfFrame(number))
+
+    /**
+     * Goes to the picture with [timecode], such as `01:00:12:08`, and returns when it is on the screen. A `;` or a `:` before
+     * the last number are the same here, because the file says whether it skips numbers.
+     *
+     * @throws IllegalArgumentException when the item has no picture with that timecode.
+     * @throws UnsupportedOperationException when the file states no timecode, or the source cannot seek.
+     * @throws IllegalStateException when nothing is open, and as [seek] does.
+     */
+    @Throws(Exception::class)
+    public suspend fun seekToTimecode(timecode: String): Unit = seek(core.timeOfTimecode(timecode))
+
+    /**
      * Returns the newest presented frame as an owned, software-readable copy: the
      * documented use of [io.github.yuroyami.kiteplayer.spi.SoftwareReadableFrame].
      *

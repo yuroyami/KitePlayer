@@ -1937,6 +1937,28 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.captureFrame(withSubtitles)
 
     /**
+     * Takes the picture as the screen shows it, [width] by [height] pixels large (#1658): the view into a 360 degree video, or a
+     * flat picture with its scale mode, its zoom, its pan, its turn and its bars, with the picture controls either way. Give the
+     * size of the video's view on the screen, or a larger one of the same shape for a finer still.
+     *
+     * The result is that of [captureFrame], with the same rules and failures, and [CapturedFrame.view] says how to draw it.
+     * `encodeImage` and `toRgba` of `kiteplayer-ffmpeg` do, with HDR brought down to standard range:
+     *
+     * ```kotlin
+     * val still = player.captureView(1920, 1080).use { it.encodeImage(SnapshotFormat.Png) }
+     * ```
+     *
+     * The renderer is not asked, so the still is the same on each of them, and a renderer that shows a 360 degree video flat
+     * gives a still of the view too. What a renderer adds of its own, such as dithering, upscaling, the flash guard and the
+     * red and cyan picture of a stereo 3D film, is not in it. [withSubtitles] lays the subtitles out for this size.
+     *
+     * @throws IllegalArgumentException when a side is not positive, or the view is too large for one array.
+     */
+    @Throws(Exception::class)
+    public suspend fun captureView(width: Int, height: Int, withSubtitles: Boolean = false): CapturedFrame =
+        core.captureView(width, height, withSubtitles)
+
+    /**
      * The seek bar picture for [position] of the item that plays, or null when the item carries
      * no pictures or none stands for that position (#433). The pictures come from the item's
      * [MediaItem.thumbnails] file, or else from the stream itself, a DASH thumbnail set or an HLS

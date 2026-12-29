@@ -476,7 +476,7 @@ public final class io/github/yuroyami/kiteplayer/CaptionsWanted : java/lang/Enum
 }
 
 public final class io/github/yuroyami/kiteplayer/CapturedFrame : io/github/yuroyami/kiteplayer/spi/SoftwareReadableFrame {
-	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/spi/PlayerPixelFormat;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;IZJ[I[I[[BLio/github/yuroyami/kiteplayer/spi/SubtitleOverlay;Lio/github/yuroyami/kiteplayer/PictureCrop;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLio/github/yuroyami/kiteplayer/VideoSize;Lio/github/yuroyami/kiteplayer/spi/PlayerPixelFormat;Lio/github/yuroyami/kiteplayer/spi/ColorSpaceInfo;IZJ[I[I[[BLio/github/yuroyami/kiteplayer/spi/SubtitleOverlay;Lio/github/yuroyami/kiteplayer/PictureCrop;Lio/github/yuroyami/kiteplayer/CapturedView;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
 	public fun copyPlane (I[BI)V
 	public fun cropTo (Lio/github/yuroyami/kiteplayer/PictureCrop;)Z
@@ -498,9 +498,21 @@ public final class io/github/yuroyami/kiteplayer/CapturedFrame : io/github/yuroy
 	public fun getSceneMaxNits ()Ljava/lang/Float;
 	public fun getSize ()Lio/github/yuroyami/kiteplayer/VideoSize;
 	public fun getSourceIsHdr ()Z
+	public final fun getView ()Lio/github/yuroyami/kiteplayer/CapturedView;
 	public fun planeHeight (I)I
 	public fun planeStride (I)I
 	public fun sampledRgba (II)[B
+}
+
+public final class io/github/yuroyami/kiteplayer/CapturedView {
+	public final fun getAdjustments ()Lio/github/yuroyami/kiteplayer/VideoAdjustments;
+	public final fun getHeight ()I
+	public final fun getProjection ()Lio/github/yuroyami/kiteplayer/VideoProjection;
+	public final fun getScale ()Lio/github/yuroyami/kiteplayer/VideoScale;
+	public final fun getSphericalView ()Lio/github/yuroyami/kiteplayer/SphericalView;
+	public final fun getTransform ()Lio/github/yuroyami/kiteplayer/VideoTransform;
+	public final fun getWidth ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/yuroyami/kiteplayer/Chapter {
@@ -1281,6 +1293,8 @@ public final class io/github/yuroyami/kiteplayer/KitePlayer : java/lang/AutoClos
 	public final fun awaitClose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun captureFrame (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun captureFrame$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun captureView (IIZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun captureView$default (Lio/github/yuroyami/kiteplayer/KitePlayer;IIZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun chapterAt-LRDsOJo (J)Lio/github/yuroyami/kiteplayer/Chapter;
 	public final fun chapterPictureAt-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun clearQueue (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

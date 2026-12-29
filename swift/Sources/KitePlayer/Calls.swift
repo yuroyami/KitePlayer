@@ -290,6 +290,13 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.captureFrame(player: self.kotlin, withSubtitles: withSubtitles, done: done) }
     }
 
+    /// The picture as the screen shows it, at a size of your own: the view into a 360 degree video, the zoom and the picture controls.
+    public func captureView(width: Int, height: Int, withSubtitles: Bool = false) async throws -> CapturedFrame {
+        try await kotlinCall { done in
+            KiteSwift.shared.captureView(player: self.kotlin, width: Int32(width), height: Int32(height), withSubtitles: withSubtitles, done: done)
+        }
+    }
+
     /// The picture of the chapter that plays at a moment, or nil when it has none.
     public func chapterPicture(at seconds: TimeInterval) async throws -> CoverArt? {
         try await kotlinCallOrNil { done in KiteSwift.shared.chapterPictureAt(player: self.kotlin, seconds: seconds, done: done) }

@@ -20,6 +20,8 @@ import io.github.yuroyami.kiteplayer.spi.VideoFrame
  * naively as if it were SDR shows flat highlights and reads dull. [colorSpace] carries what it
  * actually is; convert accordingly. No warning during playback says so, because this concerns only
  * a caller that does its own conversion.
+ *
+ * [KitePlayer.captureView] takes the same planes and adds [view], which says how the screen drew them.
  */
 public class CapturedFrame internal constructor(
     override val pts: Pts,
@@ -49,6 +51,8 @@ public class CapturedFrame internal constructor(
      * the crop leaves, as the screen did.
      */
     override val crop: PictureCrop? = null,
+    /** How the screen showed this picture, when [KitePlayer.captureView] took it, or null (#1658). The planes are the whole picture. */
+    public val view: CapturedView? = null,
 ) : SoftwareReadableFrame {
 
     init {
@@ -100,7 +104,7 @@ public class CapturedFrame internal constructor(
     /** The same picture for another caller, with planes of its own. */
     internal fun again(): CapturedFrame = CapturedFrame(
         pts, size, pixelFormat, colorSpace, rotationDegrees, mirrored, generation, strides, heights,
-        Array(planes.size) { planes[it].copyOf() }, overlay, crop,
+        Array(planes.size) { planes[it].copyOf() }, overlay, crop, view,
     )
 
     internal companion object {
@@ -170,6 +174,7 @@ public class CapturedFrame internal constructor(
             planes = planes,
             overlay = overlay,
             crop = crop,
+            view = view,
         )
     }
 
@@ -188,5 +193,10 @@ public class CapturedFrame internal constructor(
             planes = planes,
             overlay = overlay,
             crop = crop,
+            view = view,
         )
+
+    /** The same pixels with [view] to draw them by. Shares the plane arrays; nothing is copied. */
+    internal fun shownAs(view: CapturedView): CapturedFrame =
+        CapturedFrame(pts, size, pixelFormat, colorSpace, rotationDegrees, mirrored, generation, strides, heights, planes, overlay, crop, view)
 }

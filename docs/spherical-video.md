@@ -180,7 +180,8 @@ so whatever lies behind the video shows there.
 - The scale mode and every field of `VideoTransform` do not apply while the view is projected: the
   aspect, the zoom, the pan, the turn and the mirrors are a flat picture's. The field of view is
   the view's zoom. They apply again when the view is switched to the flat picture.
-- `captureFrame` returns the decoded picture, flat. It does not capture the view.
+- `captureView` takes a still of the view at a size of your choice, with the picture controls, the tone mapping and, if asked,
+  the subtitles, on every renderer and while the player is paused too (#1658). `captureFrame` returns the decoded picture, flat.
 
 ### Turning the view
 
@@ -354,4 +355,3 @@ seen to pass.
 - **Cube maps**, fisheye and the other projections, which `ProjectionKind` already names.
 - **Stereo 3D**, where each eye has half the picture, has a page of its own, [Stereo 3D video](stereo-video.md).
 - **A drag and a sensor in the built-in controls**. An application turns the view itself for now.
-- **A capture of the view**, which `captureFrame` does not take.

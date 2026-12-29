@@ -24,7 +24,8 @@ public enum class SnapshotFormat { Png, Jpeg }
  * become square by its pixel aspect, and its mirror and turn apply, so a portrait phone recording
  * saves upright and an anamorphic picture keeps its proportions. Its colours are those on the screen, and HDR is
  * brought down to standard range. The subtitles that a
- * `CapturedFrame` took with it are drawn on top (#1229), unless [subtitles] is false.
+ * `CapturedFrame` took with it are drawn on top (#1229), unless [subtitles] is false. One from
+ * `KitePlayer.captureView` is drawn as that view, at its size (#1658).
  * Runs the pixel conversion FFmpeg needs on the calling thread and leaves this frame untouched.
  * A hardware frame that is read through a downloaded copy, such as a VideoToolbox frame, encodes
  * that copy.
@@ -89,7 +90,7 @@ public suspend fun SoftwareReadableFrame.encodeImage(
             throw UnsupportedOperationException("a $planeFormat frame has no pixels an image encoder can take")
         }
         val overlay = overlayToDraw(subtitles)
-        if (overlay != null) {
+        if (overlay != null || (this@encodeImage as? CapturedFrame)?.view != null) {
             val picture = shownRgba(overlay)
             return@withContext browser.encode(
                 rgba = picture.pixels,

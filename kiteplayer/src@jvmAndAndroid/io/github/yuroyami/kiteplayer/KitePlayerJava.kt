@@ -267,6 +267,11 @@ public class KitePlayerJava(
     public fun captureFrameAsync(withSubtitles: Boolean = false): CompletableFuture<CapturedFrame> =
         calls.future { player.captureFrame(withSubtitles) }
 
+    /** `KitePlayer.captureView`. */
+    @JvmOverloads
+    public fun captureViewAsync(width: Int, height: Int, withSubtitles: Boolean = false): CompletableFuture<CapturedFrame> =
+        calls.future { player.captureView(width, height, withSubtitles) }
+
     /**
      * `KitePlayer.recordStream` into files at [path] (#1537). The times are milliseconds since 1970, and null for now and
      * for no end. [partMillis] and [partBytes] begin another file, and null never does.

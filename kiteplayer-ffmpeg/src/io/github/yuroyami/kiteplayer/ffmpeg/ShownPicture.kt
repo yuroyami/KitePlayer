@@ -13,6 +13,8 @@ import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
  * to standard range. [withSubtitles] draws [CapturedFrame.overlay] on top, when the capture took
  * one. The bitmap is opaque. Runs on the calling thread, and leaves the capture as it is.
  *
+ * A picture from `KitePlayer.captureView` is drawn as the view it took, at the size it was asked for (#1658).
+ *
  * To save the picture instead, use [encodeImage].
  *
  * @throws UnsupportedOperationException for a frame with no readable pixels
@@ -26,6 +28,11 @@ internal fun SoftwareReadableFrame.shownRgba(overlay: SubtitleOverlay?): RgbaBit
         throw UnsupportedOperationException("a $planeFormat frame has no pixels to convert")
     }
     val stored = tightlyPackedToRgba(tightlyPackedPlanes(), size.width, size.height, planeFormat, colorSpace)
+    (this as? CapturedFrame)?.view?.let { view ->
+        val drawn = ViewPicture(stored, size, crop, rotationDegrees, mirrored).draw(view)
+        if (overlay != null) drawOverlay(drawn.pixels, drawn.width, drawn.height, RGBA_PIXEL, overlay)
+        return drawn
+    }
     val shown = shownPixels(
         stored, size.width, size.height, size.pixelAspectNumerator, size.pixelAspectDenominator,
         crop, rotationDegrees, mirrored,

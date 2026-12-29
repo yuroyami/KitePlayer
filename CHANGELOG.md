@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `KitePlayer.captureView` takes a still of what the screen shows, at a size of your choice: the view into a 360 degree video,
+  or a flat picture with its zoom, its turn and its bars, with the picture controls and HDR brought down to standard range
+  (#1658).
 - Another camera of a stream can be chosen, such as the view behind the goal. `Tracks.angles` lists the cameras of an HLS or
   DASH stream and of a file with several video tracks, and `KitePlayer.selectAngle` shows one at the same position with the
   same sound. The player goes on choosing the quality within that camera (#1592).

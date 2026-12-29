@@ -3091,11 +3091,15 @@ internal class PlaybackCore(
         val shown = captured.size.cropped(captured.crop)
         // Laid out on the picture as it is turned, as the screen lays it out, so the text is upright (#428).
         val quarterTurned = isQuarterTurn(captured.rotationDegrees)
-        val width = if (quarterTurned) shown.height else shown.displayWidth
-        val height = if (quarterTurned) shown.displayWidth else shown.height
-        if (width <= 0 || height <= 0) return null
+        val pictureWidth = if (quarterTurned) shown.height else shown.displayWidth
+        val pictureHeight = if (quarterTurned) shown.displayWidth else shown.height
+        if (pictureWidth <= 0 || pictureHeight <= 0) return null
+        // A view has a size of its own, with the picture fitted into it or all over it (#1658).
+        val view = captured.view
+        val width = view?.width ?: pictureWidth
+        val height = view?.height ?: pictureHeight
         // Where the whole picture lies around what the cut left of it, as on the screen (#1649).
-        val margins = IntArray(4)
+        val margins = if (view == null || view.projection != null) IntArray(4) else fittedMargins(width, height, pictureWidth, pictureHeight, view.scale)
         var wholeWidth = shown.width
         var wholeHeight = shown.height
         moment.cut?.let { cut ->
@@ -3164,7 +3168,15 @@ internal class PlaybackCore(
         val typesetOthers: List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
         /** The edges that the player cut from the picture, over what its file asks for (#1649). */
         val cut: io.github.yuroyami.kiteplayer.PictureCrop?,
-    )
+        /** How the picture covers the sphere where the view is drawn into it, or null for a flat one (#1658). */
+        private val projection: io.github.yuroyami.kiteplayer.VideoProjection?,
+        private val sphericalView: SphericalView,
+        private val videoScale: VideoScale,
+        private val adjustments: VideoAdjustments,
+    ) {
+        fun viewOf(width: Int, height: Int) =
+            io.github.yuroyami.kiteplayer.CapturedView(width, height, projection, sphericalView, videoScale, transform, adjustments)
+    }
 
     /** [cues] over the values of the system's caption look that give way to the author (#1216). */
     private fun overSystemLook(
@@ -3183,6 +3195,12 @@ internal class PlaybackCore(
         typeset = session?.typeset,
         typesetOthers = session?.typeset?.lastRequestOthers.orEmpty(),
         cut = pictureCut.current,
+        projection = session?.videoStream?.projection?.takeIf {
+            snapshotState.value.sphericalView.projected && io.github.yuroyami.kiteplayer.spi.SphericalLens.draws(it.kind)
+        },
+        sphericalView = snapshotState.value.sphericalView,
+        videoScale = snapshotState.value.videoScale,
+        adjustments = snapshotState.value.videoAdjustments,
     )
 
     /** Decodes one audio track without playing it, with playback's reader rules. See [io.github.yuroyami.kiteplayer.KitePlayer.scanAudio]. */
@@ -4112,7 +4130,17 @@ internal class PlaybackCore(
         command.reply.complete(Unit)
     }
 
-    suspend fun captureFrame(withSubtitles: Boolean = false): io.github.yuroyami.kiteplayer.CapturedFrame {
+    suspend fun captureView(width: Int, height: Int, withSubtitles: Boolean): io.github.yuroyami.kiteplayer.CapturedFrame {
+        require(width > 0 && height > 0) { "a view needs a size, not ${width}x$height" }
+        require(width.toLong() * height * 4 <= Int.MAX_VALUE) { "a view of ${width}x$height does not fit in one array" }
+        return captureFrame(withSubtitles, viewSize = VideoSize(width, height))
+    }
+
+    suspend fun captureFrame(
+        withSubtitles: Boolean = false,
+        /** The size of a view to draw the picture as (#1658), or null for the picture alone. */
+        viewSize: VideoSize? = null,
+    ): io.github.yuroyami.kiteplayer.CapturedFrame {
         val reply = CompletableDeferred<io.github.yuroyami.kiteplayer.CapturedFrame>()
         send(CoreCommand.CaptureFrame(reply))
         try {
@@ -4120,7 +4148,8 @@ internal class PlaybackCore(
             // The state of the moment the frame was copied, not of the moment this resumed (#73).
             val moment = frame.moment as? CaptureMoment ?: captureMomentNow()
             // Turned as the viewer turned the picture (#428), so the subtitles are laid out on the turned one.
-            val captured = frame.turnedBy(moment.transform)
+            val turned = frame.turnedBy(moment.transform)
+            val captured = if (viewSize == null) turned else turned.shownAs(moment.viewOf(viewSize.width, viewSize.height))
             if (!withSubtitles) return captured
             // Drawn AFTER the frame is in hand, because the layout depends on the frame's own
             // size, which nothing knows until the frame arrives. The raster lane owns every
@@ -19874,6 +19903,8 @@ internal class PlaybackCore(
      * moves to the renderer. A source that cannot seek gives its next picture instead (#1797).
      */
     private suspend fun requestCapture(reply: CompletableDeferred<io.github.yuroyami.kiteplayer.CapturedFrame>) {
+        // The picture's moment is read from the snapshot, which holds the calls before this one only once published (#1658).
+        publishSnapshot()
         val active = session
         val video = active?.video
         when {

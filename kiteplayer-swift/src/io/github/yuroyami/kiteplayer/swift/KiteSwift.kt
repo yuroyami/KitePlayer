@@ -346,6 +346,9 @@ public object KiteSwift {
     public fun captureFrame(player: KitePlayer, withSubtitles: Boolean, done: (CapturedFrame?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.captureFrame(withSubtitles) }
 
+    public fun captureView(player: KitePlayer, width: Int, height: Int, withSubtitles: Boolean, done: (CapturedFrame?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.captureView(width, height, withSubtitles) }
+
     public fun inspect(player: KitePlayer, media: MediaItem, cover: Boolean, done: (MediaInspection?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.inspect(media, cover) }
 

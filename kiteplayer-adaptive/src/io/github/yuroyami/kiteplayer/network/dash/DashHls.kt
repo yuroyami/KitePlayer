@@ -169,7 +169,8 @@ internal object DashHls {
     }
 
     /** Whether HLS can carry every Period of [manifest], which then play joined (#403). */
-    fun carries(manifest: DashManifest): Boolean = manifest.periods.isNotEmpty() && manifest.periods.all(::carries)
+    fun carries(manifest: DashManifest): Boolean =
+        manifest.periods.firstOrNull()?.let(::carries) == true && manifest.periods.all { it.loadsLater || carries(it) }
 
     /**
      * The stand-in for [period]. Video sets give variants, in ascending bandwidth. With no video, the

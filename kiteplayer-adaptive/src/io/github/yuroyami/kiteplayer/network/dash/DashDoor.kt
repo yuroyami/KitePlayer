@@ -228,6 +228,18 @@ public object DashDoor {
     }
 
     /**
+     * [manifest] with the Periods that it names by `xlink:href` loaded through [fetch], or left out when they give nothing (#1584).
+     * Those of a finished film that are loaded on request load when they are about to play.
+     */
+    public suspend fun withRemotePeriods(
+        manifest: DashManifest,
+        mpdUrl: String,
+        policy: DashUrlPolicy,
+        fetch: (suspend (url: String, limit: Long, what: String) -> ByteArray)?,
+        keys: StreamKeys? = null,
+    ): DashManifest = DashRemotePeriods(policy, RemoteAnswers.of(mpdUrl), fetch) { it.openedWith(keys) }.load(manifest)
+
+    /**
      * The reader that plays the manifest [io] has just begun to answer with, or null when the
      * answer is not a manifest (#400). A manifest is recognised by its content type, by a path that
      * ends in `.mpd`, or, when the type leaves room for one, by its root element, which `peek`
@@ -292,7 +304,11 @@ public object DashDoor {
             )
         }
         val keys = itemKeys?.let { StreamKeys(it, mpdUrl) }
-        val manifest = manifest(readAllBounded(io, maxManifestBytes, "the manifest at $shown"), mpdUrl, policy, maxManifestBytes).openedWith(keys)
+        val manifest = manifest(readAllBounded(io, maxManifestBytes, "the manifest at $shown"), mpdUrl, policy, maxManifestBytes).openedWith(keys).let { read ->
+            // A downloaded film asks for no ad.
+            val fetch: suspend (String, Long, String) -> ByteArray = { url, limit, what -> openChecked(url).use { readAllBounded(it, limit, what) } }
+            withRemotePeriods(read, mpdUrl, policy, fetch.takeIf { (io as? DownloadedMedia)?.isDownloaded != true }, keys)
+        }
         val route = route(mpdUrl, manifest, policy, maxSegmentBytes, keys)
         return route.reader(
             DashTransport(
@@ -431,7 +447,10 @@ public object DashDoor {
         // A Period with no picture and no sound, an xlink-only ad slot among them, is left out
         // rather than refusing the whole presentation (#751).
         @Suppress("NAME_SHADOWING")
-        val whole = manifest.withoutEmptyPeriods()
+        val whole = manifest.withoutEmptyPeriods().let { read ->
+            // Only the HLS path opens a slot in a part of its own.
+            if (DashHls.carries(read)) read else read.withoutSlots()
+        }
         // What plays before a protected Period plays, and only the HLS path can say what follows it (#1522).
         @Suppress("NAME_SHADOWING")
         val manifest = whole.untilProtected()
@@ -595,6 +614,7 @@ public object DashDoor {
             openArriving = transport.openArriving,
             notes = transport.notes,
             keys = keys,
+            fetchPeriods = transport.fetch.takeIf { !transport.downloaded },
         )
     }
 

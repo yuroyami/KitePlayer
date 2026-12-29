@@ -518,9 +518,22 @@ the server sends it as text, XML or bytes, by its root element.
   With the keys in `MediaItem.drm`, encrypted sets in fragmented MP4 play as clear ones do (#1514).
   [Protected media](protected-media.md) has the rules. Clear Periods before the first protected one
   play, and playback then fails (#1522).
-- The player does not resolve `xlink:href`, so a remote Period, as an ad slot often is, arrives
-  with no adaptation sets. Such a Period, and any other with no picture and no sound, is left out:
-  the Periods around it keep their place in time, and the presentation shows nothing for its length.
+- A Period whose content is at another address (`xlink:href`), as an ad slot often is, loads from there
+  (#1584). With `xlink:actuate="onLoad"` it loads with the manifest, and a finished film grows or shrinks by the
+  difference between the slot and what came. Otherwise it loads when the player prepares the next part, by default some
+  seconds before the slot plays, and keeps to the length that the manifest gives the slot. That needs the length, so a slot
+  without one loads with the manifest, as one at the very start does.
+  - An answer may hold several Periods. A slot whose answer is empty, broken, an error or later than three seconds is left
+    out, and the film goes straight on. For a slot loaded on request `PlaybackWarning.StreamRunSkipped` says so, and the
+    position jumps over it. What the manifest itself holds for such a slot plays in its place.
+  - The requests follow the rules of the segments for headers and other hosts. Each address is asked once while the film
+    plays, also when the viewer goes back into the ad.
+  - A film with a slot on request plays in parts, so a clip (`MediaItem.clip`) reaches only its first part.
+  - In a live stream nothing moves. A slot on request loads ten seconds before it begins, and one that gives nothing shows
+    nothing for its length.
+  - A download holds no ads, so its slots are left out.
+- Any other Period with no picture and no sound is left out: the Periods around it keep their place in time, and the
+  presentation shows nothing for its length.
 - `MediaItem.headers` go to the manifest and to the segments of its own scheme, host and port, as
   for HLS.
 - `Dash.mediaItemFor` builds the item yourself, for a client of your own, a `DashUrlPolicy` other

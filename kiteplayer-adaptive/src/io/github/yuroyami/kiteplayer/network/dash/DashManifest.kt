@@ -90,6 +90,9 @@ public class DashManifest(
     /** What [untilProtected] left out behind the last Period (#1522), or null. It takes no part in [equals]. */
     internal var protectedEnd: DashProtectedEnd? = null
 
+    /** The live manifest as the server wrote it, when it still names Periods to load from another address (#1584). */
+    internal var unloaded: DashManifest? = null
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DashManifest) return false
@@ -163,6 +166,7 @@ public class DashManifest(
         it.latencyTargetMicros = latencyTargetMicros
         it.latencyLimits = latencyLimits
         it.protectedEnd = protectedEnd
+        it.unloaded = unloaded
     }
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -332,6 +336,12 @@ public class DashPeriod(
      */
     public val events: List<DashEvent> = emptyList(),
 ) {
+    /** Where the content of this Period is, when the manifest names an address for it (#1584), or null. */
+    internal var remote: DashRemote? = null
+
+    /** Whether [DashRemotePeriods] left [remote] to be loaded when this Period is about to play. */
+    internal var loadsLater: Boolean = false
+
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
         baseUrl: String,
@@ -381,7 +391,10 @@ public class DashPeriod(
         startMicros = startMicros,
         id = id,
         events = events,
-    )
+    ).also {
+        it.remote = remote
+        it.loadsLater = loadsLater
+    }
 
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public fun copy(
@@ -1209,7 +1222,13 @@ public object DashManifestParser {
                 startMicros = period.attr("start")?.let(::parseIsoDurationMicros),
                 id = period.attr("id"),
                 events = period.children("EventStream").flatMap(::parseEventStream),
-            )
+            ).also { read ->
+                read.remote = period.attr("href")?.trim()?.takeIf { it.isNotEmpty() }?.let { reference ->
+                    // One that the policy refuses only leaves the slot empty, as an answer that never comes does.
+                    val address = if (reference.lowercase() == RESOLVE_TO_ZERO) null else runCatching { resolveUrl(periodBase, reference, policy) }.getOrNull()
+                    DashRemote(address, onRequest = !period.attr("actuate").equals("onLoad", ignoreCase = true))
+                }
+            }
         }
         return DashManifest(
             isDynamic = isDynamic,
@@ -2502,6 +2521,9 @@ public object DashManifestParser {
     @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
     private fun decodeBase64(text: String): ByteArray? =
         runCatching { kotlin.io.encoding.Base64.Default.decode(text.filterNot { it.isWhitespace() }) }.getOrNull()
+
+    /** The address that says a Period is to be taken out of the presentation (ISO/IEC 23009-1, 5.5.3). */
+    private const val RESOLVE_TO_ZERO = "urn:mpeg:dash:resolve-to-zero:2013"
 
     /**
      * ISO 8601 duration to microseconds, every component xs:duration allows plus weeks.

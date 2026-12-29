@@ -374,6 +374,8 @@ public final class io/github/yuroyami/kiteplayer/network/dash/DashDoor {
 	public final fun requireRedirectAllowed (Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun route (Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/dash/DashManifest;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;JLio/github/yuroyami/kiteplayer/network/StreamKeys;)Lio/github/yuroyami/kiteplayer/network/dash/DashDoor$DashRoute;
 	public static synthetic fun route$default (Lio/github/yuroyami/kiteplayer/network/dash/DashDoor;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/dash/DashManifest;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;JLio/github/yuroyami/kiteplayer/network/StreamKeys;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/network/dash/DashDoor$DashRoute;
+	public final fun withRemotePeriods (Lio/github/yuroyami/kiteplayer/network/dash/DashManifest;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;Lkotlin/jvm/functions/Function4;Lio/github/yuroyami/kiteplayer/network/StreamKeys;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withRemotePeriods$default (Lio/github/yuroyami/kiteplayer/network/dash/DashDoor;Lio/github/yuroyami/kiteplayer/network/dash/DashManifest;Ljava/lang/String;Lio/github/yuroyami/kiteplayer/network/dash/DashUrlPolicy;Lkotlin/jvm/functions/Function4;Lio/github/yuroyami/kiteplayer/network/StreamKeys;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/network/dash/DashDoor$DashRoute {

@@ -301,8 +301,13 @@ public object Dash {
         maxSegmentBytes: Long = MAX_SEGMENT_BYTES,
         readerPolicy: HttpReaderPolicy = HttpReaderPolicy(),
     ): MediaItem {
-        val manifest = manifest(mpdUrl, client, policy, maxManifestBytes, readerPolicy)
         val redirects = DashRedirectRule(policy, mpdUrl)
+        val fetchPeriod: suspend (String, Long, String) -> ByteArray = { url, limit, what ->
+            fetchBounded(client, url, limit, what, readerPolicy, redirects) { response ->
+                KtorMediaIoException("$what is ${named(response.status)}", retryable = false, status = response.status)
+            }
+        }
+        val manifest = DashDoor.withRemotePeriods(manifest(mpdUrl, client, policy, maxManifestBytes, readerPolicy), mpdUrl, policy, fetchPeriod)
         val route = DashDoor.route(mpdUrl, manifest, policy, maxSegmentBytes)
         // A factory, so every open of this item gets its own reader. One live reader here meant
         // the second open of the same item -- a track switch, a loop, a queue coming back round --

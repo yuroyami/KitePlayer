@@ -12,6 +12,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A DASH ad slot whose content is at another address (`xlink:href`) loads and plays. One marked `onLoad` loads with the
+  manifest, and any other a few seconds before it plays. A slot that gives nothing is left out, and the film goes on (#1584).
 - Podcast chapters keep their pictures and links. An MP3 file's chapters give the link in `Chapter.link`, and
   `KitePlayer.chapterPictureAt` gives the picture of a chapter, while `KitePlayer.chapterPicture` follows the playback.
   `MediaItem.chaptersUri` names a chapter list beside the item, such as the JSON file of a podcast feed, and a chapter that it

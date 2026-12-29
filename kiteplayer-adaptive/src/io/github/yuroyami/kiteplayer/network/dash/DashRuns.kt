@@ -54,7 +54,9 @@ internal object DashRuns {
         val runs = ArrayList<DashRunPlan>()
         for (timing in timings) {
             val current = runs.lastOrNull()
-            val standIn = current?.let { joined(it, timing, manifest.isDynamic, initOf) }
+            // A slot whose content is not loaded yet is a part of its own (#1584).
+            val apart = timing.period.loadsLater || current?.timings?.last()?.period?.loadsLater == true
+            val standIn = current?.takeIf { !apart }?.let { joined(it, timing, manifest.isDynamic, initOf) }
             if (current == null || standIn == null) {
                 runs += DashRunPlan(timing.key, listOf(timing))
             } else {

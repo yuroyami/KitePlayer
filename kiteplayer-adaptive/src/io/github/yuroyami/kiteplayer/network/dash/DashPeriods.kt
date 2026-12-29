@@ -32,18 +32,26 @@ internal fun DashManifest.periodTimings(): List<DashPeriodTiming> {
 }
 
 /**
- * This manifest without its Periods that hold no picture and no sound, such as an ad slot that is
- * only an `xlink:href`, which this tier does not resolve (#751). Each Period kept states the start
+ * This manifest without its Periods that hold no picture and no sound (#751), a finished one's slots that
+ * [DashRemotePeriods] loads later aside. Each Period kept states the start
  * and length it had among all of them, so leaving one out moves no later one: the joined plan has
  * a gap where it was. A manifest with no such Period, or with nothing else, is returned as it is.
  */
 internal fun DashManifest.withoutEmptyPeriods(): DashManifest {
     fun DashPeriod.hasMedia() = adaptationSets.any { DashHls.roleOf(it).let { role -> role == DashHlsRole.Video || role == DashHlsRole.Audio } }
-    if (periods.all { it.hasMedia() } || periods.none { it.hasMedia() }) return this
-    val kept = periodTimings().filter { it.period.hasMedia() }.map { timing ->
+    fun DashPeriod.stays() = hasMedia() || loadsLater
+    if (periods.all { it.stays() } || periods.none { it.hasMedia() }) return this
+    val kept = periodTimings().filter { it.period.stays() }.map { timing ->
         timing.period.copy(startMicros = timing.startMicros, durationMicros = timing.durationMicros ?: timing.period.durationMicros)
     }
     return copy(periods = kept)
+}
+
+/** This manifest without the slots that [DashRemotePeriods] would load later (#1584). */
+internal fun DashManifest.withoutSlots(): DashManifest {
+    if (periods.none { it.loadsLater && it.adaptationSets.isEmpty() }) return this
+    val kept = periodTimings().filter { !it.period.loadsLater || it.period.adaptationSets.isNotEmpty() }
+    return copy(periods = kept.map { it.period.copy(startMicros = it.startMicros, durationMicros = it.durationMicros ?: it.period.durationMicros).also { one -> one.loadsLater = false } })
 }
 
 /**

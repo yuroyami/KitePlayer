@@ -108,7 +108,12 @@ internal class DashHlsMediaIo(
     private val openArriving: (suspend (String) -> MediaIo)? = null,
     /** The keys of a protected presentation (#1514), or null. What is written here is written plain, and FFmpeg decrypts the rest. */
     private val keys: io.github.yuroyami.kiteplayer.network.StreamKeys? = null,
+    /** Fetches the content of a Period that the manifest names by address (#1584), or null when nothing may be asked. */
+    fetchPeriods: (suspend (url: String, limit: Long, what: String) -> ByteArray)? = null,
 ) : MediaIo, MediaIoRuns, io.github.yuroyami.kiteplayer.network.InbandEventSource {
+
+    private val answers = RemoteAnswers.of(manifestUrl)
+    private val remotePeriods = DashRemotePeriods(policy, answers, fetchPeriods) { it.openedWith(keys) }
 
     private var master = presentation.master.encodeToByteArray()
     private var position = 0
@@ -315,7 +320,7 @@ internal class DashHlsMediaIo(
         if (runs.size < 2) return@withLock false
         val listed = key?.let { wanted -> runs.indexOfFirst { it.key == wanted } } ?: -1
         val index = listed.coerceAtLeast(0)
-        val run = runs[index]
+        val run = runs[index].let { asked -> if (asked.timings.first().period.loadsLater) loaded(asked) else asked }
         serveRun(run, index > 0)
         snapshot = SourceRuns(
             runs.map { SourceRun(it.key, it.durationMicros?.let(::Pts)) },
@@ -324,6 +329,28 @@ internal class DashHlsMediaIo(
             live = false,
         )
         listed >= 0
+    }
+
+    /**
+     * The stream run that stands for [slot], a Period whose content is loaded only now that it is about to play (#1584). A slot
+     * that gives nothing fails the open, and the player then leaves the run out.
+     */
+    private suspend fun loaded(slot: DashRunPlan): DashRunPlan {
+        val timing = slot.timings.single()
+        val content = remotePeriods.contentOf(manifest, timing)
+            // What the manifest itself holds for the slot stands in for an answer that never came.
+            .ifEmpty { listOf(timing.period.copy(startMicros = timing.startMicros, durationMicros = timing.durationMicros).also { it.loadsLater = false }) }
+            .filter(DashHls::carries)
+        if (content.isEmpty()) {
+            throw io.github.yuroyami.kiteplayer.PlaybackException(
+                io.github.yuroyami.kiteplayer.PlaybackError.NotMedia(manifestUrl, "the Period loaded for ${timing.startMicros.microseconds} gave nothing that plays"),
+            )
+        }
+        manifest = manifest.copy(periods = manifest.periodTimings().flatMap { if (it.key == timing.key) content else listOf(it.period) })
+        // One open plays one form, and a second form in the same slot has no open to play in.
+        val runs = DashRuns.plan(manifest.copy(periods = content)) { at, _, representation -> initializationOf(at, representation, null, ::cachedInit) }
+        for (left in runs.drop(1)) warningSink(PlaybackWarning.SegmentSkipped(manifestUrl, "a part of the ad slot at ${left.timings.first().startMicros.microseconds} is in another codec than its start"))
+        return runs.first()
     }
 
     /**
@@ -495,6 +522,7 @@ internal class DashHlsMediaIo(
 
     private suspend fun openServed(uri: String, offset: Long, length: Long?): MediaIo? {
         if (closed) throw IllegalStateException("openRelated after close")
+        answers.touch()
         // The first playlist FFmpeg asks for is written for the stream run this reader serves.
         if (!planned) choose(null)
         if (uri == presentation.masterAddress) return MemoryMediaIo(master, uri).at(offset)
@@ -1376,6 +1404,7 @@ internal class DashHlsMediaIo(
 
     /** The manifest fetched again when it is live and its minimum update period has passed. */
     private suspend fun refreshIfDue() {
+        loadDueSlots()
         val fetch = refetch ?: return
         val period = manifest.minimumUpdatePeriodMicros ?: return
         val elapsed = elapsedMicros()
@@ -1383,7 +1412,7 @@ internal class DashHlsMediaIo(
         fetchedAtMicros = elapsed
         val fresh = try {
             // As the open left them out, so a refresh's Periods line up with the ones playing (#751).
-            fetch(manifestAddress).withoutEmptyPeriods().untilProtected()
+            readied(fetch(manifestAddress))
         } catch (failure: Throwable) {
             if (failure is CancellationException) throw failure
             // The old manifest still describes the segments it named, and the window it writes
@@ -1406,6 +1435,28 @@ internal class DashHlsMediaIo(
             // A Period in another codec that the refresh added starts a run of its own (#706).
             if (fresh.isDynamic) planLive(clock.nowMicros())
         }
+    }
+
+    /** [from], a live manifest, as this reader plays it, with the slots loaded whose time has come. */
+    private suspend fun readied(from: DashManifest): DashManifest =
+        remotePeriods.load(from, presentationNow(from)).withoutEmptyPeriods().untilProtected()
+
+    private suspend fun presentationNow(from: DashManifest): Long? = from.availabilityStartTimeMicros?.let { clock.nowMicros() - it }
+
+    /** Puts the content of each live slot in place that is about to begin and was not loaded yet (#1584). */
+    private suspend fun loadDueSlots() {
+        val whole = manifest.takeIf { it.isDynamic }?.unloaded ?: return
+        val now = presentationNow(whole) ?: return
+        val due = whole.periods.any { period ->
+            val address = period.remote?.takeIf { it.onRequest }?.address
+            address != null && !answers.has(address) && period.startMicros?.let { now >= it - REMOTE_LEAD_MICROS && now <= it + (period.durationMicros ?: 0L) } == true
+        }
+        if (!due) return
+        val fresh = readied(whole)
+        if (fresh.periods.isEmpty()) return
+        manifest = fresh
+        onManifest(fresh)
+        planLive(clock.nowMicros())
     }
 
     /** [from]'s `Location`, or null when it names none, or one that [policy] refuses beside the first address. */

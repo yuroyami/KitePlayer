@@ -50,7 +50,7 @@ internal class PartPiece(
 private const val PART_KEY = "part "
 
 /** The part that [key] names, or the first. */
-private fun partOf(key: String?): Int = key?.removePrefix(PART_KEY)?.substringBefore(' ')?.toIntOrNull() ?: 0
+internal fun partOf(key: String?): Int = key?.removePrefix(PART_KEY)?.substringBefore(' ')?.toIntOrNull() ?: 0
 
 /** What the first open of an item learned of its files. */
 internal class PartPlan(val pieces: List<PartPiece>, val places: List<PartPlace>, val chapters: List<Chapter>, val metadata: Map<String, String>) {
@@ -66,7 +66,12 @@ internal class PartPlan(val pieces: List<PartPiece>, val places: List<PartPlace>
 internal class PartPlace(val atUs: Long, val startUs: Long, val lengthUs: Long?)
 
 /** The plans of the items that played last, so that the open of a later file does not read them all again. */
-private val plans = atomic<List<Pair<List<MediaPart>, PartPlan>>>(emptyList())
+private val plans = atomic<List<Pair<List<PartKey>, PartPlan>>>(emptyList())
+
+/** A file as [plans] knows it, without the app's reader, which the list would keep alive. */
+private data class PartKey(val uri: String, val clip: MediaClip?, val title: String?, val hasReader: Boolean)
+
+private fun MediaItem.partKeys(): List<PartKey> = parts.map { PartKey(it.uri, it.clip, it.title, it.io != null) }
 private const val PLANS_KEPT = 8
 
 /**
@@ -123,7 +128,7 @@ internal suspend fun openPart(
         val file = item.partItem(index, innerKey, reader = null)
         val reader = namingPart(file.uri) { resolve(file) }
         return try {
-            open(index, innerKey, reader?.let { MediaIoFactory { it } }, context.copy(firstVariant = null, itemKeys = null, readsPackets = readsPackets))
+            open(index, innerKey, reader?.let { SessionReader(file.uri, it) { resolve(file) } }, context.copy(firstVariant = null, itemKeys = null, readsPackets = readsPackets))
         } catch (failure: Throwable) {
             val _ = reader?.let { runCatching { it.close() } }
             throw failure
@@ -132,7 +137,7 @@ internal suspend fun openPart(
 
     // The first open reads every file, and an open of a later file knows them from it.
     var kept: BackendSession? = null
-    val plan = plans.value.takeIf { wantedKey != null }?.firstOrNull { it.first == item.parts }?.second ?: run {
+    val plan = plans.value.takeIf { wantedKey != null }?.firstOrNull { it.first == item.partKeys() }?.second ?: run {
         val files = ArrayList<PartFile>()
         try {
             for (index in item.parts.indices) {
@@ -146,7 +151,8 @@ internal suspend fun openPart(
                 }
             }
             planOf(item.parts, files).also { made ->
-                plans.update { known -> (listOf(item.parts to made) + known.filterNot { it.first == item.parts }).take(PLANS_KEPT) }
+                val keys = item.partKeys()
+                plans.update { known -> (listOf(keys to made) + known.filterNot { it.first == keys }).take(PLANS_KEPT) }
             }
         } catch (failure: Throwable) {
             val _ = runCatching { kept?.close() }

@@ -31,6 +31,14 @@ internal class SubtitleLineBooks {
 
     fun of(track: TrackId): Book = books.getOrPut(track) { Book() }
 
+    private val languages = HashMap<TrackId, String?>()
+
+    /** Says that [track] is in [language] now. Another file of the item can list its tracks in another order. */
+    fun isIn(track: TrackId, language: String?) {
+        if (track in languages && languages[track] != language) books[track]?.startAgain()
+        languages[track] = language
+    }
+
     /** Says that the lines of [track], which are kept elsewhere, changed. */
     fun changed(track: TrackId) {
         books[track]?.let { it.revision.value++ }
@@ -47,6 +55,7 @@ internal class SubtitleLineBooks {
         answers = null
         books.values.forEach { it.end() }
         books.clear()
+        languages.clear()
     }
 
     class Book {
@@ -72,6 +81,13 @@ internal class SubtitleLineBooks {
             if (!grew) return
             // The oldest lines of a channel that plays for days.
             if (lines.size > MOST_LINES) lines = lines.subList(MOST_LINES / 10, lines.size).toMutableList()
+            revision.value++
+        }
+
+        /** The lines so far are those of another track. */
+        fun startAgain() {
+            lines = ArrayList()
+            isComplete = false
             revision.value++
         }
 

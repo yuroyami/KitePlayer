@@ -1119,6 +1119,9 @@ internal class ScriptedBackend(
     /** The exact item the engine handed over on the LAST open, resolver and cache applied. */
     var lastOpenedItem: MediaItem? = null
 
+    /** The reader that the LAST open read from. */
+    var lastReader: io.github.yuroyami.kiteplayer.MediaIo? = null
+
     /** The settings the engine passed with each open, oldest first (#1005). */
     val openContexts: MutableList<io.github.yuroyami.kiteplayer.spi.OpenContext> = mutableListOf()
 
@@ -1141,6 +1144,7 @@ internal class ScriptedBackend(
         // exercised rather than assumed: without this, anything measuring what a source delivered
         // measures a reader nobody ever called.
         val io = media.io?.open()
+        lastReader = io
         repeat(readsDuringOpen) { io?.read(openScratch, 0, openScratch.size) }
         val itemScript = scriptFor?.invoke(media) ?: script
         // The variant the item asks for, or else the highest bitrate within the item's caps and its

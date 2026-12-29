@@ -148,10 +148,10 @@ internal fun Tracks.withVariantsOf(source: io.github.yuroyami.kiteplayer.spi.Pla
 }
 
 /**
- * The variant of [angle] among [all] that is most like [plays] (#1592): in the same codec and range where there is one, then
+ * The variant of [angle], or of no camera when it is null, among [all] that is most like [plays] (#1592): in the same codec and range where there is one, then
  * of the nearest size, then of the nearest bitrate.
  */
-internal fun variantLike(plays: io.github.yuroyami.kiteplayer.StreamVariant?, all: List<io.github.yuroyami.kiteplayer.StreamVariant>, angle: Int): io.github.yuroyami.kiteplayer.StreamVariant? {
+internal fun variantLike(plays: io.github.yuroyami.kiteplayer.StreamVariant?, all: List<io.github.yuroyami.kiteplayer.StreamVariant>, angle: Int?): io.github.yuroyami.kiteplayer.StreamVariant? {
     val there = all.filter { it.angle == angle }
     if (plays == null) return there.minByOrNull { it.bitrate }
     fun pixels(of: io.github.yuroyami.kiteplayer.StreamVariant) = (of.width ?: 0).toLong() * (of.height ?: 0)

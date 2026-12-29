@@ -29,7 +29,8 @@ import kotlinx.coroutines.withContext
  * `front`, and a picture inside the film goes before it.
  *
  * What the item already has stays, and no file is added twice. An item that is no local file, and one with an
- * [MediaItem.io], comes back as it is. So does every item in a browser, which shows a page no folder. An app on Android
+ * [MediaItem.io], comes back as it is. An item of several files ([MediaItem.parts]) gets only a cover, because the subtitles
+ * and the sounds beside one of its files are timed for that file alone. So does every item in a browser, which shows a page no folder. An app on Android
  * or iOS often sees only the one file that the viewer picked, and then nothing is found beside it.
  */
 public suspend fun MediaItem.withFilesBeside(): MediaItem {
@@ -37,8 +38,9 @@ public suspend fun MediaItem.withFilesBeside(): MediaItem {
     val path = FileUri.localPath(uri) ?: return this
     val beside = withContext(Dispatchers.Default) { filesBeside(path, ::namesInFolder) }
     val has = (externalSubtitles.map { it.uri } + externalAudio.map { it.uri }).mapNotNullTo(HashSet(), FileUri::localPath)
-    val subtitles = beside.subtitles.filterNot { it in has }
-    val sounds = beside.sounds.filterNot { it in has }
+    // What lies beside one file of a film in several files is of that file alone.
+    val subtitles = beside.subtitles.filterNot { it in has || parts.isNotEmpty() }
+    val sounds = beside.sounds.filterNot { it in has || parts.isNotEmpty() }
     val picture = beside.cover.takeIf { cover == null }
     if (subtitles.isEmpty() && sounds.isEmpty() && picture == null) return this
     return copy(

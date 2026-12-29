@@ -65,7 +65,7 @@ public fun withHlsAngles(text: String): String {
     lines.forEachIndexed { at, line ->
         if (line.startsWith("#EXT-X-MEDIA:")) parseHlsAttributes(line.substringAfter(':')).takeIf { it["TYPE"] == "VIDEO" }?.let { renditions[at] = it }
     }
-    val groups = renditions.entries.sortedBy { it.key }.map { it.value }.groupBy { it["GROUP-ID"] }
+    val groups = renditions.entries.sortedBy { it.key }.map { it.value }.groupBy { it["GROUP-ID"] }.mapValues { it.value.take(MOST_ANGLES) }
     fun key(rendition: Map<String, String>) = rendition["NAME"] to rendition["LANGUAGE"]
     fun address(variant: HlsVariant) = lines[variant.uriLine].trim()
 
@@ -74,12 +74,12 @@ public fun withHlsAngles(text: String): String {
         group.firstOrNull { it["URI"].isNullOrBlank() } ?: group.firstOrNull { it["URI"] == address(variant) } ?: group.firstOrNull { it["DEFAULT"] == "YES" }
 
     // A variant whose group does not name its own picture shows a camera of its own, with no name.
-    val angles = ArrayList<Pair<String?, String?>>()
+    val angles = LinkedHashMap<Pair<String?, String?>, Int>()
     val described = HashMap<Pair<String?, String?>, Map<String, String>>()
-    fun angleOf(key: Pair<String?, String?>, rendition: Map<String, String>?): Int {
-        if (key !in angles) angles += key
+    fun angleOf(key: Pair<String?, String?>, rendition: Map<String, String>?): Int? {
+        val number = angles[key] ?: if (angles.size < MOST_ANGLES) angles.size.also { angles[key] = it } else return null
         if (rendition != null && key !in described) described[key] = rendition
-        return angles.indexOf(key)
+        return number
     }
     val unnamed = null to null
     val pictures = variants.map { it.attributes["VIDEO"]?.let(groups::get).orEmpty() }
@@ -90,20 +90,23 @@ public fun withHlsAngles(text: String): String {
     }
     class Added(val variant: HlsVariant, val angle: Int, val address: String)
     val added = ArrayList<Added>()
+    val listed = HashSet<Triple<String, Int, String?>>()
     variants.forEachIndexed { at, variant ->
         val shown = shownBy(variant, pictures[at])
         for (rendition in pictures[at]) {
             val address = rendition["URI"]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             if (rendition === shown || address == address(variant)) continue
-            val angle = angleOf(key(rendition), rendition)
+            if (added.size == MOST_ADDED) break
+            val angle = angleOf(key(rendition), rendition) ?: continue
             // Variants with one picture and another sound name one group.
-            if (added.none { it.address == address && it.angle == angle && it.variant.attributes["AUDIO"] == variant.attributes["AUDIO"] }) added += Added(variant, angle, address)
+            if (listed.add(Triple(address, angle, variant.attributes["AUDIO"]))) added += Added(variant, angle, address)
         }
     }
     if (angles.size < 2) return text
+    val keys = angles.keys.toList()
 
     fun attributes(angle: Int): String {
-        val key = angles[angle]
+        val key = keys[angle]
         val roles = described[key]?.get("CHARACTERISTICS").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
         return angleAttributes(angle, key.first, key.second, roles)
     }
@@ -121,6 +124,10 @@ public fun withHlsAngles(text: String): String {
     }
     return out.joinToString("\n") + "\n"
 }
+
+/** More cameras, or more variants made for them, are no film but a playlist that wants to keep the player busy. */
+private const val MOST_ANGLES = 32
+private const val MOST_ADDED = 400
 
 /** The tag [line] without the attribute [name], whose value is quoted. */
 private fun withoutAttribute(line: String, name: String): String {

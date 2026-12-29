@@ -310,7 +310,15 @@ public class KiteFFmpegSource internal constructor(
         if (item.growth != null || source.blocking == null || io.github.yuroyami.kiteplayer.uri.FileUri.localPath(item.uri) == null) return null
         return counting.withLock {
             counted?.takeIf { it.first == stream.index }?.let { return it.second }
-            listFrames(item, stream.index, start).also { counted = stream.index to it }
+            // A film that does not open a second time has no numbers, and plays on.
+            val frames = try {
+                listFrames(item, stream.index, start)
+            } catch (_: FFmpegException) {
+                null
+            } catch (_: io.github.yuroyami.kiteplayer.PlaybackException) {
+                null
+            }
+            frames.also { counted = stream.index to it }
         }
     }
 

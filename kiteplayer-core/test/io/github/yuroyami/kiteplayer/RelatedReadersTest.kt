@@ -48,7 +48,7 @@ class RelatedReadersTest {
             config = PlayerConfig(network = NetworkConfig(ioResolver = MediaIoResolver { PlaylistReader() })),
         )
         harness.openWithRenderer()
-        val io = assertNotNull(harness.backend.lastOpenedItem?.io).open()
+        val io = assertNotNull(harness.backend.lastReader)
         assertEquals("https://edge.test/moved/index.m3u8", io.location)
         assertEquals("application/vnd.apple.mpegurl", io.contentType)
         assertNull(io.openRelated("https://elsewhere.test/seg.ts"), "the reader's refusal reaches the backend")

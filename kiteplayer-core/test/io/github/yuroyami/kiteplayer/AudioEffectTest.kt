@@ -266,6 +266,28 @@ class AudioEffectTest {
     }
 
     @Test
+    fun aCancellationThatAnEffectOrATapThrowsIsItsOwnFailure() = runTest {
+        val harness = CoreHarness(this, script = MediaScript(durationUs = 3_000_000))
+        val player = KitePlayer(harness.core)
+        player.attachAudioEffect(object : AudioEffect {
+            override fun start(format: AudioFormat) = Unit
+            override fun process(block: AudioEffectBlock) = throw kotlinx.coroutines.CancellationException("of a task of the app")
+        })
+        player.attachAudioTap(object : AudioTap {
+            override fun onAudio(pts: Pts, interleaved: FloatArray, frames: Int, format: AudioFormat) =
+                throw kotlinx.coroutines.CancellationException("of another task")
+        })
+        harness.openWithRenderer()
+        player.play()
+        harness.run(500.milliseconds)
+        val warnings = harness.core.warningHistory().map { it.warning }
+        assertEquals(1, warnings.count { it is PlaybackWarning.AudioEffectFailed })
+        assertEquals(1, warnings.count { it is PlaybackWarning.AudioTapFailed })
+        assertEquals(PlaybackStatus.Playing, player.state.value.status)
+        harness.close()
+    }
+
+    @Test
     fun aFailedEffectWarnsOnceAndTheSoundGoesOn() = runTest {
         val harness = CoreHarness(this, script = MediaScript(durationUs = 3_000_000))
         val player = KitePlayer(harness.core)

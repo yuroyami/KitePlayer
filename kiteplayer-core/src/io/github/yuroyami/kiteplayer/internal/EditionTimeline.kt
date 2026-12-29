@@ -121,6 +121,8 @@ internal class EditionTimeline(
     val metadata: Map<String, String> = emptyMap(),
     /** True for a live stream's timeline (#706): runs are added at the end, and the last may have no end yet. */
     val growing: Boolean = false,
+    /** Where the item's clip starts on the runs laid end to end. The files beside the item count from the start of the whole. */
+    val clipFromUs: Long = 0L,
 ) {
     init {
         require(parts.isNotEmpty()) { "a timeline plays at least one part" }
@@ -326,7 +328,7 @@ internal fun streamTimelineOf(item: MediaItem, listed: io.github.yuroyami.kitepl
         runAtUs = runEndUs
     }
     if (parts.isEmpty()) return null
-    return EditionTimeline(edition = null, parts = parts)
+    return EditionTimeline(edition = null, parts = parts, clipFromUs = clipStartUs)
 }
 
 /** Lays an edition's parts out on its timeline, following its links (#501). */

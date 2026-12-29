@@ -197,7 +197,10 @@ public object KiteDownloads {
                 )
                 try {
                     val buffer = ByteArray(LOAD_AHEAD_CHUNK)
-                    var left = maxBytes
+                    // What the store holds already costs neither a read nor a turn of the rate limit.
+                    val held = if (reader.keepsFile) reader.storedFromStart() else 0L
+                    var left = if (held > 0 && reader.size.let { it != null && held >= it }) 0L else maxBytes - held
+                    if (held > 0 && left > 0) reader.seek(held)
                     while (left > 0 && reader.keepsFile) {
                         NetworkTurns.awaitTurn(reader::letGo)
                         val read = reader.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())

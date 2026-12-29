@@ -432,7 +432,8 @@ FLAC and Ogg with Vorbis or Opus. MP3 and AAC files have no clock and always pla
 A file of up to 8 MB is read through for this when it opens. Of a larger one the player reads about 2 MB at 32 places, and looks
 closer where the times do not fit. A part much shorter than a thirtieth of a large file can be missed. A gap of more than 10
 seconds in the clock is a join too. These play as before, with the length and the seeks of their first part: a file read through a
-reader of your own, a file on a server, and a transport stream with several programs.
+reader of your own, a file on a server, and a transport stream with several programs. The pictures of a file of several recordings
+have no numbers: `framePosition().number` is null and `seekToFrame` fails.
 
 ## One film in several files
 

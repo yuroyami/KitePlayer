@@ -174,6 +174,21 @@ class JoinedRecordingsTest {
     }
 
     @Test
+    fun aSoundFileOfSeveralRecordingsPlaysBesideAFilmToItsEnd() {
+        val sound = joined(".flac", listOf(4, 4, 4), false) { listOf("-c:a", "flac") }
+        val film = File(folder, "silent.mp4")
+        val made = ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=128x72:r=25:d=12", "-c:v", "libx264", film.path).start().waitFor()
+        requireTestMedia(made == 0, "ffmpeg made no film")
+        opened(MediaItem(film.path, externalAudio = listOf(AudioSource(sound.path)))) { player, heard ->
+            player.selectTrack(TrackKind.Audio, player.state.value.tracks.audio.single().id)
+            heard.clear()
+            player.play()
+            player.state.first { it.status == PlaybackStatus.Ended || it.status == PlaybackStatus.Failed }
+            for (second in 0 until 12) assertEquals(tone(second), heard.tone(second * 48_000 + 14_400), "second $second")
+        }
+    }
+
+    @Test
     fun aRecordingByItselfHasNoRuns() {
         val file = joined(".ts", listOf(5), true) { listOf("-c:v", "libx264", "-c:a", "aac") }
         opened(MediaItem(file.path)) { player, _ ->

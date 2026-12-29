@@ -82,10 +82,12 @@ internal class TransportJoiner {
         if (isTransport == false) return bytes.copyOf(count)
         held += bytes.copyOf(count)
         if (isTransport == null) {
-            if (held[0] != SYNC) isTransport = false
-            else if (held.size > PACKET * 2) isTransport = held[PACKET] == SYNC && held[PACKET * 2] == SYNC
-            if (isTransport == null) return ByteArray(0)
-            if (isTransport == false) return rest()
+            // The first connection can start in the middle of a packet too.
+            if (held.size < PACKET * 3) return ByteArray(0)
+            val start = (0 until PACKET).firstOrNull { held[it] == SYNC && held[it + PACKET] == SYNC && held[it + PACKET * 2] == SYNC }
+            isTransport = start != null
+            if (start == null) return rest()
+            held = held.copyOfRange(start, held.size)
         }
         if (seeking && !findPacket()) return ByteArray(0)
         val out = ByteArray(held.size / PACKET * PACKET)

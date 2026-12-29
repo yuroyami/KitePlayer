@@ -112,7 +112,7 @@ internal suspend fun openStreamOrList(
             val owned = reader
             val session = openStreamOrList(
                 backend,
-                if (owned == null) stream else stream.copy(io = MediaIoFactory { owned }),
+                if (owned == null) stream else stream.copy(io = SessionReader(named.uri, owned) { resolve(stream) ?: factory?.open() }),
                 context,
                 StreamListRules(factory, rules.fallbackEncoding),
                 resolve,

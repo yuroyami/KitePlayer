@@ -130,10 +130,19 @@ public class WatchHistory @JvmOverloads constructor(
          */
         @JvmStatic
         public fun keyOf(item: MediaItem): String = item.id ?: buildString {
-            val address = withoutQuery(item.uri)
-            val host = address.substringAfter("://", "").substringBefore('/')
-            append(if ('@' in host) address.replaceFirst(host.substringBeforeLast('@') + "@", "") else address)
+            append(withoutLogin(item.uri))
             item.clip?.let { append("#").append(it.start.inWholeMilliseconds) }
+            // An item of several files is another film than its first file alone.
+            item.parts.forEachIndexed { index, part ->
+                if (index > 0) append("+").append(withoutLogin(part.uri))
+                part.clip?.let { append("@").append(it.start.inWholeMilliseconds) }
+            }
+        }
+
+        private fun withoutLogin(uri: String): String {
+            val address = withoutQuery(uri)
+            val host = address.substringAfter("://", "").substringBefore('/')
+            return if ('@' in host) address.replaceFirst(host.substringBeforeLast('@') + "@", "") else address
         }
     }
 }

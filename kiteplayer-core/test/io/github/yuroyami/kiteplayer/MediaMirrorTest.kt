@@ -94,6 +94,53 @@ class MediaMirrorTest {
         harness.close()
     }
 
+    /** The two servers list the same two qualities in another order. */
+    @Test
+    fun theQualityThatWasChosenComesBackByItsLikeness() = runTest {
+        val small = StreamVariant(index = 0, bitrate = 800_000, width = 640, height = 360)
+        val large = StreamVariant(index = 1, bitrate = 5_000_000, width = 1920, height = 1080)
+        for (chosen in listOf(0, 1)) {
+            val faults = FaultPlan()
+            val harness = harness(faults)
+            harness.backend.scriptFor = { item ->
+                val turned = listOf(large.copy(index = 0), small.copy(index = 1))
+                MediaScript(durationUs = length, variants = if ("//a." in item.uri) listOf(small, large) else turned)
+            }
+            harness.core.openQueue(listOf(film), 0)
+            harness.core.play()
+            harness.core.selectVariant(chosen)
+            harness.run(5.seconds)
+            faults.readsFail = true
+            harness.backend.openFailureFor = { item -> IllegalStateException("HTTP 404").takeIf { "//a." in item.uri }.also { if (it == null) faults.readsFail = false } }
+            harness.run(60.seconds)
+            assertEquals(0, harness.now.mirrorInUse, "${harness.now.error}")
+            assertEquals(1 - chosen, harness.now.tracks.selectedVariant)
+            assertEquals(1 - chosen, harness.now.media?.demux?.variant, "it stays the choice of the viewer")
+            harness.close()
+        }
+    }
+
+    /** The queue holds the item without the quality that plays, and it is still the same item. */
+    @Test
+    fun whatIsAddedAfterAQualityStepStaysInTheQueue() = runTest {
+        val variants = listOf(StreamVariant(index = 0, bitrate = 800_000, width = 640, height = 360), StreamVariant(index = 1, bitrate = 5_000_000, width = 1920, height = 1080))
+        val harness = CoreHarness(this, script = MediaScript(durationUs = length, variants = variants), config = PlayerConfig(network = NetworkConfig(autoResolve = false)))
+        val player = KitePlayer(harness.core)
+        harness.core.openQueue(listOf(MediaItem("https://a.test/film.m3u8"), MediaItem("https://a.test/next.m3u8")), 0)
+        harness.core.selectVariant(1)
+        harness.core.selectVariant(0)
+        harness.run(1.seconds)
+        assertEquals(0, harness.now.media?.demux?.variant)
+        player.setItemDetails("A title", null, null)
+        val lines = MediaIo.ofBytes("1\n00:00:01,000 --> 00:00:02,000\nHello\n".encodeToByteArray())
+        val _ = player.addExternalSubtitle(SubtitleSource("scripted://lines.srt", io = lines))
+        harness.run(1.seconds)
+        val queued = harness.now.queue.first()
+        assertEquals("A title" to 1, queued.title to queued.externalSubtitles.size)
+        assertNull(queued.demux.variant, "the quality is no part of the queue's item")
+        harness.close()
+    }
+
     @Test
     fun anAddressWithNoDecoderIsPassedOver() = runTest {
         val faults = FaultPlan()

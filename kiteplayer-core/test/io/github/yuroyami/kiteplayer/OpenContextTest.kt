@@ -53,7 +53,7 @@ class OpenContextTest {
         }
         harness.attachRenderer()
         harness.core.open(MediaItem("scripted://media", externalAudio = listOf(AudioSource("scripted://media/dub.m4a"))))
-        assertEquals(listOf(expected, expected), harness.backend.openContexts)
+        assertEquals(listOf(expected, expected.copy(playsRuns = false)), harness.backend.openContexts)
         harness.close()
     }
 
@@ -151,7 +151,7 @@ class OpenContextTest {
         harness.core.scanAudio(MediaItem("scripted://media", drm = drm), null, null) { _, _, _, _ -> }
         val keyed = expected.copy(itemKeys = itemKeysOf(drm))
         // The sound file beside the item is a medium of its own, and the item's keys are not for it.
-        assertEquals(listOf(keyed, expected, keyed.copy(readsPackets = false), keyed), harness.backend.openContexts)
+        assertEquals(listOf(keyed, expected.copy(playsRuns = false), keyed.copy(readsPackets = false), keyed), harness.backend.openContexts)
         harness.close()
     }
 

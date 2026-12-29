@@ -2078,7 +2078,7 @@ internal class SessionWorkers(
                         if (audio.passthroughOpened == null) continue
                         val endUs = buffer.pts.micros + buffer.format.durationOf(buffer.frameCount).micros
                         val switchDiscard = session.audioSwitchDiscardBeforeUs.value
-                        val discardBefore = maxOf(session.discardBeforeUs.value, switchDiscard, resumeFromUs)
+                        val discardBefore = maxOf(session.discardBeforeUs.value, session.otherSoundFromUs, maxOf(switchDiscard, resumeFromUs))
                         if (discardBefore != Long.MIN_VALUE && endUs <= discardBefore) continue
                         val clipEndUs = host.soundEndUs(session, endUs)
                         if (clipEndUs != NO_CLIP_END && buffer.pts.micros >= clipEndUs) continue
@@ -2086,6 +2086,10 @@ internal class SessionWorkers(
                         session.landingArrived.trySend(Unit)
                         if (audio.submitEncoded(buffer.pts, buffer.bytes, buffer.frameCount, { worker.quiesceRequested }, worker::nap)) {
                             fedUntilUs = maxOf(fedUntilUs, endUs)
+                        }
+                        // Also the limit of a seek that the actor handed on while this buffer, which it cut, was on its way.
+                        if (discardBefore != Long.MIN_VALUE) {
+                            session.audioSwitchDiscardBeforeUs.compareAndSet(discardBefore, Long.MIN_VALUE)
                         }
                         if (switchDiscard != Long.MIN_VALUE) {
                             session.audioSwitchDiscardBeforeUs.compareAndSet(switchDiscard, Long.MIN_VALUE)
@@ -2099,7 +2103,7 @@ internal class SessionWorkers(
                     // the samples before the target (#292).
                     val switchDiscard = session.audioSwitchDiscardBeforeUs.value
                     // A buffer kept at a pass end that was lifted resumes where its written half ended.
-                    val discardBefore = maxOf(session.discardBeforeUs.value, switchDiscard, resumeFromUs)
+                    val discardBefore = maxOf(session.discardBeforeUs.value, session.otherSoundFromUs, maxOf(switchDiscard, resumeFromUs))
                     // Where the sound must start when it starts later than this buffer says: at the
                     // switch point after an in-place change, or at the picture the epoch starts on,
                     // so the clock starts with the picture (#526).
@@ -2215,6 +2219,10 @@ internal class SessionWorkers(
                     // Only once the samples before the end are in the ring, because the handoff that
                     // this answer starts parks this worker, and a park abandons what is unwritten.
                     if (keep) reachEnd(end, audio, worker)
+                    // Also the limit of a seek that the actor handed on while this buffer, which it cut, was on its way.
+                    if (discardBefore != Long.MIN_VALUE) {
+                        session.audioSwitchDiscardBeforeUs.compareAndSet(discardBefore, Long.MIN_VALUE)
+                    }
                     if (switchDiscard != Long.MIN_VALUE) {
                         session.audioSwitchDiscardBeforeUs.compareAndSet(switchDiscard, Long.MIN_VALUE)
                     }
@@ -2360,7 +2368,7 @@ internal class SessionWorkers(
             }
             return sameFormat
         }
-        val discardBefore = incoming.discardBeforeUs.value
+        val discardBefore = maxOf(incoming.discardBeforeUs.value, incoming.otherSoundFromUs)
         val skip = if (discardBefore != Long.MIN_VALUE && next.pts.micros < discardBefore) {
             ((discardBefore - next.pts.micros) * next.format.sampleRate / 1_000_000L).coerceIn(0L, next.frameCount.toLong()).toInt()
         } else {

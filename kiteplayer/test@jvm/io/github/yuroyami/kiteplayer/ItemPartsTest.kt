@@ -109,6 +109,235 @@ class ItemPartsTest {
         assertEquals(tone(shown), heard.tone(from = 2_400), "a jump to second $second")
     }
 
+    /** A reader of [file] that refuses reads after its close, and counts how many were opened. */
+    private class OwnReader(val file: File) : MediaIoFactory {
+        var opens = 0
+
+        override suspend fun open(): MediaIo {
+            opens++
+            val inner = MediaIo.ofBytes(file.readBytes()).open()
+            return object : MediaIo by inner {
+                private var closed = false
+
+                override suspend fun read(into: ByteArray, offset: Int, length: Int): Int {
+                    check(!closed) { "read after close" }
+                    return inner.read(into, offset, length)
+                }
+
+                override fun close() {
+                    closed = true
+                    inner.close()
+                }
+            }
+        }
+    }
+
+    /** The pictures of the seek bar come from an open of their own, which leaves the reader of playback alone (review of #1274). */
+    @Test
+    fun picturesOfItemsWithReadersOfTheirOwnLeavePlaybackAlone() {
+        val parts = listOf(part("own1.mp4", 0, 6, 1, "-c:v", "libx264", "-b:v", "4M"), part("own2.mp4", 6, 6, 1, "-c:v", "libx264", "-b:v", "4M"))
+        val readers = parts.map { OwnReader(File(it.uri)) }
+        val one = MediaItem("content://films/1", io = readers[0])
+        val both = MediaItem.ofParts(parts.zip(readers) { part, reader -> MediaPart("content://films/${part.uri.hashCode()}", io = reader) })
+        for ((item, length) in listOf(one to 6, both to 12)) {
+            opened(item) { player, heard ->
+                player.play()
+                player.progress.first { it.position > 1.seconds }
+                for (second in 0 until length step 2) assertNotNull(player.thumbnailAt(second.seconds), "no picture at $second of $length s")
+                if (item === one) assertNotNull(player.framePosition())
+                val end = player.state.first { it.status == PlaybackStatus.Ended || it.status == PlaybackStatus.Failed }
+                assertEquals(PlaybackStatus.Ended, end.status, "${end.error}")
+                for (second in 0 until length) assertEquals(tone(second), heard.tone(from = second * 48_000 + 14_400), "second $second of $length")
+            }
+        }
+        assertTrue(readers[0].opens > 1)
+    }
+
+    /** The sound that a paused jump lands on goes on without a gap, also when the picture was there first. */
+    @Test
+    fun aPausedJumpToTheStartPlaysWithoutAGap() {
+        val film = part("start.mkv", 0, 4, 1, "-c:v", "libx264", "-c:a", "flac")
+        repeat(3) {
+            opened(MediaItem(film.uri)) { player, heard ->
+                player.seek(Duration.ZERO)
+                heard.clear()
+                player.play()
+                while (heard.frames < 96_000) delay(10)
+                val sound = synchronized(heard.samples) { heard.samples.filterIndexed { index, _ -> index % heard.channels == 0 } }
+                var silent = 0
+                var longest = 0
+                for (sample in sound.drop(sound.indexOfFirst { abs(it) > 0.01f })) {
+                    silent = if (abs(sample) < 1e-5f) silent + 1 else 0
+                    longest = maxOf(longest, silent)
+                }
+                assertTrue(longest < 48, "a gap of $longest samples")
+            }
+        }
+    }
+
+    /** One sound file and one subtitle file for the whole film fit it over its joins, and a clip of it cuts them as it cuts the film. */
+    @Test
+    fun filesBesideTheItemRunOverTheJoins() {
+        val item = MediaItem.ofParts(discs())
+        val lines = File(folder, "lines.srt").apply {
+            writeText((0 until 12).joinToString("\n") { "${it + 1}\n00:00:%02d,000 --> 00:00:%02d,900\nsecond $it\n".format(it, it) })
+        }
+        for (options in listOf(listOf("-c:a", "flac", "dub.flac"), listOf("-c:a", "aac", "-b:a", "192k", "dub.m4a"), listOf("-c:a", "libmp3lame", "-b:a", "128k", "dub.mp3"), listOf("-c:a", "libopus", "dub.opus"))) {
+            val dub = File(folder, options.last())
+            // Half a tone away from the film's own sound.
+            ffmpeg("-f", "lavfi", "-i", "aevalsrc='0.4*sin(2*PI*(450+100*floor(t))*t)':d=12:s=48000", *options.dropLast(1).toTypedArray(), dub.path)
+            for (clip in listOf(null, MediaClip(3.seconds, 10.seconds))) {
+                val from = if (clip == null) 0 else 3
+                val until = if (clip == null) 12 else 10
+                val name = "${dub.name} from $from s"
+                val open = item.copy(
+                    clip = clip, externalAudio = listOf(AudioSource(dub.path, title = "Dub")),
+                    externalSubtitles = listOf(SubtitleSource(lines.path, selectImmediately = true)),
+                )
+                opened(open) { player, heard ->
+                    val shown = player.readSubtitleLines(player.state.value.tracks.subtitles.first().id).lines
+                    assertEquals((from until until).map { "second $it" to (it - from) * 1_000L }, shown.map { it.plainText to it.startMicros / 1_000 })
+                    player.selectTrack(TrackKind.Audio, player.state.value.tracks.audio.first { it.title == "Dub" }.id)
+                    player.seek(Duration.ZERO)
+                    heard.clear()
+                    player.play()
+                    player.state.first { it.status == PlaybackStatus.Ended || it.status == PlaybackStatus.Failed }
+                    // 30 ms after the start of each second, and 30 ms before its end.
+                    for (second in from until until) for (at in listOf(1_440, 48_000 - 1_440 - 4_800)) {
+                        assertEquals(tone(second) + 50, heard.tone(from = (second - from) * 48_000 + at, length = 4_800), "$name: second $second at $at")
+                    }
+                }
+            }
+        }
+    }
+
+    /** A film of 4 s with a subtitle line in each of [languages], which names the language and [name]. */
+    private fun subtitled(name: String, vararg languages: String): MediaPart {
+        val texts = languages.map { language ->
+            File(folder, "$name-$language.srt").also { it.writeText("1\n00:00:00,200 --> 00:00:03,800\n$language $name\n\n") }
+        }
+        val file = File(folder, "$name.mkv")
+        ffmpeg(
+            "-f", "lavfi", "-i", "testsrc=s=128x72:r=25:d=4", *texts.flatMap { listOf("-i", it.path) }.toTypedArray(), "-map", "0",
+            *texts.indices.flatMap { listOf("-map", "${it + 1}") }.toTypedArray(),
+            *languages.indices.flatMap { listOf("-metadata:s:s:$it", "language=${languages[it]}") }.toTypedArray(),
+            "-c:v", "libx264", "-g", "25", "-c:s", "srt", file.path,
+        )
+        return MediaPart(file.path)
+    }
+
+    private fun Tracks.languageOf(track: TrackId?) = subtitles.firstOrNull { it.id == track }?.language?.take(2)
+
+    @Test
+    fun theSubtitleLanguagesHoldWhenAFileListsThemInAnotherOrder() {
+        val film = MediaItem.ofParts(listOf(subtitled("a", "eng", "fra", "deu"), subtitled("b", "deu", "eng", "fra"), subtitled("c", "eng", "fra", "deu")))
+        opened(film) { player, _ ->
+            fun track(language: String) = player.state.value.tracks.subtitles.first { it.language?.take(2) == language }.id
+            player.selectTrack(TrackKind.Subtitle, track("en"))
+            player.selectSecondarySubtitle(track("de"))
+            for (second in listOf(5, 9, 1, 5)) {
+                player.seek(second.seconds)
+                val tracks = player.state.value.tracks
+                assertEquals("en" to "de", tracks.languageOf(tracks.selectedSubtitle) to tracks.languageOf(tracks.selectedSecondarySubtitle), "at $second s")
+            }
+            // The whole track from the middle file, whose numbers are not those of the first.
+            val text = player.exportSubtitles(track("en")).bytes.decodeToString()
+            assertEquals(listOf("eng a", "eng b", "eng c"), Regex("[a-z]{3} [abc]").findAll(text).map { it.value }.toList())
+            assertEquals(listOf("fra a", "fra b", "fra c"), player.readSubtitleLines(track("fr")).lines.map { it.plainText })
+        }
+    }
+
+    /** A viewer who only listens opens the film where it stopped, in the second file. */
+    @Test
+    fun aFilmWithItsPictureOffOpensInALaterFileWithoutOne() = runBlocking {
+        val screen = CapturingScreen()
+        val output = CapturingOutput(heard = { _, _, _, _ -> })
+        val film = MediaItem.ofParts(discs()).copy(startPosition = 5.seconds)
+        val config = PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), output), hardwareDecode = HwdecPolicy.Off, videoEnabled = false)
+        KitePlayer.create(config).use { player ->
+            player.attachRenderer(screen)
+            player.open(film)
+            player.play()
+            withTimeout(1.minutes) { player.progress.first { it.position > 6.seconds } }
+            assertEquals(0, screen.pictures.size)
+        }
+    }
+
+    /** A quiet film that is brought to a loudness keeps its gain in the next file (#1679). */
+    @Test
+    fun theLevelGoesOnOverAJoin() {
+        val parts = (0..1).map { index ->
+            File(folder, "quiet$index.flac").also {
+                ffmpeg("-f", "lavfi", "-i", "aevalsrc='0.02*sin(2*PI*440*t)':d=14:s=48000", "-c:a", "flac", "-metadata", "part=$index", it.path)
+            }
+        }
+        opened(MediaItem.ofParts(parts.map { MediaPart(it.path) })) { player, heard ->
+            player.setLoudnessTarget(-20f)
+            player.play()
+            player.progress.first { it.position > 18.seconds }
+            val samples = synchronized(heard.samples) { heard.samples.toList() }
+            fun peak(second: Int) = (second * 48_000 until (second + 1) * 48_000).maxOf { kotlin.math.abs(samples[it * heard.channels]) }
+            val before = peak(12)
+            assertTrue(before > 0.025f, "it was not raised: $before")
+            assertTrue(peak(15) >= before * 0.98f, "$before before the join and ${peak(15)} after it")
+        }
+    }
+
+    /** The quality that the viewer chose is a limit for the files after it, whose own list has other numbers. */
+    @Test
+    fun aChosenQualityHoldsInTheNextFile() {
+        fun master(vararg order: Int) = buildString {
+            append("#EXTM3U\n#EXT-X-VERSION:3\n")
+            for (at in order) append("#EXT-X-STREAM-INF:BANDWIDTH=${if (at == 0) 435_600 else 1_095_600},RESOLUTION=${if (at == 0) "320x180" else "640x360"},CODECS=\"avc1.42c00d,mp4a.40.2\"\nts-$at.m3u8\n")
+        }.encodeToByteArray()
+        FixtureServer(java.io.File(System.getenv("KITEPLAYER_TESTMEDIA") ?: "../testmedia")) { path ->
+            when (path) {
+                "hls/up.m3u8" -> master(0, 1)
+                "hls/down.m3u8" -> master(1, 0)
+                else -> null
+            }
+        }.use { server ->
+            requireTestMedia(java.io.File(System.getenv("KITEPLAYER_TESTMEDIA") ?: "../testmedia", "hls/ts-0.m3u8").exists(), "no HLS fixture")
+            for (chosenAt in listOf(0, 10)) {
+                opened(MediaItem.ofParts(listOf("up", "down").map { MediaPart("${server.root}/hls/$it.m3u8") })) { player, _ ->
+                    player.seek(chosenAt.seconds)
+                    player.play()
+                    player.selectVariant(0)
+                    player.progress.first { it.position > 16.seconds }
+                    val tracks = player.state.value.tracks
+                    assertEquals(listOf(1_095_600L, 435_600L), tracks.variants.map { it.bitrate })
+                    assertEquals(1, tracks.selectedVariant, "chosen at $chosenAt s")
+                    // The choice is taken back, and the network carries more.
+                    player.selectVariant(null)
+                    player.seek(13.seconds)
+                    player.state.first { it.tracks.selectedVariant == 0 }
+                }
+            }
+        }
+    }
+
+    /** Clips of one item that plays as several opens go on from each other over the ends of its files (review of #456). */
+    @Test
+    fun clipsThatFollowEachOtherPlayWhole() {
+        val item = MediaItem.ofParts((0 until 4).map { part("clip$it.mkv", it * 4, 4, 1, "-c:v", "libx264", "-c:a", "flac") })
+        for (cuts in listOf(listOf(1, 3, 6, 10), listOf(5, 6, 7, 10))) {
+            val heard = Heard()
+            val output = CapturingOutput(heard = { block, frames, channels, _ ->
+                synchronized(heard.samples) { heard.channels = channels; for (index in 0 until frames * channels) heard.samples += block[index] }
+            })
+            runBlocking {
+                KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), output))).use { player ->
+                    player.openQueue(cuts.zipWithNext { from, to -> item.copy(clip = MediaClip(from.seconds, to.seconds)) })
+                    player.play()
+                    withTimeout(1.minutes) { player.state.first { it.status == PlaybackStatus.Ended } }
+                }
+            }
+            for ((at, second) in (cuts.first() until cuts.last()).withIndex()) {
+                assertEquals(tone(second), heard.tone(from = at * 48_000 + 14_400), "second $second of $cuts")
+            }
+        }
+    }
+
     @Test
     fun threeFilesOfThreeKindsPlayAsOneFilm() = opened(MediaItem.ofParts(discs())) { player, heard ->
         assertTrue(abs(player.state.value.duration!!.inWholeMilliseconds - 12_000) < 150, "${player.state.value.duration}")

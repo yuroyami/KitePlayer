@@ -4,7 +4,6 @@ import io.github.yuroyami.kiteplayer.AudioEffect
 import io.github.yuroyami.kiteplayer.AudioEffectBlock
 import io.github.yuroyami.kiteplayer.AudioEffectPlace
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
-import kotlin.coroutines.cancellation.CancellationException
 
 /** An effect that the app attached, and where. */
 internal class AttachedEffect(val effect: AudioEffect, val place: AudioEffectPlace)
@@ -157,9 +156,8 @@ private class EffectStage(
     private inline fun guarded(run: () -> Unit) {
         try {
             run()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
         } catch (failure: Throwable) {
+            // An effect does not suspend, so a cancellation that it throws is its own failure too.
             payOwed()
             isOut = true
             onFailed(attached, failure)

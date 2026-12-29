@@ -287,6 +287,13 @@ class PlainFileStoreTest {
             open(store, path = "/song.flac").use { assertContentEquals(song, it.part(0, song.size + 1)) }
             assertEquals(3_000_000, KiteDownloads.loadAhead(item, store))
             assertEquals(before, requests("/song.flac").size)
+            // What is stored costs no turn of the rate limit: at this rate the song takes four minutes.
+            KiteDownloads.maxBitsPerSecond = 100_000
+            try {
+                kotlinx.coroutines.withTimeout(20_000) { assertEquals(3_000_000, KiteDownloads.loadAhead(item, store)) }
+            } finally {
+                KiteDownloads.maxBitsPerSecond = null
+            }
             assertEquals(0, KiteDownloads.loadAhead(MediaItem(url("/list.m3u8")), store))
             val failure = kotlin.test.assertFailsWith<io.github.yuroyami.kiteplayer.PlaybackException> { KiteDownloads.loadAhead(MediaItem(url("/none.mp3")), store) }
             assertTrue(failure.error is io.github.yuroyami.kiteplayer.PlaybackError.SourceUnavailable)

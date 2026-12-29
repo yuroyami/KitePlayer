@@ -1503,12 +1503,8 @@ internal class PlaybackCore(
         // A pass of the item prepared for a repeat was opened without the file.
         dropPending(null)
         // The item holds the file from here on, so every later open of it, and the memento, has it too.
-        val changed = item.copy(externalAudio = item.externalAudio + acquisition.source)
         active.openedItem = active.openedItem.let { it.copy(externalAudio = it.externalAudio + acquisition.source) }
-        media = changed
-        if (queueIndex in queueItems.indices && queueItems[queueIndex] == item) {
-            queueItems = queueItems.toMutableList().also { it[queueIndex] = changed }
-        }
+        changeItem(queueIndex, item) { it.copy(externalAudio = it.externalAudio + acquisition.source) }
         // Set before the source lists them, so the demux lane does not take them for streams to read.
         active.unreadSounds.update { it + input.streams.map { stream -> stream.index } }
         val place = active.externalAudioPlace()
@@ -1910,6 +1906,9 @@ internal class PlaybackCore(
         return if (at < 0) this else copy(externalSubtitles = externalSubtitles.filterIndexed { index, _ -> index != at })
     }
 
+    /** This item without what its open adds of the quality and the run that play. A quality that the viewer chose is a limit on the bitrate in later runs. */
+    private fun MediaItem.anyQuality(): MediaItem = copy(demux = demux.copy(variant = null, streamRun = null, maxBitrate = null))
+
     /** Changes [item], the open item, and its place [index] in the queue. */
     private fun changeItem(index: Int, item: MediaItem?, change: (MediaItem) -> MediaItem) {
         if (item == null) return
@@ -1917,8 +1916,10 @@ internal class PlaybackCore(
         if (changed == item) return
         media = changed
         detour?.let { if (it.mainItem == item) it.mainItem = changed }
-        if (queueItems.getOrNull(index) == item) {
-            queueItems = queueItems.toMutableList().also { it[index] = changed }
+        // The quality that plays is in the open item alone, so the queue's own item is changed and not replaced.
+        val queued = queueItems.getOrNull(index) ?: return
+        if (queued.anyQuality() == item.anyQuality()) {
+            queueItems = queueItems.toMutableList().also { it[index] = change(queued) }
         }
     }
 
@@ -1984,6 +1985,21 @@ internal class PlaybackCore(
             }
         }
         keepAddedSubtitleChoice()
+        val open = session
+        if (open?.openedKey != null && (secondary == null || !isExternalSubtitle(secondary))) {
+            // Another file of the item can list its subtitles in another order, or not have this one.
+            val like = wantedSecondary
+            if (like == null) {
+                if (!secondaryByViewer) selectPreferredSecondarySubtitle()
+                return
+            }
+            val there = matchingStream(like, open.source.streams)?.let { TrackId(it.index) }
+            if (there == null || there == tracks.selectedSubtitle || there == tracks.selectedSecondarySubtitle) return
+            applySecondarySubtitle(CoreCommand.SelectSecondarySubtitle(there, CompletableDeferred()))
+            // The likeness stays that of the choice.
+            wantedSecondary = like
+            return
+        }
         if (secondary == null || tracks.selectedSecondarySubtitle == secondary) return
         // The command's own path, so the restored slot gets exactly what a caller's selection gets.
         // It answers before it returns on every path that does not throw.
@@ -2041,7 +2057,9 @@ internal class PlaybackCore(
 
     /** Where the times of the lines of [source] start in [target]'s file, see [externalCuesIn]. */
     private fun externalShiftUs(target: OpenSession, source: SubtitleSource): Long =
-        if (source.lines != null) target.originUs else target.timeline?.runs?.getOrNull(target.run)?.takeIf { it.key != null }?.originUs ?: 0L
+        if (source.lines != null) target.originUs else target.timeline?.let { timeline ->
+            timeline.runs.getOrNull(target.run)?.takeIf { it.key != null }?.let { it.originUs - timeline.clipFromUs }
+        } ?: 0L
 
     /**
      * The session that plays. Each one it becomes moves [itemOriginMicros] to where the item's time
@@ -2673,11 +2691,13 @@ internal class PlaybackCore(
         val why: String = "",
         /** Whether it shows another camera, which is to come at once and not after what was read ahead (#1592). */
         val isAngle: Boolean = false,
+        /** [runVariantCap] from before this choice. */
+        val capBefore: Long? = null,
     )
 
     /** A variant the player chose, for the reason [why]. Nobody waits on its reply. */
     private fun ownVariantRequest(index: Int?, why: String, lowered: PlaybackWarning.VariantLowered? = null) =
-        VariantRequest(index, CompletableDeferred(), lowered, chosenBefore = true, why = why)
+        VariantRequest(index, CompletableDeferred(), lowered, chosenBefore = true, why = why, capBefore = runVariantCap)
 
     /** The variant choice the source is asked to make in place, with no new open, or null (#464). */
     private var variantInPlace: VariantRequest? = null
@@ -2716,6 +2736,12 @@ internal class PlaybackCore(
      * pre-roll's own sound does not become the programme's. Actor only.
      */
     private val wantedStreams = mutableMapOf<TrackKind, StreamChoice>()
+
+    /** The second subtitle line, for the stream runs to come, as [wantedStreams] keeps the first. Null for none. */
+    private var wantedSecondary: StreamChoice.Like? = null
+
+    /** Whether the viewer chose the second line, or none, so that `SubtitleConfig.secondaryLanguages` is not asked again. */
+    private var secondaryByViewer = false
 
     /** The bitrate cap a pinned variant became when a stream run with another ladder began (#706). Actor only. */
     private var runVariantCap: Long? = null
@@ -3251,7 +3277,9 @@ internal class PlaybackCore(
         val lines = decoded.mapNotNull {
             (it as? io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text)?.onItemTime(active.originUs, active.clipEndUs)
         }
-        if (lines.isNotEmpty()) lineBooks.of(TrackId(stream.index)).add(lines)
+        if (lines.isEmpty()) return
+        lineBooks.isIn(TrackId(stream.index), stream.language)
+        lineBooks.of(TrackId(stream.index)).add(lines)
     }
 
     /**
@@ -3295,14 +3323,16 @@ internal class PlaybackCore(
         return when {
             file.source.lines != null -> lines
             timeline == null -> lines.mapNotNull { it.onItemTime(active.originUs, active.clipEndUs) }
-            // The file of a stream in runs is timed on the item's timeline (#1019).
-            timeline.runs.any { it.key != null } -> lines
+            // The file of a stream in runs is timed on the runs laid end to end, of which the item plays its clip (#1019).
+            timeline.runs.any { it.key != null } -> lines.mapNotNull {
+                it.onItemTime(timeline.clipFromUs, if (timeline.lengthUs == NO_RUN_END) NO_CLIP_END else timeline.clipFromUs + timeline.lengthUs)
+            }
             else -> linesOnTimeline(lines, timeline)
         }
     }
 
     /** Where the item starts in its file, for the times of its lines. The runs of an edition have no one such place. */
-    private fun linesStartUs(active: OpenSession): Long = if (active.timeline == null) active.originUs else 0
+    private fun linesStartUs(active: OpenSession): Long = active.timeline?.clipFromUs ?: active.originUs
 
     /** The subtitle track [track] of the open item, whose lines a call asks for. */
     private fun textTrack(track: TrackId): TrackInfo {
@@ -3369,15 +3399,22 @@ internal class PlaybackCore(
             if (isExternalSubtitle(track) || lineBooks.of(track).isComplete) null else trackReadOf(active, track)
         } ?: return subtitleLines(track).firstOrNull { it.isComplete }
             ?: throw IllegalStateException("the item ended before the subtitle track was read")
-        val lines = readTrack(plan.media, track, plan.timeline, shown = ::withoutNotes, found = { part ->
-            ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).add(part) }
+        val lines = readTrack(plan.media, track, plan.timeline, playing = plan.playing, shown = ::withoutNotes, found = { part ->
+            ask("readSubtitleLines") { if (isBookOf(plan)) lineBooks.of(track).add(part) }
         }).lines
-        ask("readSubtitleLines") { if (lineBooks === plan.books) lineBooks.of(track).complete(lines) }
+        ask("readSubtitleLines") { if (isBookOf(plan)) lineBooks.of(track).complete(lines) }
         return io.github.yuroyami.kiteplayer.SubtitleLines(track, lines, isComplete = true, fileStartUs = plan.startUs)
     }
 
     /** What a read of a track of the open item needs (#1636). */
-    private class TrackRead(val media: MediaItem, val timeline: EditionTimeline?, val books: SubtitleLineBooks, val startUs: Long)
+    private class TrackRead(val media: MediaItem, val timeline: EditionTimeline?, val books: SubtitleLineBooks, val startUs: Long, val playing: PlayingTrack)
+
+    /** Whether the track that [plan] reads still has its number, which another file of the item can give to another language. */
+    private fun isBookOf(plan: TrackRead): Boolean {
+        val read = plan.playing.track.stream
+        val now = session?.source?.streams?.firstOrNull { it.index == read.index }
+        return lineBooks === plan.books && (now == null || now.language == read.language)
+    }
 
     /** How [track] inside the media that [active] plays is read ahead, or an error that says why it cannot be. */
     private fun trackReadOf(active: OpenSession, track: TrackId): TrackRead {
@@ -3390,10 +3427,14 @@ internal class PlaybackCore(
         if (active.timeline?.runs?.any { it.segmentUid != null } == true) {
             throw UnsupportedOperationException("this edition plays parts of other files, so its lines are read only as it plays")
         }
-        val _ = active.source.streams.firstOrNull { it.index == track.value && it.kind == TrackKind.Subtitle }
+        val subtitles = active.source.streams.filter { it.kind == TrackKind.Subtitle }
+        val stream = subtitles.firstOrNull { it.index == track.value }
             ?: throw UnsupportedOperationException("the open part of the item does not hold track ${track.value}")
         // The runs of a stream are placed again by the read, as a scan places them.
-        return TrackRead(checkNotNull(media), active.timeline?.takeIf { timeline -> timeline.runs.none { it.key != null } }, lineBooks, linesStartUs(active))
+        return TrackRead(
+            checkNotNull(media), active.timeline?.takeIf { timeline -> timeline.runs.none { it.key != null } }, lineBooks, linesStartUs(active),
+            PlayingTrack(StreamChoice.Like(stream, subtitles.indexOf(stream), sameLanguageOnly = true), active.openedKey),
+        )
     }
 
     /** [readTrackLines] of [media] through an open of its own. */
@@ -3404,6 +3445,7 @@ internal class PlaybackCore(
         shown: (List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>, PlayerStreamInfo) -> List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue>,
         found: suspend (List<io.github.yuroyami.kiteplayer.subtitle.SubtitleCue.Text>) -> Unit = {},
         asPackets: (PlayerStreamInfo) -> Boolean = { false },
+        playing: PlayingTrack? = null,
     ): TrackLines {
         val opened = lookedUp(media)
         return withContext(blockingWorkDispatcher) {
@@ -3415,6 +3457,7 @@ internal class PlaybackCore(
                     shown = shown,
                     found = found,
                     asPackets = asPackets,
+                    playing = playing,
                 )
             }
         }
@@ -3431,7 +3474,7 @@ internal class PlaybackCore(
                 val _ = subtitleTrack(track)
                 trackReadOf(checkNotNull(session), track)
             }
-            return exportSubtitles(plan.media, track, format, timing, plan.timeline, plan.startUs)
+            return exportSubtitles(plan.media, track, format, timing, plan.timeline, plan.startUs, plan.playing)
         }
         // A file that is still on its way is waited for.
         val known = readSubtitleLines(track)
@@ -3460,8 +3503,9 @@ internal class PlaybackCore(
         timing: SubtitleTiming,
         timeline: EditionTimeline? = null,
         startUs: Long = media.clip?.start?.inWholeMicroseconds ?: 0,
+        playing: PlayingTrack? = null,
     ): SubtitleFile {
-        val read = readTrack(media, track, timeline, shown = { decoded, _ -> decoded }, asPackets = { stream ->
+        val read = readTrack(media, track, timeline, playing = playing, shown = { decoded, _ -> decoded }, asPackets = { stream ->
             val to = formatToWrite(stream.codec, format)
             to == SubtitleFileFormat.Sup || to == SubtitleFileFormat.Ass && stream.codec.lowercase() in ASS_CODECS
         })
@@ -6021,12 +6065,20 @@ internal class PlaybackCore(
                 command.reply.complete(Unit)
             }
             is CoreCommand.Close -> runClose(command.reply)
-            is CoreCommand.SelectSecondarySubtitle -> applySecondarySubtitle(command)
+            is CoreCommand.SelectSecondarySubtitle -> {
+                applySecondarySubtitle(command)
+                secondaryByViewer = true
+            }
             is CoreCommand.SelectVariant -> {
                 // The caller's choice, so the player does not lower it by itself.
                 val chosenBefore = pendingVariant?.chosenBefore ?: variantChosenByPlayer
+                val capBefore = pendingVariant.let { if (it != null) it.capBefore else runVariantCap }
                 variantChosenByPlayer = false
-                runVariantCap = null
+                // The runs after this one have ladders of their own, where the choice is a limit on the bitrate.
+                val inRuns = session?.timeline?.runs?.any { it.key != null } == true
+                runVariantCap = tracks.variants.firstOrNull { inRuns && it.index == command.index }?.bitrate
+                // A run made ready before the choice opened without it.
+                if (pendingNext?.nextRun == true) dropPending(null)
                 val asked = media?.demux?.variant
                 // An open with no variant named would show the first camera, so the player's own choice begins with one of
                 // the camera that shows (#1592).
@@ -6038,7 +6090,7 @@ internal class PlaybackCore(
                     if (own == tracks.selectedVariant) {
                         command.reply.complete(Unit)
                     } else {
-                        pendingVariant = VariantRequest(own, command.reply, chosenBefore = chosenBefore)
+                        pendingVariant = VariantRequest(own, command.reply, chosenBefore = chosenBefore, capBefore = capBefore)
                     }
                     return
                 }
@@ -6053,7 +6105,7 @@ internal class PlaybackCore(
                     pendingVariant?.reply?.completeExceptionally(
                         IllegalStateException("a later selectVariant replaced this one before it applied"),
                     )
-                    pendingVariant = VariantRequest(command.index, command.reply, chosenBefore = chosenBefore)
+                    pendingVariant = VariantRequest(command.index, command.reply, chosenBefore = chosenBefore, capBefore = capBefore)
                 }
             }
             is CoreCommand.SelectAngle -> selectAngleNow(command)
@@ -7018,9 +7070,8 @@ internal class PlaybackCore(
         for (tap in taps) {
             try {
                 tap.onAudio(generation, pts, interleaved, frames, format)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             } catch (failure: Throwable) {
+                // Nothing here suspends, so a cancellation is the app's own too.
                 dropTap(tap, failure)
             }
         }
@@ -7038,8 +7089,6 @@ internal class PlaybackCore(
         for (tap in audioTaps.value) {
             try {
                 if (stillHeard) tap.onContinuation(audioGeneration, sameItem) else tap.onDiscontinuity(audioGeneration)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             } catch (failure: Throwable) {
                 dropTap(tap, failure)
             }
@@ -7281,7 +7330,10 @@ internal class PlaybackCore(
         lineBooks.end()
         variantChosenByPlayer = false
         wantedStreams.clear()
+        wantedSecondary = null
+        secondaryByViewer = false
         runVariantCap = null
+        mirrorQuality = null
         playedSinceRenewalNanos = null
         soundOffByViewer = false
         pictureOffByViewer = false
@@ -7306,6 +7358,8 @@ internal class PlaybackCore(
     private class ItemChoices(
         val variantChosenByPlayer: Boolean,
         var wantedStreams: Map<TrackKind, StreamChoice>,
+        val wantedSecondary: StreamChoice.Like?,
+        val secondaryByViewer: Boolean,
         val runVariantCap: Long?,
         var soundOffByViewer: Boolean,
         val pictureOffByViewer: Boolean,
@@ -7337,7 +7391,7 @@ internal class PlaybackCore(
     }
 
     private fun itemChoices() = ItemChoices(
-        variantChosenByPlayer, wantedStreams.toMap(), runVariantCap, soundOffByViewer, pictureOffByViewer,
+        variantChosenByPlayer, wantedStreams.toMap(), wantedSecondary, secondaryByViewer, runVariantCap, soundOffByViewer, pictureOffByViewer,
         subtitleChosenByPlayer, stepUpNotBeforeNanos, stepUpWait, lastStepWasUp, variantBeforePark, variantsLeftOut.toMap(), outputSeen,
         externalSubtitleTracks, externalSubtitleIdsMinted, selectedExternalSubtitle, tracks.selectedSecondarySubtitle, tagLyricsText,
         // They leave with the choices, so the open of the asset does not end them.
@@ -7350,6 +7404,8 @@ internal class PlaybackCore(
         variantChosenByPlayer = kept.variantChosenByPlayer
         wantedStreams.clear()
         wantedStreams.putAll(kept.wantedStreams)
+        wantedSecondary = kept.wantedSecondary
+        secondaryByViewer = kept.secondaryByViewer
         runVariantCap = kept.runVariantCap
         soundOffByViewer = kept.soundOffByViewer
         pictureOffByViewer = kept.pictureOffByViewer
@@ -7519,6 +7575,7 @@ internal class PlaybackCore(
                 // open plays it from (#501, #706).
                 built = sessionOfRun(built, timeline, start.run, start.fileUs ?: 0L, command.media, tracks, null)
                 session = built
+                built.videoParked.value = !videoEnabled
             } else if (timeline != null && start.run != built.run) {
                 moveToRun(built, start.run)
             }
@@ -7776,10 +7833,19 @@ internal class PlaybackCore(
             else -> null
         }
         // What the backend will read through: the cache when there is one, the raw reader
-        // otherwise. Handed over as a factory that answers with this one reader, because that is
-        // what the item's own field is and the backend must not have two shapes to handle.
+        // otherwise. Handed over as a factory, because that is what the item's own field is and the
+        // backend must not have two shapes to handle.
         val sessionIo = cachingIo ?: watchedIo
-        val readItem = if (sessionIo == null) item else item.copy(io = { sessionIo })
+        val readItem = if (sessionIo == null) item else {
+            val network = config.network
+            val context = openContext(item)
+            item.copy(
+                io = SessionReader(item.uri, sessionIo) {
+                    // An app that gives one reader for every open keeps it for playback.
+                    resolveMediaIo(item, network, context)?.takeIf { it !== suppliedIo }?.let { if (cache.enabled) CachingMediaIo(it, cache) else it }
+                },
+            )
+        }
         // The variant choice follows what the picture is drawn into, unless the item says (#447).
         if (config.meteredLimits != null || startsByNetwork(readItem)) lookAtNetworkCost()
         val limits = limited(readItem.demux)
@@ -7961,7 +8027,7 @@ internal class PlaybackCore(
             videoPlayback?.sampleCaptureMoment = ::captureMomentNow
             videoPlayback?.samples = pictureSamples
             videoPlayback?.cut = pictureCut
-            videoPlayback?.film = item
+            videoPlayback?.film = filmOf(item, item.demux.streamRun)
             videoPlayback?.isFlat = videoStream?.projection == null && videoStream?.stereo3d == null
             videoPlayback?.keepsShownStill = videoStream.isCoverArt || videoStream.isSparse
             if (videoPlayback != null) {
@@ -10064,7 +10130,7 @@ internal class PlaybackCore(
             created.sampleCaptureMoment = ::captureMomentNow
             created.samples = pictureSamples
             created.cut = pictureCut
-            created.film = media
+            created.film = media?.let { filmOf(it, session.openedKey) }
             created.isFlat = stream.projection == null && stream.stereo3d == null
             created.keepsShownStill = stream.isCoverArt || stream.isSparse
             created.showsOnArrival = session.source.showsOnArrival
@@ -10208,6 +10274,7 @@ internal class PlaybackCore(
     private fun forgetMirror() {
         mirror.value = null
         mirrorTracks = null
+        mirrorQuality = null
         playedSinceMirrorNanos = null
     }
 
@@ -10252,14 +10319,25 @@ internal class PlaybackCore(
             audio = session.audioStream?.let(::keptTrackOf),
             subtitle = session.selectedSubtitleStream?.let(::keptTrackOf),
         )
+        // The number of a quality is of the address that broke. The viewer's choice comes back by its likeness.
+        item.demux.variant?.let { index ->
+            if (!variantChosenByPlayer) mirrorQuality = tracks.variants.firstOrNull { it.index == index }
+            media = item.copy(demux = item.demux.copy(variant = null))
+        }
+        variantChosenByPlayer = false
+        variantBeforePark = null
         val wait = playingAgain(session)(error)
         teardownSession(rebuilds = true)
-        openVariantBefore(wait, item)
+        openVariantBefore(wait, media)
         return true
     }
 
     /** The tracks of the address that broke, for the one that goes on in its place. */
     private var mirrorTracks: io.github.yuroyami.kiteplayer.KeptTracks? = null
+
+    /** The quality that the viewer chose at the address that broke, or null. Read by the open that goes on in its place. */
+    @kotlin.concurrent.Volatile
+    private var mirrorQuality: StreamVariant? = null
 
     /** Whether [item] is one of the assets of the interstitial that plays or opens, and no item of the app. */
     private fun isInterstitialAsset(item: MediaItem): Boolean =
@@ -10542,6 +10620,11 @@ internal class PlaybackCore(
             wait.choices?.let(::restoreItemChoices)
             endReconnect()
             mirrorTracks = null
+            if (mirrorQuality != null) {
+                mirrorQuality = null
+                // It stays the viewer's choice.
+                media = media?.let { now -> now.copy(demux = now.demux.copy(variant = tracks.selectedVariant)) }
+            }
             restoreSubtitleState(wait.secondary)
             refreshTypesetting()
             if (rebuilt.videoStream == null) clearRendererPicture()
@@ -10666,11 +10749,7 @@ internal class PlaybackCore(
             command.reply.completeExceptionally(IllegalStateException("setItemDetails needs an open media item"))
             return
         }
-        val changed = item.copy(title = command.title, artist = command.artist, album = command.album)
-        media = changed
-        if (queueIndex in queueItems.indices && queueItems[queueIndex] == item) {
-            queueItems = queueItems.toMutableList().also { it[queueIndex] = changed }
-        }
+        changeItem(queueIndex, item) { it.copy(title = command.title, artist = command.artist, album = command.album) }
         active.shownTags = active.shownTags.filterKeys { !it.equals("StreamTitle", ignoreCase = true) }
         publishSnapshot()
         command.reply.complete(Unit)
@@ -10754,6 +10833,9 @@ internal class PlaybackCore(
             else -> mutableListOf()
         }
         selectedExternalSubtitle2 = targetExternal
+        wantedSecondary = targetStream?.let { stream ->
+            StreamChoice.Like(stream, session.source.streams.filter { it.kind == TrackKind.Subtitle }.indexOf(stream), sameLanguageOnly = true)
+        }
         // Force the combined set to republish on the very next pass, gone cues included.
         session.publishedCueKey = null
         tracks = tracks.copy(selectedSecondarySubtitle = track)
@@ -10924,17 +11006,19 @@ internal class PlaybackCore(
         }
         val album = if (mode == ReplayGainMode.Album) albumOf(tags, item) else null
         albumLevel?.takeIf { album != null && it.album == album }?.let { return it }
-        val loudness = item?.loudness ?: if (target != null && item != null) measuredAhead[item] else null
+        val loudness = item?.loudness ?: if (target != null && item != null) measuredAhead[item.anyQuality()] else null
         if (loudness != null) {
             val measured = ReplayGainTags(REPLAY_GAIN_LUFS - loudness.lufs, null, loudness.peak, null)
             return SoundLevel(replayGainLinear(measured, mode, preampDb, 0f), album = album)
         }
         if (target == null) return SoundLevel(replayGainLinear(stated, mode, preampDb, settings.replayGainFallbackDb))
-        val sound: Any = album ?: (item to stream?.index)
+        val film = item?.anyQuality()
+        val sound: Any = album ?: (film to stream?.index)
         val before = rider
         val levels = before?.takeIf { it.sound == sound }
             // A sound after one that was turned down starts turned down: quiet first is better than loud first.
-            ?: LevelRider(sound, startDb = minOf(0.0, before?.gainDb ?: 0.0))
+            // Another sound track, file or quality of the same film goes on where the sound before was.
+            ?: LevelRider(sound, startDb = (before?.gainDb ?: 0.0).let { if (film != null && (before?.sound as? Pair<*, *>)?.first == film) it else minOf(0.0, it) })
         levels.targetLufs = (target + settings.replayGainPreampDb).toDouble()
         return SoundLevel(1f, levels, album)
     }
@@ -10953,7 +11037,7 @@ internal class PlaybackCore(
     private fun measureAhead() {
         if (audioSettings.loudnessTargetLufs == null || status != PlaybackStatus.Playing || queueItems.size < 2) return
         val next = queueItems.getOrNull(neighbourInOrder(1) ?: return) ?: return
-        if (measuring?.first == next || next in measuredAhead) return
+        if (measuring?.first == next || next.anyQuality() in measuredAhead) return
         stopMeasuring()
         if (next.loudness != null || next.replayGainDb != null || !next.isOnTheDevice()) return
         measuring = next to scope.launch(dispatchers.session + looseWork) {
@@ -10968,7 +11052,7 @@ internal class PlaybackCore(
             if (measuring?.first != next) return@launch
             measuring = null
             if (measuredAhead.size >= MEASURED_KEPT) measuredAhead.remove(measuredAhead.keys.first())
-            measuredAhead[next] = found
+            measuredAhead[next.anyQuality()] = found
             if (found != null) emitEvent(PlayerEvent.LoudnessMeasured(next, found))
         }
     }
@@ -12155,7 +12239,7 @@ internal class PlaybackCore(
         variantChosenByPlayer = media?.demux?.variant == null || chosenBefore
         // It named a variant of the camera before.
         variantBeforePark = null
-        pendingVariant = VariantRequest(target.index, command.reply, chosenBefore = chosenBefore, why = "another camera", isAngle = true)
+        pendingVariant = VariantRequest(target.index, command.reply, chosenBefore = chosenBefore, why = "another camera", isAngle = true, capBefore = if (waiting != null) waiting.capBefore else runVariantCap)
     }
 
     /** The variant that the player starts its own choice with on another camera than the first, or null on the first one. */
@@ -13494,7 +13578,7 @@ internal class PlaybackCore(
         val dropped = showing.droppedPictures()
         droppedBefore.addLast(now to dropped)
         while ((now - droppedBefore.first().first).nanoseconds > DROPPED_PICTURES_OVER) droppedBefore.removeFirst()
-        val offered = decodableVariants().let { all -> all.filter { withinLimits(it, item.demux) }.ifEmpty { listOf(all.minByOrNull { it.bitrate } ?: current) } }
+        val offered = decodableVariants().let { all -> all.filter { withinLimits(it, item.demux) && it.bitrate <= (runVariantCap ?: Long.MAX_VALUE) }.ifEmpty { listOf(all.minByOrNull { it.bitrate } ?: current) } }
             .let { all -> if (session.videoParked.value) all else withPictureLike(tracks.variants.firstOrNull { it.index == own?.index } ?: current, all) }
         // A limit is an order of the app too, so the step down to it is not asked about.
         if (current !in offered && !withinLimits(current, item.demux) && own != null) return
@@ -13551,6 +13635,11 @@ internal class PlaybackCore(
     private fun firstVariantOf(item: MediaItem, backend: MediaBackend): io.github.yuroyami.kiteplayer.spi.FirstVariantChoice? {
         val policy = config.variantPolicy
         val codecs = codecsOf(backend)
+        mirrorQuality?.takeIf { item.demux.variant == null }?.let { chosen ->
+            return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { offered, usual ->
+                variantLike(chosen, offered, offered.firstOrNull { it.index == usual }?.angle)?.index ?: usual
+            }
+        }
         val byNetwork = config.startQuality?.takeIf { startsByNetwork(item) }
         if (item.demux.variant != null || policy == null && decodeLimits.isEmpty && byNetwork == null && !codecs.chooses) return null
         return io.github.yuroyami.kiteplayer.spi.FirstVariantChoice { offeredByStream, usual ->
@@ -13832,6 +13921,7 @@ internal class PlaybackCore(
     private fun variantFailed(request: VariantRequest, error: PlaybackError) {
         request.index?.let { variantsLeftOut[it] = clock.nanos() + VARIANT_LEFT_OUT_FOR.inWholeNanoseconds }
         variantChosenByPlayer = request.chosenBefore
+        runVariantCap = request.capBefore
         warn(PlaybackWarning.VariantUnavailable(request.index, error))
         request.reply.completeExceptionally(PlaybackException(error))
     }
@@ -13965,7 +14055,7 @@ internal class PlaybackCore(
      */
     private fun withinCaps(variant: StreamVariant, itemDemux: DemuxPolicy): Boolean {
         val demux = limited(itemDemux)
-        val maxBitrate = demux.maxBitrate
+        val maxBitrate = listOfNotNull(demux.maxBitrate, runVariantCap).minOrNull()
         val maxHeight = demux.maxVideoHeight
         val height = variant.height
         val pixelCap = (demux.fit ?: outputFit()).pixelCap(tracks.variants.mapNotNull(::sizeOf))
@@ -16356,6 +16446,8 @@ internal class PlaybackCore(
         // A marker near the start of the next item could not stop sound that joined already (#1814).
         if (markers.any { it.stops }) return null
         if (queueItems.size <= 1 || active.preloading.value || active.clipEndUs == NO_CLIP_END) return null
+        // The clips of an item that plays as several opens are times of the item, and the reads are those of one open.
+        if (active.timeline != null) return null
         val current = media ?: return null
         val index = neighbourInOrder(1) ?: return null
         val next = queueItems.getOrNull(index) ?: return null
@@ -16443,7 +16535,7 @@ internal class PlaybackCore(
     private fun soundEndUs(session: OpenSession, untilUs: Long): Long {
         val joinAt = session.joinAtUs.value
         if (joinAt != NO_CLIP_END && untilUs > joinAt && !session.commitJoin()) return joinAt
-        return session.lanesEndUs.value
+        return minOf(session.lanesEndUs.value, session.otherSoundUntilUs)
     }
 
     /**
@@ -16962,6 +17054,7 @@ internal class PlaybackCore(
         if (entered.openedKey == null || entered.openedKey == previousKey) return
         media?.let { item -> if (item.demux.variant != null) media = item.copy(demux = item.demux.copy(variant = null)) }
         variantChosenByPlayer = false
+        for (stream in entered.source.streams) if (stream.kind == TrackKind.Subtitle) lineBooks.isIn(TrackId(stream.index), stream.language)
     }
 
     /**
@@ -17350,7 +17443,7 @@ internal class PlaybackCore(
             // network failure is not: the reconnect path owns it.
             val next = run + 1
             if (timeline.runs[run].key != null && next < timeline.runs.size && error.leavesStreamRunOut()) {
-                warn(PlaybackWarning.StreamRunSkipped(main.uri, timeline.runs[run].atUs.microseconds, error))
+                warn(PlaybackWarning.StreamRunSkipped(main.parts.getOrNull(partOf(timeline.runs[run].key))?.uri ?: main.uri, timeline.runs[run].atUs.microseconds, error))
                 openRun(timeline, main, fromKey, next, timeline.runs[next].atUs, SeekMode.Precise)
                 return
             }
@@ -17890,12 +17983,15 @@ internal class PlaybackCore(
     private var speedOfApp = 1.0
 
     /** Which item a furthest place belongs to. Its title and pictures may change while it plays. */
-    private data class SeenItem(val id: String?, val uri: String, val clip: io.github.yuroyami.kiteplayer.MediaClip?)
+    private data class SeenItem(val id: String?, val uri: String, val clip: io.github.yuroyami.kiteplayer.MediaClip?, val parts: List<Pair<String, io.github.yuroyami.kiteplayer.MediaClip?>>)
 
     /** The furthest place seen of each item since the queue opened, in microseconds of the item (#1810). */
     private val seenPlaces = atomic<Map<SeenItem, Long>>(emptyMap())
 
-    private fun seenKey(item: MediaItem) = SeenItem(item.id, item.uri, item.clip)
+    /** What tells one film from the next: another quality of the same one is no other film. */
+    private fun filmOf(item: MediaItem, run: String?): Any = item.uri to run
+
+    private fun seenKey(item: MediaItem) = SeenItem(item.id, item.uri, item.clip, item.parts.map { it.uri to it.clip })
 
     private fun furthestSeen(): Duration = media?.let { furthestOf(it) } ?: Duration.ZERO
 
@@ -21425,6 +21521,8 @@ internal class PlaybackCore(
         if (session.firstVideo.of(epoch) == null && session.pictureComes) session.latePictureTargetUs.value = limitUs
         if (session.firstAudio.of(epoch) == null && session.audioLane != null && limitUs != Long.MIN_VALUE) {
             session.audioSwitchDiscardBeforeUs.value = maxOf(session.audioSwitchDiscardBeforeUs.value, limitUs)
+            // The first sound came meanwhile, and the limit cut it already. Left standing, the next buffer would start with silence.
+            if (session.firstAudio.of(epoch) != null) session.audioSwitchDiscardBeforeUs.value = Long.MIN_VALUE
         }
         session.discardBeforeUs.value = Long.MIN_VALUE
     }

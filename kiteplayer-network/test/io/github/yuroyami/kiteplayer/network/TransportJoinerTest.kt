@@ -83,6 +83,19 @@ class TransportJoinerTest {
     }
 
     @Test
+    fun aFirstConnectionThatStartsInsideAPacketIsJoinedToo() {
+        val joiner = TransportJoiner()
+        val bytes = first.reduce(ByteArray::plus)
+        // The first packet is cut, and what came of it is too little to tell at first.
+        assertEquals(0, joiner.take(bytes.copyOfRange(60, 300), 240).size)
+        val before = joiner.take(bytes.copyOfRange(300, bytes.size), bytes.size - 300)
+        assertEquals(listOf(257, 256, 256), read(before).map { it.id })
+        joiner.connected()
+        val next = listOf(packet(256, 9, 7_200), packet(256, 10), packet(256, 11)).reduce(ByteArray::plus)
+        assertEquals(907_200L, read(joiner.take(next, next.size)).first().time)
+    }
+
+    @Test
     fun aClockThatRunsOnIsLeftAlone() {
         val out = join(first, listOf(packet(256, 0, 1_000_000), packet(256, 1, 1_003_600), packet(256, 2)))
         assertEquals(listOf(1_000_000L, 1_003_600L, null), out.map { it.time })

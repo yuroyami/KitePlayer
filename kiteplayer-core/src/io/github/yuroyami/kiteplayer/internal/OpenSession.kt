@@ -461,9 +461,24 @@ internal class OpenSession(
         val runs = timeline?.runs ?: return null
         val target = runs[run]
         if (target.key == null) return null
-        val untilUs = if (target.endUs == NO_RUN_END || run == runs.lastIndex && !target.cut) null else target.endUs - target.originUs
-        return target.originUs to untilUs
+        // The file counts from the start of the whole, whose clip the item plays.
+        val originUs = target.originUs - checkNotNull(timeline).clipFromUs
+        val untilUs = if (playsToItsEnd(target)) null else target.endUs - originUs
+        return originUs to untilUs
     }
+
+    private fun playsToItsEnd(target: TimelineRun): Boolean =
+        target.endUs == NO_RUN_END || run == checkNotNull(timeline).runs.lastIndex && !target.cut
+
+    /** The run of an open of its own that an external file gives the sound of, or null. */
+    private val runWithOtherSound: TimelineRun?
+        get() = timeline?.runs?.getOrNull(run)?.takeIf { it.key != null && (audioStream?.index ?: 0) >= EXTERNAL_AUDIO_STREAM_BASE }
+
+    /** Where the sound of an external file starts in this open: its packets start before the run does. */
+    val otherSoundFromUs: Long get() = runWithOtherSound?.startUs ?: Long.MIN_VALUE
+
+    /** Where the sound of an external file ends in this open: its last packet goes on past the run. */
+    val otherSoundUntilUs: Long get() = runWithOtherSound?.takeUnless(::playsToItsEnd)?.endUs ?: NO_CLIP_END
 
     /**
      * Where the item ends in its file, in microseconds (#456): its clip's end, or the media's

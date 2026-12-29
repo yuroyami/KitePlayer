@@ -128,7 +128,7 @@ internal suspend fun openExternalAudio(
     val opened = try {
         reader = resolve(asItem)
         val owned = reader
-        OpenedExternalAudio(declared, backend.open(if (owned == null) asItem else asItem.copy(io = MediaIoFactory { owned }), context.copy(itemKeys = null, firstVariant = null)), owned)
+        OpenedExternalAudio(declared, backend.open(if (owned == null) asItem else asItem.copy(io = MediaIoFactory { owned }), context.copy(itemKeys = null, firstVariant = null, playsRuns = false)), owned)
     } catch (failure: Throwable) {
         // The backend's own unwind may have closed the reader first. A second close is allowed.
         val _ = reader?.let { runCatching { it.close() } }
@@ -621,8 +621,9 @@ internal class ExternalAudioSource(
         val input = reader.input
         val ownAtUs = (packet.dts ?: packet.pts)?.micros
         val untilUs = inputsUntilUs
-        if (input != null && untilUs != null && ownAtUs != null && ownAtUs >= untilUs) {
+        if (input != null && untilUs != null && ownAtUs != null && ownAtUs >= untilUs + PAST_END_US) {
             // Past the end of the stream run this open plays: the run after it plays the rest (#1019).
+            // The feeder cuts the sound at the end itself, so a little more is read than is heard.
             packet.close()
             reader.ended = true
             return
@@ -649,7 +650,9 @@ internal class ExternalAudioSource(
         if (frontierUs == NO_TIME && shiftUs == 0L || !reader.source.seekable) return
         reader.dropAhead()
         reader.ended = false
-        seekInput(reader, Pts(if (frontierUs == NO_TIME) 0L else frontierUs))
+        // The decoder needs the sound before the start to settle, and the feeder drops it.
+        val runUpUs = reader.input?.streams?.maxOfOrNull { soundRunUpUs(it) } ?: 0L
+        seekInput(reader, Pts(if (frontierUs == NO_TIME) -runUpUs else frontierUs))
     }
 
     /** Seeks every reader read, as [seekToKeyframe] with a choice does, and answers the media's landing. */
@@ -707,5 +710,6 @@ internal class ExternalAudioSource(
 
     private companion object {
         const val NO_TIME = Long.MIN_VALUE
+        const val PAST_END_US = 100_000L
     }
 }

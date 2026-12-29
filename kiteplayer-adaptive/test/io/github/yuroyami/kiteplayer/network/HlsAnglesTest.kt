@@ -49,6 +49,18 @@ class HlsAnglesTest {
     }
 
     @Test
+    fun aPlaylistOfVeryManyCamerasIsCut() {
+        val many = buildString {
+            append("#EXTM3U\n")
+            repeat(3_000) { append("#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"v\",NAME=\"c$it\",URI=\"c$it.m3u8\"\n") }
+            repeat(3_000) { append("#EXT-X-STREAM-INF:BANDWIDTH=1000,VIDEO=\"v\",AUDIO=\"a$it\"\nm$it.m3u8\n") }
+        }
+        val text = withHlsAngles(many)
+        assertTrue(text.length < many.length * 2, "${text.length}")
+        assertEquals(3_400, hlsVariants(hlsLines(text)).size)
+    }
+
+    @Test
     fun aPlaylistWithOneCameraStaysAsItIs() {
         val one = master.lines().filter { "Goal" !in it }.joinToString("\n")
         assertEquals(one, withHlsAngles(one))

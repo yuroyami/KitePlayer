@@ -63,6 +63,11 @@ public class OpenContext(
      * those it can play and its own choice among them.
      */
     public val firstVariant: FirstVariantChoice? = null,
+    /**
+     * Whether the caller plays the runs of the source one after the other ([PlayerMediaSource.streamRuns]). False for a file
+     * beside the item, which is read as one stream. A backend must not cut such a file into runs, because only the first would play.
+     */
+    public val playsRuns: Boolean = true,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -76,7 +81,8 @@ public class OpenContext(
             itemKeys == other.itemKeys &&
             readsPackets == other.readsPackets &&
             retryOpenFor == other.retryOpenFor &&
-            firstVariant == other.firstVariant
+            firstVariant == other.firstVariant &&
+            playsRuns == other.playsRuns
     }
 
     override fun hashCode(): Int {
@@ -90,13 +96,14 @@ public class OpenContext(
         result = 31 * result + readsPackets.hashCode()
         result = 31 * result + retryOpenFor.hashCode()
         result = 31 * result + firstVariant.hashCode()
+        result = 31 * result + playsRuns.hashCode()
         return result
     }
 
     override fun toString(): String =
         "OpenContext(stallTimeout=$stallTimeout, proxy=$proxy, segmentStore=$segmentStore, " +
             "downloadStore=$downloadStore, offline=$offline, decoderTuning=$decoderTuning, itemKeys=$itemKeys, " +
-            "readsPackets=$readsPackets, retryOpenFor=$retryOpenFor, firstVariant=${if (firstVariant == null) "none" else "set"})"
+            "readsPackets=$readsPackets, retryOpenFor=$retryOpenFor, firstVariant=${if (firstVariant == null) "none" else "set"}, playsRuns=$playsRuns)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -110,6 +117,7 @@ public class OpenContext(
         readsPackets: Boolean = this.readsPackets,
         retryOpenFor: Duration = this.retryOpenFor,
         firstVariant: FirstVariantChoice? = this.firstVariant,
+        playsRuns: Boolean = this.playsRuns,
     ): OpenContext = OpenContext(
         stallTimeout = stallTimeout,
         proxy = proxy,
@@ -121,6 +129,7 @@ public class OpenContext(
         readsPackets = readsPackets,
         retryOpenFor = retryOpenFor,
         firstVariant = firstVariant,
+        playsRuns = playsRuns,
     )
 }
 

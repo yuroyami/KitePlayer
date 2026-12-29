@@ -20,7 +20,8 @@ import kotlinx.coroutines.ensureActive
  * It follows the scan of a sound: a stream in runs is read run after run, each in an open of its own,
  * [resolve] gives each open its reader, and a clip is read over its stretch. [timeline] is the ordered
  * edition that plays, or null. [shown] is what the player leaves of what a decoder gives. A track that
- * [asPackets] answers true for is not decoded, and comes as its packets (#1635).
+ * [asPackets] answers true for is not decoded, and comes as its packets (#1635). With [playing], [track] counts in the file
+ * that plays, and every other file gives the track that is most like it.
  */
 internal suspend fun readTrackLines(
     backend: MediaBackend,
@@ -33,6 +34,7 @@ internal suspend fun readTrackLines(
     shown: (List<SubtitleCue>, PlayerStreamInfo) -> List<SubtitleCue>,
     found: suspend (List<SubtitleCue.Text>) -> Unit = {},
     asPackets: (PlayerStreamInfo) -> Boolean = { false },
+    playing: PlayingTrack? = null,
 ): TrackLines {
     // The sounds and subtitle files of their own have no part in a stream of the container.
     val alone = media.copy(externalAudio = emptyList(), externalSubtitles = emptyList())
@@ -67,10 +69,16 @@ internal suspend fun readTrackLines(
     val first = openScanSession(backend, alone, context, resolve, warn)
     val places: List<ScanRunPlace>?
     val stream: PlayerStreamInfo
+    val wanted: StreamChoice.Like
+    val exactIn: String?
     val fonts: List<MediaAttachment>
     try {
-        stream = first.source.streams.firstOrNull { it.index == track && it.kind == TrackKind.Subtitle }
+        val subtitles = first.source.streams.filter { it.kind == TrackKind.Subtitle }
+        wanted = playing?.track ?: subtitles.firstOrNull { it.index == track }?.let { StreamChoice.Like(it, subtitles.indexOf(it), sameLanguageOnly = true) }
             ?: throw IllegalArgumentException("track $track is not a subtitle track of the media")
+        stream = wanted.stream
+        // What an open with no run named plays is the first one.
+        exactIn = if (playing != null) playing.run else first.source.streamRuns?.let { it.runs[it.playing].key }
         packets = asPackets(stream)
         fonts = if (packets) first.source.attachments.filter { it.isFont } else emptyList()
         places = if (timeline == null) scanRunPlaces(alone, first.source, warn) else null
@@ -83,7 +91,7 @@ internal suspend fun readTrackLines(
     } else {
         var open: BackendSession? = first
         try {
-            for ((index, place) in places.withIndex()) {
+            for (place in places) {
                 if (place.atUs >= untilUs) break
                 val ready = open
                 open = null
@@ -92,7 +100,11 @@ internal suspend fun readTrackLines(
                     continue
                 }
                 val session = ready ?: openScanSession(backend, alone.copy(demux = alone.demux.copy(streamRun = place.key)), context, resolve, warn)
-                val runStream = if (index == 0) stream else sameTrackIn(session.source.streams, stream)
+                val runStream = if (place.key == exactIn) {
+                    session.source.streams.firstOrNull { it.index == stream.index && it.kind == TrackKind.Subtitle }
+                } else {
+                    matchingStream(wanted, session.source.streams)
+                }
                 if (runStream == null) session.close() else read(session, runStream, place.atUs, place)
             }
         } finally {
@@ -111,12 +123,8 @@ internal class TrackLines(
     val fonts: List<MediaAttachment>,
 )
 
-/** The stream of a later run that goes on with [track]: the one in its language, or in its place. */
-private fun sameTrackIn(streams: List<PlayerStreamInfo>, track: PlayerStreamInfo): PlayerStreamInfo? {
-    val subtitles = streams.filter { it.kind == TrackKind.Subtitle }
-    return subtitles.firstOrNull { it.index == track.index && it.language == track.language }
-        ?: subtitles.firstOrNull { it.language == track.language }
-}
+/** A track of the file [run] of an item, which plays, for a read of the same track in all of its files. */
+internal class PlayingTrack(val track: StreamChoice.Like, val run: String?)
 
 /** Decodes one subtitle stream of [session] from end to end. */
 private class LineReader(

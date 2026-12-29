@@ -110,11 +110,11 @@ public class KiteFFmpegMediaBackend(
         val keys = context.itemKeys ?: itemKeysOf(media.drm)
         if (proxy != null && proxy.isSocks && media.io == null && fallbackScheme(media.uri) in socksSchemes) {
             return openThroughRelay(media, proxy) { relay, relayed ->
-                open(media, timeout, context.decoderTuning, keys, context.readsPackets, context.firstVariant, relayed, relay)
+                open(media, timeout, context.decoderTuning, keys, context.readsPackets, context.firstVariant, relayed, relay, context.playsRuns)
             }
         }
         val item = proxy?.let { throughProxy(media, it) } ?: media
-        return open(item, timeout, context.decoderTuning, keys, context.readsPackets, context.firstVariant)
+        return open(item, timeout, context.decoderTuning, keys, context.readsPackets, context.firstVariant, playsRuns = context.playsRuns)
     }
 
     /** Runs [open] with [media] as FFmpeg reaches it through the SOCKS [proxy], and the relay that carries it (#1577). */
@@ -148,6 +148,7 @@ public class KiteFFmpegMediaBackend(
     private suspend fun open(
         media: MediaItem, readTimeout: Duration?, tuning: DecoderTuning, itemKeys: ItemKeys?,
         readsPackets: Boolean = true, firstVariant: FirstVariantChoice? = null, reached: MediaItem = media, relay: ProxyRelay? = null,
+        playsRuns: Boolean = true,
     ): BackendSession {
         // MediaSource.open is where KiteFFmpeg's FFmpeg identity gate runs, before its first allocation.
         // A rejection there is not about this file and never will be: it means the linked FFmpeg does not
@@ -156,7 +157,7 @@ public class KiteFFmpegMediaBackend(
         // say the bytes could not be reached. See FFmpegRuntimeCheck.kt. Media FFmpeg cannot read
         // becomes NotMedia there too, with FFmpeg's reason.
         val source = typingOpenFailures(media) {
-            stallingOpen(media, readTimeout) { openItem(reached, readTimeout, readerOpener, itemKeys, typesLostSegments = true, readsPackets, firstVariant).toSource(media.demux.tagEncoding) }
+            stallingOpen(media, readTimeout) { openItem(reached, readTimeout, readerOpener, itemKeys, typesLostSegments = true, readsPackets, firstVariant, playsRuns).toSource(media.demux.tagEncoding) }
         }
         source.relay = relay
         // What the open itself warned of reaches both listeners, the engine's too, which comes later (#1828).

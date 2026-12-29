@@ -742,6 +742,9 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
  * A clip whose [end] lies past the end of the media ends where the media does, and one that starts
  * at or past the stated end of the media fails the open with [PlaybackError.ConfigurationInvalid].
  *
+ * The subtitle and sound files beside an item count from the start of the media, not of the clip, also for an item of
+ * several files, so one subtitle file for the whole film fits every clip of it.
+ *
  * The timestamps of the media itself stay the file's: every [Pts], such as the audio clock, a
  * presented or captured frame, the audio tap and a scan, and the times of a subtitle cue. Add
  * [start] to a position to get the timestamp that plays there, and take it away to go back.

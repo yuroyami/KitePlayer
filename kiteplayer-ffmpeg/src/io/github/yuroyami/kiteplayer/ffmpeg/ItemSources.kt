@@ -153,6 +153,7 @@ private const val MANIFEST_HEAD_BYTES = 4_096
  * item's `openOptions` set it. Null sets no timeout, so FFmpeg's own default applies.
  * [itemKeys] are the keys that open a protected stream. With [typesLostSegments], an HLS or DASH stream
  * whose segments could not be reached fails as `SourceUnavailable`, in place of FFmpeg's "invalid data".
+ * Without [playsRuns], a file of several recordings (#1824) is read as FFmpeg reads it, as one.
  * Without [readsPackets], a file opens that its source cannot go back in to play.
  */
 internal suspend fun openItem(
@@ -163,12 +164,13 @@ internal suspend fun openItem(
     typesLostSegments: Boolean = false,
     readsPackets: Boolean = true,
     firstVariant: FirstVariantChoice? = null,
+    playsRuns: Boolean = true,
 ): OpenedItem {
     // Before anything native: a refused item never loads the codec library (#637).
     val asked = preOpenOptions(item)
     FFmpegLogForwarding.install()
     // Called once per open: the reader it makes belongs to this source and is closed with it.
-    val opened = item.io?.open()?.let { streamInFolder(it, item.formatHint, itemKeys) } ?: joinedReader(item)
+    val opened = item.io?.open()?.let { streamInFolder(it, item.formatHint, itemKeys) } ?: if (playsRuns) joinedReader(item) else null
     val options = asked + cameraOptions(item, opened).filterKeys { it !in asked }
     // A reader that cuts its stream into runs is told the run to serve before its first read
     // (#706). Asked here, before any wrapper of the backend's own stands between.

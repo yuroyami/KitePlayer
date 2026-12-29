@@ -103,7 +103,11 @@ class ControlsWordsPictureTest {
                     lines.any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 2 } ||
                     layout.multiParagraph.height > layout.size.height + 2
             }
-            assertEquals(emptyList(), cut.map { it.layoutInput.text.text }, "$language $name cuts these off")
+            val sizes = cut.map { layout ->
+                val lines = (0 until layout.lineCount).map { "${layout.getLineLeft(it)}..${layout.getLineRight(it)} to ${layout.getLineEnd(it)}" }
+                "${layout.size} for $lines, ${layout.multiParagraph.height} high"
+            }
+            assertEquals(emptyList(), cut.map { it.layoutInput.text.text }, "$language $name cuts these off: $sizes")
         }
     }
 

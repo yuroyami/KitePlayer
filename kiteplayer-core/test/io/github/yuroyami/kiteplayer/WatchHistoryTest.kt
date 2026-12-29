@@ -200,6 +200,8 @@ class WatchHistoryTest {
     @Test
     fun theKeyHoldsNoSecret() {
         assertEquals("https://host/a.mp4", WatchHistory.keyOf(MediaItem("https://me:word@host/a.mp4?token=1#t=5")))
+        val both = MediaItem.ofParts(listOf(MediaPart("https://host/a.mp4?t=1"), MediaPart("https://host/b.mp4", MediaClip(2.seconds, 9.seconds))))
+        assertEquals("https://host/a.mp4+https://host/b.mp4@2000", WatchHistory.keyOf(both))
         assertEquals("film-7", WatchHistory.keyOf(MediaItem("https://host/a.mp4", id = "film-7")))
         assertFalse("secret" in WatchEntry("secret", 1.seconds, 2.seconds, 1L, title = "secret").toString())
         assertNull(WatchHistory().entryOf(film))

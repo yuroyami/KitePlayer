@@ -1,6 +1,8 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteffmpeg.Frame
+import io.github.yuroyami.kiteffmpeg.KiteFFmpegLowLevelApi
+import io.github.yuroyami.kiteffmpeg.hardwareSurface
 import io.github.yuroyami.kiteplayer.spi.PlayerPixelFormat
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -22,7 +24,7 @@ import platform.CoreVideo.kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
 import platform.CoreVideo.kCVReturnSuccess
 
 /** Only the points are read from the shared memory of the CVPixelBuffer. The 4:2:2 and 4:4:4 films take the longer way. */
-@OptIn(ExperimentalForeignApi::class, UnsafeNumber::class)
+@OptIn(ExperimentalForeignApi::class, KiteFFmpegLowLevelApi::class, UnsafeNumber::class)
 internal actual fun surfacePoints(frame: Frame, width: Int, height: Int, columns: Int, rows: Int): PlanarCopy? {
     val pixels: CVPixelBufferRef = frame.hardwareSurface?.reinterpret() ?: return null
     val format = when (CVPixelBufferGetPixelFormatType(pixels)) {

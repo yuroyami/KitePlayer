@@ -10,6 +10,7 @@ import platform.UIKit.setAccessibilityLabel
 import platform.UIKit.UIAccessibilityTraitUpdatesFrequently
 import kotlin.time.Duration
 import io.github.yuroyami.kiteplayer.PlaybackStatus
+import io.github.yuroyami.kiteplayer.VideoScale
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kitecanvas.surface.KiteSurfaceUIView
 import io.github.yuroyami.kitecanvas.surface.LayerKind
@@ -29,8 +30,11 @@ import platform.QuartzCore.CAMetalLayer
 import platform.QuartzCore.CATransaction
 import platform.QuartzCore.kCAGravityResizeAspect
 import platform.UIKit.UIColor
+import platform.UIKit.UIImage
+import platform.UIKit.UIImageView
 import platform.UIKit.UIScreen
 import platform.UIKit.UIView
+import platform.UIKit.UIViewContentMode
 
 /**
  * The reusable player view of iOS and tvOS: a black [UIView] whose video layer's whole lifecycle
@@ -294,6 +298,70 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
     }
 
     /**
+     * A picture over the video until the first picture of the item is there, where the view would be black (#1728). A `UIImage` that the app loaded.
+     * It fits as the film does, comes back for the next item, stays when an item fails to open, and then fades away. See
+     * [posterOptions] for the end and for sound alone. Null by default. The player loads nothing for it.
+     */
+    public var poster: UIImage?
+        get() = posterDriver.picture
+        set(value) {
+            posterDriver.picture = value
+        }
+
+    /** Whether the item's own cover, `KitePlayer.coverArt`, is the poster while [poster] is null. False by default. */
+    public var showsCoverAsPoster: Boolean
+        get() = posterDriver.usesCover
+        set(value) {
+            posterDriver.usesCover = value
+        }
+
+    /** When the poster shows and how fast it fades. */
+    public var posterOptions: PosterOptions
+        get() = posterDriver.options
+        set(value) {
+            posterDriver.options = value
+        }
+
+    /** The poster, between the picture and the controls. Touches and VoiceOver pass it by. */
+    private val posterImage = UIImageView(frame = CGRectZero.readValue())
+
+    private val posterDriver: PosterDriver<UIImage> = PosterDriver(Dispatchers.Main, decode = ::pictureOf, draw = ::drawPoster)
+
+    /** Counts the posters drawn, so a fade that a newer one ended hides nothing. */
+    private var posterTurn = 0
+
+    private fun drawPoster(look: PosterLook<UIImage>) {
+        val turn = ++posterTurn
+        posterImage.contentMode = when (look.scale) {
+            VideoScale.Fill -> UIViewContentMode.UIViewContentModeScaleAspectFill
+            VideoScale.Stretch -> UIViewContentMode.UIViewContentModeScaleToFill
+            else -> UIViewContentMode.UIViewContentModeScaleAspectFit
+        }
+        if (look.shown) {
+            posterImage.layer.removeAllAnimations()
+            posterImage.image = look.picture
+            posterImage.alpha = 1.0
+            posterImage.setHidden(false)
+        } else if (!posterImage.isHidden()) {
+            UIView.animateWithDuration(
+                posterOptions.fadeMillis / 1000.0,
+                animations = { posterImage.alpha = 0.0 },
+                completion = { if (turn == posterTurn) posterImage.setHidden(true) },
+            )
+        }
+    }
+
+    /** Points the poster at the player while the view is in a window, where alone it follows one. */
+    private fun followPoster() {
+        val shown = player
+        when {
+            shown == null -> posterDriver.unfollow()
+            window != null -> posterDriver.follow(shown.state, shown.pictureShown, shown.coverArt)
+            else -> posterDriver.close()
+        }
+    }
+
+    /**
      * Keeps the display from dimming and locking while the player plays video and this view is in
      * a window, through the app's idle timer. True by default. A paused or ended player, or one
      * that plays audio only, lets the display sleep again. Every view and composable of this
@@ -331,6 +399,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
     private var stateWatch: Job? = null
 
     private fun watchPlayer() {
+        followPoster()
         stateWatch?.cancel()
         stateWatch = null
         displayMatching?.close()
@@ -467,6 +536,11 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
             host.setAccessibilityElementsHidden(true)
             addSubview(host)
         }
+        posterImage.backgroundColor = UIColor.blackColor
+        posterImage.clipsToBounds = true
+        posterImage.setHidden(true)
+        posterImage.setAccessibilityElementsHidden(true)
+        addSubview(posterImage)
         // Neither layer shows anything until a renderer generation claims one.
         videoLayer.hidden = true
         metalLayer.hidden = true
@@ -493,6 +567,7 @@ public class KitePlayerUIView : UIView(frame = CGRectZero.readValue()) {
         } finally {
             CATransaction.commit()
         }
+        posterImage.setFrame(bounds)
         controlsOverlay?.view?.setFrame(bounds)
     }
 

@@ -118,6 +118,13 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
     public val coverArt: StateFlow<CoverArt?> = core.coverArt
 
     /**
+     * True once the open item has shown a picture, by the measure of [PlayerEvent.FirstFrameRendered], and false again for
+     * the next item and with nothing open (#1728). A view that comes late reads it, where the event is gone. It stays
+     * false for sound alone, and for an item that fails before its first picture.
+     */
+    public val pictureShown: StateFlow<Boolean> = core.pictureShown
+
+    /**
      * The timed events of the open item that the player knows of, by position (#702): the ad
      * breaks, programme boundaries and other moments the stream announces, for an application that
      * draws them on its seek bar. [PlayerEvent.TimedEventReached] announces each one as playback

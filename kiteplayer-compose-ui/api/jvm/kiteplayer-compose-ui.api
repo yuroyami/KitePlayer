@@ -189,6 +189,10 @@ public final class io/github/yuroyami/kiteplayer/compose/KitePlayerFullScreenSta
 	public static final fun rememberKitePlayerFullScreen (Lio/github/yuroyami/kiteplayer/KitePlayer;Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Landroidx/compose/runtime/Composer;I)Lio/github/yuroyami/kiteplayer/compose/KitePlayerFullScreenState;
 }
 
+public final class io/github/yuroyami/kiteplayer/compose/KitePlayerPosterKt {
+	public static final fun KitePlayerPoster-FHprtrg (Landroidx/compose/foundation/layout/BoxScope;Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/view/PosterOptions;JLkotlin/jvm/functions/Function4;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class io/github/yuroyami/kiteplayer/compose/KitePlayerVideoKt {
 	public static final fun KitePlayerVideo (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/compose/KiteRenderPath;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 	public static final fun KitePlayerVideo (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroidx/compose/ui/Modifier;Lio/github/yuroyami/kiteplayer/compose/KiteRenderPath;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V

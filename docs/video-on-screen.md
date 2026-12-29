@@ -103,6 +103,36 @@ The building blocks of `KitePlayerControls` are public too. You can build your o
 the same state holders, such as `rememberSeekBarState` and `rememberTrackMenuState`. The default
 controls take their words from your own `KitePlayerControlsLabels` when you pass one.
 
+## A poster before the first picture
+
+Until the first picture is there, a player shows a black box. `KitePlayerPoster` puts anything of yours in its place, and
+fades it away when the film shows:
+
+```kotlin
+KitePlayerVideo(player, Modifier.fillMaxSize()) {
+    KitePlayerPoster(player) { scale ->
+        Image(painter, contentDescription = null, Modifier.fillMaxSize(), contentScale = scale)
+    }
+    KitePlayerControls(player)
+}
+```
+
+- It stands before the open too, comes back for the next item, and stays under the words of an open that failed.
+- `scale` gives your picture the fit of the film.
+- With no content of yours it draws the item's own cover, `player.coverArt`, once the player has read it.
+- `PosterOptions` brings it back at the end, takes it away for sound with no picture, and sets the length of the fade.
+
+The player loads nothing for a poster. The views for Android, iOS and the desktop take a picture that you loaded:
+
+```kotlin
+view.poster = picture                // a Drawable, a UIImage or a java.awt.Image
+view.showsCoverAsPoster = true       // for the items without one
+view.posterOptions = PosterOptions(showsAtEnd = true)
+```
+
+`KitePlayerNSView` for macOS has no poster yet. A view of your own can follow `player.pictureShown`, which is true once the
+open item has shown a picture.
+
 ## Full screen
 
 The full screen button calls your code, because the window is yours. These helpers do the usual work. They change

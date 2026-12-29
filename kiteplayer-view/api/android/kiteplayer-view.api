@@ -151,10 +151,13 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 	public final fun getOnFullScreen ()Lkotlin/jvm/functions/Function0;
 	public final fun getOnPictureInPicture ()Lkotlin/jvm/functions/Function0;
 	public final fun getPlayer ()Lio/github/yuroyami/kiteplayer/KitePlayer;
+	public final fun getPoster ()Landroid/graphics/drawable/Drawable;
+	public final fun getPosterOptions ()Lio/github/yuroyami/kiteplayer/view/PosterOptions;
 	public final fun getPresentedFrames ()J
 	public final fun getRendererFactory ()Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRendererFactory;
 	public final fun getSecure ()Z
 	public final fun getShowsControls ()Z
+	public final fun getShowsCoverAsPoster ()Z
 	public final fun getSupersededFrames ()J
 	public final fun getSurfaceKind ()Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
 	public final fun isFullScreen ()Z
@@ -177,9 +180,12 @@ public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/
 	public final fun setOnFullScreen (Lkotlin/jvm/functions/Function0;)V
 	public final fun setOnPictureInPicture (Lkotlin/jvm/functions/Function0;)V
 	public final fun setPlayer (Lio/github/yuroyami/kiteplayer/KitePlayer;)V
+	public final fun setPoster (Landroid/graphics/drawable/Drawable;)V
+	public final fun setPosterOptions (Lio/github/yuroyami/kiteplayer/view/PosterOptions;)V
 	public final fun setRendererFactory (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRendererFactory;)V
 	public final fun setSecure (Z)V
 	public final fun setShowsControls (Z)V
+	public final fun setShowsCoverAsPoster (Z)V
 	public final fun updateAccessibilityState ()V
 }
 
@@ -1050,6 +1056,33 @@ public final class io/github/yuroyami/kiteplayer/view/PlayerViewRenderer$Default
 	public static fun setTransform (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoTransform;)V
 	public static fun videoDecoderFactories (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/util/List;
 	public static fun vsyncAnchorNanos (Lio/github/yuroyami/kiteplayer/view/PlayerViewRenderer;)Ljava/lang/Long;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/PosterKt {
+	public static final fun posterBelongs (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;ZLio/github/yuroyami/kiteplayer/view/PosterOptions;)Z
+	public static final fun posterShows (Lkotlinx/coroutines/flow/StateFlow;Lkotlinx/coroutines/flow/StateFlow;Lio/github/yuroyami/kiteplayer/view/PosterOptions;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/PosterOptions {
+	public static final field Companion Lio/github/yuroyami/kiteplayer/view/PosterOptions$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (ZZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZZJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy-SxA4cEA (ZZJ)Lio/github/yuroyami/kiteplayer/view/PosterOptions;
+	public static synthetic fun copy-SxA4cEA$default (Lio/github/yuroyami/kiteplayer/view/PosterOptions;ZZJILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/view/PosterOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFade-UwyO8pc ()J
+	public final fun getFadeMillis ()J
+	public final fun getShowsAtEnd ()Z
+	public final fun getStaysForSound ()Z
+	public fun hashCode ()I
+	public static final fun ofMillis (ZZJ)Lio/github/yuroyami/kiteplayer/view/PosterOptions;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/PosterOptions$Companion {
+	public final fun getDefault ()Lio/github/yuroyami/kiteplayer/view/PosterOptions;
+	public final fun ofMillis (ZZJ)Lio/github/yuroyami/kiteplayer/view/PosterOptions;
 }
 
 public final class io/github/yuroyami/kiteplayer/view/SeekScrub {

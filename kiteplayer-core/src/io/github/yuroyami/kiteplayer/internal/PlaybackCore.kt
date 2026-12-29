@@ -389,6 +389,9 @@ internal class PlaybackCore(
     private val coverArtState = MutableStateFlow<io.github.yuroyami.kiteplayer.CoverArt?>(null)
     val coverArt: StateFlow<io.github.yuroyami.kiteplayer.CoverArt?> get() = coverArtState
 
+    private val pictureShownState = MutableStateFlow(false)
+    val pictureShown: StateFlow<Boolean> get() = pictureShownState
+
     /** The timed events of the open item, by position (#702). Published by the actor only. */
     private val timedEventsState = MutableStateFlow<List<io.github.yuroyami.kiteplayer.TimedEvent>>(emptyList())
     val timedEvents: StateFlow<List<io.github.yuroyami.kiteplayer.TimedEvent>> get() = timedEventsState
@@ -11695,6 +11698,7 @@ internal class PlaybackCore(
         if (!firstFrameSeen && session.framesOut(video) > 0) {
             firstFrameSeen = true
             outputSeen = true
+            pictureShownState.value = true
             emitEvent(
                 PlayerEvent.FirstFrameRendered((clock.nanos() - openedAtNanos).nanoseconds),
             )
@@ -21456,6 +21460,7 @@ internal class PlaybackCore(
     /** Lets go of the item's cover picture and its timed events, which nothing open owns any more. */
     private fun forgetItemMedia() {
         coverArtState.value = null
+        pictureShownState.value = false
         forgetTimedEvents()
     }
 
@@ -22309,6 +22314,8 @@ internal class PlaybackCore(
         unseen.clear()
         seekAskedFor = false
         showing.begin(item.id, queueIndex, openedAhead)
+        // Still true for an item that begins inside the session that shows, so its poster does not flash up (#1728).
+        pictureShownState.value = firstFrameSeen
         // A viewer who chose to go faster in the item before may not in this one (#1810).
         if (speedByViewer && speed > 1.0 && !item.viewerRules.fasterSpeed) post(CoreCommand.SetSpeed(1.0, CompletableDeferred()))
     }

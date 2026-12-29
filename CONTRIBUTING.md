@@ -72,7 +72,7 @@ classes:
   `DownloadProgress`, `DownloadedItem`, `DownloadEntry`, `PlaylistEntry`, `PlaylistContents` and `LibraryRequest`.
 - What a caller passes in: `MediaItem`, `LiveLimits`, `CaptionServiceInfo`, `ViewerRules`, `RecordingOptions`, `DrmConfig`, `LinkedFile`, `AudioSource`, `SubtitleSource`,
   `ThumbnailSource`, `CoverSource`, `FileGrowth`, `PlayerControlsButton`,
-  `PlayerControlsIcon`, `PlayerControlsNote`, `PlayerControlsOptions`, `PlayerControlsRow`, `PlayerControlsShortcut`, `KitePlayerControlsButton`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
+  `PlayerControlsIcon`, `PlayerControlsNote`, `PlayerControlsOptions`, `PlayerControlsRow`, `PlayerControlsShortcut`, `PosterOptions`, `KitePlayerControlsButton`, `PlayerConfig`, `Backends`, `AudioConfig`, `DownmixConfig`,
   `EqualizerSettings`, `EqualizerFilter`, `AudioSettings`, `SubtitleConfig`, `QueueConfig`, `BufferPolicy`, `IoCachePolicy`,
   `NetworkConfig`, `CmcdConfig`, `NetworkRecovery`, `ExternalClockPolicy`, `ResumeRewind`, `ViewerCheck`, `MeteredLimits`, `StartQuality`, `WatchEntry`, `MediaMirror`, `WatchHistoryRules`, `DemuxPolicy`, `VariantFit`,
   `HttpReaderPolicy`, `DownloadSelection`, `DownloadRequest`,

@@ -18,6 +18,7 @@ import java.awt.EventQueue
 import java.awt.Frame
 import java.awt.Graphics
 import java.awt.Graphics2D
+import java.awt.Image
 import java.awt.Window
 import java.awt.event.HierarchyEvent
 import java.awt.event.WindowStateListener
@@ -75,7 +76,7 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
                 )
                 try {
                     renderer.setCanvas(rendererCanvas())
-                    (renderer as? AwtControlsCanvas)?.setControlsPainter(awtControls)
+                    (renderer as? AwtControlsCanvas)?.setControlsPainter(framePainter())
                     renderer
                 } catch (configurationFailure: Throwable) {
                     // Not yet known to SurfaceBinding, so that binding cannot roll it back.
@@ -236,7 +237,7 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
     /** The model behind the controls, to show or hide them from code, or null while [showsControls] is false or no player is set. */
     public val controls: PlayerControlsModel? get() = awtControls?.model
 
-    internal var awtControls: AwtPlayerControls? = null
+    @Volatile internal var awtControls: AwtPlayerControls? = null
         private set
     private var controlsScope: CoroutineScope? = null
     private val accessibleControls = EnumMap<AwtControl, AccessibleControl>(AwtControl::class.java)
@@ -265,8 +266,60 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             controlsScope = scope
             awtControls = AwtPlayerControls(this, model, scope, ::repaintControls).also { it.paintsHere = floatingCanvas == null }
         }
-        (binding.activeSession as? AwtControlsCanvas)?.setControlsPainter(awtControls)
+        (binding.activeSession as? AwtControlsCanvas)?.setControlsPainter(framePainter())
         repaintControls()
+    }
+
+    private val awtPoster = AwtPoster {
+        (binding.activeSession as? AwtControlsCanvas)?.setControlsPainter(framePainter())
+        repaintControls()
+    }
+
+    /** What the renderer draws over its frames now: the poster while one stands, else the controls, else nothing. */
+    private fun framePainter(): AwtControlsPainter? = if (awtPoster.isVisible) overlay else awtControls
+
+    private val posterDriver: PosterDriver<Image> =
+        PosterDriver(AwtEventThread, decode = ::pictureOf, draw = { awtPoster.draw(it, posterOptions.fade) })
+
+    /** What each frame gets over its picture: the poster, and the controls above it. */
+    private val overlay = AwtControlsPainter { graphics, width, height ->
+        awtPoster.paint(graphics, width, height)
+        awtControls?.paint(graphics, width, height)
+    }
+
+    /**
+     * A picture over the video until the first picture of the item is there, where the view would be black (#1728). A `java.awt.Image` that is loaded, such as one from `ImageIO.read`.
+     * It fits as the film does, comes back for the next item, stays when an item fails to open, and then fades away. See
+     * [posterOptions] for the end and for sound alone. Null by default. The player loads nothing for it.
+     */
+    public var poster: Image?
+        get() = posterDriver.picture
+        set(value) {
+            posterDriver.picture = value
+        }
+
+    /** Whether the item's own cover, `KitePlayer.coverArt`, is the poster while [poster] is null. False by default. */
+    public var showsCoverAsPoster: Boolean
+        get() = posterDriver.usesCover
+        set(value) {
+            posterDriver.usesCover = value
+        }
+
+    /** When the poster shows and how fast it fades. */
+    public var posterOptions: PosterOptions
+        get() = posterDriver.options
+        set(value) {
+            posterDriver.options = value
+        }
+
+    /** Points the poster at the player. The floating window shows it too, so it follows with no peer of its own. */
+    private fun followPoster() {
+        val shown = player
+        when {
+            shown == null -> posterDriver.unfollow()
+            hasPeer || floatingCanvas != null -> posterDriver.follow(shown.state, shown.pictureShown, shown.coverArt)
+            else -> posterDriver.close()
+        }
     }
 
     private fun repaintControls() {
@@ -285,11 +338,11 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             return
         }
         // Any other renderer keeps its picture, unless controls are drawn over the canvas here.
-        if (session != null && awtControls == null) return
+        if (session != null && awtControls == null && !awtPoster.isVisible) return
         // SurfaceCanvas does not clear before a paint, as java.awt.Canvas does, so the controls
         // are drawn over a cleared canvas here.
         g.clearRect(0, 0, width, height)
-        (g as? Graphics2D)?.let { awtControls?.paint(it, width, height) }
+        (g as? Graphics2D)?.let { overlay.paint(it, width, height) }
     }
 
     /** What a screen reader calls this view, as its accessible name. English by default; pass a translated one. */
@@ -389,6 +442,7 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
     private var stateWatch: Job? = null
 
     private fun watchPlayer() {
+        followPoster()
         stateWatch?.cancel()
         stateWatch = null
         val watched = player.takeIf { hasPeer }
@@ -489,6 +543,7 @@ public open class KitePlayerAwtView : SurfaceCanvas() {
             awtControls?.paintsHere = value == null
             binding.activeSession?.setCanvas(rendererCanvas())
             updateOnScreen()
+            followPoster()
         }
 
     /**

@@ -444,6 +444,25 @@ class KitePlayerAwtViewTest {
     }
 
     @Test
+    fun aPosterIsPaintedOverTheFramesUntilItGoes() {
+        val renderer = ControlsRecorder()
+        val view = KitePlayerAwtView()
+        view.rendererFactory = AwtPlayerViewRendererFactory { renderer }
+        view.player = player()
+        view.canvasAvailable()
+        val poster = BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB).also { it.createGraphics().run { color = java.awt.Color.RED; fillRect(0, 0, 4, 4); dispose() } }
+        view.poster = poster
+        val frame = BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB)
+        frame.createGraphics().run { assertNotNull(renderer.painters.last()).paint(this, 40, 40); dispose() }
+        assertEquals(java.awt.Color.RED.rgb, frame.getRGB(20, 20))
+        view.posterOptions = PosterOptions(fade = kotlin.time.Duration.ZERO)
+        view.poster = null
+        repeat(100) { if (renderer.painters.last() != null) Thread.sleep(20) }
+        assertNull(renderer.painters.last())
+        view.release()
+    }
+
+    @Test
     fun aViewWhoseRendererCannotDrawTheControlsPaintsThemItself() {
         val view = KitePlayerAwtView()
         view.setSize(640, 360)

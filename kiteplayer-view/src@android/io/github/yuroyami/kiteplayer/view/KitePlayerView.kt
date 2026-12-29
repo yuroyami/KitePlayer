@@ -4,7 +4,10 @@ import kotlin.time.Duration
 import android.app.PictureInPictureParams
 import kotlin.time.Duration.Companion.milliseconds
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
@@ -351,6 +354,54 @@ public open class KitePlayerView(
     }
 
     /**
+     * A picture over the video until the first picture of the item is there, where the view would be black (#1728). Any [Drawable] that the app loaded.
+     * It fits as the film does, comes back for the next item, stays when an item fails to open, and then fades away. See
+     * [posterOptions] for the end and for sound alone. Null by default. The player loads nothing for it.
+     */
+    public var poster: Drawable?
+        get() = posterDriver.picture
+        set(value) {
+            posterDriver.picture = value
+        }
+
+    /** Whether the item's own cover, `KitePlayer.coverArt`, is the poster while [poster] is null. False by default. */
+    public var showsCoverAsPoster: Boolean
+        get() = posterDriver.usesCover
+        set(value) {
+            posterDriver.usesCover = value
+        }
+
+    /** When the poster shows and how fast it fades. */
+    public var posterOptions: PosterOptions
+        get() = posterDriver.options
+        set(value) {
+            posterDriver.options = value
+        }
+
+    private val posterImage = PosterImage(context)
+
+    private val posterDriver: PosterDriver<Drawable> = PosterDriver(
+        MainLooper,
+        decode = { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { BitmapDrawable(resources, it) } },
+        draw = ::drawPoster,
+    )
+
+    private fun drawPoster(look: PosterLook<Drawable>) {
+        posterImage.fadeMillis = posterOptions.fadeMillis
+        posterImage.draw(look)
+    }
+
+    /** Points the poster at the player while the view is in a window, where alone it follows one. */
+    private fun followPoster() {
+        val shown = player
+        when {
+            shown == null -> posterDriver.unfollow()
+            attached -> posterDriver.follow(shown.state, shown.pictureShown, shown.coverArt)
+            else -> posterDriver.close()
+        }
+    }
+
+    /**
      * Keeps the display from dimming and locking while the player plays video and this view is on
      * screen, through [View.setKeepScreenOn]. True by default. A paused or ended player, or one
      * that plays audio only, lets the display sleep again.
@@ -400,6 +451,7 @@ public open class KitePlayerView(
     private var attached = false
 
     private fun watchPlayer() {
+        followPoster()
         stateWatch?.cancel()
         stateWatch = null
         val watched = player
@@ -595,6 +647,7 @@ public open class KitePlayerView(
         clipChildren = true
         addView(surfaceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(subtitleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(posterImage, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         surfaceView.client = object : SurfaceClient {
             override fun onSurfaceReady(surface: Surface, size: SurfaceSize) {
                 currentSurface = surface

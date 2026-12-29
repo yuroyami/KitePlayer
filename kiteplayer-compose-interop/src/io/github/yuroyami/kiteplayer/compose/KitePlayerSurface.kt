@@ -28,7 +28,7 @@ import kotlin.time.Duration
  *
  * [keepDisplayAwake] keeps the display from dimming and locking while the player plays video and
  * this surface is on screen, as the platform view's own property of that name does. True by
- * default; the desktop view accepts it and does nothing.
+ * default.
  *
  * [accessibilityVideoLabel] and [accessibilityStateFormat] are what a screen reader says about the
  * video, as the platform view's properties of those names. Null keeps the view's English default.

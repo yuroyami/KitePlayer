@@ -48,8 +48,7 @@ import kotlin.time.Duration
  *
  * [keepDisplayAwake] keeps the display from dimming and locking while [player] plays video and
  * this composable is on screen. True by default. A paused or ended player, or one that plays
- * audio only, lets the display sleep again. The desktop accepts it and does nothing, because the
- * desktop JVM has no call for it.
+ * audio only, lets the display sleep again.
  *
  * [accessibilityVideoLabel] and [accessibilityStateFormat] are what a screen reader says about the
  * video, on both paths: the label, and the state built from the status, the position and the

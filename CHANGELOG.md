@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- A poster stands over the video until the first picture is there: `KitePlayerPoster` in Compose, and `poster` on the views
+  for Android, iOS and the desktop. The item's own cover can be the poster. `KitePlayer.pictureShown` says when the open
+  item has shown a picture (#1728).
 - The display stays awake while a film plays in a desktop window, on macOS, Windows and Linux. `keepDisplayAwake` did
   nothing there before (#1598).
 - `NetworkConfig.cmcd` sends Common Media Client Data, CTA-5004 version 1, with each request of a stream, so a delivery

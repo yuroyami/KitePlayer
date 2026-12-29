@@ -49,6 +49,11 @@ internal suspend fun resolveMediaIo(
         MediaIoProviders.resolve(uri, headers, context)
     },
 ): MediaIo? {
+    // The file of an item of several that this open plays (#1686).
+    if (item.parts.isNotEmpty()) {
+        val part = item.playedPart()
+        return namingPart(part.uri) { resolveMediaIo(part, config, context, around, localFile, downloaded, automatic) }
+    }
     val live = LiveItem(item.isLive, context.stallTimeout.inWholeMicroseconds)
     val io = when {
         item.io != null -> item.io.open()

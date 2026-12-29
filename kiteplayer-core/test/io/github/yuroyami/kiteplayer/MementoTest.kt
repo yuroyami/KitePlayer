@@ -597,7 +597,7 @@ class MementoTest {
                         LinkedFile("ending.mkv", io = MediaIoFactory { error("never opened") }),
                     ),
                 ),
-                MediaItem("plain.mkv", replayGainDb = -7.5f),
+                MediaItem("plain.mkv", replayGainDb = -7.5f, parts = listOf(MediaPart("1.mkv", MediaClip(1.seconds, 2.seconds), "One"), MediaPart("2.mkv", MediaClip(3.seconds)))),
             ),
             queueIndex = 0,
             position = 0.seconds,
@@ -620,6 +620,7 @@ class MementoTest {
             back.queue.map { item -> item.linkedFiles.map { it.uri } },
         )
         assertTrue(back.queue.flatMap { it.linkedFiles }.all { it.io == null }, "a reader travelled")
+        assertEquals(memento.queue.map { it.parts }, back.queue.map { it.parts }, "the files of an item (#1686)")
     }
 
     @Test

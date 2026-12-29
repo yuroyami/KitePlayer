@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.CoverSource
 import io.github.yuroyami.kiteplayer.DownloadRefusal
 import io.github.yuroyami.kiteplayer.KitePlayerLowLevelApi
 import io.github.yuroyami.kiteplayer.MediaItem
+import io.github.yuroyami.kiteplayer.MediaPart
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
@@ -819,6 +820,9 @@ class KiteDownloadsTest {
         assertEquals(setOf("/muxed.m3u8", "/low.m3u8", "/low.ts"), server.take().toSet())
         server.put("/film.mp4", ByteArray(1000))
         server.put("/song.mp3", "ID3".encodeToByteArray() + ByteArray(1000))
+        val several = MediaItem.ofParts(listOf(MediaPart(item("/film.mp4").uri), MediaPart(item("/song.mp3").uri)))
+        val refused = assertFailsWith<PlaybackException> { download(several) }
+        assertEquals(DownloadRefusal.SeveralFiles, assertIs<PlaybackError.DownloadRefused>(refused.error).reason)
         val never = DownloadSelection(picture = DownloadPicture.Never)
         for (path in listOf("/muxed.m3u8?2", "/low.m3u8", "/film.mp4")) {
             val refusal = assertFailsWith<PlaybackException>(path) { download(item(path), never) }

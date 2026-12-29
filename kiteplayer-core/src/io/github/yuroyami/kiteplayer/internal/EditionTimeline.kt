@@ -314,12 +314,12 @@ internal fun streamTimelineOf(item: MediaItem, listed: io.github.yuroyami.kitepl
         if (fromUs < untilUs) {
             parts += TimelinePart(
                 null, isHidden = true, segmentUid = null,
-                startUs = fromUs - runAtUs,
-                endUs = if (untilUs == NO_RUN_END) NO_RUN_END else untilUs - runAtUs,
+                startUs = fromUs - runAtUs + run.startsAtUs,
+                endUs = if (untilUs == NO_RUN_END) NO_RUN_END else untilUs - runAtUs + run.startsAtUs,
                 atUs = fromUs - clipStartUs,
                 chapter = index,
                 key = run.key,
-                cut = untilUs < runEndUs,
+                cut = untilUs < runEndUs || run.isCut,
             )
         }
         if (runEndUs == NO_RUN_END) break

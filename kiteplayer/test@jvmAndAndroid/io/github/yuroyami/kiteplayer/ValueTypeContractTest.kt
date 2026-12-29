@@ -95,6 +95,7 @@ class ValueTypeContractTest {
         WatchEntry("a", 1.seconds, 2.seconds, 3L),
         WatchHistoryRules(),
         MediaMirror("https://b.test/a.mp4"),
+        MediaPart("https://b.test/cd1.mp4"),
         AudioFades(),
         MediaEdition(0, "Main", 7L, true, false, true, 2.seconds),
         MediaInspection(3.seconds, Tracks(), mapOf("title" to "t"), listOf(chapter), true),
@@ -196,7 +197,7 @@ class ValueTypeContractTest {
     fun everyValueTypeKeepsTheContractOfADataClass() {
         val donors = samples + extras
         val failures = samples.mapNotNull { sample ->
-            runCatching { ValueTypeContract.check(sample, donors, hidesText = sample is MediaItem || sample is WatchEntry || sample is MediaMirror) }
+            runCatching { ValueTypeContract.check(sample, donors, hidesText = sample is MediaItem || sample is WatchEntry || sample is MediaMirror || sample is MediaPart) }
                 .exceptionOrNull()?.let { "${sample.javaClass.simpleName}: ${it.message}" }
         }
         assertEquals(emptyList(), failures)
@@ -205,6 +206,6 @@ class ValueTypeContractTest {
     @Test
     fun theTableNamesEveryTypeOnce() {
         assertEquals(samples.size, samples.map { it.javaClass }.toSet().size)
-        assertEquals(110, samples.size)
+        assertEquals(111, samples.size)
     }
 }

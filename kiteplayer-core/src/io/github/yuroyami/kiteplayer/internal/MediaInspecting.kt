@@ -50,12 +50,14 @@ internal suspend fun inspectMedia(
         val session = openForInspection(backend, media, looking, lists, resolve, warn)
         val first: MediaInspection
         val listed: io.github.yuroyami.kiteplayer.spi.SourceRuns?
+        val wholeChapters: List<Chapter>?
         try {
             first = readInspection(session, media.clip).copy(
                 coverArt = if (cover) readCover(session.source) else null,
                 // A part of the file is one song already.
-                songs = if (unresolved.clip != null) emptyList() else songsInside(session.source.metadata, unresolved)?.entries.orEmpty().map { it.item },
+                songs = if (unresolved.clip != null || unresolved.parts.isNotEmpty()) emptyList() else songsInside(session.source.metadata, unresolved)?.entries.orEmpty().map { it.item },
             ).let { if (readFirstHdrPicture(session.source)) it.copy(tracks = session.source.toTracks()) else it }
+            wholeChapters = session.source.partSource?.chaptersIn(media.clip)
             listed = session.source.streamRuns?.takeIf { !it.live && media.demux.streamRun == null }
         } finally {
             session.close()
@@ -73,7 +75,9 @@ internal suspend fun inspectMedia(
             )
             return@withContext first
         }
-        inspectRuns(backend, unresolved, looking, lists, resolve, warn, first, listed, timeline)
+        val inspected = inspectRuns(backend, unresolved, looking, lists, resolve, warn, first, listed, timeline)
+        // The files of an item of several are chapters of the whole (#1686).
+        if (wholeChapters == null) inspected else inspected.copy(chapters = wholeChapters)
     }
 
 internal suspend fun openForInspection(
@@ -123,7 +127,8 @@ internal suspend fun inspectRuns(
         val tracks: Tracks
         val chapters: List<Chapter>
         var ownLengthUs: Long? = null
-        if (run.key == openedKey && media.clip == null) {
+        val isWholeFirst = run.key == openedKey && media.clip == null && run.startUs == 0L && !run.cut
+        if (isWholeFirst) {
             tracks = first.tracks
             chapters = first.chapters
         } else {
@@ -160,7 +165,7 @@ internal suspend fun inspectRuns(
             start = run.atUs.microseconds,
             duration = runLengthUs?.microseconds,
             tracks = tracks,
-            chapters = if (run.key == openedKey && media.clip == null) {
+            chapters = if (isWholeFirst) {
                 chapters
             } else {
                 chapters.map { chapter ->

@@ -378,6 +378,8 @@ internal class OpenSession(
      */
     val chapters: List<Chapter>
         get() {
+            // An item of several files lists those of all of them (#1686).
+            source.partSource?.let { return it.chaptersIn(openedItem.clip) }
             // An ordered edition's are its parts, on its timeline (#501).
             timeline?.takeIf { it.edition != null }?.let { return it.chapters }
             // A stream run's are its open's, at the run's place on the item's timeline (#706).

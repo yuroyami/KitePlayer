@@ -19,6 +19,9 @@ public enum class DownloadRefusal {
 
     /** The sound alone was asked for, and it is only there inside the picture, or nothing says that the file has no picture (#1886). */
     PictureInside,
+
+    /** An item of several files, which has [MediaItem.parts] (#1686). Download each file as an item of its own. */
+    SeveralFiles,
 }
 
 /**
@@ -178,6 +181,7 @@ public sealed class PlaybackError {
                 DownloadRefusal.ListOfItems -> "it is a list of items, so load the list and download each item of it"
                 DownloadRefusal.SmoothStreaming -> "it is a Smooth Streaming manifest, and a download takes HLS, DASH and plain files"
                 DownloadRefusal.PictureInside -> "only its sound was asked for, and that does not come without the picture"
+                DownloadRefusal.SeveralFiles -> "it has several files, so download each of them as an item of its own"
             }
     }
 

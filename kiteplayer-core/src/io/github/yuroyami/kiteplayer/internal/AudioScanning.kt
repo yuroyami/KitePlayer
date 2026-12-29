@@ -102,7 +102,7 @@ internal suspend fun scanMediaAudio(
                     runSession.close()
                     continue
                 }
-                scan.read(runSession, runStream, offsetUs = place.atUs, last = index == places.lastIndex)
+                scan.read(runSession, runStream, offsetUs = place.atUs - place.startUs, last = index == places.lastIndex, place)
                 if (scan.stoppedAtLimit) break
             }
         } finally {
@@ -136,7 +136,15 @@ internal suspend fun openScanSession(
 }
 
 /** Where one stream run lies on the item's timeline, in microseconds: [endUs] is null for a last run of no stated length. */
-internal class ScanRunPlace(val key: String, val atUs: Long, val endUs: Long?)
+internal class ScanRunPlace(
+    val key: String,
+    val atUs: Long,
+    val endUs: Long?,
+    /** Where the run starts in its open, which only a clipped file of an item of several has later than zero (#1686). */
+    val startUs: Long = 0L,
+    /** Whether the open goes on past the run's end. */
+    val cut: Boolean = false,
+)
 
 /**
  * The stream runs of [source]'s item that a scan reads one after another, or null when it reads
@@ -155,7 +163,7 @@ internal fun scanRunPlaces(
     var atUs = 0L
     for ((index, run) in listed.runs.withIndex()) {
         val lengthUs = run.duration?.micros?.takeIf { it > 0L }
-        places += ScanRunPlace(run.key, atUs, lengthUs?.let { atUs + it })
+        places += ScanRunPlace(run.key, atUs, lengthUs?.let { atUs + it }, run.startsAtUs, run.isCut)
         if (lengthUs == null && index < listed.runs.lastIndex) {
             warn(
                 io.github.yuroyami.kiteplayer.PlaybackWarning.StreamRunSkipped(
@@ -210,11 +218,11 @@ private class AudioScan(
      * Decodes [stream] of [session], whose times count from [offsetUs] on the item's timeline, and
      * closes the session. [last] is false for a stream run with another after it.
      */
-    suspend fun read(session: io.github.yuroyami.kiteplayer.spi.BackendSession, stream: io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo, offsetUs: Long, last: Boolean = true) {
-        readInterruptibly(session) { decode(session, stream, offsetUs, last) }
+    suspend fun read(session: io.github.yuroyami.kiteplayer.spi.BackendSession, stream: io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo, offsetUs: Long, last: Boolean = true, place: ScanRunPlace? = null) {
+        readInterruptibly(session) { decode(session, stream, offsetUs, last, place) }
     }
 
-    private suspend fun decode(session: io.github.yuroyami.kiteplayer.spi.BackendSession, stream: io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo, offsetUs: Long, last: Boolean) {
+    private suspend fun decode(session: io.github.yuroyami.kiteplayer.spi.BackendSession, stream: io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo, offsetUs: Long, last: Boolean, place: ScanRunPlace?) {
         val source = session.source
         source.selectStreams(setOf(stream.index))
         var decoder: AudioDecoder? = null
@@ -225,18 +233,34 @@ private class AudioScan(
         val active = decoder ?: throw UnsupportedOperationException("no audio decoder accepted track ${stream.index}")
         try {
             // Where this open starts and stops, in its own times.
-            val localFrom = fromUs?.minus(offsetUs)?.takeIf { it > 0L }
+            val localFrom = listOfNotNull(fromUs?.minus(offsetUs), place?.startUs).maxOrNull()?.takeIf { it > 0L }
+            // A file of an item of several gives only the stretch that the item plays of it (#1686).
+            val runFromUs = place?.takeIf { it.startUs > 0L }?.atUs ?: Long.MIN_VALUE
+            val runUntilUs = place?.takeIf { it.cut }?.endUs ?: Long.MAX_VALUE
+            var runEnded = false
             // A source that cannot seek reaches the start by decoding forward, and what ends before
             // it is not handed on.
-            val skipUntilUs = if (!seekToFrom && localFrom != null && !source.seekable) localFrom + offsetUs else Long.MIN_VALUE
+            val skipUntilUs = if ((!seekToFrom || place != null) && localFrom != null && !source.seekable) localFrom + offsetUs else Long.MIN_VALUE
             suspend fun deliver(buffer: AudioBuffer) {
                 try {
-                    val count = buffer.frameCount
+                    val whole = buffer.frameCount
+                    if (whole <= 0) return
+                    val bufferUs = buffer.pts.micros + offsetUs
+                    if (bufferUs >= runUntilUs) {
+                        runEnded = true
+                        return
+                    }
+                    val rate = buffer.format.sampleRate
+                    val leftOut = if (bufferUs < runFromUs) ((runFromUs - bufferUs) * rate / 1_000_000).coerceAtMost(whole.toLong()).toInt() else 0
+                    val fits = if (runUntilUs == Long.MAX_VALUE) whole.toLong() else (runUntilUs - bufferUs) * rate / 1_000_000
+                    val count = minOf(whole.toLong(), fits).toInt() - leftOut
                     if (count <= 0) return
-                    val startUs = buffer.pts.micros + offsetUs
+                    val startUs = if (leftOut == 0) bufferUs else bufferUs + buffer.format.durationOf(leftOut).micros
                     val finishUs = startUs + buffer.format.durationOf(count).micros
                     if (finishUs <= skipUntilUs) return
-                    val samples = interleaver.interleave(buffer)
+                    val samples = interleaver.interleave(buffer).let { all ->
+                        if (leftOut == 0) all else all.copyOfRange(leftOut * buffer.format.channels, (leftOut + count) * buffer.format.channels)
+                    }
                     if (first == null) first = Pts(startUs)
                     end = Pts(finishUs)
                     if (untilUs != null && finishUs >= untilUs) stoppedAtLimit = true
@@ -247,7 +271,7 @@ private class AudioScan(
                 }
             }
             if (localFrom != null && skipUntilUs == Long.MIN_VALUE) source.seekToKeyframe(Pts(localFrom))
-            while (!stoppedAtLimit) {
+            while (!stoppedAtLimit && !runEnded) {
                 currentCoroutineContext().ensureActive()
                 val packet = source.readPacket() ?: break
                 try {
@@ -262,7 +286,7 @@ private class AudioScan(
             }
             var idle = 0
             var ending = false
-            while (!stoppedAtLimit && !active.isDrained) {
+            while (!stoppedAtLimit && !runEnded && !active.isDrained) {
                 currentCoroutineContext().ensureActive()
                 if (!ending) {
                     ending = active.send(null)
@@ -277,7 +301,7 @@ private class AudioScan(
                     break
                 }
             }
-            drained = active.isDrained && last
+            drained = (active.isDrained || runEnded) && last
         } finally {
             active.close()
         }

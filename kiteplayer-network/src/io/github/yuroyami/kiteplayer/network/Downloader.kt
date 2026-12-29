@@ -84,6 +84,7 @@ internal class Downloader(
      * that was finished still plays offline while its quality or its languages change (#1118).
      */
     suspend fun run(client: HttpClient, progress: suspend (DownloadProgress) -> Unit) {
+        if (item.parts.isNotEmpty()) refuse(DownloadRefusal.SeveralFiles)
         val key = selection.key()
         if (holds(downloads.name(item.uri))) stored = downloads.state()?.selection.orEmpty()
         // A file has nothing to choose from.

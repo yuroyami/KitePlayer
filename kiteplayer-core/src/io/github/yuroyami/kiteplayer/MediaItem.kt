@@ -319,8 +319,39 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
      * [KitePlayer.chapterPicture]. A list that cannot be read costs a [PlaybackWarning.ChaptersUnreadable].
      */
     public val chaptersUri: String? = null,
+    /**
+     * The files that play one after the other as this item (#1686), such as the two discs of a film or the pieces that a camera
+     * cuts a recording into. Empty, the default, for an item of one file. [ofParts] makes such an item from its files.
+     *
+     * The position, the length, the seeks, the [clip], the chapters, the seek bar pictures and the subtitles run over all of
+     * the files, in this order. The files can have another codec, size or container each, and a track goes on in the next file
+     * with the track of its language. The tags and the cover are those of the first file.
+     *
+     * With files here, [uri] only names the item and [io] is not used. [formatHint], [openOptions] and [demux] count for every
+     * file, and [headers] for each file on the server of [uri]. [mirrors] are not tried, and such an item cannot be recorded or downloaded.
+     *
+     * The open reads the start of every file to learn its length. A file that is missing fails the open with an error that
+     * names it, and so does one before the last that does not state its length.
+     */
+    public val parts: List<MediaPart> = emptyList(),
 ) {
-    public companion object {}
+    public companion object {
+        /**
+         * An item that plays [parts] one after the other (#1686). See [MediaItem.parts]. The item has the address of the first
+         * part. One part alone is an ordinary item with that part's clip, title and reader.
+         *
+         * @throws IllegalArgumentException when [parts] is empty.
+         */
+        @kotlin.jvm.JvmStatic
+        @kotlin.jvm.JvmOverloads
+        @Throws(IllegalArgumentException::class)
+        public fun ofParts(parts: List<MediaPart>, title: String? = null): MediaItem {
+            require(parts.isNotEmpty()) { "an item needs at least one part" }
+            val first = parts.first()
+            if (parts.size == 1) return MediaItem(first.uri, title = title ?: first.title, clip = first.clip, io = first.io)
+            return MediaItem(first.uri, title = title, parts = parts.toList())
+        }
+    }
 
     /** The constructor from before [interstitials] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -383,6 +414,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         mirrors = emptyList(),
         isLive = null,
         chaptersUri = null,
+        parts = emptyList(),
     )
 
     /**
@@ -398,6 +430,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
     @OptIn(KitePlayerLowLevelApi::class)
     private fun refuseSeekBreakingOptions() {
         require(stillDuration == null || stillDuration > Duration.ZERO) { "stillDuration must be positive, was $stillDuration" }
+        require(parts.size != 1) { "parts holds one file: give the item its address and its clip instead" }
         require(replayGainDb == null || replayGainDb.isFinite()) { "replayGainDb must be finite, was $replayGainDb" }
         // MP3 seeking is only correct when the table of contents is used AND fast seek is unset.
         // Either key on its own gives seeking that lands in the wrong place, looks like a player
@@ -458,6 +491,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         if (mirrors.isNotEmpty()) append(", mirrors=").append(mirrors.size)
         if (isLive != null) append(", isLive=").append(isLive)
         if (chaptersUri != null) append(", chaptersUri=").append(redactUri(chaptersUri))
+        if (parts.isNotEmpty()) append(", parts=").append(parts.size)
         append(")")
     }
 
@@ -505,7 +539,8 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
             loudness == other.loudness &&
             mirrors == other.mirrors &&
             isLive == other.isLive &&
-            chaptersUri == other.chaptersUri
+            chaptersUri == other.chaptersUri &&
+            parts == other.parts
     }
 
     @OptIn(KitePlayerLowLevelApi::class)
@@ -545,6 +580,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         result = 31 * result + mirrors.hashCode()
         result = 31 * result + isLive.hashCode()
         result = 31 * result + chaptersUri.hashCode()
+        result = 31 * result + parts.hashCode()
         return result
     }
 
@@ -587,6 +623,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         mirrors: List<MediaMirror> = this.mirrors,
         isLive: Boolean? = this.isLive,
         chaptersUri: String? = this.chaptersUri,
+        parts: List<MediaPart> = this.parts,
     ): MediaItem = MediaItem(
         uri = uri,
         headers = headers,
@@ -623,6 +660,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         mirrors = mirrors,
         isLive = isLive,
         chaptersUri = chaptersUri,
+        parts = parts,
     ).also { it.found = found }
 
     /** The copy from before [interstitials] and what follows it, kept for compiled callers. */
@@ -686,6 +724,7 @@ public class MediaItem @Throws(IllegalArgumentException::class) constructor(
         mirrors = mirrors,
         isLive = isLive,
         chaptersUri = chaptersUri,
+        parts = parts,
     ).also { it.found = found }
 }
 

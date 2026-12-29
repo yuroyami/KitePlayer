@@ -260,7 +260,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 75
+internal const val WORKER_PROTOCOL: Int = 76
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -298,6 +298,7 @@ internal fun crossingRefusal(item: MediaItem): PlaybackException? = refusal(
         "another address with a reader of its own".takeIf { item.mirrors.any { it.io != null } },
         "an external subtitle with a reader of its own".takeIf { item.externalSubtitles.any { it.io != null } },
         "an external audio input with a reader of its own".takeIf { item.externalAudio.any { it.io != null } },
+        "a part with a reader of its own".takeIf { item.parts.any { it.io != null } },
         "a linked file with a reader of its own".takeIf { item.linkedFiles.any { it.io != null } },
         "a thumbnail file with a reader of its own".takeIf { item.thumbnails?.io != null },
         "a cover with a reader of its own".takeIf { item.cover?.io != null },
@@ -712,6 +713,16 @@ private fun encodeItem(item: MediaItem): JsAny = record {
     put("chapters", item.chapters.encodeEach(::encodeChapter))
     put("keepsFileChapters", item.keepsFileChapters)
     put("chaptersUri", item.chaptersUri)
+    put("parts", item.parts.encodeEach { part ->
+        record {
+            put("uri", part.uri)
+            part.clip?.let { clip ->
+                put("clipStart", clip.start)
+                put("clipEnd", clip.end)
+            }
+            put("title", part.title)
+        }
+    })
     put("stillDuration", item.stillDuration)
     put("viewerSeeking", item.viewerRules.seeking.name)
     put("viewerFasterSpeed", item.viewerRules.fasterSpeed)
@@ -2354,6 +2365,9 @@ private fun decodeItem(o: JsAny): MediaItem = MediaItem(
     chapters = o.list("chapters", ::decodeChapter).orEmpty(),
     keepsFileChapters = o.flag("keepsFileChapters"),
     chaptersUri = o.str("chaptersUri"),
+    parts = o.list("parts") { part ->
+        MediaPart(part.str("uri") ?: missing("uri"), part.micros("clipStart")?.let { MediaClip(it, part.micros("clipEnd")) }, part.str("title"))
+    }.orEmpty(),
     stillDuration = o.micros("stillDuration"),
     viewerRules = ViewerRules(o.enum<ViewerSeeking>("viewerSeeking") ?: ViewerSeeking.Anywhere, o.bool("viewerFasterSpeed") ?: true),
     cover = o.child("cover")?.let(::decodeCoverSource),

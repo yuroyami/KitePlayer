@@ -70,7 +70,8 @@ internal fun MediaItem.openedFor(asked: MediaItem): MediaItem {
     return asked.copy(
         uri = sent.uri,
         headers = sent.headers,
-        io = sent.io ?: asked.io.takeIf { sent.uri == asked.uri },
+        io = (sent.io ?: asked.io.takeIf { sent.uri == asked.uri }).takeIf { sent.parts.isEmpty() && asked.parts.isEmpty() },
+        parts = sent.parts.ifEmpty { asked.parts },
         openOptions = sent.openOptions,
         formatHint = sent.formatHint,
         externalSubtitles = subtitles,

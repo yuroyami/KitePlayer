@@ -434,6 +434,31 @@ closer where the times do not fit. A part much shorter than a thirtieth of a lar
 seconds in the clock is a join too. These play as before, with the length and the seeks of their first part: a file read through a
 reader of your own, a file on a server, and a transport stream with several programs.
 
+## One film in several files
+
+A film on two discs, a recording that a camera cut into pieces and the films of a disc folder are several files that belong together.
+`MediaItem.ofParts` makes one item of them:
+
+```kotlin
+player.open(
+    MediaItem.ofParts(
+        listOf(
+            MediaPart("/films/film-cd1.avi", title = "Disc 1"),
+            MediaPart("/films/film-cd2.avi", title = "Disc 2", clip = MediaClip(start = 12.seconds)),
+        ),
+        title = "The film",
+    ),
+)
+```
+
+- The position, the length, the seeks, the chapters, the seek bar pictures, the subtitle lines and an item's own `clip` run over all of the files.
+- Each file can have another container, codec or size. The decoder changes at the join, and a track goes on with the track of its language.
+- A `clip` of a part plays only that stretch of the file. A `title` makes the part one chapter. Without a title, the chapters inside the file show.
+- The tags and the cover are those of the first file. The headers of the item go only to files on the server of `MediaItem.uri`.
+- The open reads the start of every file, so ten files on a slow server take ten times as long to open. A file that is missing fails the open
+  with an error that names it, and so does a file before the last that does not state its length, such as a live stream.
+- `MediaItem.mirrors` are not tried, the pictures cannot be counted, and such an item cannot be recorded or downloaded. Download each file as an item of its own.
+
 ## Editions and linked files
 
 A Matroska file can carry several editions of its chapters, such as a theatrical and an extended

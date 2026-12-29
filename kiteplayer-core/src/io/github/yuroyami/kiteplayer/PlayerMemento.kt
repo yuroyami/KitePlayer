@@ -16,6 +16,7 @@ import kotlin.time.Duration.Companion.microseconds
  * a file still being written, the title, artist and album, and whether an item runs into the
  * next are strings and travel. So do the
  * address, title and language of each [MediaItem.externalAudio] input, but not its [AudioSource.io],
+ * the files of [MediaItem.parts], but not their [MediaPart.io],
  * the address of each [MediaItem.linkedFiles] file, but not its [LinkedFile.io], each value of the
  * [MediaItem.externalSubtitles] but the [SubtitleSource.io], and the address of the
  * [MediaItem.thumbnails], but not the [ThumbnailSource.io], and a [MediaItem.cover] with no [CoverSource.io]. The keys of [MediaItem.drm] travel too, and so
@@ -193,6 +194,7 @@ public class PlayerMemento(
      * `queue.N.drm.key.<key id>` for each key of [DrmConfig.keys],
      * `queue.N.option.<key>`, `queue.N.demux.<field>`, for each external audio input
      * `queue.N.mirror.M.uri`, `.formatHint`, `.header.<name>` and `.option.<name>` for each of [MediaItem.mirrors],
+     * `queue.N.part.M.uri`, `.clipStart`, `.clipEnd` and `.title` for each of [MediaItem.parts],
      * `queue.N.externalAudio.M.uri`, `.title` and `.language`, for each external subtitle
      * `queue.N.externalSubtitle.M.uri`, `.title`, `.language`, `.encoding`, `.delay`, `.stretch`,
      * `.selectImmediately` and `.added` for one that was added while the item played,
@@ -441,6 +443,17 @@ public class PlayerMemento(
                     .toList(),
                 isLive = properties["${at}isLive"]?.toBooleanStrict(),
                 chaptersUri = properties["${at}chaptersUri"],
+                parts = generateSequence(0) { it + 1 }
+                    .map { m -> "${at}part.$m." }
+                    .takeWhile { "${it}uri" in properties }
+                    .map { from ->
+                        MediaPart(
+                            uri = properties.getValue("${from}uri"),
+                            clip = properties["${from}clipStart"]?.let { start -> MediaClip(start.toLong().microseconds, properties["${from}clipEnd"]?.toLong()?.microseconds) },
+                            title = properties["${from}title"],
+                        )
+                    }
+                    .toList(),
                 thumbnails = properties["${at}thumbnails.uri"]?.let { ThumbnailSource(it) },
                 linkedFiles = generateSequence(0) { it + 1 }
                     .map { m -> "${at}linkedFile.$m.uri" }
@@ -1137,6 +1150,15 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
     }
     item.isLive?.let { put("${at}isLive", it.toString()) }
     item.chaptersUri?.let { put("${at}chaptersUri", it) }
+    item.parts.forEachIndexed { m, part ->
+        val into = "${at}part.$m."
+        put("${into}uri", address(part.uri))
+        part.clip?.let { clip ->
+            put("${into}clipStart", clip.start.inWholeMicroseconds.toString())
+            clip.end?.let { put("${into}clipEnd", it.inWholeMicroseconds.toString()) }
+        }
+        part.title?.let { put("${into}title", it) }
+    }
     if (item.keepsFileChapters) put("${at}keepsFileChapters", "true")
     if (item.viewerRules.seeking != ViewerSeeking.Anywhere) put("${at}viewerRules.seeking", item.viewerRules.seeking.name)
     if (!item.viewerRules.fasterSpeed) put("${at}viewerRules.fasterSpeed", "false")

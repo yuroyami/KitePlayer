@@ -83,6 +83,7 @@ internal suspend fun openStreamOrList(
     resolve: suspend (MediaItem) -> MediaIo?,
     depth: Int = 0,
 ): BackendSession {
+    if (item.parts.isNotEmpty()) return openPart(backend, item, context, rules, resolve)
     val list = listOnDisk(item)
     val entries = if (list != null) {
         backend.listEntries(list, item.uri, emptyMap(), rules.fallbackEncoding)
@@ -199,6 +200,7 @@ private open class ListedSource(private val stream: PlayerMediaSource, private v
 internal fun PlayerMediaSource.withListNames(tags: Map<String, String>): Map<String, String> = when (this) {
     is ExternalAudioSource -> main.withListNames(tags)
     is ListedSource -> withNames(tags)
+    is PartSource -> metadata
     else -> tags
 }
 

@@ -20,6 +20,12 @@ public class SourceRun(
         require(key.isNotEmpty()) { "a stream run's key must not be empty" }
     }
 
+    /** Where the run starts in its own open, in microseconds: later than zero for a file of an item of several that a clip cuts (#1686). */
+    internal var startsAtUs: Long = 0L
+
+    /** Whether the run ends before its open does. */
+    internal var isCut: Boolean = false
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is SourceRun) return false

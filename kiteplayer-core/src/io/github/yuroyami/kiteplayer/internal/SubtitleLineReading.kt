@@ -43,17 +43,20 @@ internal suspend fun readTrackLines(
     val fromUs = clip?.start?.inWholeMicroseconds ?: 0L
     val untilUs = clip?.end?.inWholeMicroseconds ?: NO_CLIP_END
 
-    suspend fun read(opened: BackendSession, stream: PlayerStreamInfo, atUs: Long) {
+    suspend fun read(opened: BackendSession, stream: PlayerStreamInfo, atUs: Long, place: ScanRunPlace? = null) {
         readInterruptibly(opened) {
             val reader = LineReader(opened, stream, shown, payloads.takeIf { packets })
             // A line that runs over the start of the clip began before it.
-            val startUs = fromUs - atUs - LineLook.REACH_US
+            val fileUs = place?.startUs ?: 0L
+            val startUs = maxOf(fromUs - atUs, 0L) + fileUs - LineLook.REACH_US
+            // A file of an item of several gives only the stretch that the item plays of it (#1686).
+            val runEndUs = if (place?.cut == true) fileUs + checkNotNull(place.endUs) - place.atUs else NO_CLIP_END
             // A run's own time counts from its start, and the clip is a stretch of all of them.
-            reader.readAll(startUs, if (untilUs == NO_CLIP_END) NO_CLIP_END else untilUs - atUs) { lines ->
+            reader.readAll(startUs, if (untilUs == NO_CLIP_END) runEndUs else minOf(runEndUs, untilUs - atUs + fileUs)) { lines ->
                 val placed = if (timeline != null) {
                     linesOnTimeline(lines, timeline)
                 } else {
-                    lines.mapNotNull { it.onItemTime(fromUs - atUs, if (untilUs == NO_CLIP_END) NO_CLIP_END else untilUs - atUs) }
+                    lines.mapNotNull { it.onItemTime(fileUs, runEndUs)?.onItemTime(fromUs - atUs, if (untilUs == NO_CLIP_END) NO_CLIP_END else untilUs - atUs) }
                 }
                 all += placed
                 found(placed)
@@ -90,7 +93,7 @@ internal suspend fun readTrackLines(
                 }
                 val session = ready ?: openScanSession(backend, alone.copy(demux = alone.demux.copy(streamRun = place.key)), context, resolve, warn)
                 val runStream = if (index == 0) stream else sameTrackIn(session.source.streams, stream)
-                if (runStream == null) session.close() else read(session, runStream, place.atUs)
+                if (runStream == null) session.close() else read(session, runStream, place.atUs, place)
             }
         } finally {
             open?.close()

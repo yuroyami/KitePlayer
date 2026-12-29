@@ -101,6 +101,7 @@ class WorkerProtocolTest {
         chapters = listOf(Chapter(0, 5.seconds, null, "Theme", ChapterSkipType.OpeningCredits, "https://example.com/1.png", "https://example.com/1")),
         keepsFileChapters = true,
         chaptersUri = "https://example.com/chapters.json",
+        parts = listOf(MediaPart("https://b.test/1.mkv", MediaClip(1.seconds, 9.seconds), "One"), MediaPart("2.mkv")),
         stillDuration = kotlin.time.Duration.INFINITE,
         viewerRules = ViewerRules(ViewerSeeking.UpToFurthest, fasterSpeed = false),
         loudness = MeasuredLoudness(-23.5f, 0.5f),

@@ -4068,7 +4068,7 @@ internal class PlaybackCore(
         if (item == null || opened == null || source == null) return forgetChapterFiles()
         if (chapterFiles?.isOf(item) == true) return
         forgetChapterFiles()
-        val hasTag = source.container == io.github.yuroyami.kiteplayer.MediaContainer.Mp3 && source.chapters.isNotEmpty()
+        val hasTag = item.parts.isEmpty() && source.container == io.github.yuroyami.kiteplayer.MediaContainer.Mp3 && source.chapters.isNotEmpty()
         val readsTag = hasTag && (item.chapters.isEmpty() || item.keepsFileChapters)
         if (item.chaptersUri == null && !readsTag) return
         val files = ChapterFiles(opened, item.uri)
@@ -10140,14 +10140,14 @@ internal class PlaybackCore(
 
     /** Whether [item] has an address left that did not fail since it last played. */
     private fun hasMirrorLeft(item: MediaItem): Boolean =
-        item.mirrors.isNotEmpty() && (mirror.value?.takeIf { it.key == mirrorKeyOf(item) }?.failed ?: 0) < item.mirrors.size
+        item.mirrors.isNotEmpty() && item.parts.isEmpty() && (mirror.value?.takeIf { it.key == mirrorKeyOf(item) }?.failed ?: 0) < item.mirrors.size
 
     /**
      * Turns to the next address of [item] after [error], once around the list (#1743). An address that then played for a
      * while starts the count again, so that a film can go back to a server that is there again.
      */
     private fun takeNextMirror(item: MediaItem, error: PlaybackError): Boolean {
-        if (item.mirrors.isEmpty() || !error.mirrorMayCure || isInterstitialAsset(item)) return false
+        if (item.mirrors.isEmpty() || item.parts.isNotEmpty() || !error.mirrorMayCure || isInterstitialAsset(item)) return false
         val key = mirrorKeyOf(item)
         val now = mirror.value?.takeIf { it.key == key } ?: MirrorInUse(key, 0, 0)
         val failed = if ((playedSinceMirrorNanos ?: 0L) >= RENEWAL_PROGRESS_NANOS) 1 else now.failed + 1

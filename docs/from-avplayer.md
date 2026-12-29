@@ -98,7 +98,7 @@ fun playFilm(player: KitePlayer, scope: CoroutineScope) = scope.launch {
 ```swift
 @MainActor
 func playSeason(_ player: KitePlayer, _ addresses: [String], from index: Int) async throws {
-    let items = addresses.map { MediaItemBuilder(uri: $0).id(text: $0).build() }
+    let items = try addresses.map { try MediaItemBuilder(uri: $0).id(text: $0).build() }
     try await player.stop()
     try await player.openQueue(items, startIndex: index)
     try player.play()

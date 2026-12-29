@@ -169,7 +169,8 @@ player.pictureColors(columns = 8, rows = 6, timesPerSecond = 10.0).collect { col
 - A colour is the mean light of its field. The colours of an HDR film are those of a normal screen.
 - A value comes only when a colour changed. A paused player gives the colours of its picture once.
 - Nothing is read while nobody collects the flow. A reading takes a small copy of 128 by 72 points: about 0.1 ms for a 1080p or
-  a 4K film on a desktop processor.
+  a 4K film on a desktop processor. On a desktop that decodes in hardware, a reading first copies the picture to main memory,
+  unless the renderer did so already.
 - A picture from Android's own decoder is read back from the graphics chip, up to 50 ms after it is shown.
 - The player in a Web Worker has no such flow. ICtCp films give no colours where FFmpeg decodes them.
 

@@ -98,6 +98,29 @@ class CmcdPlaybackTest {
         assertTrue(named.isNotEmpty() && named.all { (request, next) -> File(media, request.path).resolveSibling(next).isFile }, "$named")
     }
 
+    /** An ad is on another server, and the film that comes back after it is the same session (review of #1578). */
+    @Test
+    fun anAdIsToldNothingAndTheFilmKeepsItsSession() = runBlocking {
+        requireTestMedia(File(media, "film-tagged.mp4").isFile, "film-tagged.mp4")
+        val root = "http://127.0.0.1:${server.address.port}"
+        KitePlayer.create(
+            PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), CapturingOutput()), network = NetworkConfig(cmcd = CmcdConfig()), queue = QueueConfig(gapless = false)),
+        ).use { player ->
+            withTimeout(60.seconds) {
+                val ad = MediaItem("$root/film-tagged.mp4", clip = MediaClip(end = 1.seconds))
+                player.open(MediaItem("$root/hls/ts.m3u8", interstitials = listOf(Interstitial(at = 2.seconds, assets = listOf(ad)))))
+                player.play()
+                player.interstitial.first { it != null }
+                player.interstitial.first { it == null }
+                player.progress.first { it.position > 4.seconds }
+            }
+        }
+        val (ads, film) = seen.partition { "film-tagged" in it.path }
+        assertTrue(ads.isNotEmpty() && ads.all { it.headers.isEmpty() }, "${ads.map { it.told }}")
+        assertEquals(1, film.map { it.told["sid"] }.toSet().size)
+        assertTrue(film.count { it.path.endsWith("ts.m3u8") } > 1, "the film did not open again, so this shows nothing")
+    }
+
     @Test
     fun dashRequestsSayWhatTheyCarryInTheQuery() {
         val requests = play("dash/separate.mpd", CmcdConfig("film", sessionId = "s", placement = CmcdPlacement.Query)) { player ->

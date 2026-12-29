@@ -2431,6 +2431,7 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             cameraAngle = tracks.selectedAngle?.takeIf { tracks.streamAngles.isNotEmpty() }?.let { chosen ->
                 TrackMemento(chosen, tracks.streamAngles.firstOrNull { it.index == chosen }?.name)
             },
+            keptTracks = snapshot.keptTracks,
         )
     }
 
@@ -2619,6 +2620,9 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
             core.checkRestore(turn)
             selectSecondarySubtitle(wanted)
         }
+        // Last, because the choices above are of the restore and not of the viewer.
+        core.checkRestore(turn)
+        setKeptTracks(memento.keptTracks)
     }
 
     /**

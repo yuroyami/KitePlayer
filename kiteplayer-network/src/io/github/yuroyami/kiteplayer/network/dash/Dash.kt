@@ -9,6 +9,7 @@ import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.network.KtorMediaIoException
 import io.github.yuroyami.kiteplayer.network.inOwnWords
 import io.github.yuroyami.kiteplayer.network.orNoNetwork
+import io.github.yuroyami.kiteplayer.network.noteAnswer
 import io.github.yuroyami.kiteplayer.network.orRefusedByBrowser
 import io.github.yuroyami.kiteplayer.network.named
 import io.github.yuroyami.kiteplayer.network.RedirectRule
@@ -141,6 +142,7 @@ private suspend fun fetchOnce(
             redirects.guard(client) { mark ->
                 client.prepareGet(url) { mark() }.execute { response ->
                     answered.complete(Unit)
+                    noteAnswer(url)
                     redirects.refuseHidden(response, shownUri(url))
                     if (!response.status.isSuccess()) {
                         throw refusal(response)

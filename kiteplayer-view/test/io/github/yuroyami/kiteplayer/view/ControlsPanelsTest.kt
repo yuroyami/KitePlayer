@@ -4,6 +4,8 @@ package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.AudioOutputMode
 import io.github.yuroyami.kiteplayer.AudioOutputState
+import io.github.yuroyami.kiteplayer.EqualizerFilter
+import io.github.yuroyami.kiteplayer.EqualizerFilterKind
 import io.github.yuroyami.kiteplayer.EqualizerSettings
 import io.github.yuroyami.kiteplayer.HwdecKind
 import io.github.yuroyami.kiteplayer.HwdecStatus
@@ -182,6 +184,16 @@ class ControlsPanelsTest {
         model.openPanel(PlayerControlsPanel.Subtitles)
         model.moveRow("subtitle delay", -1)
         assertEquals(listOf("delay 29.95s"), player.changes())
+    }
+
+    /** What the app set for the headphones is not the viewer's to lose (review of #1744). */
+    @Test
+    fun settingAllBackKeepsTheHeadphoneProfile() = runTest {
+        val filters = listOf(EqualizerFilter(EqualizerFilterKind.Peak, 1_000f, 3f, 1f))
+        val now = EqualizerSettings(List(10) { if (it == 0) 6f else 0f }, -9f, filters)
+        val row = PlayerControlsRow("reset", PlayerControlsRowKind.Button, "Reset")
+        val changes = pressChanges(PlayerControlsPanel.Sound, row, film.copy(equalizer = now), allSound)
+        assertEquals(EqualizerSettings(EqualizerSettings.Flat.gainsDb, -3f, filters), changes.filterIsInstance<PanelChange.Equalizer>().single().value)
     }
 
     @Test

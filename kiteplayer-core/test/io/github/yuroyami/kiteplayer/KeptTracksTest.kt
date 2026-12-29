@@ -123,4 +123,28 @@ class KeptTracksTest {
         assertEquals(TrackId(0), harness.state.tracks.selectedAudio)
         harness.close()
     }
+
+    /** The choice comes back with the player, and what a restore picks is no choice of the viewer (review of #1727). */
+    @Test
+    fun aRestoreBringsTheChoiceBack() = runTest {
+        val config = QueueConfig(keepTrackChoice = true)
+        val first = queue(series, config)
+        first.pick(TrackKind.Audio, 1)
+        first.core.queueNext()
+        first.run(500.milliseconds)
+        first.pick(TrackKind.Subtitle, null)
+        val memento = PlayerMemento.fromProperties(KitePlayer(first.core).memento().asProperties())
+        assertEquals(KeptTracks(KeptTrack("jpn"), subtitlesOff = true), memento.keptTracks)
+        first.close()
+        for (wanted in listOf(memento, memento.copy(keptTracks = null, audioLanguage = "eng"))) {
+            val again = queue(series, config)
+            val player = KitePlayer(again.core)
+            player.stop()
+            player.restore(wanted)
+            again.run(500.milliseconds)
+            assertEquals(1, again.state.queueIndex)
+            assertEquals(wanted.keptTracks, again.state.keptTracks)
+            again.close()
+        }
+    }
 }

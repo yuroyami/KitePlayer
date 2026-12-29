@@ -914,7 +914,7 @@ class KiteDownloadsTest {
     @Test
     fun aDownloadKeepsTheDetailsAndTheFilesOfItsItem() = runBlocking {
         val cover = bytes(3000)
-        for (path in listOf("/film.mp4", "/sound.m4a", "/cover.jpg", "/en.srt")) server.put(path, if (path == "/cover.jpg") cover else ByteArray(500) { 7 })
+        for (path in listOf("/film.mp4", "/sound.m4a", "/cover.jpg", "/en.srt", "/chapters.json")) server.put(path, if (path == "/cover.jpg") cover else ByteArray(500) { 7 })
         server.put("/film.m3u8", playlist("film.mp4"))
         val login = server.root.replace("://", "://ana:s3cret@")
         for (path in listOf("/film.mp4?own", "/film.m3u8")) {
@@ -927,6 +927,7 @@ class KiteDownloadsTest {
                 artist = "Ana",
                 album = "Shorts",
                 cover = CoverSource("$login/cover.jpg"),
+                chaptersUri = "$login/chapters.json",
                 externalSubtitles = listOf(SubtitleSource(server.root + "/en.srt", language = "en"), SubtitleSource(server.root + "/lost.srt")),
                 externalAudio = listOf(AudioSource(server.root + "/sound.m4a", language = "fr")),
                 extras = mapOf("shelf" to "7", "a header.b" to "x"),
@@ -952,6 +953,7 @@ class KiteDownloadsTest {
             for ((name, entry) in files.files) assertFalse("s3cret" in entry.decodeToString(), "a login is in $name")
             assertSameBytes(cover, offline("/cover.jpg", found.item))
             assertEquals(500, offline("/sound.m4a", found.item).size)
+            assertEquals(500, offline("/chapters.json", found.item).size)
             // Going on with the address alone takes nothing away, and asks only for the file that was missing.
             assertTrue(download(MediaItem(server.root + path)).finished)
             assertEquals(listOf("/lost.srt"), server.take())

@@ -2416,11 +2416,24 @@ internal class PlaybackCore(
         return config.openContext(browserOwnsSockets, itemKeysOf(item?.drm))
     }
 
+    /** The random session ids of the items that opened last, by [cmcdKeyOf]. An item keeps its own when it opens again by itself. */
+    private val cmcdIds = LinkedHashMap<String, String>()
+
+    private fun cmcdKeyOf(item: MediaItem) = item.id.orEmpty() + " " + item.uri
+
+    private fun cmcdIdOf(item: MediaItem): String = cmcdIds.getOrPut(cmcdKeyOf(item)) {
+        // The item that plays, and the one that is made ready after it.
+        while (cmcdIds.size > 1) cmcdIds.remove(cmcdIds.keys.first())
+        newInterstitialSession()
+    }
+
     /** What the requests of [asked] tell the delivery network (#1578), or null when they tell nothing. */
     private fun cmcdSessionOf(asked: MediaItem): io.github.yuroyami.kiteplayer.spi.CmcdSession? {
         val cmcd = config.network.cmcd ?: return null
+        // An ad is on another server, which is told nothing of the film.
+        if (isInterstitialAsset(asked)) return null
         val contentId = asked.id?.takeIf { cmcd.itemIdIsContentId }?.take(CmcdConfig.MAX_ID)?.ifEmpty { null } ?: cmcd.contentId
-        return io.github.yuroyami.kiteplayer.spi.CmcdSession(cmcd, contentId, cmcd.sessionId ?: newInterstitialSession()) {
+        return io.github.yuroyami.kiteplayer.spi.CmcdSession(cmcd, contentId, cmcd.sessionId ?: cmcdIdOf(asked)) {
             val now = snapshots.value
             if (now.media?.uri != asked.uri) {
                 null
@@ -3629,9 +3642,10 @@ internal class PlaybackCore(
         check(!closedNow.value) { "the player is closed, so it records nothing" }
         val lane = dispatchers.opening()
         val calm = dispatchers.parse
-        val recorder = StreamRecorder(place, options, media.uri, media.demux.program, config.buffer.stallTimeout, clock, calm, ::reportWarning) { watch, heard ->
-            val opened = lookedUp(media)
-            namingAsked(media, opened) {
+        val recorder = StreamRecorder(place, options, media.uri, media.demux.program, media.demux.streamRun == null, config.buffer.stallTimeout, clock, calm, ::reportWarning) { run, watch, heard ->
+            val wanted = if (run == null) media else media.copy(demux = media.demux.copy(streamRun = run))
+            val opened = lookedUp(wanted)
+            namingAsked(wanted, opened) {
                 openScanSession(
                     backend, opened, openContext(opened),
                     resolve = { input -> resolveMediaIo(input, config.network, openContext(input))?.let { ProgressReportingMediaIo(it, watch) } },
@@ -5773,7 +5787,9 @@ internal class PlaybackCore(
             return
         }
         // Whatever changes the item, its place or its lanes finds a player that is paused, and not one on its way there.
-        if (command !is CoreCommand.Play && command !is CoreCommand.Pause && command !is CoreCommand.ApplyLatest && command !is LatestValueSetting) {
+        if (command !is CoreCommand.Play && command !is CoreCommand.Pause && command !is CoreCommand.ApplyLatest &&
+            command !is LatestValueSetting && command !is LeavesPlaybackAlone
+        ) {
             pauseAfterFade?.let { pauseNow(it) }
         }
         // A seek leaves the marker that playback stood at (#1814).
@@ -6197,7 +6213,9 @@ internal class PlaybackCore(
                     command.reply.completeExceptionally(failure)
                 } else {
                     speed = command.value
-                    speedByViewer = command.byViewer
+                    // Back at the speed of the app, as after a finger rested on the picture, it is the app's again.
+                    if (!command.byViewer) speedOfApp = command.value
+                    speedByViewer = command.byViewer && command.value != speedOfApp
                     command.reply.complete(Unit)
                 }
             }
@@ -7454,7 +7472,10 @@ internal class PlaybackCore(
         if (session != null) teardownSession()
         val again = opensNextMirror
         // A new open begins with the item's own address. The film that comes back after an ad stays where it was.
-        if (!again && returning == null && !isInterstitialAsset(command.media)) forgetMirror()
+        if (!again && returning == null && !isInterstitialAsset(command.media)) {
+            forgetMirror()
+            val _ = cmcdIds.remove(cmcdKeyOf(command.media))
+        }
         resetForOpen(command.media, Generation.Initial)
         opensNextMirror = false
         try {
@@ -17864,6 +17885,9 @@ internal class PlaybackCore(
 
     /** Whether the speed is the viewer's choice and not the app's. */
     private var speedByViewer = false
+
+    /** The speed that the app set last. */
+    private var speedOfApp = 1.0
 
     /** Which item a furthest place belongs to. Its title and pictures may change while it plays. */
     private data class SeenItem(val id: String?, val uri: String, val clip: io.github.yuroyami.kiteplayer.MediaClip?)

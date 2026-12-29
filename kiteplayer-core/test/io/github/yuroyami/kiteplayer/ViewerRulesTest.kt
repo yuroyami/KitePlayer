@@ -131,6 +131,24 @@ class ViewerRulesTest {
         }
     }
 
+    /** A finger that rested on the picture gives the app its speed back (review of #1621). */
+    @Test
+    fun aSpeedOfTheAppStaysAfterTheViewerHeldThePicture() = runTest {
+        val (harness, player) = opened(ViewerRules(), listOf(MediaItem("scripted://second", viewerRules = course)))
+        val viewer = ViewerPresses(player)
+        player.setSpeed(1.5)
+        player.play()
+        harness.run(1.seconds)
+        viewer.setSpeed(2.0)
+        harness.run(300.milliseconds)
+        viewer.setSpeed(1.5)
+        harness.run(300.milliseconds)
+        player.next()
+        harness.run(1.seconds)
+        assertEquals(1.5, player.state.value.speed)
+        player.closeAndAwait()
+    }
+
     @Test
     fun aMementoKeepsTheFurthestPlaces() = runTest {
         val second = MediaItem("scripted://second", viewerRules = course)

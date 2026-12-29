@@ -6,8 +6,11 @@ import io.github.yuroyami.kiteplayer.view.KitePlayerFullScreen
 import io.github.yuroyami.kiteplayer.view.WindowFullScreen
 import platform.AppKit.NSApplication
 
+/** The app may not be active yet when it draws its first frame, and has no key window then, so the window is looked up when it is needed. */
 @Composable
 internal actual fun platformFullScreen(): KitePlayerFullScreen? = remember {
-    val app = NSApplication.sharedApplication
-    (app.keyWindow ?: app.mainWindow)?.let(::WindowFullScreen)
+    WindowFullScreen {
+        val app = NSApplication.sharedApplication
+        app.keyWindow ?: app.mainWindow
+    }
 }

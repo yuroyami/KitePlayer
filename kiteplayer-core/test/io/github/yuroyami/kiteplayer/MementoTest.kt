@@ -536,6 +536,7 @@ class MementoTest {
             nightMode = true,
             cutsBlackBars = true,
             cameraAngle = TrackMemento(1, "Bench"),
+            keptTracks = KeptTracks(KeptTrack("fr", isCommentary = true), subtitlesOff = true),
             dialogueLevelDb = 6f,
             pitchSemitones = -3.0,
             skipSilence = true,

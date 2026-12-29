@@ -38,6 +38,9 @@ internal class EffectChain(
         if (fresh.isNotEmpty()) stages = kept + fresh.map { EffectStage(it, format, onFailed) }
     }
 
+    /** Whether [effect] was taken out here and its end is still to come. */
+    fun stillEnds(effect: AudioEffect): Boolean = stages.any { it.leaves && !it.isOut && it.attached.effect === effect }
+
     /**
      * Runs [frames] frames of [input] through every effect. [timeAt] answers the media time of the frame that lies
      * the given number of frames before the first of [input]. With [ending] each effect hands on all it holds.

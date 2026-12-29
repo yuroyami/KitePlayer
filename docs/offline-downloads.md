@@ -111,9 +111,9 @@ player.open(KiteDownloads.downloaded(downloads).first().item)
 
 - The title, the artist, the album, the cover, the chapters, the id and the extras come back as they were given. So does
   the place to start, the clip and the rules for the viewer.
-- The cover, the file with the seek bar pictures, the subtitle files, the sound files and the linked files are downloaded with the film. Each has to be one
+- The cover, the list of chapters, the file with the seek bar pictures, the subtitle files, the sound files and the linked files are downloaded with the film. Each has to be one
   file, and no playlist. `DownloadSelection(itemFiles = false)` leaves them out. One that the server does not have is
-  counted in `resourcesMissing`, and the film is stored without it.
+  counted in `resourcesMissing`, and the film is stored without it. A picture that the list of chapters names is not downloaded.
 - A login, a header, the open options, the keys and the other addresses of the item are never stored. A file that the
   app reads with a reader of its own is not stored either.
 - `duration` comes from the playlist or the manifest. It is null for a plain file.

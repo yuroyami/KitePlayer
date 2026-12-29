@@ -2971,6 +2971,12 @@ public class KiteFFmpegVideoFrame internal constructor(
     override fun sampledRgba(columns: Int, rows: Int): ByteArray? {
         val sampler = sampler ?: return null
         if (info.isHardware && hardwareSurface?.downloadsToMemory() != true) return null
+        // A Dolby Vision picture needs its own metadata applied, which the sampler does.
+        if (info.isHardware && downloadedTwin == null && dolbyVision == null) {
+            surfacePoints(frame, info.width, info.height, columns, rows)?.let {
+                return tightlyPackedToRgba(it.bytes, columns, rows, it.format, colorSpace)
+            }
+        }
         return sampler.sample(readableFrame(), columns, rows)
     }
 

@@ -3,6 +3,7 @@ package io.github.yuroyami.kiteplayer.swift
 import io.github.yuroyami.kiteplayer.AudioSource
 import io.github.yuroyami.kiteplayer.CapturedFrame
 import io.github.yuroyami.kiteplayer.Chapter
+import io.github.yuroyami.kiteplayer.CoverArt
 import io.github.yuroyami.kiteplayer.CoverSource
 import io.github.yuroyami.kiteplayer.FramePosition
 import io.github.yuroyami.kiteplayer.KitePlayer
@@ -10,6 +11,7 @@ import io.github.yuroyami.kiteplayer.LoopRounds
 import io.github.yuroyami.kiteplayer.MediaFingerprint
 import io.github.yuroyami.kiteplayer.MediaInspection
 import io.github.yuroyami.kiteplayer.MediaIo
+import io.github.yuroyami.kiteplayer.MeasuredLoudness
 import io.github.yuroyami.kiteplayer.MediaItem
 import io.github.yuroyami.kiteplayer.PlayerConfig
 import io.github.yuroyami.kiteplayer.PlayerConfigBuilder

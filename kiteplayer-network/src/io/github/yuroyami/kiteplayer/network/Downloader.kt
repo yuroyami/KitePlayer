@@ -236,7 +236,7 @@ internal class Downloader(
         val bodies = plan.bodies.toMutableList()
         val held = plan.bodies.mapTo(HashSet()) { it.name } + addresses.keys
         // A login in one of these addresses is not kept with the details, and is still sent for the file.
-        val login = (item.externalSubtitles.map { it.uri } + item.externalAudio.map { it.uri } + item.linkedFiles.map { it.uri } + listOfNotNull(item.cover?.uri, item.thumbnails?.uri))
+        val login = (item.externalSubtitles.map { it.uri } + item.externalAudio.map { it.uri } + item.linkedFiles.map { it.uri } + listOfNotNull(item.cover?.uri, item.thumbnails?.uri, item.chaptersUri))
             .associateBy(::withoutLogin)
         fun take(uri: String): String? {
             val name = downloads.name(uri)
@@ -246,6 +246,7 @@ internal class Downloader(
             return addresses.getValue(name)
         }
         details.cover?.let { take(it.uri) }
+        details.chaptersUri?.let { take(it) }
         details.externalSubtitles.forEach { take(it.uri) }
         val thumbnails = details.thumbnails?.uri?.takeIf { selection.thumbnails && !pictureLeftOut && it.isHttpUri() && downloads.name(it) !in held }
         if (thumbnails != null) {

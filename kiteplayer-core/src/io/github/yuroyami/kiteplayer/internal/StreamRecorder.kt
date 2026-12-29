@@ -46,18 +46,21 @@ internal class RecordingPlace(private val path: String?, private val sinks: Reco
 
 /**
  * One recording with a reader of its own (#1537). [open] opens the item as an open of playback does, given a watch
- * that its reader tells of arriving bytes, and a listener for what the backend warns of.
+ * that its reader tells of arriving bytes, and a listener for what the backend warns of. Its first argument is the key of
+ * the stream run to open, or null for the item as it is.
  */
 internal class StreamRecorder(
     private val place: RecordingPlace,
     private val options: RecordingOptions,
     private val uri: String,
     private val program: Int?,
+    /** False when the app asked for one run of the stream. */
+    private val asksNoRun: Boolean,
     private val stallTimeout: Duration,
     private val clock: MonotonicClock,
     private val calm: CoroutineContext,
     private val warn: (PlaybackWarning) -> Unit,
-    private val open: suspend (StallWatch, (PlaybackWarning) -> Unit) -> BackendSession,
+    private val open: suspend (String?, StallWatch, (PlaybackWarning) -> Unit) -> BackendSession,
 ) {
     val state = MutableStateFlow(
         StreamRecordingState(
@@ -76,6 +79,12 @@ internal class StreamRecorder(
 
     /** False once an open read a film, which has an end and is not read again after a break. */
     private var live = true
+
+    /** The stream run that opens next, or null for the item as it is, which begins at its first run or at the live edge. */
+    private var run: String? = null
+
+    /** Whether an earlier open read a live stream. */
+    private var wasLive = false
 
     /** What the backend said when a file ended by itself. */
     private var stoppedBecause: String? = null
@@ -99,7 +108,15 @@ internal class StreamRecorder(
             tell(StreamRecordingStatus.Connecting)
             val before = bytes
             val failure = try {
-                readOnce()
+                val next = readOnce()
+                if (next != null) {
+                    // Another run is another codec, so it has a file of its own (#706).
+                    earlierUs = recordedUs()
+                    firstUs = null
+                    run = next
+                    lostAt = null
+                    continue
+                }
                 // A programme that is to go on until a time by the clock may only have broken off.
                 if (!live || options.end == null) return
                 null
@@ -111,6 +128,7 @@ internal class StreamRecorder(
             }
             earlierUs = recordedUs()
             firstUs = null
+            run = null
             if (bytes > before) lostAt = null
             val now = clock.nanos()
             val since = lostAt ?: now.also { lostAt = it }
@@ -136,13 +154,15 @@ internal class StreamRecorder(
     private fun typed(failure: Throwable): PlaybackError =
         (failure as? PlaybackException)?.error ?: PlaybackError.SourceUnavailable(uri, failure, failure.message)
 
-    private suspend fun readOnce() = coroutineScope {
+    /** Reads one open to its end. Answers the stream run that follows what it read, or null. */
+    private suspend fun readOnce(): String? = coroutineScope {
         val watch = StallWatch(clock)
-        val session = open(watch) { warning ->
+        val session = open(run, watch) { warning ->
             // The recording tells of its own end in its state.
             if (warning is PlaybackWarning.RecordingStopped) stoppedBecause = warning.reason else warn(warning)
         }
         var stalled: Duration? = null
+        var next: String? = null
         val guard = launch(calm) {
             while (true) {
                 delay(STALL_POLL)
@@ -156,8 +176,9 @@ internal class StreamRecorder(
         try {
             readInterruptibly(session) {
                 try {
-                    copy(session.source, watch)
+                    val read = copy(session.source, watch)
                     stalled?.let { throw PlaybackException(PlaybackError.SourceStalled(uri, it)) }
+                    next = session.source.streamRuns?.takeIf { asksNoRun && read }?.let { it.runs.getOrNull(it.playing + 1)?.key }
                 } catch (failure: Exception) {
                     currentCoroutineContext().ensureActive()
                     stalled?.let { throw PlaybackException(PlaybackError.SourceStalled(uri, it)) }
@@ -170,6 +191,7 @@ internal class StreamRecorder(
         } finally {
             guard.cancel()
         }
+        next
     }
 
     /** What is recorded: the picture, and each sound and text of its programme. */
@@ -181,12 +203,16 @@ internal class StreamRecorder(
         return (listOfNotNull(picture) + rest).mapTo(LinkedHashSet()) { it.index }
     }
 
-    private suspend fun copy(source: PlayerMediaSource, watch: StallWatch) {
+    /** Copies [source] to its end, and answers false when it is what an earlier open recorded already. */
+    private suspend fun copy(source: PlayerMediaSource, watch: StallWatch): Boolean {
         val recording = source as? RecordingCapable ?: throw unsupported()
         val streams = chosen(source)
         if (streams.isEmpty()) throw PlaybackException(PlaybackError.NotMedia(uri, "it has no picture, no sound and no text to record"))
         source.selectStreams(streams)
-        live = source.duration == null
+        live = source.duration == null || source.realTime || source.liveWindow != null
+        // The programme ended while nobody listened, and what the server still has of it was recorded already.
+        if (wasLive && !live) return false
+        wasLive = live
         val files = Files(recording)
         try {
             var added = false
@@ -198,12 +224,15 @@ internal class StreamRecorder(
                     source.readPacket()
                 } finally {
                     watch.end()
-                } ?: return
+                } ?: return true
                 packet.use {
                     bytes += packet.sizeBytes
                     packet.pts?.micros?.let { at ->
-                        if (firstUs == null) firstUs = at
-                        lastUs = maxOf(lastUs.takeIf { it >= (firstUs ?: at) } ?: at, at)
+                        if (firstUs == null) {
+                            firstUs = at
+                            lastUs = at
+                        }
+                        lastUs = maxOf(lastUs, at)
                     }
                     if (packet.newStreams != null) added = chosen(source) != streams
                 }

@@ -71,13 +71,20 @@ import kotlin.time.TimeSource
  * - `position()` and `audioClock()`: read [progress] instead. `transportMark` and `awaitClose`.
  * - `timeOfDayAt`, `positionAtTimeOfDay`, `seekToTimeOfDay` and `timeOfDayClock`: read the time
  *   of day of the position, and the first and last moments the stream dates, from [progress].
- * - `inspect`, `fingerprint`, `findSubtitles`, `scanAudio`, `captureFrame`, `captureView`, `framePosition`, `seekToFrame`, `seekToTimecode`, `thumbnailAt`, `chapterPicture`, `loadSessionData` and recording.
- * - Attaching or detaching a renderer or an audio tap, and `setExternalClock`.
+ * - `inspect`, `fingerprint`, `findSubtitles`, `scanAudio`, `captureFrame`, `captureView`, `framePosition`, `seekToFrame`, `seekToTimecode`, `thumbnailAt`, `chapterPicture`, `chapterPictureAt`,
+ *   `measureLoudness`, `measuredStartQuality`, `readPlaylistEntries`, `readPlaylistContents`, `loadSessionData`, and recording
+ *   with `recordStream`, `startRecording` and `stopRecording`.
+ * - `pictureShown` and `pictureColors`, and the events of the ads and of the stream: `interstitial`, `skipInterstitial` and
+ *   `timedEvents`.
+ * - The output is the worker's own: `audioOutputDevices`, `setAudioOutputDevice`, `volumeCeiling` and `releaseMemory`.
+ * - `requestSeekBy` and the old `seekLater`: call [requestSeek].
+ * - Attaching or detaching a renderer, an audio tap or an effect: `attachRenderer`, `attachRendererAndAwait`, `detachRenderer`,
+ *   `attachAudioTap`, `detachAudioTap`, `attachAudioEffect` and `detachAudioEffect`. `setExternalClock` too.
  * - An item, or an external subtitle or a thumbnail file, with its own reader: it is refused with
  *   [PlaybackError.ConfigurationInvalid]. Give it an address instead.
  * - The parts of a `PlayerConfig` that hold code: its backends, its reader resolver, its segment
  *   store, its network status and its resampler. [WorkerOptions.config] carries every other
- *   setting, and `start` refuses a config that sets one of these.
+ *   setting, and starting refuses a config that sets one of these.
  * - `reconfigure`: the worker keeps the [WorkerOptions.config] it started with.
  * - `setControlsInset` and `redrawPicture`: the canvas is the worker's, and it lays out and redraws
  *   its own picture.

@@ -11,6 +11,7 @@ import io.ktor.client.request.HttpRequestBuilder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The data of CTA-5004, its keys, their order and their spelling (#1578). */
 class CmcdRequestsTest {
@@ -51,6 +52,21 @@ class CmcdRequestsTest {
             #EXT-X-ENDLIST
             """.trimIndent(),
         )
+    }
+
+    /** A low-latency playlist is asked for at another address each time (review of #1578). */
+    @Test
+    fun aPartOfALowLatencyStreamSaysWhatItIs() {
+        val requests = requests()
+        requests.learnFilm()
+        for (part in 1..3) {
+            val address = "$root/720/list.m3u8?_HLS_msn=$part&_HLS_part=0"
+            requests.playlist(address, address, "#EXTM3U\n#EXTINF:4.0,\ns$part.m4s\n")
+        }
+        val now = requests.data("$root/720/s3.m4s", 0, isItem = false, bitsPerSecond = null).headers()["CMCD-Object"].orEmpty()
+        assertTrue("br=3200" in now && "tb=6000" in now && "ot=v" in now, now)
+        val old = requests.data("$root/720/s1.m4s", 0, isItem = false, bitsPerSecond = null).headers()["CMCD-Object"].orEmpty()
+        assertTrue("br=" !in old, "an old playlist is kept: $old")
     }
 
     @Test

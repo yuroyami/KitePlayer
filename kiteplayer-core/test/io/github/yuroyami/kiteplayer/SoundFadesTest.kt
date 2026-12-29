@@ -61,6 +61,21 @@ class SoundFadesTest {
         harness.close()
     }
 
+    /** What the player tells itself or is asked during the fade changes nothing of it (review of #1759). */
+    @Test
+    fun aQuestionLeavesTheFadeOfAPauseAlone() = runTest {
+        val harness = playing(AudioFades(pause = 500.milliseconds))
+        val full = harness.levels(200.milliseconds).max()
+        harness.core.pause()
+        harness.run(100.milliseconds)
+        val asked = async { KitePlayer(harness.core).chapterPictureAt(1.seconds) }
+        harness.core.post(io.github.yuroyami.kiteplayer.internal.CoreCommand.OverlayReached())
+        val fall = harness.levels(200.milliseconds)
+        assertTrue(asked.isCompleted)
+        assertTrue(fall.zipWithNext().all { (a, b) -> a - b < full * 0.12f } && fall.last() > 0f, "the fade ended in a step: $fall")
+        harness.close()
+    }
+
     @Test
     fun aPlayDuringTheFadeTurnsItRound() = runTest {
         val harness = playing(AudioFades(pause = 600.milliseconds))

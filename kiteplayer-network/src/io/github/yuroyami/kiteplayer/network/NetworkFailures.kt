@@ -9,6 +9,8 @@ import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.SendCountExceedException
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
+import kotlinx.atomicfu.atomic
+import kotlinx.atomicfu.update
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -77,6 +79,8 @@ internal suspend fun Throwable.orNoNetwork(uri: String): Throwable {
 internal suspend fun Throwable.orRefusedByBrowser(uri: String): Throwable {
     val failure = this as? KtorMediaIoException ?: return this
     if (failure.status != null || failure.reason != SourceFailureReason.Other || !failure.retryable) return this
+    // A server that answered this page before allows it, and only the connection broke.
+    if (originOrNull(uri)?.let { it in answeredOrigins.value } == true) return this
     val refusal = browserRefusal(uri) ?: return this
     val host = runCatching { Url(uri).host }.getOrNull().orEmpty()
     val message = if (refusal.reason == SourceFailureReason.InsecureAddress) {
@@ -85,6 +89,17 @@ internal suspend fun Throwable.orRefusedByBrowser(uri: String): Throwable {
         "cannot open ${shownUri(uri)}: the server $host works and does not allow the page ${refusal.page} to read from it (CORS)"
     }
     return KtorMediaIoException(message, retryable = false, cause = failure, reason = refusal.reason)
+}
+
+internal fun originOrNull(uri: String): String? = runCatching { originOf(Url(uri)) }.getOrNull()
+
+/** The servers that gave this page an answer. */
+private val answeredOrigins = atomic(emptySet<String>())
+
+/** Says that the server of [uri] let this page read an answer. */
+internal fun noteAnswer(uri: String) {
+    val origin = originOrNull(uri)?.takeIf { it !in answeredOrigins.value } ?: return
+    answeredOrigins.update { known -> (if (known.size >= 64) known.drop(1).toSet() else known) + origin }
 }
 
 /** The rule of the browser that kept [page], the origin of the page, from an address. */

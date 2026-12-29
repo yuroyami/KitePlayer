@@ -1201,6 +1201,7 @@ public class KtorMediaIo private constructor(
                             plan?.condition()?.let { (name, value) -> header(name, value) }
                         }.execute { response ->
                             redirects?.refuseHidden(response, shown)
+                            noteAnswer(uri)
                             if (plan != null && response.status == HttpStatusCode.NotModified) {
                                 plan.revalidated(factsOf(response), requestSeconds)?.let { record ->
                                     handOver(
@@ -1660,7 +1661,6 @@ internal class RelatedRequests(
     fun itemNames(headers: Map<String, String>): Set<String> =
         headers.filter { (name, value) -> defaults[name] != value }.keys
 
-    private fun originOrNull(uri: String): String? = runCatching { originOf(Url(uri)) }.getOrNull()
 }
 
 /** A typed failure from the http reader, surfaced to FFmpeg as an I/O error on the read. */

@@ -3,6 +3,8 @@
 package io.github.yuroyami.kiteplayer
 
 import io.github.yuroyami.kiteplayer.internal.RecordingPlace
+import io.github.yuroyami.kiteplayer.spi.SourceRun
+import io.github.yuroyami.kiteplayer.spi.SourceRuns
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -36,6 +38,39 @@ class StreamRecordingTest {
         val session = harness.backend.sessions.single()
         assertEquals(1, session.closeCount)
         assertEquals("stop", session.recordingSource?.calls?.last())
+        player.closeAndAwait()
+    }
+
+    /** Each run of a stream whose codec changes has a file of its own (review of #1537). */
+    @Test
+    fun aStreamInRunsIsRecordedToItsEnd() = runTest {
+        val runs = listOf(SourceRun("a", Pts(10_000_000)), SourceRun("b", Pts(6_000_000)), SourceRun("c", Pts(4_000_000)))
+        val harness = CoreHarness(this)
+        harness.backend.scriptFor = { item ->
+            val at = runs.indexOfFirst { it.key == item.demux.streamRun }.coerceAtLeast(0)
+            MediaScript(durationUs = runs[at].duration!!.micros, recordable = true, streamRuns = { SourceRuns(runs, at, runs[at].duration, live = false) })
+        }
+        val player = KitePlayer(harness.core)
+        val done = player.recordStream(MediaItem("scripted://channel"), "a.mkv").awaitEnd()
+        assertEquals(StreamRecordingStatus.Finished, done.status, "$done")
+        assertEquals(listOf("a.mkv", "a-2.mkv", "a-3.mkv"), done.parts)
+        assertTrue(done.recorded in 19.seconds..20.seconds, "$done")
+        val one = player.recordStream(MediaItem("scripted://channel", demux = DemuxPolicy(streamRun = "b")), "b.mkv").awaitEnd()
+        assertEquals(listOf("b.mkv"), one.parts)
+        player.closeAndAwait()
+    }
+
+    /** A programme that ended before the time that was set is not read again from its start. */
+    @Test
+    fun aLiveStreamThatBecameAFilmIsNotRecordedTwice() = runTest {
+        val harness = CoreHarness(this)
+        var opens = 0
+        harness.backend.scriptFor = { MediaScript(durationUs = 20_000_000, recordable = true, live = opens++ == 0) }
+        val player = KitePlayer(harness.core)
+        val done = player.recordStream(MediaItem("scripted://channel"), "a.mkv", RecordingOptions(end = Clock.System.now() + 5.hours)).awaitEnd()
+        assertEquals(StreamRecordingStatus.Finished, done.status, "$done")
+        assertEquals(listOf("a.mkv"), done.parts)
+        assertEquals(2, opens)
         player.closeAndAwait()
     }
 

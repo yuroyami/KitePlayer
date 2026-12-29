@@ -445,7 +445,7 @@ public fun pressChanges(panel: PlayerControlsPanel, row: PlayerControlsRow, play
                 PlayerControlsSoundPart.NightMode -> PanelChange.NightMode(false)
                 PlayerControlsSoundPart.ClearSpeech -> PanelChange.DialogueLevel(0f)
                 PlayerControlsSoundPart.Delay -> PanelChange.AudioDelay(Duration.ZERO)
-                PlayerControlsSoundPart.Equalizer -> PanelChange.Equalizer(EqualizerSettings.Flat)
+                PlayerControlsSoundPart.Equalizer -> PanelChange.Equalizer(roomFor(player.equalizer, EqualizerSettings.Flat.gainsDb))
             }
         }
         PlayerControlsPanel.Subtitles -> subtitleParts(player, options).map { part ->

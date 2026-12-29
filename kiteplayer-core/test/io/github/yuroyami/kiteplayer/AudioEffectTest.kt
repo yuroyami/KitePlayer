@@ -307,4 +307,27 @@ class AudioEffectTest {
             harness.close()
         }
     }
+
+    /** An effect ends at its old place before it starts at the new one (review of #1673). */
+    @Test
+    fun anEffectThatMovesEndsBeforeItStartsAgain() {
+        val order = mutableListOf<String>()
+        val effect = object : AudioEffect {
+            override fun start(format: AudioFormat) { order += "start" }
+            override fun process(block: AudioEffectBlock) { order += "process" }
+            override fun finish(block: AudioEffectBlock) { order += "finish" }
+        }
+        val places = listOf(AudioEffectPlace.AfterPlayer, AudioEffectPlace.BeforePlayer)
+        for (way in listOf(places, places.reversed())) {
+            order.clear()
+            AudioPipeline(stereo, stereo).use { pipeline ->
+                for (place in way) {
+                    pipeline.setEffects(listOf(AttachedEffect(effect, place)))
+                    repeat(3) { val _ = pipeline.process(sound, 1_024) }
+                }
+            }
+            assertEquals(listOf("start", "finish", "start"), order.filter { it != "process" }, "$way")
+            assertEquals("process", order.last())
+        }
+    }
 }

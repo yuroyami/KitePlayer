@@ -441,6 +441,7 @@ internal class AudioPipeline(
     fun process(input: FloatArray, frames: Int): Int {
         clearPieces()
         if (frames <= 0) return 0
+        effectsToMove?.let(::setEffects)
         var given = cleaned(input, frames)
         var count = frames
         if (!effectsBefore.isEmpty) {
@@ -467,9 +468,16 @@ internal class AudioPipeline(
 
     /** Makes [wanted] the app's effects, from the next buffer on. */
     fun setEffects(wanted: List<AttachedEffect>) {
-        effectsBefore.set(wanted.filter { it.place == AudioEffectPlace.BeforePlayer })
         effectsAfter.set(wanted.filter { it.place == AudioEffectPlace.AfterPlayer })
+        // An effect that moves to the front ends at its old place first, which comes later in a block.
+        val before = wanted.filter { it.place == AudioEffectPlace.BeforePlayer }
+        val ready = before.filterNot { effectsAfter.stillEnds(it.effect) }
+        effectsBefore.set(ready)
+        effectsToMove = wanted.takeIf { ready.size < before.size }
     }
+
+    /** What [setEffects] was given while one of the effects still ended at its old place. */
+    private var effectsToMove: List<AttachedEffect>? = null
 
     /** Runs the [produced] frames of [output] through [effectsAfter], with the runs that date them. */
     private fun withEffectsAfter(produced: Int, ending: Boolean): Int {

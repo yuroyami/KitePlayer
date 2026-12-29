@@ -547,6 +547,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/check-swift-calls.py
 
+      - name: The worker's player has or names each member of KitePlayer
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-worker-members.py
+
       # A local build with the version of a release stands in for that release (#1265).
       - name: The version is not one that is released
         if: ${{ !cancelled() }}

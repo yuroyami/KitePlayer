@@ -65,6 +65,9 @@ internal sealed interface SeekResult {
  */
 internal interface LatestValueSetting
 
+/** A command that asks something or brings news, and changes nothing of what plays. */
+internal interface LeavesPlaybackAlone
+
 /** The [item] that is open, as it was opened, and its [source], or null while something else plays in its place (#1590). */
 internal class OpenItem(val item: MediaItem, val source: io.github.yuroyami.kiteplayer.spi.PlayerMediaSource?)
 
@@ -271,7 +274,7 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
     class RedrawPicture(val reply: CompletableDeferred<Unit>) : CoreCommand("redrawPicture", reply)
 
     /** The renderer took an overlay, which a subtitle setting may have asked to be seen at once (#463). */
-    class OverlayReached : CoreCommand("overlayReached", CompletableDeferred(Unit))
+    class OverlayReached : CoreCommand("overlayReached", CompletableDeferred(Unit)), LeavesPlaybackAlone
     class SetRenderQuality(val value: io.github.yuroyami.kiteplayer.RenderQuality, val reply: CompletableDeferred<Unit>) :
         CoreCommand("setRenderQuality", reply)
     class SetHdrPolicy(val value: io.github.yuroyami.kiteplayer.HdrPolicy, val reply: CompletableDeferred<Unit>) :
@@ -351,7 +354,8 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
         CoreCommand("addExternalSubtitle", CompletableDeferred(Unit))
 
     /** A call of [name] that is answered with what [answer] gives on the actor. */
-    class Ask<T>(name: String, private val reply: CompletableDeferred<T>, private val answer: suspend () -> T) : CoreCommand(name, reply) {
+    class Ask<T>(name: String, private val reply: CompletableDeferred<T>, private val answer: suspend () -> T) :
+        CoreCommand(name, reply), LeavesPlaybackAlone {
         suspend fun run() {
             try {
                 reply.complete(answer())
@@ -382,26 +386,26 @@ internal sealed class CoreCommand(val name: String, private val deferred: Comple
 
     /** The item's thumbnail file was read off the actor (#433); [adopt] runs on the actor. */
     class ThumbnailsRead(val adopt: suspend () -> Unit) :
-        CoreCommand("thumbnailsRead", CompletableDeferred(Unit))
+        CoreCommand("thumbnailsRead", CompletableDeferred(Unit)), LeavesPlaybackAlone
 
     /** The item's chapter list or the chapters of its tag were read off the actor (#1730); [adopt] runs on the actor. */
     class ChaptersRead(val adopt: suspend () -> Unit) :
-        CoreCommand("chaptersRead", CompletableDeferred(Unit))
+        CoreCommand("chaptersRead", CompletableDeferred(Unit)), LeavesPlaybackAlone
 
     /** The app's picture of the item was read off the actor (#1681); [adopt] runs on the actor. */
     class CoverRead(val adopt: suspend () -> Unit) :
-        CoreCommand("coverRead", CompletableDeferred(Unit))
+        CoreCommand("coverRead", CompletableDeferred(Unit)), LeavesPlaybackAlone
 
     /** The source answered a variant change it was asked to make in place (#464); [adopt] runs on the actor. */
     class VariantMoved(val adopt: suspend () -> Unit) :
         CoreCommand("variantMoved", CompletableDeferred(Unit))
 
     /** Asks the actor for the item that is open and its source, or null (#1590). */
-    class OpenItemQuery(val reply: CompletableDeferred<OpenItem?>) : CoreCommand("loadSessionData", reply)
+    class OpenItemQuery(val reply: CompletableDeferred<OpenItem?>) : CoreCommand("loadSessionData", reply), LeavesPlaybackAlone
 
     /** Asks the actor where the seek bar pictures of the item that plays come from (#433). */
     class ThumbnailQuery(val reply: CompletableDeferred<ThumbnailTarget?>) :
-        CoreCommand("thumbnailQuery", reply)
+        CoreCommand("thumbnailQuery", reply), LeavesPlaybackAlone
 
     /**
      * The demux lane saw the source's streams or programmes change after the open (#509). Sent by

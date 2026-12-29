@@ -25,8 +25,8 @@ internal object WatchHistoryText {
                 ("speed" to entry.speed.toString()).takeIf { entry.speed != 1.0 },
                 entry.title?.let { "title" to it },
                 ("tracks" to "1").takeIf { entry.tracks != null },
-                entry.tracks?.audio?.let { "audio" to it.text() },
-                entry.tracks?.subtitle?.let { "subtitle" to it.text() },
+                entry.tracks?.audio?.let { "audio" to KeptTracksText.write(it) },
+                entry.tracks?.subtitle?.let { "subtitle" to KeptTracksText.write(it) },
                 ("off" to "1").takeIf { entry.tracks?.subtitlesOff == true },
             )
             fields.joinTo(this, "\t") { (name, value) -> "$name=${escaped(value)}" }
@@ -38,8 +38,8 @@ internal object WatchHistoryText {
 
     private fun entry(line: String): WatchEntry? {
         val fields = line.split('\t').associate { it.substringBefore('=') to plain(it.substringAfter('=', "")) }
-        val audio = fields["audio"]?.let(::track)
-        val subtitle = fields["subtitle"]?.let(::track)
+        val audio = fields["audio"]?.let(KeptTracksText::track)
+        val subtitle = fields["subtitle"]?.let(KeptTracksText::track)
         return WatchEntry(
             key = fields["key"] ?: return null,
             position = (fields["at"]?.toLongOrNull()?.takeIf { it >= 0 } ?: return null).milliseconds,
@@ -50,19 +50,6 @@ internal object WatchHistoryText {
             speed = fields["speed"]?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: 1.0,
             title = fields["title"],
         )
-    }
-
-    /** The marks of a track, then a colon, then its language. */
-    private fun KeptTrack.text(): String = buildString {
-        if (isCommentary) append('c')
-        if (isAccessibility) append('a')
-        if (isForced) append('f')
-        append(':').append(language.orEmpty())
-    }
-
-    private fun track(text: String): KeptTrack {
-        val marks = text.substringBefore(':')
-        return KeptTrack(text.substringAfter(':', "").ifEmpty { null }, 'c' in marks, 'a' in marks, 'f' in marks)
     }
 
     private fun escaped(value: String): String =
@@ -79,5 +66,34 @@ internal object WatchHistoryText {
                 else -> append(next)
             }
         }
+    }
+}
+
+/** Kept tracks as a line of text, which the watch history and the memento store. */
+internal object KeptTracksText {
+    /** The kind of sound and of subtitles, with `/` between them. `off` stands for subtitles that are turned off. */
+    fun write(tracks: KeptTracks): String =
+        tracks.audio?.let(::write).orEmpty() + "/" + if (tracks.subtitlesOff) "off" else tracks.subtitle?.let(::write).orEmpty()
+
+    fun read(text: String): KeptTracks {
+        val subtitle = text.substringAfter('/', "")
+        return KeptTracks(
+            text.substringBefore('/').ifEmpty { null }?.let(::track),
+            subtitle.takeIf { ':' in it }?.let(::track),
+            subtitlesOff = subtitle == "off",
+        )
+    }
+
+    /** The marks of a track, then a colon, then its language. */
+    fun write(track: KeptTrack): String = buildString {
+        if (track.isCommentary) append('c')
+        if (track.isAccessibility) append('a')
+        if (track.isForced) append('f')
+        append(':').append(track.language.orEmpty())
+    }
+
+    fun track(text: String): KeptTrack {
+        val marks = text.substringBefore(':')
+        return KeptTrack(text.substringAfter(':', "").ifEmpty { null }, 'c' in marks, 'a' in marks, 'f' in marks)
     }
 }

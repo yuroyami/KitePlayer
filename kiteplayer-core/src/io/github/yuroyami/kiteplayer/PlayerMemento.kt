@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.KeptTracksText
 import io.github.yuroyami.kiteplayer.internal.withoutQuery
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
@@ -133,6 +134,8 @@ public class PlayerMemento(
     public val cutsBlackBars: Boolean = false,
     /** Which camera of a stream showed, by its number and its name, or null for a film with one (#1592). */
     public val cameraAngle: TrackMemento? = null,
+    /** The choice of tracks that the next items play too, or null when there was none. See [KitePlayer.setKeptTracks]. */
+    public val keptTracks: KeptTracks? = null,
 ) {
     /** The constructor from before [stereo3dMode] and what follows it, kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -211,7 +214,7 @@ public class PlayerMemento(
      * `audioLanguage`, `subtitleLanguage` and `audioOutputDevice` only when known, and for each of
      * the three tracks
      * that was selected its `.place`, `.title` and `.channels`, as `audioTrack.place` or `videoTrack.place`,
-     * and the same for `cameraAngle`.
+     * and the same for `cameraAngle`. `keptTracks` says what the next items play too.
      *
      * The text carries credentials by default (#915): each address whole, its query string and any
      * login in it included, each request header's value, an `Authorization` header among them, and
@@ -254,6 +257,7 @@ public class PlayerMemento(
         subtitleLanguage?.let { put("subtitleLanguage", it) }
         putTrack("videoTrack.", videoTrack)
         putTrack("cameraAngle.", cameraAngle)
+        keptTracks?.let { put("keptTracks", KeptTracksText.write(it)) }
         put("pauseAtItemEnd", pauseAtItemEnd.toString())
         stoppedAtMillis?.let { put("stoppedAtMillis", it.toString()) }
         putTrack("audioTrack.", audioTrack)
@@ -559,6 +563,7 @@ public class PlayerMemento(
                 secondarySubtitleLanguage = properties["secondarySubtitleLanguage"],
                 videoTrack = properties.track("videoTrack."),
                 cameraAngle = properties.track("cameraAngle."),
+                keptTracks = properties["keptTracks"]?.let(KeptTracksText::read),
                 pauseAtItemEnd = properties["pauseAtItemEnd"]?.toBooleanStrict() ?: false,
                 stoppedAtMillis = properties["stoppedAtMillis"]?.toLong(),
                 audioTrack = properties.track("audioTrack."),
@@ -677,6 +682,7 @@ public class PlayerMemento(
             audioDelays == other.audioDelays &&
             cutsBlackBars == other.cutsBlackBars &&
             cameraAngle == other.cameraAngle &&
+            keptTracks == other.keptTracks &&
             audioDelay == other.audioDelay &&
             audioLanguage == other.audioLanguage &&
             audioTrack == other.audioTrack &&
@@ -733,6 +739,7 @@ public class PlayerMemento(
         result = 31 * result + audioDelays.hashCode()
         result = 31 * result + cutsBlackBars.hashCode()
         result = 31 * result + cameraAngle.hashCode()
+        result = 31 * result + keptTracks.hashCode()
         result = 31 * result + audioDelay.hashCode()
         result = 31 * result + audioLanguage.hashCode()
         result = 31 * result + audioTrack.hashCode()
@@ -791,7 +798,7 @@ public class PlayerMemento(
             "secondarySubtitleTrack=$secondarySubtitleTrack, maxBitrate=$maxBitrate, maxVideoHeight=$maxVideoHeight, " +
             "audioOutputDevice=$audioOutputDevice, videoTrack=$videoTrack, pauseAtItemEnd=$pauseAtItemEnd, stoppedAtMillis=$stoppedAtMillis, " +
             "subtitleStretch=$subtitleStretch, secondarySubtitleStretch=$secondarySubtitleStretch, furthestPositions=$furthestPositions, " +
-            "audioDelays=$audioDelays, cutsBlackBars=$cutsBlackBars, cameraAngle=$cameraAngle)"
+            "audioDelays=$audioDelays, cutsBlackBars=$cutsBlackBars, cameraAngle=$cameraAngle, keptTracks=$keptTracks)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -848,6 +855,7 @@ public class PlayerMemento(
         audioDelays: Map<String, Duration>? = this.audioDelays,
         cutsBlackBars: Boolean = this.cutsBlackBars,
         cameraAngle: TrackMemento? = this.cameraAngle,
+        keptTracks: KeptTracks? = this.keptTracks,
     ): PlayerMemento = PlayerMemento(
         queue = queue,
         queueIndex = queueIndex,
@@ -902,6 +910,7 @@ public class PlayerMemento(
         audioDelays = audioDelays,
         cutsBlackBars = cutsBlackBars,
         cameraAngle = cameraAngle,
+        keptTracks = keptTracks,
     )
 
     /** The copy from before [stereo3dMode], kept for compiled callers. */
@@ -967,6 +976,7 @@ public class PlayerMemento(
         audioDelays = this.audioDelays,
         cutsBlackBars = this.cutsBlackBars,
         cameraAngle = this.cameraAngle,
+        keptTracks = this.keptTracks,
     )
 }
 

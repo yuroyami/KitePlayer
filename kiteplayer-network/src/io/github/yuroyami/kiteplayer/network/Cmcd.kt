@@ -42,7 +42,8 @@ internal class CmcdRequests(private val session: CmcdSession) : RequestNotes {
     private val aliases = LinkedHashMap<String, String>()
     private var format: String? = null
     private var type: String? = null
-    private var stallsTold = 0L
+    // A reader that opens the item again tells nothing of the stalls before it.
+    private var stallsTold = session.playback()?.stalls ?: 0L
 
     private val inQuery = when (session.config.placement) {
         CmcdPlacement.Automatic -> headersMayBeHidden
@@ -65,7 +66,9 @@ internal class CmcdRequests(private val session: CmcdSession) : RequestNotes {
     }
 
     /** Learns from the HLS playlist [text] that the request of [address] was answered with, from [base]. */
-    fun playlist(address: String, base: String, text: String) {
+    fun playlist(address: String, base: String, text: String) = learn(withoutReload(address), base, text)
+
+    private fun learn(address: String, base: String, text: String) {
         val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (lines.any { it.startsWith("#EXT-X-STREAM-INF") }) master(base, lines) else media(address, base, lines)
     }
@@ -170,8 +173,16 @@ internal class CmcdRequests(private val session: CmcdSession) : RequestNotes {
         return if (rest.startsWith("&")) address.substring(0, at) + rest.drop(1) else address.substring(0, at - 1) + rest
     }
 
+    /** [address] without the part that a low-latency playlist is asked for, which changes with every request. */
+    private fun withoutReload(address: String): String {
+        val at = address.indexOf('?')
+        if (at < 0 || "_HLS_" !in address) return address
+        val kept = address.substring(at + 1).split('&').filterNot { it.startsWith("_HLS_msn=") || it.startsWith("_HLS_part=") }
+        return address.substring(0, at) + if (kept.isEmpty()) "" else "?" + kept.joinToString("&")
+    }
+
     private fun values(uri: String, from: Long, isItem: Boolean, bitsPerSecond: Long?): Map<CmcdKey, String> = lock.withLock {
-        val address = aliases[uri] ?: uri
+        val address = withoutReload(aliases[uri] ?: uri)
         val track = tracks[address]
         val listed = if (track != null) null else segments.values.firstNotNullOfOrNull { it[address] }
             ?.let { all -> all.firstOrNull { it.range == null || from in it.range } ?: all.first() }

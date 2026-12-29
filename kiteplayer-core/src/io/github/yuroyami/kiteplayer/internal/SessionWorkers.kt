@@ -292,7 +292,7 @@ internal class SessionWorkers(
 
     /** Reads packets and hands them to the per-stream queues, stalling when the total is over budget. */
     suspend fun runDemux(session: OpenSession, worker: Worker) {
-        val late = LateStreams(session.readStreams)
+        val late = LateStreams(session.readStreams, session.source.streams)
         // Whether the sound of the place still has to be found after the reads moved (#1921).
         val soundLook = SoundLook()
         try {
@@ -810,7 +810,9 @@ internal class SessionWorkers(
         programs: List<MediaProgram>?,
     ) {
         val unread = session.unreadSounds.value
+        // A stream that is not read stays so when the news tells only that a picture is HDR10+ (#1777).
         val fresh = listed.orEmpty()
+            .filter { late.saysMoreThanItsRange(it) }
             .filter { it.index !in late.selection && it.index !in unread && !(it.kind == TrackKind.Video && it.isCoverArt) }
             .map { it.index }
         var reading = emptyList<Int>()

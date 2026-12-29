@@ -55,7 +55,7 @@ internal suspend fun inspectMedia(
                 coverArt = if (cover) readCover(session.source) else null,
                 // A part of the file is one song already.
                 songs = if (unresolved.clip != null) emptyList() else songsInside(session.source.metadata, unresolved)?.entries.orEmpty().map { it.item },
-            )
+            ).let { if (readFirstHdrPicture(session.source)) it.copy(tracks = session.source.toTracks()) else it }
             listed = session.source.streamRuns?.takeIf { !it.live && media.demux.streamRun == null }
         } finally {
             session.close()
@@ -192,6 +192,28 @@ internal suspend fun readCover(source: io.github.yuroyami.kiteplayer.spi.PlayerM
         }
     }
     return null
+}
+
+/**
+ * Reads up to the first picture of a finished HDR10 film, where its source finds HDR10+ (#1777). Answers whether [source] says more
+ * than before. A film that cannot be read that far says so when it plays.
+ */
+private suspend fun readFirstHdrPicture(source: io.github.yuroyami.kiteplayer.spi.PlayerMediaSource): Boolean {
+    val before = source.streams
+    val film = before.firstOrNull { !it.isCoverArt && it.dynamicRange == io.github.yuroyami.kiteplayer.TrackDynamicRange.Hdr10 } ?: return false
+    if (source.duration == null) return false
+    try {
+        source.selectStreams(setOf(film.index))
+        repeat(COVER_PACKET_LIMIT) {
+            val index = source.readPacket()?.use { it.streamIndex } ?: return source.streams != before
+            if (index == film.index) return source.streams != before
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        return false
+    }
+    return source.streams != before
 }
 
 /** The media type of a cover picture in [codec], as FFmpeg names its picture decoders. */

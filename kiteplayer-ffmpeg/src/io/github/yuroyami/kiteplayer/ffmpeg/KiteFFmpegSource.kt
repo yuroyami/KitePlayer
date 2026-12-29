@@ -26,6 +26,7 @@ import io.github.yuroyami.kiteplayer.Stereo3dArrangement
 import io.github.yuroyami.kiteplayer.Stereo3dLayout
 import io.github.yuroyami.kiteplayer.StereoEye
 import io.github.yuroyami.kiteplayer.Pts
+import io.github.yuroyami.kiteplayer.TrackDynamicRange
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackKind
 import io.github.yuroyami.kiteplayer.VideoProjection
@@ -1114,8 +1115,9 @@ public class KiteFFmpegSource internal constructor(
     private var announced: Layout = layout
 
     /** Takes in the streams and programmes [packet] says changed, before anything reads its stream. */
-    private fun absorbLayout(packet: SourcePacket) {
-        if (packet.newStreams == null && packet.newPrograms == null) return
+    private suspend fun absorbLayout(packet: SourcePacket) {
+        val news = packet.newStreams != null || packet.newPrograms != null
+        if (!hdr10Plus.isIn(packet, layout.byIndex[packet.streamIndex]) && !news) return
         layout = Layout.of(
             packet.newStreams ?: source.streams,
             packet.newPrograms ?: source.programs,
@@ -1123,8 +1125,11 @@ public class KiteFFmpegSource internal constructor(
             renditionNames = source.formatName == "hls",
             picture = isPicture,
             nameLetters,
+            hdr10Plus.streams,
         )
     }
+
+    private val hdr10Plus = Hdr10PlusLook()
 
     override suspend fun seekToKeyframe(target: Pts): Pts? {
         val reader = reader ?: error("selectStreams must be called before seeking")
@@ -1716,6 +1721,11 @@ internal fun StreamInfo.toPlayerStream(
         isVisualImpaired = disposition.visualImpaired,
         isCommentary = disposition.comment,
         isKaraoke = disposition.karaoke,
+        dynamicRange = trackDynamicRange(),
+        bitDepth = video?.pixelFormat?.let(::colourBits) ?: audio?.bitsPerSample?.takeIf { it > 0 },
+        channelLayout = audio?.channelLayout,
+        objectAudio = objectAudioOf(codec.name, codecProfile),
+        codecProfileName = codecProfileName,
         bitrate = bitrateBps,
         // Verbatim. `language` and `title` above are parsed readings of two of these keys; an
         // application that wants the rest, or wants the raw form, had no way to reach them.
@@ -1868,9 +1878,11 @@ private class Layout(
             renditionNames: Boolean,
             picture: Boolean,
             letters: ((String) -> String)?,
+            hdr10Plus: Set<Int> = emptySet(),
         ): Layout {
             val selectable = raw.flatMap { stream ->
-                val asWritten = stream.toPlayerStream(mapper, renditionNames, picture) ?: return@flatMap emptyList()
+                val stated = stream.toPlayerStream(mapper, renditionNames, picture) ?: return@flatMap emptyList()
+                val asWritten = if (stream.index in hdr10Plus && stated.dynamicRange == TrackDynamicRange.Hdr10) stated.copy(dynamicRange = TrackDynamicRange.Hdr10Plus) else stated
                 val exposed = if (letters == null) asWritten else {
                     asWritten.copy(title = asWritten.title?.let(letters), metadata = asWritten.metadata.mapValues { letters(it.value) })
                 }

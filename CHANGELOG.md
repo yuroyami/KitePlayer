@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- `TrackInfo` says what a track is made for: `dynamicRange` (HDR10, HDR10+, HLG, Dolby Vision or standard), `bitDepth`,
+  `channelLayout`, `objectAudio` (Dolby Atmos or DTS:X) and `codecProfileName`. `inspect` gives them without playback, and the
+  track menus show what stands out, such as "English, 5.1, Dolby Atmos" (#1777).
 - A file on the device that holds several recordings one after the other plays as one. The length is that of all parts, the
   position goes on over a join, and a seek reaches every part. It works for transport and program streams, FLAC and Ogg (#1824).
 - `KitePlayer.framePosition` says which picture is on the screen, by its time, its number and its timecode, and
@@ -578,7 +581,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   `network.segmentStore`, `network.recovery.status` or `audio.resampler` with
   `PlaybackError.ConfigurationInvalid`, naming the field. The two older `start` overloads stay.
   `KitePlayerWorker.memento()` and `restore()` take and restore a memento through the worker.
-- The web worker protocol is now 74, up from 3 in 0.4.0. The page refuses a worker file of another
+- The web worker protocol is now 75, up from 3 in 0.4.0. The page refuses a worker file of another
   protocol, so serve the worker file of this release.
 - The desktop JVM on Linux decodes video in hardware (#695). It tries NVDEC first and VA-API
   second, for H.264, HEVC, VP8, VP9, MPEG-2, VC-1, WMV3 and AV1. When neither opens, the stream

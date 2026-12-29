@@ -625,6 +625,28 @@ public class PlayerStreamInfo(
     public val replayGain: StreamReplayGain? = null,
     /** The container marks this sound as karaoke, such as a song without its lead voice (#1735). */
     public val isKaraoke: Boolean = false,
+    /**
+     * The range of brightness this video is made for, or null when the file does not say (#1777). HDR10+ is known only from
+     * the first pictures of a file, so a track can go from [io.github.yuroyami.kiteplayer.TrackDynamicRange.Hdr10] to [io.github.yuroyami.kiteplayer.TrackDynamicRange.Hdr10Plus] just after the open.
+     */
+    public val dynamicRange: io.github.yuroyami.kiteplayer.TrackDynamicRange? = null,
+    /**
+     * How many bits a colour of this video has, such as 8 or 10, or how many bits a sample of this sound has, such as 16 or
+     * 24 (#1777). Null when the file does not say, and for a lossy sound, which has no such number.
+     */
+    public val bitDepth: Int? = null,
+    /**
+     * The layout of the channels by its FFmpeg name, such as `stereo`, `5.1` or `5.1(side)`, or null when the file states
+     * none (#1777). A layout with no name reads as a list of its channels.
+     */
+    public val channelLayout: String? = null,
+    /** Whether this sound carries Dolby Atmos or DTS:X. Null when it carries neither or the file does not say (#1777). */
+    public val objectAudio: io.github.yuroyami.kiteplayer.ObjectAudio? = null,
+    /**
+     * FFmpeg's name for the profile of the codec, such as `Main 10` or `DTS-HD MA`, or null when it has none (#1777). It is a
+     * text to show, and a new version can change it.
+     */
+    public val codecProfileName: String? = null,
 ) {
     /** The constructor from before [stereo3d], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -715,7 +737,12 @@ public class PlayerStreamInfo(
             isVisualImpaired == other.isVisualImpaired &&
             largestVideoSize == other.largestVideoSize &&
             replayGain == other.replayGain &&
-            isKaraoke == other.isKaraoke
+            isKaraoke == other.isKaraoke &&
+            dynamicRange == other.dynamicRange &&
+            bitDepth == other.bitDepth &&
+            channelLayout == other.channelLayout &&
+            objectAudio == other.objectAudio &&
+            codecProfileName == other.codecProfileName
     }
 
     override fun hashCode(): Int {
@@ -754,6 +781,11 @@ public class PlayerStreamInfo(
         result = 31 * result + largestVideoSize.hashCode()
         result = 31 * result + replayGain.hashCode()
         result = 31 * result + isKaraoke.hashCode()
+        result = 31 * result + dynamicRange.hashCode()
+        result = 31 * result + bitDepth.hashCode()
+        result = 31 * result + channelLayout.hashCode()
+        result = 31 * result + objectAudio.hashCode()
+        result = 31 * result + codecProfileName.hashCode()
         return result
     }
 
@@ -769,7 +801,8 @@ public class PlayerStreamInfo(
             "isCommentary=$isCommentary, crop=$crop, projection=$projection, stereo3d=$stereo3d, " +
             "codecProfile=$codecProfile, isHearingImpaired=$isHearingImpaired, " +
             "isVisualImpaired=$isVisualImpaired, largestVideoSize=$largestVideoSize, " +
-            "replayGain=$replayGain, isKaraoke=$isKaraoke)"
+            "replayGain=$replayGain, isKaraoke=$isKaraoke, " +
+            "dynamicRange=$dynamicRange, bitDepth=$bitDepth, channelLayout=$channelLayout, objectAudio=$objectAudio, codecProfileName=$codecProfileName)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -808,6 +841,11 @@ public class PlayerStreamInfo(
         largestVideoSize: VideoSize? = this.largestVideoSize,
         replayGain: StreamReplayGain? = this.replayGain,
         isKaraoke: Boolean = this.isKaraoke,
+        dynamicRange: io.github.yuroyami.kiteplayer.TrackDynamicRange? = this.dynamicRange,
+        bitDepth: Int? = this.bitDepth,
+        channelLayout: String? = this.channelLayout,
+        objectAudio: io.github.yuroyami.kiteplayer.ObjectAudio? = this.objectAudio,
+        codecProfileName: String? = this.codecProfileName,
     ): PlayerStreamInfo = PlayerStreamInfo(
         index = index,
         kind = kind,
@@ -844,6 +882,11 @@ public class PlayerStreamInfo(
         largestVideoSize = largestVideoSize,
         replayGain = replayGain,
         isKaraoke = isKaraoke,
+        dynamicRange = dynamicRange,
+        bitDepth = bitDepth,
+        channelLayout = channelLayout,
+        objectAudio = objectAudio,
+        codecProfileName = codecProfileName,
     )
 
     /** The copy from before [stereo3d], kept for compiled callers. */

@@ -109,6 +109,28 @@ public class TrackInfo(
      * picks one by itself while the song has another sound.
      */
     public val isKaraoke: Boolean = false,
+    /**
+     * The range of brightness this video is made for, or null when the file does not say (#1777). HDR10+ is known only from
+     * the first pictures of a file, so a track can go from [TrackDynamicRange.Hdr10] to [TrackDynamicRange.Hdr10Plus] just after the open.
+     */
+    public val dynamicRange: TrackDynamicRange? = null,
+    /**
+     * How many bits a colour of this video has, such as 8 or 10, or how many bits a sample of this sound has, such as 16 or
+     * 24 (#1777). Null when the file does not say, and for a lossy sound, which has no such number.
+     */
+    public val bitDepth: Int? = null,
+    /**
+     * The layout of the channels by its FFmpeg name, such as `stereo`, `5.1` or `5.1(side)`, or null when the file states
+     * none (#1777). A layout with no name reads as a list of its channels.
+     */
+    public val channelLayout: String? = null,
+    /** Whether this sound carries Dolby Atmos or DTS:X. Null when it carries neither or the file does not say (#1777). */
+    public val objectAudio: ObjectAudio? = null,
+    /**
+     * FFmpeg's name for the profile of the codec, such as `Main 10` or `DTS-HD MA`, or null when it has none (#1777). It is a
+     * text to show, and a new version can change it.
+     */
+    public val codecProfileName: String? = null,
 ) {
     /** The constructor from before [rotationDegrees] and [mirrored], kept for compiled callers. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -191,7 +213,12 @@ public class TrackInfo(
             isCommentary == other.isCommentary &&
             isHearingImpaired == other.isHearingImpaired &&
             isVisualImpaired == other.isVisualImpaired &&
-            isKaraoke == other.isKaraoke
+            isKaraoke == other.isKaraoke &&
+            dynamicRange == other.dynamicRange &&
+            bitDepth == other.bitDepth &&
+            channelLayout == other.channelLayout &&
+            objectAudio == other.objectAudio &&
+            codecProfileName == other.codecProfileName
     }
 
     override fun hashCode(): Int {
@@ -219,6 +246,11 @@ public class TrackInfo(
         result = 31 * result + isHearingImpaired.hashCode()
         result = 31 * result + isVisualImpaired.hashCode()
         result = 31 * result + isKaraoke.hashCode()
+        result = 31 * result + dynamicRange.hashCode()
+        result = 31 * result + bitDepth.hashCode()
+        result = 31 * result + channelLayout.hashCode()
+        result = 31 * result + objectAudio.hashCode()
+        result = 31 * result + codecProfileName.hashCode()
         return result
     }
 
@@ -229,7 +261,8 @@ public class TrackInfo(
             "channels=$channels, isCoverArt=$isCoverArt, metadata=$metadata, " +
             "dolbyVision=$dolbyVision, projection=$projection, rotationDegrees=$rotationDegrees, " +
             "mirrored=$mirrored, stereo3d=$stereo3d, isCommentary=$isCommentary, " +
-            "isHearingImpaired=$isHearingImpaired, isVisualImpaired=$isVisualImpaired, isKaraoke=$isKaraoke)"
+            "isHearingImpaired=$isHearingImpaired, isVisualImpaired=$isVisualImpaired, isKaraoke=$isKaraoke, " +
+            "dynamicRange=$dynamicRange, bitDepth=$bitDepth, channelLayout=$channelLayout, objectAudio=$objectAudio, codecProfileName=$codecProfileName)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -257,6 +290,11 @@ public class TrackInfo(
         isHearingImpaired: Boolean = this.isHearingImpaired,
         isVisualImpaired: Boolean = this.isVisualImpaired,
         isKaraoke: Boolean = this.isKaraoke,
+        dynamicRange: TrackDynamicRange? = this.dynamicRange,
+        bitDepth: Int? = this.bitDepth,
+        channelLayout: String? = this.channelLayout,
+        objectAudio: ObjectAudio? = this.objectAudio,
+        codecProfileName: String? = this.codecProfileName,
     ): TrackInfo = TrackInfo(
         id = id,
         kind = kind,
@@ -282,6 +320,11 @@ public class TrackInfo(
         isHearingImpaired = isHearingImpaired,
         isVisualImpaired = isVisualImpaired,
         isKaraoke = isKaraoke,
+        dynamicRange = dynamicRange,
+        bitDepth = bitDepth,
+        channelLayout = channelLayout,
+        objectAudio = objectAudio,
+        codecProfileName = codecProfileName,
     )
 
     /** The copy from before [rotationDegrees] and [mirrored], kept for compiled callers. */

@@ -2,6 +2,7 @@ package io.github.yuroyami.kiteplayer.internal
 
 import io.github.yuroyami.kiteplayer.Generation
 import io.github.yuroyami.kiteplayer.spi.PlayerPacket
+import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 
 /**
  * The demux lane's side of a stream that appears after the open (#509): which streams it asked the
@@ -17,7 +18,14 @@ import io.github.yuroyami.kiteplayer.spi.PlayerPacket
 internal class LateStreams(
     /** The streams the open asked the source for. */
     selection: Set<Int>,
+    /** What the source listed then. */
+    listed: List<PlayerStreamInfo> = emptyList(),
 ) {
+    private val known = listed.associateByTo(HashMap()) { it.index }
+
+    /** Whether [stream] is new or changed since it was last listed in more than its range of brightness (#1777). */
+    fun saysMoreThanItsRange(stream: PlayerStreamInfo): Boolean = known.put(stream.index, stream)?.copy(dynamicRange = stream.dynamicRange) != stream
+
     /** The streams the source reads for this lane now: the open's, and every one added since. */
     var selection: Set<Int> = selection
         private set

@@ -130,6 +130,8 @@ class WorkerProtocolTest {
             TrackInfo(
                 TrackId(1), TrackKind.Audio, "aac", language = "jpn", isForced = true, isAccessibility = true,
                 isCommentary = true, isHearingImpaired = true, isVisualImpaired = true, isKaraoke = true,
+                dynamicRange = TrackDynamicRange.Hdr10Plus, bitDepth = 10, channelLayout = "5.1(side)", objectAudio = ObjectAudio.DtsX,
+                codecProfileName = "Main 10",
                 sampleRate = 48_000, channels = 6,
             ),
             TrackInfo(

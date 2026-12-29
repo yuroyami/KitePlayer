@@ -4,6 +4,8 @@ package io.github.yuroyami.kiteplayer.view
 
 import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.KitePlayerInternalApi
+import io.github.yuroyami.kiteplayer.ObjectAudio
+import io.github.yuroyami.kiteplayer.TrackDynamicRange
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.internal.menuLanguageTag
 import io.github.yuroyami.kiteplayer.view.words.Arabic
@@ -210,6 +212,29 @@ private fun trackName(track: TrackInfo, words: Words, tag: String): String = bui
     if (track.isHearingImpaired) append(" [").append(words["trackHearingImpaired"]).append("]")
     if (track.isVisualImpaired) append(" [").append(words["trackDescribed"]).append("]")
     if (track.isKaraoke) append(" [").append(words["trackKaraoke"]).append("]")
+    appendFormat(track)
+}
+
+/**
+ * What is worth a word about the format of [track] (#1777), such as `, 5.1, Dolby Atmos` or `, HDR10+`, unless the name before it
+ * has that word. Each is a name or a number that reads the same in every language.
+ */
+internal fun StringBuilder.appendFormat(track: TrackInfo) {
+    val said = toString()
+    val layout = track.channelLayout?.substringBefore('(')?.takeIf { it.isNotEmpty() && it.all { char -> char.isDigit() || char == '.' } }
+    val objects = when (track.objectAudio) {
+        ObjectAudio.DolbyAtmos -> "Dolby Atmos"
+        ObjectAudio.DtsX -> "DTS:X"
+        null -> null
+    }
+    val range = when (track.dynamicRange) {
+        TrackDynamicRange.Hdr10 -> "HDR10"
+        TrackDynamicRange.Hdr10Plus -> "HDR10+"
+        TrackDynamicRange.Hlg -> "HLG"
+        TrackDynamicRange.DolbyVision -> "Dolby Vision"
+        TrackDynamicRange.Standard, null -> null
+    }
+    for (word in listOfNotNull(layout, objects, range)) if (!said.contains(word.removePrefix("Dolby "), ignoreCase = true)) append(", ").append(word)
 }
 
 private fun skipKey(type: ChapterSkipType): String = when (type) {

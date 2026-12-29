@@ -103,8 +103,8 @@ public class KitePlayerControlsLabels(
     public val volumeLevel: (Float) -> String = DefaultStrings.volumeLevel,
     /**
      * A track in the audio and subtitle menus. By default its title and its language, in the
-     * language of the device, as [TrackInfo.label] with `French` for `fre`. A menu adds a detail
-     * to names that are equal, such as [channelsName].
+     * language of the device, as [TrackInfo.label] with `French` for `fre`, then what stands out in its
+     * format: `French, 5.1, Dolby Atmos`. A menu adds a detail to names that are equal, such as [channelsName].
      */
     public val trackName: (TrackInfo) -> String = DefaultStrings.trackName,
     /**

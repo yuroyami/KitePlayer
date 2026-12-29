@@ -260,7 +260,7 @@ internal sealed interface Failure {
  * of them cannot read went unanswered for ever. Raise it with every change to a message, a
  * command, a control or a field that the other half must read.
  */
-internal const val WORKER_PROTOCOL: Int = 74
+internal const val WORKER_PROTOCOL: Int = 75
 
 /** What the worker sends the page. */
 internal sealed interface WorkerMessage {
@@ -961,6 +961,11 @@ private fun encodeTrack(track: TrackInfo): JsAny = record {
     put("isHearingImpaired", track.isHearingImpaired)
     put("isVisualImpaired", track.isVisualImpaired)
     put("isKaraoke", track.isKaraoke)
+    put("dynamicRange", track.dynamicRange?.name)
+    put("bitDepth", track.bitDepth)
+    put("channelLayout", track.channelLayout)
+    put("objectAudio", track.objectAudio?.name)
+    put("codecProfileName", track.codecProfileName)
 }
 
 private fun encodeStereo3d(value: Stereo3dLayout): JsAny = record {
@@ -2569,6 +2574,11 @@ private fun decodeTrack(o: JsAny): TrackInfo = TrackInfo(
     isHearingImpaired = o.flag("isHearingImpaired"),
     isVisualImpaired = o.flag("isVisualImpaired"),
     isKaraoke = o.flag("isKaraoke"),
+    dynamicRange = o.enum<TrackDynamicRange>("dynamicRange"),
+    bitDepth = o.int("bitDepth"),
+    channelLayout = o.str("channelLayout"),
+    objectAudio = o.enum<ObjectAudio>("objectAudio"),
+    codecProfileName = o.str("codecProfileName"),
 )
 
 /** An arrangement this side does not know reads as one it draws as stored. */

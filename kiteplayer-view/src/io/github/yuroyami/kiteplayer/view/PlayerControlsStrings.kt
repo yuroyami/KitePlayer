@@ -55,8 +55,8 @@ public class PlayerControlsStrings(
     public val volumeLevel: (Float) -> String = { "${(it * 100).roundToInt()} percent" },
     /**
      * A track in the audio and subtitle menus. By default its title and its language, in the
-     * language of the device, as [TrackInfo.label] with `French` for `fre`. A menu adds a detail
-     * to names that are equal, such as [channelsName].
+     * language of the device, as [TrackInfo.label] with `French` for `fre`, then what stands out in its
+     * format: `French, 5.1, Dolby Atmos`. A menu adds a detail to names that are equal, such as [channelsName].
      */
     public val trackName: (TrackInfo) -> String = ::trackText,
     /**
@@ -327,9 +327,10 @@ internal fun bitrateText(bitrate: Long): String {
 }
 
 @OptIn(KitePlayerInternalApi::class)
-private fun trackText(track: TrackInfo): String {
-    val name = menuLanguageTag(track.language)?.let { displayLanguage(it) } ?: return track.label
-    return track.copy(language = name).label
+private fun trackText(track: TrackInfo): String = buildString {
+    val name = menuLanguageTag(track.language)?.let { displayLanguage(it) }
+    append(if (name == null) track.label else track.copy(language = name).label)
+    appendFormat(track)
 }
 
 internal fun channelsText(channels: Int): String = when (channels) {

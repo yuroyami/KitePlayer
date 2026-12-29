@@ -3,6 +3,8 @@ package io.github.yuroyami.kiteplayer.view
 import io.github.yuroyami.kiteplayer.Chapter
 import io.github.yuroyami.kiteplayer.ChapterSkipType
 import io.github.yuroyami.kiteplayer.PlaybackError
+import io.github.yuroyami.kiteplayer.ObjectAudio
+import io.github.yuroyami.kiteplayer.TrackDynamicRange
 import io.github.yuroyami.kiteplayer.TrackId
 import io.github.yuroyami.kiteplayer.TrackInfo
 import io.github.yuroyami.kiteplayer.TrackKind
@@ -125,5 +127,18 @@ class ControlsWordsTest {
         val name = PlayerControlsStrings.of("es").trackName(track)
         assertTrue(name.startsWith("Kino (") && name.endsWith(") [forzados]"), name)
         assertEquals("subrip", PlayerControlsStrings.of("es").trackName(track.copy(language = null, title = null, isForced = false)))
+    }
+
+    @Test
+    fun aTrackIsNamedWithWhatStandsOutInItsFormat() {
+        val sound = TrackInfo(TrackId(1), TrackKind.Audio, "eac3", title = "Film", channelLayout = "5.1(side)", objectAudio = ObjectAudio.DolbyAtmos)
+        val film = TrackInfo(TrackId(0), TrackKind.Video, "hevc", dynamicRange = TrackDynamicRange.Hdr10Plus, bitDepth = 10)
+        for (strings in listOf(PlayerControlsStrings.Default, PlayerControlsStrings.of("ja"))) {
+            assertEquals("Film, 5.1, Dolby Atmos", strings.trackName(sound))
+            assertEquals("Surround 5.1 (Atmos)", strings.trackName(sound.copy(title = "Surround 5.1 (Atmos)")))
+            assertEquals("Film", strings.trackName(sound.copy(channelLayout = "stereo", objectAudio = null)))
+            assertEquals("hevc, HDR10+", strings.trackName(film))
+            assertEquals("hevc", strings.trackName(film.copy(dynamicRange = TrackDynamicRange.Standard)))
+        }
     }
 }

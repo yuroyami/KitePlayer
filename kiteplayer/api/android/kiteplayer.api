@@ -64,6 +64,13 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun exportSubtitlesAsync (Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun exportSubtitlesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/MediaItem;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public static synthetic fun exportSubtitlesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/TrackInfo;Lio/github/yuroyami/kiteplayer/SubtitleFileFormat;Lio/github/yuroyami/kiteplayer/SubtitleTiming;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+	public final fun findSubtitlesAsync (Lio/github/yuroyami/kiteplayer/SubtitleProvider;)Ljava/util/concurrent/CompletableFuture;
+	public final fun findSubtitlesAsync (Lio/github/yuroyami/kiteplayer/SubtitleProvider;Ljava/util/List;)Ljava/util/concurrent/CompletableFuture;
+	public final fun findSubtitlesAsync (Lio/github/yuroyami/kiteplayer/SubtitleProvider;Ljava/util/List;Ljava/lang/Integer;)Ljava/util/concurrent/CompletableFuture;
+	public final fun findSubtitlesAsync (Lio/github/yuroyami/kiteplayer/SubtitleProvider;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun findSubtitlesAsync$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/SubtitleProvider;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+	public final fun fingerprintAsync ()Ljava/util/concurrent/CompletableFuture;
+	public final fun fingerprintAsync (Lio/github/yuroyami/kiteplayer/MediaItem;)Ljava/util/concurrent/CompletableFuture;
 	public final fun framePositionAsync ()Ljava/util/concurrent/CompletableFuture;
 	public final fun getPlayer ()Lio/github/yuroyami/kiteplayer/KitePlayer;
 	public final fun inspectAsync (Lio/github/yuroyami/kiteplayer/MediaItem;)Ljava/util/concurrent/CompletableFuture;
@@ -189,6 +196,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava : java/lang/Auto
 	public final fun subtitleLines (Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;)Ljava/lang/AutoCloseable;
 	public final fun subtitleLines (Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;Ljava/util/function/Consumer;)Ljava/lang/AutoCloseable;
 	public static synthetic fun subtitleLines$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava;Lio/github/yuroyami/kiteplayer/TrackInfo;Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;Ljava/util/function/Consumer;ILjava/lang/Object;)Ljava/lang/AutoCloseable;
+	public static final fun subtitleProvider (Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/SubtitleProvider;
 	public final fun thumbnailAtAsync (J)Ljava/util/concurrent/CompletableFuture;
 	public final fun timeOfDayAtMillis (J)Ljava/lang/Long;
 }
@@ -224,6 +232,7 @@ public final class io/github/yuroyami/kiteplayer/KitePlayerJava$Companion {
 	public final fun subtitleLine (Ljava/lang/String;JJ)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
 	public final fun subtitleLine (Ljava/lang/String;JJLjava/lang/String;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
 	public static synthetic fun subtitleLine$default (Lio/github/yuroyami/kiteplayer/KitePlayerJava$Companion;Ljava/lang/String;JJLjava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/subtitle/SubtitleCue$Text;
+	public final fun subtitleProvider (Ljava/util/function/Function;)Lio/github/yuroyami/kiteplayer/SubtitleProvider;
 }
 
 public abstract interface class io/github/yuroyami/kiteplayer/KitePlayerJava$ExternalClockMillis {

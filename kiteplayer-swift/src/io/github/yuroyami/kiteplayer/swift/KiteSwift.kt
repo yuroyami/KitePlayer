@@ -7,6 +7,7 @@ import io.github.yuroyami.kiteplayer.CoverSource
 import io.github.yuroyami.kiteplayer.FramePosition
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.LoopRounds
+import io.github.yuroyami.kiteplayer.MediaFingerprint
 import io.github.yuroyami.kiteplayer.MediaInspection
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.MediaItem
@@ -25,6 +26,8 @@ import io.github.yuroyami.kiteplayer.SubtitleFileFormat
 import io.github.yuroyami.kiteplayer.SubtitleLineFilter
 import io.github.yuroyami.kiteplayer.SubtitleLineTrack
 import io.github.yuroyami.kiteplayer.SubtitleLines
+import io.github.yuroyami.kiteplayer.SubtitleChoice
+import io.github.yuroyami.kiteplayer.SubtitleProvider
 import io.github.yuroyami.kiteplayer.SubtitleSource
 import io.github.yuroyami.kiteplayer.SubtitleTiming
 import io.github.yuroyami.kiteplayer.TrackChange
@@ -361,6 +364,14 @@ public object KiteSwift {
 
     public fun inspect(player: KitePlayer, media: MediaItem, cover: Boolean, done: (MediaInspection?, Throwable?) -> Unit): KiteTask =
         callFor(done) { player.inspect(media, cover) }
+
+    /** Null for [media] is the open item. Null in both places means that it has no fingerprint. */
+    public fun fingerprint(player: KitePlayer, media: MediaItem?, done: (MediaFingerprint?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.fingerprint(media) }
+
+    /** -1 for [season] and [episode] leaves them to the file name. */
+    public fun findSubtitles(player: KitePlayer, provider: SubtitleProvider, languages: List<String>, season: Int, episode: Int, done: (List<SubtitleChoice>?, Throwable?) -> Unit): KiteTask =
+        callFor(done) { player.findSubtitles(provider, languages, season.takeIf { it >= 0 }, episode.takeIf { it >= 0 }) }
 
     /** Null in both places means that the item is silent. */
     public fun measureLoudness(player: KitePlayer, media: MediaItem, done: (MeasuredLoudness?, Throwable?) -> Unit): KiteTask =

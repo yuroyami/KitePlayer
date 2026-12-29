@@ -359,6 +359,18 @@ extension KitePlayer {
         try await kotlinCall { done in KiteSwift.shared.inspect(player: self.kotlin, media: item, cover: cover, done: done) }
     }
 
+    /// The hash and the size by which subtitle sites know a film, of the open item or of `item`. Nil for a stream.
+    public func fingerprint(_ item: MediaItem? = nil) async throws -> MediaFingerprint? {
+        try await kotlinCallOrNil { done in KiteSwift.shared.fingerprint(player: self.kotlin, media: item, done: done) }
+    }
+
+    /// Asks `provider` for subtitle files that fit the open item. Give the chosen one to `addExternalSubtitle(choice.source)`.
+    public func findSubtitles(_ provider: any SubtitleProvider, languages: [String] = [], season: Int32? = nil, episode: Int32? = nil) async throws -> [SubtitleChoice] {
+        try await kotlinCall { done in
+            KiteSwift.shared.findSubtitles(player: self.kotlin, provider: provider, languages: languages, season: season ?? -1, episode: episode ?? -1, done: done)
+        }
+    }
+
     /// Reads all of an item and says how loud it is, for `MediaItem.loudness`. Nil when it is silent.
     public func measureLoudness(_ item: MediaItem) async throws -> MeasuredLoudness? {
         try await kotlinCallOrNil { done in KiteSwift.shared.measureLoudness(player: self.kotlin, media: item, done: done) }

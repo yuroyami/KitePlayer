@@ -338,6 +338,21 @@ public class KitePlayerJava(
     /** `KitePlayer.restore`, with a memento from `KitePlayer.memento()`. */
     public fun restoreAsync(memento: PlayerMemento): CompletableFuture<Void?> = launchCall { player.restore(memento) }
 
+    /** `KitePlayer.fingerprint` of the open item, with null for one that has none (#1633). */
+    public fun fingerprintAsync(): CompletableFuture<MediaFingerprint?> = calls.future { player.fingerprint() }
+
+    /** `KitePlayer.fingerprint` of [media], with null for one that has none (#1633). */
+    public fun fingerprintAsync(media: MediaItem): CompletableFuture<MediaFingerprint?> = calls.future { player.fingerprint(media) }
+
+    /** `KitePlayer.findSubtitles`, with a provider from [subtitleProvider] (#1633). */
+    @JvmOverloads
+    public fun findSubtitlesAsync(
+        provider: SubtitleProvider,
+        languages: List<String> = emptyList(),
+        season: Int? = null,
+        episode: Int? = null,
+    ): CompletableFuture<List<SubtitleChoice>> = calls.future { player.findSubtitles(provider, languages, season, episode) }
+
     /** `KitePlayer.inspect`. */
     public fun inspectAsync(media: MediaItem): CompletableFuture<MediaInspection> =
         calls.future { player.inspect(media) }
@@ -686,6 +701,11 @@ public class KitePlayerJava(
 
             override fun validFor(resolved: MediaItem): Duration? = validFor?.apply(resolved)?.milliseconds
         }
+
+        /** A [SubtitleProvider] that asks [search], for [findSubtitlesAsync] (#1633). */
+        @JvmStatic
+        public fun subtitleProvider(search: Function<SubtitleQuery, CompletableFuture<List<SubtitleChoice>>>): SubtitleProvider =
+            SubtitleProvider { query -> search.apply(query).await() }
 
         /**
          * A [WatchHistory] that [read] gives the text of, or null at the first start, and that hands each change to

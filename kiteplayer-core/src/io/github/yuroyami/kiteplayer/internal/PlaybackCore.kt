@@ -3488,12 +3488,67 @@ internal class PlaybackCore(
         return (answer ?: throw PlaybackException(PlaybackError.SourceStalled(media.uri, limit))).getOrThrow().item
     }
 
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.fingerprint] (#1633). Null for [media] is the open item. */
+    suspend fun fingerprint(media: MediaItem?): io.github.yuroyami.kiteplayer.MediaFingerprint? {
+        val item = media?.let { lookedUp(it) }
+            ?: ask("fingerprint") { checkNotNull(openedMedia()) { "a fingerprint of the open item needs an open item" } }
+        val limit = config.buffer.stallTimeout
+        // The reader is opened and closed inside one context, so a cancelled read cannot lose it.
+        return namingAsked(media ?: item, item) {
+            withContext(dispatchers.opening()) {
+                reaching(item) {
+                    val io = resolveMediaIo(item, config.network, openContext(item))
+                        ?: localPathOf(item.uri)?.let { io.github.yuroyami.kiteplayer.spi.MediaIoProviders.resolveLocalFile(it) }
+                        ?: return@withContext null
+                    io.use { reader ->
+                        var lastByte = clock.nanos()
+                        reader.fingerprint { into, offset ->
+                            val count = withTimeoutOrNull(limit) { reader.read(into, offset, into.size - offset) }
+                            if (count == 0) delay(SUBTITLE_EMPTY_READ_RETRY) else lastByte = clock.nanos()
+                            if (count == null || (clock.nanos() - lastByte).nanoseconds >= limit) throw PlaybackException(PlaybackError.SourceStalled(item.uri, limit))
+                            count
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** See [io.github.yuroyami.kiteplayer.KitePlayer.findSubtitles] (#1633). */
+    suspend fun findSubtitles(
+        provider: io.github.yuroyami.kiteplayer.SubtitleProvider,
+        languages: List<String>,
+        season: Int?,
+        episode: Int?,
+    ): List<io.github.yuroyami.kiteplayer.SubtitleChoice> {
+        val (item, tags) = ask("findSubtitles") {
+            checkNotNull(media) { "a search for subtitles needs an open item" } to session?.source?.metadata.orEmpty()
+        }
+        val name = titleFromName(item.uri)
+        val said = if (season == null && episode == null) name?.let(::episodeIn) else null
+        val query = io.github.yuroyami.kiteplayer.SubtitleQuery(
+            fingerprint = fingerprintOrNull(),
+            title = item.title ?: tags["title"]?.takeIf { it.isNotBlank() } ?: name,
+            season = season ?: said?.first,
+            episode = episode ?: said?.second,
+            languages = languages.ifEmpty { config.subtitles.preferredLanguages },
+        )
+        return withContext(dispatchers.opening()) { provider.find(query) }
+    }
+
+    /** A film whose bytes cannot be read a second time can still be found by its title. */
+    private suspend fun fingerprintOrNull(): io.github.yuroyami.kiteplayer.MediaFingerprint? = try {
+        fingerprint(null)
+    } catch (_: PlaybackException) {
+        null
+    }
+
     /** Reads a file's own facts without opening playback. See [io.github.yuroyami.kiteplayer.KitePlayer.inspect]. */
     suspend fun inspect(media: MediaItem, cover: Boolean = false): MediaInspection {
         // The backend and the reader open would use, so an item that plays can be inspected (#202).
         val opened = lookedUp(media)
         val context = openContext(opened)
-        val io = namingAsked(media, opened) { resolveMediaIo(opened, config.network, context) }
+        val io = namingAsked(media, opened) { reaching(opened) { resolveMediaIo(opened, config.network, context) } }
         val item = if (io == null) opened else opened.copy(io = { io })
         return try {
             namingAsked(media, opened) { inspectMedia(backend, item, { input -> resolveMediaIo(input, config.network, openContext(input)) }, ::reportWarning, context, unresolved = opened, cover = cover,

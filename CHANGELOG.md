@@ -12,6 +12,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Added
 
+- An app can look up subtitles by the film itself: `KitePlayer.fingerprint` gives the hash and the size that subtitle sites
+  match by, and `findSubtitles` asks a `SubtitleProvider` of the app with them, the title, the season, the episode and the
+  languages. `docs/subtitles.md` shows a provider for OpenSubtitles (#1633).
 - One item can play several files as one film, such as the two discs of a film or the pieces that a camera cuts a recording
   into: `MediaItem.parts`, `MediaItem.ofParts` and `MediaPart`. Each file can have a start, an end and a name, and another codec or
   size. The position, the seeks, the chapters and the seek bar pictures run over all of them (#1686).
@@ -1188,6 +1191,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- `KitePlayer.inspect` of an address that a server refuses fails with a `PlaybackException`, as it says, and no longer with
+  the exception of the reader (#1633).
 - A film opens on a computer without a sound device, and plays its picture with a warning. The open failed before (#1929).
 - A recording of a stream with AAC sound into a `RecordingSink` that cannot seek works now, as from most live channels. It
   ended at its first packet (#1537).

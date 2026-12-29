@@ -1592,6 +1592,39 @@ public class KitePlayer internal constructor(private val core: PlaybackCore) : A
         core.addExternalSubtitle(source, select)
 
     /**
+     * The hash and the size by which subtitle sites know a film (#1633): of the open item, or of [media].
+     *
+     * It reads the first and the last 64 KiB through the item's own reader, beside the playback, and it works for
+     * a file, an address, a network share and a reader of the app. Of an item with [MediaItem.parts] it reads the first file.
+     *
+     * Null for what has no such bytes: a live stream, an HLS or DASH stream, a source that cannot be sought or states no
+     * size, a file smaller than 128 KiB, and one whose start or end is empty, such as an unfinished download.
+     *
+     * @throws PlaybackException when the bytes cannot be reached.
+     * @throws IllegalStateException when [media] is null and nothing is open.
+     */
+    @Throws(Exception::class)
+    public suspend fun fingerprint(media: MediaItem? = null): MediaFingerprint? = core.fingerprint(media)
+
+    /**
+     * Asks [provider] for subtitle files that fit the open item (#1633). Give the chosen one to
+     * [addExternalSubtitle], as `addExternalSubtitle(choice.source)`.
+     *
+     * The provider gets the [fingerprint], the title, the season, the episode and the languages. Without
+     * [languages] those are [SubtitleConfig.preferredLanguages]. Without [season] and [episode] the player takes them
+     * from a file name such as `Show.S02E05.mkv`.
+     *
+     * @throws IllegalStateException when nothing is open. A failure of [provider] is thrown on as it is.
+     */
+    @Throws(Exception::class)
+    public suspend fun findSubtitles(
+        provider: SubtitleProvider,
+        languages: List<String> = emptyList(),
+        season: Int? = null,
+        episode: Int? = null,
+    ): List<SubtitleChoice> = core.findSubtitles(provider, languages, season, episode)
+
+    /**
      * Adds a subtitle track to the open item whose lines the app gives while the film plays, such as those
      * of a speech recogniser, a translator or live captions (#1637). It has no lines yet:
      * [SubtitleLineTrack.add] gives it one.

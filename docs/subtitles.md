@@ -84,6 +84,52 @@ or `cover.png`. A `Subs` or `Subtitles` folder counts too. It is off until you a
 these files would get each one twice. On Android and iOS an app often sees only the file that the viewer picked, and
 then there is nothing to find. Folders on SMB and NFS are not looked at.
 
+## Files from a subtitle site
+
+Subtitle sites match a film by a hash of its size and its first and last 64 KiB, because file names lie. `player.fingerprint()` gives
+both for the open item, through the item's own reader, and `fingerprint(item)` for one that is not open (#1633). It is null for a
+stream, for a file smaller than 128 KiB and for a download that is not finished.
+
+`player.findSubtitles(provider)` asks a `SubtitleProvider` of your app with the hash, the title, the season, the episode and the
+languages. The library ships no provider, because each site wants an account of the app. This one asks OpenSubtitles. `getJson` and
+`postJson` stand for your own HTTP and JSON code, which sends the headers `Api-Key` and `User-Agent` with each request, and for a
+signed in user `Authorization: Bearer` with the token:
+
+```kotlin
+val site = "https://api.opensubtitles.com/api/v1"
+
+val openSubtitles = SubtitleProvider { query ->
+    // The site wants small letters and the parameters in the order of the alphabet.
+    val asked = buildList {
+        query.episode?.let { add("episode_number=$it") }
+        if (query.languages.isNotEmpty()) add("languages=" + query.languages.map { it.lowercase() }.sorted().joinToString(","))
+        query.fingerprint?.let { add("moviehash=${it.hash}") }
+        query.title?.let { add("query=" + it.lowercase().encodeURLParameter()) }
+        query.season?.let { add("season_number=$it") }
+    }
+    getJson("$site/subtitles?" + asked.joinToString("&")).data.map { it.attributes }.map { found ->
+        val file = found.files.first()
+        val source = SubtitleSource(
+            uri = "opensubtitles:${file.file_id}.srt",
+            title = found.release,
+            language = found.language,
+            // Asked only when the viewer picks this file, because the site counts downloads.
+            io = {
+                val link = postJson("$site/download", """{"file_id":${file.file_id},"sub_format":"srt"}""").link
+                MediaIo.ofBytes(getBytes(link)).open()
+            },
+        )
+        SubtitleChoice(source, matchesFile = found.moviehash_match)
+    }
+}
+
+val choices = player.findSubtitles(openSubtitles, languages = listOf("en", "de"))
+player.addExternalSubtitle(choices.first().source)
+```
+
+Show the choices in a menu, with those first that have `matchesFile`: their times fit this very file. The addresses of a site stay out of
+your logs when `uri` is a name, as here.
+
 ## Choosing a track
 
 - An external file that you add without a language takes one from its name, as `Film.en.srt`,

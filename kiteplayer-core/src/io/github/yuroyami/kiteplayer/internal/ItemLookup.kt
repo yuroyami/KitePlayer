@@ -185,6 +185,14 @@ internal fun PlaybackError.at(opened: String, asked: String): PlaybackError = if
     else -> this
 }
 
+/** Runs [reach], and says a failure to reach [item], which a reader words in its own exception, as the player does (#1633). */
+internal inline fun <T> reaching(item: MediaItem, reach: () -> T): T = try {
+    reach()
+} catch (failure: Exception) {
+    if (failure is kotlinx.coroutines.CancellationException || failure is PlaybackException) throw failure
+    throw PlaybackException(PlaybackError.SourceUnavailable(item.uri, failure, failure.message))
+}
+
 /** Runs [open], which reads [opened], and names [asked] in the error that it fails with (#1573). */
 internal inline fun <T> namingAsked(asked: MediaItem, opened: MediaItem, open: () -> T): T = try {
     open()

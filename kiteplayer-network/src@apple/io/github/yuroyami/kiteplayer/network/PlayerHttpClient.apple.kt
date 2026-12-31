@@ -7,13 +7,9 @@ import io.github.yuroyami.kiteplayer.SourceFailureReason
 import io.github.yuroyami.kiteplayer.NetworkProxy
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
-import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.engine.darwin.DarwinHttpRequestException
 import io.ktor.http.Url
 import io.ktor.utils.io.ByteReadChannel
-import platform.Foundation.NSURLAuthenticationMethodDefault
-import platform.Foundation.NSURLAuthenticationMethodHTTPBasic
-import platform.Foundation.NSURLAuthenticationMethodHTTPDigest
 import platform.Foundation.NSURLErrorCannotConnectToHost
 import platform.Foundation.NSURLErrorCannotFindHost
 import platform.Foundation.NSURLErrorClientCertificateRequired
@@ -26,19 +22,11 @@ import platform.Foundation.NSURLErrorNotConnectedToInternet
 import platform.Foundation.NSURLErrorSecureConnectionFailed
 import platform.Foundation.NSURLErrorServerCertificateHasBadDate
 import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
-import platform.Foundation.NSURLSessionAuthChallengePerformDefaultHandling
-import platform.Foundation.NSURLSessionAuthChallengeRejectProtectionSpace
-import platform.Foundation.authenticationMethod
 
 internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClientConfig<*>.() -> Unit): HttpClient =
-    HttpClient(Darwin) {
+    HttpClient(DarwinWithoutSecondRequest) {
         engine {
             val proxyUrl = proxy?.takeUnless { it.isSocks }?.let { Url(it.address) }
-            // The player answers a login itself (#1562). NSURLSession sent each refused request a second time.
-            handleChallenge { _, _, challenge, answer ->
-                val asksForALogin = challenge.protectionSpace.authenticationMethod in LOGIN_METHODS
-                answer(if (asksForALogin) NSURLSessionAuthChallengeRejectProtectionSpace else NSURLSessionAuthChallengePerformDefaultHandling, null)
-            }
             configureSession {
                 // The system's store would keep films on the device, and could answer a request for the whole
                 // file with the part it kept of the request before (#1916). The segment store is the player's own.
@@ -68,8 +56,6 @@ internal actual fun playerHttpClient(proxy: NetworkProxy?, configure: HttpClient
         }
         configure()
     }
-
-private val LOGIN_METHODS = listOf(NSURLAuthenticationMethodDefault, NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest)
 
 // NSURLSession returns a proxy's 407 as the response. It calls no challenge handler for it and
 // ignores a login in the proxy dictionary, so a proxy with credentials cannot be served (#703).

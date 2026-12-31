@@ -992,36 +992,9 @@ public class KiteFFmpegSource internal constructor(
     override suspend fun readPacket(): PlayerPacket? {
         val reader = reader ?: error("selectStreams must be called before readPacket")
         copies.removeFirstOrNull()?.let { return it }
-        // Only a packet read waits at the end of a file still being written (#430).
-        growing?.waitAtEnd = true
-        val read = try {
-            readNext(reader)
-        } catch (failure: FFmpegException) {
-            // A protocol's own read timeout fired, so the sender went quiet. That is a stall, the
-            // same error a MediaIo reader's stall timeout gives, not a generic demuxer failure (#863).
-            if (failure.error is FFmpegError.TimedOut) {
-                throw io.github.yuroyami.kiteplayer.PlaybackException(
-                    io.github.yuroyami.kiteplayer.PlaybackError.SourceStalled(
-                        itemUri,
-                        maxOf(lastPacketAt.elapsedNow(), readTimeout ?: kotlin.time.Duration.ZERO),
-                    ),
-                )
-            }
-            throw failure.asUnreachable(itemUri) ?: failure
-        } finally {
-            growing?.waitAtEnd = false
-        }
-        if (read != null) {
-            lastPacketAt = TimeSource.Monotonic.markNow()
-        }
-        val packet = read ?: run {
-            // FFmpeg skips what it cannot read, so a stream whose server stopped answering ends here too.
-            hls?.failureAtEnd()?.let { throw it }
-            return null
-        }
-        notePicture(packet)
-        followSplices(reader, packet)
-        if (signalStreams.any { it.index == packet.streamIndex }) {
+        var packet = nextPacket(reader) ?: return null
+        // A stream can hold any number of signals in a row, so this is a loop and never a call of itself.
+        while (signalStreams.any { it.index == packet.streamIndex }) {
             // Its news of the streams go with the next packet the engine gets.
             absorbLayout(packet)
             try {
@@ -1029,7 +1002,8 @@ public class KiteFFmpegSource internal constructor(
             } finally {
                 packet.close()
             }
-            return readPacket()
+            currentCoroutineContext().ensureActive()
+            packet = nextPacket(reader) ?: return null
         }
         val arrivedAt = arrivals?.read(packet.streamIndex, packet.ptsMicros)
         // Only a live source is ever paused at its sender, so only its streams can need the shift.
@@ -1066,6 +1040,40 @@ public class KiteFFmpegSource internal constructor(
             newContainerTags = newTags,
             newTimedEvents = events,
         )
+    }
+
+    /** The next packet of any stream read, signals too, or null at the end. */
+    private suspend fun nextPacket(reader: SourceReader): SourcePacket? {
+        // Only a packet read waits at the end of a file still being written (#430).
+        growing?.waitAtEnd = true
+        val read = try {
+            readNext(reader)
+        } catch (failure: FFmpegException) {
+            // A protocol's own read timeout fired, so the sender went quiet. That is a stall, the
+            // same error a MediaIo reader's stall timeout gives, not a generic demuxer failure (#863).
+            if (failure.error is FFmpegError.TimedOut) {
+                throw io.github.yuroyami.kiteplayer.PlaybackException(
+                    io.github.yuroyami.kiteplayer.PlaybackError.SourceStalled(
+                        itemUri,
+                        maxOf(lastPacketAt.elapsedNow(), readTimeout ?: kotlin.time.Duration.ZERO),
+                    ),
+                )
+            }
+            throw failure.asUnreachable(itemUri) ?: failure
+        } finally {
+            growing?.waitAtEnd = false
+        }
+        if (read != null) {
+            lastPacketAt = TimeSource.Monotonic.markNow()
+        }
+        val packet = read ?: run {
+            // FFmpeg skips what it cannot read, so a stream whose server stopped answering ends here too.
+            hls?.failureAtEnd()?.let { throw it }
+            return null
+        }
+        notePicture(packet)
+        followSplices(reader, packet)
+        return packet
     }
 
     /** Where the reads are, on the engine's timeline. */

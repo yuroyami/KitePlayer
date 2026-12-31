@@ -1113,7 +1113,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
   no opt-in (#848). A renderer outside this repository can use the 360 degree view law that the
   built-in renderers use. Breaking: the shared array `SphericalLens.rotation` is gone. Call
   `copyRotationInto(destination, destinationOffset)` to copy the turn into an array of your own.
-- KitePlayer builds on KiteFFmpeg 0.10.0, with FFmpeg 9.1 (#1015, #1897, #1932). Its web module adds AV1
+- KitePlayer builds on KiteFFmpeg 0.10.2, with FFmpeg 9.1 (#1015, #1897, #1932). Its web module adds AV1
   decoding through dav1d, VP8, MPEG-1, MPEG-2, MPEG-4 Part 2, ALAC, MP2 and TrueHD decoding, filters and more small
   demuxers, which made `kite.wasm` and `kite.mjs` 2.27 MB after gzip against 1,616,146 bytes for 0.6.0, so the web size
   check's budget for them rose from 1.55 MiB to 2.17 MiB (#1931).
@@ -1140,7 +1140,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The libass web module, `kiteass.mjs` and `kiteass.wasm`, is linked with emscripten 7.0.1 instead
   of 6.0.11 (#1003). Emscripten 7 raises its default browser floor to Chrome 93, Firefox 92 and
   Safari 15.4. KitePlayer's Kotlin/Wasm code already needs newer browsers than that.
-- `kiteplayer-network` depends on Ktor 3.6.2 instead of 3.6.1 (#1003). Ktor 3.6.2 fixes, among
+- `kiteplayer-network` depends on Ktor 3.6.3 instead of 3.6.1 (#1003). Ktor 3.6.2 fixes, among
   others, a client that sent cookies and other sensitive headers to another host after a redirect
   (KTOR-9905), and a client that read an incomplete streamed response without failing (KTOR-6905).
 - The FFmpeg backend reports a VideoToolbox or Direct3D 11 decoder as `HwdecStatus.HardwareZeroCopy`
@@ -1198,6 +1198,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- The last picture of a film is shown before the player says that the film has ended. A very short film, or one without
+  sound, could end one picture early (#1919).
+- A jump in a Matroska film of slides shows the right slide when the file holds every slide after all of its sound, as
+  FFmpeg 9 can write it. The first slide stayed on the screen (#1919).
+- On Apple platforms, a request that a server refuses for its login is sent once. The system sent it a second time, so
+  one wrong password counted as two attempts (#1562).
 - An HLS film with an advertisement inside, in fragmented MP4 with its sound or its subtitles in playlists of their own, keeps picture, sound and lines together after the advertisement. The sound jumped back by the length of the advertisement, and the lines came too early. `readSubtitleLines` and `exportSubtitles` give the right times for such a film too, in MPEG-TS as well, and a live channel that is joined inside an advertisement shows its picture (#1937).
 - A recorded TV channel in HLS keeps its position after a seek when the clock of the stream starts again inside the
   film. Before, the position fell to minus 26 hours, and a seek near that place ended the film (#1936).

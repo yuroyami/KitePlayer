@@ -25,6 +25,26 @@ import kotlin.test.assertTrue
 class Scte35SpliceTest {
 
     @Test
+    fun aLongRunOfSplicesIsReadToTheEnd() = runBlocking {
+        val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
+        val file = checkNotNull(readTestFile("$mediaDir/tsoffset1400.ts")) { "testmedia is missing; run scripts/testmedia.sh" }
+        suspend fun packetsOf(bytes: ByteArray): Int {
+            val source = openSource(MediaItem.from(MediaIo.ofBytes(bytes), label = "scte35.ts"))
+            try {
+                source.selectStreams(source.streams.map { it.index }.toSet())
+                var count = 0
+                while (true) {
+                    (source.readPacket() ?: return count).close()
+                    count++
+                }
+            } finally {
+                source.close()
+            }
+        }
+        assertEquals(packetsOf(Scte35Injection(file).bytes), packetsOf(Scte35Injection(file, heartbeats = 40_000).bytes))
+    }
+
+    @Test
     fun theSplicesOfATransportStreamComeAtTheirTimes() = runBlocking {
         val mediaDir = formatMatrixMediaDir() ?: return@runBlocking
         val file = checkNotNull(readTestFile("$mediaDir/tsoffset1400.ts")) { "testmedia is missing; run scripts/testmedia.sh" }
@@ -143,8 +163,9 @@ internal fun id3Tag(title: String): ByteArray {
  * first picture with a break of 2 s, and a `time_signal` at 6 s, which states its time 10 s early
  * and adds the 10 s back in its `pts_adjustment`. With [late] the programme table names the stream
  * only from two seconds in. With [id3] the stream carries that tag instead, at 4 s from the first picture. With [otherProgramme] the stream belongs to a second programme.
+ * [heartbeats] is how many times the `splice_null` goes in, one after the other.
  */
-private class Scte35Injection(file: ByteArray, late: Boolean = false, otherProgramme: Boolean = false, id3: ByteArray? = null) {
+private class Scte35Injection(file: ByteArray, late: Boolean = false, otherProgramme: Boolean = false, id3: ByteArray? = null, heartbeats: Int = 1) {
     val firstVideoTicks: Long
     val arrivalTicks: Long
     val insertTicks: Long
@@ -235,7 +256,7 @@ private class Scte35Injection(file: ByteArray, late: Boolean = false, otherProgr
         // The sections follow the late table by some packets, as FFmpeg reports a new stream with the next one.
         val sectionsAfter = if (late) (insertAfter until packets).first { pid(it * 188) == pmtPid } + 100 else insertAfter
 
-        val out = ByteArray(file.size + (4 + packets) * 188)
+        val out = ByteArray(file.size + (3 + heartbeats + packets) * 188)
         var filled = 0
         fun write(from: ByteArray, start: Int = 0, end: Int = from.size) {
             from.copyInto(out, filled, start, end)
@@ -272,7 +293,7 @@ private class Scte35Injection(file: ByteArray, late: Boolean = false, otherProgr
             if (index == sectionsAfter && id3 != null) {
                 pes(spliceStreamPid, insertTicks, id3)
             } else if (index == sectionsAfter) {
-                for (one in listOf(heartbeat, now, insertSection, signal)) {
+                for (one in List(heartbeats) { heartbeat } + listOf(now, insertSection, signal)) {
                     packet(spliceStreamPid, counter, one)
                     counter = (counter + 1) and 15
                 }

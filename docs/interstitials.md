@@ -141,10 +141,13 @@ date range as for any other, and then the first asset starts in place of the mai
    in the same way.
 
 The player reads an `X-ASSET-LIST` through the same readers as an external subtitle file, and
-resolves each asset's `URI` against the list's address. It reads the list ahead (#1471): a pre-roll's
-as soon as the item is open, and any other's ten seconds before playback reaches it. A list that was
-read is used for a minute, because the addresses in it can expire. The server has five seconds to
-answer. Playback that reaches the interstitial before the answer waits there, with the status
+resolves each asset's `URI` against the list's address. An asset that a playlist or a list names gets
+`MediaItem.headers` only when it is on the item's own server (the same scheme, host and port). An ad
+server that needs a header of its own gets it from your `MediaIoResolver`.
+
+The player reads the list ahead (#1471): a pre-roll's as soon as the item is open, and any other's ten
+seconds before playback reaches it. A list that was read is used for a minute, because the addresses
+in it can expire. The server has five seconds to answer. Playback that reaches the interstitial before the answer waits there, with the status
 `Buffering`, and every command applies during that wait. After five seconds the interstitial ends
 with `Failed` and the main content plays on.
 

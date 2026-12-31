@@ -26,6 +26,27 @@ class PictureHandOverTest {
         harness.close()
     }
 
+    /** The queue is empty while the last picture is on its way to the screen, and the film has not ended then. */
+    @Test
+    fun aFilmEndsAfterItsLastPictureIsShown() = runTest {
+        val harness = CoreHarness(
+            this,
+            script = MediaScript(durationUs = 80_000, videoTimestampsUs = listOf(0L, 40_000L), videoKeyframesUs = setOf(0L), hasAudio = false),
+            renderer = RecordingRenderer(presentDuration = 200.milliseconds),
+        )
+        harness.openWithRenderer()
+        harness.core.play()
+        val playedFrom = testScheduler.currentTime
+        while (harness.core.snapshots.value.status != PlaybackStatus.Ended && testScheduler.currentTime - playedFrom < 5_000) {
+            harness.run(1.milliseconds)
+        }
+        assertEquals(PlaybackStatus.Ended, harness.core.snapshots.value.status)
+        assertEquals(2, assertNotNull(harness.renderer).count)
+        val took = testScheduler.currentTime - playedFrom
+        assertTrue(took >= 200, "it ended $took ms after play, and the last picture alone takes 200 ms to show")
+        harness.close()
+    }
+
     /** The text of a warning that is right names the time that passed, not the longest there could be. */
     @Test
     fun theWarningNamesTheTimeThatPassed() = runTest {

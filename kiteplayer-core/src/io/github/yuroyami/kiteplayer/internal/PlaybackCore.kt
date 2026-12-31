@@ -15395,6 +15395,11 @@ internal class PlaybackCore(
         if (!endOfStream.audioDecoderDrained || !endOfStream.videoDecoderDrained) return
         if (session.selectedQueues().any { it.count > 0 }) return
         if ((session.video?.queuedFrames ?: 0) > 0 && !stillImageFinished) return
+        // The last picture is on its way into the queue or from it to the screen, so the film has not ended.
+        if (session.video?.isHandingOver == true || session.videoInFlight.value > 0 && !stillImageFinished) {
+            wakeIn(WORKER_POLL)
+            return
+        }
 
         // Paused, the device takes nothing, so the tail cannot reach it and the ring cannot drain,
         // and the waits below counted the pause against their deadlines: after one the item was
@@ -18980,9 +18985,11 @@ internal class PlaybackCore(
         return listed.map { announcedAsset(resolveUriReference(listUri, it.uri), it.durationUs, primary, main) }
     }
 
-    /** An asset an HLS stream named, which opens with the main content's headers. */
-    private fun announcedAsset(uri: String, durationUs: Long?, primary: String, main: MediaItem) =
-        InterstitialAsset(uri, MediaItem(uri.withQuery("_HLS_primary_id", primary), headers = main.headers), durationUs)
+    /** An asset an HLS stream named. It gets the main content's headers on the main content's own server only. */
+    private fun announcedAsset(uri: String, durationUs: Long?, primary: String, main: MediaItem): InterstitialAsset {
+        val headers = if (sameHttpOrigin(uri, main.uri)) main.headers else emptyMap()
+        return InterstitialAsset(uri, MediaItem(uri.withQuery("_HLS_primary_id", primary), headers = headers), durationUs)
+    }
 
     /**
      * The read of [planned]'s assets, started now unless it already runs or ended less than
@@ -23481,11 +23488,11 @@ internal class PlaybackCore(
         const val INTERLEAVE_REACH_US = 10_000_000L
 
         /**
-         * How far the reads go past a slide that waits in the decoder for its next packets (#1920). Slides stay
-         * for a minute or two, and the sound between them is small. Not for a film, whose pictures are over when none
-         * comes for [INTERLEAVE_REACH_US].
+         * How far the reads go past a slide that waits for its next packets (#1920). FFmpeg 9 can write every
+         * slide of a Matroska film after all of its sound, so this is an hour, and the bytes of the read-ahead are
+         * the limit that counts. Not for a film, whose pictures are over when none comes for [INTERLEAVE_REACH_US].
          */
-        const val SLIDE_REACH_US = 300_000_000L
+        const val SLIDE_REACH_US = 3_600_000_000L
 
         /** Pictures this far apart are slides, and closer ones are a film. */
         const val SLIDE_GAP_US = 900_000L

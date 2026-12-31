@@ -140,6 +140,31 @@ class InterstitialTest {
         assertEquals(0, harness.ledger.liveCount, "nothing leaked")
     }
 
+    /** The headers that the asset of [range] opens with, when the film at films.example.test has a login. */
+    private suspend fun TestScope.headersOfTheAsset(range: HlsDateRange, config: PlayerConfig = PlayerConfig()): Map<String, String> {
+        val harness = harness(this, range, config)
+        var asset: MediaItem? = null
+        harness.backend.scriptFor = { item -> if ("/ad.m3u8" in item.uri) ad.also { asset = item } else null }
+        harness.core.open(MediaItem("https://films.example.test/film.m3u8", headers = mapOf("Authorization" to "Bearer film")))
+        harness.core.play()
+        assertTrue(harness.runUntil(5.seconds) { harness.core.interstitial.value != null }, "the asset started")
+        harness.close()
+        return assertNotNull(asset).headers
+    }
+
+    @Test
+    fun anAssetGetsTheHeadersOfTheItemOnlyOnTheServerOfTheItem() = runTest {
+        val login = mapOf("Authorization" to "Bearer film")
+        for ((server, expected) in listOf("films.example.test" to login, "ads.example.test" to emptyMap())) {
+            assertEquals(expected, headersOfTheAsset(range("X-ASSET-URI" to "https://$server/ad.m3u8")), server)
+            // The list itself stands on the item's server, and names an asset on either.
+            val list = "{\"ASSETS\":[{\"URI\":\"https://$server/ad.m3u8\",\"DURATION\":2}]}"
+            val resolver = MediaIoResolver { uri -> if ("ads.json" in uri) MediaIo.ofBytes(list.encodeToByteArray()).open() else null }
+            val listed = range("X-ASSET-LIST" to "https://films.example.test/ads.json").let { it.copy(attributes = it.attributes - "X-ASSET-URI") }
+            assertEquals(expected, headersOfTheAsset(listed, PlayerConfig(network = NetworkConfig(ioResolver = resolver))), "$server from a list")
+        }
+    }
+
     @Test
     fun withNoResumeOffsetTheMainContentResumesAfterTheTimeTheAssetPlayed() = runTest {
         val harness = harness(this, range())

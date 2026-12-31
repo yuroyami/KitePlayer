@@ -17,6 +17,7 @@ import platform.posix.sockaddr
 import platform.posix.socklen_tVar
 
 // These two calls are declared differently on Apple, Linux and Android, so each of them has a copy of this file.
+// Android has two copies, because socklen_t is signed on its 32-bit target and unsigned on the others.
 internal actual fun boundAddress(fd: Int): ByteArray? = memScoped {
     val bound = ByteArray(128)
     val length = alloc<socklen_tVar>()

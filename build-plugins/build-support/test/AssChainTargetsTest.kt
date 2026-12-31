@@ -18,7 +18,7 @@ class AssChainTargetsTest {
             .forEach { assertEquals("gnu", AssChain.archiveFormat(it), it) }
     }
 
-    /** The JVM jar carries libass for each desktop host of KiteFFmpeg 0.10.0, Intel Macs included (#1172). */
+    /** The JVM jar carries libass for each desktop host of KiteFFmpeg 0.10.2, Intel Macs included (#1172). */
     @Test
     fun everyDesktopHostHasAChainFolderAndALinker() {
         val hosts = setOf("macos-arm64", "macos-x64", "linux-x64", "linux-arm64", "windows-x64")

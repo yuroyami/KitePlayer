@@ -61,6 +61,10 @@ final class io.github.yuroyami.kiteplayer.output/CoreAudioSink : io.github.yuroy
         final fun <get-latencyQuality>(): io.github.yuroyami.kiteplayer/LatencyQuality // io.github.yuroyami.kiteplayer.output/CoreAudioSink.latencyQuality.<get-latencyQuality>|<get-latencyQuality>(){}[0]
     final val outputState // io.github.yuroyami.kiteplayer.output/CoreAudioSink.outputState|{}outputState[0]
         final fun <get-outputState>(): io.github.yuroyami.kiteplayer/AudioOutputState? // io.github.yuroyami.kiteplayer.output/CoreAudioSink.outputState.<get-outputState>|<get-outputState>(){}[0]
+    final val playsOnHeadphones // io.github.yuroyami.kiteplayer.output/CoreAudioSink.playsOnHeadphones|{}playsOnHeadphones[0]
+        final fun <get-playsOnHeadphones>(): kotlin/Boolean? // io.github.yuroyami.kiteplayer.output/CoreAudioSink.playsOnHeadphones.<get-playsOnHeadphones>|<get-playsOnHeadphones>(){}[0]
+    final val route // io.github.yuroyami.kiteplayer.output/CoreAudioSink.route|{}route[0]
+        final fun <get-route>(): io.github.yuroyami.kiteplayer/AudioRoute? // io.github.yuroyami.kiteplayer.output/CoreAudioSink.route.<get-route>|<get-route>(){}[0]
 
     final fun close() // io.github.yuroyami.kiteplayer.output/CoreAudioSink.close|close(){}[0]
     final fun latencyNanos(): kotlin/Long // io.github.yuroyami.kiteplayer.output/CoreAudioSink.latencyNanos|latencyNanos(){}[0]
@@ -227,6 +231,8 @@ final object io.github.yuroyami.kiteplayer.output/AppleOutputBackend : io.github
         final fun <get-audioSink>(): io.github.yuroyami.kiteplayer.spi/AudioSinkFactory // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.audioSink.<get-audioSink>|<get-audioSink>(){}[0]
     final val clock // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.clock|{}clock[0]
         final fun <get-clock>(): io.github.yuroyami.kiteplayer/MonotonicClock // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.clock.<get-clock>|<get-clock>(){}[0]
+    final val reducesMotion // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.reducesMotion|{}reducesMotion[0]
+        final fun <get-reducesMotion>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.reducesMotion.<get-reducesMotion>|<get-reducesMotion>(){}[0]
     final val subtitleRasterizer // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.subtitleRasterizer|{}subtitleRasterizer[0]
         final fun <get-subtitleRasterizer>(): io.github.yuroyami.kiteplayer.spi/SubtitleRasterizer // io.github.yuroyami.kiteplayer.output/AppleOutputBackend.subtitleRasterizer.<get-subtitleRasterizer>|<get-subtitleRasterizer>(){}[0]
 

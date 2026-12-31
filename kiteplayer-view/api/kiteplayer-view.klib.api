@@ -579,13 +579,6 @@ final class io.github.yuroyami.kiteplayer.view/MenuEntry { // io.github.yuroyami
         final fun <get-selected>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/MenuEntry.selected.<get-selected>|<get-selected>(){}[0]
 }
 
-final class io.github.yuroyami.kiteplayer.view/PageFullScreen : io.github.yuroyami.kiteplayer.view/KitePlayerFullScreen { // io.github.yuroyami.kiteplayer.view/PageFullScreen|null[0]
-    constructor <init>(kotlin.js/JsAny? = ...) // io.github.yuroyami.kiteplayer.view/PageFullScreen.<init>|<init>(kotlin.js.JsAny?){}[0]
-
-    final val isAvailable // io.github.yuroyami.kiteplayer.view/PageFullScreen.isAvailable|{}isAvailable[0]
-        final fun <get-isAvailable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PageFullScreen.isAvailable.<get-isAvailable>|<get-isAvailable>(){}[0]
-}
-
 final class io.github.yuroyami.kiteplayer.view/PanelReading { // io.github.yuroyami.kiteplayer.view/PanelReading|null[0]
     constructor <init>(io.github.yuroyami.kiteplayer/PlaybackStats, kotlin.collections/List<kotlin/Float>, kotlin.collections/List<kotlin/Float>, io.github.yuroyami.kiteplayer/VideoSize?, kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/PanelReading.<init>|<init>(io.github.yuroyami.kiteplayer.PlaybackStats;kotlin.collections.List<kotlin.Float>;kotlin.collections.List<kotlin.Float>;io.github.yuroyami.kiteplayer.VideoSize?;kotlin.Boolean){}[0]
 
@@ -1454,6 +1447,9 @@ final class io.github.yuroyami.kiteplayer.view/KitePlayerUIView : platform.UIKit
     final var controlsButtons // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsButtons|{}controlsButtons[0]
         final fun <get-controlsButtons>(): kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsButton> // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsButtons.<get-controlsButtons>|<get-controlsButtons>(){}[0]
         final fun <set-controlsButtons>(kotlin.collections/List<io.github.yuroyami.kiteplayer.view/PlayerControlsButton>) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsButtons.<set-controlsButtons>|<set-controlsButtons>(value:kotlin.collections.List<io.github.yuroyami.kiteplayer.view.PlayerControlsButton>){}[0]
+    final var controlsOptions // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsOptions|{}controlsOptions[0]
+        final fun <get-controlsOptions>(): io.github.yuroyami.kiteplayer.view/PlayerControlsOptions // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsOptions.<get-controlsOptions>|<get-controlsOptions>(){}[0]
+        final fun <set-controlsOptions>(io.github.yuroyami.kiteplayer.view/PlayerControlsOptions) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsOptions.<set-controlsOptions>|<set-controlsOptions>(value:io.github.yuroyami.kiteplayer.view.PlayerControlsOptions){}[0]
     final var controlsStrings // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsStrings|{}controlsStrings[0]
         final fun <get-controlsStrings>(): io.github.yuroyami.kiteplayer.view/PlayerControlsStrings // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsStrings.<get-controlsStrings>|<get-controlsStrings>(){}[0]
         final fun <set-controlsStrings>(io.github.yuroyami.kiteplayer.view/PlayerControlsStrings) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.controlsStrings.<set-controlsStrings>|<set-controlsStrings>(value:io.github.yuroyami.kiteplayer.view.PlayerControlsStrings){}[0]
@@ -1469,6 +1465,9 @@ final class io.github.yuroyami.kiteplayer.view/KitePlayerUIView : platform.UIKit
     final var matchesDisplayMode // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.matchesDisplayMode|{}matchesDisplayMode[0]
         final fun <get-matchesDisplayMode>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.matchesDisplayMode.<get-matchesDisplayMode>|<get-matchesDisplayMode>(){}[0]
         final fun <set-matchesDisplayMode>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.matchesDisplayMode.<set-matchesDisplayMode>|<set-matchesDisplayMode>(value:kotlin.Boolean){}[0]
+    final var onBack // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.onBack|{}onBack[0]
+        final fun <get-onBack>(): kotlin/Function0<kotlin/Unit>? // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.onBack.<get-onBack>|<get-onBack>(){}[0]
+        final fun <set-onBack>(kotlin/Function0<kotlin/Unit>?) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.onBack.<set-onBack>|<set-onBack>(value:kotlin.Function0<kotlin.Unit>?){}[0]
     final var onFullScreen // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.onFullScreen|{}onFullScreen[0]
         final fun <get-onFullScreen>(): kotlin/Function0<kotlin/Unit>? // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.onFullScreen.<get-onFullScreen>|<get-onFullScreen>(){}[0]
         final fun <set-onFullScreen>(kotlin/Function0<kotlin/Unit>?) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.onFullScreen.<set-onFullScreen>|<set-onFullScreen>(value:kotlin.Function0<kotlin.Unit>?){}[0]
@@ -1478,6 +1477,12 @@ final class io.github.yuroyami.kiteplayer.view/KitePlayerUIView : platform.UIKit
     final var player // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.player|{}player[0]
         final fun <get-player>(): io.github.yuroyami.kiteplayer/KitePlayer? // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.player.<get-player>|<get-player>(){}[0]
         final fun <set-player>(io.github.yuroyami.kiteplayer/KitePlayer?) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.player.<set-player>|<set-player>(value:io.github.yuroyami.kiteplayer.KitePlayer?){}[0]
+    final var poster // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.poster|{}poster[0]
+        final fun <get-poster>(): platform.UIKit/UIImage? // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.poster.<get-poster>|<get-poster>(){}[0]
+        final fun <set-poster>(platform.UIKit/UIImage?) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.poster.<set-poster>|<set-poster>(value:platform.UIKit.UIImage?){}[0]
+    final var posterOptions // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.posterOptions|{}posterOptions[0]
+        final fun <get-posterOptions>(): io.github.yuroyami.kiteplayer.view/PosterOptions // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.posterOptions.<get-posterOptions>|<get-posterOptions>(){}[0]
+        final fun <set-posterOptions>(io.github.yuroyami.kiteplayer.view/PosterOptions) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.posterOptions.<set-posterOptions>|<set-posterOptions>(value:io.github.yuroyami.kiteplayer.view.PosterOptions){}[0]
     final var preferMetal // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.preferMetal|{}preferMetal[0]
         final fun <get-preferMetal>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.preferMetal.<get-preferMetal>|<get-preferMetal>(){}[0]
         final fun <set-preferMetal>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.preferMetal.<set-preferMetal>|<set-preferMetal>(<set-?>:kotlin.Boolean){}[0]
@@ -1487,6 +1492,9 @@ final class io.github.yuroyami.kiteplayer.view/KitePlayerUIView : platform.UIKit
     final var showsControls // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.showsControls|{}showsControls[0]
         final fun <get-showsControls>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.showsControls.<get-showsControls>|<get-showsControls>(){}[0]
         final fun <set-showsControls>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.showsControls.<set-showsControls>|<set-showsControls>(value:kotlin.Boolean){}[0]
+    final var showsCoverAsPoster // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.showsCoverAsPoster|{}showsCoverAsPoster[0]
+        final fun <get-showsCoverAsPoster>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.showsCoverAsPoster.<get-showsCoverAsPoster>|<get-showsCoverAsPoster>(){}[0]
+        final fun <set-showsCoverAsPoster>(kotlin/Boolean) // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.showsCoverAsPoster.<set-showsCoverAsPoster>|<set-showsCoverAsPoster>(value:kotlin.Boolean){}[0]
 
     final fun didMoveToWindow() // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.didMoveToWindow|objc:didMoveToWindow[0]
     final fun layoutSubviews() // io.github.yuroyami.kiteplayer.view/KitePlayerUIView.layoutSubviews|objc:layoutSubviews[0]
@@ -1504,6 +1512,22 @@ final class io.github.yuroyami.kiteplayer.view/KiteRoutePicker : platform.UIKit/
     final var tint // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.tint|{}tint[0]
         final fun <get-tint>(): platform.UIKit/UIColor // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.tint.<get-tint>|<get-tint>(){}[0]
         final fun <set-tint>(platform.UIKit/UIColor) // io.github.yuroyami.kiteplayer.view/KiteRoutePicker.tint.<set-tint>|<set-tint>(value:platform.UIKit.UIColor){}[0]
+}
+
+// Targets: [ios]
+final class io.github.yuroyami.kiteplayer.view/SceneFullScreen : io.github.yuroyami.kiteplayer.view/KitePlayerFullScreen { // io.github.yuroyami.kiteplayer.view/SceneFullScreen|null[0]
+    constructor <init>(platform.UIKit/UIWindowScene? = ...) // io.github.yuroyami.kiteplayer.view/SceneFullScreen.<init>|<init>(platform.UIKit.UIWindowScene?){}[0]
+}
+
+// Targets: [ios]
+final class io.github.yuroyami.kiteplayer.view/ScreenBrightness : io.github.yuroyami.kiteplayer.view/PictureBrightness { // io.github.yuroyami.kiteplayer.view/ScreenBrightness|null[0]
+    constructor <init>() // io.github.yuroyami.kiteplayer.view/ScreenBrightness.<init>|<init>(){}[0]
+
+    final var level // io.github.yuroyami.kiteplayer.view/ScreenBrightness.level|{}level[0]
+        final fun <get-level>(): kotlin/Float // io.github.yuroyami.kiteplayer.view/ScreenBrightness.level.<get-level>|<get-level>(){}[0]
+        final fun <set-level>(kotlin/Float) // io.github.yuroyami.kiteplayer.view/ScreenBrightness.level.<set-level>|<set-level>(kotlin.Float){}[0]
+
+    final fun restore() // io.github.yuroyami.kiteplayer.view/ScreenBrightness.restore|restore(){}[0]
 }
 
 // Targets: [ios]
@@ -1546,6 +1570,12 @@ final class io.github.yuroyami.kiteplayer.view/KitePlayerNSView : platform.AppKi
     final fun viewDidMoveToWindow() // io.github.yuroyami.kiteplayer.view/KitePlayerNSView.viewDidMoveToWindow|objc:viewDidMoveToWindow[0]
 }
 
+// Targets: [macosArm64]
+final class io.github.yuroyami.kiteplayer.view/WindowFullScreen : io.github.yuroyami.kiteplayer.view/KitePlayerFullScreen { // io.github.yuroyami.kiteplayer.view/WindowFullScreen|null[0]
+    constructor <init>(kotlin/Function0<platform.AppKit/NSWindow?>) // io.github.yuroyami.kiteplayer.view/WindowFullScreen.<init>|<init>(kotlin.Function0<platform.AppKit.NSWindow?>){}[0]
+    constructor <init>(platform.AppKit/NSWindow) // io.github.yuroyami.kiteplayer.view/WindowFullScreen.<init>|<init>(platform.AppKit.NSWindow){}[0]
+}
+
 // Targets: [wasmJs]
 final enum class io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode : kotlin/Enum<io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode> { // io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode|null[0]
     enum entry DocumentWindow // io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode.DocumentWindow|null[0]
@@ -1556,4 +1586,12 @@ final enum class io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode : ko
 
     final fun valueOf(kotlin/String): io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode // io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode> // io.github.yuroyami.kiteplayer.view/WebPictureInPictureMode.values|values#static(){}[0]
+}
+
+// Targets: [wasmJs]
+final class io.github.yuroyami.kiteplayer.view/PageFullScreen : io.github.yuroyami.kiteplayer.view/KitePlayerFullScreen { // io.github.yuroyami.kiteplayer.view/PageFullScreen|null[0]
+    constructor <init>(kotlin.js/JsAny? = ...) // io.github.yuroyami.kiteplayer.view/PageFullScreen.<init>|<init>(kotlin.js.JsAny?){}[0]
+
+    final val isAvailable // io.github.yuroyami.kiteplayer.view/PageFullScreen.isAvailable|{}isAvailable[0]
+        final fun <get-isAvailable>(): kotlin/Boolean // io.github.yuroyami.kiteplayer.view/PageFullScreen.isAvailable.<get-isAvailable>|<get-isAvailable>(){}[0]
 }

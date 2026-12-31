@@ -1499,12 +1499,14 @@ abstract interface io.github.yuroyami.kiteplayer.spi/PlayerMediaSource : kotlin/
     open fun decodesVariant(kotlin/Int): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.decodesVariant|decodesVariant(kotlin.Int){}[0]
     open fun fromSegmentTime(io.github.yuroyami.kiteplayer/Pts): io.github.yuroyami.kiteplayer/Pts // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.fromSegmentTime|fromSegmentTime(io.github.yuroyami.kiteplayer.Pts){}[0]
     open fun interrupt(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.interrupt|interrupt(){}[0]
+    open fun learnDuration(io.github.yuroyami.kiteplayer/Pts) // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.learnDuration|learnDuration(io.github.yuroyami.kiteplayer.Pts){}[0]
     open fun leavesOut(io.github.yuroyami.kiteplayer/Pts, io.github.yuroyami.kiteplayer/Pts): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.leavesOut|leavesOut(io.github.yuroyami.kiteplayer.Pts;io.github.yuroyami.kiteplayer.Pts){}[0]
     open fun pauseReading(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.pauseReading|pauseReading(){}[0]
     open fun positionAtTimeOfDay(kotlin/Long): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.positionAtTimeOfDay|positionAtTimeOfDay(kotlin.Long){}[0]
     open fun resumeReading(): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.resumeReading|resumeReading(){}[0]
     open fun timeOfDayAt(io.github.yuroyami.kiteplayer/Pts): kotlin/Long? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.timeOfDayAt|timeOfDayAt(io.github.yuroyami.kiteplayer.Pts){}[0]
     open suspend fun frameCounter(io.github.yuroyami.kiteplayer.spi/PlayerStreamInfo): io.github.yuroyami.kiteplayer.spi/FrameCounter? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.frameCounter|frameCounter(io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo){}[0]
+    open suspend fun measureDuration(): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.measureDuration|measureDuration(){}[0]
     open suspend fun openRelated(kotlin/String): io.github.yuroyami.kiteplayer/MediaIo? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.openRelated|openRelated(kotlin.String){}[0]
     open suspend fun seekToKeyframe(io.github.yuroyami.kiteplayer/Pts, io.github.yuroyami.kiteplayer/KeyframeChoice): io.github.yuroyami.kiteplayer/Pts? // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.seekToKeyframe|seekToKeyframe(io.github.yuroyami.kiteplayer.Pts;io.github.yuroyami.kiteplayer.KeyframeChoice){}[0]
     open suspend fun seekToSound(io.github.yuroyami.kiteplayer/Pts): kotlin/Boolean // io.github.yuroyami.kiteplayer.spi/PlayerMediaSource.seekToSound|seekToSound(io.github.yuroyami.kiteplayer.Pts){}[0]
@@ -5103,6 +5105,7 @@ final class io.github.yuroyami.kiteplayer/KitePlayer : kotlin/AutoCloseable { //
     final suspend fun framePosition(): io.github.yuroyami.kiteplayer/FramePosition // io.github.yuroyami.kiteplayer/KitePlayer.framePosition|framePosition(){}[0]
     final suspend fun inspect(io.github.yuroyami.kiteplayer/MediaItem): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/KitePlayer.inspect|inspect(io.github.yuroyami.kiteplayer.MediaItem){}[0]
     final suspend fun inspect(io.github.yuroyami.kiteplayer/MediaItem, kotlin/Boolean): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/KitePlayer.inspect|inspect(io.github.yuroyami.kiteplayer.MediaItem;kotlin.Boolean){}[0]
+    final suspend fun inspect(io.github.yuroyami.kiteplayer/MediaItem, kotlin/Boolean, kotlin/Boolean): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/KitePlayer.inspect|inspect(io.github.yuroyami.kiteplayer.MediaItem;kotlin.Boolean;kotlin.Boolean){}[0]
     final suspend fun loadSessionData(io.github.yuroyami.kiteplayer/HlsSessionData): kotlin/ByteArray // io.github.yuroyami.kiteplayer/KitePlayer.loadSessionData|loadSessionData(io.github.yuroyami.kiteplayer.HlsSessionData){}[0]
     final suspend fun measureLoudness(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer/TrackId? = ...): io.github.yuroyami.kiteplayer/MeasuredLoudness? // io.github.yuroyami.kiteplayer/KitePlayer.measureLoudness|measureLoudness(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.TrackId?){}[0]
     final suspend fun moveInQueue(kotlin/Int, kotlin/Int) // io.github.yuroyami.kiteplayer/KitePlayer.moveInQueue|moveInQueue(kotlin.Int;kotlin.Int){}[0]
@@ -5348,7 +5351,7 @@ final class io.github.yuroyami.kiteplayer/MediaFingerprint { // io.github.yuroya
 
 final class io.github.yuroyami.kiteplayer/MediaInspection { // io.github.yuroyami.kiteplayer/MediaInspection|null[0]
     constructor <init>(kotlin.time/Duration?, io.github.yuroyami.kiteplayer/Tracks, kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter>, kotlin/Boolean, kotlin/Long? = ...) // io.github.yuroyami.kiteplayer/MediaInspection.<init>|<init>(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?){}[0]
-    constructor <init>(kotlin.time/Duration?, io.github.yuroyami.kiteplayer/Tracks, kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter>, kotlin/Boolean, kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/InspectedRun> = ..., io.github.yuroyami.kiteplayer/CoverArt? = ..., io.github.yuroyami.kiteplayer/MediaContainer? = ..., kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ...) // io.github.yuroyami.kiteplayer/MediaInspection.<init>|<init>(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.InspectedRun>;io.github.yuroyami.kiteplayer.CoverArt?;io.github.yuroyami.kiteplayer.MediaContainer?;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>){}[0]
+    constructor <init>(kotlin.time/Duration?, io.github.yuroyami.kiteplayer/Tracks, kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter>, kotlin/Boolean, kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/InspectedRun> = ..., io.github.yuroyami.kiteplayer/CoverArt? = ..., io.github.yuroyami.kiteplayer/MediaContainer? = ..., kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/MediaInspection.<init>|<init>(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.InspectedRun>;io.github.yuroyami.kiteplayer.CoverArt?;io.github.yuroyami.kiteplayer.MediaContainer?;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Boolean){}[0]
 
     final val chapters // io.github.yuroyami.kiteplayer/MediaInspection.chapters|{}chapters[0]
         final fun <get-chapters>(): kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> // io.github.yuroyami.kiteplayer/MediaInspection.chapters.<get-chapters>|<get-chapters>(){}[0]
@@ -5360,6 +5363,8 @@ final class io.github.yuroyami.kiteplayer/MediaInspection { // io.github.yuroyam
         final fun <get-coverArt>(): io.github.yuroyami.kiteplayer/CoverArt? // io.github.yuroyami.kiteplayer/MediaInspection.coverArt.<get-coverArt>|<get-coverArt>(){}[0]
     final val duration // io.github.yuroyami.kiteplayer/MediaInspection.duration|{}duration[0]
         final fun <get-duration>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/MediaInspection.duration.<get-duration>|<get-duration>(){}[0]
+    final val durationIsEstimate // io.github.yuroyami.kiteplayer/MediaInspection.durationIsEstimate|{}durationIsEstimate[0]
+        final fun <get-durationIsEstimate>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/MediaInspection.durationIsEstimate.<get-durationIsEstimate>|<get-durationIsEstimate>(){}[0]
     final val metadata // io.github.yuroyami.kiteplayer/MediaInspection.metadata|{}metadata[0]
         final fun <get-metadata>(): kotlin.collections/Map<kotlin/String, kotlin/String> // io.github.yuroyami.kiteplayer/MediaInspection.metadata.<get-metadata>|<get-metadata>(){}[0]
     final val runs // io.github.yuroyami.kiteplayer/MediaInspection.runs|{}runs[0]
@@ -5374,7 +5379,7 @@ final class io.github.yuroyami.kiteplayer/MediaInspection { // io.github.yuroyam
         final fun <get-tracks>(): io.github.yuroyami.kiteplayer/Tracks // io.github.yuroyami.kiteplayer/MediaInspection.tracks.<get-tracks>|<get-tracks>(){}[0]
 
     final fun copy(kotlin.time/Duration? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin/Boolean = ..., kotlin/Long? = ...): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/MediaInspection.copy|copy(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?){}[0]
-    final fun copy(kotlin.time/Duration? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin/Boolean = ..., kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/InspectedRun> = ..., io.github.yuroyami.kiteplayer/CoverArt? = ..., io.github.yuroyami.kiteplayer/MediaContainer? = ..., kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ...): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/MediaInspection.copy|copy(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.InspectedRun>;io.github.yuroyami.kiteplayer.CoverArt?;io.github.yuroyami.kiteplayer.MediaContainer?;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>){}[0]
+    final fun copy(kotlin.time/Duration? = ..., io.github.yuroyami.kiteplayer/Tracks = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/Chapter> = ..., kotlin/Boolean = ..., kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/InspectedRun> = ..., io.github.yuroyami.kiteplayer/CoverArt? = ..., io.github.yuroyami.kiteplayer/MediaContainer? = ..., kotlin/Long? = ..., kotlin.collections/List<io.github.yuroyami.kiteplayer/MediaItem> = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/MediaInspection.copy|copy(kotlin.time.Duration?;io.github.yuroyami.kiteplayer.Tracks;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.List<io.github.yuroyami.kiteplayer.Chapter>;kotlin.Boolean;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.InspectedRun>;io.github.yuroyami.kiteplayer.CoverArt?;io.github.yuroyami.kiteplayer.MediaContainer?;kotlin.Long?;kotlin.collections.List<io.github.yuroyami.kiteplayer.MediaItem>;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/MediaInspection.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/MediaInspection.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/MediaInspection.toString|toString(){}[0]
@@ -7729,6 +7734,124 @@ final class io.github.yuroyami.kiteplayer/VideoTransform { // io.github.yuroyami
     }
 }
 
+final class io.github.yuroyami.kiteplayer/ViewerCheck { // io.github.yuroyami.kiteplayer/ViewerCheck|null[0]
+    constructor <init>(kotlin.time/Duration? = ..., kotlin/Int? = ..., kotlin.time/Duration = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/ViewerCheck.<init>|<init>(kotlin.time.Duration?;kotlin.Int?;kotlin.time.Duration;kotlin.Boolean){}[0]
+
+    final val after // io.github.yuroyami.kiteplayer/ViewerCheck.after|{}after[0]
+        final fun <get-after>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/ViewerCheck.after.<get-after>|<get-after>(){}[0]
+    final val afterMillis // io.github.yuroyami.kiteplayer/ViewerCheck.afterMillis|{}afterMillis[0]
+        final fun <get-afterMillis>(): kotlin/Long? // io.github.yuroyami.kiteplayer/ViewerCheck.afterMillis.<get-afterMillis>|<get-afterMillis>(){}[0]
+    final val atItemEnd // io.github.yuroyami.kiteplayer/ViewerCheck.atItemEnd|{}atItemEnd[0]
+        final fun <get-atItemEnd>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/ViewerCheck.atItemEnd.<get-atItemEnd>|<get-atItemEnd>(){}[0]
+    final val items // io.github.yuroyami.kiteplayer/ViewerCheck.items|{}items[0]
+        final fun <get-items>(): kotlin/Int? // io.github.yuroyami.kiteplayer/ViewerCheck.items.<get-items>|<get-items>(){}[0]
+    final val wait // io.github.yuroyami.kiteplayer/ViewerCheck.wait|{}wait[0]
+        final fun <get-wait>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/ViewerCheck.wait.<get-wait>|<get-wait>(){}[0]
+    final val waitMillis // io.github.yuroyami.kiteplayer/ViewerCheck.waitMillis|{}waitMillis[0]
+        final fun <get-waitMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/ViewerCheck.waitMillis.<get-waitMillis>|<get-waitMillis>(){}[0]
+
+    final fun copy(kotlin.time/Duration? = ..., kotlin/Int? = ..., kotlin.time/Duration = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/ViewerCheck // io.github.yuroyami.kiteplayer/ViewerCheck.copy|copy(kotlin.time.Duration?;kotlin.Int?;kotlin.time.Duration;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/ViewerCheck.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/ViewerCheck.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/ViewerCheck.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer/ViewerCheck.Companion|null[0]
+        final fun ofMillis(kotlin/Long?, kotlin/Int?, kotlin/Long, kotlin/Boolean): io.github.yuroyami.kiteplayer/ViewerCheck // io.github.yuroyami.kiteplayer/ViewerCheck.Companion.ofMillis|ofMillis(kotlin.Long?;kotlin.Int?;kotlin.Long;kotlin.Boolean){}[0]
+    }
+}
+
+final class io.github.yuroyami.kiteplayer/ViewerRules { // io.github.yuroyami.kiteplayer/ViewerRules|null[0]
+    constructor <init>(io.github.yuroyami.kiteplayer/ViewerSeeking = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/ViewerRules.<init>|<init>(io.github.yuroyami.kiteplayer.ViewerSeeking;kotlin.Boolean){}[0]
+
+    final val fasterSpeed // io.github.yuroyami.kiteplayer/ViewerRules.fasterSpeed|{}fasterSpeed[0]
+        final fun <get-fasterSpeed>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/ViewerRules.fasterSpeed.<get-fasterSpeed>|<get-fasterSpeed>(){}[0]
+    final val seeking // io.github.yuroyami.kiteplayer/ViewerRules.seeking|{}seeking[0]
+        final fun <get-seeking>(): io.github.yuroyami.kiteplayer/ViewerSeeking // io.github.yuroyami.kiteplayer/ViewerRules.seeking.<get-seeking>|<get-seeking>(){}[0]
+
+    final fun copy(io.github.yuroyami.kiteplayer/ViewerSeeking = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/ViewerRules // io.github.yuroyami.kiteplayer/ViewerRules.copy|copy(io.github.yuroyami.kiteplayer.ViewerSeeking;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/ViewerRules.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/ViewerRules.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/ViewerRules.toString|toString(){}[0]
+}
+
+final class io.github.yuroyami.kiteplayer/WatchEntry { // io.github.yuroyami.kiteplayer/WatchEntry|null[0]
+    constructor <init>(kotlin/String, kotlin.time/Duration, kotlin.time/Duration, kotlin/Long, kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/KeptTracks? = ..., kotlin/Double = ..., kotlin/String? = ...) // io.github.yuroyami.kiteplayer/WatchEntry.<init>|<init>(kotlin.String;kotlin.time.Duration;kotlin.time.Duration;kotlin.Long;kotlin.Boolean;io.github.yuroyami.kiteplayer.KeptTracks?;kotlin.Double;kotlin.String?){}[0]
+
+    final val duration // io.github.yuroyami.kiteplayer/WatchEntry.duration|{}duration[0]
+        final fun <get-duration>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/WatchEntry.duration.<get-duration>|<get-duration>(){}[0]
+    final val durationMillis // io.github.yuroyami.kiteplayer/WatchEntry.durationMillis|{}durationMillis[0]
+        final fun <get-durationMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/WatchEntry.durationMillis.<get-durationMillis>|<get-durationMillis>(){}[0]
+    final val isSeen // io.github.yuroyami.kiteplayer/WatchEntry.isSeen|{}isSeen[0]
+        final fun <get-isSeen>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/WatchEntry.isSeen.<get-isSeen>|<get-isSeen>(){}[0]
+    final val key // io.github.yuroyami.kiteplayer/WatchEntry.key|{}key[0]
+        final fun <get-key>(): kotlin/String // io.github.yuroyami.kiteplayer/WatchEntry.key.<get-key>|<get-key>(){}[0]
+    final val position // io.github.yuroyami.kiteplayer/WatchEntry.position|{}position[0]
+        final fun <get-position>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/WatchEntry.position.<get-position>|<get-position>(){}[0]
+    final val positionMillis // io.github.yuroyami.kiteplayer/WatchEntry.positionMillis|{}positionMillis[0]
+        final fun <get-positionMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/WatchEntry.positionMillis.<get-positionMillis>|<get-positionMillis>(){}[0]
+    final val speed // io.github.yuroyami.kiteplayer/WatchEntry.speed|{}speed[0]
+        final fun <get-speed>(): kotlin/Double // io.github.yuroyami.kiteplayer/WatchEntry.speed.<get-speed>|<get-speed>(){}[0]
+    final val title // io.github.yuroyami.kiteplayer/WatchEntry.title|{}title[0]
+        final fun <get-title>(): kotlin/String? // io.github.yuroyami.kiteplayer/WatchEntry.title.<get-title>|<get-title>(){}[0]
+    final val tracks // io.github.yuroyami.kiteplayer/WatchEntry.tracks|{}tracks[0]
+        final fun <get-tracks>(): io.github.yuroyami.kiteplayer/KeptTracks? // io.github.yuroyami.kiteplayer/WatchEntry.tracks.<get-tracks>|<get-tracks>(){}[0]
+    final val watchedAtMillis // io.github.yuroyami.kiteplayer/WatchEntry.watchedAtMillis|{}watchedAtMillis[0]
+        final fun <get-watchedAtMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/WatchEntry.watchedAtMillis.<get-watchedAtMillis>|<get-watchedAtMillis>(){}[0]
+
+    final fun copy(kotlin/String = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Long = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/KeptTracks? = ..., kotlin/Double = ..., kotlin/String? = ...): io.github.yuroyami.kiteplayer/WatchEntry // io.github.yuroyami.kiteplayer/WatchEntry.copy|copy(kotlin.String;kotlin.time.Duration;kotlin.time.Duration;kotlin.Long;kotlin.Boolean;io.github.yuroyami.kiteplayer.KeptTracks?;kotlin.Double;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/WatchEntry.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/WatchEntry.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/WatchEntry.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer/WatchEntry.Companion|null[0]
+        final fun ofMillis(kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Boolean, io.github.yuroyami.kiteplayer/KeptTracks?, kotlin/Double, kotlin/String?): io.github.yuroyami.kiteplayer/WatchEntry // io.github.yuroyami.kiteplayer/WatchEntry.Companion.ofMillis|ofMillis(kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Boolean;io.github.yuroyami.kiteplayer.KeptTracks?;kotlin.Double;kotlin.String?){}[0]
+    }
+}
+
+final class io.github.yuroyami.kiteplayer/WatchHistory { // io.github.yuroyami.kiteplayer/WatchHistory|null[0]
+    constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer/WatchEntry> = ..., io.github.yuroyami.kiteplayer/WatchHistoryRules = ..., io.github.yuroyami.kiteplayer/WatchHistoryStore? = ...) // io.github.yuroyami.kiteplayer/WatchHistory.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.WatchEntry>;io.github.yuroyami.kiteplayer.WatchHistoryRules;io.github.yuroyami.kiteplayer.WatchHistoryStore?){}[0]
+
+    final val entries // io.github.yuroyami.kiteplayer/WatchHistory.entries|{}entries[0]
+        final fun <get-entries>(): kotlinx.coroutines.flow/StateFlow<kotlin.collections/List<io.github.yuroyami.kiteplayer/WatchEntry>> // io.github.yuroyami.kiteplayer/WatchHistory.entries.<get-entries>|<get-entries>(){}[0]
+    final val rules // io.github.yuroyami.kiteplayer/WatchHistory.rules|{}rules[0]
+        final fun <get-rules>(): io.github.yuroyami.kiteplayer/WatchHistoryRules // io.github.yuroyami.kiteplayer/WatchHistory.rules.<get-rules>|<get-rules>(){}[0]
+
+    final fun clear() // io.github.yuroyami.kiteplayer/WatchHistory.clear|clear(){}[0]
+    final fun entryOf(io.github.yuroyami.kiteplayer/MediaItem): io.github.yuroyami.kiteplayer/WatchEntry? // io.github.yuroyami.kiteplayer/WatchHistory.entryOf|entryOf(io.github.yuroyami.kiteplayer.MediaItem){}[0]
+    final fun put(io.github.yuroyami.kiteplayer/WatchEntry) // io.github.yuroyami.kiteplayer/WatchHistory.put|put(io.github.yuroyami.kiteplayer.WatchEntry){}[0]
+    final fun remove(kotlin/String) // io.github.yuroyami.kiteplayer/WatchHistory.remove|remove(kotlin.String){}[0]
+    final suspend fun flush() // io.github.yuroyami.kiteplayer/WatchHistory.flush|flush(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer/WatchHistory.Companion|null[0]
+        final fun keyOf(io.github.yuroyami.kiteplayer/MediaItem): kotlin/String // io.github.yuroyami.kiteplayer/WatchHistory.Companion.keyOf|keyOf(io.github.yuroyami.kiteplayer.MediaItem){}[0]
+        final suspend fun load(io.github.yuroyami.kiteplayer/WatchHistoryStore, io.github.yuroyami.kiteplayer/WatchHistoryRules = ...): io.github.yuroyami.kiteplayer/WatchHistory // io.github.yuroyami.kiteplayer/WatchHistory.Companion.load|load(io.github.yuroyami.kiteplayer.WatchHistoryStore;io.github.yuroyami.kiteplayer.WatchHistoryRules){}[0]
+    }
+}
+
+final class io.github.yuroyami.kiteplayer/WatchHistoryRules { // io.github.yuroyami.kiteplayer/WatchHistoryRules|null[0]
+    constructor <init>(kotlin.time/Duration = ..., kotlin/Double = ..., kotlin/Int = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/WatchHistoryRules.<init>|<init>(kotlin.time.Duration;kotlin.Double;kotlin.Int;kotlin.Boolean){}[0]
+
+    final val maximumEntries // io.github.yuroyami.kiteplayer/WatchHistoryRules.maximumEntries|{}maximumEntries[0]
+        final fun <get-maximumEntries>(): kotlin/Int // io.github.yuroyami.kiteplayer/WatchHistoryRules.maximumEntries.<get-maximumEntries>|<get-maximumEntries>(){}[0]
+    final val minimumLength // io.github.yuroyami.kiteplayer/WatchHistoryRules.minimumLength|{}minimumLength[0]
+        final fun <get-minimumLength>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/WatchHistoryRules.minimumLength.<get-minimumLength>|<get-minimumLength>(){}[0]
+    final val minimumLengthMillis // io.github.yuroyami.kiteplayer/WatchHistoryRules.minimumLengthMillis|{}minimumLengthMillis[0]
+        final fun <get-minimumLengthMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/WatchHistoryRules.minimumLengthMillis.<get-minimumLengthMillis>|<get-minimumLengthMillis>(){}[0]
+    final val resumes // io.github.yuroyami.kiteplayer/WatchHistoryRules.resumes|{}resumes[0]
+        final fun <get-resumes>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/WatchHistoryRules.resumes.<get-resumes>|<get-resumes>(){}[0]
+    final val seenAt // io.github.yuroyami.kiteplayer/WatchHistoryRules.seenAt|{}seenAt[0]
+        final fun <get-seenAt>(): kotlin/Double // io.github.yuroyami.kiteplayer/WatchHistoryRules.seenAt.<get-seenAt>|<get-seenAt>(){}[0]
+
+    final fun copy(kotlin.time/Duration = ..., kotlin/Double = ..., kotlin/Int = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/WatchHistoryRules // io.github.yuroyami.kiteplayer/WatchHistoryRules.copy|copy(kotlin.time.Duration;kotlin.Double;kotlin.Int;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/WatchHistoryRules.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/WatchHistoryRules.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/WatchHistoryRules.toString|toString(){}[0]
+
+    final object Companion { // io.github.yuroyami.kiteplayer/WatchHistoryRules.Companion|null[0]
+        final fun ofMillis(kotlin/Long, kotlin/Double, kotlin/Int, kotlin/Boolean): io.github.yuroyami.kiteplayer/WatchHistoryRules // io.github.yuroyami.kiteplayer/WatchHistoryRules.Companion.ofMillis|ofMillis(kotlin.Long;kotlin.Double;kotlin.Int;kotlin.Boolean){}[0]
+    }
+}
+
 final value class io.github.yuroyami.kiteplayer/Generation : kotlin/Comparable<io.github.yuroyami.kiteplayer/Generation> { // io.github.yuroyami.kiteplayer/Generation|null[0]
     constructor <init>(kotlin/Long) // io.github.yuroyami.kiteplayer/Generation.<init>|<init>(kotlin.Long){}[0]
 
@@ -9602,6 +9725,7 @@ final suspend fun io.github.yuroyami.kiteplayer.spi/currentLiveMemory(): io.gith
 final suspend fun io.github.yuroyami.kiteplayer.spi/currentWantedBytes(kotlin/String): kotlin.ranges/LongRange? // io.github.yuroyami.kiteplayer.spi/currentWantedBytes|currentWantedBytes(kotlin.String){}[0]
 final suspend fun io.github.yuroyami.kiteplayer/inspect(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/MediaBackend): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/inspect|inspect(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.MediaBackend){}[0]
 final suspend fun io.github.yuroyami.kiteplayer/inspect(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/MediaBackend, kotlin/Boolean): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/inspect|inspect(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.MediaBackend;kotlin.Boolean){}[0]
+final suspend fun io.github.yuroyami.kiteplayer/inspect(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/MediaBackend, kotlin/Boolean, kotlin/Boolean): io.github.yuroyami.kiteplayer/MediaInspection // io.github.yuroyami.kiteplayer/inspect|inspect(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.MediaBackend;kotlin.Boolean;kotlin.Boolean){}[0]
 final suspend fun io.github.yuroyami.kiteplayer/scanAudio(io.github.yuroyami.kiteplayer/MediaItem, io.github.yuroyami.kiteplayer.spi/MediaBackend, io.github.yuroyami.kiteplayer/TrackId? = ..., io.github.yuroyami.kiteplayer/AudioScanRange? = ..., io.github.yuroyami.kiteplayer/AudioScanSink): io.github.yuroyami.kiteplayer/AudioScanResult // io.github.yuroyami.kiteplayer/scanAudio|scanAudio(io.github.yuroyami.kiteplayer.MediaItem;io.github.yuroyami.kiteplayer.spi.MediaBackend;io.github.yuroyami.kiteplayer.TrackId?;io.github.yuroyami.kiteplayer.AudioScanRange?;io.github.yuroyami.kiteplayer.AudioScanSink){}[0]
 
 // Targets: [native]
@@ -9622,124 +9746,6 @@ final class io.github.yuroyami.kiteplayer.spi/NativeRingHandoff { // io.github.y
         final fun <get-format>(): io.github.yuroyami.kiteplayer.spi/AudioFormat // io.github.yuroyami.kiteplayer.spi/NativeRingHandoff.format.<get-format>|<get-format>(){}[0]
     final val ring // io.github.yuroyami.kiteplayer.spi/NativeRingHandoff.ring|{}ring[0]
         final fun <get-ring>(): io.github.yuroyami.kiteplayer.spi/NativeRingAddress // io.github.yuroyami.kiteplayer.spi/NativeRingHandoff.ring.<get-ring>|<get-ring>(){}[0]
-}
-
-final class io.github.yuroyami.kiteplayer/ViewerCheck { // io.github.yuroyami.kiteplayer/ViewerCheck|null[0]
-    constructor <init>(kotlin.time/Duration? = ..., kotlin/Int? = ..., kotlin.time/Duration = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/ViewerCheck.<init>|<init>(kotlin.time.Duration?;kotlin.Int?;kotlin.time.Duration;kotlin.Boolean){}[0]
-
-    final val after // io.github.yuroyami.kiteplayer/ViewerCheck.after|{}after[0]
-        final fun <get-after>(): kotlin.time/Duration? // io.github.yuroyami.kiteplayer/ViewerCheck.after.<get-after>|<get-after>(){}[0]
-    final val afterMillis // io.github.yuroyami.kiteplayer/ViewerCheck.afterMillis|{}afterMillis[0]
-        final fun <get-afterMillis>(): kotlin/Long? // io.github.yuroyami.kiteplayer/ViewerCheck.afterMillis.<get-afterMillis>|<get-afterMillis>(){}[0]
-    final val atItemEnd // io.github.yuroyami.kiteplayer/ViewerCheck.atItemEnd|{}atItemEnd[0]
-        final fun <get-atItemEnd>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/ViewerCheck.atItemEnd.<get-atItemEnd>|<get-atItemEnd>(){}[0]
-    final val items // io.github.yuroyami.kiteplayer/ViewerCheck.items|{}items[0]
-        final fun <get-items>(): kotlin/Int? // io.github.yuroyami.kiteplayer/ViewerCheck.items.<get-items>|<get-items>(){}[0]
-    final val wait // io.github.yuroyami.kiteplayer/ViewerCheck.wait|{}wait[0]
-        final fun <get-wait>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/ViewerCheck.wait.<get-wait>|<get-wait>(){}[0]
-    final val waitMillis // io.github.yuroyami.kiteplayer/ViewerCheck.waitMillis|{}waitMillis[0]
-        final fun <get-waitMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/ViewerCheck.waitMillis.<get-waitMillis>|<get-waitMillis>(){}[0]
-
-    final fun copy(kotlin.time/Duration? = ..., kotlin/Int? = ..., kotlin.time/Duration = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/ViewerCheck // io.github.yuroyami.kiteplayer/ViewerCheck.copy|copy(kotlin.time.Duration?;kotlin.Int?;kotlin.time.Duration;kotlin.Boolean){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/ViewerCheck.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/ViewerCheck.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/ViewerCheck.toString|toString(){}[0]
-
-    final object Companion { // io.github.yuroyami.kiteplayer/ViewerCheck.Companion|null[0]
-        final fun ofMillis(kotlin/Long?, kotlin/Int?, kotlin/Long, kotlin/Boolean): io.github.yuroyami.kiteplayer/ViewerCheck // io.github.yuroyami.kiteplayer/ViewerCheck.Companion.ofMillis|ofMillis(kotlin.Long?;kotlin.Int?;kotlin.Long;kotlin.Boolean){}[0]
-    }
-}
-
-final class io.github.yuroyami.kiteplayer/ViewerRules { // io.github.yuroyami.kiteplayer/ViewerRules|null[0]
-    constructor <init>(io.github.yuroyami.kiteplayer/ViewerSeeking = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/ViewerRules.<init>|<init>(io.github.yuroyami.kiteplayer.ViewerSeeking;kotlin.Boolean){}[0]
-
-    final val fasterSpeed // io.github.yuroyami.kiteplayer/ViewerRules.fasterSpeed|{}fasterSpeed[0]
-        final fun <get-fasterSpeed>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/ViewerRules.fasterSpeed.<get-fasterSpeed>|<get-fasterSpeed>(){}[0]
-    final val seeking // io.github.yuroyami.kiteplayer/ViewerRules.seeking|{}seeking[0]
-        final fun <get-seeking>(): io.github.yuroyami.kiteplayer/ViewerSeeking // io.github.yuroyami.kiteplayer/ViewerRules.seeking.<get-seeking>|<get-seeking>(){}[0]
-
-    final fun copy(io.github.yuroyami.kiteplayer/ViewerSeeking = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/ViewerRules // io.github.yuroyami.kiteplayer/ViewerRules.copy|copy(io.github.yuroyami.kiteplayer.ViewerSeeking;kotlin.Boolean){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/ViewerRules.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/ViewerRules.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/ViewerRules.toString|toString(){}[0]
-}
-
-final class io.github.yuroyami.kiteplayer/WatchEntry { // io.github.yuroyami.kiteplayer/WatchEntry|null[0]
-    constructor <init>(kotlin/String, kotlin.time/Duration, kotlin.time/Duration, kotlin/Long, kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/KeptTracks? = ..., kotlin/Double = ..., kotlin/String? = ...) // io.github.yuroyami.kiteplayer/WatchEntry.<init>|<init>(kotlin.String;kotlin.time.Duration;kotlin.time.Duration;kotlin.Long;kotlin.Boolean;io.github.yuroyami.kiteplayer.KeptTracks?;kotlin.Double;kotlin.String?){}[0]
-
-    final val duration // io.github.yuroyami.kiteplayer/WatchEntry.duration|{}duration[0]
-        final fun <get-duration>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/WatchEntry.duration.<get-duration>|<get-duration>(){}[0]
-    final val durationMillis // io.github.yuroyami.kiteplayer/WatchEntry.durationMillis|{}durationMillis[0]
-        final fun <get-durationMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/WatchEntry.durationMillis.<get-durationMillis>|<get-durationMillis>(){}[0]
-    final val isSeen // io.github.yuroyami.kiteplayer/WatchEntry.isSeen|{}isSeen[0]
-        final fun <get-isSeen>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/WatchEntry.isSeen.<get-isSeen>|<get-isSeen>(){}[0]
-    final val key // io.github.yuroyami.kiteplayer/WatchEntry.key|{}key[0]
-        final fun <get-key>(): kotlin/String // io.github.yuroyami.kiteplayer/WatchEntry.key.<get-key>|<get-key>(){}[0]
-    final val position // io.github.yuroyami.kiteplayer/WatchEntry.position|{}position[0]
-        final fun <get-position>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/WatchEntry.position.<get-position>|<get-position>(){}[0]
-    final val positionMillis // io.github.yuroyami.kiteplayer/WatchEntry.positionMillis|{}positionMillis[0]
-        final fun <get-positionMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/WatchEntry.positionMillis.<get-positionMillis>|<get-positionMillis>(){}[0]
-    final val speed // io.github.yuroyami.kiteplayer/WatchEntry.speed|{}speed[0]
-        final fun <get-speed>(): kotlin/Double // io.github.yuroyami.kiteplayer/WatchEntry.speed.<get-speed>|<get-speed>(){}[0]
-    final val title // io.github.yuroyami.kiteplayer/WatchEntry.title|{}title[0]
-        final fun <get-title>(): kotlin/String? // io.github.yuroyami.kiteplayer/WatchEntry.title.<get-title>|<get-title>(){}[0]
-    final val tracks // io.github.yuroyami.kiteplayer/WatchEntry.tracks|{}tracks[0]
-        final fun <get-tracks>(): io.github.yuroyami.kiteplayer/KeptTracks? // io.github.yuroyami.kiteplayer/WatchEntry.tracks.<get-tracks>|<get-tracks>(){}[0]
-    final val watchedAtMillis // io.github.yuroyami.kiteplayer/WatchEntry.watchedAtMillis|{}watchedAtMillis[0]
-        final fun <get-watchedAtMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/WatchEntry.watchedAtMillis.<get-watchedAtMillis>|<get-watchedAtMillis>(){}[0]
-
-    final fun copy(kotlin/String = ..., kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Long = ..., kotlin/Boolean = ..., io.github.yuroyami.kiteplayer/KeptTracks? = ..., kotlin/Double = ..., kotlin/String? = ...): io.github.yuroyami.kiteplayer/WatchEntry // io.github.yuroyami.kiteplayer/WatchEntry.copy|copy(kotlin.String;kotlin.time.Duration;kotlin.time.Duration;kotlin.Long;kotlin.Boolean;io.github.yuroyami.kiteplayer.KeptTracks?;kotlin.Double;kotlin.String?){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/WatchEntry.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/WatchEntry.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/WatchEntry.toString|toString(){}[0]
-
-    final object Companion { // io.github.yuroyami.kiteplayer/WatchEntry.Companion|null[0]
-        final fun ofMillis(kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Boolean, io.github.yuroyami.kiteplayer/KeptTracks?, kotlin/Double, kotlin/String?): io.github.yuroyami.kiteplayer/WatchEntry // io.github.yuroyami.kiteplayer/WatchEntry.Companion.ofMillis|ofMillis(kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Boolean;io.github.yuroyami.kiteplayer.KeptTracks?;kotlin.Double;kotlin.String?){}[0]
-    }
-}
-
-final class io.github.yuroyami.kiteplayer/WatchHistory { // io.github.yuroyami.kiteplayer/WatchHistory|null[0]
-    constructor <init>(kotlin.collections/List<io.github.yuroyami.kiteplayer/WatchEntry> = ..., io.github.yuroyami.kiteplayer/WatchHistoryRules = ..., io.github.yuroyami.kiteplayer/WatchHistoryStore? = ...) // io.github.yuroyami.kiteplayer/WatchHistory.<init>|<init>(kotlin.collections.List<io.github.yuroyami.kiteplayer.WatchEntry>;io.github.yuroyami.kiteplayer.WatchHistoryRules;io.github.yuroyami.kiteplayer.WatchHistoryStore?){}[0]
-
-    final val entries // io.github.yuroyami.kiteplayer/WatchHistory.entries|{}entries[0]
-        final fun <get-entries>(): kotlinx.coroutines.flow/StateFlow<kotlin.collections/List<io.github.yuroyami.kiteplayer/WatchEntry>> // io.github.yuroyami.kiteplayer/WatchHistory.entries.<get-entries>|<get-entries>(){}[0]
-    final val rules // io.github.yuroyami.kiteplayer/WatchHistory.rules|{}rules[0]
-        final fun <get-rules>(): io.github.yuroyami.kiteplayer/WatchHistoryRules // io.github.yuroyami.kiteplayer/WatchHistory.rules.<get-rules>|<get-rules>(){}[0]
-
-    final fun clear() // io.github.yuroyami.kiteplayer/WatchHistory.clear|clear(){}[0]
-    final fun entryOf(io.github.yuroyami.kiteplayer/MediaItem): io.github.yuroyami.kiteplayer/WatchEntry? // io.github.yuroyami.kiteplayer/WatchHistory.entryOf|entryOf(io.github.yuroyami.kiteplayer.MediaItem){}[0]
-    final fun put(io.github.yuroyami.kiteplayer/WatchEntry) // io.github.yuroyami.kiteplayer/WatchHistory.put|put(io.github.yuroyami.kiteplayer.WatchEntry){}[0]
-    final fun remove(kotlin/String) // io.github.yuroyami.kiteplayer/WatchHistory.remove|remove(kotlin.String){}[0]
-    final suspend fun flush() // io.github.yuroyami.kiteplayer/WatchHistory.flush|flush(){}[0]
-
-    final object Companion { // io.github.yuroyami.kiteplayer/WatchHistory.Companion|null[0]
-        final fun keyOf(io.github.yuroyami.kiteplayer/MediaItem): kotlin/String // io.github.yuroyami.kiteplayer/WatchHistory.Companion.keyOf|keyOf(io.github.yuroyami.kiteplayer.MediaItem){}[0]
-        final suspend fun load(io.github.yuroyami.kiteplayer/WatchHistoryStore, io.github.yuroyami.kiteplayer/WatchHistoryRules = ...): io.github.yuroyami.kiteplayer/WatchHistory // io.github.yuroyami.kiteplayer/WatchHistory.Companion.load|load(io.github.yuroyami.kiteplayer.WatchHistoryStore;io.github.yuroyami.kiteplayer.WatchHistoryRules){}[0]
-    }
-}
-
-final class io.github.yuroyami.kiteplayer/WatchHistoryRules { // io.github.yuroyami.kiteplayer/WatchHistoryRules|null[0]
-    constructor <init>(kotlin.time/Duration = ..., kotlin/Double = ..., kotlin/Int = ..., kotlin/Boolean = ...) // io.github.yuroyami.kiteplayer/WatchHistoryRules.<init>|<init>(kotlin.time.Duration;kotlin.Double;kotlin.Int;kotlin.Boolean){}[0]
-
-    final val maximumEntries // io.github.yuroyami.kiteplayer/WatchHistoryRules.maximumEntries|{}maximumEntries[0]
-        final fun <get-maximumEntries>(): kotlin/Int // io.github.yuroyami.kiteplayer/WatchHistoryRules.maximumEntries.<get-maximumEntries>|<get-maximumEntries>(){}[0]
-    final val minimumLength // io.github.yuroyami.kiteplayer/WatchHistoryRules.minimumLength|{}minimumLength[0]
-        final fun <get-minimumLength>(): kotlin.time/Duration // io.github.yuroyami.kiteplayer/WatchHistoryRules.minimumLength.<get-minimumLength>|<get-minimumLength>(){}[0]
-    final val minimumLengthMillis // io.github.yuroyami.kiteplayer/WatchHistoryRules.minimumLengthMillis|{}minimumLengthMillis[0]
-        final fun <get-minimumLengthMillis>(): kotlin/Long // io.github.yuroyami.kiteplayer/WatchHistoryRules.minimumLengthMillis.<get-minimumLengthMillis>|<get-minimumLengthMillis>(){}[0]
-    final val resumes // io.github.yuroyami.kiteplayer/WatchHistoryRules.resumes|{}resumes[0]
-        final fun <get-resumes>(): kotlin/Boolean // io.github.yuroyami.kiteplayer/WatchHistoryRules.resumes.<get-resumes>|<get-resumes>(){}[0]
-    final val seenAt // io.github.yuroyami.kiteplayer/WatchHistoryRules.seenAt|{}seenAt[0]
-        final fun <get-seenAt>(): kotlin/Double // io.github.yuroyami.kiteplayer/WatchHistoryRules.seenAt.<get-seenAt>|<get-seenAt>(){}[0]
-
-    final fun copy(kotlin.time/Duration = ..., kotlin/Double = ..., kotlin/Int = ..., kotlin/Boolean = ...): io.github.yuroyami.kiteplayer/WatchHistoryRules // io.github.yuroyami.kiteplayer/WatchHistoryRules.copy|copy(kotlin.time.Duration;kotlin.Double;kotlin.Int;kotlin.Boolean){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.yuroyami.kiteplayer/WatchHistoryRules.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // io.github.yuroyami.kiteplayer/WatchHistoryRules.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // io.github.yuroyami.kiteplayer/WatchHistoryRules.toString|toString(){}[0]
-
-    final object Companion { // io.github.yuroyami.kiteplayer/WatchHistoryRules.Companion|null[0]
-        final fun ofMillis(kotlin/Long, kotlin/Double, kotlin/Int, kotlin/Boolean): io.github.yuroyami.kiteplayer/WatchHistoryRules // io.github.yuroyami.kiteplayer/WatchHistoryRules.Companion.ofMillis|ofMillis(kotlin.Long;kotlin.Double;kotlin.Int;kotlin.Boolean){}[0]
-    }
 }
 
 // Targets: [native]

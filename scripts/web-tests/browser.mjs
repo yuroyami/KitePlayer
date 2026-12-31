@@ -202,8 +202,10 @@ function findChrome() {
 /** Starts headless Chrome and returns it with the address of its DevTools endpoint. */
 export async function startChrome(flags) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kiteplayer-web-tests-"));
+  // Without --use-mock-keychain, macOS can ask for the login keychain, and every page then waits for an answer.
   const chromeArgs = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
-    "--no-default-browser-check", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", ...flags];
+    "--no-default-browser-check", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+    "--use-mock-keychain", ...flags];
   if (process.env.CI && process.platform === "linux") chromeArgs.push("--no-sandbox");
   const chrome = spawn(findChrome(), [...chromeArgs, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const endpoint = await new Promise((resolve, reject) => {

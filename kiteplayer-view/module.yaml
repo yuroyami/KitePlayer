@@ -79,6 +79,7 @@ plugins:
       - src@android
       - src@jvm
       - src@uikit
+      - src@macos
       - src@macosAndIos
       - src@ios
       - src@wasmJs

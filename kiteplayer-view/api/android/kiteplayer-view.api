@@ -32,9 +32,9 @@ public final class io/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer$
 	public static fun getShowsHdr (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)Z
 	public static fun playbackEnded (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;)V
 	public static fun projects (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/ProjectionKind;)Z
+	public static fun sampleShown (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun setAdjustments (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/VideoAdjustments;)V
 	public static fun setAnaglyph (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/Stereo3dLayout;)V
-	public static fun sampleShown (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun setContentFrameRate (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Ljava/lang/Double;)V
 	public static fun setDisplayHdr (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;[IF)V
 	public static fun setDisplayRateMatch (Lio/github/yuroyami/kiteplayer/view/AndroidPlayerViewRenderer;Lio/github/yuroyami/kiteplayer/DisplayRateMatch;)V
@@ -125,10 +125,23 @@ public final class io/github/yuroyami/kiteplayer/view/ControlsRulesKt {
 	public static final fun trackEntries (Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lio/github/yuroyami/kiteplayer/TrackKind;Lio/github/yuroyami/kiteplayer/view/PlayerControlsStrings;)Ljava/util/List;
 	public static final fun volumeLevelOf (F)F
 	public static final fun volumeOf (F)F
+}
+
 public final class io/github/yuroyami/kiteplayer/view/FailureWordsKt {
 	public static final fun retryHelps (Lio/github/yuroyami/kiteplayer/PlaybackError;)Z
 }
 
+public abstract class io/github/yuroyami/kiteplayer/view/KitePlayerFullScreen : java/lang/AutoCloseable {
+	public fun close ()V
+	public final fun enter ()V
+	public final fun enter (Lio/github/yuroyami/kiteplayer/VideoSize;)V
+	public static synthetic fun enter$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Object;)V
+	public fun isAvailable ()Z
+	public final fun isFullScreen ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun leave ()V
+	public final fun toggle ()V
+	public final fun toggle (Lio/github/yuroyami/kiteplayer/VideoSize;)V
+	public static synthetic fun toggle$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Object;)V
 }
 
 public class io/github/yuroyami/kiteplayer/view/KitePlayerView : android/widget/FrameLayout {
@@ -219,19 +232,6 @@ public final class io/github/yuroyami/kiteplayer/view/MenuChoice$Sleep : io/gith
 public final class io/github/yuroyami/kiteplayer/view/MenuChoice$Speed : io/github/yuroyami/kiteplayer/view/MenuChoice {
 	public fun <init> (D)V
 	public final fun getSpeed ()D
-}
-
-public abstract class io/github/yuroyami/kiteplayer/view/KitePlayerFullScreen : java/lang/AutoCloseable {
-	public fun close ()V
-	public final fun enter ()V
-	public final fun enter (Lio/github/yuroyami/kiteplayer/VideoSize;)V
-	public static synthetic fun enter$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Object;)V
-	public fun isAvailable ()Z
-	public final fun isFullScreen ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun leave ()V
-	public final fun toggle ()V
-	public final fun toggle (Lio/github/yuroyami/kiteplayer/VideoSize;)V
-	public static synthetic fun toggle$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerFullScreen;Lio/github/yuroyami/kiteplayer/VideoSize;ILjava/lang/Object;)V
 }
 
 public final class io/github/yuroyami/kiteplayer/view/MenuChoice$Track : io/github/yuroyami/kiteplayer/view/MenuChoice {
@@ -347,16 +347,6 @@ public final class io/github/yuroyami/kiteplayer/view/PictureDrag : java/lang/En
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/PictureDrag;
 }
 
-public final class io/github/yuroyami/kiteplayer/view/PictureInPictureEntryKt {
-	public static final fun enterPictureInPicture (Lio/github/yuroyami/kiteplayer/view/KitePlayerView;Landroid/app/Activity;)Z
-	public static final fun keepPictureInPictureParamsCurrent (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/app/Activity;Z)Ljava/lang/AutoCloseable;
-	public static final fun keepPictureInPictureParamsCurrent (Lio/github/yuroyami/kiteplayer/view/KitePlayerView;Landroid/app/Activity;Z)Ljava/lang/AutoCloseable;
-	public static synthetic fun keepPictureInPictureParamsCurrent$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/app/Activity;ZILjava/lang/Object;)Ljava/lang/AutoCloseable;
-	public static synthetic fun keepPictureInPictureParamsCurrent$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerView;Landroid/app/Activity;ZILjava/lang/Object;)Ljava/lang/AutoCloseable;
-	public static final fun pictureInPictureParams (Lio/github/yuroyami/kiteplayer/KitePlayer;ZLandroid/graphics/Rect;)Landroid/app/PictureInPictureParams;
-	public static synthetic fun pictureInPictureParams$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ZLandroid/graphics/Rect;ILjava/lang/Object;)Landroid/app/PictureInPictureParams;
-}
-
 public final class io/github/yuroyami/kiteplayer/view/PictureGesturesKt {
 	public static final field EDGE_GESTURES F
 	public static final field HOLD_MILLIS J
@@ -373,6 +363,16 @@ public final class io/github/yuroyami/kiteplayer/view/PictureHold {
 	public fun <init> ()V
 	public final fun begin (Ljava/lang/Double;Lio/github/yuroyami/kiteplayer/PlayerSnapshot;Lkotlin/jvm/functions/Function1;)Z
 	public final fun end (Lkotlin/jvm/functions/Function1;)Z
+}
+
+public final class io/github/yuroyami/kiteplayer/view/PictureInPictureEntryKt {
+	public static final fun enterPictureInPicture (Lio/github/yuroyami/kiteplayer/view/KitePlayerView;Landroid/app/Activity;)Z
+	public static final fun keepPictureInPictureParamsCurrent (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/app/Activity;Z)Ljava/lang/AutoCloseable;
+	public static final fun keepPictureInPictureParamsCurrent (Lio/github/yuroyami/kiteplayer/view/KitePlayerView;Landroid/app/Activity;Z)Ljava/lang/AutoCloseable;
+	public static synthetic fun keepPictureInPictureParamsCurrent$default (Lio/github/yuroyami/kiteplayer/KitePlayer;Landroid/app/Activity;ZILjava/lang/Object;)Ljava/lang/AutoCloseable;
+	public static synthetic fun keepPictureInPictureParamsCurrent$default (Lio/github/yuroyami/kiteplayer/view/KitePlayerView;Landroid/app/Activity;ZILjava/lang/Object;)Ljava/lang/AutoCloseable;
+	public static final fun pictureInPictureParams (Lio/github/yuroyami/kiteplayer/KitePlayer;ZLandroid/graphics/Rect;)Landroid/app/PictureInPictureParams;
+	public static synthetic fun pictureInPictureParams$default (Lio/github/yuroyami/kiteplayer/KitePlayer;ZLandroid/graphics/Rect;ILjava/lang/Object;)Landroid/app/PictureInPictureParams;
 }
 
 public final class io/github/yuroyami/kiteplayer/view/PictureLevels {
@@ -1139,14 +1139,6 @@ public final class io/github/yuroyami/kiteplayer/view/SideButtons {
 	public final fun getShown ()Ljava/util/List;
 }
 
-public final class io/github/yuroyami/kiteplayer/view/VideoSurfaceKind : java/lang/Enum {
-	public static final field Overlay Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
-	public static final field Texture Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
-	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
-}
-
 public abstract interface class io/github/yuroyami/kiteplayer/view/SkipOffer {
 }
 
@@ -1201,11 +1193,26 @@ public final class io/github/yuroyami/kiteplayer/view/SubtitleSwitch {
 	public final fun press (Ljava/util/List;)Lio/github/yuroyami/kiteplayer/view/MenuEntry;
 }
 
+public final class io/github/yuroyami/kiteplayer/view/VideoSurfaceKind : java/lang/Enum {
+	public static final field Overlay Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
+	public static final field Texture Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/view/VideoSurfaceKind;
+}
+
 public final class io/github/yuroyami/kiteplayer/view/WheelMove {
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/lang/Float;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/Float;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getLevel ()Ljava/lang/Float;
 	public final fun getStep-FghU774 ()Lkotlin/time/Duration;
+}
+
+public final class io/github/yuroyami/kiteplayer/view/WindowBrightness : io/github/yuroyami/kiteplayer/view/PictureBrightness {
+	public fun <init> (Landroid/content/Context;)V
+	public fun getLevel ()F
+	public fun restore ()V
+	public fun setLevel (F)V
 }
 

@@ -743,15 +743,6 @@ public final class io/github/yuroyami/kiteplayer/DemuxPolicy {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/yuroyami/kiteplayer/DisplayRateMatch : java/lang/Enum {
-	public static final field Always Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
-	public static final field Off Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
-	public static final field Seamless Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
-	public static fun values ()[Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
-}
-
 public final class io/github/yuroyami/kiteplayer/DialogueSource : java/lang/Enum {
 	public static final field Calculated Lio/github/yuroyami/kiteplayer/DialogueSource;
 	public static final field CenterChannel Lio/github/yuroyami/kiteplayer/DialogueSource;
@@ -759,6 +750,15 @@ public final class io/github/yuroyami/kiteplayer/DialogueSource : java/lang/Enum
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/DialogueSource;
 	public static fun values ()[Lio/github/yuroyami/kiteplayer/DialogueSource;
+}
+
+public final class io/github/yuroyami/kiteplayer/DisplayRateMatch : java/lang/Enum {
+	public static final field Always Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
+	public static final field Off Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
+	public static final field Seamless Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
+	public static fun values ()[Lio/github/yuroyami/kiteplayer/DisplayRateMatch;
 }
 
 public final class io/github/yuroyami/kiteplayer/DolbyVisionInfo {
@@ -4412,13 +4412,13 @@ public final class io/github/yuroyami/kiteplayer/RecordingSink$DefaultImpls {
 	public static fun getName (Lio/github/yuroyami/kiteplayer/RecordingSink;)Ljava/lang/String;
 }
 
+public abstract interface class io/github/yuroyami/kiteplayer/RecordingSinkFactory {
+	public abstract fun open (I)Lio/github/yuroyami/kiteplayer/RecordingSink;
+}
+
 public final class io/github/yuroyami/kiteplayer/RecordingSink_androidKt {
 	public static final fun recordingSink (Landroid/os/ParcelFileDescriptor;Ljava/lang/String;)Lio/github/yuroyami/kiteplayer/RecordingSink;
 	public static synthetic fun recordingSink$default (Landroid/os/ParcelFileDescriptor;Ljava/lang/String;ILjava/lang/Object;)Lio/github/yuroyami/kiteplayer/RecordingSink;
-}
-
-public abstract interface class io/github/yuroyami/kiteplayer/RecordingSinkFactory {
-	public abstract fun open (I)Lio/github/yuroyami/kiteplayer/RecordingSink;
 }
 
 public final class io/github/yuroyami/kiteplayer/RenderQuality {

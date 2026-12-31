@@ -122,7 +122,8 @@ class DolbyGainTest {
         val changed = decode(tone, changes = arrayOf(40 to (0f to false), 60 to (0.5f to false), 80 to (1f to true)))
         assertEquals(whole.samples.size, changed.samples.size)
         val most = whole.samples.indices.maxOf { abs(whole.samples[it] - changed.samples[it]) }
-        assertTrue(most < 1e-4f, "the sound moved by $most")
+        // The decoder rounds a little differently on arm64. A click is a hundred times this.
+        assertTrue(most < 2e-4f, "the sound moved by $most")
         val loud = decode(withWord(tone, AC3_BLOCK_GAIN, MINUS_12_DB), changes = arrayOf(30 to (0f to false)))
         assertEquals(decode(tone).db, loud.db, 0.1, "after the change")
     }

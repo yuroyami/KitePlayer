@@ -63,8 +63,10 @@ class DesktopSubtitleRasterizerTest {
             "v", left = 0.1f, top = 0.72f, width = 0.8f, height = 0.18f,
             displayAlign = CueDisplayAlign.After, lines = 3, anchorY = 1f, scrollsUp = true,
         )
+        // The same letters in each line, because the ink of one digit starts higher than that of another.
+        val lines = listOf("gjpqy", "jpqyg", "pqygj", "qygjp")
         fun line(at: Int, rise: Float = 1f) = SubtitleCue.Text(
-            at.toLong(), 9, listOf(StyledSpan("gjpqy $at", CueStyle(outlineWidthPx = 0f, shadowOffsetPx = 0f))),
+            at.toLong(), 9, listOf(StyledSpan(lines[at - 1], CueStyle(outlineWidthPx = 0f, shadowOffsetPx = 0f))),
             CueLayout(region = region, regionRise = rise),
         )
         for (scale in listOf(1f, 1.5f)) {

@@ -38,6 +38,14 @@ class EntropyTest {
     }
 
     @Test
+    fun loudMusicMakesDisorderFasterThanACalmPad() {
+        val loud = disorderAfter(RenderHarness.Song.Lively, 300)
+        val calm = disorderAfter(RenderHarness.Song.Calm, 300)
+        println("entropy: disorder $loud under drums, $calm under a calm pad")
+        assertTrue(calm < loud * 0.8f, "a calm pad makes $calm, the drum loop $loud")
+    }
+
+    @Test
     fun theDecayControlSetsThePace() {
         val slow = disorderAfter(RenderHarness.Song.Lively, 120, control = 0.4f)
         val fast = disorderAfter(RenderHarness.Song.Lively, 120, control = 2f)

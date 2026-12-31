@@ -69,15 +69,15 @@ class DroppedControlsTest {
                 )
             },
             "with a label that follows the text size" to plain { addSubview(UILabel(frame = bounds).apply { adjustsFontForContentSizeCategory = true }) },
-            "that uses itself while it is made" to autoreleasepool { WeakReference<UIView>(SelfUsingView()) },
-            "with a field that is filled later" to autoreleasepool { WeakReference<UIView>(LaterFieldView().apply { fill() }) },
-            "with a part in a field" to autoreleasepool { WeakReference<UIView>(FieldView()) },
-            "with a coroutine that is over" to autoreleasepool { WeakReference<UIView>(WatchingView().apply { watch.cancel() }) },
+            "that uses itself while it is made" to made { SelfUsingView() },
+            "with a field that is filled later" to made { LaterFieldView().apply { fill() } },
+            "with a part in a field" to made { FieldView() },
+            "with a coroutine that is over" to made { WatchingView().apply { watch.cancel() } },
             "with a spinner" to plain { addSubview(UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)) },
-            "with a tap that calls it" to autoreleasepool { WeakReference<UIView>(TappedView()) },
+            "with a tap that calls it" to made { TappedView() },
             "with a Kotlin view in it" to plain { addSubview(PlainView()) },
-            "with a Kotlin view in a field" to autoreleasepool { WeakReference<UIView>(KotlinFieldView()) },
-            "with a layer in a field" to autoreleasepool { WeakReference<UIView>(LayerView()) },
+            "with a Kotlin view in a field" to made { KotlinFieldView() },
+            "with a layer in a field" to made { LayerView() },
             "with a scaled font" to plain {
                 addSubview(UILabel(frame = bounds).apply { font = UIFontMetrics.defaultMetrics.scaledFontForFont(UIFont.systemFontOfSize(14.0), maximumPointSize = 22.0) })
             },
@@ -127,6 +127,9 @@ class DroppedControlsTest {
         private val state = MutableStateFlow(false)
         val watch = CoroutineScope(Dispatchers.Unconfined).launch { state.collect { setHidden(it) } }
     }
+
+    /** Not in the test itself: `autoreleasepool` is inline, so the view would stay on the stack of its caller. */
+    private fun made(view: () -> UIView): WeakReference<UIView> = autoreleasepool { WeakReference(view()) }
 
     private fun plain(fill: UIView.() -> Unit): WeakReference<UIView> = autoreleasepool {
         val view = PlainView()

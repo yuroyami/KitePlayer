@@ -56,7 +56,9 @@ class SocksProxyTest {
             TestSocks(mapOf("127.0.0.1:8080" to server.address.port)).use { proxy ->
                 assertContentEquals(body, read("http://127.0.0.1:8080/clip.bin", NetworkProxy("socks5h://localhost:${proxy.port}")))
                 assertContentEquals(body, read("http://localhost:8080/clip.bin", NetworkProxy("socks5://localhost:${proxy.port}")))
-                assertEquals(setOf("address 127.0.0.1:8080"), proxy.asked.toSet())
+                // A device with IPv6 has a second address for localhost, and the client may try both.
+                val asked = proxy.asked.toSet()
+                assertTrue("address 127.0.0.1:8080" in asked && asked.all { it.startsWith("address ") }, "$asked")
             }
         } finally {
             server.stop(0)

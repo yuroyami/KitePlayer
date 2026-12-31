@@ -11,8 +11,12 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -26,12 +30,16 @@ class OwnReaderDownloadTest {
     /** The app's reader over files in memory, at addresses that no server has. */
     private class Memory(val files: MutableMap<String, ByteArray>, val related: Boolean = true, val saysSize: Boolean = true) : MediaIoResolver {
         val asked = mutableListOf<String>()
-        var open = 0
+
+        // A download opens and closes several files at a time.
+        private val opened = MutableStateFlow(0)
+        private val asking = Mutex()
+        val open get() = opened.value
 
         override suspend fun resolve(uri: String): MediaIo? {
-            asked += uri
+            asking.withLock { asked += uri }
             val bytes = files[uri] ?: return null
-            open++
+            opened.update { it + 1 }
             return object : MediaIo {
                 private var at = 0
                 private var closed = false
@@ -57,7 +65,7 @@ class OwnReaderDownloadTest {
                 override suspend fun openRelated(uri: String, offset: Long, length: Long?): MediaIo? = openRelated(uri)?.also { it.seek(offset) }
 
                 override fun close() {
-                    if (!closed) open--
+                    if (!closed) opened.update { it - 1 }
                     closed = true
                 }
             }

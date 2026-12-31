@@ -288,7 +288,7 @@ class KitePlayerUIViewTest {
 
 /** The views inside, without the two that hold the picture. */
 private fun KitePlayerUIView.besideThePicture(): List<Any?> =
-    subviews.filter { it !is io.github.yuroyami.kitecanvas.surface.KiteSurfaceUIView }
+    subviews.filter { it !is io.github.yuroyami.kitecanvas.surface.KiteSurfaceUIView && it !is platform.UIKit.UIImageView }
 
 /** The view keeps its layer hosts private, so the test reads them through its own subview list. */
 private fun KitePlayerUIView.metalLayerHidden(): Boolean =

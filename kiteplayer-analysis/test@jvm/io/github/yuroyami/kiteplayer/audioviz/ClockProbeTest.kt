@@ -65,6 +65,8 @@ class ClockProbeTest {
                 if (lastClock >= 0) clockSteps += now - lastClock
                 lastPlayer = raw
                 lastClock = now
+                // As a view does. The first burst of sound can outrun the worker, and the analysis then goes on after a hole.
+                feed.timeline.follow(reading.generation, now)
                 val aligned = feed.timeline.at(now) ?: continue
                 gaps += aligned.ptsMicros - now
                 feed.timeline.newest()?.let { leads += it.ptsMicros - now }

@@ -118,10 +118,10 @@ class StreamRecordingLiveTest {
             val soFar = recording.state.value
             assertEquals(StreamRecordingStatus.Recording, soFar.status, "$soFar")
 
-            // What a crash would leave now.
+            // What a crash would leave now. FFmpeg writes a Matroska file in clusters of up to five seconds.
             val crashed = File(folder, "crashed.mkv").also { File(target).copyTo(it) }.path
             val left = pictures(crashed).size
-            assertTrue(left / 25.0 > soFar.recorded.inWholeMilliseconds / 1000.0 - 4, "a crash after ${soFar.recorded} leaves $left pictures")
+            assertTrue(left / 25.0 > soFar.recorded.inWholeMilliseconds / 1000.0 - 5.5, "a crash after ${soFar.recorded} leaves $left pictures")
 
             val done = withTimeout(10.seconds) { recording.stop() }
             assertEquals(StreamRecordingStatus.Finished, done.status, "$done")

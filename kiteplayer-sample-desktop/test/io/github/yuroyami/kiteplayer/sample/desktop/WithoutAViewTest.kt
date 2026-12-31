@@ -19,11 +19,14 @@ class WithoutAViewTest {
         (0 until width).count { x -> (0..2).all { (rgba[(y * width + x) * 4 + it].toInt() and 0xFF) > 235 } }
     }
 
-    private fun firstPicture(clip: File, subtitle: File?): Triple<ByteArray, Int, Int> = runBlocking {
+    /** The first picture that [wanted] takes, or the 60th. The text can come some pictures after the first one, and the clip turns white from its 88th. */
+    private fun firstPicture(clip: File, subtitle: File?, wanted: (rgba: ByteArray, width: Int, height: Int) -> Boolean): Triple<ByteArray, Int, Int> = runBlocking {
         val picture = CompletableDeferred<Triple<ByteArray, Int, Int>>()
         var seen = 0
         KitePlayer().use { player ->
-            val renderer = PixelRenderer { rgba, width, height -> if (++seen == 20) picture.complete(Triple(rgba.copyOf(), width, height)) }
+            val renderer = PixelRenderer { rgba, width, height ->
+                if (!picture.isCompleted && (wanted(rgba, width, height) || ++seen == 60)) picture.complete(Triple(rgba.copyOf(), width, height))
+            }
             player.attachRenderer(renderer)
             val lines = listOfNotNull(subtitle).map { SubtitleSource(it.path, selectImmediately = true) }
             player.open(MediaItem(clip.path, externalSubtitles = lines))
@@ -40,10 +43,11 @@ class WithoutAViewTest {
             deleteOnExit()
             writeText("1\n00:00:00,000 --> 00:00:09,000\nMMMMMMMMMMMM\n")
         }
-        val (plain, width, height) = firstPicture(clip, null)
+        val (plain, width, height) = firstPicture(clip, null) { _, _, _ -> true }
         assertEquals(1920 to 1080, width to height)
         assertEquals(width * height * 4, plain.size)
-        val (written, _, _) = firstPicture(clip, subtitle)
-        assertTrue(white(written, width, height) > white(plain, width, height) + 50, "no line of text in the picture")
+        val enough = white(plain, width, height) + 50
+        val (written, _, _) = firstPicture(clip, subtitle) { rgba, w, h -> white(rgba, w, h) > enough }
+        assertTrue(white(written, width, height) > enough, "no line of text in the picture")
     }
 }

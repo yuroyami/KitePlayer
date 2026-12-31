@@ -52,6 +52,12 @@ class FindJoinsTest {
         }
     }
 
+    /** The Vorbis encoder of the ffmpeg here. Homebrew's has only the built-in one. */
+    private val vorbis: Array<String> by lazy {
+        val encoders = ProcessBuilder("ffmpeg", "-hide_banner", "-encoders").redirectErrorStream(true).start().inputStream.bufferedReader().readText()
+        if (" libvorbis " in encoders) arrayOf("-c:a", "libvorbis") else arrayOf("-c:a", "vorbis", "-strict", "-2")
+    }
+
     private val noise = arrayOf("-f", "lavfi", "-i", "nullsrc=s=320x240:r=25,geq=random(1)*255:128:128")
     private fun sound(seconds: Int) = arrayOf("-f", "lavfi", "-i", "anoisesrc=d=$seconds:r=48000:seed=$seconds", "-ac", "2")
 
@@ -86,8 +92,8 @@ class FindJoinsTest {
         val b = made("b.flac", *sound(30))
         assertEquals(listOf(0, a.length(), a.length() * 2, a.length() * 2 + b.length()), cuts(joined(a, a, b, a), reads = 15L shl 20))
         assertNull(cuts(joined(a)))
-        val c = made("a.ogg", *sound(300), "-c:a", "libvorbis", "-q:a", "9")
-        val d = made("b.ogg", *sound(90), "-c:a", "libvorbis", "-q:a", "9")
+        val c = made("a.ogg", *sound(300), *vorbis, "-q:a", "9")
+        val d = made("b.ogg", *sound(90), *vorbis, "-q:a", "9")
         assertEquals(listOf(0, c.length(), c.length() + d.length()), cuts(joined(c, d, c)))
         assertNull(cuts(joined(c)))
     }

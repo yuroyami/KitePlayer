@@ -151,6 +151,9 @@ class WorldsCatalogueTest {
             "Honeycomb" to mapOf(
                 "signal" to "its tiles read the power spectrum, which these frames do not carry; HoneycombTest.aLowToneLightsTheMiddleAndAHighToneTheRings feeds it real tones",
             ),
+            "Entropy" to mapOf(
+                "range" to "louder music takes the figure apart faster (#1906) and hardly changes the light; EntropyTest.loudMusicMakesDisorderFasterThanACalmPad reads the disorder",
+            ),
             "Silk" to mapOf(
                 "range" to "light paper: more music is more ink and a darker frame, so the mean luma falls the wrong way; SilkTest.aQuieterPassageIsThinnerAndPaler and the print check of MappingQualificationTest measure the ink instead",
             ),

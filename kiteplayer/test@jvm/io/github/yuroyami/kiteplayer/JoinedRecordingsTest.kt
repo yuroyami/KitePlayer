@@ -31,6 +31,12 @@ class JoinedRecordingsTest {
         folder.deleteRecursively()
     }
 
+    /** The Vorbis encoder of the ffmpeg here. Homebrew's has only the built-in one, which takes stereo alone. */
+    private val vorbis: List<String> by lazy {
+        val encoders = ProcessBuilder("ffmpeg", "-hide_banner", "-encoders").redirectErrorStream(true).start().inputStream.bufferedReader().readText()
+        if (" libvorbis " in encoders) listOf("-c:a", "libvorbis") else listOf("-c:a", "vorbis", "-strict", "-2", "-ac", "2")
+    }
+
     /** The tone of second [second] of the whole. */
     private fun tone(second: Int) = 400 + 100 * second
 
@@ -152,7 +158,7 @@ class JoinedRecordingsTest {
     fun songsInFlacAndOgg() {
         val lengths = listOf(6, 5, 3)
         playsAsOne(joined(".flac", lengths, false) { listOf("-c:a", "flac") }, lengths, hasPicture = false)
-        playsAsOne(joined(".ogg", lengths, false) { listOf("-c:a", "libvorbis") }, lengths, hasPicture = false)
+        playsAsOne(joined(".ogg", lengths, false) { vorbis }, lengths, hasPicture = false)
         playsAsOne(joined(".opus", lengths, false) { listOf("-c:a", "libopus", "-b:a", "96k") }, lengths, hasPicture = false)
     }
 

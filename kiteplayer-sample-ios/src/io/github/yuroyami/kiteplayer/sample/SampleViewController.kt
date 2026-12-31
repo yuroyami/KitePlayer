@@ -346,9 +346,10 @@ private class SampleController : UIViewController(nibName = null, bundle = null)
         } catch (_: Throwable) {
             runCatching { player?.close() }
         } finally {
+            // A view without a player shows no picture, so this is read before the player goes.
+            result.layerImage = runCatching { playerView.hasPicture }.getOrDefault(false)
             val rendererTeardownCompleted = runCatching { playerView.player = null }.isSuccess
             captureCounters(result, player, playerView)
-            result.layerImage = runCatching { playerView.hasPicture }.getOrDefault(false)
             result.teardownCompleted = playerTeardownCompleted && rendererTeardownCompleted
             try {
                 writeSmokeResult(result)

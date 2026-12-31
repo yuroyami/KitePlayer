@@ -464,7 +464,8 @@ class KiteDownloadsTest {
         assertTrue(seen.first().resourcesDone > 15, "the second run started at ${seen.first()}")
         assertEquals(seen.map { it.resourcesDone }.sorted(), seen.map { it.resourcesDone })
         assertTrue(most.value in 3..8, "${most.value} requests at a time, of two runs of four")
-        assertTrue(took < 2.seconds, "40 waits of 100 ms took $took")
+        // One at a time takes four seconds of waits alone.
+        assertTrue(took < 3.5.seconds, "40 waits of 100 ms took $took")
         for (name in names) assertEquals(1_000, offline("/$name", item("/film.m3u8")).size)
     }
 

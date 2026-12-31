@@ -101,7 +101,8 @@ class ControlsWordsPictureTest {
                 val lines = 0 until layout.lineCount
                 lines.any(layout::isLineEllipsized) || layout.getLineEnd(lines.last) < layout.layoutInput.text.length ||
                     lines.any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 2 } ||
-                    layout.multiParagraph.height > layout.size.height + 2
+                    // A letter from another font can make a line a quarter higher than its box, with all of its ink inside.
+                    layout.multiParagraph.height > layout.size.height + maxOf(2f, layout.multiParagraph.height / layout.lineCount / 4)
             }
             val sizes = cut.map { layout ->
                 val lines = (0 until layout.lineCount).map { "${layout.getLineLeft(it)}..${layout.getLineRight(it)} to ${layout.getLineEnd(it)}" }

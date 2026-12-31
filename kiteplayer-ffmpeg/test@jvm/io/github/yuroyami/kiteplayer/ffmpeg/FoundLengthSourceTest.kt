@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.ffmpeg
 
 import io.github.yuroyami.kiteplayer.Backends
+import io.github.yuroyami.kiteplayer.BufferPolicy
 import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.MediaIo
 import io.github.yuroyami.kiteplayer.ofBytes
@@ -83,7 +84,9 @@ class FoundLengthSourceTest {
         val bytes = piped("r.mkv", "$film -c:v rawvideo -pix_fmt yuv420p -c:a flac -f matroska").readBytes()
         assertTrue(bytes.size > 20_000_000)
         val read = java.util.concurrent.atomic.AtomicLong()
-        val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput())))
+        // The usual read-ahead would take in the whole of this short film.
+        val buffer = BufferPolicy(totalBytes = 4L * 1024 * 1024)
+        val player = KitePlayer.create(PlayerConfig(backends = Backends(KiteFFmpegMediaBackend(), PacedOutput()), buffer = buffer))
         try {
             player.open(MediaItem("https://example.com/r.mkv", io = {
                 val reader = MediaIo.ofBytes(bytes).open()

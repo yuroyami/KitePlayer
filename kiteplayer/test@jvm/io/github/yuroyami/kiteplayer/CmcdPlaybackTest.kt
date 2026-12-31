@@ -91,7 +91,8 @@ class CmcdPlaybackTest {
         assertTrue(segments.isNotEmpty() && segments.all { it.told["ot"] == "av" && it.told["st"] == "v" && it.told["d"] == "2000" }, "${segments.map { it.path to it.told }}")
         assertEquals(2, segments.mapNotNull { it.told["br"] }.toSet().size, "both qualities")
         assertEquals(segments.maxOf { it.told.getValue("br").toInt() }.toString(), segments.map { it.told["tb"] }.toSet().single())
-        assertTrue("su" in requests.first().told && segments.any { "su" !in it.told }, "waiting at the start only")
+        // A fast machine has every segment before the film plays, and then only the playlist of the other quality is asked for later.
+        assertTrue("su" in requests.first().told && requests.any { "su" !in it.told }, "waiting at the start only")
         assertEquals("0", segments.first().told["bl"])
         assertTrue(segments.any { it.told.getValue("bl").toInt() >= 1_000 }, "${segments.map { it.told["bl"] }}")
         val named = segments.mapNotNull { request -> request.told["nor"]?.trim('"')?.let { request to URLDecoder.decode(it, "UTF-8") } }

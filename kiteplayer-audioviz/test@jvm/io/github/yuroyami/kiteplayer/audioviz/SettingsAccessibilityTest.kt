@@ -40,6 +40,8 @@ class SettingsAccessibilityTest {
     @Test
     fun eachSwatchIsANamedChoiceAndEachSliderTakesFocus() {
         val state = AudioVizState(clock = { VizClockReading(0L) })
+        // Not every drawing has a slider. This one has its Decay.
+        state.drawing = state.catalogue.first { it.name == "Entropy" }
         val palettes = VizPalette.entries.take(3)
         state.palette = palettes[1]
         val scene = ImageComposeScene(480, 6000, Density(1f), content = { AudioVizSettings(state, palettes = palettes) })

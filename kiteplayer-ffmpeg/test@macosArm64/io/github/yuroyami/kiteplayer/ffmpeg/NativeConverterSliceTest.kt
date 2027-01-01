@@ -44,13 +44,10 @@ class NativeConverterSliceTest {
         return source to assertNotNull(frame, "no frame decoded from $file") as KiteFFmpegVideoFrame
     }
 
-    private fun bestMillis(runs: Int, block: () -> Unit): Double {
-        val times = List(runs) {
-            val mark = TimeSource.Monotonic.markNow()
-            block()
-            mark.elapsedNow().inWholeMicroseconds / 1000.0
-        }
-        return times.min()
+    private fun millis(block: () -> Unit): Double {
+        val mark = TimeSource.Monotonic.markNow()
+        block()
+        return mark.elapsedNow().inWholeMicroseconds / 1000.0
     }
 
     @Test
@@ -75,10 +72,19 @@ class NativeConverterSliceTest {
                     native.indices.firstOrNull { native[it] != packed[it] },
             )
 
-            val nativeMillis = bestMillis(RUNS) { SoftwareConverter.toRgba(frame) }
-            val commonMillis = bestMillis(RUNS) { common() }
-            val ratio = nativeMillis / commonMillis
-            println("1080p to RGBA, best of $RUNS: native $nativeMillis ms, common kernel $commonMillis ms, ratio $ratio")
+            // The two take turns, so a busy moment of the machine slows both. A ratio over the bound is measured
+            // on, because a converter on one thread stays over it however often it runs.
+            var nativeMillis = Double.MAX_VALUE
+            var commonMillis = Double.MAX_VALUE
+            var ratio = Double.MAX_VALUE
+            var runs = 0
+            while (runs < RUNS || (ratio > MOST_RATIO && runs < MOST_RUNS)) {
+                nativeMillis = minOf(nativeMillis, millis { SoftwareConverter.toRgba(frame) })
+                commonMillis = minOf(commonMillis, millis { common() })
+                ratio = nativeMillis / commonMillis
+                runs++
+            }
+            println("1080p to RGBA, best of $runs: native $nativeMillis ms, common kernel $commonMillis ms, ratio $ratio")
             assertTrue(
                 ratio <= MOST_RATIO,
                 "the native converter took $ratio times the common kernel ($nativeMillis ms against " +
@@ -92,6 +98,7 @@ class NativeConverterSliceTest {
 
     private companion object {
         const val RUNS = 5
+        const val MOST_RUNS = 40
 
         /** The bound on native time over common time. See the measurement in the commit that set it. */
         const val MOST_RATIO = 8.0

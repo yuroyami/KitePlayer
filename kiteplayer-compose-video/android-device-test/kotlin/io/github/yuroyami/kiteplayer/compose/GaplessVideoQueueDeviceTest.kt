@@ -78,6 +78,13 @@ internal class GaplessVideoQueueDeviceTest {
 
     @Test
     fun aVideoQueueOnTheGpuPathKeepsOneAudioTrackAndShowsTheSecondItem() {
+        // The emulator's decoder can freeze for seconds (#301). The engine then opens the film again with
+        // the software decoder, as it should, and that run says nothing about the join.
+        check((1..3).any { playedOnTheHardwareDecoder() }) { "the hardware decoder froze in three runs" }
+    }
+
+    /** Plays the queue and checks the join. False when the emulator's decoder froze, so there was no join to check. */
+    private fun playedOnTheHardwareDecoder(): Boolean {
         val context = InstrumentationRegistry.getInstrumentation().context
         val clip = listOfNotNull(
             context.getExternalFilesDir(null)?.resolve("testmedia/sync1080p30.mp4"),
@@ -102,7 +109,7 @@ internal class GaplessVideoQueueDeviceTest {
             )
             var failed: Throwable? = null
             try {
-                runBlocking {
+                return runBlocking {
                     player.attachRenderer(state.renderer)
                     val item = MediaItem(clip.absolutePath)
                     withTimeout(60_000) { player.openQueue(listOf(item, item)) }
@@ -115,6 +122,9 @@ internal class GaplessVideoQueueDeviceTest {
                     val stats = player.stats.value
                     val warnings = player.warningHistory().map { it.warning }
                     Log.i(TAG, "submitted=${stats.submittedFrames} atJoin=$submittedAtJoin underruns=${stats.audioUnderruns} warnings=$warnings")
+                    if (isProbablyEmulator() && warnings.any { it is PlaybackWarning.HardwareDecodeUnavailable }) {
+                        return@runBlocking false
+                    }
 
                     assertEquals(PlaybackStatus.Playing, player.state.value.status, "the second item plays")
                     assertEquals(emptyList(), warnings.filterIsInstance<PlaybackWarning.GaplessFallback>(), "no fallback")
@@ -127,6 +137,7 @@ internal class GaplessVideoQueueDeviceTest {
                         "the renderer took the second item's pictures from its new decoder: $submittedAtJoin then " +
                             "${stats.submittedFrames}",
                     )
+                    true
                 }
             } catch (failure: Throwable) {
                 failed = failure

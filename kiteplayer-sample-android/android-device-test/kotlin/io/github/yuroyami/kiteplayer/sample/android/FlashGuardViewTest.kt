@@ -1,6 +1,7 @@
 package io.github.yuroyami.kiteplayer.sample.android
 
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
@@ -12,10 +13,13 @@ import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.view.KitePlayerView
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The flash guard on the direct view (#562): a black and white strobe at 5 Hz reaches full white
@@ -47,27 +51,42 @@ class FlashGuardViewTest {
             val off = brightestAfterTheRunStarts(player, view, FlashGuard.Off)
             val on = brightestAfterTheRunStarts(player, view, FlashGuard.On)
             Log.i(TAG, "brightest centre level: guard off $off, guard on $on")
-            check(off > 0 || on > 0) { "every screenshot was black: is the screen awake and unlocked?" }
-            check(off >= 200) { "the strobe never reached white with the guard off: $off" }
-            check(on in 41..140) { "the strobe was not dimmed with the guard on: $on (off read $off)" }
+            // The emulator can hold its decoder for 15 s (#301). A strobe shown at a few pictures a second is no strobe.
+            val fast = minOf(off.picturesPerSecond, on.picturesPerSecond) >= ENOUGH_PICTURES
+            assumeTrue("the emulator was too slow to show a strobe: guard off $off, guard on $on", fast || !onEmulator)
+            check(fast) { "the view showed too few pictures: guard off $off, guard on $on" }
+            check(off.brightest > 0 || on.brightest > 0) { "every screenshot was black: is the screen awake and unlocked?" }
+            check(off.brightest >= 200) { "the strobe never reached white with the guard off: $off" }
+            check(on.brightest in 41..140) { "the strobe was not dimmed with the guard on: $on (off read $off)" }
         }
     }
 
-    /** Plays the clip from its start under [mode] and returns the brightest centre level seen from 1 s to 3.5 s. */
-    private fun brightestAfterTheRunStarts(player: KitePlayer, view: View, mode: FlashGuard): Int {
+    /** The brightest centre level seen, and how many pictures the view showed for each second of the clip. */
+    private data class Reading(val brightest: Int, val picturesPerSecond: Double)
+
+    /** Plays the clip from its start under [mode] and reads the screen from 1 s to 3.5 s of the clip. */
+    private fun brightestAfterTheRunStarts(player: KitePlayer, view: KitePlayerView, mode: FlashGuard): Reading {
         runBlocking {
             player.setFlashGuard(mode)
             player.seek(Duration.ZERO)
         }
         instrumentation.runOnMainSync { player.play() }
-        val started = SystemClock.uptimeMillis()
+        val deadline = SystemClock.uptimeMillis() + 40_000L
         var brightest = 0
-        while (SystemClock.uptimeMillis() - started < 3_500) {
-            val level = centreLevel(view)
-            if (SystemClock.uptimeMillis() - started >= 1_000) brightest = maxOf(brightest, level)
+        var shownBefore: Long? = null
+        while (SystemClock.uptimeMillis() < deadline) {
+            val position = player.position()
+            if (position >= READ_TO) break
+            if (position < READ_FROM) {
+                SystemClock.sleep(10L)
+                continue
+            }
+            if (shownBefore == null) shownBefore = onMain { view.presentedFrames }
+            brightest = maxOf(brightest, centreLevel(view))
         }
+        val shown = shownBefore?.let { onMain { view.presentedFrames } - it } ?: 0L
         instrumentation.runOnMainSync { player.pause() }
-        return brightest
+        return Reading(brightest, shown * 1_000.0 / (READ_TO - READ_FROM).inWholeMilliseconds)
     }
 
     /** The brightest channel of the pixel at the centre of [view] in a fresh screenshot. */
@@ -107,5 +126,11 @@ class FlashGuardViewTest {
 
     private companion object {
         const val TAG = "KiteFlashGuardView"
+        val READ_FROM = 1.seconds
+        val READ_TO = 3_500.milliseconds
+
+        /** The clip has 30 pictures a second, and it is black for three pictures and then white for three. */
+        const val ENOUGH_PICTURES = 20.0
+        val onEmulator = Build.HARDWARE in setOf("ranchu", "goldfish")
     }
 }

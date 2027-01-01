@@ -128,7 +128,7 @@ class RealThreadStressTest {
                 val mode = SeekMode.entries[index % SeekMode.entries.size]
                 answered += core.seek(target, mode)
 
-                sink.audibleSigns.clear()
+                sink.forgetSigns()
                 delay(40.milliseconds)
                 val epoch = core.snapshots.value.generation
                 val stale = sink.audibleSigns - setOf(0, epochSign(epoch))
@@ -180,6 +180,11 @@ class RealThreadStressTest {
             assertEquals(0, ledger.liveCount, "every frame and packet was released")
             assertEquals(0, ledger.doubleCloseCount, "and none of them twice")
             assertTrue(ledger.openCount > 100, "the run was real: ${ledger.openCount} frames and packets")
+        } catch (failure: Throwable) {
+            // The caller closes the threads next. A player still running on them would end the whole
+            // test process, and the reason for the failure would be lost with it.
+            runCatching { core.closeAndAwait() }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
         } finally {
             device.cancel()
             deviceScope.cancel()

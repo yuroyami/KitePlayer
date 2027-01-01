@@ -166,7 +166,7 @@ class SimulationCampaignTest {
                             val to = Pts(random.nextLong(0, script.durationUs + 400_000))
                             val mode = SeekMode.entries[random.nextInt(SeekMode.entries.size)]
                             val _ = runCatching { harness.core.seek(to, mode) }
-                            harness.sink.audibleSigns.clear()
+                            harness.sink.forgetSigns()
                             harness.run((20 + random.nextInt(200)).milliseconds)
                             val epoch = harness.core.snapshots.value.generation
                             val allowed = setOf(0, epochSign(epoch))

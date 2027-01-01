@@ -26,6 +26,9 @@ import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlinx.atomicfu.atomic
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.atomicfu.update
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -2409,6 +2412,11 @@ internal class ScriptedSink(
     private var negotiated: AudioFormat? = null
     private var running = false
 
+    /** Held through each callback. A real device lets a callback finish before its stop returns, and so does this one. */
+    private val callbackLock = SynchronizedObject()
+
+    private fun halt() = synchronized(callbackLock) { running = false }
+
     var openCount: Int = 0
         private set
     val openRequests: MutableList<AudioFormat> = mutableListOf()
@@ -2479,8 +2487,16 @@ internal class ScriptedSink(
      *
      * Volume scales a sample and cannot flip it, so a sign that does not belong to the current epoch is
      * proof that audio from a superseded one reached the device.
+     *
+     * The device writes it on its own thread while a test reads it, so it is one atomic word and not a set.
      */
-    val audibleSigns: MutableSet<Int> = mutableSetOf()
+    val audibleSigns: Set<Int> get() = heardSigns.value.let { bits -> (-1..1).filterTo(mutableSetOf()) { bits and (1 shl (it + 1)) != 0 } }
+    private val heardSigns = atomic(0)
+
+    /** Starts [audibleSigns] over. */
+    fun forgetSigns() {
+        heardSigns.value = 0
+    }
 
     override suspend fun open(request: AudioFormat, render: AudioRenderCallback): AudioFormat {
         if (faults.sinkOpenFails) error("the scripted device refuses to open")
@@ -2507,7 +2523,7 @@ internal class ScriptedSink(
         // A device whose stop has wedged. Rechecked rather than parked for ever, so the test that
         // arms it can also release it and leave nothing running.
         while (faults.stopHangs) delay(1_000)
-        running = false
+        halt()
         encodedHeldUntilNanos = 0L
     }
 
@@ -2519,12 +2535,12 @@ internal class ScriptedSink(
             // than poll a lost device forever.
             while (true) delay(1_000)
         }
-        running = false
+        halt()
     }
 
     override suspend fun setPaused(paused: Boolean): Boolean {
         calls += if (paused) "pause" else "resume"
-        running = !paused
+        if (paused) halt() else running = true
         return true
     }
 
@@ -2554,7 +2570,9 @@ internal class ScriptedSink(
     var deadlineErrorNanos: (Int) -> Long = { 0L }
 
     /** One device callback, as if the hardware had asked for a buffer now. */
-    fun pump(nowNanos: Long) {
+    fun pump(nowNanos: Long): Unit = synchronized(callbackLock) { pumpOnce(nowNanos) }
+
+    private fun pumpOnce(nowNanos: Long) {
         encodedRender?.let { pumpEncoded(it, nowNanos); return }
         val callback = render ?: return
         val destination = buffer ?: return
@@ -2568,7 +2586,8 @@ internal class ScriptedSink(
         if (recordsSamples) destination.appendChannel(0, written, recorded)
         val heard = destination.distinctValues(written)
         audibleValues += heard
-        heard.forEach { audibleSigns += if (it > 0f) 1 else if (it < 0f) -1 else 0 }
+        val signs = heard.fold(0) { bits, it -> bits or (1 shl (if (it > 0f) 2 else if (it < 0f) 0 else 1)) }
+        heardSigns.update { it or signs }
         recordChannelPeaks(destination, written)
     }
 

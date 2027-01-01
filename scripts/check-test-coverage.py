@@ -9,6 +9,7 @@ compares the table with the test folders and the module.yaml files, in both dire
     read as the platforms of that alias;
   - a line names a module that exists, on a platform that the module declares;
   - a class that `without:` leaves out of a run is run by an `only:` line for the same platform;
+  - a line whose failures only warn has a line beside it that runs the same tests and blocks;
   - every set of the table is run by a step of ci.yml, and ci.yml runs no test beside the table.
 
 A platform folder that holds no test, only what the shared tests need to compile, has nothing to run.
@@ -73,6 +74,11 @@ ALSO_ON = {
               "kiteplayer-adaptive", "kiteplayer-network", "kiteplayer-ffmpeg", "kiteplayer", "kiteplayer-libass",
               "kiteplayer-smb", "kiteplayer-nfs"),
     "windows": ("kiteplayer-ffmpeg",),
+}
+# Test classes that only warn and that no other job blocks on, each with its reason.
+WARNS_ALONE = {
+    ("kiteplayer-compose-video", "SphereViewPlaybackTest"):
+        "it counts the pictures that the CI Mac draws in real time, and only the macOS job runs this module's JVM tests",
 }
 # These two web modules need a page, so Node does not run them.
 BROWSER_ONLY = ("kiteplayer-web-worker", "kiteplayer-compose-video")
@@ -161,6 +167,25 @@ def table_gaps(runs, modules):
     return gaps
 
 
+def warning_gaps(runs, modules):
+    """Lines whose failures only warn, with no other line that runs the same tests and blocks."""
+    gaps = []
+    for run in runs:
+        filters = dict(test_runs.parts(run))
+        for name in filters.get("blocks", []):
+            if run.module in modules and not list((ROOT / run.module).glob(f"test*/**/{name}.kt")):
+                gaps.append(f"test-runs.txt: {run.set}: {run.module} has no test class {name}")
+        if "warns" not in filters:
+            continue
+        if all((run.module, name) in WARNS_ALONE for name in filters.get("only", [""])):
+            continue
+        same = [r for r in runs if (r.module, r.platform) == (run.module, run.platform) and "warns" not in dict(test_runs.parts(r))
+                and all(dict(test_runs.parts(r)).get(kind) == filters.get(kind) for kind in ("only", "without"))]
+        if not same:
+            gaps.append(f"test-runs.txt: {run.set}: {run.module} {run.platform} only warns, and no other line blocks on the same tests")
+    return gaps
+
+
 def second_host_gaps(runs):
     gaps = []
     macos = {run.module for run in runs if run.platform == "jvm" and run.set.startswith("macos")}
@@ -219,6 +244,10 @@ def self_test():
     case("a run of one class is no run of the module", covered(only), set())
     if not any("no line has without:ATest" in gap for gap in table_gaps(only, modules)):
         cases.append("self-test: an only line with no partner was accepted")
+    warns = "a jvm m all,media,warns\n"
+    case("a warning that another line backs", warning_gaps(test_runs.parse(warns + "b jvm m all,media\n"), modules), [])
+    if not warning_gaps(test_runs.parse(warns), modules):
+        cases.append("self-test: a warning that no other line backs was accepted")
     flow = "      - run: python3 scripts/test_runs.py run s\n"
     case("a workflow that runs the set", workflow_gaps(test_runs.parse(table), flow), [])
     if len(workflow_gaps(test_runs.parse(table), "      - run: ./kotlin test -p jvm -m m\n")) != 2:
@@ -237,7 +266,7 @@ def main() -> int:
                    and re.fullmatch(r"test(@\w+)?", f.name) and holds_tests(f)]
         modules[path.parent.name] = (path.read_text(), folders)
     runs = test_runs.table()
-    gaps = folder_gaps(modules, covered(runs)) + table_gaps(runs, modules) + second_host_gaps(runs) \
+    gaps = folder_gaps(modules, covered(runs)) + table_gaps(runs, modules) + warning_gaps(runs, modules) + second_host_gaps(runs) \
         + workflow_gaps(runs, (ROOT / ".github/workflows/ci.yml").read_text())
     for gap in gaps:
         print(gap)

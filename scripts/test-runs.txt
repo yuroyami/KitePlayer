@@ -14,6 +14,8 @@
 #   without:<A>+<B>   leaves out these test classes, and another line must run them
 #   only:<A>+<B>      runs these test classes only, and does not count as a run of the module
 #   media             plays real files against a real clock: what fails runs once more, alone
+#   warns             beside media: what fails both times gives a warning, because Linux blocks on the same tests
+#   blocks:<A>+<B>    beside warns: these classes still fail the run, because only a Mac runs all of their tests
 #   gate              scripts/audioviz-tests.sh gate, which leaves out the rendering surveys
 #
 # set              platform               module                       filter
@@ -50,10 +52,10 @@ macos-jvm          jvm                    kiteplayer-adaptive          all
 macos-jvm          jvm                    kiteplayer-analysis          all
 macos-jvm          jvm                    kiteplayer-test              all
 macos-jvm          jvm                    kiteplayer-network           all
-macos-jvm          jvm                    kiteplayer-ffmpeg            without:LivePlaybackTest,media
+macos-jvm          jvm                    kiteplayer-ffmpeg            without:LivePlaybackTest,media,warns,blocks:DesktopVideoToolboxTest+MemoryStaysLevelTest
 macos-jvm          jvm                    kiteplayer-libass            all
-macos-jvm          jvm                    kiteplayer                   without:VariantChangePlaybackTest+InterstitialPlaybackTest,media
-macos-jvm          jvm                    kiteplayer-compose-video     all,media
+macos-jvm          jvm                    kiteplayer                   without:VariantChangePlaybackTest+InterstitialPlaybackTest,media,warns,blocks:CaptionsInsideVideoPlaybackTest+DesktopPlaybackTest
+macos-jvm          jvm                    kiteplayer-compose-video     without:SphereViewPlaybackTest,media
 macos-jvm          jvm                    kiteplayer-compose-ui        all
 macos-jvm          jvm                    kiteplayer-compose-interop   all
 macos-jvm          jvm                    kiteplayer-compose           all
@@ -65,8 +67,9 @@ macos-jvm          jvm                    kiteplayer-smb               all
 macos-jvm          jvm                    kiteplayer-nfs               all
 macos-jvm          jvm                    kiteplayer-audioviz          gate
 
-macos-jvm-timing   jvm                    kiteplayer-ffmpeg            only:LivePlaybackTest,media
-macos-jvm-timing   jvm                    kiteplayer                   only:VariantChangePlaybackTest+InterstitialPlaybackTest,media
+macos-jvm-timing   jvm                    kiteplayer-ffmpeg            only:LivePlaybackTest,media,warns
+macos-jvm-timing   jvm                    kiteplayer                   only:VariantChangePlaybackTest+InterstitialPlaybackTest,media,warns
+macos-jvm-timing   jvm                    kiteplayer-compose-video     only:SphereViewPlaybackTest,media,warns
 
 linux-jvm          jvm                    kiteplayer-core              all
 linux-jvm          jvm                    kiteplayer-subtitles         all

@@ -14,6 +14,10 @@ A line with the filter `media` plays real files against a real clock, and a busy
 its tests in another place each time. The classes that failed there run once more, alone. The module
 passes when they do, with a warning in the log and in the summary that names them.
 
+With `warns` beside it, tests that fail both times give a warning too, because another job runs the same
+tests and blocks on them. A class in `blocks:` still fails the module, and so does a crash or a failure in
+more than MOST_CLASSES_AGAIN classes.
+
 One module runs at a time, because the tests that measure time must not compete with another module's.
 """
 import argparse
@@ -60,7 +64,7 @@ def parts(run):
     found = []
     for part in run.filter.split(","):
         kind, _, values = part.partition(":")
-        if kind not in ("all", "no-soaks", "set", "without", "only", "gate", "media") or (kind in ("set", "without", "only")) != bool(values):
+        if kind not in ("all", "no-soaks", "set", "without", "only", "gate", "media", "warns", "blocks") or (kind in ("set", "without", "only", "blocks")) != bool(values):
             sys.exit(f"{TABLE.name}: {run.set} {run.module}: unknown filter {part!r}")
         found.append((kind, values.split("+") if values else []))
     return found
@@ -126,12 +130,15 @@ def outcomes(run, since):
     return failed, passed
 
 
+def tests_failed(log):
+    """Whether the JVM tests of [log] ran to their end and some failed. A test machine that crashes has another exit code."""
+    return re.search(r"JVM tests failed for module .* with exit code 1\b", log.read_text(errors="replace")) is not None
+
+
 def again(run, since, first, log, env):
-    """Runs the failed classes of a `media` line once more, alone. Returns them when each failed test passed, or None."""
-    if run.platform != "jvm" or ("media", []) not in parts(run):
-        return None
-    # A test machine that crashes at its end has another exit code, and a run of a few classes would not show it.
-    if not re.search(r"JVM tests failed for module .* with exit code 1\b", first.read_text(errors="replace")):
+    """Runs the failed classes of a `media` line once more, alone. Returns (the classes, the tests that failed again),
+    or None when the module fails whatever they do."""
+    if run.platform != "jvm" or ("media", []) not in parts(run) or not tests_failed(first):
         return None
     failed, _ = outcomes(run, since)
     classes = sorted({name for name, _ in failed})
@@ -140,10 +147,20 @@ def again(run, since, first, log, env):
     print("Once more, alone: " + ", ".join(classes), flush=True)
     words = [KOTLIN, "test", "-m", run.module, "-p", run.platform] + [f"--include-classes={name}" for name in classes]
     second = time.time() - 1
-    if execute(words, log, env=env) != 0:
+    code = execute(words, log, env=env)
+    if code and not tests_failed(log):
         return None
-    _, passed = outcomes(run, second)
-    return classes if failed <= passed else None
+    failed_again, passed = outcomes(run, second)
+    still = sorted(failed_again | (failed - passed))
+    # A failure that no report names is not one that a warning can name.
+    return None if code and not failed_again else (classes, still)
+
+
+def only_warns(run, still):
+    """Whether the tests in [still], which failed twice, give a warning and not a failure."""
+    filters = parts(run)
+    blocking = {value for kind, values in filters if kind == "blocks" for value in values}
+    return ("warns", []) in filters and not any(name.rsplit(".", 1)[-1] in blocking for name, _ in still)
 
 
 def counts(text):
@@ -197,22 +214,27 @@ def run_set(name, link_first=False, binaries=None):
         log = logs / f"{run.module}-{run.platform}.log"
         started, since = time.monotonic(), time.time() - 1
         code = execute(command(run, binaries), log, cwd=ROOT / run.module if binaries else ROOT, env=env)
-        alone = again(run, since, log, logs / f"{run.module}-{run.platform}-again.log", env) if code else None
+        classes, still = (again(run, since, log, logs / f"{run.module}-{run.platform}-again.log", env) if code else None) or ([], [])
         seconds = round(time.monotonic() - started)
         if actions:
             print("::endgroup::", flush=True)
         count = counts(log.read_text(errors="replace"))
-        if alone:
+        note = ""
+        if classes and not still:
+            note = "passed alone: " + ", ".join(name.rsplit(".", 1)[-1] for name in classes)
+        elif still and only_warns(run, still):
+            note = "warning, failed twice: " + ", ".join(f"{name.rsplit('.', 1)[-1]}.{test}" for name, test in still)
+        if note:
             code = 0
-            print(f"{'::warning::' if actions else ''}{run.module} {run.platform}: failed at first and passed alone: {', '.join(alone)}", flush=True)
-        results.append((run, code, count, seconds, alone))
+            print(f"{'::warning::' if actions else ''}{run.module} {run.platform}: {note}", flush=True)
+        results.append((run, code, count, seconds, note))
         if code:
             print(f"{'::error::' if actions else ''}{run.module} {run.platform}: exit {code}", flush=True)
     failed = [run for run, code, _, _, _ in results if code]
     rows = [f"### Tests: {name}", "", "| Module | Platform | Filter | Result | Tests | Failed | Seconds |", "|---|---|---|---|---:|---:|---:|"]
-    for run, code, count, seconds, alone in results:
+    for run, code, count, seconds, note in results:
         tests, bad = count if count else ("no count", "")
-        result = "failed" if code else "passed alone: " + ", ".join(name.rsplit(".", 1)[-1] for name in alone) if alone else "passed"
+        result = "failed" if code else note or "passed"
         rows.append(f"| {run.module} | {run.platform} | {run.filter} | {result} | {tests} | {bad} | {seconds} |")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
@@ -221,7 +243,8 @@ def run_set(name, link_first=False, binaries=None):
     if failed:
         print(f"{len(failed)} of {len(results)} failed: " + ", ".join(f"{run.module} {run.platform}" for run in failed))
         return 1
-    print(f"all {len(results)} passed")
+    warned = sum(note.startswith("warning") for _, _, _, _, note in results)
+    print(f"{warned} of {len(results)} only warn, and the others passed" if warned else f"all {len(results)} passed")
     return 0
 
 

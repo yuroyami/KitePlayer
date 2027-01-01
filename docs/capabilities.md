@@ -68,7 +68,7 @@ goes on. Every other platform plays all of them.
 | FLAC | `audio-flac.flac` | yes |
 | FLV, Sorenson H.263 and MP3 | `flv-flv1.flv` | no |
 | M4A, AAC | `audio-aac.m4a` | yes |
-| M4A, ALAC | `audio-alac.m4a` | no |
+| M4A, ALAC | `audio-alac.m4a` | yes |
 | MP3 | `audio-mp3.mp3` | yes |
 | MP4, AAC 5.1 | `surround51.mp4` | yes |
 | MP4, H.264 and AAC | `sync1080p30.mp4` | yes |
@@ -81,11 +81,11 @@ goes on. Every other platform plays all of them.
 | Matroska, DTS | `audio-dts.mkv` | no |
 | Matroska, E-AC-3 | `audio-eac3.mkv` | yes |
 | Matroska, H.264 and AAC | `baseline.mkv` | yes |
-| Matroska, TrueHD | `audio-truehd.mkv` | no |
+| Matroska, TrueHD | `audio-truehd.mkv` | yes |
 | Matroska, an ASS track and no sound | `asssubbed.mkv` | yes |
 | Matroska, an ASS track | `subbed.mkv` | yes |
 | Matroska, chapters | `chapters.mkv` | yes |
 | Matroska, two sound and two SubRip tracks | `multitrack.mkv` | yes |
-| VOB, MPEG-2 and AC-3 | `vob-mpeg2.vob` | no |
+| VOB, MPEG-2 and AC-3 | `vob-mpeg2.vob` | yes |
 | WMV, MS MPEG-4 and WMA | `wmv-msmpeg4.wmv` | no |
 | WebM, VP9 and Opus | `vp9.webm` | yes |

@@ -12,6 +12,8 @@ import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 import io.github.yuroyami.kiteplayer.uri.FileUri
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
@@ -97,7 +99,7 @@ internal object SubtitleFiles {
         null
     }
 
-    private fun readNow(bytes: ByteArray, text: String, uri: String): SubtitleFileReading? {
+    private suspend fun readNow(bytes: ByteArray, text: String, uri: String): SubtitleFileReading? {
         // An image track's bytes are no text, and a text track's encoding is the engine's call. A
         // probe of the raw bytes that FFmpeg refuses is one candidate that failed, not the file: a
         // UTF-16 MicroDVD file is refused as bytes and reads as its decoded text (#492).
@@ -108,7 +110,7 @@ internal object SubtitleFiles {
     }
 
     /** The cues of the first subtitle stream of [source], which this closes; null when it has none to give. */
-    private fun open(source: MediaSource, text: String, imagesOnly: Boolean = false): SubtitleFileReading? = source.use {
+    private suspend fun open(source: MediaSource, text: String, imagesOnly: Boolean = false): SubtitleFileReading? = source.use {
         val stream = source.streams.firstOrNull { it.type == MediaType.Subtitle } ?: return null
         val images = stream.codec.name in IMAGE_CODECS
         if (imagesOnly && !images) return null
@@ -122,13 +124,14 @@ internal object SubtitleFiles {
         )
     }
 
-    private fun decodeAll(source: MediaSource, stream: StreamInfo, images: Boolean): List<SubtitleCue> {
+    private suspend fun decodeAll(source: MediaSource, stream: StreamInfo, images: Boolean): List<SubtitleCue> {
         val track = AssParser.trackParser("")
         val cues = mutableListOf<SubtitleCue>()
         val unpacked = UnpackedPictures()
         source.openSubtitleDecoder(stream).use { decoder ->
             source.openPacketReader(listOf(stream)).use { reader ->
                 while (cues.size < MAX_CUES) {
+                    currentCoroutineContext().ensureActive()
                     val packet = reader.read()
                     val subtitle = try {
                         if (packet == null) decoder.drain() else decoder.decode(packet)
@@ -164,7 +167,7 @@ internal object SubtitleFiles {
         end: Long,
         unpacked: UnpackedPictures,
     ): SubtitleCue.Bitmap {
-        val images = subtitle.images.filter { it.width > 0 && it.height > 0 }
+        val images = subtitle.images.filter { isPicture(it.width, it.height) }
         val width = subtitle.canvasWidth.takeIf { it > 0 } ?: images.maxOfOrNull { it.x + it.width } ?: 1
         val height = subtitle.canvasHeight.takeIf { it > 0 } ?: images.maxOfOrNull { it.y + it.height } ?: 1
         return SubtitleCue.Bitmap(
@@ -191,16 +194,15 @@ internal object SubtitleFiles {
      * last cue still open runs for [LAST_OPEN_CUE_MICROS].
      */
     private fun closed(cues: List<SubtitleCue>): List<SubtitleCue> {
-        val sorted = cues.sortedBy { it.startMicros }
-        return sorted.mapIndexedNotNull { index, cue ->
-            val closedCue = if (cue.endMicros != SubtitleCue.OPEN_END) {
-                cue
-            } else {
-                val next = sorted.subList(index + 1, sorted.size).firstOrNull { it.startMicros > cue.startMicros }
-                cue.endingAt(next?.startMicros ?: (cue.startMicros + LAST_OPEN_CUE_MICROS))
-            }
-            closedCue.takeUnless { it is SubtitleCue.Bitmap && it.regions.isEmpty() }
+        val sorted = cues.sortedBy { it.startMicros }.toMutableList()
+        // One pass from the end, which knows the next later start of each cue.
+        var later: Long? = null
+        for (index in sorted.indices.reversed()) {
+            val cue = sorted[index]
+            sorted.getOrNull(index + 1)?.let { if (it.startMicros > cue.startMicros) later = it.startMicros }
+            if (cue.endMicros == SubtitleCue.OPEN_END) sorted[index] = cue.endingAt(later ?: (cue.startMicros + LAST_OPEN_CUE_MICROS))
         }
+        return sorted.filterNot { it is SubtitleCue.Bitmap && it.regions.isEmpty() }
     }
 
     private fun SubtitleCue.endingAt(end: Long): SubtitleCue = when (this) {

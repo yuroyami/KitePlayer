@@ -137,10 +137,12 @@ internal class HlsOpen(
      * FFmpeg's extension check must not refuse it; the opener decides which addresses open. A live
      * playlist that names a start point with `EXT-X-START` starts there, as RFC 8216 asks, rather
      * than three segments from its end, which FFmpeg does only with `prefer_x_start` on (#627). A
-     * key the caller set stays as the caller set it.
+     * segment that is no media, such as a session description, opens no address of its own, because
+     * only `data` stays open to FFmpeg beside the opener. A key the caller set stays as the caller set it.
      */
     fun options(item: MediaItem): Map<String, String> = buildMap {
         if (related != null && "extension_picky" !in item.openOptions) put("extension_picky", "0")
+        if (related != null && "protocol_whitelist" !in item.openOptions) put("protocol_whitelist", "data")
         val index = liveStartIndex
         if (index != null && "live_start_index" !in item.openOptions) {
             // The open starts where the engine asked, not where the playlist asks (#677).
@@ -242,6 +244,10 @@ private suspend fun openHls(
 ): HlsOpen {
     val base = io.location ?: item.uri
     val whole = withHlsAngles(read ?: readPlaylist(io, item.uri).decodeToString())
+    // FFmpeg takes any text by its content, and its readers of scripts open addresses past the item's reader.
+    if (!whole.trimStart('\uFEFF', ' ', '\t', '\r', '\n').startsWith("#EXTM3U")) {
+        throw PlaybackException(PlaybackError.NotMedia(item.uri, "the HLS playlist does not start with #EXTM3U"))
+    }
     // FFmpeg asks for a media playlist with no master again at the same address.
     val _ = continuity?.read(base, whole)
     // Without an opener FFmpeg reads the stream's playlists itself, so a protected one stops here (#624).

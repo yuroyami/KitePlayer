@@ -58,11 +58,32 @@ internal class UnpackedPictures {
         latest = listOf(picture to pixels) + latest.take(KEPT - 1)
     }
 
+    /** The runs of the pictures read last, which a picture that is shown again shares. Used by the reader alone. */
+    private val runs = ArrayDeque<ByteArray>()
+
+    /**
+     * [read], or the same runs out of an earlier picture. A Blu-ray stream shows an object again for a few
+     * dozen bytes, so without this a small file could fill the memory with copies of one picture.
+     */
+    fun shared(read: ByteArray): ByteArray {
+        runs.firstOrNull { it.contentEquals(read) }?.let { return it }
+        if (runs.size == SHARED) runs.removeFirst()
+        runs.addLast(read)
+        return read
+    }
+
     private companion object {
+        /** As many as a Blu-ray stream can hold at a time. */
+        const val SHARED = 64
+
         /** A picture has at most a few objects, and two lines can overlap in time. */
         const val KEPT = 4
     }
 }
+
+/** Whether a subtitle picture has a size that a screen can have, up to 8K. */
+internal fun isPicture(width: Int, height: Int): Boolean =
+    width > 0 && height > 0 && width.toLong() * height <= 8_192L * 4_320L
 
 /** A bitmap of [rgba], packed when its colours fit a palette, as every Blu-ray and DVD picture's do. */
 internal fun packedBitmap(width: Int, height: Int, rgba: ByteArray, unpacked: UnpackedPictures): RgbaBitmap {
@@ -87,7 +108,7 @@ internal fun packedBitmap(width: Int, height: Int, rgba: ByteArray, unpacked: Un
         }
         indices[pixel] = lastIndex.toByte()
     }
-    return rgbaBitmapFromSource(width, height, PackedPicture(width, height, palette, runsOf(indices), unpacked))
+    return rgbaBitmapFromSource(width, height, PackedPicture(width, height, palette, unpacked.shared(runsOf(indices)), unpacked))
 }
 
 private fun runsOf(indices: ByteArray): ByteArray {

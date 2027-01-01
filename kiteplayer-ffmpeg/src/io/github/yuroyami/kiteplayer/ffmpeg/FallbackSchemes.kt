@@ -101,7 +101,8 @@ private val localFallbackSchemes: Set<String> = setOf("file", "fd", "pipe", "dat
  * through the proxy. So does a local file that may reach the network: an SDP file opens RTP, and an
  * item that sets `protocol_whitelist` may name any protocol. An `http` item fails too when it sets
  * `http_proxy` itself, or when the `no_proxy` environment variable is set, which FFmpeg reads to
- * connect past the proxy.
+ * connect past the proxy. FFmpeg picks the reader of an `http` item by what the server answers, so it gets
+ * only the [webFormats], and an item that sets `format_whitelist` itself fails.
  *
  * @throws PlaybackException with [PlaybackError.ConfigurationInvalid] for such an item.
  */
@@ -115,7 +116,11 @@ internal fun throughProxy(item: MediaItem, proxy: NetworkProxy): MediaItem {
             "MediaItem.openOptions sets http_proxy, and NetworkConfig.proxy sets it too"
         scheme == "http" && !processEnvironment("no_proxy").isNullOrBlank() ->
             "the no_proxy environment variable lets FFmpeg's own http reader connect past the proxy"
-        scheme == "http" -> return item.copy(openOptions = item.openOptions + ("http_proxy" to ffmpegProxyAddress(proxy)))
+        scheme == "http" && FORMATS in item.openOptions ->
+            "an item that sets $FORMATS may let FFmpeg connect past the proxy"
+        scheme == "http" -> return item.copy(
+            openOptions = item.openOptions + ("http_proxy" to ffmpegProxyAddress(proxy)) + (FORMATS to webFormats(playlists = item.headers.isEmpty())),
+        )
         scheme !in localFallbackSchemes -> "FFmpeg's own $scheme reader cannot go through the proxy"
         "protocol_whitelist" in item.openOptions -> "an item that sets protocol_whitelist may connect past the proxy"
         "protocol_whitelist" in urlFallbackOptions(item.uri, emptyMap(), item.formatHint) ->
@@ -123,6 +128,37 @@ internal fun throughProxy(item: MediaItem, proxy: NetworkProxy): MediaItem {
         else -> return item
     }
     throw PlaybackException(PlaybackError.ConfigurationInvalid(detail))
+}
+
+/** FFmpeg's list of the formats one open may read. */
+private const val FORMATS = "format_whitelist"
+
+/**
+ * The formats FFmpeg may read from an answer of a server, for an open that must not reach any other one: those
+ * of media, and not the scripts and session descriptions whose readers open addresses on their own. HLS is in
+ * it only with [playlists]. Its reader hands the list on to its segments.
+ */
+private fun webFormats(playlists: Boolean): String = (if (playlists) "hls," else "") +
+    "mov,matroska,mpegts,mpeg,mpegvideo,mp3,aac,loas,ac3,eac3,ac4,dts,dtshd,truehd,mlp,flac,ogg,wav,w64,aiff,au,caf," +
+    "amr,amrnb,amrwb,ape,wv,tta,tak,dsf,iff,avi,flv,asf,rm,mxf,nut,ivf,obu,av1,h264,hevc,vvc,m4v,mjpeg,mpjpeg,webvtt,srt,ass"
+
+/**
+ * [options] for [item] when FFmpeg's own http reader opens it. Its HLS reader sends the headers of the first
+ * request to every server that the playlist names, and [MediaItem.headers] go to the item's own server only. So
+ * an item with headers opens as anything but HLS.
+ *
+ * @throws PlaybackException with [PlaybackError.ConfigurationInvalid] for an HLS item with headers.
+ */
+internal fun keepingHeadersHome(item: MediaItem, options: Map<String, String>): Map<String, String> {
+    if (item.headers.isEmpty() || fallbackScheme(item.uri) != "http") return options
+    if (looksLikeHls(item.formatHint, null, item.uri)) {
+        throw PlaybackException(
+            PlaybackError.ConfigurationInvalid(
+                "FFmpeg's own http reader would send MediaItem.headers to every server that an HLS playlist names, and kiteplayer-network does not",
+            ),
+        )
+    }
+    return if (FORMATS in options) options else options + (FORMATS to webFormats(playlists = false))
 }
 
 /**

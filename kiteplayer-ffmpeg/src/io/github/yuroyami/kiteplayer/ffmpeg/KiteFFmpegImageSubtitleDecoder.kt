@@ -9,7 +9,6 @@ import io.github.yuroyami.kiteplayer.spi.PlayerStreamInfo
 import io.github.yuroyami.kiteplayer.spi.SubtitleDecoder
 import io.github.yuroyami.kiteplayer.spi.SubtitleDecoderFactory
 import io.github.yuroyami.kiteplayer.subtitle.BitmapRegion
-import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
 import io.github.yuroyami.kiteplayer.subtitle.SubtitleCue
 
 /**
@@ -45,6 +44,7 @@ internal class KiteFFmpegImageSubtitleDecoder(
 ) : SubtitleDecoder {
 
     private val pending = ArrayDeque<SubtitleCue>()
+    private val unpacked = UnpackedPictures()
     private var closed = false
 
     override suspend fun send(packet: PlayerPacket?): Boolean {
@@ -58,7 +58,7 @@ internal class KiteFFmpegImageSubtitleDecoder(
         } ?: return true
         val start = mapper.mapTimestamp(subtitle.startMicros, decoder.streamIndex)?.micros ?: packet?.pts?.micros ?: return true
         val end = mapper.mapTimestamp(subtitle.endMicros, decoder.streamIndex)?.micros?.takeIf { it > start } ?: SubtitleCue.OPEN_END
-        val images = subtitle.images.filter { it.width > 0 && it.height > 0 }
+        val images = subtitle.images.filter { isPicture(it.width, it.height) }
         // A stream that states no canvas means the video's own picture; with no video either, the
         // images' own extent is the only frame of reference left.
         val canvasWidth = subtitle.canvasWidth.takeIf { it > 0 }
@@ -81,7 +81,7 @@ internal class KiteFFmpegImageSubtitleDecoder(
                         height = image.height,
                         canvasWidth = canvasWidth,
                         canvasHeight = canvasHeight,
-                        bitmap = RgbaBitmap(image.width, image.height, image.rgba),
+                        bitmap = packedBitmap(image.width, image.height, image.rgba, unpacked),
                         forced = image.forced,
                     )
                 },

@@ -144,4 +144,39 @@ class ProxyHttpReaderTest {
 
         override fun close() = server.close()
     }
+
+    /** The server decides what it answers, and a script of FFmpeg opens addresses on its own. */
+    @Test
+    fun anAnswerThatIsNoMediaOpensNoAddressOfItsOwn() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { target ->
+            target.soTimeout = 500
+            val script = "ffconcat version 1.0\nfile 'tcp://127.0.0.1:${target.localPort}'\n".toByteArray()
+            val origin = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+                createContext("/") { exchange ->
+                    exchange.sendResponseHeaders(200, script.size.toLong())
+                    exchange.responseBody.use { it.write(script) }
+                }
+                start()
+            }
+            val proxy = ForwardProxy(mapOf("origin.kite.test:80" to origin.address.port), "ana", "s3cret")
+            try {
+                val context = OpenContext(proxy = NetworkProxy("http://127.0.0.1:${proxy.port}", "ana", "s3cret"))
+                val item = MediaItem("http://origin.kite.test/film.mp4")
+                assertTrue(runCatching { KiteFFmpegMediaBackend().open(item, context).close() }.isFailure)
+                assertTrue(runCatching { target.accept().close() }.isFailure, "FFmpeg connected past the proxy")
+            } finally {
+                proxy.close()
+                origin.stop(0)
+            }
+        }
+    }
+
+    @Test
+    fun headersOfAnHlsItemNeverGoToFFmpegsOwnReader() {
+        val item = MediaItem("http://origin.kite.test/list.m3u8", headers = mapOf("Authorization" to "Bearer a"))
+        kotlin.test.assertFailsWith<io.github.yuroyami.kiteplayer.PlaybackException> { keepingHeadersHome(item, emptyMap()) }
+        val file = item.copy(uri = "http://origin.kite.test/film.mp4")
+        assertFalse("hls" in keepingHeadersHome(file, emptyMap()).getValue("format_whitelist").split(','))
+        assertEquals(emptyMap(), keepingHeadersHome(item.copy(headers = emptyMap()), emptyMap()))
+    }
 }

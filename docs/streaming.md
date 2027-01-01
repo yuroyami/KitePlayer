@@ -14,7 +14,8 @@ reads HTTP, HLS, DASH, radio and SRT streams, and how it recovers when the netwo
   back if the redirects return to the item's server. To send a header to every server, set it in
   the `headers` of a `KtorMediaIoResolver`. In a browser, the browser follows redirects and applies
   its own rules. FFmpeg's own `http` protocol, which reads plain `http` when no resolver answers,
-  keeps the headers on a redirect.
+  keeps the headers on a redirect. It would also send them to every server that an HLS playlist names,
+  so an HLS item with headers fails there with `ConfigurationInvalid`. Add `kiteplayer-network` for it.
 - An address can hold a login, `http://user:password@host/film.mkv`, with special characters written as `%XX`. The
   player sends it as a Basic login, and answers a server that wants HTTP digest, with MD5 or SHA-256. It then
   uses digest for each further request to that server. The first request still carries the Basic login, so use
@@ -652,6 +653,8 @@ With an HTTP proxy set, every `http` and `https` request goes through it:
   CONNECT tunnel of the proxy. Playlists, manifests and segments use the same client.
 - FFmpeg's own `http` reader, which reads plain `http` when `kiteplayer-network` is not there,
   takes the proxy as its `http_proxy` option. An HLS playlist hands that option on to each segment.
+  FFmpeg reads media formats and HLS there, and no script or session description, because those open
+  addresses past the proxy.
 - A proxy that answers 407 gets the Basic login of `username` and `password`. OkHttp and FFmpeg
   send it only after the 407.
 - Darwin cannot send a proxy login. NSURLSession hands the proxy's 407 back as the response and
@@ -686,7 +689,8 @@ The player never connects past the proxy. An item that the proxy cannot carry fa
   opens RTP;
 - a plain `http` item for FFmpeg's reader that sets `http_proxy` in `MediaItem.openOptions` itself,
   or any such item while the `no_proxy` environment variable is set, because FFmpeg reads it to
-  connect past the proxy.
+  connect past the proxy;
+- a plain `http` item for FFmpeg's reader that sets `format_whitelist` itself.
 
 A local file, a resource address and a file that is still being written play as before. An item's
 own `io` source and an explicit `ioResolver` are yours, and the player does not route them.

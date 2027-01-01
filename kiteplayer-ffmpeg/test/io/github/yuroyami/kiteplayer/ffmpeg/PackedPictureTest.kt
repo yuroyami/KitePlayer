@@ -55,4 +55,15 @@ class PackedPictureTest {
         assertNull(bitmap.source)
         assertSame(pixels, bitmap.pixels)
     }
+
+    @Test
+    fun aPictureShownAgainTakesNoMemoryOfItsOwn() {
+        val unpacked = UnpackedPictures()
+        val runs = ByteArray(1_000) { it.toByte() }
+        val kept = unpacked.shared(runs)
+        kotlin.test.assertSame(kept, unpacked.shared(runs.copyOf()))
+        kotlin.test.assertNotSame(kept, unpacked.shared(ByteArray(1_000)))
+        kotlin.test.assertFalse(isPicture(20_000, 20_000))
+        kotlin.test.assertTrue(isPicture(8_192, 4_320))
+    }
 }

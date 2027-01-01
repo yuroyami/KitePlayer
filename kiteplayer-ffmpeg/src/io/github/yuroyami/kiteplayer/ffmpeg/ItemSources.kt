@@ -314,7 +314,8 @@ internal suspend fun openItem(
         else -> {
             // Refused before anything is opened, so a scheme with no protocol sends nothing anywhere.
             requireFallbackScheme(item.uri)
-            val source = openCancellably(cancel::interrupt) { openUrlFallback(item.uri, item.formatHint, options, readTimeout, cancel, rawTags) }
+            val guarded = keepingHeadersHome(item, options)
+            val source = openCancellably(cancel::interrupt) { openUrlFallback(item.uri, item.formatHint, guarded, readTimeout, cancel, rawTags) }
             val input = BlockingInput(source)
             // FFmpeg read the file itself, so its size and its first bytes are looked up beside it.
             val file = if (source.formatName in STREAM_FORMATS) null else FileUri.localPath(item.uri)?.let(::localFileFacts)

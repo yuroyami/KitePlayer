@@ -107,18 +107,18 @@ internal class ControlsOverlayView(
 ) : UIView(frame = CGRectZero.readValue()) {
 
     /** The part over the picture. It takes the taps and the drags, and VoiceOver meets it as the video. */
-    val picture = PictureView()
+    val picture = PictureView(model)
     val bar = UIView(frame = CGRectZero.readValue())
-    val previousButton = iconButton(ControlIconShapes.Previous) { model.previous() }
-    val playButton = iconButton(ControlIconShapes.Play) { model.togglePlay() }
-    val nextButton = iconButton(ControlIconShapes.Next) { model.next() }
+    val previousButton = iconButton(ControlIconShapes.Previous) { it.previous() }
+    val playButton = iconButton(ControlIconShapes.Play) { it.togglePlay() }
+    val nextButton = iconButton(ControlIconShapes.Next) { it.next() }
 
     /** Go back and forward through the film, where the bar is wide enough (#1621). */
-    val stepBackButton = iconButton(ControlIconShapes.StepBack) { model.state.value.stepLength?.let { model.stepBy(-it) } }
-    val stepForwardButton = iconButton(ControlIconShapes.StepForward) { model.state.value.stepLength?.let(model::stepBy) }
+    val stepBackButton = iconButton(ControlIconShapes.StepBack) { model -> model.state.value.stepLength?.let { model.stepBy(-it) } }
+    val stepForwardButton = iconButton(ControlIconShapes.StepForward) { model -> model.state.value.stepLength?.let(model::stepBy) }
     val sideButtons: Map<SideButton, UIButton> = SideButton.entries.associateWith { side ->
         val shape = side.icon(model.state.value)
-        if (side.menu == null) iconButton(shape) { side.act(model) } else menuButton(shape)
+        if (side.menu == null) iconButton(shape) { side.act(it) } else menuButton(shape)
     }
     val moreButton = menuButton(ControlIconShapes.More)
 
@@ -126,23 +126,23 @@ internal class ControlsOverlayView(
     val topBar = UIView(frame = CGRectZero.readValue())
 
     /** The sound or the subtitles, above the bar (#1744). */
-    val panel = ControlsPanelView(model, BUTTON, PANEL_TEXT) { row -> RowSlider(model, row) }
+    val panel = ControlsPanelView(model, BUTTON, PANEL_TEXT, ::RowSlider)
 
     /** The application's buttons that have a place, by their id. */
     val ownButtons = LinkedHashMap<String, UIButton>()
 
     /** The time of a live stream, which goes back to the live edge when pressed. */
-    val liveButton = textButton { model.goLive() }
+    val liveButton = textButton { it.goLive() }
     val spinner = UIActivityIndicatorView(activityIndicatorStyle = UIActivityIndicatorViewStyleLarge)
     val errorLabel = whiteLabel()
-    val retryButton = textButton { model.retry() }
+    val retryButton = textButton { it.retry() }
 
     /** Skips an intro or an ad, or opens the next item, also while the bar is hidden (#1620). */
-    val skipButton = textButton { model.skip() }
-    val skipStopButton = textButton { model.stopCountdown() }
+    val skipButton = textButton { it.skip() }
+    val skipStopButton = textButton { it.stopCountdown() }
 
     /** The lock that opens locked controls after a long press (#1552). VoiceOver finds the way out on the picture. */
-    val lockButton = textButton { model.pressLock() }
+    val lockButton = textButton { it.pressLock() }
 
     /**
      * The seek bar, made when this view first enters a window. A slider made in a process with no
@@ -165,7 +165,7 @@ internal class ControlsOverlayView(
     }
 
     /** The row at the top: the way back, the title and its second line (#1771). */
-    val backButton = iconButton(ControlIconShapes.Back) { model.goBack() }
+    val backButton = iconButton(ControlIconShapes.Back) { it.goBack() }
     val titleLabel = titleLabel()
     val subtitleLabel = titleLabel()
 
@@ -238,8 +238,6 @@ internal class ControlsOverlayView(
         picture.setAccessibilityTraits(UIAccessibilityTraitButton)
         picture.addGestureRecognizer(UITapGestureRecognizer(target = this, action = NSSelectorFromString("pictureTapped:")))
         picture.addGestureRecognizer(UILongPressGestureRecognizer(target = this, action = NSSelectorFromString("pictureHeld:")))
-        // The block holds the model and not this view, as [controlsMenu] says (#1370).
-        picture.dragsLevels = { model.options.dragsLevels && !model.state.value.locked }
         model.brightness = ScreenBrightness()
         picture.addGestureRecognizer(UIPanGestureRecognizer(target = this, action = NSSelectorFromString("picturePanned:")).apply { maximumNumberOfTouches = 1u })
         picture.addGestureRecognizer(UIPinchGestureRecognizer(target = this, action = NSSelectorFromString("picturePinched:")))
@@ -288,11 +286,16 @@ internal class ControlsOverlayView(
         render(model.state.value)
     }
 
-    private fun iconButton(shape: List<IconLayer>, onPress: () -> Unit): UIButton {
+    /**
+     * [onPress] gets the model, so no block names it. A block in an initializer of this class that reads the
+     * property holds this view, and the view is then never freed, as [controlsMenu] says (#1370).
+     */
+    private fun iconButton(shape: List<IconLayer>, onPress: (PlayerControlsModel) -> Unit): UIButton {
+        val model = model
         val button = UIButton(frame = CGRectZero.readValue())
         button.setImage(iconImage(shape), forState = UIControlStateNormal)
         button.tintColor = UIColor.whiteColor
-        button.addAction(UIAction.actionWithHandler { _ -> onPress() }, forControlEvents = UIControlEventTouchUpInside)
+        button.addAction(UIAction.actionWithHandler { _ -> onPress(model) }, forControlEvents = UIControlEventTouchUpInside)
         return button
     }
 
@@ -306,12 +309,13 @@ internal class ControlsOverlayView(
         }
     }
 
-    private fun textButton(onPress: () -> Unit): UIButton {
+    private fun textButton(onPress: (PlayerControlsModel) -> Unit): UIButton {
+        val model = model
         val button = UIButton(frame = CGRectZero.readValue())
         button.setTitleColor(UIColor.whiteColor, forState = UIControlStateNormal)
         button.titleLabel?.font = scaledFont()
         button.titleLabel?.adjustsFontForContentSizeCategory = true
-        button.addAction(UIAction.actionWithHandler { _ -> onPress() }, forControlEvents = UIControlEventTouchUpInside)
+        button.addAction(UIAction.actionWithHandler { _ -> onPress(model) }, forControlEvents = UIControlEventTouchUpInside)
         return button
     }
 
@@ -637,10 +641,9 @@ internal class ControlsOverlayView(
         val atBottom = places.bottom.map(shown.buttons::get)
         val wanted = (onTop + atBottom).associateBy { it.id }
         for (id in ownButtons.keys.filterNot { it in wanted }) ownButtons.remove(id)?.removeFromSuperview()
-        val model = model
         for ((id, now) in wanted) {
             val made = id !in ownButtons
-            val button = ownButtons.getOrPut(id) { iconButton(now.icon.layers) { val _ = model.press(id) } }
+            val button = ownButtons.getOrPut(id) { iconButton(now.icon.layers) { val _ = it.press(id) } }
             val before = ownShown[id]
             if (made || before == null || !now.looksLike(before)) showOwn(button, now)
             val row = if (now.place == PlayerControlsPlace.Top) topBar else bar
@@ -844,13 +847,11 @@ private val MenuColor: UIColor get() = UIColor.colorWithRed(0.125, green = 0.129
  * The part over the picture. Only a sideways drag begins its recognizer: one that has begun keeps
  * the touch, and a page that scrolls would stand still under an upward one (#1373).
  */
-internal class PictureView : UIView(frame = CGRectZero.readValue()) {
-    /** Whether a drag up or down changes a level (#1622). */
-    var dragsLevels: () -> Boolean = { false }
-
+internal class PictureView(private val model: PlayerControlsModel) : UIView(frame = CGRectZero.readValue()) {
     override fun gestureRecognizerShouldBegin(gestureRecognizer: UIGestureRecognizer): Boolean {
         val pan = gestureRecognizer as? UIPanGestureRecognizer ?: return super.gestureRecognizerShouldBegin(gestureRecognizer)
-        val levels = dragsLevels()
+        // Whether a drag up or down changes a level (#1622).
+        val levels = model.options.dragsLevels && !model.state.value.locked
         return when (pan.velocityInView(this).useContents { pictureDrag(x.toFloat(), y.toFloat(), slop = 0f, levels) }) {
             PictureDrag.Scrubs, PictureDrag.Levels -> true
             PictureDrag.Undecided, PictureDrag.NotOurs -> false

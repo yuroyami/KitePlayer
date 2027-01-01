@@ -49,7 +49,7 @@ internal class ControlsPanelView(
     private val model: PlayerControlsModel,
     private val size: Double,
     private val textSize: Double,
-    private val sliderFor: (PlayerControlsRow) -> PanelSlider? = { null },
+    private val sliderFor: (PlayerControlsModel, PlayerControlsRow) -> PanelSlider? = { _, _ -> null },
 ) : UIView(frame = CGRectZero.readValue()) {
     private class Line(
         val kind: PlayerControlsRowKind,
@@ -131,7 +131,7 @@ internal class ControlsPanelView(
                 null, null, null, null, null, graph = if (row.kind == PlayerControlsRowKind.Graph) PanelGraph() else null,
             )
             PlayerControlsRowKind.Slider -> {
-                val slider = sliderFor(row)
+                val slider = sliderFor(model, row)
                 val less = panelButton(model, textSize * 1.4) { it.moveRow(key, -1) }.apply { setTitle("\u2212", forState = UIControlStateNormal) }
                 val more = panelButton(model, textSize * 1.4) { it.moveRow(key, 1) }.apply { setTitle("+", forState = UIControlStateNormal) }
                 val name = label()

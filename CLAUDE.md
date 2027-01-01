@@ -297,6 +297,10 @@ Each line is something that bit someone. Delete a line when it stops being true.
 - A Kotlin class that extends an Objective-C type cannot hold constants in its companion: that
   companion maps onto the Objective-C metaclass, which has no storage for them. The compiler says
   "Fields are not supported for Companion of subclass of ObjC type". Put them at file scope.
+- On Kotlin/Native, a lambda in a property initializer that names a `val` of the primary constructor holds
+  `this`, not the constructor parameter. In a UIKit view whose button keeps that lambda, this is a
+  circle that is never freed, and every closed set of controls stayed in memory. Give the lambda the
+  value as an argument instead (#1370).
 - Apple notification names and userInfo keys arrive as `String?`, not `String`. Keep the
   nullability rather than asserting it away; the interop calls that take them accept null too.
 - ExplicitBackingFields only buys something when the field's TYPE differs from the property's, as

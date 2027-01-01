@@ -64,22 +64,22 @@ internal class TvosControlsOverlayView(
 
     val picture = UIView(frame = CGRectZero.readValue())
     internal val bar = UIView(frame = CGRectZero.readValue())
-    internal val previousButton = button(iconImage(ControlIconShapes.Previous, BUTTON_ICON)) { model.previous() }
-    internal val backButton = button(systemIcon("gobackward.10")) { model.stepBy(-PlayerControlsModel.SeekStep) }
-    internal val playButton = button(iconImage(ControlIconShapes.Play, BUTTON_ICON)) { model.togglePlay() }
-    internal val forwardButton = button(systemIcon("goforward.10")) { model.stepBy(PlayerControlsModel.SeekStep) }
-    internal val nextButton = button(iconImage(ControlIconShapes.Next, BUTTON_ICON)) { model.next() }
+    internal val previousButton = button(iconImage(ControlIconShapes.Previous, BUTTON_ICON)) { it.previous() }
+    internal val backButton = button(systemIcon("gobackward.10")) { it.stepBy(-PlayerControlsModel.SeekStep) }
+    internal val playButton = button(iconImage(ControlIconShapes.Play, BUTTON_ICON)) { it.togglePlay() }
+    internal val forwardButton = button(systemIcon("goforward.10")) { it.stepBy(PlayerControlsModel.SeekStep) }
+    internal val nextButton = button(iconImage(ControlIconShapes.Next, BUTTON_ICON)) { it.next() }
     internal val progress = UIProgressView(progressViewStyle = UIProgressViewStyle.UIProgressViewStyleDefault)
     internal val timeLabel = UILabel(frame = CGRectZero.readValue()).apply {
         textColor = UIColor.whiteColor
         font = scaledFont()
         adjustsFontForContentSizeCategory = true
     }
-    internal val liveButton = textButton { model.goLive() }
-    internal val retryButton = textButton { model.retry() }
+    internal val liveButton = textButton { it.goLive() }
+    internal val retryButton = textButton { it.retry() }
     /** Skips an intro or an ad, or opens the next item, also while the bar is hidden (#1620). */
-    internal val skipButton = textButton { model.skip() }
-    internal val skipStopButton = textButton { model.stopCountdown() }
+    internal val skipButton = textButton { it.skip() }
+    internal val skipStopButton = textButton { it.stopCountdown() }
     private val skipButtons = listOf(skipButton, skipStopButton)
     internal val errorLabel = UILabel(frame = CGRectZero.readValue()).apply {
         textColor = UIColor.whiteColor
@@ -128,7 +128,7 @@ internal class TvosControlsOverlayView(
     internal val topBar = UIView(frame = CGRectZero.readValue())
 
     /** The way back, the title and its second line, in the top row (#1771). */
-    internal val leaveButton = button(iconImage(ControlIconShapes.Back, BUTTON_ICON)) { model.goBack() }
+    internal val leaveButton = button(iconImage(ControlIconShapes.Back, BUTTON_ICON)) { it.goBack() }
     internal val titleLabel = titleLabel()
     internal val subtitleLabel = titleLabel()
 
@@ -271,9 +271,8 @@ internal class TvosControlsOverlayView(
         if (wanted.lookLike(ownShown)) return
         val ids = wanted.map { it.id }
         for (id in ownButtons.keys.filterNot { it in ids }) ownButtons.remove(id)?.removeFromSuperview()
-        val model = model
         for (now in wanted) {
-            val button = ownButtons.getOrPut(now.id) { button(null) { val _ = model.press(now.id) } }
+            val button = ownButtons.getOrPut(now.id) { button(null) { val _ = it.press(now.id) } }
             button.setImage(iconImage(now.icon.layers, BUTTON_ICON), forState = UIControlStateNormal)
             button.setAccessibilityLabel(now.name)
             button.enabled = now.isEnabled
@@ -427,9 +426,10 @@ internal class TvosControlsOverlayView(
         adjustsFontSizeToFitWidth = false
     }
 
-    private fun textButton(onPress: () -> Unit): UIButton {
+    private fun textButton(onPress: (PlayerControlsModel) -> Unit): UIButton {
+        val model = model
         val button = UIButton.buttonWithType(UIButtonTypeSystem)
-        button.addAction(UIAction.actionWithHandler { _ -> onPress() }, forControlEvents = UIControlEventPrimaryActionTriggered)
+        button.addAction(UIAction.actionWithHandler { _ -> onPress(model) }, forControlEvents = UIControlEventPrimaryActionTriggered)
         return button
     }
 
@@ -437,13 +437,16 @@ internal class TvosControlsOverlayView(
     private fun systemIcon(name: String): UIImage? =
         UIImage.systemImageNamed(name, withConfiguration = UIImageSymbolConfiguration.configurationWithPointSize(BUTTON_ICON))
 
-    private fun button(icon: UIImage?, onPress: () -> Unit): UIButton {
-        // The block holds the model and not this view, as [controlsMenu] says (#1370).
+    /**
+     * [onPress] gets the model, so no block names it. A block in an initializer of this class that reads the
+     * property holds this view, and the view is then never freed, as [controlsMenu] says (#1370).
+     */
+    private fun button(icon: UIImage?, onPress: (PlayerControlsModel) -> Unit): UIButton {
         val model = model
         val button = UIButton(frame = CGRectZero.readValue())
         button.setImage(icon, forState = UIControlStateNormal)
         button.tintColor = UIColor.whiteColor
-        button.addAction(UIAction.actionWithHandler { _ -> onPress(); model.poke() }, forControlEvents = UIControlEventPrimaryActionTriggered)
+        button.addAction(UIAction.actionWithHandler { _ -> onPress(model); model.poke() }, forControlEvents = UIControlEventPrimaryActionTriggered)
         return button
     }
 }

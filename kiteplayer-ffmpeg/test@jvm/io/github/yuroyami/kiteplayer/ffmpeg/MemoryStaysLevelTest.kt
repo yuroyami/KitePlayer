@@ -72,7 +72,7 @@ class MemoryStaysLevelTest {
         try {
             val samples = play(9, leak = {
                 kept += ByteArray(LEAK_BYTES)
-                kept += ByteBuffer.allocateDirect(LEAK_BYTES)
+                kept += ByteBuffer.allocateDirect(NATIVE_LEAK_BYTES)
                 kept += RandomAccessFile(media, "r")
                 kept += Thread { runCatching { Thread.sleep(Long.MAX_VALUE) } }.apply { isDaemon = true; start() }
             }) { it % 8 == 0 }
@@ -235,6 +235,9 @@ class MemoryStaysLevelTest {
         const val OPENS_PER_SAMPLE = 16
         const val OPENS_PER_PLAYER = 32
         const val LEAK_BYTES = 256 * 1024
+
+        /** More than [LEAK_BYTES], because the native heap moves by some megabytes on its own (#1919). */
+        const val NATIVE_LEAK_BYTES = 1024 * 1024
         const val BYTES_PER_OPEN = 4 * 1024L
         const val HEAP_SLACK = 1024 * 1024L
         const val NATIVE_SLACK = 4 * 1024 * 1024L

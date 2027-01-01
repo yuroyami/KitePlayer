@@ -397,7 +397,8 @@ class SampleBufferVideoRendererTest {
         renderer.setOverlay(whiteSquare())
         renderer.awaitIdle()
         yield()
-        assertEquals(listOf<RendererEvent>(RendererEvent.HdrShown("Pq", 4f)), events.filter { it is RendererEvent.HdrShown || it is RendererEvent.ToneMapEngaged })
+        // The renderer repeats a report after a second, and a slow machine takes that long here.
+        assertEquals(setOf<RendererEvent>(RendererEvent.HdrShown("Pq", 4f)), events.filter { it is RendererEvent.HdrShown || it is RendererEvent.ToneMapEngaged }.toSet())
         renderer.setHdrPolicy(HdrPolicy.ToneMap)
         assertFalse(renderer.showsHdr)
         collector.cancel()

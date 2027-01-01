@@ -44,7 +44,7 @@ class FullScreenTest {
                 } else {
                     instrumentation.runOnMainSync { view.onFullScreen!!.invoke() }
                 }
-                await("the way back in round ${turn + 1}") { onMain { !view.isFullScreen && (view.width > view.height) == orientation }.takeIf { it } }
+                val _ = await("the way back in round ${turn + 1}") { onMain { !view.isFullScreen && (view.width > view.height) == orientation }.takeIf { it } }
             }
             check(player === onMain { view.player }) { "the view has another player" }
             assertEquals(null, player.state.value.error)

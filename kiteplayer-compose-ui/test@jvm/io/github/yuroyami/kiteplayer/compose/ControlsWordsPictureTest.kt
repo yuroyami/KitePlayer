@@ -96,11 +96,11 @@ class ControlsWordsPictureTest {
         for (node in texts) {
             val layouts = ArrayList<TextLayoutResult>()
             node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-            // The box of a short text is up to a pixel smaller than its line, which Compose calls an overflow.
+            // The box of a short text is a little smaller than its line, by up to 2.1 pixels with the Chinese font of some Macs.
             val cut = layouts.filter { layout ->
                 val lines = 0 until layout.lineCount
                 lines.any(layout::isLineEllipsized) || layout.getLineEnd(lines.last) < layout.layoutInput.text.length ||
-                    lines.any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 2 } ||
+                    lines.any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 3 } ||
                     // A letter from another font can make a line a quarter higher than its box, with all of its ink inside.
                     layout.multiParagraph.height > layout.size.height + maxOf(2f, layout.multiParagraph.height / layout.lineCount / 4)
             }

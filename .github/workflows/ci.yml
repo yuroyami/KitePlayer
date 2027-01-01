@@ -986,6 +986,8 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
+          # Android's tip about full screen shows once, and it takes the back key from the app.
+          adb shell settings put secure immersive_mode_confirmations confirmed
           adb shell svc power stayon true
           adb shell input keyevent 82
           echo "API $(adb shell getprop ro.build.version.sdk | tr -d '\r')," \
@@ -1042,7 +1044,11 @@ jobs:
           }
           ffmpeg_pkg=io.github.yuroyami.kiteplayer.ffmpeg.test
           compose_pkg=io.github.yuroyami.kiteplayer.compose.video.test
-          push_clips "$ffmpeg_pkg" testmedia/. && run_tests "$ffmpeg_pkg" -e annotation "$NEEDS_PUSHED_MEDIA"
+          if push_clips "$ffmpeg_pkg" testmedia/.; then
+            run_tests "$ffmpeg_pkg" -e annotation "$NEEDS_PUSHED_MEDIA"
+            # A shared test, which cannot carry the annotation and skips in the step before this one.
+            run_tests "$ffmpeg_pkg" -e class io.github.yuroyami.kiteplayer.ffmpeg.ThumbnailPlacesTest
+          fi
           if push_clips "$compose_pkg" testmedia/sync1080p30.mp4; then
             (
               for _ in $(seq 1 300); do
@@ -1103,6 +1109,11 @@ jobs:
           mkdir -p testmedia
           [ -s testmedia/sync1080p30.mp4 ] || printf 'placeholder' > testmedia/sync1080p30.mp4
           ./kotlin build -m kiteplayer-sample-android
+          ./scripts/run-device-tests.sh --no-stage :sample-android:installDebug
+          # The app's own files stay when the test run installs it again.
+          sample=io.github.yuroyami.kiteplayer.sample.android
+          adb shell "run-as $sample sh -c 'mkdir -p files/testmedia && cat > files/testmedia/strobe-5hz.mp4'" < testmedia/strobe-5hz.mp4
+          adb shell "run-as $sample ls -l files/testmedia"
           ./scripts/run-device-tests.sh --no-stage :sample-android:connectedDebugAndroidTest
 
       - name: The test counts

@@ -22,7 +22,8 @@ internal actual fun formatMatrixMediaDir(): String? {
     val internal = java.io.File(context.filesDir, "testmedia")
     if (internal.isDirectory) return internal.absolutePath
     val root = context.getExternalFilesDir(null) ?: return null
-    return "${root.absolutePath}/testmedia"
+    // No folder means that nobody pushed the clips, and a shared test that reads them then skips.
+    return java.io.File(root, "testmedia").takeIf { it.isDirectory }?.absolutePath
 }
 
 internal actual fun writeConformanceReport(fileName: String, markdown: String): String? {

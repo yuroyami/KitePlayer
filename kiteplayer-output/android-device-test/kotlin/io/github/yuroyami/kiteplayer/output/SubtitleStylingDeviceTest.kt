@@ -64,7 +64,12 @@ class SubtitleStylingDeviceTest {
         assertEquals(text, textWithShadow, "the shadow moved the text")
 
         val shadow = assertNotNull(shadowed.box(::isRed), "no red shadow pixels")
-        assertTrue(shadow.left - text.left in 6..10 && shadow.top - text.top in 6..10, "the shadow is not 8 px down and right: text $text, shadow $shadow")
+        // The offset grows with the text, which is drawn for a 1080 line picture (#1492). The shadow has the outline's shape, so
+        // it is wider than the white text by the same amount on both sides, and its middle shows the offset.
+        val offset = 8f * VIEWPORT_HEIGHT / 1080
+        val right = (shadow.left - text.left + shadow.right - text.right) / 2f
+        val down = (shadow.top - text.top + shadow.bottom - text.bottom) / 2f
+        assertTrue(abs(right - offset) <= 1.5f && abs(down - offset) <= 1.5f, "the shadow is not $offset px down and right: text $text, shadow $shadow")
         assertTrue(shadow.right < shadowed.left + shadowed.width - 1 && shadow.bottom < shadowed.top + shadowed.height - 1, "the shadow touches the bitmap edge: $shadow in $shadowed")
     }
 

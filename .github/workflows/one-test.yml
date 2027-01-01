@@ -1,0 +1,54 @@
+# Runs one test class of one module on a CI Mac, in minutes instead of the hours of ci.yml.
+#
+# ON DEMAND ONLY. It is for a test that fails on a simulator the developer's machine does not have.
+# It makes no clips, so a test that plays real media does not belong here. A green run here says
+# nothing about the rest: ci.yml is what a release needs.
+name: One test
+
+on:
+  workflow_dispatch:
+    inputs:
+      module:
+        description: "Module, e.g. kiteplayer-view"
+        required: true
+      platform:
+        description: "Platform, e.g. tvosSimulatorArm64"
+        required: true
+      test:
+        description: "Test class without its package, e.g. DroppedControlsTest"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  KOTLIN_CLI_NO_WELCOME_BANNER: "1"
+
+jobs:
+  one-test:
+    name: ${{ inputs.module }} ${{ inputs.platform }} ${{ inputs.test }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/Library/Caches/JetBrains/Kotlin
+            ~/.konan
+            !~/.konan/kotlin-native-prebuilt-*
+          key: kotlin-macos-host-${{ hashFiles('kotlin', 'project.yaml', '*.module-template.yaml', '**/module.yaml', 'libs.versions.toml', 'build-plugins/**/plugin.yaml') }}
+          restore-keys: |
+            kotlin-macos-host-
+      # The inputs reach the script through env, so their text is never part of it (#1046).
+      - name: The test
+        env:
+          MODULE: ${{ inputs.module }}
+          PLATFORM: ${{ inputs.platform }}
+          TEST: ${{ inputs.test }}
+        run: |
+          for word in "$MODULE" "$PLATFORM" "$TEST"; do
+            [[ "$word" =~ ^[A-Za-z0-9-]+$ ]] || { echo "::error::an input is not a plain name" >&2; exit 1; }
+          done
+          ./scripts/run-native-tests.sh -m "$MODULE" -p "$PLATFORM" --include "*.$TEST.*"

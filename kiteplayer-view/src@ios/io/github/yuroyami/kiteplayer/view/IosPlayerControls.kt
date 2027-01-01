@@ -238,7 +238,8 @@ internal class ControlsOverlayView(
         picture.setAccessibilityTraits(UIAccessibilityTraitButton)
         picture.addGestureRecognizer(UITapGestureRecognizer(target = this, action = NSSelectorFromString("pictureTapped:")))
         picture.addGestureRecognizer(UILongPressGestureRecognizer(target = this, action = NSSelectorFromString("pictureHeld:")))
-        picture.dragsLevels = { model.options.dragsLevels && !shown.locked }
+        // The block holds the model and not this view, as [controlsMenu] says (#1370).
+        picture.dragsLevels = { model.options.dragsLevels && !model.state.value.locked }
         model.brightness = ScreenBrightness()
         picture.addGestureRecognizer(UIPanGestureRecognizer(target = this, action = NSSelectorFromString("picturePanned:")).apply { maximumNumberOfTouches = 1u })
         picture.addGestureRecognizer(UIPinchGestureRecognizer(target = this, action = NSSelectorFromString("picturePinched:")))

@@ -23,11 +23,15 @@ import platform.UIKit.UIActivityIndicatorViewStyleLarge
 import platform.UIKit.UIButton
 import platform.UIKit.UIButtonTypeSystem
 import platform.UIKit.UIControlEventPrimaryActionTriggered
+import platform.UIKit.UIControlStateNormal
 import platform.UIKit.UIFont
 import platform.UIKit.UIFontMetrics
+import platform.UIKit.UIGestureRecognizer
+import platform.UIKit.UIImage
 import platform.UIKit.UILabel
 import platform.UIKit.UIMenu
 import platform.UIKit.UIProgressView
+import platform.UIKit.UIScrollView
 import platform.UIKit.UITapGestureRecognizer
 import platform.UIKit.UIView
 import kotlin.experimental.ExperimentalNativeApi
@@ -53,6 +57,8 @@ class DroppedControlsTest {
         // Which part holds them, for a system that only CI has (#1919).
         val held = listOf(
             "without a layout" to dropped(laidOut = false),
+            "without its parts" to dropped(laidOut = false, emptied = true),
+            "the panel alone" to panel(),
             "a view with nothing in it" to plain {},
             "with a button" to plain { addSubview(UIButton(frame = bounds)) },
             "with a label" to plain { addSubview(UILabel(frame = bounds)) },
@@ -78,6 +84,13 @@ class DroppedControlsTest {
             "with a Kotlin view in it" to plain { addSubview(PlainView()) },
             "with a Kotlin view in a field" to made { KotlinFieldView() },
             "with a layer in a field" to made { LayerView() },
+            "that says where the focus goes" to made { FocusView() },
+            "with a tap in a field that is off" to made { FieldTapView() },
+            "with a scroll view" to plain { addSubview(UIScrollView(frame = bounds)) },
+            "with a button that is hidden and off" to plain { addSubview(UIButton(frame = bounds).apply { setHidden(true); setEnabled(false) }) },
+            "with a button with an icon of the system" to plain {
+                addSubview(UIButton(frame = bounds).apply { setImage(UIImage.systemImageNamed("goforward.10"), forState = UIControlStateNormal) })
+            },
             "with a scaled font" to plain {
                 addSubview(UILabel(frame = bounds).apply { font = UIFontMetrics.defaultMetrics.scaledFontForFont(UIFont.systemFontOfSize(14.0), maximumPointSize = 22.0) })
             },
@@ -123,6 +136,22 @@ class DroppedControlsTest {
         val part = CALayer().also { layer.addSublayer(it) }
     }
 
+    private class FocusView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
+        override fun canBecomeFocused(): Boolean = true
+        override fun preferredFocusEnvironments(): List<*> = listOf(this)
+    }
+
+    private class FieldTapView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
+        private val tap = UITapGestureRecognizer(target = this, action = NSSelectorFromString("tapped")).apply { enabled = false }
+
+        init {
+            addGestureRecognizer(tap)
+        }
+
+        @ObjCAction
+        fun tapped() = Unit
+    }
+
     private class WatchingView : UIView(frame = CGRectMake(0.0, 0.0, 800.0, 450.0)) {
         private val state = MutableStateFlow(false)
         val watch = CoroutineScope(Dispatchers.Unconfined).launch { state.collect { setHidden(it) } }
@@ -151,9 +180,9 @@ class DroppedControlsTest {
     }
 
     /** In a function of its own, so nothing on the stack holds the controls afterwards. */
-    private fun dropped(laidOut: Boolean): WeakReference<UIView> = autoreleasepool {
+    private fun dropped(laidOut: Boolean, emptied: Boolean = false): WeakReference<UIView> = autoreleasepool {
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val model = PlayerControlsModel(ScriptedControlsPlayer(playingSnapshot()), scope, PlayerControlsStrings.Default, 1.hours, DefaultControlsSpeeds, scope)
+        val model = model(scope)
         val overlay = playerControlsOverlay(model, scope)
         if (laidOut) {
             overlay.view.setFrame(CGRectMake(0.0, 0.0, 800.0, 450.0))
@@ -161,6 +190,20 @@ class DroppedControlsTest {
         }
         overlay.close()
         model.close()
+        if (emptied) {
+            overlay.view.subviews.forEach { (it as UIView).removeFromSuperview() }
+            overlay.view.gestureRecognizers?.forEach { overlay.view.removeGestureRecognizer(it as UIGestureRecognizer) }
+        }
         WeakReference(overlay.view)
     }
+
+    private fun panel(): WeakReference<UIView> = autoreleasepool {
+        val model = model(CoroutineScope(Dispatchers.Unconfined))
+        val view = ControlsPanelView(model, 66.0, 28.0)
+        model.close()
+        WeakReference(view)
+    }
+
+    private fun model(scope: CoroutineScope) =
+        PlayerControlsModel(ScriptedControlsPlayer(playingSnapshot()), scope, PlayerControlsStrings.Default, 1.hours, DefaultControlsSpeeds, scope)
 }

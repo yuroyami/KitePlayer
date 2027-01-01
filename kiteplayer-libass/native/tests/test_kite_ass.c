@@ -328,6 +328,48 @@ int main(void) {
         }
     }
 
+    kt_case("a script that stacks full screens takes the memory of one frame");
+    {
+        enum { LAYERS = 60, W = 1280, H = 720 };
+        size_t room = 64 * 1024, used = 0;
+        char *stack = (char *) malloc(room);
+        KT_NOT_NULL(stack);
+        kite_ass *scene = kite_ass_open();
+        KT_NOT_NULL(scene);
+        if (stack && scene) {
+            used = (size_t) snprintf(stack, room, "%s", HEADER);
+            for (int layer = 0; layer < LAYERS; layer++) {
+                /* Blue below, and the last one on top is red over the left half only. */
+                used += (size_t) snprintf(stack + used, room - used,
+                    "Dialogue: %d,0:00:00.00,0:00:05.00,Default,,0,0,0,,{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\p1}m 0 0 l %d 0 %d 3000 0 3000\n",
+                    layer, layer == LAYERS - 1 ? "0000FF" : "FF0000",
+                    layer == LAYERS - 1 ? 100 : 5000, layer == LAYERS - 1 ? 100 : 5000);
+            }
+            kite_ass_set_frame(scene, W, H, W, H, 0, 0, 0, 0, 1.0, 1.0);
+            KT_EQ_INT(kite_ass_open_document(scene, stack, strlen(stack)), 1);
+            const unsigned char *packed = NULL;
+            int size = 0;
+            KT_EQ_INT(kite_ass_render(scene, 1000, &packed, &size), 1);
+            KT_EQ_INT(size, 24 + W * H * 4);
+            int32_t header[6];
+            memcpy(header, packed, sizeof(header));
+            KT_EQ_INT(header[0], 1);
+            KT_EQ_INT(header[3], W);
+            KT_EQ_INT(header[4], H);
+            KT_EQ_INT(header[5], W * H * 4);
+            const unsigned char *left = packed + 24 + (size_t) (H / 2 * W + 5) * 4;
+            const unsigned char *right = packed + 24 + (size_t) (H / 2 * W + W - 5) * 4;
+            KT_CHECKF(left[0] > 200 && left[2] < 50 && left[3] == 255, "left is %d %d %d %d", left[0], left[1], left[2], left[3]);
+            KT_CHECKF(right[2] > 200 && right[0] < 50 && right[3] == 255, "right is %d %d %d %d", right[0], right[1], right[2], right[3]);
+            /* The empty picture after it gives the memory back. */
+            KT_EQ_INT(kite_ass_render(scene, 9000, &packed, &size), 1);
+            KT_EQ_INT(size, 4);
+            KT_CHECKF(scene->packed_capacity <= KITE_PACK_KEPT, "%zu bytes stay", scene->packed_capacity);
+        }
+        kite_ass_close(scene);
+        free(stack);
+    }
+
     kite_ass_close(document);
     kite_ass_close(streamed);
     kite_ass_close(NULL);

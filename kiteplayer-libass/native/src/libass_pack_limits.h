@@ -23,6 +23,9 @@
 /** The largest packed buffer this bridge will build, in bytes. */
 #define KITE_MAX_PACKED ((size_t) INT32_MAX)
 
+/** The packed buffer a driver keeps between pictures whatever they need, in bytes. */
+#define KITE_PACK_KEPT ((size_t) 1 << 20)
+
 /** True when `total + more` would pass the ceiling. Never evaluates the sum that would wrap. */
 static inline int kite_add_passes_ceiling(size_t total, size_t more) {
     if (total > KITE_MAX_PACKED) return 1;

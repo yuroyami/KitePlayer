@@ -18,6 +18,9 @@ import io.github.yuroyami.kiteplayer.subtitle.RgbaBitmap
  * pixels, and no blob follows. That region's bitmap, out of [previous], is used again, so a renderer
  * can tell by the bitmap that it holds this picture already (#1378).
  *
+ * A byte count of w * h * 4 means premultiplied RGBA with no colour in front. The driver gives one such
+ * region for a picture whose regions together would take too much memory.
+ *
  * An ASS image has one colour, so it crosses as coverage, a quarter of its size in RGBA (#1378).
  *
  * The coverage is COPIED out of the packed buffer into one array per region, because
@@ -43,8 +46,14 @@ internal fun unpackOverlay(packed: ByteArray, previous: List<OverlayImage> = emp
             images += OverlayImage(x = x, y = y, bitmap = keptBitmap(previous, byteCount, width, height))
             continue
         }
-        require(byteCount == width * height + COLOR_BYTES && pixelAt + byteCount <= packed.size) {
+        val blended = byteCount == width * height * 4
+        require((blended || byteCount == width * height + COLOR_BYTES) && pixelAt + byteCount <= packed.size) {
             "packed region $index is ${width}x$height with $byteCount bytes at $pixelAt of ${packed.size}"
+        }
+        if (blended) {
+            images += OverlayImage(x = x, y = y, bitmap = RgbaBitmap(width, height, packed.copyOfRange(pixelAt, pixelAt + byteCount)))
+            pixelAt += byteCount
+            continue
         }
         val color = coverageColor(packed[pixelAt], packed[pixelAt + 1], packed[pixelAt + 2], packed[pixelAt + 3])
         val coverage = packed.copyOfRange(pixelAt + COLOR_BYTES, pixelAt + byteCount)

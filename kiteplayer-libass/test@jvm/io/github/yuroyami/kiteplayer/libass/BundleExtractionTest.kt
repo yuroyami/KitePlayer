@@ -198,4 +198,34 @@ class BundleExtractionTest {
             assertContains(message, "-Dkiteplayer.libass.jni.path")
         }
     }
+
+    /** The JVM puts the current directory into `java.library.path` on macOS and Windows. */
+    @Test
+    fun aLibraryOfARelativeFolderIsNotInstalled() {
+        val name = "libkite-installed-test.dylib"
+        File(temp, name).writeBytes(ByteArray(1))
+        val path = listOf(".", "", "relative", temp.absolutePath).joinToString(File.pathSeparator)
+        assertEquals(listOf(File(temp, name).absoluteFile), installedLibraries(path, name))
+        assertEquals(emptyList(), installedLibraries(".", name))
+    }
+
+    /** Any user of Windows can make a junction, a link to a folder that Java does not call a link. */
+    @Test
+    fun aPlantedJunctionIsNotFollowedByTheCleanup() {
+        if ("windows" !in System.getProperty("os.name").lowercase()) return
+        val victim = Files.createTempDirectory("bundle-extraction-victim").toFile()
+        try {
+            val precious = File(victim, "precious.txt").apply { writeText("keep") }
+            val link = File(temp, "$EXTRACT_PREFIX-planted")
+            assertEquals(0, ProcessBuilder("cmd", "/c", "mklink", "/J", link.path, victim.path).start().waitFor())
+            extractBundle(temp, bundle, nowMillis = System.currentTimeMillis() + 2 * 60 * 60 * 1000L)
+            assertTrue(precious.exists(), "the cleanup followed a junction")
+            val shared = extractBundle(temp, bundle)
+            assertTrue(shared.deleteRecursively())
+            assertEquals(0, ProcessBuilder("cmd", "/c", "mklink", "/J", shared.path, victim.path).start().waitFor())
+            assertNotEquals(shared, extractBundle(temp, bundle), "a junction was taken for the folder of the library")
+        } finally {
+            victim.deleteRecursively()
+        }
+    }
 }

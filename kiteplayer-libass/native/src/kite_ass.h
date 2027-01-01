@@ -408,11 +408,73 @@ static inline int kite_ass_find_part(const kite_ass *self, const kite_part *part
     return -1;
 }
 
+/* Makes self->packed hold total bytes. One crowded moment does not keep its memory for the whole film. */
+static inline int kite_ass_reserve(kite_ass *self, size_t total) {
+    int roomy = self->packed_capacity > KITE_PACK_KEPT && self->packed_capacity / 4u > total;
+    if (total <= self->packed_capacity && !roomy) return 1;
+    unsigned char *sized = (unsigned char *) realloc(self->packed, total);
+    if (!sized) return total <= self->packed_capacity;
+    self->packed = sized;
+    self->packed_capacity = total;
+    return 1;
+}
+
+/* The most bytes of coverage one picture keeps as regions of their own: four frames of them, and
+ * never less than a small frame needs. */
+static inline size_t kite_ass_budget(const kite_ass *self) {
+    size_t frame = kite_region_bytes(self->frame_w, self->frame_h);
+    return frame > KITE_PACK_KEPT ? frame : KITE_PACK_KEPT;
+}
+
+/*
+ * Packs the image list as one region of the whole frame, in premultiplied RGBA and with no colour in
+ * front, which its byte count of width * height * 4 says. For a picture over the budget: however many
+ * regions a script stacks, this takes the memory of one frame. Nothing of it is kept for the next
+ * picture. self->next_parts holds the parts that kite_ass_pack found, in the order of the list.
+ */
+static inline int kite_ass_pack_flat(kite_ass *self, ASS_Image *image, int count) {
+    size_t pixel_bytes = kite_region_bytes(self->frame_w, self->frame_h);
+    size_t header_bytes = 6u * sizeof(int32_t);
+    if (count <= 0 || pixel_bytes == 0 || kite_add_passes_ceiling(header_bytes, pixel_bytes)) return 0;
+    size_t total = header_bytes + pixel_bytes;
+    if (!kite_ass_reserve(self, total)) return 0;
+    int32_t header[6] = {1, 0, 0, self->frame_w, self->frame_h, (int32_t) pixel_bytes};
+    memcpy(self->packed, header, header_bytes);
+    unsigned char *frame = self->packed + header_bytes;
+    memset(frame, 0, pixel_bytes);
+    int index = 0;
+    for (ASS_Image *at = image; at; at = at->next) {
+        if (at->w <= 0 || at->h <= 0 || !at->bitmap) continue;
+        uint32_t color = self->next_parts[index++].color;
+        unsigned opacity = 255u - (color & 0xFF);
+        unsigned red = (color >> 24) & 0xFF, green = (color >> 16) & 0xFF, blue = (color >> 8) & 0xFF;
+        for (int row = 0; row < at->h; row++) {
+            long long y = (long long) at->dst_y + row;
+            if (y < 0 || y >= self->frame_h) continue;
+            const unsigned char *coverage = at->bitmap + (size_t) row * (size_t) at->stride;
+            for (int column = 0; column < at->w; column++) {
+                long long x = (long long) at->dst_x + column;
+                if (x < 0 || x >= self->frame_w || coverage[column] == 0) continue;
+                unsigned alpha = (coverage[column] * opacity + 127u) / 255u;
+                unsigned rest = 255u - alpha;
+                unsigned char *pixel = frame + ((size_t) y * (size_t) self->frame_w + (size_t) x) * 4u;
+                pixel[0] = (unsigned char) ((red * alpha + pixel[0] * rest + 127u) / 255u);
+                pixel[1] = (unsigned char) ((green * alpha + pixel[1] * rest + 127u) / 255u);
+                pixel[2] = (unsigned char) ((blue * alpha + pixel[2] * rest + 127u) / 255u);
+                pixel[3] = (unsigned char) ((255u * alpha + pixel[3] * rest + 127u) / 255u);
+            }
+        }
+    }
+    self->part_count = 0;
+    self->packed_size = total;
+    return 1;
+}
+
 /*
  * Packs the image list into self->packed. A region's blob is its colour, as red, green, blue and
  * opacity, and then one byte of coverage for each pixel, a quarter of its size in RGBA (#1378). A
  * region whose pixels are those of a region of the last packed picture carries no blob: its byte count
- * is -(index of that region + 1). Returns 0 when the total would pass the ceiling, or when memory ran out.
+ * is -(index of that region + 1). A picture over kite_ass_budget is one region, see kite_ass_pack_flat. Returns 0 when the total would pass the ceiling, or when memory ran out.
  */
 static inline int kite_ass_pack(kite_ass *self, ASS_Image *image) {
     int count = 0;
@@ -453,13 +515,9 @@ static inline int kite_ass_pack(kite_ass *self, ASS_Image *image) {
         pixel_bytes += bytes;
         header_bytes += 5u * sizeof(int32_t);
     }
+    if (pixel_bytes > kite_ass_budget(self)) return kite_ass_pack_flat(self, image, count);
     size_t total = header_bytes + pixel_bytes;
-    if (total > self->packed_capacity) {
-        unsigned char *grown = (unsigned char *) realloc(self->packed, total);
-        if (!grown) return 0;
-        self->packed = grown;
-        self->packed_capacity = total;
-    }
+    if (!kite_ass_reserve(self, total)) return 0;
     unsigned char *packed = self->packed;
     kite_ass_put_int(packed, count);
     size_t header_at = sizeof(int32_t);

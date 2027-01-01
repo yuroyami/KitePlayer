@@ -12,7 +12,8 @@ import java.nio.file.attribute.PosixFilePermissions
  * loader finds its adapter, in the same order:
  *
  * 1. `-Dkiteplayer.libass.jni.path=/abs/path` wins outright.
- * 2. `System.loadLibrary`, which reads `java.library.path`, for packagers that ship their own copy.
+ * 2. The absolute folders of `java.library.path`, for packagers that ship their own copy. The JVM adds the
+ *    current directory to that list on macOS and Windows, and a library there is somebody else's.
  * 3. The copy bundled in this jar under `kiteplayer-libass-native/<os>-<arch>/`, extracted to a
  *    temporary folder named for its contents and reused by every later launch (see
  *    [extractBundle]). This is what makes one dependency line enough on a desktop.
@@ -26,7 +27,8 @@ internal actual fun loadLibassJni() {
         System.load(override)
         return
     }
-    if (runCatching { System.loadLibrary(LIBRARY_NAME) }.isSuccess) return
+    val installed = installedLibraries(System.getProperty("java.library.path").orEmpty(), System.mapLibraryName(LIBRARY_NAME))
+    if (installed.any { runCatching { System.load(it.path) }.isSuccess }) return
 
     val directoryResource = "/$RESOURCE_ROOT/$platformDirectory"
     val manifest = LibassTypesetter::class.java.getResourceAsStream("$directoryResource/$MANIFEST_NAME")
@@ -34,7 +36,7 @@ internal actual fun loadLibassJni() {
         ?.map { it.trim() }
         ?.filter { it.isNotEmpty() }
         ?: throw UnsatisfiedLinkError(
-            "kiteplayer_libass_jni is neither on java.library.path nor bundled at $directoryResource. " +
+            "kiteplayer_libass_jni is neither in an absolute folder of java.library.path nor bundled at $directoryResource. " +
                 "This build of kiteplayer-libass carries no native library for $platformDirectory; " +
                 "supply one with -Dkiteplayer.libass.jni.path or -Djava.library.path.",
         )
@@ -45,6 +47,10 @@ internal actual fun loadLibassJni() {
     if (fileName !in files) throw UnsatisfiedLinkError("the bundle at $directoryResource carries no $fileName.")
     loadBundle(File(System.getProperty("java.io.tmpdir")), files, fileName, System::load)
 }
+
+/** The files called [name] in the absolute folders of [path], a list as `java.library.path` is one. */
+internal fun installedLibraries(path: String, name: String): List<File> =
+    path.split(File.pathSeparatorChar).map(::File).filter { it.isAbsolute }.map { File(it, name) }.filter { it.isFile }
 
 /**
  * Unpacks [files] under [temp] and hands [library] of them to [load] (#1176).
@@ -92,7 +98,8 @@ private fun privateDirectory(temp: File): File =
  * On Linux [temp] is the shared `/tmp`, where another account can make a folder of the same name
  * first and put its own library in it. So the folder is made owner-only, and it is used only while
  * this user owns it and nobody else can write to it; otherwise this launch extracts into a private
- * folder of its own. The other folders of this prefix, those of other builds and of the old
+ * folder of its own. On Windows the folder counts as this user's when it has the owner that a new file of
+ * this process gets, and a directory junction never does. The other folders of this prefix, those of other builds and of the old
  * one-per-launch loader, are deleted once they are an hour old, so a process that is just starting
  * keeps the copy it is about to load. That cleanup never follows a link, leaves a folder another
  * user owns alone, and deletes only regular files: a planted link to a folder of this user's would
@@ -143,7 +150,8 @@ private fun writeBundle(directory: File, files: Map<String, ByteArray>, temporar
 
 /**
  * Makes [directory] when it is missing and says whether this process may use it: on a POSIX
- * system only while this user owns it and nobody else can write to it.
+ * system only while this user owns it and nobody else can write to it, and elsewhere only while it
+ * has the owner that a file this process makes there gets.
  */
 private fun ownedDirectory(directory: File): Boolean {
     val path = directory.toPath()
@@ -158,13 +166,28 @@ private fun ownedDirectory(directory: File): Boolean {
         }
         if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return false
     }
-    if (!posix) return true
+    if (isLink(path)) return false
+    if (!posix) {
+        return runCatching {
+            val probe = Files.createTempFile(directory.parentFile.toPath(), EXTRACT_PREFIX, ".probe")
+            try {
+                Files.getOwner(probe) == Files.getOwner(path, LinkOption.NOFOLLOW_LINKS)
+            } finally {
+                Files.deleteIfExists(probe)
+            }
+        }.getOrDefault(false)
+    }
     return runCatching {
         val owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).name
         val permissions = PosixFilePermissions.toString(Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS))
         owner == System.getProperty("user.name") && permissions.substring(3) == "------"
     }.getOrDefault(false)
 }
+
+/** Whether [path] is a link to another folder. Java calls a directory junction of Windows `isOther`, not a symbolic link. */
+private fun isLink(path: java.nio.file.Path): Boolean = runCatching {
+    Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).let { it.isSymbolicLink || it.isOther }
+}.getOrDefault(true)
 
 private fun removeStale(temp: File, keep: File, nowMillis: Long) {
     for (other in temp.listFiles().orEmpty()) {
@@ -173,7 +196,7 @@ private fun removeStale(temp: File, keep: File, nowMillis: Long) {
         val attributes = runCatching {
             Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
         }.getOrNull() ?: continue
-        if (!attributes.isDirectory || attributes.isSymbolicLink) continue
+        if (!attributes.isDirectory || attributes.isSymbolicLink || attributes.isOther) continue
         if (nowMillis - attributes.lastModifiedTime().toMillis() <= STALE_AFTER_MILLIS) continue
         // Only where the folder is shared between users, which is POSIX: Windows names an owner
         // DOMAIN\user, or the Administrators group for an elevated process, never user.name, so

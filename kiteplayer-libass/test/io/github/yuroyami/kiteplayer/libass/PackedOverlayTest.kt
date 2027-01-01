@@ -34,10 +34,18 @@ class PackedOverlayTest {
         assertEquals(8, after.x)
     }
 
-    /** RGBA is what the driver packed before, and reading it as coverage would draw noise. */
+    /** The driver gives one blended region for a picture whose regions would take too much memory. */
+    @Test
+    fun aRegionOfFourBytesForEachPixelIsRgba() {
+        val rgba = ByteArray(8) { it.toByte() }
+        val bitmap = unpackOverlay(packed(1, 0, 0, 2, 1, 8, blob = rgba)).single().bitmap
+        assertContentEquals(rgba, bitmap.pixels)
+        assertEquals(null, bitmap.coverage)
+    }
+
     @Test
     fun aRegionOfAnotherSizeIsRefused() {
-        assertFailsWith<IllegalArgumentException> { unpackOverlay(packed(1, 0, 0, 2, 1, 8, blob = ByteArray(8))) }
+        assertFailsWith<IllegalArgumentException> { unpackOverlay(packed(1, 0, 0, 2, 1, 7, blob = ByteArray(7))) }
         assertFailsWith<IllegalArgumentException> { unpackOverlay(packed(1, 0, 0, 2, 1, 6, blob = ByteArray(5))) }
     }
 }

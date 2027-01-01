@@ -96,11 +96,15 @@ class ControlsWordsPictureTest {
         for (node in texts) {
             val layouts = ArrayList<TextLayoutResult>()
             node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-            // The box of a short text is a little smaller than its line, by up to 2.1 pixels with the Chinese font of some Macs.
+            // The box of a text can be a little smaller than its line, by 3.2 pixels for 14 letters with the Japanese font of some
+            // Macs. Every letter is there then, so a line may pass its box by a quarter of a letter.
             val cut = layouts.filter { layout ->
                 val lines = 0 until layout.lineCount
                 lines.any(layout::isLineEllipsized) || layout.getLineEnd(lines.last) < layout.layoutInput.text.length ||
-                    lines.any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 3 } ||
+                    lines.any {
+                        val width = layout.getLineRight(it) - layout.getLineLeft(it)
+                        width > layout.size.width + maxOf(3f, width / (layout.getLineEnd(it) - layout.getLineStart(it)).coerceAtLeast(1) / 4)
+                    } ||
                     // A letter from another font can make a line a quarter higher than its box, with all of its ink inside.
                     layout.multiParagraph.height > layout.size.height + maxOf(2f, layout.multiParagraph.height / layout.lineCount / 4)
             }

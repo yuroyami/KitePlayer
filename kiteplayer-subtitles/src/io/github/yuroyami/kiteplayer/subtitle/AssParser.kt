@@ -25,7 +25,8 @@ public object AssParser {
     /** Parses a whole .ass/.ssa document into timed cues, event order preserved. */
     public fun parse(text: String): List<SubtitleCue> {
         val document = AssDocument(text)
-        return document.dialogueLines.mapNotNull { fields ->
+        return document.dialogueLines.mapNotNull { line ->
+            val fields = line.fields()
             val start = parseAssTime(fields["start"] ?: return@mapNotNull null) ?: return@mapNotNull null
             val end = parseAssTime(fields["end"] ?: return@mapNotNull null) ?: return@mapNotNull null
             if (end <= start) return@mapNotNull null
@@ -96,7 +97,16 @@ internal class AssDocument(text: String) {
     var colorMatrix: ScriptColorMatrix = ScriptColorMatrix.Default
         private set
     private val styles = mutableMapOf<String, AssStyle>()
-    val dialogueLines = mutableListOf<Map<String, String>>()
+    /** The events as written. Their fields are read one event at a time, because a map of them takes many times the text. */
+    val dialogueLines = mutableListOf<DialogueLine>()
+
+    /** One `Dialogue:` line, whose [value] has the columns of [format]. */
+    class DialogueLine(private val format: List<String>, private val value: String) {
+        fun fields(): Map<String, String> {
+            val parts = value.split(',', limit = format.size)
+            return format.indices.associate { format[it] to parts[it].trim() }.plus("text" to parts.last())
+        }
+    }
 
     /** The style of a line whose style the script does not have: the script's `Default`, else a plain one. */
     private val fallbackStyle: AssStyle
@@ -144,10 +154,8 @@ internal class AssDocument(text: String) {
                     "format" -> eventFormat = value.split(',').map { it.trim().lowercase() }
                     "dialogue" -> {
                         val format = eventFormat.ifEmpty { DEFAULT_EVENT_FORMAT }
-                        val parts = value.split(',', limit = format.size)
-                        if (parts.size == format.size) {
-                            dialogueLines += format.indices.associate { format[it] to parts[it].trim() }
-                                .plus("text" to parts.last())
+                        if (dialogueLines.size < MAX_FILE_CUES && hasColumns(value, format.size)) {
+                            dialogueLines += DialogueLine(format, value)
                         }
                     }
                 }
@@ -157,6 +165,14 @@ internal class AssDocument(text: String) {
         if (playResX <= 0 && playResY <= 0) { playResX = 384; playResY = 288 }
         else if (playResX <= 0) playResX = playResY * 4 / 3
         else if (playResY <= 0) playResY = playResX * 3 / 4
+    }
+
+    /** Whether [value] has [count] columns, the last of which may hold commas. */
+    private fun hasColumns(value: String, count: Int): Boolean {
+        var found = 1
+        var at = 0
+        while (found < count && at < value.length) if (value[at++] == ',') found++
+        return found >= count
     }
 
     private fun parseStyle(value: String, format: List<String>, legacy: Boolean) {
@@ -283,13 +299,14 @@ private fun parseOverrideText(
         }
     }
 
+    val lastClose = text.lastIndexOf('}')
     var i = 0
     while (i < text.length) {
         val ch = text[i]
         when {
             // A brace with no closing brace after it is text, as libass draws it; ending the line
             // there dropped every word after it (#763).
-            ch == '{' && text.indexOf('}', i + 1) < 0 -> { if (!drawing) current.append(ch); i++ }
+            ch == '{' && i > lastClose -> { if (!drawing) current.append(ch); i++ }
             ch == '{' -> {
                 val close = text.indexOf('}', i + 1)
                 val block = text.substring(i + 1, close)

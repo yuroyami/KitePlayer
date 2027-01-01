@@ -77,7 +77,8 @@ internal object DashSubtitles {
             "${(millis / 1000 % 60).toString().padStart(2, '0')}.${(millis % 1000).toString().padStart(3, '0')}"
     }
 
-    private val VTT_TIME = Regex("""(?:(\d+):)?(\d{2}):(\d{2})\.(\d{3})""")
+    // The hour has a limit, or a long run of digits would be read again from each of them.
+    private val VTT_TIME = Regex("""(?:(\d{1,9}):)?(\d{2}):(\d{2})\.(\d{3})""")
 
     /** The TTML document of one `stpp` sample, from [start] to [end] of the track. */
     private fun ttmlCues(data: ByteArray, start: Long, end: Long): List<TimedCue> {

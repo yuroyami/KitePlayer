@@ -936,7 +936,7 @@ internal class DashHlsMediaIo(
             while (true) {
                 val before = inbandFound.load()
                 // Events nobody takes, as in a test that reads no packet, stop at a bound.
-                if (before.size >= MAX_INBAND_EVENTS) break
+                if (before.size >= MAX_INBAND_EVENTS || before.sumOf { (it.second as? io.github.yuroyami.kiteplayer.DashEvent)?.messageData?.size ?: 0 } + event.messageData.size > MAX_WAITING_EMSG_BYTES) break
                 if (inbandFound.compareAndSet(before, before + (at to event))) break
             }
         }

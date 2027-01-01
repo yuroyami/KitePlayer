@@ -296,4 +296,15 @@ class Cea708ServiceReaderTest {
         val after = reader.read(ByteArray(66) + bytes(0x8F) + define(0) + text("NEW"), 1_000_000)
         assertEquals("NEW", after.single().plainText)
     }
+
+    /** A receiver holds 128 bytes back during a Delay, and a full buffer ends it. */
+    @Test
+    fun aDelayEndsWhenItsBufferIsFull() {
+        val reader = Cea708ServiceReader()
+        // Window 0, visible, one row of 32 columns, then a delay of 25.5 seconds.
+        reader.read(byteArrayOf(0x98.toByte(), 0x38, 0, 0, 0, 31, 0x11), 0)
+        reader.read(byteArrayOf(0x8D.toByte(), 0xFF.toByte()), 0)
+        assertEquals(emptyList(), reader.read(ByteArray(100) { 'a'.code.toByte() }, 1_000))
+        assertTrue(reader.read(ByteArray(100) { 'b'.code.toByte() }, 2_000).isNotEmpty(), "200 bytes still wait")
+    }
 }

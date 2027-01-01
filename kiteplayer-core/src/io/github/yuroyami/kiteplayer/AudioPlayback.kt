@@ -528,22 +528,21 @@ public class AudioPlayback(
         abort: () -> Boolean = { false },
         idle: suspend (Duration) -> Unit = { delay(it) },
     ) {
-        // The FIELD is read under the lock, extending the one-sentence rule to the producer:
-        // a member that may run beside [close] touches `ring` only under
-        // the lock, so a submit can never load the reference in the same instant close is
-        // clearing and freeing it. What the lock cannot do is protect the rest of this loop; that
-        // is [close]'s quiescence precondition, and the engine honours it by joining the feeder
-        // before anything frees a ring.
-        val ring = synchronized(lock) { ring } ?: error("submit was called before open")
+        // The field is read again for each write, and the write is under the lock that [close] takes
+        // before it frees anything. A feeder that waits here for room while an app closes the
+        // playback then ends with an error, and never writes to a ring that is gone.
         var offset = 0
         var firstChunk = true
         while (offset < frames) {
-            val accepted = ring.write(
-                source = interleaved,
-                sourceOffset = offset * ring.format.channels,
-                frames = frames - offset,
-                pts = if (firstChunk) pts else null,
-            )
+            val accepted = synchronized(lock) {
+                val ring = ring ?: error(if (closed) "the playback is closed" else "submit was called before open")
+                ring.write(
+                    source = interleaved,
+                    sourceOffset = offset * ring.format.channels,
+                    frames = frames - offset,
+                    pts = if (firstChunk) pts else null,
+                )
+            }
             if (accepted == 0) {
                 if (abort()) return
                 // The ring is full, which means the device has as much as it can hold. The engine
@@ -585,7 +584,7 @@ public class AudioPlayback(
      * @throws PlaybackException carrying [PlaybackError.DecoderFailed] when [sourceFormat] has no
      *         channels or no rate, or when a stage would need more than 4 Mi float values for this
      *         buffer. The refused stage allocates nothing.
-     * @throws IllegalStateException before [open].
+     * @throws IllegalStateException before [open], and when [close] runs while this waits for room.
      */
     @Throws(Exception::class)
     public suspend fun submitDecoded(
@@ -1600,8 +1599,9 @@ public class AudioPlayback(
      * feeder must not be between a [submit] call's start and its return when this runs. Confinement
      * alone does not give that, because [submit] runs on the feed worker rather than the session
      * owner; what gives it is the engine joining the feeder's job before teardown reaches this
-     * call. A submit that races a close anyway reads the cleared field under the lock and fails
-     * loudly instead of touching freed memory.
+     * call. A [submitDecoded] that waits for room when an app closes the playback fails with an
+     * [IllegalStateException]. End the feeder first, because a conversion that runs beside the
+     * close has no such guard.
      */
     override fun close() {
         if (closed) return

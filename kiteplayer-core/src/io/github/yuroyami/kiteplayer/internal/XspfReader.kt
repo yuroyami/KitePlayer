@@ -20,7 +20,8 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * It is not a general XML processor and needs none: no entity is defined beyond the five XML
  * predefines and character references, and nothing is validated. A document that is not
- * well-formed, or deeper than [MAX_DEPTH], reads as no playlist.
+ * well-formed, or deeper than [MAX_DEPTH], reads as no playlist, and so does one with more elements
+ * or attributes than a list has.
  */
 internal object XspfReader {
 
@@ -29,6 +30,10 @@ internal object XspfReader {
 
     private const val XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
     private const val MAX_DEPTH = 64
+    private const val MAX_ATTRIBUTES = 128
+
+    /** Ten for each of fifty thousand tracks. */
+    private const val MAX_ELEMENTS = 1 shl 19
 
     /** Ten years, far past any track. */
     private const val MAX_DURATION_MILLIS = 315_360_000_000L
@@ -39,7 +44,7 @@ internal object XspfReader {
         if (!root.isXspf("playlist")) return null
         val documentBase = baseUriOf(base)
         val playlistBase = root.baseAgainst(documentBase)
-        val entries = mutableListOf<PlaylistEntry>()
+        val entries = PlaylistEntries()
         for (list in root.children.filter { it.isXspf("trackList") }) {
             val listBase = list.baseAgainst(playlistBase)
             for (track in list.children.filter { it.isXspf("track") }) {
@@ -117,6 +122,7 @@ internal object XspfReader {
     /** A strict reader of one document, which throws on anything that is not well-formed. */
     private class Parser(private val text: String) {
         private var at = 0
+        private var elements = 0
 
         fun document(): Element {
             var root: Element? = null
@@ -140,6 +146,7 @@ internal object XspfReader {
 
         private fun element(outerScope: Map<String, String>, depth: Int): Element {
             check(depth < MAX_DEPTH) { "elements nest too deep" }
+            check(++elements <= MAX_ELEMENTS) { "too many elements" }
             expect('<')
             val name = readName()
             val raw = LinkedHashMap<String, String>()
@@ -155,13 +162,16 @@ internal object XspfReader {
                 check(quote == '"' || quote == '\'') { "an attribute value without quotes" }
                 val end = text.indexOf(quote, at + 1)
                 check(end > at) { "an attribute value that does not end" }
+                check(raw.size < MAX_ATTRIBUTES) { "too many attributes" }
                 raw[attribute] = decodeReferences(text.substring(at + 1, end))
                 at = end + 1
             }
-            val scope = HashMap(outerScope)
-            for ((key, value) in raw) {
-                if (key == "xmlns") scope[""] = value
-                if (key.startsWith("xmlns:")) scope[key.removePrefix("xmlns:")] = value
+            // Nearly every element declares no namespace, and shares the map of the one around it.
+            val scope = if (raw.keys.none { it.startsWith("xmlns") }) outerScope else HashMap(outerScope).apply {
+                for ((key, value) in raw) {
+                    if (key == "xmlns") put("", value)
+                    if (key.startsWith("xmlns:")) put(key.removePrefix("xmlns:"), value)
+                }
             }
             val prefix = name.substringBefore(':', "")
             val local = name.substringAfter(':')

@@ -84,4 +84,58 @@ class EmsgTest {
         )
         assertEquals(listOf("urn:a", "urn:b"), manifest.periods.single().adaptationSets.single().inbandEventSchemes)
     }
+
+    @Test
+    fun boxesThatNoFragmentPlacesAreKeptToALimit() {
+        var bytes = 0L
+        val scanner = EmsgScanner(setOf("urn:a"), startMicros = 0) { _, event -> bytes += event.messageData.size }
+        val event = box("emsg", u32(1L shl 24) + u32(1000) + u64(10_250) + u32(500) + u32(9) + text("urn:a") + text("x") + ByteArray(1_000_000))
+        repeat(20) { scanner.feed(event, 0, event.size) }
+        val moof = box("moof", box("traf", box("tfdt", u32(1L shl 24) + u64(10_000))))
+        scanner.feed(moof, 0, moof.size)
+        assertEquals(4_000_000L, bytes)
+    }
+
+    private fun event(bytes: Int = 0) =
+        DashEvent(kotlin.time.Duration.ZERO, null, "urn:a", null, null, ByteArray(bytes), inband = false)
+
+    @Test
+    fun manyEventsAgainstManySegmentsAreWrittenInOnePass() {
+        val segments = List(20_000) { DashTimedSegment("https://cdn.test/$it.m4s", null, it + 1L, it * 1_000_000L, 1_000_000L) }
+        val events = List(40_000) { 1_000_000_000_000L + it to event() }
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        DashHls.mediaPlaylist(DashTimedPlan(null, null, segments), live = false, events = events)
+        val took = started.elapsedNow()
+        assertTrue(took.inWholeSeconds < 5, "the playlist took $took")
+    }
+
+    @Test
+    fun anEventIsWrittenOnceAndAllOfThemToALimit() {
+        fun tags(segments: List<DashTimedSegment>, events: List<Pair<Long, DashEvent>>) =
+            DashHls.mediaPlaylist(DashTimedPlan(null, null, segments), live = false, events = events).lines()
+                .filter { it.startsWith(io.github.yuroyami.kiteplayer.network.STAND_IN_EVENT_TAG) }
+        val overlapping = List(1_000) { DashTimedSegment("https://cdn.test/$it.m4s", null, it + 1L, 0L, 1_000_000L) }
+        assertEquals(1, tags(overlapping, listOf(500_000L to event())).size)
+        val row = List(10) { DashTimedSegment("https://cdn.test/$it.m4s", null, it + 1L, it * 1_000_000L, 1_000_000L) }
+        assertEquals(3, tags(row, listOf(8_500_000L to event(), 500_000L to event(), 500_001L to event())).size, "events out of order")
+        val large = tags(row, List(1_000) { it * 1_000L to event(100_000) }).sumOf { it.length }
+        assertTrue(large < 10_000_000, "the events take $large characters")
+    }
+
+    @Test
+    fun aTimelineThatGoesBackIsRefusedAndASmallOverlapIsNot() {
+        fun manifest(entries: String) = DashManifestParser.parse(
+            """<MPD type="static" mediaPresentationDuration="PT600S"><Period>
+                <AdaptationSet contentType="video" mimeType="video/mp4">
+                  <SegmentTemplate media="v-${'$'}Time${'$'}.m4s" timescale="1000"><SegmentTimeline>$entries</SegmentTimeline></SegmentTemplate>
+                  <Representation id="v" bandwidth="1"/></AdaptationSet></Period></MPD>""",
+            "https://cdn.test/a.mpd", DashUrlPolicy.Default,
+        )
+        fun plan(entries: String) = manifest(entries).let { mpd ->
+            val period = mpd.periods.single()
+            DashManifestParser.timedPlan(mpd, period, period.adaptationSets.single().representations.single(), DashUrlPolicy.Default, null)!!
+        }
+        assertEquals(3, plan("""<S t="0" d="1000"/><S t="990" d="1000"/><S t="1990" d="1000"/>""").segments.size)
+        kotlin.test.assertFailsWith<IllegalArgumentException> { plan("""<S t="0" d="1000"/>""".repeat(500)) }
+    }
 }

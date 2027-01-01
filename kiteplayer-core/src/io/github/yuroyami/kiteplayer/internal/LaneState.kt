@@ -260,7 +260,7 @@ internal suspend fun throwIfOwnCancellation(failure: Throwable) {
 }
 
 internal fun causeDetail(cause: Throwable): String =
-    cause.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+    cause.message?.takeIf { it.isNotBlank() }?.let { ": ${redactUrisIn(it)}" }.orEmpty()
 
 /** How many transport commands callers gave, and when the newest one came. */
 internal class TransportStamp(val mark: Long, val atNanos: Long)

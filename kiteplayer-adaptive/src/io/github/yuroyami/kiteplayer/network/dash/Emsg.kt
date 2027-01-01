@@ -25,6 +25,9 @@ private const val MAX_EMSG_BYTES = 1 shl 20
 /** The most bytes a `moof` box may have to be read for its decode time. */
 private const val MAX_MOOF_BYTES = 4 shl 20
 
+/** The most bytes of events that wait for one `moof`, or for the player. */
+internal const val MAX_WAITING_EMSG_BYTES: Int = 4 shl 20
+
 /** The value `event_duration` takes for an event of unknown length. */
 private const val UNKNOWN_DURATION = 0xFFFF_FFFFL
 
@@ -55,13 +58,13 @@ internal class EmsgScanner(
     private var keptType = ""
 
     private var stopped = false
-    private var boxes = 0
 
     /** The segment's first decode time, once its first `moof` was read. */
     private var decodeTime: Long? = null
 
     /** The version 1 boxes read before the `moof` that places them. */
     private val waiting = ArrayList<EmsgBox>()
+    private var waitingBytes = 0
 
     fun feed(bytes: ByteArray, offset: Int, count: Int) {
         var at = offset
@@ -104,7 +107,6 @@ internal class EmsgScanner(
         val size = if (size32 == 1L) readU64(header, 8) else size32
         // A box that runs to the end of the file, or one smaller than its header, ends the reading.
         if (size == 0L || size < headerSize) return stop()
-        boxes++
         val body = size - headerSize
         val keep = (type == "emsg" && body <= MAX_EMSG_BYTES) || (type == "moof" && decodeTime == null && body <= MAX_MOOF_BYTES)
         if (keep) {
@@ -125,7 +127,15 @@ internal class EmsgScanner(
             "emsg" -> {
                 val box = EmsgBox.read(body) ?: return
                 if (box.scheme !in schemes) return
-                if (box.version == 0) hand(box, startMicros) else decodeTime?.let { handPlaced(box, it) } ?: waiting.add(box)
+                val decoded = decodeTime
+                when {
+                    box.version == 0 -> hand(box, startMicros)
+                    decoded != null -> handPlaced(box, decoded)
+                    waitingBytes + body.size <= MAX_WAITING_EMSG_BYTES -> {
+                        waitingBytes += body.size
+                        waiting += box
+                    }
+                }
             }
             "moof" -> {
                 val decoded = firstDecodeTime(body) ?: return

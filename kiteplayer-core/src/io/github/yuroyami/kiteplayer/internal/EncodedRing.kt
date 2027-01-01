@@ -36,6 +36,7 @@ internal class EncodedRing(
     private val lock = SynchronizedObject()
     private val units = ArrayDeque<Queued>()
     private var queuedFrames = 0L
+    private var queuedBytes = 0L
     private var lastAnchor: AudioAnchor? = null
     private var held = false
     private var ending = false
@@ -52,12 +53,15 @@ internal class EncodedRing(
 
     /**
      * Adds one whole unit of [frames] decoded frames that starts at [pts]. False when the queue
-     * already holds [capacityUs] of sound, and the caller waits and offers it again.
+     * already holds [capacityUs] of sound or [MAX_BYTES], and the caller waits and offers it again.
      */
     fun offer(pts: Pts, bytes: ByteArray, frames: Int): Boolean = synchronized(lock) {
         if (units.isNotEmpty() && framesToMicros(queuedFrames, format.sampleRate) >= capacityUs) return false
+        // The file says how long a unit plays, so the time alone would not bound the memory.
+        if (units.isNotEmpty() && queuedBytes + bytes.size > MAX_BYTES) return false
         units.addLast(Queued(pts, bytes, frames))
         queuedFrames += frames
+        queuedBytes += bytes.size
         true
     }
 
@@ -77,6 +81,7 @@ internal class EncodedRing(
             destination.write(next.bytes, 0, next.bytes.size)
             units.removeFirst()
             queuedFrames -= next.frames
+            queuedBytes -= next.bytes.size
             frames += next.frames
             written++
             last = next
@@ -117,6 +122,7 @@ internal class EncodedRing(
         synchronized(lock) {
             units.clear()
             queuedFrames = 0
+            queuedBytes = 0
             lastAnchor = null
             ending = false
             started = false
@@ -126,4 +132,9 @@ internal class EncodedRing(
 
     /** For tests: the units waiting, oldest first. */
     internal val waitingUnits: Int get() = synchronized(lock) { units.size }
+
+    private companion object {
+        /** Several seconds of the heaviest sound a receiver takes. */
+        const val MAX_BYTES = 8L shl 20
+    }
 }

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import kotlinx.coroutines.launch
 import io.github.yuroyami.kiteplayer.spi.AudioFormat
 import io.github.yuroyami.kiteplayer.spi.AudioRenderCallback
 import io.github.yuroyami.kiteplayer.spi.AudioSink
@@ -78,5 +79,25 @@ class AudioPlaybackFeedTest {
         assertTrue(right.all { it == 0f }, "the right channel was not silenced: ${right.distinct()}")
         assertTrue(left.all { it == 0.5f }, "the left channel changed: ${left.distinct()}")
         audio.close()
+    }
+
+    /** An app can close its output while the coroutine that feeds it waits for room. */
+    @Test
+    fun aFeederThatWaitsForRoomEndsWithAFailureWhenThePlaybackCloses() = kotlinx.coroutines.test.runTest {
+        val format = AudioFormat(48_000, 2, SampleFormat.F32)
+        val audio = AudioPlayback(ScriptedSink(), object : MonotonicClock { override fun nanos(): Long = 0L })
+        audio.open(format)
+        val failure = kotlinx.coroutines.CompletableDeferred<IllegalStateException>()
+        val feeder = backgroundScope.launch {
+            try {
+                while (true) audio.submitDecoded(null, FloatArray(2_048), 1_024, format)
+            } catch (refused: IllegalStateException) {
+                failure.complete(refused)
+            }
+        }
+        kotlinx.coroutines.delay(1_000)
+        assertTrue(feeder.isActive, "the feeder did not wait for room")
+        audio.close()
+        kotlin.test.assertNotNull(kotlinx.coroutines.withTimeoutOrNull(5_000) { failure.await() }, "the feeder still offers sound to a closed playback")
     }
 }

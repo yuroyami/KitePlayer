@@ -1678,7 +1678,7 @@ public object DashManifestParser {
             val timeline = template.timeline
             for ((index, entry) in timeline.withIndex()) {
                 require(entry.d > 0) { "degenerate segment duration" }
-                entry.t?.let { time = it }
+                entry.t?.let { time = startAfter(timeline.getOrNull(index - 1), time, it) }
                 // r >= 0 is that many EXTRA segments. r = -1 is the spec's compact "repeat to
                 // the end": until the next entry's own start, or the period's end in timescale
                 // units (0..-1 used to expand this entry to nothing at all).
@@ -1966,6 +1966,15 @@ public object DashManifestParser {
         return DashTimedPlan(initialization, null, segments)
     }
 
+    /**
+     * [start], the `t` of an entry, when it lies after the start of the last segment of [before], which ends at [end].
+     * Packagers overlap two segments a little, but a timeline that goes back further would play one time many times.
+     */
+    private fun startAfter(before: DashTimelineEntry?, end: Long, start: Long): Long {
+        require(before == null || start > end - before.d) { "a SegmentTimeline goes back from $end to $start" }
+        return start
+    }
+
     /** One timeline segment: its place in the timeline, its time in timescale units, and its span in microseconds. */
     private class TimelineSegment(val index: Long, val time: Long, val startMicros: Long, val durationMicros: Long)
 
@@ -1990,7 +1999,7 @@ public object DashManifestParser {
         fun timescaleUnits(micros: Long) = rescale(micros, timescale, 1_000_000L, "the period in timescale units")
         for ((at, entry) in timeline.withIndex()) {
             require(entry.d > 0) { "degenerate segment duration" }
-            entry.t?.let { time = it }
+            entry.t?.let { time = startAfter(timeline.getOrNull(at - 1), time, it) }
             val repeats: Long = if (entry.r >= 0) entry.r else {
                 val untilTime = timeline.getOrNull(at + 1)?.t
                     ?: totalMicros?.let { plus(timescaleUnits(it), presentationTimeOffset, "the period end") }

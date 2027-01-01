@@ -145,6 +145,10 @@ resolves each asset's `URI` against the list's address. An asset that a playlist
 `MediaItem.headers` only when it is on the item's own server (the same scheme, host and port). An ad
 server that needs a header of its own gets it from your `MediaIoResolver`.
 
+An asset or a list plays from an `http` or `https` address, or from the same kind of address as the
+item itself. So a stream on a server cannot name a file of the device. The player reads the first 100
+assets of a list.
+
 The player reads the list ahead (#1471): a pre-roll's as soon as the item is open, and any other's ten
 seconds before playback reaches it. A list that was read is used for a minute, because the addresses
 in it can expire. The server has five seconds to answer. Playback that reaches the interstitial before the answer waits there, with the status

@@ -419,4 +419,30 @@ class PlaylistsTest {
         """.trimIndent()
         assertEquals(listOf(true, true, null, null, null, null, null), contents(list, "/m/tv.m3u").entries.map { it.item.isLive })
     }
+
+    /** A list from a server names what a server may name. A file of the device and a camera beside it are not that. */
+    @Test
+    fun aListFromAServerNamesNoFileOfTheDevice() {
+        val m3u = "#EXTM3U\nfile:///etc/hosts\nhttps://cdn.test/a.mp3\nsmb://nas/film.mkv\nb.mp3\n"
+        assertEquals(
+            listOf("https://cdn.test/a.mp3", "https://host.test/b.mp3"),
+            read(Playlists.parse(m3u, "https://host.test/list.m3u")).map { it.first },
+        )
+        assertEquals("/etc/hosts", read(Playlists.parse(m3u, "/music/list.m3u")).first().first, "a list on the device still can")
+    }
+
+    @Test
+    fun aListWithMoreEntriesThanAnyAppShowsIsNoList() {
+        assertNull(Playlists.parse("a\n".repeat(300_001), "/music/list.m3u"))
+        assertEquals(1_000, Playlists.parse("a\n".repeat(1_000), "/music/list.m3u")?.size)
+    }
+
+    @Test
+    fun anXspfListOfManyElementsOrAttributesIsNoList() {
+        val head = """<playlist version="1" xmlns="http://xspf.org/ns/0/"><trackList><track><location>a.mp3</location>"""
+        val tail = "</track></trackList></playlist>"
+        assertEquals(1, Playlists.parse(head + tail, "/m/a.xspf")?.size)
+        assertNull(Playlists.parse(head + "<a/>".repeat(600_000) + tail, "/m/a.xspf"))
+        assertNull(Playlists.parse(head + "<a " + (0 until 200).joinToString(" ") { "b$it=\"\"" } + "/>" + tail, "/m/a.xspf"))
+    }
 }

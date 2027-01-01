@@ -1091,7 +1091,7 @@ public class SourceRefusal(public val uri: String, public val status: Int) {
     }
 
     override fun toString(): String =
-        "SourceRefusal(uri=$uri, status=$status)"
+        "SourceRefusal(uri=${redactUri(uri)}, status=$status)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1271,7 +1271,7 @@ public class SubtitleSource @Throws(IllegalArgumentException::class) constructor
     }
 
     override fun toString(): String =
-        "SubtitleSource(uri=$uri, title=$title, language=$language, " +
+        "SubtitleSource(uri=${redactUri(uri)}, title=$title, language=$language, " +
             "selectImmediately=$selectImmediately, io=$io, encoding=$encoding, timing=$timing)"
 
     /** Returns a copy of this value with the given properties replaced. */
@@ -1359,7 +1359,7 @@ public class AudioSource(
     }
 
     override fun toString(): String =
-        "AudioSource(uri=$uri, title=$title, language=$language, io=$io)"
+        "AudioSource(uri=${redactUri(uri)}, title=$title, language=$language, io=$io)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(
@@ -1406,7 +1406,7 @@ public class LinkedFile(
     }
 
     override fun toString(): String =
-        "LinkedFile(uri=$uri, io=$io)"
+        "LinkedFile(uri=${redactUri(uri)}, io=$io)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(

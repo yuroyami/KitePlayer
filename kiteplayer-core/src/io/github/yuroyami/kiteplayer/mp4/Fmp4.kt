@@ -353,6 +353,8 @@ public object Fmp4 {
     /** Tells [walker] of every fragment and sample of [track] in [segment], and refuses as [fragments] says. */
     internal fun walk(segment: ByteArray, track: Track, maxSamples: Long, walker: Walker) {
         var budget = maxSamples
+        // No real file names a byte twice, so the samples together are never larger than the segment.
+        var bytes = segment.size.toLong()
         for (moof in boxes(segment, 0, segment.size).filter { it.type == "moof" }) {
             walker.fragment(children(segment, moof, "mfhd").firstOrNull()?.let { u32(segment, it.dataStart + 4) } ?: 0L)
             // ISO/IEC 14496-12, 8.8.7.1: with neither an explicit base nor default-base-is-moof, a
@@ -421,6 +423,8 @@ public object Fmp4 {
                         refuseUnless(dataAt >= 0 && dataAt <= segment.size && size <= segment.size - dataAt) {
                             "a sample lies outside its segment"
                         }
+                        bytes -= size
+                        if (bytes < 0) throw Fmp4UnsupportedException("the samples of a media segment are larger than the segment")
                         walker.sample(time, duration, offset, sampleFlags, dataAt.toInt(), size.toInt())
                         dataAt += size
                         time += duration
@@ -464,6 +468,9 @@ public object Fmp4 {
     /** One box: where it starts, where its data starts, where it ends, and its type. */
     public class Box(public val type: String, public val start: Int, public val dataStart: Int, public val end: Int)
 
+    /** The most boxes on one level, far more than a segment has. */
+    private const val MAX_BOXES = 1 shl 16
+
     /** The boxes laid end to end from [from] to [to] of [bytes]. A box that runs past [to] ends the list. */
     public fun boxes(bytes: ByteArray, from: Int, to: Int): List<Box> {
         val out = ArrayList<Box>()
@@ -480,6 +487,7 @@ public object Fmp4 {
                 size = (to - at).toLong()
             }
             if (size < header || at + size > to) break
+            if (out.size == MAX_BOXES) throw Fmp4UnsupportedException("more than $MAX_BOXES boxes stand in a row")
             out += Box(type, at, at + header, (at + size).toInt())
             at += size.toInt()
         }

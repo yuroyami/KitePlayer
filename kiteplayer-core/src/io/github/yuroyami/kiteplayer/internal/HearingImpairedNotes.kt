@@ -67,14 +67,20 @@ private fun filterSpans(spans: List<StyledSpan>, mode: HearingImpairedNotes): Li
     val texts = lines.map { line -> line.joinToString("") { it.text } }
     val notes = noteRanges(texts.joinToString("\n"), mode)
     var lineStart = 0
+    // The notes stand in order, so each line looks on from the first one that reaches it.
+    var firstNote = 0
     for ((index, line) in lines.withIndex()) {
         val text = texts[index]
         val lineEnd = lineStart + text.length
         // The part of each note that stands on this line, as offsets into the line.
-        val here = notes.mapNotNull { note ->
-            val from = maxOf(note.first, lineStart)
-            val to = minOf(note.last, lineEnd - 1)
-            if (from <= to) from - lineStart..to - lineStart else null
+        while (firstNote < notes.size && notes[firstNote].last < lineStart) firstNote++
+        val here = ArrayList<IntRange>()
+        var at = firstNote
+        while (at < notes.size && notes[at].first < lineEnd) {
+            val from = maxOf(notes[at].first, lineStart)
+            val to = minOf(notes[at].last, lineEnd - 1)
+            if (from <= to) here += from - lineStart..to - lineStart
+            at++
         }
         lineStart = lineEnd + 1
         val removed = removals(text, here)
@@ -90,13 +96,21 @@ private fun filterSpans(spans: List<StyledSpan>, mode: HearingImpairedNotes): Li
     }
     if (!changed) return spans
     val out = ArrayList<StyledSpan>()
+    var joined: StyledSpan? = null
+    val text = StringBuilder()
     kept.forEachIndexed { index, line ->
         line.forEachIndexed { at, piece ->
-            val text = if (index > 0 && at == 0) "\n" + piece.text else piece.text
-            val last = out.lastOrNull()
-            if (last != null && last.style == piece.style) out[out.lastIndex] = last.copy(text = last.text + text) else out += piece.copy(text = text)
+            val last = joined
+            if (last == null || last.style != piece.style) {
+                if (last != null) out += last.copy(text = text.toString())
+                text.clear()
+                joined = piece
+            }
+            if (index > 0 && at == 0) text.append('\n')
+            text.append(piece.text)
         }
     }
+    joined?.let { out += it.copy(text = text.toString()) }
     return out
 }
 
@@ -107,10 +121,17 @@ private fun filterSpans(spans: List<StyledSpan>, mode: HearingImpairedNotes): Li
 private fun noteRanges(text: String, mode: HearingImpairedNotes): List<IntRange> {
     val ranges = ArrayList<IntRange>()
     for (match in SQUARE.findAll(text)) ranges += match.range
+    // Whether everything from the start of the line to [read] may stand before a note.
+    var opens = true
+    var read = 0
     for (match in PARENTHESES.findAll(text)) {
-        val before = text.substring(text.lastIndexOf('\n', match.range.first) + 1, match.range.first)
-        if (mode == HearingImpairedNotes.HideStrict || before.all { it in OPENERS || it.isWhitespace() }) ranges += match.range
+        while (read < match.range.first) {
+            val char = text[read++]
+            opens = char == '\n' || opens && (char in OPENERS || char.isWhitespace())
+        }
+        if (mode == HearingImpairedNotes.HideStrict || opens) ranges += match.range
     }
+    ranges.sortBy { it.first }
     return ranges
 }
 
@@ -159,11 +180,13 @@ private fun speakerName(line: String): IntRange? {
 private fun cut(line: List<StyledSpan>, removed: List<IntRange>): List<StyledSpan> {
     val out = ArrayList<StyledSpan>()
     var offset = 0
+    var next = 0
     for (piece in line) {
         val kept = StringBuilder()
         for ((index, char) in piece.text.withIndex()) {
             val at = offset + index
-            if (removed.none { at in it }) kept.append(char)
+            while (next < removed.size && removed[next].last < at) next++
+            if (next == removed.size || at < removed[next].first) kept.append(char)
         }
         offset += piece.text.length
         if (kept.isNotEmpty()) out += piece.copy(text = kept.toString())

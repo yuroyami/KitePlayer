@@ -162,4 +162,24 @@ class ContainerRobustnessTest {
     private companion object {
         const val MUTATIONS = 400
     }
+
+    /** Samples that share their bytes, and boxes of eight bytes, would take many times the memory of the segment. */
+    @Test
+    fun aSegmentGivesNoMoreSampleBytesThanItHolds() {
+        val once = Mp4Bytes.defaultRuns(1, listOf(1), ByteArray(1_000), tfhdSize = 1_000)
+        assertTrue(Fmp4.fragments(once, avcTrack).isNotEmpty())
+        // Each run starts at the same byte, so every sample is the whole data again.
+        val shared = Mp4Bytes.defaultRuns(1, List(100) { 1L }, ByteArray(100_000), tfhdSize = 100_000)
+        kotlin.test.assertFailsWith<Fmp4UnsupportedException> { Fmp4.fragments(shared, avcTrack) }
+        kotlin.test.assertFailsWith<Fmp4UnsupportedException> {
+            Fmp4.boxes(ByteArray(8 * 70_000) { if (it % 8 == 3) 8 else if (it % 8 > 3) 'f'.code.toByte() else 0 }, 0, 8 * 70_000)
+        }
+    }
+
+    @Test
+    fun aWebmSegmentOfEmptyClustersDoesNotGrowWithoutEnd() {
+        val cluster = byteArrayOf(0x1F, 0x43, 0xB6.toByte(), 0x75, 0x80.toByte())
+        val many = ByteArray(cluster.size * 20_000) { cluster[it % cluster.size] }
+        kotlin.test.assertFailsWith<DashUnsupportedException> { WebmRewrite.shiftClusters(many, 1_000) }
+    }
 }

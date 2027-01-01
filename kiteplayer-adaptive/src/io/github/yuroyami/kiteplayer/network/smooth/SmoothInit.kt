@@ -31,6 +31,8 @@ internal object SmoothInit {
         val sps = units.filter { it.isNotEmpty() && it[0].toInt() and 0x1F == 7 }
         val pps = units.filter { it.isNotEmpty() && it[0].toInt() and 0x1F == 8 }
         if (sps.isEmpty() || pps.isEmpty() || sps[0].size < 4) return null
+        // The box has five bits for the count of the first and eight for that of the second.
+        if (sps.size > 31 || pps.size > 255) return null
         val width = level.width ?: return null
         val height = level.height ?: return null
         val avcC = box(

@@ -151,6 +151,7 @@ public object TtmlParser {
         private var paragraphs = 0
         private var emitted = 0
         private var emittedChars = 0L
+        private var shownRuns = 0L
         private var lastEnd = 0L
 
         fun cues(): List<SubtitleCue.Text> {
@@ -235,7 +236,7 @@ public object TtmlParser {
                 val runs = ArrayList<Run>()
                 sung(element, look, ownBackground(chain.last()), preserve, words, 0L, runs)
                 val spans = spansOf(runs.filterNot { it.look.isHidden })
-                if (spans.isNotEmpty()) cueOf(begin, until, spans, runs, look, def)
+                if (spans.isNotEmpty()) cueOf(begin, until, spans, runs.any { it.look.sizeFraction != null }, look, def)
                 return
             }
             val runs = ArrayList<Run>()
@@ -264,22 +265,24 @@ public object TtmlParser {
                 }
             }
             val shown = ArrayList<Int>()
+            val sized = runs.any { it.look.sizeFraction != null }
             for (index in 0 until edges.lastIndex) {
                 if (overLimit()) return
                 leaves[index]?.forEach { at -> shown.removeAt(shown.binarySearch(at)) }
                 joins[index]?.forEach { at -> shown.add(-(shown.binarySearch(at) + 1), at) }
                 if (shown.isEmpty()) continue
+                shownRuns += shown.size
                 // Hidden text still holds its times, and shows nothing (#1359).
                 val spans = spansOf(shown.map(runs::get).filterNot { it.look.isHidden })
                 if (spans.isEmpty()) continue
-                cueOf(edges[index], edges[index + 1], spans, runs, look, def)
+                cueOf(edges[index], edges[index + 1], spans, sized, look, def)
             }
         }
 
         /** Whether this document has made as many cues, or as much cue text, as one file may (#879). */
-        private fun overLimit(): Boolean = emitted >= maxCues || emittedChars >= MAX_TEXT_CHARS
+        private fun overLimit(): Boolean = emitted >= maxCues || emittedChars >= MAX_TEXT_CHARS || shownRuns >= MAX_SHOWN_RUNS
 
-        private fun cueOf(from: Long, until: Long, spans: List<StyledSpan>, runs: List<Run>, look: Look, def: RegionDef?) {
+        private fun cueOf(from: Long, until: Long, spans: List<StyledSpan>, sized: Boolean, look: Look, def: RegionDef?) {
             // A region that is not active shows nothing (TTML 1, 9.1.2), so text in a timed region
             // shows only while both it and the region are active (#761).
             val begin = maxOf(from, def?.begin ?: from)
@@ -305,7 +308,7 @@ public object TtmlParser {
                     },
                     // A region's lines break as its author laid them out, filling each line first.
                     wrap = if (look.noWrap) CueWrap.Never else if (region != null) CueWrap.None else CueWrap.Balanced,
-                    authoredHeight = if (runs.any { it.look.sizeFraction != null }) AUTHORED_HEIGHT else null,
+                    authoredHeight = if (sized) AUTHORED_HEIGHT else null,
                     region = region,
                     regionOrder = paragraphs - 1,
                 ),
@@ -672,9 +675,18 @@ public object TtmlParser {
                 display = source.attr("display"),
             )
 
-            /** Two decorations, the later one's words winning where both speak of one line. */
-            private fun mergeDecoration(earlier: String?, later: String): String =
-                if (earlier == null) later else "$earlier $later"
+            /** Two decorations, the later one's words winning where both speak of one line. At most two words come out. */
+            private fun mergeDecoration(earlier: String?, later: String): String {
+                if (earlier == null) return later
+                var under: String? = null
+                var through: String? = null
+                for (word in earlier.trim().split(WHITESPACE) + later.trim().split(WHITESPACE)) when (word) {
+                    "underline", "noUnderline" -> under = word
+                    "lineThrough", "noLineThrough" -> through = word
+                    "none" -> { under = "noUnderline"; through = "noLineThrough" }
+                }
+                return listOfNotNull(under, through).joinToString(" ")
+            }
         }
     }
 
@@ -1116,6 +1128,12 @@ internal class TtmlWork {
 
 /** The most cue text one document makes, in characters, however its paragraphs cut it (#879). */
 private const val MAX_TEXT_CHARS: Long = 16L * 1024 * 1024
+
+/**
+ * The most runs of text that the cues of one document are built from, a run counted again for each cue it shows in.
+ * Empty lines make no cue text, so only this counts a paragraph of nothing but line breaks.
+ */
+private const val MAX_SHOWN_RUNS: Long = 1L shl 25
 
 /** The end of a paragraph whose end nothing gives, until the closing pass in cues() places it (#759). */
 private const val INDEFINITE: Long = Long.MAX_VALUE / 4

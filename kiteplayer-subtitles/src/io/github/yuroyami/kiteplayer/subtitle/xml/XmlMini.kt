@@ -86,6 +86,7 @@ public object XmlMini {
      * Real DASH nests under ten levels; this ceiling is far above any honest document.
      */
     public const val MAX_DEPTH: Int = 256
+    private const val MAX_QUOTED = 60
 
     /**
      * The longest document the parser reads, in UTF-16 code units. The DASH door refuses a manifest
@@ -215,11 +216,11 @@ public object XmlMini {
             val content = if (limits.keepContent) mutableListOf<XmlNode>() else null
             while (true) {
                 when {
-                    at >= s.length -> throw XmlSyntaxException("unclosed element <$name>", at)
+                    at >= s.length -> throw XmlSyntaxException("unclosed element <${quoted(name)}>", at)
                     lookingAt("</") -> {
                         at += 2
                         val closing = readName()
-                        if (closing != name) throw XmlSyntaxException("</$closing> closes <$name>", at)
+                        if (closing != name) throw XmlSyntaxException("</${quoted(closing)}> closes <${quoted(name)}>", at)
                         skipWhitespace(); expect('>')
                         return XmlElement(name, attributes, children, textParts.toString().trim(), content ?: emptyList())
                     }
@@ -371,6 +372,9 @@ public object XmlMini {
         }
 
         private fun lookingAt(prefix: String): Boolean = s.startsWith(prefix, at)
+
+        /** [name] for an error, cut short, because the document chose its length. */
+        private fun quoted(name: String): String = if (name.length <= MAX_QUOTED) name else name.take(MAX_QUOTED) + "..."
 
         private fun peek(): Char =
             if (at < s.length) s[at] else throw XmlSyntaxException("unexpected end of document", at)

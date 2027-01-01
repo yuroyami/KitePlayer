@@ -36,7 +36,9 @@ class PlaylistWriterTest {
             for (name in names) {
                 // A bar in an address of a server is written as its escape, which names the same thing.
                 val expected = if (format != PlaylistFormat.Xspf) name.replace("com/a|b", "com/a%7Cb") else name
-                assertEquals(listOf(expected), back(listOf(file(name)), format, base)?.map { it.uri }, "$format at $base")
+                // A list on a server names no file of the device (see `aListFromAServerNamesNoFileOfTheDevice`).
+                val kept = if (base?.startsWith("https:") != true || io.github.yuroyami.kiteplayer.internal.mayListFromWeb(name)) listOf(expected) else emptyList()
+                assertEquals(kept, back(listOf(file(name)), format, base)?.map { it.uri }, "$format at $base")
             }
         }
     }
@@ -174,7 +176,7 @@ class PlaylistWriterTest {
             for (entries in listOf(listOf(one), listOf(bare, one), listOf(one, bare))) for (own in listOf(null, "/m/list.jpg")) {
                 val again = Playlists.contents(Playlists.write(PlaylistContents(entries, artwork = own), base = base), base)!!
                 assertEquals(entries.map { it.artwork }, again.entries.map { it.artwork }, "$picture at $base")
-                if (own != null) assertEquals(own, again.artwork, "the picture of the list at $base")
+                if (own != null) assertEquals(own.takeUnless { base.startsWith("https:") }, again.artwork, "the picture of the list at $base")
             }
         }
     }

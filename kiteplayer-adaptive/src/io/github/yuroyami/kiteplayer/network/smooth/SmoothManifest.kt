@@ -59,11 +59,11 @@ internal object SmoothManifestParser {
     const val DEFAULT_TIMESCALE: Long = 10_000_000
 
     /**
-     * The most fragments one stream may list, counted after each `r` repeats its fragment. A day
-     * of two second fragments is 43,200, and a repeat count would otherwise let a few bytes ask
+     * The most fragments the streams of one manifest may list together, counted after each `r`
+     * repeats its fragment. A day of two second fragments is 43,200 for each stream, and a repeat count would otherwise let a few bytes ask
      * for billions.
      */
-    const val MAX_CHUNKS: Long = 1L shl 20
+    const val MAX_CHUNKS: Long = 1L shl 18
 
     /** The root element of a Smooth Streaming client manifest. */
     const val ROOT: String = "SmoothStreamingMedia"
@@ -74,7 +74,10 @@ internal object SmoothManifestParser {
         if (root.name.substringAfter(':') != ROOT) throw DashUnsupportedException("the document is not a Smooth Streaming manifest")
         val timescale = positive(root.attr("TimeScale")) ?: DEFAULT_TIMESCALE
         val duration = root.attr("Duration")?.toLongOrNull()?.takeIf { it > 0 }
-        val streams = root.children("StreamIndex").map { stream(it, timescale, duration) }
+        var fragments = 0L
+        val streams = root.children("StreamIndex").map { element ->
+            stream(element, timescale, duration, MAX_CHUNKS - fragments).also { fragments += it.chunks.size }
+        }
         return SmoothManifest(
             isLive = root.attr("IsLive").equals("true", ignoreCase = true),
             dvrWindowTicks = positive(root.attr("DVRWindowLength")),
@@ -84,7 +87,7 @@ internal object SmoothManifestParser {
         )
     }
 
-    private fun stream(element: XmlElement, parentTimescale: Long, manifestDuration: Long?): SmoothStream {
+    private fun stream(element: XmlElement, parentTimescale: Long, manifestDuration: Long?, most: Long): SmoothStream {
         val timescale = positive(element.attr("TimeScale")) ?: parentTimescale
         val width = int(element.attr("MaxWidth")) ?: int(element.attr("DisplayWidth"))
         val height = int(element.attr("MaxHeight")) ?: int(element.attr("DisplayHeight"))
@@ -112,7 +115,7 @@ internal object SmoothManifestParser {
             url = element.attr("Url").orEmpty(),
             levels = levels,
             // The manifest's duration counts in its own timescale, and the stream's last fragment in the stream's.
-            chunks = chunks(element.children("c"), manifestDuration?.let { it * timescale / parentTimescale }),
+            chunks = chunks(element.children("c"), manifestDuration?.let { it * timescale / parentTimescale }, most),
         )
     }
 
@@ -120,9 +123,9 @@ internal object SmoothManifestParser {
      * The fragments that the `c` elements [list] name. A fragment with no `t` starts where the one
      * before it ends, and the first one at zero. One with no `d` lasts until the next one starts,
      * and the last one until [streamEnd], or as long as the one before it. An `r` of n stands for n
-     * fragments of the same length in a row.
+     * fragments of the same length in a row. [most] is how many the stream may have.
      */
-    private fun chunks(list: List<XmlElement>, streamEnd: Long?): List<SmoothChunk> {
+    private fun chunks(list: List<XmlElement>, streamEnd: Long?, most: Long): List<SmoothChunk> {
         val starts = ArrayList<Long>()
         val durations = ArrayList<Long?>()
         for (c in list) {
@@ -136,7 +139,7 @@ internal object SmoothManifestParser {
             }
             val duration = c.attr("d")?.toLongOrNull()?.takeIf { it > 0 }
             val repeat = (c.attr("r")?.toLongOrNull() ?: 1L).coerceAtLeast(1L)
-            if (starts.size + repeat > MAX_CHUNKS) throw DashUnsupportedException("a stream lists more than $MAX_CHUNKS fragments")
+            if (repeat > most - starts.size) throw DashUnsupportedException("the streams list more than $MAX_CHUNKS fragments")
             if (repeat > 1 && duration == null) throw DashUnsupportedException("a repeated fragment states no length")
             for (i in 0 until repeat) {
                 starts += start + i * (duration ?: 0L)

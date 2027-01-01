@@ -105,7 +105,17 @@ internal class Cea708ServiceReader(
                         delayEnd = null
                         if (code == DLC) run(waiting, stamp) else resetService()
                     }
-                    else -> held += bytes.copyOfRange(at, at + length)
+                    else -> {
+                        if (held.size + length > DELAY_BYTES) {
+                            // A full buffer ends the delay, as 47 CFR 79.102 (s) has it, and this code is read again.
+                            val waiting = held
+                            held = ByteArray(0)
+                            delayEnd = null
+                            run(waiting, stamp)
+                            continue
+                        }
+                        held += bytes.copyOfRange(at, at + length)
+                    }
                 }
                 at += length
                 continue
@@ -504,6 +514,9 @@ internal class Cea708ServiceReader(
         const val MAX_COLUMNS = 42
         const val MAX_PRIORITY = 7
         const val TENTH_OF_A_SECOND = 100_000L
+
+        /** The bytes a receiver holds back during a Delay. */
+        const val DELAY_BYTES = 128
 
         /** How many columns the anchor grid has on a 16:9 picture and on a 4:3 one (47 CFR 79.102). */
         const val WIDE_COLUMNS = 210

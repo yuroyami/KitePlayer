@@ -136,4 +136,50 @@ class TextScanCostTest {
         assertEquals(listOf("cue 1", "cue 2", "cue 3"), WebVttParser.parse(vtt, maxCues = 3).map { it.spans.single().text })
         assertEquals(100_000, MAX_FILE_CUES)
     }
+
+    private fun assertQuick(what: String, block: () -> Unit) {
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        block()
+        val took = started.elapsedNow()
+        assertTrue(took.inWholeSeconds < 8, "$what took $took")
+    }
+
+    @Test
+    fun openBracesOfAnAssLineAreReadOnce() {
+        val braces = "{".repeat(400_000)
+        assertQuick("400,000 open braces") {
+            val cue = AssParser.trackParser("").parseEvent("0,0,Default,,0,0,0,,$braces", 0L, 1_000_000L)
+            assertEquals(braces, assertNotNull(cue).spans.joinToString("") { it.text })
+        }
+        val cue = AssParser.trackParser("").parseEvent("0,0,Default,,0,0,0,,{\\b1}a{b", 0L, 1_000_000L)
+        assertEquals("a{b", assertNotNull(cue).spans.joinToString("") { it.text })
+    }
+
+    @Test
+    fun anAssFileStopsAtTheCuesAnyFileMayHold() {
+        val events = "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,a\n".repeat(100_500)
+        assertEquals(MAX_FILE_CUES, AssParser.parse("[Events]\n$events").size)
+    }
+
+    private fun ttml(body: String) =
+        """<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling"><head><styling>""" +
+            """<style xml:id="s" tts:textDecoration="underline"/><style xml:id="t" tts:textDecoration="lineThrough"/>""" +
+            """<style xml:id="n" tts:textDecoration="noUnderline"/></styling></head><body><div>$body</div></body></tt>"""
+
+    @Test
+    fun aStyleNamedManyTimesIsReadOnceForEachName() {
+        val names = List(100_000) { "s" }.joinToString(" ")
+        assertQuick("100,000 names of one style") {
+            val cue = TtmlParser.parse(ttml("""<p begin="0s" end="1s" style="$names">x</p>""")).single()
+            assertTrue(cue.spans.single().style?.underline == true)
+        }
+        val style = TtmlParser.parse(ttml("""<p begin="0s" end="1s" style="s t n">x</p>""")).single().spans.single().style
+        assertTrue(style?.strikeThrough == true && style.underline != true, "the later word wins on its own line")
+    }
+
+    @Test
+    fun aParagraphOfLineBreaksAndTimedSpansEnds() {
+        val spans = (0 until 20_000).joinToString("") { """<span begin="${it}ms" end="${it + 1}ms">a</span>""" }
+        assertQuick("20,000 breaks with 20,000 spans") { TtmlParser.parse(ttml("<p begin=\"0s\" end=\"60s\">${"<br/>".repeat(20_000)}$spans</p>")) }
+    }
 }

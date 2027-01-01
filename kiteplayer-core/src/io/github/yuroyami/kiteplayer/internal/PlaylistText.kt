@@ -17,8 +17,35 @@ internal object PlaylistText {
 
     fun parse(text: String, base: String): List<MediaItem>? = contents(text, base)?.entries?.map { it.bareItem() }
 
-    /** Everything the list says of its items and of itself (#1258, #1881). */
-    fun contents(text: String, base: String): PlaylistContents? {
+    /** Everything the list says of its items and of itself (#1258, #1881), or null also for one of too many items. */
+    fun contents(text: String, base: String): PlaylistContents? = try {
+        contentsOrRefusal(text, base)
+    } catch (_: PlaylistTooLong) {
+        null
+    }
+
+    /**
+     * [contents], which says so when the list has more than [MAX_PLAYLIST_ENTRIES] items.
+     *
+     * @throws PlaylistTooLong for such a list.
+     */
+    fun contentsOrRefusal(text: String, base: String): PlaylistContents? {
+        val read = read(text, base) ?: return null
+        if (read.entries.size > MAX_PLAYLIST_ENTRIES) throw PlaylistTooLong()
+        if (!isOnWeb(base)) return read
+        return PlaylistContents(
+            read.entries.mapNotNull { entry ->
+                when {
+                    !mayListFromWeb(entry.item.uri) -> null
+                    entry.artwork?.let(::mayListFromWeb) != false -> entry
+                    else -> PlaylistEntry(entry.item.copy(cover = null), entry.attributes, entry.length)
+                }
+            },
+            read.title, read.author, read.artwork?.takeIf(::mayListFromWeb), read.guides.filter(::mayListFromWeb),
+        )
+    }
+
+    private fun read(text: String, base: String): PlaylistContents? {
         val body = text.removePrefix("\uFEFF")
         val start = body.trimStart()
         return when {
@@ -39,7 +66,7 @@ internal object PlaylistText {
      * that is no list, such as a page of markup.
      */
     private fun m3u(text: String, base: String): PlaylistContents? {
-        val entries = mutableListOf<PlaylistEntry>()
+        val entries = PlaylistEntries()
         var title: String? = null
         var artist: String? = null
         var album: String? = null
@@ -280,7 +307,7 @@ internal object PlaylistText {
             val value = line.substring(equals + 1).trim()
             if (value.isEmpty()) continue
             when {
-                key.startsWith("file") -> key.removePrefix("file").toIntOrNull()?.let { files[it] = value }
+                key.startsWith("file") -> key.removePrefix("file").toIntOrNull()?.let { files[it] = value }.also { if (files.size > MAX_PLAYLIST_ENTRIES) throw PlaylistTooLong() }
                 key.startsWith("title") -> key.removePrefix("title").toIntOrNull()?.let { titles[it] = value }
                 key.startsWith("length") -> key.removePrefix("length").toIntOrNull()?.let { lengths[it] = value }
             }
@@ -426,6 +453,24 @@ internal object PlaylistText {
     private val PICTURE_ENDINGS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "heic", "tif", "tiff")
 }
 
+/** The most items one playlist may name. Past it, the items alone could fill the memory of a phone. */
+internal const val MAX_PLAYLIST_ENTRIES: Int = 300_000
+
+/** A playlist names more than [MAX_PLAYLIST_ENTRIES] items. */
+internal class PlaylistTooLong : Exception("the playlist names more than $MAX_PLAYLIST_ENTRIES items")
+
+/** The items of a playlist as they are read, which refuses the one past [MAX_PLAYLIST_ENTRIES]. */
+internal class PlaylistEntries(private val list: MutableList<PlaylistEntry> = ArrayList()) : MutableList<PlaylistEntry> by list {
+    override fun add(element: PlaylistEntry): Boolean {
+        if (list.size >= MAX_PLAYLIST_ENTRIES) throw PlaylistTooLong()
+        return list.add(element)
+    }
+
+    override fun equals(other: Any?): Boolean = list == other
+    override fun hashCode(): Int = list.hashCode()
+    override fun toString(): String = list.toString()
+}
+
 /** The item as [io.github.yuroyami.kiteplayer.Playlists.parse] gives it: without the picture that the list names. */
 internal fun PlaylistEntry.bareItem(): MediaItem = if (item.cover == null) item else item.copy(cover = null)
 
@@ -455,6 +500,28 @@ internal fun playlistAddress(base: String, entry: String): String {
     if (path.startsWith("/")) return path
     return joinPath(baseFile.substringBeforeLast('/', ""), path)
 }
+
+private fun isOnWeb(address: String): Boolean =
+    address.startsWith("http://", ignoreCase = true) || address.startsWith("https://", ignoreCase = true)
+
+/** The scheme of [address] in lower case, which for a path on disk is `file`. */
+private fun schemeOrFile(address: String): String =
+    if (hasScheme(address)) address.substringBefore(':').lowercase() else "file"
+
+/**
+ * Whether a list on a web server may name [address]. It may not name a file of this device, a share
+ * of the local network or a reader that opens one of these, because its author is not the user.
+ */
+internal fun mayListFromWeb(address: String): Boolean = schemeOrFile(address) !in NOT_FROM_WEB
+
+/** Whether a stream at [stream] may name an interstitial at [address]: on the web, or where the stream is itself. */
+internal fun mayAnnounce(stream: String, address: String): Boolean =
+    isOnWeb(address) || schemeOrFile(address) == schemeOrFile(stream)
+
+private val NOT_FROM_WEB = setOf(
+    "file", "content", "android.resource", "jar", "smb", "smb2", "cifs", "nfs", "fd", "pipe", "unix",
+    "concat", "concatf", "subfile", "cache", "async", "crypto", "tee",
+)
 
 /** [folder] and the relative [path] joined with `/`, its `.` and `..` segments taken out. */
 private fun joinPath(folder: String, path: String): String {

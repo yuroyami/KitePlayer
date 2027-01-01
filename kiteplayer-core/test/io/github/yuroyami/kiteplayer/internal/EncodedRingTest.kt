@@ -89,4 +89,17 @@ class EncodedRingTest {
         assertTrue(waits in 1..45, "$waits waits in one second")
         playback.close()
     }
+
+    /** A file says how long a unit plays, so a unit of one frame could queue without an end. */
+    @Test
+    fun theQueueIsFullByItsBytesToo() {
+        val ring = EncodedRing(format, 1_000_000)
+        var taken = 0
+        while (taken < 1_000 && ring.offer(Pts(0), ByteArray(64 * 1024), 1)) taken++
+        assertEquals(128, taken)
+        assertEquals(1, ring.take(1))
+        assertTrue(ring.offer(Pts(0), ByteArray(64 * 1024), 1), "a unit that left makes room")
+        ring.flush()
+        assertTrue(ring.offer(Pts(0), ByteArray(9 shl 20), 1), "an empty queue takes any unit")
+    }
 }

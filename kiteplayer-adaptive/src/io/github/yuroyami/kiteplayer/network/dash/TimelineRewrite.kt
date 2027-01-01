@@ -13,7 +13,7 @@ internal object WebmRewrite {
     /** [segment] with each cluster's timestamp moved by [shiftTicks] of the file's timestamp scale. */
     fun shiftClusters(segment: ByteArray, shiftTicks: Long): ByteArray {
         if (shiftTicks == 0L) return segment
-        val out = ArrayList<ByteArray>()
+        val out = Growing(segment.size)
         var at = 0
         while (at < segment.size) {
             // A header this reader cannot read keeps the rest of the segment as it is, for the
@@ -21,20 +21,23 @@ internal object WebmRewrite {
             val id = vint(segment, at, keepMarker = true)
             val size = id?.let { vint(segment, at + it.length, keepMarker = false) }
             if (id == null || size == null) {
-                out += segment.copyOfRange(at, segment.size)
+                out.add(segment, at, segment.size)
                 break
             }
             val dataStart = at + id.length + size.length
             if (id.value != CLUSTER) {
                 val end = if (size.value == UNKNOWN) segment.size else minOf(segment.size.toLong(), dataStart + size.value).toInt()
-                out += segment.copyOfRange(at, end)
+                out.add(segment, at, end)
                 at = end
                 continue
             }
             // A cluster of unknown size runs until the next element of its own level.
             var end = if (size.value == UNKNOWN) segment.size else minOf(segment.size.toLong(), dataStart + size.value).toInt()
             var child = dataStart
-            val kept = ArrayList<ByteArray>()
+            out.add(CLUSTER_HEADER, 0, CLUSTER_HEADER.size)
+            // The time may stand after other elements, so its place is filled in at the end.
+            val timeAt = out.size + 2
+            out.add(TIMESTAMP_ELEMENT, 0, TIMESTAMP_ELEMENT.size)
             var timestamp: Long? = null
             while (child < end) {
                 val childId = vint(segment, child, keepMarker = true)
@@ -44,7 +47,7 @@ internal object WebmRewrite {
                 }
                 val childSize = childId?.let { vint(segment, child + it.length, keepMarker = false) }
                 if (childId == null || childSize == null) {
-                    kept += segment.copyOfRange(child, end)
+                    out.add(segment, child, end)
                     child = end
                     break
                 }
@@ -55,25 +58,34 @@ internal object WebmRewrite {
                     for (i in childData until childEnd) value = (value shl 8) or (segment[i].toLong() and 0xFF)
                     timestamp = value
                 } else {
-                    kept += segment.copyOfRange(child, childEnd)
+                    out.add(segment, child, childEnd)
                 }
                 child = childEnd
             }
             val moved = (timestamp ?: 0L) + shiftTicks
             if (moved < 0) throw DashUnsupportedException("a Period's WebM clusters lie before the start of the presentation")
-            out += CLUSTER_HEADER
-            out += byteArrayOf(0xE7.toByte(), 0x88.toByte()) + ByteArray(8) { ((moved shr (8 * (7 - it))) and 0xFF).toByte() }
-            out.addAll(kept)
+            for (i in 0 until 8) out.bytes[timeAt + i] = ((moved shr (8 * (7 - i))) and 0xFF).toByte()
             at = end
         }
-        val total = out.sumOf { it.size }
-        val result = ByteArray(total)
-        var cursor = 0
-        for (part in out) {
-            part.copyInto(result, cursor)
-            cursor += part.size
+        return out.bytes.copyOf(out.size)
+    }
+
+    /** The moved segment of one of [segmentSize] bytes as it is written, in one array. */
+    private class Growing(segmentSize: Int) {
+        /** Each cluster gains a few bytes. Only empty ones, which no muxer writes, would more than double a segment. */
+        private val most = 2L * segmentSize + 1_024
+        var bytes = ByteArray(segmentSize + 64)
+            private set
+        var size = 0
+            private set
+
+        fun add(from: ByteArray, start: Int, end: Int) {
+            val needed = size.toLong() + (end - start)
+            if (needed > most) throw DashUnsupportedException("a WebM segment holds more clusters than data")
+            if (needed > bytes.size) bytes = bytes.copyOf(minOf(most, maxOf(needed, bytes.size + bytes.size / 4L)).toInt())
+            from.copyInto(bytes, size, start, end)
+            size = needed.toInt()
         }
-        return result
     }
 
     private class Vint(val value: Long, val length: Int)
@@ -100,6 +112,9 @@ internal object WebmRewrite {
 
     /** The IDs that end a cluster of unknown size: the elements of the Segment's own level. */
     private val LEVEL_ONE = setOf(CLUSTER, 0x1C53BB6BL, 0x1254C367L, 0x1549A966L, 0x1654AE6BL, 0x114D9B74L, 0x1941A469L, 0x1043A770L)
+
+    /** A cluster's `Timestamp` of eight bytes, still zero. */
+    private val TIMESTAMP_ELEMENT = byteArrayOf(0xE7.toByte(), 0x88.toByte(), 0, 0, 0, 0, 0, 0, 0, 0)
 
     /** A cluster's ID and a size of eight bytes of ones: unknown. */
     private val CLUSTER_HEADER = byteArrayOf(0x1F, 0x43, 0xB6.toByte(), 0x75, 0x01, -1, -1, -1, -1, -1, -1, -1)

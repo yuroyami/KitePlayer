@@ -220,7 +220,7 @@ public class PlayerMemento(
      * login in it included, each request header's value, an `Authorization` header among them, and
      * each key of [DrmConfig.keys], because [fromProperties] needs them to play the queue again.
      * Store it as you would store a password. With `asProperties(includeSecrets = false)` the
-     * addresses lose their query strings and logins, and the headers and the keys are left out, so
+     * addresses lose their query strings and logins, and the headers, the keys and the open options are left out, so
      * the text can be kept or backed up as it is. The app supplies them again on restore.
      */
     public fun asProperties(): Map<String, String> = asProperties(includeSecrets = true)
@@ -1109,7 +1109,8 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
     if (item.runsIntoNext) put("${at}runsIntoNext", "true")
     if (includeSecrets) item.headers.forEach { (name, value) -> put("${at}header.$name", value) }
     if (includeSecrets) item.drm?.keys?.forEach { (id, key) -> put("${at}drm.key.$id", key) }
-    item.openOptions.forEach { (key, value) -> put("${at}option.$key", value) }
+    // An option can hold a cookie, a key or the login of a proxy, and nothing says which does.
+    if (includeSecrets) item.openOptions.forEach { (key, value) -> put("${at}option.$key", value) }
     putDemux("${at}demux.", item.demux)
     item.externalAudio.forEachIndexed { m, audio ->
         put("${at}externalAudio.$m.uri", address(audio.uri))
@@ -1166,7 +1167,7 @@ private fun MutableMap<String, String>.putItem(at: String, item: MediaItem, incl
         put("${into}uri", address(mirror.uri))
         mirror.formatHint?.let { put("${into}formatHint", it) }
         if (includeSecrets) mirror.headers.forEach { (name, value) -> put("${into}header.$name", value) }
-        mirror.openOptions.forEach { (key, value) -> put("${into}option.$key", value) }
+        if (includeSecrets) mirror.openOptions.forEach { (key, value) -> put("${into}option.$key", value) }
     }
     item.isLive?.let { put("${at}isLive", it.toString()) }
     item.chaptersUri?.let { put("${at}chaptersUri", address(it)) }

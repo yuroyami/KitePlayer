@@ -30,7 +30,13 @@ import kotlin.time.Duration
  *
  * A relative address is resolved against the list's own: a path beside a list on disk, with the
  * backslashes of a list written on Windows read as separators, and an address beside a list on a
- * server. A `file://` address becomes the path it names. The text is read as it is given; see
+ * server. A `file://` address becomes the path it names.
+ *
+ * A list from a web server names only what the web can: an entry, a picture or a guide at a file of the device, or
+ * at an address such as `smb:`, is left out. A list on the device can name anything. Text with more
+ * than 300,000 entries is no list, and its answer is null.
+ *
+ * The text is read as it is given; see
  * [KitePlayer.readPlaylist] for a list's bytes.
  */
 public object Playlists {

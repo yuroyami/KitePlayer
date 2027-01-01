@@ -60,7 +60,7 @@ internal object OtherPlaylists {
     }
 
     private fun asx(tags: Tags, base: String): PlaylistContents {
-        val entries = mutableListOf<PlaylistEntry>()
+        val entries = PlaylistEntries()
         var listTitle: String? = null
         var listAuthor: String? = null
         var folder = base
@@ -145,7 +145,7 @@ internal object OtherPlaylists {
 
     /** WPL, and the ZPL of Groove and Zune, which names more of each song. */
     private fun wpl(tags: Tags, base: String): PlaylistContents? {
-        val entries = mutableListOf<PlaylistEntry>()
+        val entries = PlaylistEntries()
         var title: String? = null
         var titled = false
         var ofWindows = tags.declared == "wpl" || tags.declared == "zpl"

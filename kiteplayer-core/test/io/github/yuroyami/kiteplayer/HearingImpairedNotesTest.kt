@@ -112,4 +112,16 @@ class HearingImpairedNotesTest {
         assertTrue(drawn.none { "MUSIC" in it || "JOHN" in it }, "a note was drawn: $drawn")
         harness.close()
     }
+
+    /** The time is that of reading the text a few times, whatever the number of notes. */
+    @Test
+    fun aCueFullOfNotesIsReadInOnePass() {
+        for (note in listOf("[] ", "() ", "[]\n", "a (b)\n")) {
+            val cue = SubtitleCue.Text(0, 1_000_000, listOf(StyledSpan(note.repeat(60_000))))
+            val started = kotlin.time.TimeSource.Monotonic.markNow()
+            hideHearingImpairedNotes(listOf(cue), HearingImpairedNotes.HideStrict)
+            val took = started.elapsedNow()
+            assertTrue(took.inWholeSeconds < 5, "${note.trim()} took $took")
+        }
+    }
 }

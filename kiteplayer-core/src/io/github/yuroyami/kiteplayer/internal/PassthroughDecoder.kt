@@ -79,7 +79,8 @@ internal class PassthroughDecoder(
         val raw = packet.copyBytes()
         val bytes = if (coreOnly) dtsCore(raw, 0, raw.size) else raw
         val frames = bytes?.let { encodedFrames(format.encoding, it, 0, it.size, format.sampleRate) }
-        if (bytes == null || frames == null || frames <= 0) {
+        // A unit the writer of the device has no room for would stay at the head of the queue for ever.
+        if (bytes == null || frames == null || frames <= 0 || bytes.size > MAX_UNIT_BYTES) {
             dropped++
             if (++unreadableInARow >= UNREADABLE_LIMIT) unreadable = true
             return true
@@ -127,6 +128,9 @@ internal class PassthroughDecoder(
     private companion object {
         /** About a quarter of a second of AC-3. A damaged spot in a file is shorter. */
         const val UNREADABLE_LIMIT = 8
+
+        /** The buffer of the Android writer. No unit that a receiver takes is near it. */
+        const val MAX_UNIT_BYTES = 256 * 1024
     }
 }
 

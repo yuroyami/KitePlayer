@@ -840,6 +840,15 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Changed
 
+- A playlist from a web server names only what the web can. An entry, a picture or a guide at a file of the device or a
+  network share is left out. A playlist on the device can name anything. An interstitial plays from an `http` or `https`
+  address, or from the same kind of address as its item.
+- A playlist has 300,000 entries at most, and a list of interstitial assets is read to 100.
+- FFmpeg's own `http` reader, which an app without `kiteplayer-network` uses, refuses an HLS item with `MediaItem.headers`. It
+  sent them to every server that the playlist named. With a proxy set, that reader takes media formats and HLS only.
+- `PlayerMemento.asProperties(includeSecrets = false)` leaves `MediaItem.openOptions` out too.
+- A `jar:` address plays from a jar on the device only.
+- On the JVM, `kiteplayer-libass` loads an installed library only from an absolute folder of `java.library.path`.
 - A `segmentStore` that you use already now fills with plain files too, up to half of its size for each. Pass
   `maxFileBytes = 0` to `fileSegmentStore` for segments only, as in 0.4.0 (#1580).
 - Where a stream has the same picture in several codecs, the player takes the newest one that the device decodes in hardware,
@@ -1198,6 +1207,12 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- Damaged or very large input costs little time and memory: playlists, subtitles in ASS, TTML, WebVTT, CEA-708 and as pictures, DASH and
+  Smooth Streaming manifests and their events, fMP4 and WebM segments, edition chapters and passthrough sound.
+- Printed items, errors and stack traces show a file name and no address. Before, the cause of an error could hold the address
+  of a server with its query.
+- A cover or a preview picture that is too large to draw is left out in the Compose controls and made smaller in the Android view.
+- `AudioPlayback` can close while another coroutine waits to give it sound. That coroutine gets an `IllegalStateException`.
 - The last picture of a film is shown before the player says that the film has ended. A very short film, or one without
   sound, could end one picture early (#1919).
 - A jump in a Matroska film of slides shows the right slide when the file holds every slide after all of its sound, as

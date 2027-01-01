@@ -8,7 +8,6 @@ import io.github.yuroyami.kiteplayer.PlaybackError
 import io.github.yuroyami.kiteplayer.PlaybackException
 import io.github.yuroyami.kiteplayer.PlaylistContents
 import io.github.yuroyami.kiteplayer.PlaylistEntry
-import io.github.yuroyami.kiteplayer.Playlists
 import io.github.yuroyami.kiteplayer.spi.BackendSession
 import io.github.yuroyami.kiteplayer.spi.MediaBackend
 import io.github.yuroyami.kiteplayer.spi.OpenContext
@@ -55,7 +54,11 @@ internal fun MediaBackend.listContents(
         fallback = fallbackEncoding,
         eastAsian = { data, encoding -> parser?.decode(data, encoding) },
     ).text
-    val parsed = Playlists.contents(text, base) ?: return null
+    val parsed = try {
+        PlaylistText.contentsOrRefusal(text, base) ?: return null
+    } catch (refused: PlaylistTooLong) {
+        throw PlaybackException(PlaybackError.NotMedia(base, refused.message))
+    }
     if (headers.isEmpty()) return parsed
     // The list's own headers go only to its own server, as for an external subtitle.
     return parsed.withEntries(
@@ -72,7 +75,9 @@ internal fun PlaylistContents.withEntries(entries: List<PlaylistEntry>) = Playli
 /**
  * Opens [item] through [backend], or the first entry that opens when it is a list of streams, whose
  * names the session then carries for a stream that names itself nothing. Each entry gets its reader
- * from [resolve]. A list that names a list is followed, [MAX_LIST_DEPTH] deep at most.
+ * from [resolve]. A list that names a list is followed, [MAX_LIST_DEPTH] deep at most, and never back
+ * to one of the lists [above]. One open tries [MAX_LIST_TRIES] entries over all its lists, which
+ * [tries] counts.
  */
 @OptIn(KitePlayerInternalApi::class)
 internal suspend fun openStreamOrList(
@@ -81,10 +86,12 @@ internal suspend fun openStreamOrList(
     context: OpenContext,
     rules: StreamListRules,
     resolve: suspend (MediaItem) -> MediaIo?,
-    depth: Int = 0,
+    above: List<String> = emptyList(),
+    tries: ListTries = ListTries(),
 ): BackendSession {
     if (item.parts.isNotEmpty()) return openPart(backend, item, context, rules, resolve)
     val list = listOnDisk(item)
+    val lists = above.toMutableList().also { it += item.uri }
     val entries = if (list != null) {
         backend.listEntries(list, item.uri, emptyMap(), rules.fallbackEncoding)
             // An HLS playlist, or a file that only has the name of a list.
@@ -93,16 +100,27 @@ internal suspend fun openStreamOrList(
         try {
             return backend.open(item, context)
         } catch (found: StreamListFound) {
+            lists += found.address
             backend.listEntries(found.bytes, found.address, item.headers, rules.fallbackEncoding).orEmpty()
         }
     }
     if (entries.isEmpty()) throw PlaybackException(PlaybackError.NotMedia(item.label, "the playlist names no stream"))
-    if (depth >= MAX_LIST_DEPTH) {
+    if (tries.depth >= MAX_LIST_DEPTH) {
         throw PlaybackException(PlaybackError.NotMedia(item.label, "the playlist names playlists $MAX_LIST_DEPTH levels deep"))
     }
+    val depth = tries.depth
     var last: Throwable? = null
     for (entry in entries) {
         val named = entry.item
+        if (named.uri in lists) {
+            last = PlaybackException(PlaybackError.NotMedia(item.label, "the playlist names itself"))
+            continue
+        }
+        if (++tries.count > MAX_LIST_TRIES) {
+            throw PlaybackException(
+                PlaybackError.NotMedia(item.label, "none of the first $MAX_LIST_TRIES streams of the playlist opened; openPlaylist makes a queue of a list of channels"),
+            )
+        }
         // Everything the application asked of the item holds for the stream that plays it.
         val factory = rules.ownReader?.let { own -> MediaIoFactory { relatedReader(own, named.uri) } }
         val stream = item.copy(uri = named.uri, headers = named.headers, io = factory, formatHint = null)
@@ -116,7 +134,8 @@ internal suspend fun openStreamOrList(
                 context,
                 StreamListRules(factory, rules.fallbackEncoding),
                 resolve,
-                depth + 1,
+                lists,
+                tries.also { it.depth++ },
             )
             return named(session, named)
         } catch (failure: Throwable) {
@@ -124,6 +143,8 @@ internal suspend fun openStreamOrList(
             val _ = reader?.let { runCatching { it.close() } }
             if (failure is CancellationException) throw failure
             last = failure
+        } finally {
+            tries.depth = depth
         }
     }
     throw last ?: PlaybackException(PlaybackError.NotMedia(item.label, "no stream the playlist names could be opened"))
@@ -206,6 +227,15 @@ internal fun PlayerMediaSource.withListNames(tags: Map<String, String>): Map<Str
 
 private class ListedRecordingSource(stream: PlayerMediaSource, recorder: RecordingCapable, names: Map<String, String>) :
     ListedSource(stream, names), RecordingCapable by recorder
+
+/** How deep one open is in lists that name lists, and how many entries it tried. */
+internal class ListTries {
+    var depth: Int = 0
+    var count: Int = 0
+}
+
+/** The most entries one open tries. The backups of one station need a handful. */
+private const val MAX_LIST_TRIES = 20
 
 /** How many lists deep a list of a list of streams is followed. */
 private const val MAX_LIST_DEPTH = 3

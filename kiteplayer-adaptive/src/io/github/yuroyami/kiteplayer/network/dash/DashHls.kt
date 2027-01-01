@@ -135,6 +135,9 @@ internal object DashHls {
     /** The reserved host the stand-in playlists live under. */
     const val HOST: String = "kite-dash.invalid"
 
+    /** The most text that the events of one playlist take, four megabytes of messages as the playlist writes them. */
+    private const val MAX_EVENT_CHARS: Long = 8L shl 20
+
     /**
      * Whether HLS can carry [period]: a set with a picture or sound, every such representation
      * in fragmented MP4, MPEG-TS or WebM with segment addressing of some kind. A subtitle set does
@@ -452,6 +455,9 @@ internal object DashHls {
             val ownInitializations = plan.segments.any { it.initializationUrl != null }
             if (!ownInitializations) plan.initializationUrl?.let { map(it, plan.initializationRange) }
             var current: String? = null
+            val inOrder = events.sortedBy { it.first }
+            var nextEvent = 0
+            var eventChars = 0L
             for (segment in plan.segments) {
                 if (segment.discontinuity) append("#EXT-X-DISCONTINUITY\n")
                 val init = segment.initializationUrl
@@ -471,10 +477,14 @@ internal object DashHls {
                     tilesWritten = nominal
                 }
                 if (grid == null) {
-                    for ((at, event) in events) {
+                    // Each event once, before the first segment that holds it.
+                    while (nextEvent < inOrder.size && inOrder[nextEvent].first < segment.startMicros + segment.durationMicros) {
+                        val (at, event) = inOrder[nextEvent++]
                         val offset = at - segment.startMicros
-                        if (offset < 0 || offset >= segment.durationMicros) continue
-                        io.github.yuroyami.kiteplayer.network.standInEventTag(offset, event)?.let { append(it).append('\n') }
+                        if (offset < 0 || eventChars >= MAX_EVENT_CHARS) continue
+                        val tag = io.github.yuroyami.kiteplayer.network.standInEventTag(offset, event) ?: continue
+                        eventChars += tag.length
+                        append(tag).append('\n')
                     }
                 }
                 if (planTimes && grid == null) {

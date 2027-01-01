@@ -39,4 +39,11 @@ class InterstitialAssetListTest {
         assertEquals("https://a.test/l.json?id=7", "https://a.test/l.json?id=7".withQuery("id", "1"))
         assertEquals("file:///ad.mp4", "file:///ad.mp4".withQuery("id", "1"))
     }
+
+    @Test
+    fun aListIsReadToAHundredAssetsAndNotDeeperThanAnyRealOne() {
+        val many = (1..500).joinToString(",") { """{"URI":"$it.m3u8"}""" }
+        assertEquals(100, parseInterstitialAssetList("""{"ASSETS":[$many]}""")?.size)
+        assertNull(parseInterstitialAssetList("""{"X":${"[".repeat(100_000)}"""))
+    }
 }

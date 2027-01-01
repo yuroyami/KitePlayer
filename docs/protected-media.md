@@ -121,7 +121,7 @@ The keys are secrets, and the player treats them so:
   that `drm` is set.
 - `PlayerMemento.asProperties()` writes the keys, as it writes the request headers, because the item
   cannot play again without them. `asProperties(includeSecrets = false)` leaves both out, and the
-  app sets them again after a restore.
+  open options with them, and the app sets them again after a restore.
 - The player in a Web Worker gets them in the message that opens the item. They stay in the browser.
 
 ## What does not work yet

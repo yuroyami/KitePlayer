@@ -76,4 +76,22 @@ class RedactionTest {
         assertEquals("a.mp3", MediaItem("file:///music/a.mp3?x#y").label)
         assertEquals("SAMI", subtitleFormatNamed("/films/Part #2.smi"))
     }
+
+    @Test
+    fun aLongRunOfLettersIsReadOnce() {
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        val text = "a".repeat(1_000_000)
+        assertEquals(text, redactUrisIn(text))
+        assertEquals("$text b.mp4", redactUrisIn("$text https://host/b.mp4?t=1"))
+        assertEquals(6_000_000, redactUrisIn("://ab ".repeat(1_000_000)).length)
+        val took = started.elapsedNow()
+        kotlin.test.assertTrue(took.inWholeSeconds < 5, "it took $took")
+    }
+
+    @Test
+    fun aMenuNamesAFileWithNoSecretInTheName() {
+        assertEquals("b.srt", nameOfFile("https://ana:hidden@host.test/a/b.srt?token=hidden"))
+        assertEquals("host.test", nameOfFile("https://ana:hidden@host.test?token=hidden"))
+        assertEquals("b.srt", nameOfFile("/films/b.srt"))
+    }
 }

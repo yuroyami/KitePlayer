@@ -65,7 +65,7 @@ class StreamListPlaybackTest {
         val (harness, opened) = harness(this, mapOf(list to "[playlist]\nFile1=station.pls\n".toByteArray()))
         val refused = assertFailsWith<PlaybackException> { harness.core.open(MediaItem(list)) }
         assertIs<PlaybackError.NotMedia>(refused.error)
-        assertEquals(4, opened.size)
+        assertEquals(1, opened.size, "the list was asked for again")
         harness.close()
     }
 

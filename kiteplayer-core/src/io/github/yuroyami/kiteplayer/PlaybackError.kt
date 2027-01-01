@@ -300,8 +300,28 @@ public sealed class PlaybackError {
  * Cancellation is never converted into one of these. A caller that cancels its own coroutine gets a
  * [kotlin.coroutines.cancellation.CancellationException], because cancellation is not a playback
  * failure and turning it into one breaks every structured-concurrency rule the caller relies on.
+ *
+ * The `cause` of this exception holds no address. [PlaybackError.cause] is the exception as it was thrown.
  */
-public class PlaybackException(public val error: PlaybackError) : Exception(error.message, error.cause)
+public class PlaybackException(public val error: PlaybackError) : Exception(error.message, error.cause?.let(::withoutAddresses))
+
+/**
+ * [cause], or a stand-in for it with every address cut to its file name. An HTTP engine quotes the whole
+ * address in its message, and a stack trace prints each cause. [PlaybackError.cause] keeps the original.
+ */
+private fun withoutAddresses(cause: Throwable): Throwable {
+    var at: Throwable? = cause
+    repeat(MAX_CAUSES) {
+        val now = at ?: return cause
+        if ("://" in now.toString()) return RedactedCause(redactUrisIn(cause.toString()))
+        at = now.cause
+    }
+    return cause
+}
+
+private const val MAX_CAUSES = 16
+
+private class RedactedCause(message: String) : Exception(message)
 
 /**
  * Something went wrong and playback continued.

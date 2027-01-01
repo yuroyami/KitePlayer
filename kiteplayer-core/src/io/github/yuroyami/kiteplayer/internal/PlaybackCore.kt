@@ -666,7 +666,7 @@ internal class PlaybackCore(
                 kind = TrackKind.Subtitle,
                 codec = externalSubtitleCodecNamed(source.uri),
                 language = source.language ?: hints.language,
-                title = source.title ?: source.uri.substringAfterLast('/'),
+                title = source.title ?: nameOfFile(source.uri),
                 isForced = hints.forced,
                 isAccessibility = hints.hearingImpaired,
             )
@@ -1255,7 +1255,7 @@ internal class PlaybackCore(
                         else -> "external/subrip"
                     },
                     language = language,
-                    title = sourceFile.title ?: sourceFile.uri.substringAfterLast('/'),
+                    title = sourceFile.title ?: nameOfFile(sourceFile.uri),
                     isForced = hints.forced,
                     isAccessibility = hints.hearingImpaired,
                     isHearingImpaired = hints.hearingImpaired,
@@ -4844,6 +4844,7 @@ internal class PlaybackCore(
     suspend fun readPlaylistContents(uri: String, headers: Map<String, String>): PlaylistContents {
         val contents = contentsOf(uri, headers)
         val entries = mutableListOf<PlaylistEntry>()
+        var nestedLists = 0
         for (entry in contents.entries) {
             val item = entry.item
             if (!namesPlaylist(item.uri)) {
@@ -4851,6 +4852,11 @@ internal class PlaybackCore(
                 continue
             }
             if (item.uri == uri) throw playlistRefused(uri, "the playlist names itself")
+            // Past this many, a list in the list stays an item, which the player reads when it gets there.
+            if (++nestedLists > MAX_NESTED_LISTS) {
+                entries += entry
+                continue
+            }
             // One level deep. A list that cannot be read is kept as an item, which FFmpeg may still open.
             val nested = try {
                 contentsOf(item.uri, item.headers).entries
@@ -4866,6 +4872,7 @@ internal class PlaybackCore(
                 throw playlistRefused(uri, "the playlist ${redactUri(item.uri)} names a list it is in")
             }
             entries += nested
+            if (entries.size > MAX_PLAYLIST_ENTRIES) throw playlistRefused(uri, "the playlist names more than $MAX_PLAYLIST_ENTRIES items")
         }
         if (entries.isEmpty()) throw playlistRefused(uri, "the playlist names nothing")
         return contents.withEntries(entries)
@@ -18970,19 +18977,22 @@ internal class PlaybackCore(
                 if (planned.interstitial != null) {
                     InterstitialAsset(asset.uri, asset, null)
                 } else {
-                    announcedAsset(resolveUriReference(main.uri, asset.uri), null, primary, main)
+                    val address = resolveUriReference(main.uri, asset.uri)
+                    check(mayAnnounce(main.uri, address)) { "its asset is at an address that a stream may not name" }
+                    announcedAsset(address, null, primary, main)
                 }
             }
         }
         val listUri = resolveUriReference(main.uri, planned.assetList ?: error("no asset"))
+        check(mayAnnounce(main.uri, listUri)) { "its asset list is at an address that a stream may not name" }
         val asked = listUri.withQuery("_HLS_primary_id", primary).withQuery("_HLS_start_offset", "0")
-        val bytes = when (val read = readSubtitleBytes(io.github.yuroyami.kiteplayer.SubtitleSource(asked), main)) {
+        val bytes = when (val read = readSubtitleBytes(io.github.yuroyami.kiteplayer.SubtitleSource(asked), main, FileLimit(ASSET_LIST_BYTES, "asset list"))) {
             is SubtitleBytes.Read -> read.bytes
             is SubtitleBytes.Refused -> throw IllegalStateException("its asset list $listUri could not be read: ${read.reason}")
         }
         val listed = parseInterstitialAssetList(bytes.decodeToString())
             ?: throw IllegalStateException("its asset list $listUri names no asset")
-        return listed.map { announcedAsset(resolveUriReference(listUri, it.uri), it.durationUs, primary, main) }
+        return listed.filter { mayAnnounce(main.uri, resolveUriReference(listUri, it.uri)) }.map { announcedAsset(resolveUriReference(listUri, it.uri), it.durationUs, primary, main) }
     }
 
     /** An asset an HLS stream named. It gets the main content's headers on the main content's own server only. */
@@ -23575,6 +23585,8 @@ internal class PlaybackCore(
         private val ALBUM_STARTS = listOf("fLaC", "wvpk", "MAC ", "tBaK", "TTA1", "ID3", "OggS", "RIFF", "FORM", "MP+", "MPCK")
 
         /** A list with the whole catalogue of a television provider is longer than any subtitle (#1254). */
+        private const val MAX_NESTED_LISTS = 100
+
         private val PLAYLIST_LIMIT = FileLimit(32 * 1024 * 1024, "playlist")
         const val NO_SUCH_FILE = "the file could not be read"
 

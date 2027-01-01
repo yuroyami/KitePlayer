@@ -266,7 +266,7 @@ internal suspend fun editionTimelineOf(
     if (!chosen.isOrdered) return null
     val playlist = chosen.parts ?: return null
     val builder = TimelineBuilder(source, find, leftOut, missingDetail)
-    builder.expand(source, null, playlist, setOfNotNull(source.segmentUid), depth = 0, group = null)
+    builder.expand(source, null, playlist, setOfNotNull(source.segmentUid), listOf(null to chosen.uid), group = null)
     if (builder.parts.isEmpty()) return null
     return EditionTimeline(
         edition = index,
@@ -331,6 +331,9 @@ internal fun streamTimelineOf(item: MediaItem, listed: io.github.yuroyami.kitepl
     return EditionTimeline(edition = null, parts = parts, clipFromUs = clipStartUs)
 }
 
+/** The most chapters that the editions of one timeline may hold together, far more than any real file has. */
+private const val MAX_TIMELINE_CHAPTERS = 4_096
+
 /** Lays an edition's parts out on its timeline, following its links (#501). */
 private class TimelineBuilder(
     private val main: PlayerMediaSource,
@@ -343,23 +346,29 @@ private class TimelineBuilder(
     private val warned = HashSet<String>()
     private var atUs = 0L
     private var chapters = 0
+    private var visited = 0
 
     /** The chapter a linked edition's ranges are all listed in, named by the chapter that links it. */
     class Group(val chapter: Int, val title: String?, val isHidden: Boolean, val skipType: ChapterSkipType?)
 
     /**
      * Lays out [playlist], an edition of [file], whose segment UID is [fileUid], or null for the
-     * main file. [chain] holds the segments on the way to it, which no link may lead back to.
+     * main file. [chain] holds the segments on the way to it, which no link may lead back to, and
+     * [open] the editions on the way, each with its segment, this one last.
      */
     suspend fun expand(
         file: PlayerMediaSource,
         fileUid: String?,
         playlist: List<SourceEditionPart>,
         chain: Set<String>,
-        depth: Int,
+        open: List<Pair<String?, Long?>>,
         group: Group?,
     ) {
         for (part in playlist) {
+            if (++visited > MAX_TIMELINE_CHAPTERS) {
+                if (visited == MAX_TIMELINE_CHAPTERS + 1) tell(fileUid ?: main.segmentUid ?: "", part, "its editions hold more than $MAX_TIMELINE_CHAPTERS chapters")
+                return
+            }
             val link = part.segmentUid?.takeIf { it != file.segmentUid }
             var targetUid = fileUid
             var target = file
@@ -380,14 +389,19 @@ private class TimelineBuilder(
             }
             val nested = part.segmentEditionUid?.let { uid -> target.editions.firstOrNull { it.uid == uid } }
             if (nested != null) {
-                if (depth >= LINKED_DEPTH_LIMIT) {
+                val edition = targetUid to nested.uid
+                if (edition in open) {
+                    tell(targetUid ?: main.segmentUid ?: "", part, "the link leads back to an edition already on its way")
+                    continue
+                }
+                if (open.size > LINKED_DEPTH_LIMIT) {
                     tell(targetUid ?: main.segmentUid ?: "", part, "its links nest deeper than $LINKED_DEPTH_LIMIT")
                     continue
                 }
                 val outer = group ?: Group(chapters++, part.title, part.isHidden, part.skipType)
                 val inner = nested.parts
                 if (nested.isOrdered && inner != null) {
-                    expand(target, targetUid, inner, chain + setOfNotNull(target.segmentUid), depth + 1, outer)
+                    expand(target, targetUid, inner, chain + setOfNotNull(target.segmentUid), open + edition, outer)
                 } else {
                     // An edition that is no timeline plays the whole file.
                     val length = target.duration?.micros ?: continue

@@ -1,5 +1,6 @@
 package io.github.yuroyami.kiteplayer
 
+import io.github.yuroyami.kiteplayer.internal.redactUri
 import kotlin.time.Duration
 
 /**
@@ -103,7 +104,7 @@ public class ThumbnailSource(
     }
 
     override fun toString(): String =
-        "ThumbnailSource(uri=$uri, io=$io)"
+        "ThumbnailSource(uri=${redactUri(uri)}, io=$io)"
 
     /** Returns a copy of this value with the given properties replaced. */
     public fun copy(

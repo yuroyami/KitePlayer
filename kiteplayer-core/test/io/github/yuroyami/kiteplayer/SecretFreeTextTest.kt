@@ -79,4 +79,41 @@ class SecretFreeTextTest {
         val texts = listOf(PlaybackWarning.CoverUnreadable(cover.uri, "HTTP 404 for $signed").message, cover.toString(), MediaItem(signed, cover = cover).toString())
         for (text in texts) assertTrue("SECRET" !in text && "lesson-3.png" in text, text)
     }
+
+    @Test
+    fun aPrintedSourceQuotesOnlyTheFileName() {
+        val printed = listOf(SubtitleSource(signed), AudioSource(signed), LinkedFile(signed), ThumbnailSource(signed), SourceRefusal(signed, 403))
+        for (text in printed.map { it.toString() }) assertTrue("SECRET" !in text && "lesson-3.mp4" in text, text)
+    }
+
+    /** An HTTP engine quotes the address it asked for, and a stack trace prints every cause. */
+    @Test
+    fun aStackTraceQuotesNoAddress() {
+        val engine = IllegalStateException("Request timeout has expired [url=$signed, timeout=10]", RuntimeException(signed))
+        for (cause in listOf(engine, RuntimeException("closed", engine))) {
+            val error = PlaybackError.SourceUnavailable(signed, cause)
+            val printed = PlaybackException(error).stackTraceToString()
+            assertFalse("SECRET" in printed, printed)
+            assertTrue(error.cause === cause, "the error keeps what was thrown")
+        }
+        val plain = IllegalStateException("closed")
+        assertTrue(PlaybackException(PlaybackError.SourceUnavailable(signed, plain)).cause === plain)
+    }
+
+    @Test
+    fun aPathOfWindowsIsCutToItsFileName() {
+        assertEquals("film.mkv", MediaItem("C:\\Users\\Jane\\Videos\\film.mkv").label)
+    }
+
+    @Test
+    fun storedTextWithoutSecretsHoldsNoOpenOption() {
+        val item = MediaItem("film.mp4", openOptions = mapOf("cookies" to "session=SECRET"))
+        val memento = PlayerMemento(
+            queue = listOf(item), queueIndex = 0, position = kotlin.time.Duration.ZERO, speed = 1.0, preservePitch = true,
+            volume = 1f, muted = false, loop = LoopMode.Off, shuffle = false, subtitleDelay = kotlin.time.Duration.ZERO,
+            audioDelay = kotlin.time.Duration.ZERO, audioLanguage = null, subtitleLanguage = null, subtitlesOff = false,
+        )
+        assertFalse(memento.asProperties(includeSecrets = false).values.any { "SECRET" in it })
+        assertTrue(memento.asProperties().values.any { "SECRET" in it })
+    }
 }

@@ -13,7 +13,7 @@ internal class ListedAsset(val uri: String, val durationUs: Long?)
  * The assets of an HLS interstitial's asset list, `{"ASSETS": [{"URI": ..., "DURATION": ...}]}`, in
  * order (#1010), or null when [text] is not such a list or no entry of it names an asset. A list
  * without entries is an empty one: the server has nothing to play (#1481). An entry without a `URI`
- * string is left out, and other members are ignored.
+ * string is left out, other members are ignored, and only the first [MAX_ASSETS] are kept.
  */
 internal fun parseInterstitialAssetList(text: String): List<ListedAsset>? {
     val root = try {
@@ -23,13 +23,19 @@ internal fun parseInterstitialAssetList(text: String): List<ListedAsset>? {
     } as? Map<*, *> ?: return null
     val assets = root["ASSETS"] as? List<*> ?: return null
     if (assets.isEmpty()) return emptyList()
-    return assets.mapNotNull { entry ->
+    return assets.asSequence().mapNotNull { entry ->
         val fields = entry as? Map<*, *> ?: return@mapNotNull null
         val uri = fields["URI"] as? String ?: return@mapNotNull null
         val seconds = (fields["DURATION"] as? Double)?.takeIf { it.isFinite() && it >= 0.0 }
         ListedAsset(uri, seconds?.let { (it * 1_000_000).toLong() })
-    }.takeIf { it.isNotEmpty() }
+    }.take(MAX_ASSETS).toList().takeIf { it.isNotEmpty() }
 }
+
+/** The player tries each asset that fails in turn, so a longer list would hold the main content back. */
+private const val MAX_ASSETS = 100
+
+/** The most bytes an asset list has. A real one has a few thousand. */
+internal const val ASSET_LIST_BYTES: Int = 1 shl 20
 
 /** A new id of one playback of an item, for the servers of its interstitials (#1481). */
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
@@ -58,6 +64,7 @@ internal fun String.withQuery(name: String, value: String): String {
 public fun parseJsonText(text: String): Any? = JsonText(text).document()
 
 private const val MAX_JSON_DEPTH = 256
+private const val MAX_JSON_VALUES = 1 shl 21
 
 /**
  * A reader of one JSON document into maps, lists, strings, doubles, booleans and null. Enough for
@@ -66,6 +73,7 @@ private const val MAX_JSON_DEPTH = 256
 private class JsonText(private val text: String) {
     private var at = 0
     private var depth = 0
+    private var values = 0
 
     fun document(): Any? {
         val value = value()
@@ -81,6 +89,7 @@ private class JsonText(private val text: String) {
     private fun value(): Any? {
         space()
         require(at < text.length) { "the document ends early" }
+        require(++values <= MAX_JSON_VALUES) { "the document has too many values" }
         return when (val c = text[at]) {
             '{', '[' -> {
                 // Each level is a call, and a hostile text of brackets would run out of stack.

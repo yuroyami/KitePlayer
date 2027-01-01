@@ -239,6 +239,9 @@ public object Fmp4Rewrite {
             decode[i] = maxOf(natural, spread)
         }
         decode[kept.size] = end.coerceAtLeast(decode[kept.size - 1])
+        if (inject != null && inject.size.toLong() * kept.count { it.isSync } > MAX_INJECTED_BYTES) {
+            throw Fmp4UnsupportedException("the parameter sets of a fragment take more than $MAX_INJECTED_BYTES bytes")
+        }
         val data = kept.map { sample -> if (inject != null && sample.isSync) inject + sample.data else sample.data }
         val count = kept.size
         val trunSize = 20 + 16 * count
@@ -291,6 +294,9 @@ public object Fmp4Rewrite {
         data.forEach { out.bytes(it, 0, it.size) }
         return decode[kept.size - 1]
     }
+
+    /** The most bytes the parameter sets before the sync samples of one fragment take. Real ones take a few hundred each. */
+    private const val MAX_INJECTED_BYTES = 1L shl 24
 
     /** How many subsamples a clear sample of [size] bytes takes. An empty one takes one too, because none at all means that every byte is encrypted. */
     private fun clearRuns(size: Int): Int = ((size + CLEAR_RUN - 1) / CLEAR_RUN).coerceAtLeast(1)

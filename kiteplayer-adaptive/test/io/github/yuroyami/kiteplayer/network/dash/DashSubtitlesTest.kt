@@ -102,4 +102,10 @@ class DashSubtitlesTest {
         val moved = DashSubtitles.shift(listOf(TimedCue(1_000_000, 2_000_000, "x")), 5_000_000)
         assertEquals(listOf(6_000_000L to 7_000_000L), moved.map { it.startMicros to it.endMicros })
     }
+
+    @Test
+    fun aTimeWithMoreDigitsThanAnyHourIsNoTime() {
+        val text = "WEBVTT\n\n${"9".repeat(40)}:00:01.000 --> 00:00:02.000\nx\n"
+        kotlin.test.assertTrue("9".repeat(40) in DashSubtitles.shiftWebVtt(text, 1_000_000L))
+    }
 }

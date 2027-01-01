@@ -22,7 +22,7 @@ settings:
     enabled: true
     group: io.github.yuroyami
     # -dev until the release commit, so a local build never has the name of a release (#1265).
-    version: 0.5.0-dev
+    version: 0.5.0
     pom:
       url: https://github.com/yuroyami/KitePlayer
       licenses:

@@ -102,7 +102,7 @@ A page, its worker file and its modules belong together. The page checks the ver
 and `KitePlayerWorker.start` fails when a cache still gives out the worker file of another version. Two ways
 keep them together:
 
-- Put the version in the folder, for example `/player/0.4.0/kite.mjs`, and serve that folder with
+- Put the version in the folder, for example `/player/0.5.0/kite.mjs`, and serve that folder with
   `Cache-Control: public, max-age=31536000, immutable`. Pass the addresses in `WorkerOptions`. Files of an older
   version can stay there for pages that are still open. This way is the better one.
 - Keep the plain names and serve them with `Cache-Control: no-cache`. The browser then asks each time whether the

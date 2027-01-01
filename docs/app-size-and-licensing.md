@@ -1,7 +1,5 @@
 # App size and licensing
 
-A part marked *(not released yet)* is in the `main` branch only, and the next release brings it.
-
 ## Size
 
 KitePlayer puts FFmpeg and libass into your app as native code:
@@ -30,7 +28,7 @@ dependencies {
 
 The other names end in `macos-x64`, `linux-x64`, `linux-arm64` and `windows-x64`. Exclude the module
 from every KitePlayer dependency that brings it, and use the KiteFFmpeg version that your KitePlayer
-version names. The five jars are *not released yet* for KitePlayer: 0.4.0 uses KiteFFmpeg 0.6.0.
+version names. KitePlayer uses the five jars from 0.5.0 on.
 
 ## Licensing
 

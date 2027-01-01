@@ -1,8 +1,6 @@
 # Setup
 
 This page lists what a project needs beside the install line of the [README](../README.md#install).
-A part marked *(not released yet)* is in the `main` branch only, and the next release brings it.
-
 You don't install FFmpeg, because it comes inside the artifacts. There is no Gradle plugin to apply.
 Which Kotlin and Gradle versions work is on the [Platforms](platforms.md) page.
 
@@ -21,7 +19,7 @@ Every artifact needs `minSdk` 26. The Compose modules bring in Compose 1.13, who
 `compileSdk` 37 with minor API level 1. The Android Gradle plugin refuses the build when an app compiles
 against less. KitePlayer's own artifacts set no `compileSdk` floor.
 
-Declare two permissions, and a provider or a call of `KitePlayer.install(context)` *(not released yet)*. The
+Declare two permissions, and a provider or a call of `KitePlayer.install(context)`. The
 [module contract](module-contract.md#automatic-network-transport) has the lines to copy.
 
 ## iOS
@@ -72,10 +70,10 @@ Central. KitePlayer's web zips are assets of the KitePlayer release on GitHub:
 
 1. Download `kiteffmpeg-web-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web`) from Maven Central
    and unpack it next to `index.html`. A jar is a zip file. Use the KiteFFmpeg version that
-   KitePlayer depends on: 0.6.0 for KitePlayer 0.4.0, and 0.10.2 for `main`.
+   KitePlayer depends on: 0.10.2 for KitePlayer 0.5.0.
 2. Download `kiteffmpeg-web-async-<version>.jar` (`io.github.yuroyami:kiteffmpeg-web-async`) of the
    same version and unpack `kite-jspi.*` and `kite-asyncify.*` next to it. These two async codec
-   modules let a player read network media without blocking. KitePlayer 0.4.0 does not use them.
+   modules let a player read network media without blocking.
 3. Unpack `kiteplayer-libass-wasm-js-<version>-web.zip` next to it. Without this module, KitePlayer
    draws ASS subtitles with its built-in styling. A browser gives the module no system fonts, so add
    a font through `SubtitleConfig.fonts` for files that attach none.
@@ -83,7 +81,7 @@ Central. KitePlayer's web zips are assets of the KitePlayer release on GitHub:
    from a plain `<script type="module">` and pass it to `KiteFFmpegWeb.attach()` instead.
 5. Call `KiteWebModules.loadAsyncCodec()` after it, so that a player on the page can play network
    media. The browser loads `kite-jspi` when it has JavaScript Promise Integration, and
-   `kite-asyncify` otherwise. This call is *not released yet*.
+   `kite-asyncify` otherwise.
 
 ### Serving the files
 
@@ -112,20 +110,19 @@ recovery, the queue and the decode policies all reach it. The parts of a config 
 cannot cross to a worker, so `start` refuses a config that sets one: `backends`,
 `network.ioResolver`, `network.segmentStore`, `network.downloadStore`,
 `network.recovery.status`, `itemResolver`, `variantPolicy`, `watchHistory` and `audio.resampler`.
-`memento()` and `restore()` work there too. `WorkerOptions` and these two calls are *not released
-yet*.
+`memento()` and `restore()` work there too.
 
 ## Optional modules
 
 | Module | What it adds |
 | --- | --- |
 | `kiteplayer-audioviz` | [A visualizer](audio-visualizer.md) for media with no picture |
-| `kiteplayer-analysis` | [The spectrum, the level and the beat](audio-analysis.md) of the sound, without Compose *(not released yet)*. `kiteplayer-audioviz` brings it in. |
-| `kiteplayer-media3` | A KitePlayer behind the `Player` interface of [AndroidX Media3](media3.md), for an app that already has a `PlayerView` or a `MediaSessionService`. An `androidMain` dependency *(not released yet)*. |
-| `kiteplayer-carplay` | Your media library in [CarPlay](media-library.md). An `iosMain` dependency *(not released yet)*. |
-| `kiteplayer-smb`, `kiteplayer-nfs` | Files on [a network share](media-sources.md#files-on-a-network-share) *(not released yet)* |
-| `kiteplayer-srt` | [`srt://` streams](streaming.md#srt) *(not released yet)* |
-| `kiteplayer-test` | [A real player on made-up media](testing.md) for the tests of your own screens. A test dependency *(not released yet)*. |
+| `kiteplayer-analysis` | [The spectrum, the level and the beat](audio-analysis.md) of the sound, without Compose. `kiteplayer-audioviz` brings it in. |
+| `kiteplayer-media3` | A KitePlayer behind the `Player` interface of [AndroidX Media3](media3.md), for an app that already has a `PlayerView` or a `MediaSessionService`. An `androidMain` dependency. |
+| `kiteplayer-carplay` | Your media library in [CarPlay](media-library.md). An `iosMain` dependency. |
+| `kiteplayer-smb`, `kiteplayer-nfs` | Files on [a network share](media-sources.md#files-on-a-network-share) |
+| `kiteplayer-srt` | [`srt://` streams](streaming.md#srt) |
+| `kiteplayer-test` | [A real player on made-up media](testing.md) for the tests of your own screens. A test dependency. |
 
 To build a smaller stack of your own, the [module contract](module-contract.md) explains what each module
 brings in.

@@ -3,7 +3,7 @@
 `kiteplayer-analysis` gives an app the spectrum, the level, the hits and the beat of the sound that a
 player plays now. Use it for a level meter, a beat light or a picture of your own. It has no user
 interface and needs no Compose, so it also works beside `KitePlayerView`, `KitePlayerUIView` and the
-Swing view, and on tvOS. It is *not released yet*.
+Swing view, and on tvOS.
 
 `kiteplayer-audioviz`, the visualiser, is built on this module and brings it in.
 

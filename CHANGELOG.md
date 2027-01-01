@@ -10,6 +10,8 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
 ### Added
 
 - The player finds the real length of a file that does not state it, such as a WebM that a browser recorded, a file from
@@ -1503,7 +1505,7 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 - The iPhone lock screen no longer marks each song as live while it opens (#1319).
 - On iOS and tvOS, the music of another app stays silent between two items of the queue (#1134).
 - The Compose picture on the phone comes back after an external display is closed (#1435).
-- A dropped set of default controls on iPhone gives its memory back (#1370).
+- A dropped set of default controls on iPhone and Apple TV gives its memory back (#1370).
 - The Apple TV controls show each icon once, stay below the subtitles and keep left and right
   (#1369).
 - VoiceOver finds the picture of `KitePlayerVideo` on iOS (#1368).

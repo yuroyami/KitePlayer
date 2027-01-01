@@ -250,7 +250,7 @@ script.
 Between two releases the version in `library.module-template.yaml` ends in `-dev`, such as
 `0.5.0-dev`, so a local publish never has the name of a release. The release commit takes the suffix
 off, and the first commit after the tag sets the next version. `scripts/check-version.py` fails when
-that step is forgotten. The README and `Package.swift` keep the number of the last release.
+that step is forgotten. The README and `Package.swift` keep the number of the last release until the release commit.
 
 The Kotlin Toolchain has no instrumented Android tests. `./scripts/run-device-tests.sh` runs the
 device tests in `<module>/android-device-test`, with the shared tests of that module, on a connected

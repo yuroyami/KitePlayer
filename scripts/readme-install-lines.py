@@ -8,6 +8,10 @@
 An install line is an `implementation("io.github.yuroyami:...")` in the Install section, inside a
 `<source set>.dependencies { }` block. The check asks for the POM, and for the Gradle module file,
 which a multiplatform project needs to choose a platform (#1088, #1191).
+
+The release commit names the version that its own publish run uploads, and that run starts with this check.
+So a missing line of the version in library.module-template.yaml is no failure. After a release that
+version ends in -dev, and every line has to exist again.
 """
 import pathlib
 import re
@@ -59,18 +63,27 @@ def exists(url):
     sys.exit(f"Maven Central gave no answer for {url}: {problem}")
 
 
+def version_to_publish():
+    template = (ROOT / "library.module-template.yaml").read_text()
+    return re.search(r"^    version:\s*([^\s#]+)", template, re.M).group(1)
+
+
 def check(lines):
     missing = 0
+    coming = version_to_publish()
     for source_set, coordinate in lines:
         group, module, version = coordinate.split(":")
         base = f"{CENTRAL}/{group.replace('.', '/')}/{module}/{version}/{module}-{version}"
         gone = [kind for kind in ("pom", "module") if not exists(f"{base}.{kind}")]
+        if gone and version == coming:
+            print(f"coming   {source_set}  {coordinate}  this commit publishes it")
+            continue
         print(f"{'missing' if gone else 'ok     '}  {source_set}  {coordinate}" + (f"  no .{' and no .'.join(gone)}" if gone else ""))
         missing += bool(gone)
     if missing:
         print(f"{missing} install line(s) of README.md name an artifact that Maven Central does not have.")
         return 1
-    print(f"Maven Central has all {len(lines)} install lines of README.md")
+    print(f"Maven Central has or gets all {len(lines)} install lines of README.md")
     return 0
 
 

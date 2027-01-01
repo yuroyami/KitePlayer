@@ -2,8 +2,6 @@
 
 This page says what KitePlayer does on each platform, and what it does not do yet. The tables of every module
 and every video renderer, built from the code, are in [Capabilities](capabilities.md).
-A part marked *(not released yet)* is in the `main` branch only, and the next release brings it.
-
 ## At a glance
 
 | | Android | iOS | macOS | Desktop JVM | Web |
@@ -30,8 +28,8 @@ An empty cell means that the player tone maps HDR for a standard screen.
 
 These versions come from the build files and the published libraries. Nobody has run KitePlayer on each of them.
 
-An app needs Gradle with Kotlin 2.5.0 or newer, or the Kotlin Toolchain 0.15.0 or newer *(not released yet; 0.4.0
-needs Kotlin 2.4)*. From 0.5.0 on, the libraries are Kotlin Archives (KAR), and older versions cannot read that format. An app
+An app needs Gradle with Kotlin 2.5.0 or newer, or the Kotlin Toolchain 0.15.0 or newer.
+From 0.5.0 on, the libraries are Kotlin Archives (KAR), and older versions cannot read that format. An app
 for the JVM or Android alone can name the platform's own artifact instead, such as `kiteplayer-jvm` or
 `kiteplayer-android`, which is not a Kotlin Archive.
 
@@ -41,10 +39,10 @@ for the JVM or Android alone can name the platform's own artifact instead, such 
 | --- | --- |
 | Android | H.264, HEVC, VP9 and AV1 |
 | iOS | H.264, HEVC and AV1. VP9 decodes in software. |
-| macOS | H.264, HEVC and AV1. VP9 when VideoToolbox reports that it can, as on a MacBook Air M2 *(not released yet)*. |
+| macOS | H.264, HEVC and AV1. VP9 when VideoToolbox reports that it can, as on a MacBook Air M2. |
 | Desktop JVM on a Mac | VideoToolbox. VP9 decodes in software. |
 | Desktop JVM on Windows | Direct3D 11, on by default. It has not run on a real Windows GPU yet (#101). |
-| Desktop JVM on Linux | NVDEC first, then VA-API *(not released yet)*. Neither has run on a real GPU yet (#695). |
+| Desktop JVM on Linux | NVDEC first, then VA-API. Neither has run on a real GPU yet (#695). |
 | Web | H.264, HEVC, VP9 and AV1, where the browser decodes them in hardware |
 
 Where no hardware decoder opens, the player decodes in software. On Linux it also gives a warning.
@@ -62,7 +60,7 @@ picture converted on the CPU, which keeps up at 1080p but not at 4K.
 
 ## iOS
 
-`kiteplayer` builds for `iosArm64`, `iosSimulatorArm64` and `iosX64` *(the last one is not released yet)*.
+`kiteplayer` builds for `iosArm64`, `iosSimulatorArm64` and `iosX64`.
 `kiteplayer-compose` and `kiteplayer-audioviz` have no `iosX64`, because Compose Multiplatform publishes none.
 
 ## macOS
@@ -74,7 +72,7 @@ In a native macOS app, `kiteplayer-compose` draws the video through the Compose 
 
 The build carries FFmpeg and libass for macOS (Apple silicon and Intel), Linux (x64 and arm64) and Windows (x64).
 
-- Intel Macs are *not released yet*, and nobody has run the player on one.
+- Nobody has run the player on an Intel Mac yet.
 - Nobody has played sound on a real Linux or Windows computer yet.
 
 ## Web
@@ -83,7 +81,7 @@ The build carries FFmpeg and libass for macOS (Apple silicon and Intel), Linux (
   content work as on the other platforms. It runs the player on the page's main thread.
 - The worker player draws on a canvas of its own. [Setup](setup.md#web) shows both ways.
 - HLS and DASH play in the web worker, or on the page with an async codec module.
-- The worker takes a `PlayerConfig`, except for the parts that hold code *(not released yet)*.
+- The worker takes a `PlayerConfig`, except for the parts that hold code.
 - `kiteplayer-audioviz` keeps no song maps between visits, because a page has no file system. Implement
   `SongMapStore` over the browser's own storage to keep them.
 
@@ -104,7 +102,7 @@ that the target is not available, and the Compose modules draw no video. Use `wa
 
 ## tvOS
 
-`KitePlayer()` on tvOS is *not released yet*, and nothing has played on an Apple TV yet.
+Nothing has played on an Apple TV yet.
 
 - `KitePlayerUIView` shows the picture. With `showsControls` it draws controls for the focus engine and the remote:
   Play/Pause plays or pauses, and left and right seek by 10 seconds while the bar is hidden.

@@ -40,7 +40,7 @@ colours and the analysis then go on while the phone turns. `rememberAudioVizStat
 the viewer chose, and its analysis starts over.
 
 For a level meter or a beat light of your own, `kiteplayer-analysis` gives the numbers without a
-picture and without Compose *(not released yet)*:
+picture and without Compose:
 
 ```kotlin
 val analysis = player.audioAnalysis()

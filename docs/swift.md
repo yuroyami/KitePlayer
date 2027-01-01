@@ -11,12 +11,10 @@ The Swift package lets an iOS or macOS app use KitePlayer from Swift alone. It h
 
 ## Add the package
 
-The package is not released yet. No release holds the framework, so Xcode finds no version to add.
-Until the next release, [build the framework](#build-the-framework) and use the package from a
-checkout, with `KITEPLAYER_LOCAL_XCFRAMEWORK=1` set.
-
 In Xcode, choose **File > Add Package Dependencies** and enter
-`https://github.com/yuroyami/KitePlayer`. The package needs iOS 15 or macOS 12.
+`https://github.com/yuroyami/KitePlayer`. The package needs iOS 15 or macOS 12. 0.5.0 is its first version.
+To change the package itself, [build the framework](#build-the-framework) and use a checkout with
+`KITEPLAYER_LOCAL_XCFRAMEWORK=1` set.
 
 The framework is dynamic, so the app needs no linker flags. It carries a privacy manifest with the
 two entries that the [iOS setup](setup.md#privacy-manifest) lists, so the app does not have to declare

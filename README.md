@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="art/readme/hero-dark.svg">
-    <img src="art/readme/hero-light.svg" width="100%" alt="KitePlayer, a media playback library for Kotlin Multiplatform. Targets: Android, iOS, macOS, JVM, JS and Wasm. It is powered by FFmpeg and plays DASH, HLS, AV1, TrueHD, DTS and more, Dolby Vision and HDR, 360° video, and subtitles with full styling. The Gradle line is implementation(&quot;io.github.yuroyami:kiteplayer:0.4.0&quot;). One film plays on four screens at the same time. A whale and its calf swim through a browser window, leap out of a golden sea on a PC monitor, dive into an Android phone and swim home through an iPhone.">
+    <img src="art/readme/hero-light.svg" width="100%" alt="KitePlayer, a media playback library for Kotlin Multiplatform. Targets: Android, iOS, macOS, JVM, JS and Wasm. It is powered by FFmpeg and plays DASH, HLS, AV1, TrueHD, DTS and more, Dolby Vision and HDR, 360° video, and subtitles with full styling. The Gradle line is implementation(&quot;io.github.yuroyami:kiteplayer:0.5.0&quot;). One film plays on four screens at the same time. A whale and its calf swim through a browser window, leap out of a golden sea on a PC monitor, dive into an Android phone and swim home through an iPhone.">
   </picture>
 </p>
 
@@ -45,15 +45,15 @@ on the other. KitePlayer is one engine for every platform, so a file behaves the
 ```kotlin
 commonMain.dependencies {
     // With Compose
-    implementation("io.github.yuroyami:kiteplayer-compose:0.4.0")
+    implementation("io.github.yuroyami:kiteplayer-compose:0.5.0")
 
     // Or without Compose, with native views
-    implementation("io.github.yuroyami:kiteplayer:0.4.0")
+    implementation("io.github.yuroyami:kiteplayer:0.5.0")
 }
 ```
 
-The version in `main`, which becomes 0.5.0, needs Kotlin 2.5.0 or newer in Gradle, or the Kotlin Toolchain 0.15.0 or
-newer *(not released yet; 0.4.0 needs Kotlin 2.4)*. [Platforms](docs/platforms.md) says more.
+It needs Kotlin 2.5.0 or newer in Gradle, or the Kotlin Toolchain 0.15.0 or newer. [Platforms](docs/platforms.md) says
+more.
 
 FFmpeg comes with it. Android, iOS and web apps need one more step. Without that step, the build, the App Store upload
 or the playback can fail. [Setup](docs/setup.md) shows it for each platform.
@@ -96,7 +96,7 @@ with its imports, and the native views for apps without Compose.
 | Keep playing in the background | [Background playback](docs/background-playback.md) |
 | Show a visualizer for music | [The audio visualizer](docs/audio-visualizer.md) |
 | Handle errors | [Errors](docs/errors.md) |
-| Use Java or Swift | [Java](docs/java.md), or [Swift](docs/swift.md) from the next release |
+| Use Java or Swift | [Java](docs/java.md), or [Swift](docs/swift.md) |
 
 [All guides](docs/README.md) lists the rest.
 

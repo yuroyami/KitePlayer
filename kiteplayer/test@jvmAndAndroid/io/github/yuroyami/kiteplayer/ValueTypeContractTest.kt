@@ -98,7 +98,7 @@ class ValueTypeContractTest {
         MediaPart("https://b.test/cd1.mp4"),
         MediaFingerprint("8e245d9679d31e12", 12_909_756),
         SubtitleQuery(),
-        SubtitleChoice(SubtitleSource("a.srt")),
+        SubtitleChoice(SubtitleSource("film.srt")),
         AudioFades(),
         MediaEdition(0, "Main", 7L, true, false, true, 2.seconds),
         MediaInspection(3.seconds, Tracks(), mapOf("title" to "t"), listOf(chapter), true),

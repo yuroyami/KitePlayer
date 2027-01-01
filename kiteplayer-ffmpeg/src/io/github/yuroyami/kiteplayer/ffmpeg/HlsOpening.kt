@@ -246,6 +246,8 @@ private suspend fun openHls(
     val whole = withHlsAngles(read ?: readPlaylist(io, item.uri).decodeToString())
     // FFmpeg takes any text by its content, and its readers of scripts open addresses past the item's reader.
     if (!whole.trimStart('\uFEFF', ' ', '\t', '\r', '\n').startsWith("#EXTM3U")) {
+        // A network that asks for a login answers with its own page.
+        if (isWebPage(whole.encodeToByteArray())) throw webPageInPlaceOf(item.uri, io.contentType)
         throw PlaybackException(PlaybackError.NotMedia(item.uri, "the HLS playlist does not start with #EXTM3U"))
     }
     // FFmpeg asks for a media playlist with no master again at the same address.

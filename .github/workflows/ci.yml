@@ -125,7 +125,7 @@ jobs:
     name: macOS arm64 (real media, native)
     runs-on: macos-latest
     # This job compiles the macOS platform only. The JVM suites are macos-jvm's.
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
@@ -482,7 +482,7 @@ jobs:
   linux-jvm-android:
     name: Linux x64 (JVM + Android host tests)
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     env: { KITEPLAYER_NO_GPU: "1" } # No GPU here, so the Linux hardware routes must fall back (#695).
     steps:
       - uses: actions/checkout@v7

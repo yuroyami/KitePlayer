@@ -55,4 +55,15 @@ class ResourceUriDiscoveryTest {
         }
         assertNull(resolver.resolve("file:/nowhere/clip.bin"), "a plain file address was taken")
     }
+
+    /** Java downloads a jar that is not on this machine whole, with none of the player's limits. */
+    @Test
+    fun onlyAJarOnThisMachineIsAResource() = runTest {
+        val resolver = provider.create()
+        for (uri in listOf(
+            "jar:http://127.0.0.1:9/a.jar!/a.bin", "jar:https://host.test/a.jar!/a.bin", "jar:file://host.test/a.jar!/a.bin",
+            "jar:file:////host.test/share/a.jar!/a.bin", "jar:jar:file:/a.jar!/b.jar!/a.bin",
+        )) assertNull(resolver.resolve(uri), uri)
+        kotlin.test.assertFailsWith<java.io.IOException>("a local jar is read") { resolver.resolve("jar:file:///nowhere/a.jar!/a.bin") }
+    }
 }

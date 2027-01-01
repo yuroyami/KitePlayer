@@ -19,6 +19,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** Files that come to an item while something else has its place: an interstitial, or a change of edition (#1637). */
@@ -166,8 +167,9 @@ class AddedInABreakTest {
     }
 
     /** A sound chosen in the last moment before the break is the film's, whichever way the break begins. */
+    // Fourteen films play here, which takes a slow iOS simulator more than the usual minute.
     @Test
-    fun aSoundAddedJustBeforeTheBreakPlaysWhenTheFilmReturns() = runTest {
+    fun aSoundAddedJustBeforeTheBreakPlaysWhenTheFilmReturns() = runTest(timeout = 4.minutes) {
         for (gapless in listOf(true, false)) for (early in listOf(20, 60, 120, 180, 200, 260, 300)) {
             val config = PlayerConfig(queue = QueueConfig(gapless = gapless))
             val harness = CoreHarness(this, script = MediaScript(durationUs = 20_000_000), config = config)

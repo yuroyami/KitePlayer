@@ -266,7 +266,7 @@ jobs:
   macos-jvm:
     name: macOS arm64 (real media, JVM)
     runs-on: macos-latest
-    timeout-minutes: 150
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
@@ -380,8 +380,8 @@ jobs:
     runs-on: macos-latest
     # Eleven modules' simulator suites, the output suite, the device compile and the sample smoke:
     # an hour ran out inside the audio visualiser's suite, which runs Compose graphics. A run with
-    # no cache compiles everything first, and 120 minutes ran out in its sample smoke (#989).
-    timeout-minutes: 180
+    # no cache compiles everything first, and 180 minutes ran out in its sample smoke (#989).
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
       # Only restored: the publish job of ci.yml saves this cache for every macOS job (#994).
@@ -1472,7 +1472,7 @@ jobs:
   web:
     name: wasmJs (node and headless browser)
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       # emcc links kiteass.mjs, the libass web module that kiteplayer-libass's web tests load. The

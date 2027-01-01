@@ -1751,9 +1751,11 @@ private fun PreviewPicture(image: ImageBitmap, picture: StreamThumbnail) {
     }
 }
 
+/** The picture in [bytes], or null for one that cannot be read or would be too large to draw, see [fitsInMemory]. */
 internal fun decodePreview(bytes: ByteArray): ImageBitmap? = try {
-    bytes.decodeToImageBitmap()
-} catch (_: Exception) {
+    if (fitsInMemory(bytes)) bytes.decodeToImageBitmap() else null
+} catch (_: Throwable) {
+    // A decoder that runs out of memory throws an Error, and a missing picture must not end the app.
     null
 }
 

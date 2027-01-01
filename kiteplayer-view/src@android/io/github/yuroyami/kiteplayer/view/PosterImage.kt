@@ -1,5 +1,7 @@
 package io.github.yuroyami.kiteplayer.view
 
+import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.Drawable
@@ -35,3 +37,15 @@ internal class PosterImage(context: Context) : ImageView(context) {
         }
     }
 }
+
+/** The cover in [bytes], at a whole part of its size when it has more pixels than any screen. Android cannot draw a bitmap over 100 MB. */
+internal fun decodePoster(bytes: ByteArray): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    if (options.outWidth <= 0 || options.outHeight <= 0) return null
+    var sample = 1
+    while (options.outWidth.toLong() / sample * (options.outHeight / sample) > MAX_POSTER_PIXELS) sample *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+}
+
+private const val MAX_POSTER_PIXELS = 4096L * 4096

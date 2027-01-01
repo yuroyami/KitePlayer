@@ -4,7 +4,6 @@ import kotlin.time.Duration
 import android.app.PictureInPictureParams
 import kotlin.time.Duration.Companion.milliseconds
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -382,7 +381,7 @@ public open class KitePlayerView(
 
     private val posterDriver: PosterDriver<Drawable> = PosterDriver(
         MainLooper,
-        decode = { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { BitmapDrawable(resources, it) } },
+        decode = { bytes -> decodePoster(bytes)?.let { BitmapDrawable(resources, it) } },
         draw = ::drawPoster,
     )
 

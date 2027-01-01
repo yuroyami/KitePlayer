@@ -46,4 +46,21 @@ class KitePlayerPosterTest {
         val bytes = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(7, 5, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
         assertEquals(7 to 5, assertNotNull(decodePreview(bytes)).let { it.width to it.height })
     }
+
+    /** A file of a few kilobytes can hold a picture that Android cannot draw. */
+    @Test
+    fun aPictureTooLargeToDrawIsNotDecoded() {
+        fun image(type: Int, format: String, width: Int, height: Int) = java.io.ByteArrayOutputStream().also {
+            check(javax.imageio.ImageIO.write(java.awt.image.BufferedImage(width, height, type), format, it))
+        }.toByteArray()
+        val gray = java.awt.image.BufferedImage.TYPE_BYTE_BINARY
+        val color = java.awt.image.BufferedImage.TYPE_INT_RGB
+        kotlin.test.assertNull(decodePreview(image(gray, "png", 6400, 6400)))
+        for (format in listOf("png", "jpg", "gif", "bmp")) {
+            val bytes = image(color, format, 321, 45)
+            assertEquals(androidx.compose.ui.unit.IntSize(321, 45), pictureSize(bytes), format)
+            assertNotNull(decodePreview(bytes), format)
+            for (length in 0 until minOf(bytes.size, 700)) pictureSize(bytes.copyOf(length))
+        }
+    }
 }

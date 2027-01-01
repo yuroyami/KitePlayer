@@ -584,9 +584,15 @@ public open class KitePlayerView(
      *
      * Android applies the flag only when a surface is created. A change while the video shows
      * therefore drops the surface and makes a new one, and the picture blanks for a frame or two.
+     *
+     * @throws IllegalArgumentException for `true` on a view made with [VideoSurfaceKind.Texture], whose
+     *   picture is part of the window. Set `FLAG_SECURE` on the window instead.
      */
     public var secure: Boolean = false
         set(value) {
+            require(!value || surfaceKind != VideoSurfaceKind.Texture) {
+                "A view made with VideoSurfaceKind.Texture cannot be secure. Set FLAG_SECURE on its window instead."
+            }
             if (field == value) return
             field = value
             // The host makes a new surface when one exists, because Android reads the flag only then.
@@ -776,8 +782,9 @@ public open class KitePlayerView(
         }
         videoCrop = if (size != null && applied != null) CropShare.of(applied, size, turn) else null
         // The Surface's buffer follows the picture alone, so a new scale mode or view size only
-        // moves and scales it in the compositor (#1001). See surfaceBufferSize.
-        val buffer = size?.let { surfaceBufferSize(it, turn) }
+        // moves and scales it in the compositor (#1001). See surfaceBufferSize. A texture is drawn
+        // into the window at the size of its view, and has no buffer size to set.
+        val buffer = if (surfaceKind == VideoSurfaceKind.Texture) null else size?.let { surfaceBufferSize(it, turn) }
         if (buffer == null) {
             surfaceView.clearBufferSize()
         } else {

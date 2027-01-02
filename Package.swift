@@ -8,7 +8,7 @@ import Foundation
 import PackageDescription
 
 let version = "0.5.0"
-let checksum = "6cf4681e8e5e0699c7b86c05b06a97dea74d8af1d7612f2403a3473d77af51f7"
+let checksum = "63163319453dddb34e7927f1318f8cb3b8c7984cccedb0ab805b01d2c386a93f"
 
 let local = ProcessInfo.processInfo.environment["KITEPLAYER_LOCAL_XCFRAMEWORK"] != nil
 let binary: Target = local

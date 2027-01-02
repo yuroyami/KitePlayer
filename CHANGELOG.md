@@ -1209,6 +1209,9 @@ The entries under a version are written by hand. `scripts/release-notes.sh` give
 
 ### Fixed
 
+- A server that goes quiet and cannot continue a response from the middle, such as a camera or a server without byte ranges,
+  no longer ends playback after 10 seconds. The player waits as long as `BufferPolicy.stallTimeout` says and then fails with
+  `SourceStalled` (#1939).
 - Damaged or very large input costs little time and memory: playlists, subtitles in ASS, TTML, WebVTT, CEA-708 and as pictures, DASH and
   Smooth Streaming manifests and their events, fMP4 and WebM segments, edition chapters and passthrough sound.
 - Printed items, errors and stack traces show a file name and no address. Before, the cause of an error could hold the address

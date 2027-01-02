@@ -45,13 +45,17 @@ class AutomaticReaderStallTimeoutTest {
     @Test
     fun aReadOnAQuietServerFailsJustPastALongStallTimeout() = quietRead(20.seconds)
 
+    /** A camera, or a server without ranges, cannot go on from the middle, so its one response is waited for past the stall timeout. */
+    @Test
+    fun aReadThatNoRequestCanGoOnFromFailsPastTheStallTimeoutToo() = quietRead(2.seconds, ranges = false)
+
     /**
      * Reads what a server sends before it goes quiet, then measures how long the next read takes
      * to fail. The reader's waits are each at most 10 seconds and at most [stall], and it gives up
      * only after one more wait past [stall], plus a reconnect's pause of up to 4 seconds.
      */
-    private fun quietRead(stall: Duration) = runBlocking {
-        val port = serveThenGoQuiet(size = 200_000, sent = 32_000)
+    private fun quietRead(stall: Duration, ranges: Boolean = true) = runBlocking {
+        val port = serveThenGoQuiet(size = 200_000, sent = 32_000, ranges)
         val provider = KtorMediaIoResolverProvider()
         // The player takes the plain resolver when this answers null, as the registry does.
         val resolver = provider.createWith(OpenContext(stallTimeout = stall)) ?: provider.create()
@@ -74,6 +78,8 @@ class AutomaticReaderStallTimeoutTest {
             println("AutomaticReaderStallTimeoutTest: with a stall timeout of $stall the read failed after $took with $failed")
             assertTrue(failed != null, "the read did not fail within $took")
             assertTrue(took >= stall, "the read failed after $took, before the stall timeout of $stall")
+            // The player's stall watch ends the session at the stall timeout, so the reader must not fail at that moment.
+            assertTrue(took >= stall + wait / 2, "the read failed after $took, together with the stall timeout of $stall")
             assertTrue(took <= latest, "the read failed after $took, later than $latest")
         } finally {
             io.close()
@@ -82,21 +88,23 @@ class AutomaticReaderStallTimeoutTest {
 
     /**
      * Serves /media. The first request gets the first [sent] bytes of [size], and every later
-     * request gets its headers only. Then each response sends nothing more.
+     * request gets its headers only. Then each response sends nothing more. Without [ranges] each answer is the whole file.
      */
-    private fun serveThenGoQuiet(size: Int, sent: Int): Int {
+    private fun serveThenGoQuiet(size: Int, sent: Int, ranges: Boolean): Int {
         val bytes = ByteArray(size) { i -> ((i * 31 + 7) and 0xFF).toByte() }
         var first = true
         val server = embeddedServer(CIO, port = 0) {
             routing {
                 get("/media") {
-                    val start = call.request.headers[HttpHeaders.Range]?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
+                    val start = if (!ranges) 0 else call.request.headers[HttpHeaders.Range]?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
                     val count = if (first) sent else 0
                     first = false
-                    call.response.header(HttpHeaders.AcceptRanges, "bytes")
-                    call.response.header(HttpHeaders.ContentRange, "bytes $start-${size - 1}/$size")
+                    if (ranges) {
+                        call.response.header(HttpHeaders.AcceptRanges, "bytes")
+                        call.response.header(HttpHeaders.ContentRange, "bytes $start-${size - 1}/$size")
+                    }
                     call.respond(object : OutgoingContent.WriteChannelContent() {
-                        override val status: HttpStatusCode = HttpStatusCode.PartialContent
+                        override val status: HttpStatusCode = if (ranges) HttpStatusCode.PartialContent else HttpStatusCode.OK
                         override val contentLength: Long = (size - start).toLong()
 
                         override suspend fun writeTo(channel: ByteWriteChannel) {

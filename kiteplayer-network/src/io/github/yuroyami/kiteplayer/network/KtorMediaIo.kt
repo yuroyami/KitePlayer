@@ -530,10 +530,11 @@ public class KtorMediaIo private constructor(
             minOf(length, titles.untilBlock)
         }
         // A response that stops sending is a failure, not a wait for ever.
-        var pulled = withTimeoutOrNull(policy.readTimeout) { channel.readAvailable(into, offset, room) }
+        val patience = patience()
+        var pulled = withTimeoutOrNull(patience) { channel.readAvailable(into, offset, room) }
         if (pulled == null) {
             dropBody()
-            throw KtorMediaIoException("no bytes for ${policy.readTimeout} at byte $position", retryable = true)
+            throw KtorMediaIoException("no bytes for $patience at byte $position", retryable = true)
         }
         if (pulled < 0) {
             // A first response that answered a closed range ends where it was asked to; a read past
@@ -649,11 +650,12 @@ public class KtorMediaIo private constructor(
     /** Fills [into] from [channel], false when the response ended first. */
     private suspend fun readExactly(channel: ByteReadChannel, into: ByteArray): Boolean {
         var filled = 0
+        val patience = patience()
         while (filled < into.size) {
-            val read = withTimeoutOrNull(policy.readTimeout) { channel.readAvailable(into, filled, into.size - filled) }
+            val read = withTimeoutOrNull(patience) { channel.readAvailable(into, filled, into.size - filled) }
             if (read == null) {
                 dropBody()
-                throw KtorMediaIoException("no bytes for ${policy.readTimeout} at byte $position", retryable = true)
+                throw KtorMediaIoException("no bytes for $patience at byte $position", retryable = true)
             }
             if (read < 0) return false
             filled += read
@@ -670,8 +672,17 @@ public class KtorMediaIo private constructor(
         if (failure is KtorMediaIoException && !failure.retryable) return false
         if (failure is PlaybackException) return false
         if (redirects?.isRefusal(failure) == true) return false
-        return seekable || position == 0L || live
+        return resumable
     }
+
+    /** Whether a new request can go on from where the reader stands. */
+    private val resumable: Boolean get() = seekable || position == 0L || live
+
+    /**
+     * How long a read waits for the next bytes. A response that no new request can go on from is the only one there is,
+     * so it is waited for as long as reconnects would go on.
+     */
+    private fun patience(): Duration = if (resumable) policy.readTimeout else maxOf(policy.readTimeout, policy.reconnectFor)
 
     override suspend fun seek(position: Long) {
         if (closed) throw KtorMediaIoException("seek after close on $shown")

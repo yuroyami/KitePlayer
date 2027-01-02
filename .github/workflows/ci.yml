@@ -1045,7 +1045,7 @@ jobs:
                 cat "$part" >> "$out"
                 return 0
               fi
-              [ "$try" = 2 ] || echo "::warning::$pkg: failed once, and runs again: $(grep -E '^[0-9]+\) ' "$part" | tr '\n' ' ')"
+              [ "$try" = 2 ] || echo "::warning::$pkg: failed once, and runs again: $(grep -A1 -E '^[0-9]+\) ' "$part" | cut -c1-600 | tr '\n' ' ')"
             done
             cat "$part" >> "$out"
             echo "::error::$pkg: a test that reads clips failed twice"
@@ -1130,7 +1130,12 @@ jobs:
           python3 - "$first" <<'EOF'
           import glob, sys, xml.etree.ElementTree as ET
           cases = [c for f in glob.glob(f"{sys.argv[1]}/**/*.xml", recursive=True) for c in ET.parse(f).getroot().iter("testcase")]
-          names = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find("failure") is not None or c.find("error") is not None]
+          names = []
+          for c in cases:
+              bad = next((b for b in (c.find("failure"), c.find("error")) if b is not None), None)
+              if bad is not None:
+                  why = ((bad.get("message") or bad.text or "").strip().splitlines() or ["no message"])[0][:600]
+                  names.append(f"{c.get('classname')}.{c.get('name')}: {why}")
           print(f"::warning:::sample-android: failed once, and runs again: {', '.join(names) or 'no test named'}")
           EOF
           ./scripts/run-device-tests.sh --no-stage :sample-android:connectedDebugAndroidTest

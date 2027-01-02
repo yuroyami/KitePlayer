@@ -41,7 +41,7 @@ class UnreachableServerTest {
     }
 
     private fun serve(answer: suspend ApplicationCall.() -> Unit): String {
-        val server = embeddedServer(CIO, port = 0) { routing { get("/film.mkv") { call.answer() } } }.start(wait = false)
+        val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") { routing { get("/film.mkv") { call.answer() } } }.start(wait = false)
         servers += server
         return "http://127.0.0.1:${runBlocking { server.engine.resolvedConnectors().first().port }}/film.mkv"
     }

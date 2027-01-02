@@ -11,18 +11,23 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** An app with its own network code downloads through it, and plays what it downloaded (#1529). */
 class OwnReaderDownloadTest {
@@ -34,12 +39,22 @@ class OwnReaderDownloadTest {
         // A download opens and closes several files at a time.
         private val opened = MutableStateFlow(0)
         private val asking = Mutex()
+
+        /** Runs as each reader opens. */
+        var onOpen: () -> Unit = {}
         val open get() = opened.value
+
+        /** Waits until [count] readers are open. A read that is over closes its reader on a thread of the client. */
+        suspend fun awaitOpen(count: Int) {
+            val last = withTimeoutOrNull(10.seconds) { opened.first { it == count } } ?: open
+            assertEquals(count, last, "readers left open")
+        }
 
         override suspend fun resolve(uri: String): MediaIo? {
             asking.withLock { asked += uri }
             val bytes = files[uri] ?: return null
             opened.update { it + 1 }
+            onOpen()
             return object : MediaIo {
                 private var at = 0
                 private var closed = false
@@ -101,7 +116,7 @@ class OwnReaderDownloadTest {
             val store = assertNotNull(fileDownloadStore(temporaryDirectory()))
             val last = KiteDownloads.download(MediaItem("$base/film.m3u8"), store = store, reader = app).last()
             assertTrue(last.finished, "$last")
-            assertEquals(0, app.open, "a reader was left open")
+            app.awaitOpen(0)
             app.asked.clear()
 
             val root = assertNotNull(stored(app, OpenContext(downloadStore = store)))
@@ -127,7 +142,7 @@ class OwnReaderDownloadTest {
         assertContentEquals(byteArrayOf(1, 2, 3), assertNotNull(root.openRelated("$base/other.key")).use { it.all() })
         assertEquals("$base/other.key", app.asked.last())
         root.close()
-        assertEquals(0, app.open)
+        app.awaitOpen(0)
         val offline = assertNotNull(stored(app, OpenContext(downloadStore = store, offline = true)))
         val _ = assertNotNull(runCatching { offline.openRelated("$base/other.key") }.exceptionOrNull())
         offline.close()
@@ -142,7 +157,7 @@ class OwnReaderDownloadTest {
         io.seek(299_000)
         assertContentEquals(first.copyOfRange(299_000, 300_000), io.all())
         io.close()
-        assertEquals(0, app.open)
+        app.awaitOpen(0)
     }
 
     @Test
@@ -154,6 +169,26 @@ class OwnReaderDownloadTest {
         assertEquals(HttpStatusCode.OK, answer.status)
         assertContentEquals(first, answer.bodyAsBytes())
         client.close()
-        assertEquals(0, app.open, "a reader was left open")
+        app.awaitOpen(0)
+    }
+
+    @Test
+    fun aReadThatIsGivenUpBeforeItsFirstByteClosesItsReader() = runBlocking {
+        val app = Memory(film())
+        val client = readerClient(app)
+        val _ = client.get("$base/film.m3u8").bodyAsBytes()
+        app.awaitOpen(1)
+
+        val read = launch(start = CoroutineStart.LAZY) { val _ = client.get("$base/1.ts").bodyAsBytes() }
+        var given = 0
+        app.onOpen = {
+            given++
+            read.cancel()
+        }
+        read.join()
+        assertEquals(1, given, "the reader of the segment never opened")
+        app.awaitOpen(1)
+        client.close()
+        app.awaitOpen(0)
     }
 }

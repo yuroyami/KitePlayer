@@ -76,7 +76,9 @@ internal class ReaderEngine(override val config: HttpClientEngineConfig, private
             if (ranged) append(HttpHeaders.ContentRange, "bytes $first-$last/$size")
             if (last != null) append(HttpHeaders.ContentLength, (last - (if (ranged) first else 0L) + 1).toString())
         }
+        var started = false
         val body = CoroutineScope(context).writer(autoFlush = true) {
+            started = true
             try {
                 // A reader that was opened at the range stands there already, and a seek to the same place is free.
                 if (ranged) io.seek(first)
@@ -92,9 +94,11 @@ internal class ReaderEngine(override val config: HttpClientEngineConfig, private
             } finally {
                 release(io)
             }
-        }.channel
+        }
+        // A request that is given up before the copy begins never runs the block above.
+        body.job.invokeOnCompletion { if (!started) runCatching { release(io) } }
         val status = if (ranged) HttpStatusCode.PartialContent else HttpStatusCode.OK
-        return HttpResponseData(status, GMTDate(), headers, HttpProtocolVersion.HTTP_1_1, body, context)
+        return HttpResponseData(status, GMTDate(), headers, HttpProtocolVersion.HTTP_1_1, body.channel, context)
     }
 
     /** A reader of [uri] from the item's own reader, as online, or else from the app's resolver. */

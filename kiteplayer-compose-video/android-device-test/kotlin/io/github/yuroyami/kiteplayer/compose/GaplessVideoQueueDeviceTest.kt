@@ -108,6 +108,7 @@ internal class GaplessVideoQueueDeviceTest {
                 PlayerConfig(backends = base.copy(output = CountingOutput(base.output ?: AndroidOutputBackend, counts))),
             )
             var failed: Throwable? = null
+            var froze = false
             try {
                 return runBlocking {
                     player.attachRenderer(state.renderer)
@@ -123,6 +124,7 @@ internal class GaplessVideoQueueDeviceTest {
                     val warnings = player.warningHistory().map { it.warning }
                     Log.i(TAG, "submitted=${stats.submittedFrames} atJoin=$submittedAtJoin underruns=${stats.audioUnderruns} warnings=$warnings")
                     if (isProbablyEmulator() && warnings.any { it is PlaybackWarning.HardwareDecodeUnavailable }) {
+                        froze = true
                         return@runBlocking false
                     }
 
@@ -149,7 +151,12 @@ internal class GaplessVideoQueueDeviceTest {
                 try {
                     runBlocking { withTimeout(60_000) { player.closeAndAwait() } }
                 } catch (closeFailure: Throwable) {
-                    if (failed != null) failed.addSuppressed(closeFailure) else throw closeFailure
+                    when {
+                        failed != null -> failed.addSuppressed(closeFailure)
+                        // The player reports the frozen decoder, whose release ran out of time, once more at the close.
+                        froze -> Log.i(TAG, "the close after the frozen decoder: $closeFailure")
+                        else -> throw closeFailure
+                    }
                 }
                 state.renderer.close()
             }

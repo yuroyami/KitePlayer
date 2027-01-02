@@ -13,7 +13,7 @@ import io.github.yuroyami.kiteplayer.KitePlayer
 import io.github.yuroyami.kiteplayer.PlaybackStatus
 import io.github.yuroyami.kiteplayer.view.KitePlayerView
 import kotlinx.coroutines.runBlocking
-import org.junit.Assume.assumeTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -24,7 +24,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The flash guard on the direct view (#562): a black and white strobe at 5 Hz reaches full white
  * with the guard off, and stays dimmed once its run has started with the guard on. Push the clip
- * from `scripts/testmedia.sh` to `files/testmedia/strobe-5hz.mp4` of the sample app first.
+ * from `scripts/testmedia.sh` to `files/testmedia/strobe-5hz.mp4` of the sample app first. Needs a
+ * phone, and is skipped on an emulator.
  */
 @RunWith(AndroidJUnit4::class)
 class FlashGuardViewTest {
@@ -33,6 +34,9 @@ class FlashGuardViewTest {
 
     @Test
     fun aStrobeIsDimmedOnTheViewOnlyWithTheGuardOn() {
+        // The emulator can hold its MediaCodec decoder for 15 s (#301). Android then ends the whole test process when
+        // the player releases that decoder, and every test after this one is lost.
+        assumeFalse("the emulator cannot show a strobe through MediaCodec", onEmulator)
         val context = instrumentation.targetContext
         val clip = File(context.filesDir, "testmedia/strobe-5hz.mp4")
         check(clip.isFile) { "push the strobe clip to ${clip.absolutePath} first" }
@@ -51,9 +55,8 @@ class FlashGuardViewTest {
             val off = brightestAfterTheRunStarts(player, view, FlashGuard.Off)
             val on = brightestAfterTheRunStarts(player, view, FlashGuard.On)
             Log.i(TAG, "brightest centre level: guard off $off, guard on $on")
-            // The emulator can hold its decoder for 15 s (#301). A strobe shown at a few pictures a second is no strobe.
+            // A strobe shown at a few pictures a second is no strobe.
             val fast = minOf(off.picturesPerSecond, on.picturesPerSecond) >= ENOUGH_PICTURES
-            assumeTrue("the emulator was too slow to show a strobe: guard off $off, guard on $on", fast || !onEmulator)
             check(fast) { "the view showed too few pictures: guard off $off, guard on $on" }
             check(off.brightest > 0 || on.brightest > 0) { "every screenshot was black: is the screen awake and unlocked?" }
             check(off.brightest >= 200) { "the strobe never reached white with the guard off: $off" }

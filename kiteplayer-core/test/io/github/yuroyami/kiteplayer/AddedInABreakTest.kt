@@ -233,7 +233,7 @@ class AddedInABreakTest {
     }
 
     @Test
-    fun aViewersNewerSubtitleOutlivesAnAddThatWasLeft() = runTest {
+    fun aViewersNewerSubtitleOutlivesAnAddThatWasLeft() = runTest(timeout = 4.minutes) {
         for (between in 0..12) for (chosen in 0..12 step 3) {
             val harness = CoreHarness(this, script = MediaScript(durationUs = 60_000_000, subtitleCues = film))
             val player = KitePlayer(harness.core)

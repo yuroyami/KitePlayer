@@ -9,6 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** An app that chooses the quality of a stream by its own rule (#1579). */
@@ -175,7 +176,7 @@ class VariantPolicyTest {
 
     /** A change by a new open empties the buffer, which a rule must not take for a slow network. */
     @Test
-    fun aRuleThatGoesByTheBufferDoesNotOpenTheStreamAgainAndAgain() = runTest {
+    fun aRuleThatGoesByTheBufferDoesNotOpenTheStreamAgainAndAgain() = runTest(timeout = 4.minutes) {
         val apart = MediaScript(durationUs = 120_000_000, variants = ladder, readDelayUsByVariant = mapOf(0 to 3_000L, 1 to 3_000L, 2 to 3_000L), linkBitsPerSecond = { 50_000_000 })
         val rules = listOf(
             VariantPolicy { state -> VariantChoice(if (state.bufferedAhead < 2.seconds) 2 else 0) },

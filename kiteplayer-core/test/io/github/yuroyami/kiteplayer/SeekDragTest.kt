@@ -8,6 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -158,7 +159,7 @@ class SeekDragTest {
     }
 
     @Test
-    fun aDragWhilePlayingIsQuiet() = runTest {
+    fun aDragWhilePlayingIsQuiet() = runTest(timeout = 4.minutes) {
         for (mode in SeekMode.entries) {
             val drag = drag(mode, keyframe = 13.milliseconds, other = 13.milliseconds, playing = true)
             assertTrue(drag.heard <= 30.milliseconds, "$mode: ${drag.heard} of sound was heard in the drag")

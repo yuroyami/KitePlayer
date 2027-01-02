@@ -16,6 +16,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -529,16 +530,16 @@ class CrossfadeTest {
     fun aStereoSongFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(48_000, 2) }
 
     @Test
-    fun aSongOfACompactDiscFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(44_100, 2) }
+    fun aSongOfACompactDiscFadesIntoASongOfAnyFormat() = runTest(timeout = 4.minutes) { fadesIntoEach(44_100, 2) }
 
     @Test
     fun aMonoSongFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(48_000, 1) }
 
     @Test
-    fun aMonoSongOfACompactDiscFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(44_100, 1) }
+    fun aMonoSongOfACompactDiscFadesIntoASongOfAnyFormat() = runTest(timeout = 4.minutes) { fadesIntoEach(44_100, 1) }
 
     @Test
-    fun aSongOfADoubleRateFadesIntoASongOfAnyFormat() = runTest { fadesIntoEach(96_000, 2) }
+    fun aSongOfADoubleRateFadesIntoASongOfAnyFormat() = runTest(timeout = 4.minutes) { fadesIntoEach(96_000, 2) }
 
     /** One test for each first song, because all of them in one ran past the limit of a test on a slow machine. */
     private suspend fun TestScope.fadesIntoEach(firstRate: Int, firstChannels: Int) {

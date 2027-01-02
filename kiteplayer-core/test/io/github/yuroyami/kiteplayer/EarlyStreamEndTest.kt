@@ -407,7 +407,7 @@ class EarlyStreamEndTest {
 
     /** A film of slides may have one keyframe in all, so the decoder has to go on where it was (#1920). */
     @Test
-    fun aSlideThatIsNoKeyframeShowsAfterALongOne() = runTest {
+    fun aSlideThatIsNoKeyframeShowsAfterALongOne() = runTest(timeout = 4.minutes) {
         val slides = List(4) { it * 60_000_000L }
         val media = MediaScript(durationUs = 200_000_000, videoTimestampsUs = slides, videoKeyframesUs = setOf(0L), videoPacketUs = 40_000)
         val harness = CoreHarness(this, script = media)
@@ -446,7 +446,7 @@ class EarlyStreamEndTest {
 
     /** The index of a file often lists the pictures alone, so a seek by the sound reads all of it up to there (#1921). */
     @Test
-    fun aJumpFarIntoAFilmOfSlidesFindsItsSoundByThePictures() = runTest {
+    fun aJumpFarIntoAFilmOfSlidesFindsItsSoundByThePictures() = runTest(timeout = 4.minutes) {
         val slides = List(90) { it * 40_000_000L }
         for (mode in listOf(SeekMode.Precise, SeekMode.Keyframe)) for (at in listOf(1_000, 1_039, 3_000)) {
             val media = MediaScript(

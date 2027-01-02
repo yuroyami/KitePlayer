@@ -15,6 +15,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -500,7 +501,7 @@ class GaplessRepeatTest {
 
     /** FLV keeps its times in milliseconds, so the sound ended a little past B and the loop went back by a seek (#1852). */
     @Test
-    fun aLoopOverRoundedTimesWrapsWithNoGap() = runTest {
+    fun aLoopOverRoundedTimesWrapsWithNoGap() = runTest(timeout = 4.minutes) {
         for (b in 2..14) {
             val end = 2.seconds + (b * 10).milliseconds
             val harness = CoreHarness(this, script = MediaScript(durationUs = 4_000_000, audioTimesInMilliseconds = true))

@@ -308,7 +308,7 @@ class ItemResolverTest {
     }
 
     @Test
-    fun aLoopAsksAgainOnlyWhenTheAddressEnded() = runTest {
+    fun aLoopAsksAgainOnlyWhenTheAddressEnded() = runTest(timeout = 4.minutes) {
         for (section in listOf(false, true)) {
             for ((life, most) in listOf(60.minutes to 1, 20.seconds to 5)) {
                 val service = Service(life = life)

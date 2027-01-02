@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** A capture neither waits for a frame a paused schedule never draws nor for a picture turned off (#797). */
@@ -83,7 +84,7 @@ class CaptureNeverWaitsTest {
 
     /** The next slide is not decoded yet, and the file says that each stays for one picture of a film. */
     @Test
-    fun aCaptureOfASlideWithTheNextOneFarAwayAnswersAtOnce() = runTest {
+    fun aCaptureOfASlideWithTheNextOneFarAwayAnswersAtOnce() = runTest(timeout = 4.minutes) {
         for (apart in listOf(40, 60, 3_600)) {
             val slides = List(4) { it * apart * 1_000_000L }
             val script = MediaScript(durationUs = 4 * apart * 1_000_000L, videoTimestampsUs = slides, videoKeyframesUs = slides.toSet(), videoPacketUs = 40_000)

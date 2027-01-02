@@ -100,7 +100,7 @@ class NativeConverterSliceTest {
         const val RUNS = 5
         const val MOST_RUNS = 40
 
-        /** The bound on native time over common time. See the measurement in the commit that set it. */
-        const val MOST_RATIO = 8.0
+        /** An idle M2 measures 6 and a CI Mac up to 7.9, against 13.5 for a converter on one thread. */
+        const val MOST_RATIO = 10.0
     }
 }
